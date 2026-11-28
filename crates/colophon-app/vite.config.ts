@@ -762,6 +762,33 @@ function relaisDev() {
   };
 }
 
+/**
+ * L'icône de l'onglet, pour la démo seulement : la fenêtre Tauri n'en a pas
+ * besoin, et le build normal ne doit rien porter de la démo. Le fichier est
+ * l'icône 32 px de l'app (celle du site, à l'octet près), servi sous /demo/
+ * pour que le navigateur ne la cherche pas à la racine du domaine.
+ */
+function demoFavicon(): Plugin {
+  return {
+    name: "demo-favicon",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "favicon.png",
+        source: readFileSync(new URL("./src-tauri/icons/32x32.png", import.meta.url)),
+      });
+    },
+    transformIndexHtml: () => [
+      {
+        tag: "link",
+        attrs: { rel: "icon", type: "image/png", sizes: "32x32", href: "/demo/favicon.png" },
+        injectTo: "head",
+      },
+    ],
+  };
+}
+
 // https://vite.dev/config/
 // `--mode demo` : le build web de la démo en ligne (`scripts/demo.sh`), servi
 // sous /demo/. Le drapeau est posé ici, jamais dans un .env : sans lui le build
@@ -778,6 +805,7 @@ export default defineConfig(async ({ mode }) => ({
     react(),
     geometryParity(),
     ...(devAlbum ? [albumDevServer(devAlbum)] : []),
+    ...(mode === "demo" ? [demoFavicon()] : []),
   ],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
