@@ -1,21 +1,22 @@
 {
- "album": "corse-2013",
- "planches": 50,
- "octets_total": 11049252,
- "mo_total": 11.05,
- "planche_min_ko": 96,
- "planche_max_ko": 409,
- "planche_moy_ko": 217,
- "qualites": [
-  82
- ],
- "rendu_s": 1.7,
- "envoi_s": 100.9,
- "debit_mbit_s": 0.9,
- "reprises": 3,
- "expire_le": "2026-12-29T00:50:33.831Z",
- "date": "2026-11-28",
- "cible": "sandbox, depuis le Mac (wifi domestique)",
- "rendu": "pypdfium2 sur album.pdf, 2000 px, JPEG q82 sans APPn, comme l app",
- "note_cache": "image : max-age=14400 rendu par la zone (TTL navigateur 4 h) au lieu de 300 ; bord : MISS puis HIT"
+  "album": "corse-2013",
+  "planches": 50,
+  "octets_total": 11049252,
+  "mo_total": 11.05,
+  "planche_min_ko": 96,
+  "planche_max_ko": 409,
+  "planche_moy_ko": 217,
+  "qualites": [
+    82
+  ],
+  "rendu_s": 1.7,
+  "envoi_s": 100.9,
+  "debit_mbit_s": 0.9,
+  "reprises": 3,
+  "expire_le": "2026-12-29T00:50:33.831Z",
+  "date": "2026-11-28",
+  "cible": "sandbox, depuis le Mac (wifi domestique)",
+  "rendu": "pypdfium2 sur album.pdf, 2000 px, JPEG q82 sans APPn, comme l app",
+  "note_cache": "avant la Cache Rule : max-age=14400 rendu par la zone (TTL navigateur 4 h) au lieu de 300 ; bord : MISS puis HIT",
+  "note_cache_apres": "après la Cache Rule (browser_ttl respect_origin, ruleset 2fb6cf5176d5428396ae1d58af793315), relu le 28/11 sur 0.jpg : cache-control public, max-age=300 reçu par le client ; REVALIDATED puis HIT"
 }
