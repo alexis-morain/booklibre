@@ -9,30 +9,13 @@ sur la page des releases.
 
 ## [Non publié]
 
-> **The Polarsteps trip import is paused (17/11) and hidden in every build**: photos from a
-> trip's public link stop at 960 × 1280, too small for a printed album. The entries about trips
+> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 included**:
+> photos from a trip's public link stop at 960 × 1280, too small for a printed album. The entries
 > below describe code that ships but cannot be reached from the app until the import is turned
 > back on (`VITE_COLOPHON_VOYAGE=1` at build time). Albums already imported open as before.
 
-### Fixed
-
-- The app no longer crashes (React error #310) when leaving an import summary or an empty
-  folder for the album: the page-limit hook ran only once an album was open.
-- Photos taken in Display P3 (iPhone) or Adobe RGB now print in their own colours. Their profile
-  goes into the PDF with them instead of their values being read as sRGB, which washed out or
-  shifted saturated colours (a mean ΔE of 2.5, up to 5.4, on the JPEGs measured; 0.75 now). The
-  thumbnails keep the profile too. sRGB photos and photos without a profile export exactly as
-  before. The faithful preview still shows them as sRGB.
-
 ### Added
 
-- Share a preview, from the Send panel: the album's spreads go online as JPEG images behind a
-  link you send to your family, who open it on a phone before you order. Nothing goes until you
-  click, after the panel has said who will see what, where the images are kept and for how long
-  (30 days, renewed at each update). "Update the preview" keeps the same link; "Delete the
-  preview" removes it from the server. The images come from the preview PDF, with no EXIF, GPS
-  or profile; the original photos never leave. Not in the Mac App Store version, and absent from
-  any build compiled without a preview server address.
 - Replace a trip's thumbnails with your original photos. A trip imported from its link
   only has 960 px thumbnails, almost all too small to print sharp. In the import summary,
   and in Page, Dates and places, "Photos d'origine" lets you pick the folder of your
@@ -140,6 +123,39 @@ sur la page des releases.
 - After replacing a trip's thumbnails, the import summary no longer says "N photos too small
   are left in the reserve" for photos that now have their original: it counts the ones still
   too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
+
+## [1.3.0] - 2026-11-29
+
+### Added
+
+- Share a preview, from the Send panel: the album's spreads go online as JPEG images behind a
+  link you send to your family, who open it on a phone before you order. Nothing goes until you
+  click, after the panel has said who will see what, where the images are kept and for how long
+  (30 days, renewed at each update). "Update the preview" keeps the same link; "Delete the
+  preview" removes it from the server. The images come from the preview PDF, with no EXIF, GPS
+  or profile; the original photos never leave. Not in the Mac App Store version, and absent from
+  any build compiled without a preview server address.
+
+### Changed
+
+- On macOS, the request to read your Photos library now says, in your language, what Booklibre
+  does with it and gives an example: the photos of the album you pick are copied to a folder in
+  Pictures to make the book, and the originals are never changed or deleted.
+
+### Fixed
+
+- The app no longer crashes (React error #310) when leaving an import summary or an empty
+  folder for the album: the page-limit hook ran only once an album was open.
+- Photos taken in Display P3 (iPhone) or Adobe RGB now print in their own colours. Their profile
+  goes into the PDF with them instead of their values being read as sRGB, which washed out or
+  shifted saturated colours (a mean ΔE of 2.5, up to 5.4, on the JPEGs measured; 0.75 now). The
+  thumbnails keep the profile too. sRGB photos and photos without a profile export exactly as
+  before. The faithful preview still shows them as sRGB.
+- A chapter now always opens on a right-hand page. Every other chapter used to open on the left,
+  with a blank page facing it, which reads like an ending.
+- A date range within one month reads "7–8 June 2019" instead of "7 June – 8 June 2019"; a range
+  across two years keeps each year ("27 December 2013 – 3 January 2014").
+- The layout and ornament pickers are no longer cut off by the properties column.
 
 ### Security
 

@@ -172,6 +172,9 @@ jobs:
           # Le relais réel (Commander), une variable du dépôt elle aussi :
           # absente, la release n'a pas le bouton Commander.
           S_RELAIS: ${{ vars.COLOPHON_RELAIS_REEL }}
+          # L'API de l'aperçu partageable (A24, A30), une adresse publique :
+          # absente, la release n'a pas le bouton « Partager un aperçu ».
+          S_APERCU: ${{ vars.COLOPHON_APERCU_REEL }}
         # Tauri lit les variables Apple par leur seule présence : une
         # variable vide vaudrait un certificat vide et ferait échouer
         # l'import. Elles ne sont donc exportées que posées. Avec elles,
@@ -194,6 +197,7 @@ jobs:
           # le build s'arrêterait.
           if [ -n "$S_TARIFS" ]; then export COLOPHON_TARIFS_REEL="$S_TARIFS"; fi
           if [ -n "$S_RELAIS" ]; then export COLOPHON_RELAIS_REEL="$S_RELAIS"; fi
+          if [ -n "$S_APERCU" ]; then export COLOPHON_APERCU_REEL="$S_APERCU"; fi
           npm run tauri build -- \
             --target ${{ matrix.cible }} \
             --config src-tauri/tauri.release.conf.json
