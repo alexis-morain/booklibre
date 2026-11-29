@@ -1219,7 +1219,7 @@ publiquement, réécrite le 29/11 : l'ornement typographique entre sous son nom,
 public, permis sur une photo, jamais à travers le pli), avec le fond de page uni et le bord
 blanc de la famille carnet ; masques, fonds à motif ou à image, cadres fantaisie et toute
 retouche des pixels restent refusés. `CONTEXT.md` définit les deux mots et interdit l'un
-comme synonyme de l'autre. Rien de cela n'est encore codé.
+comme synonyme de l'autre. Sticker, fond de page, thème et carnet ne sont pas encore codés.
 
 **La boîte d'un ornement garde le rapport de son `viewBox`** (`Dessin::rapport`,
 `ornement.ts::rapport`), et c'est la décision dont tout le reste découle : la boîte **est**
