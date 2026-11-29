@@ -757,8 +757,12 @@ fn la_fixture_de_parite_est_celle_du_moteur() {
     }
     let committee = std::fs::read_to_string(&chemin)
         .expect("theme.fixture.json absente : BOOKLIBRE_REGENERER=1 la réécrit");
+    // Comparé en valeurs, pas en octets : la copie extraite sous Windows
+    // peut porter des fins de ligne CRLF sans que la fixture ait changé.
+    let committee: serde_json::Value =
+        serde_json::from_str(&committee).expect("theme.fixture.json illisible");
     assert!(
-        committee == ecrit,
+        committee == serde_json::Value::Array(fixture),
         "theme.fixture.json n'est plus celle du moteur : BOOKLIBRE_REGENERER=1 cargo test -p booklibre-core --lib theme::tests::la_fixture_de_parite"
     );
 }
