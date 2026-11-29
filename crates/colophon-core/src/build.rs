@@ -81,6 +81,10 @@ pub struct BuildOptions {
     /// création, portée par la recomposition (`Album::chiffres`). Sans effet
     /// hors d'un voyage.
     pub chiffres: bool,
+    /// Le lien de l'aperçu partageable, que l'album porte : une recomposition
+    /// le reporte, sinon elle l'effacerait d'`album.json` alors que le jeton
+    /// qui le gère est resté dans les données de l'app.
+    pub apercu: Option<model::Apercu>,
 }
 
 impl Default for BuildOptions {
@@ -105,6 +109,7 @@ impl Default for BuildOptions {
             legendes_de_voyage_par_defaut: true,
             cartes: Default::default(),
             chiffres: false,
+            apercu: None,
         }
     }
 }
@@ -1251,6 +1256,7 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         // proposition, épinglées comprises : une mention se dérive de la
         // photo, elle n'est jamais le travail de personne.
         album.legendes = legendes_album;
+        album.apercu = opts.apercu.clone();
         crate::legende::poser_mentions(&mut album);
 
         // Photos that survived curation but not this proposal's own spread

@@ -168,6 +168,11 @@ export type Album = {
   legendes?: Legendes;
   /** La page « Le voyage en chiffres » est posée (P-s6). */
   chiffres?: boolean;
+  /** Le lien de l'aperçu partageable (A-s2). Ni identifiant ni jeton : ils
+   *  restent dans les données de l'app, et un dossier copié porte le lien sans
+   *  le droit de le gérer. Poser ou retirer ce champ n'est pas une retouche :
+   *  `apercu.ts::avecApercuPartout` le fait hors de l'historique. */
+  apercu?: { url: string; expire_le: string };
 };
 
 /** Le réglage « sous les photos ». */

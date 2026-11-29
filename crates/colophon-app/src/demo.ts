@@ -53,6 +53,8 @@ export const DEMO_FR = {
   "refus.signaler":
     "Signaler un problème se fait depuis l’application, qui joint ce qu’il faut au rapport. Téléchargement : booklibre.app",
   "refus.stockage": "Le stockage des albums n’existe que dans l’application. Téléchargement : booklibre.app",
+  "refus.apercu":
+    "Partager un aperçu met les planches de votre album en ligne : cela se fait depuis l’application, avec vos photos. Rien ne part de cette page. Téléchargement : booklibre.app",
   "refus.origine":
     "Rendre une planche à l’automatique relit la composition d’origine, que seule l’application garde. Téléchargement : booklibre.app",
   "mobile.titre": "La démo est faite pour un ordinateur",
@@ -85,6 +87,8 @@ export const DEMO_EN: typeof DEMO_FR = {
   "refus.signaler":
     "Reporting a problem is done from the app, which attaches what the report needs. Download: booklibre.app",
   "refus.stockage": "Album storage only exists in the app. Download: booklibre.app",
+  "refus.apercu":
+    "Sharing a preview puts your album's spreads online: it is done from the app, with your photos. Nothing leaves this page. Download: booklibre.app",
   "refus.origine":
     "Handing a spread back to automatic reads the original composition, which only the app keeps. Download: booklibre.app",
   "mobile.titre": "The demo is made for a computer",
@@ -106,7 +110,8 @@ export type Quoi =
   | "album"
   | "signaler"
   | "stockage"
-  | "origine";
+  | "origine"
+  | "apercu";
 
 export function texteDemo(cle: CleDemo, l: Lang = langue(), params?: Record<string, string>): string {
   const texte = (l === "en" ? DEMO_EN : DEMO_FR)[cle];
@@ -151,6 +156,8 @@ const REFUS: [RegExp, Quoi][] = [
   [/^\/__dev\/prevol$/, "export"],
   [/^\/__dev\/remplir$/, "remplir"],
   [/^\/__dev\/survol$/, "album"],
+  // Un faux Worker d'aperçu n'existe pas en ligne : rien n'y est publiable.
+  [/^\/__dev\/apercu\//, "apercu"],
 ];
 
 /**

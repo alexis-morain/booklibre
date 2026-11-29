@@ -10,6 +10,8 @@ import type { Relais } from "./commande";
 import { EnvoiPage, EnvoiPageProps } from "./EnvoiView";
 import { Porte } from "./envoi";
 import { Lang, setLangue } from "./i18n";
+import type { Panneau } from "./apercu";
+import type { ApercuControle } from "./useApercu";
 
 afterEach(() => setLangue("en"));
 
@@ -337,4 +339,48 @@ describe("Envoi sans relais compilé", () => {
       });
     }
   }
+});
+
+
+describe("Envoi et l'aperçu partageable (A-s2)", () => {
+  const controle = (panneau: Panneau): ApercuControle => ({
+    panneau,
+    planches: 1,
+    tropDePlanches: false,
+    avis: null,
+    partager: () => {},
+    metteAJour: () => {},
+    supprimer: () => {},
+    annuler: () => {},
+    copier: () => {},
+    copie: false,
+    fermerErreur: () => {},
+    confirmation: false,
+    onConfirmation: () => {},
+  });
+
+  it("n'affiche rien sans adresse d'aperçu compilée, ni dans la version App Store", () => {
+    for (const lang of ["fr", "en"] as const) {
+      const html = rendu(lang, FRANCE, "colophon", "cloudprinter", { apercu: null });
+      expect(html).not.toContain("envoi-apercu");
+      expect(visible(html)).not.toMatch(/Partager un aperçu|Share a preview/);
+      expect(rendu(lang, FRANCE, "pdf")).not.toContain("envoi-apercu");
+    }
+  });
+
+  it("affiche le bloc sous l'action, sur l'une ou l'autre porte", () => {
+    for (const porte of ["colophon", "pdf"] as const) {
+      const html = rendu("fr", FRANCE, porte, "cloudprinter", { apercu: controle({ genre: "aucun" }) });
+      expect(html).toContain('class="envoi-apercu"');
+      expect(html.indexOf("envoi-actions")).toBeLessThan(html.indexOf("envoi-apercu"));
+      expect(visible(html)).toContain("Partager un aperçu");
+    }
+  });
+
+  it("le bloc n'ajoute aucun mot d'imprimeur à l'écran", () => {
+    for (const lang of ["fr", "en"] as const) {
+      const texte = visible(rendu(lang, FRANCE, "colophon", "cloudprinter", { apercu: controle({ genre: "aucun" }) }));
+      for (const mot of LISTE_NOIRE[lang]) expect(texte, String(mot)).not.toMatch(mot);
+    }
+  });
 });

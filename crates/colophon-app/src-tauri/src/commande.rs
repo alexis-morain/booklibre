@@ -85,35 +85,8 @@ impl Stock {
     /// `0600`, puis renommé. Le fichier n'existe jamais lisible par
     /// d'autres, même un instant.
     pub fn ecrire(&self, dir: &Path) -> Result<(), String> {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        // Un nom par écriture : deux écritures ne partagent jamais leur
-        // fichier temporaire.
-        static RANG: AtomicU64 = AtomicU64::new(0);
-        let tmp = dir.join(format!(
-            "{FICHIER}.{}.{}.tmp",
-            std::process::id(),
-            RANG.fetch_add(1, Ordering::Relaxed)
-        ));
         let texte = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        let mut o = std::fs::OpenOptions::new();
-        o.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            o.mode(0o600);
-        }
-        let ecrit = (|| {
-            use std::io::Write;
-            let mut f = o.open(&tmp)?;
-            f.write_all(texte.as_bytes())?;
-            drop(f);
-            std::fs::rename(&tmp, dir.join(FICHIER))
-        })();
-        // Un échec ne laisse pas traîner son fichier temporaire.
-        ecrit.map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            format!("écriture des commandes : {e}")
-        })
+        ecrire_prive(dir, FICHIER, &texte).map_err(|e| format!("écriture des commandes : {e}"))
     }
 
     pub fn trouver(&self, id: &str) -> Result<&IntentionGardee, String> {
@@ -162,6 +135,41 @@ impl Stock {
     pub fn oublier(&mut self, id: &str) {
         self.intentions.retain(|i| i.id != id);
     }
+}
+
+/// Écrit `fichier` dans `dir` : un fichier temporaire créé en `0600`, puis
+/// renommé. Le fichier n'existe jamais lisible par d'autres, même un instant.
+/// Partagé par `commande.json` et `apercus.json` : deux fichiers qui gardent
+/// un secret, une seule manière de l'écrire.
+pub fn ecrire_prive(dir: &Path, fichier: &str, texte: &str) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    // Un nom par écriture : deux écritures ne partagent jamais leur
+    // fichier temporaire.
+    static RANG: AtomicU64 = AtomicU64::new(0);
+    let tmp = dir.join(format!(
+        "{fichier}.{}.{}.tmp",
+        std::process::id(),
+        RANG.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let ecrit = (|| {
+        use std::io::Write;
+        let mut f = o.open(&tmp)?;
+        f.write_all(texte.as_bytes())?;
+        drop(f);
+        std::fs::rename(&tmp, dir.join(fichier))
+    })();
+    // Un échec ne laisse pas traîner son fichier temporaire.
+    ecrit.map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
 }
 
 /// Lit, change et réécrit `commande.json` sous `verrou`.

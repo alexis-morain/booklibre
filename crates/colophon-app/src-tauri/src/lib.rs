@@ -2,6 +2,8 @@
 //! stays in `colophon-core`, the app only opens albums and serves the
 //! thumbnails the book view needs.
 
+#[cfg(not(feature = "mas"))]
+mod apercu;
 mod commande;
 mod photos;
 mod signet;
@@ -52,6 +54,10 @@ struct AppState {
     envois: commande::EnCours,
     /// Les intentions dont l'abandon attend le relais.
     abandons: commande::EnCours,
+    /// La publication d'aperçu en cours : le brouillon ouvert et les images
+    /// qu'il a reçues. Hors de l'édition App Store, qui n'a pas d'aperçu.
+    #[cfg(not(feature = "mas"))]
+    apercu: Mutex<Option<apercu::EnCours>>,
 }
 
 /// Le dossier préparé, et ce que la commande en lit.
@@ -3144,6 +3150,163 @@ async fn bascule_album(
     .map_err(|e| format!("{e:#}"))
 }
 
+// ---- L'aperçu partageable (A-s2) -------------------------------------------
+//
+// Les planches de l'album en images, derrière un lien. Tout appel au Worker
+// part d'ici, sur un geste de la fenêtre, jamais au lancement ni à
+// l'ouverture d'un album, et jamais du webview : la CSP `connect-src` ne
+// bouge pas. L'identifiant et le jeton de chaque aperçu restent dans
+// `apercus.json` (`apercu.rs`) ; la fenêtre ne reçoit qu'une `apercu::Vue`.
+// Rien de tout cela n'existe dans l'édition App Store.
+
+/// Ce build sait-il partager un aperçu ? Sans réseau : une adresse compilée.
+#[cfg(not(feature = "mas"))]
+#[tauri::command]
+fn apercu_offert() -> bool {
+    colophon_core::apercu::APERCU_URL.is_some()
+}
+
+/// L'adresse, le mode, le dossier de données et la clé de l'album ouvert.
+#[cfg(not(feature = "mas"))]
+fn apercu_contexte(
+    app: &tauri::AppHandle,
+) -> Result<(&'static str, colophon_core::relais::Mode, PathBuf, String), String> {
+    let (Some(base), Some(mode)) = (
+        colophon_core::apercu::APERCU_URL,
+        colophon_core::apercu::APERCU_MODE,
+    ) else {
+        return Err("aucun_apercu".into());
+    };
+    let dir = app
+        .state::<AppState>()
+        .open
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|o| o.dir.clone())
+        .ok_or("aucun_album")?;
+    Ok((base, mode, donnees(app)?, apercu::cle_d_album(&dir)))
+}
+
+/// Relit l'état de l'aperçu de l'album ouvert, quand le panneau d'Envoi
+/// s'ouvre. Sans aperçu créé par cette installation, aucun appel.
+#[cfg(not(feature = "mas"))]
+#[tauri::command]
+async fn apercu_etat(app: tauri::AppHandle) -> Result<apercu::Vue, String> {
+    let (base, mode, dir, cle) = apercu_contexte(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let reseau = colophon_core::relais::Reseau::default();
+        let api = colophon_core::apercu::Apercus::new(base, mode, &reseau);
+        apercu::etat(&state.stock, &dir, &api, &cle)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Ouvre le brouillon d'un partage ou d'une mise à jour. `titre` est celui
+/// de l'album, normalisé par la fenêtre.
+#[cfg(not(feature = "mas"))]
+#[tauri::command]
+async fn apercu_preparer(
+    app: tauri::AppHandle,
+    titre: String,
+    planches: usize,
+) -> Result<(), String> {
+    let (base, mode, dir, cle) = apercu_contexte(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let reseau = colophon_core::relais::Reseau::default();
+        let api = colophon_core::apercu::Apercus::new(base, mode, &reseau);
+        let en_cours = apercu::preparer(&state.stock, &dir, &api, &cle, &titre, planches)?;
+        *state.apercu.lock().unwrap() = Some(en_cours);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Pose une image du brouillon. Les octets arrivent en corps brut de la
+/// requête (pas en tableau de nombres), le nom dans l'en-tête `nom`.
+#[cfg(not(feature = "mas"))]
+#[tauri::command]
+async fn apercu_image(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(octets) = request.body() else {
+        return Err("image_inconnue".into());
+    };
+    let octets = octets.clone();
+    let nom = request
+        .headers()
+        .get("nom")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("image_inconnue")?
+        .to_string();
+    let (base, mode, dir, _) = apercu_contexte(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let reseau = colophon_core::relais::Reseau::default();
+        let api = colophon_core::apercu::Apercus::new(base, mode, &reseau);
+        let mut g = state.apercu.lock().unwrap();
+        let en_cours = g.as_mut().ok_or("aucun_brouillon")?;
+        apercu::image(&state.stock, &dir, &api, en_cours, &nom, &octets)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Publie le brouillon : le lien et l'expiration, tels que le serveur les rend.
+#[cfg(not(feature = "mas"))]
+#[tauri::command]
+async fn apercu_publier(app: tauri::AppHandle) -> Result<apercu::Vue, String> {
+    let (base, mode, dir, _) = apercu_contexte(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let reseau = colophon_core::relais::Reseau::default();
+        let api = colophon_core::apercu::Apercus::new(base, mode, &reseau);
+        let mut g = state.apercu.lock().unwrap();
+        let en_cours = g.as_ref().ok_or("aucun_brouillon")?;
+        let v = apercu::publier(&state.stock, &dir, &api, en_cours);
+        if v.is_ok() {
+            *g = None;
+            apercu::journal(apercu::Evenement::Publie);
+        } else {
+            apercu::journal(apercu::Evenement::Echoue);
+        }
+        v
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Abandonne le brouillon en cours : il expirera de lui-même chez le serveur.
+#[cfg(not(feature = "mas"))]
+#[tauri::command]
+fn apercu_annuler(state: State<'_, AppState>) {
+    *state.apercu.lock().unwrap() = None;
+}
+
+/// Supprime l'aperçu de l'album ouvert, chez le serveur d'abord.
+#[cfg(not(feature = "mas"))]
+#[tauri::command]
+async fn apercu_supprimer(app: tauri::AppHandle) -> Result<(), String> {
+    let (base, mode, dir, cle) = apercu_contexte(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let reseau = colophon_core::relais::Reseau::default();
+        let api = colophon_core::apercu::Apercus::new(base, mode, &reseau);
+        let r = apercu::supprimer(&state.stock, &dir, &api, &cle);
+        if r.is_ok() {
+            apercu::journal(apercu::Evenement::Supprime);
+        }
+        r
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -3224,6 +3387,20 @@ pub fn run() {
             relais_oublier,
             relais_relire,
             relais_annuler,
+            #[cfg(not(feature = "mas"))]
+            apercu_offert,
+            #[cfg(not(feature = "mas"))]
+            apercu_etat,
+            #[cfg(not(feature = "mas"))]
+            apercu_preparer,
+            #[cfg(not(feature = "mas"))]
+            apercu_image,
+            #[cfg(not(feature = "mas"))]
+            apercu_publier,
+            #[cfg(not(feature = "mas"))]
+            apercu_annuler,
+            #[cfg(not(feature = "mas"))]
+            apercu_supprimer,
             album_existant,
             police_absents,
             polices_de_famille,
@@ -3609,9 +3786,10 @@ mod tests {
         assert_eq!(nom_de_fichier_pdf("///"), "album.pdf");
     }
 
-    /// Le rapport de Signaler ne cite jamais `commande.json`, même quand un
-    /// tel fichier traîne au dossier de données avec une clé dedans : la
-    /// garde existe avant que S-s3 n'y remette un secret d'intention.
+    /// Le rapport de Signaler ne cite jamais `commande.json` ni `apercus.json`,
+    /// même quand de tels fichiers traînent au dossier de données avec une clé
+    /// dedans : la garde existe avant que S-s3 n'y remette un secret
+    /// d'intention, et elle couvre le jeton d'un aperçu (A19).
     #[test]
     fn le_rapport_ne_cite_jamais_commande_json() {
         let dir =
@@ -3626,13 +3804,28 @@ mod tests {
             format!(r#"{{"intentions":[{{"id":"x","secret":"{cle}","mode":"sandbox","date":"2026-10-09","etat":"commandee"}}]}}"#),
         )
         .unwrap();
+        // Et la forme d'A-s2 : un identifiant et un jeton de gestion par aperçu.
+        let jeton = "f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f";
+        let id_apercu = "0123456789abcdef0123456789abcdef";
+        std::fs::write(
+            dir.join("apercus.json"),
+            format!(r#"{{"installation":"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d","apercus":[{{"id":"{id_apercu}","jeton":"{jeton}","mode":"sandbox","album":"cle"}}]}}"#),
+        )
+        .unwrap();
         colophon_core::log::line("le rapport est bâti");
         let r = serde_json::to_string(&rapport("1.0.0".into(), None)).unwrap();
         assert!(
             r.contains("le rapport est bâti"),
             "le journal a bien été lu : {r}"
         );
-        for interdit in ["commande.json", cle] {
+        for interdit in [
+            "commande.json",
+            cle,
+            "apercus.json",
+            jeton,
+            id_apercu,
+            "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+        ] {
             assert!(!r.contains(interdit), "{interdit} dans le rapport");
         }
         std::fs::remove_dir_all(&dir).unwrap();

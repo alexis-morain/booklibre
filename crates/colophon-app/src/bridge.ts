@@ -13,6 +13,8 @@ import { albumDOrigine, texteDemo } from "./demo";
 import { Dump, setGeometrie, setGeometrieFormat } from "./geometrie";
 import { Lang, langue, t } from "./i18n";
 import type { IntentionVue, Offre, Pays, Progres } from "./commande";
+import type { VueApercu } from "./apercu";
+import { saveurMas } from "./saveur";
 
 export const inTauri =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -1570,3 +1572,67 @@ export const relaisRelire = (id?: string) => relaisAppel<Relu>("relais_relire", 
 
 /** Annule une commande passée. Trop tard, l'erreur porte `trop_tard`. */
 export const relaisAnnuler = (id: string) => relaisAppel<Relu>("relais_annuler", "annuler", { id });
+
+
+// ---- L'aperçu partageable (A-s2) ---------------------------------------------
+//
+// Les appels partent du moteur, jamais de la fenêtre, et sur un geste : le
+// panneau d'Envoi relit l'état à son ouverture (sans appel réseau tant que
+// cette installation n'a créé aucun aperçu), puis « Partager », « Mettre à
+// jour » et « Supprimer » appellent chacun le Worker. L'identifiant et le jeton
+// de gestion restent dans `apercus.json` ; ce qui revient ici est une
+// `VueApercu`. Au harnais, `/__dev/apercu/*` rejoue le contrat en mémoire.
+
+async function apercuDev<T>(action: string, corps: object = {}): Promise<T> {
+  const res = await fetch(`/__dev/apercu/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(corps),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(text);
+  return JSON.parse(text);
+}
+
+/** Ce build offre-t-il l'aperçu ? Une adresse compilée, hors version App
+ *  Store : sans réseau. La démo l'offre sans rien appeler (`useApercu`). */
+export async function apercuOffert(): Promise<boolean> {
+  if (saveurMas()) return false;
+  return inTauri ? invoke<boolean>("apercu_offert") : apercuDev<boolean>("offert");
+}
+
+/** Relit l'état de l'aperçu de l'album ouvert. Aucun appel au serveur tant
+ *  que cette installation n'en a pas créé un pour cet album. */
+export const apercuEtat = () =>
+  inTauri ? invoke<VueApercu>("apercu_etat") : apercuDev<VueApercu>("etat");
+
+/** Ouvre le brouillon d'un partage (ou d'une mise à jour, au même lien). */
+export const apercuPreparer = (titre: string, planches: number) =>
+  inTauri ? invoke<void>("apercu_preparer", { titre, planches }) : apercuDev<void>("preparer", { titre, planches });
+
+/** Envoie une image du brouillon. Les octets partent en corps brut, pas en
+ *  tableau de nombres ; le nom dans l'en-tête `nom`. */
+export async function apercuImage(nom: string, octets: Uint8Array): Promise<void> {
+  if (inTauri) {
+    await invoke<void>("apercu_image", octets, { headers: { nom } });
+    return;
+  }
+  const res = await fetch("/__dev/apercu/image", {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream", nom },
+    body: octets as unknown as BodyInit,
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+/** Publie : le lien et l'expiration que le serveur a fixés. */
+export const apercuPublier = () =>
+  inTauri ? invoke<VueApercu>("apercu_publier") : apercuDev<VueApercu>("publier");
+
+/** Abandonne le brouillon en cours, sans rien supprimer en ligne. */
+export const apercuAnnuler = () =>
+  inTauri ? invoke<void>("apercu_annuler") : apercuDev<void>("annuler");
+
+/** Supprime l'aperçu de l'album ouvert, chez le serveur d'abord. */
+export const apercuSupprimer = () =>
+  inTauri ? invoke<void>("apercu_supprimer") : apercuDev<void>("supprimer");

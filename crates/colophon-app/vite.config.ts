@@ -5,6 +5,7 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { Plugin, ViteDevServer } from "vite";
+import { creerFauxApercu } from "./src/apercu-faux";
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
@@ -122,6 +123,7 @@ function albumDevServer(dir: string): Plugin {
       // réponse a la forme de la commande Tauri : le nom du dossier, jamais
       // son chemin.
       server.middlewares.use("/__dev/relais", relaisDev());
+      server.middlewares.use("/__dev/apercu", apercuDev());
       server.middlewares.use("/__dev/preparer", (req, res) => {
         if (req.method !== "POST") {
           res.statusCode = 405;
@@ -758,6 +760,26 @@ function relaisDev() {
         res.statusCode = m.includes("trop_tard") ? 409 : 500;
         res.end(m);
       }
+    });
+  };
+}
+
+/**
+ * Le faux Worker d'aperçu (A-s2) : `src/apercu-faux.ts`, branché sur
+ * `/__dev/apercu/<action>`. Le corps d'une action est un JSON, celui de
+ * `image` les octets du JPEG, avec son nom dans l'en-tête `nom`.
+ */
+function apercuDev() {
+  const faux = creerFauxApercu();
+  return (req: any, res: any) => {
+    const action = (req.url ?? "").replace(/^\//, "").split("?")[0];
+    const morceaux: Buffer[] = [];
+    req.on("data", (c: Buffer) => morceaux.push(c));
+    req.on("end", () => {
+      const r = faux.traiter(action, { nom: req.headers["nom"] as string | undefined }, new Uint8Array(Buffer.concat(morceaux)));
+      res.statusCode = r.statut;
+      res.setHeader("Content-Type", r.statut === 200 ? "application/json" : "text/plain; charset=utf-8");
+      res.end(r.corps);
     });
   };
 }
