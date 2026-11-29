@@ -53,6 +53,10 @@ pub struct BuildOptions {
     /// `album.json`, which is where the rebuild writes. A fresh build has
     /// none, and « none » means the face this crate ships.
     pub police: Option<model::Police>,
+    /// La face des titres et le nom du thème, reportés comme `police` : un
+    /// champ que `BuildOptions` ne porte pas est détruit par la recomposition.
+    pub police_titres: Option<model::Police>,
+    pub theme: Option<String>,
     /// Le jour de la composition, celui que le colophon imprime (« composé
     /// le »). `None` est le cas ordinaire : l'horloge, ou
     /// `SOURCE_DATE_EPOCH` quand il est posé, la même lecture que l'instant
@@ -103,6 +107,8 @@ impl Default for BuildOptions {
             variantes: Vec::new(),
             reglages: std::collections::BTreeMap::new(),
             police: None,
+            police_titres: None,
+            theme: None,
             aujourdhui: None,
             langue: crate::langue::Langue::Fr,
             legendes: None,
@@ -882,6 +888,8 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         album.densite = densite;
         album.reglages = opts.reglages.clone();
         album.police = opts.police.clone();
+        album.police_titres = opts.police_titres.clone();
+        album.theme = opts.theme.clone();
 
         let total_kept: usize = base.iter().map(|c| c.photos.len()).sum();
         let mut budget = if petit {
@@ -1757,6 +1765,8 @@ pub fn elaguer_polices_objet(dir: &Path, album: &model::Album) -> usize {
                 .filter_map(|c| c.back_police.as_ref())
                 .map(|p| p.fichier.as_str()),
         )
+        // Et la face des titres (T-s1), de la même grammaire.
+        .chain(album.police_titres.iter().map(|p| p.fichier.as_str()))
         .collect();
     let Ok(entrees) = fs::read_dir(dir) else {
         return 0;
@@ -3737,6 +3747,23 @@ mod tests {
             dir.join(crate::font::POLICE_TTF).exists(),
             "le livre n'est jamais touché"
         );
+        // Et la face des titres (T-s1), de la même grammaire : celui qui la
+        // nomme la garde, quand plus personne d'autre ne nomme rien.
+        fs::write(dir.join("objet-Titres.ttf"), b"x").unwrap();
+        album.cover = None;
+        album.police_titres = Some(police_d_objet("objet-Titres.ttf"));
+        assert_eq!(
+            elaguer_polices_objet(&dir, &album),
+            1,
+            "seule celle de la quatrième part"
+        );
+        assert!(
+            dir.join("objet-Titres.ttf").exists(),
+            "celle des titres reste"
+        );
+        album.police_titres = None;
+        assert_eq!(elaguer_polices_objet(&dir, &album), 1);
+        assert!(!dir.join("objet-Titres.ttf").exists());
         assert_eq!(elaguer_polices_objet(&dir.join("absent"), &album), 0);
         let _ = fs::remove_dir_all(&dir);
     }

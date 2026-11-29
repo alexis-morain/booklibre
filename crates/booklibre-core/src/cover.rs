@@ -516,6 +516,7 @@ fn draw_front(
     plate(
         content,
         ecrivain,
+        1,
         x,
         subtitle_y,
         subtitle_pt,
@@ -523,8 +524,16 @@ fn draw_front(
         encre,
         &cover.subtitle,
     );
+    // La face des titres (T-s1) : absente, `ressource` rend la face du livre
+    // sans rien lire. Résolue seulement si un titre s'imprime, pour qu'une face
+    // inutilisée n'entre pas dans le fichier.
+    let face = if title.is_empty() {
+        1
+    } else {
+        ecrivain.ressource(album.police_titres.as_ref())
+    };
     plate(
-        content, ecrivain, x, title_y, title_pt, over_photo, encre, title,
+        content, ecrivain, face, x, title_y, title_pt, over_photo, encre, title,
     );
 }
 
@@ -543,11 +552,16 @@ fn draw_spine(
         if spine.w >= SPINE_TEXT_MIN_MM {
             let title = cover_title(album, cover);
             let size = SPINE_PT_AT_210 * scale;
-            let width = ecrivain.largeur_mm(title, size);
+            let face = if title.is_empty() {
+                1
+            } else {
+                ecrivain.ressource(album.police_titres.as_ref())
+            };
+            let width = ecrivain.largeur_mm_dans(face, title, size);
 
             let cx = spine.x + spine.w / 2.0 - size * PT_TO_MM * 0.35;
             let cy = spine.y + (spine.h - width) / 2.0;
-            rotated(content, ecrivain, cx, cy, size, encre, title);
+            rotated(content, ecrivain, face, cx, cy, size, encre, title);
         }
     }
 }
@@ -813,6 +827,7 @@ const PT_TO_MM: f64 = 25.4 / 72.0;
 fn plate(
     content: &mut String,
     ecrivain: &mut pdf::Ecrivain,
+    face: usize,
     x: f64,
     y: f64,
     size: f64,
@@ -827,16 +842,16 @@ fn plate(
         pdf::text_op(
             content,
             ecrivain,
-            1,
+            face,
             x + SHADOW_OFFSET,
             y - SHADOW_OFFSET,
             size,
             SHADOW,
             s,
         );
-        pdf::text_op(content, ecrivain, 1, x, y, size, PAPER, s);
+        pdf::text_op(content, ecrivain, face, x, y, size, PAPER, s);
     } else {
-        pdf::text_op(content, ecrivain, 1, x, y, size, encre, s);
+        pdf::text_op(content, ecrivain, face, x, y, size, encre, s);
     }
 }
 
@@ -847,6 +862,7 @@ fn plate(
 fn rotated(
     content: &mut String,
     ecrivain: &mut pdf::Ecrivain,
+    face: usize,
     x: f64,
     y: f64,
     size: f64,
@@ -854,7 +870,7 @@ fn rotated(
     s: &str,
 ) {
     let mut run = String::new();
-    pdf::text_op(&mut run, ecrivain, 1, 0.0, 0.0, size, rgb, s);
+    pdf::text_op(&mut run, ecrivain, face, 0.0, 0.0, size, rgb, s);
     let mm_to_pt = 72.0 / 25.4;
     content.push_str(&format!(
         "q 0 1 -1 0 {:.2} {:.2} cm\n{run}Q\n",
@@ -1124,6 +1140,53 @@ mod tests {
             1,
             "{content}"
         );
+    }
+
+    /// **La face des titres (T-s1)** : le titre de la couverture et celui du
+    /// dos passent dans la seconde face du document, pas le sous-titre, et sans
+    /// la face rien ne change (`/F1` seule).
+    #[test]
+    fn le_titre_de_couverture_et_du_dos_suivent_la_face_des_titres() {
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-cover-titres-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let nom = "objet-BooklibreTest-Regular.ttf";
+        std::fs::write(dir.join(nom), font::tests::face_latin1()).unwrap();
+        let police = crate::model::Police {
+            fichier: nom.into(),
+            postscript: "BooklibreTest-Regular".into(),
+            nom: "Booklibre Test Regular".into(),
+        };
+        // 96 pages en cartonné : un dos assez large pour porter le titre.
+        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let mut album = album_de(48);
+        let g = geometry(&album, cp);
+        assert!(g.spine_mm() >= SPINE_TEXT_MIN_MM, "{}", g.spine_mm());
+        let cover = Cover {
+            title: "Corse".into(),
+            subtitle: "Été".into(),
+            ..Default::default()
+        };
+        let rendre = |album: &Album| {
+            let mut content = String::new();
+            let mut e = pdf::Ecrivain::depuis(font::face_projet(), Some(&dir));
+            draw_text(&mut content, &mut e, &g, album, &cover, pdf::TEXT_INK);
+            content
+        };
+        let sans = rendre(&album);
+        assert_eq!(sans.matches("/F2 ").count(), 0, "{sans}");
+        album.police_titres = Some(police);
+        let avec = rendre(&album);
+        // Le titre de la face avant et celui du dos : deux emplois de `/F2`.
+        // Le sous-titre et le texte de la quatrième restent dans `/F1`.
+        assert_eq!(avec.matches("/F2 ").count(), 2, "{avec}");
+        assert_eq!(
+            avec.matches("/F1 ").count(),
+            sans.matches("/F1 ").count() - 2,
+            "{avec}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The quatrième's wrap, through the one [`crate::scene::replier`].
