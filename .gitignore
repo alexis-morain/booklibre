@@ -22,7 +22,7 @@ __pycache__/
 !/design/rendu/comparaison.png
 
 # Le profil d'approvisionnement de la version Mac App Store : `scripts/mas.sh`
-# le copie depuis $COLOPHON_MAS_PROFIL le temps d'une construction.
+# le copie depuis $BOOKLIBRE_MAS_PROFIL le temps d'une construction.
 /crates/booklibre-app/src-tauri/embedded.provisionprofile
 
 # Le build web de la démo et ses enregistrements (scripts/demo.sh)

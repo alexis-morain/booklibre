@@ -554,7 +554,7 @@ export function jalonsAtteints(i: IntentionVue): number {
 }
 
 /** Le moins cher de la grille, en centimes : le « à partir de » de la porte
- *  Colophon. Null sans grille : l'écran ne dit alors aucun prix. */
+ *  Booklibre. Null sans grille : l'écran ne dit alors aucun prix. */
 export function prixAPartirDe(grille: Niveau[]): number | null {
   return grille.length ? Math.min(...grille.map((n) => n.prix_ttc_centimes)) : null;
 }

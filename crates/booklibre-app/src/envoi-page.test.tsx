@@ -159,7 +159,7 @@ const LISTE_NOIRE: Record<Lang, RegExp[]> = {
 
 describe("Envoi, pour quelqu'un qui fait un album", () => {
   for (const lang of ["fr", "en"] as const) {
-    for (const porte of ["colophon", "pdf"] as const) {
+    for (const porte of ["booklibre", "pdf"] as const) {
       it(`ne montre aucun mot d'imprimeur hors d'un repli (${lang}, porte ${porte})`, () => {
         const html = rendu(lang, FRANCE, porte);
         const texte = visible(html);
@@ -171,12 +171,12 @@ describe("Envoi, pour quelqu'un qui fait un album", () => {
       const pdf = rendu(lang, FRANCE, "pdf");
       expect(pdf).toMatch(/<details class="envoi-imprimeurs"><summary>/);
       expect(pdf).toContain("490,5");
-      expect(rendu(lang, FRANCE, "colophon")).not.toContain("envoi-imprimeurs");
+      expect(rendu(lang, FRANCE, "booklibre")).not.toContain("envoi-imprimeurs");
     });
   }
 
   it("dit le verdict vert en une ligne, et le livre en trois", () => {
-    const texte = visible(rendu("fr", FRANCE, "colophon"));
+    const texte = visible(rendu("fr", FRANCE, "booklibre"));
     expect(texte).toContain("Votre livre est prêt.");
     expect(texte).toContain("21 × 21 cm");
     expect(texte).toContain("96 pages");
@@ -185,7 +185,7 @@ describe("Envoi, pour quelqu'un qui fait un album", () => {
   });
 
   it("offre deux portes, une seule choisie, et le prix « à partir de » quand il est connu", () => {
-    const html = rendu("fr", FRANCE, "colophon");
+    const html = rendu("fr", FRANCE, "booklibre");
     expect(html).toContain('role="radiogroup"');
     expect(html.match(/role="radio"/g)).toHaveLength(2);
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
@@ -195,7 +195,7 @@ describe("Envoi, pour quelqu'un qui fait un album", () => {
     expect(texte).toContain("livré chez vous en France");
     expect(texte).toContain("Imprimé et relié par notre partenaire Cloudprinter.");
     expect(texte).toContain("à partir de 46,00 €");
-    expect(visible(rendu("fr", FRANCE, "colophon", "cloudprinter", { prixMin: null }))).not.toContain("à partir de");
+    expect(visible(rendu("fr", FRANCE, "booklibre", "cloudprinter", { prixMin: null }))).not.toContain("à partir de");
   });
 
   it("range les pages de début et de fin dans un repli", () => {
@@ -211,7 +211,7 @@ describe("Envoi, pour quelqu'un qui fait un album", () => {
       cause: "la couverture n'a pas de photo",
       remede: "choisissez-en une",
     };
-    const html = rendu("fr", FRANCE, "colophon", "cloudprinter", {
+    const html = rendu("fr", FRANCE, "booklibre", "cloudprinter", {
       report: { ...REPORT, ok: false, bloquants: 1, defauts: [resolution] },
     });
     expect(html.indexOf("envoi-defauts")).toBeGreaterThan(-1);
@@ -256,38 +256,38 @@ describe("à vous de voir", () => {
   });
 
   it("par la porte Booklibre, demande la case qui nomme les pages avant « Faire imprimer »", () => {
-    const html = rendu("fr", FRANCE, "colophon", "cloudprinter", { report: AVEC });
+    const html = rendu("fr", FRANCE, "booklibre", "cloudprinter", { report: AVEC });
     expect(html).toMatch(/<input type="checkbox"[^>]*class="envoi-acquittement-case"/);
     expect(visible(html)).toContain(
       "Je sais que la page 5 risque d’imprimer floue (sous 250 ppi), et j’accepte que sa netteté s’écarte de celle d’un livre photo.",
     );
     expect(bouton(html)).toContain("disabled");
-    const coche = rendu("fr", FRANCE, "colophon", "cloudprinter", { report: AVEC, acquitte: true });
+    const coche = rendu("fr", FRANCE, "booklibre", "cloudprinter", { report: AVEC, acquitte: true });
     expect(bouton(coche)).not.toContain("disabled");
     // Sans page sous le plancher, pas de case.
-    expect(rendu("fr", FRANCE, "colophon")).not.toContain("envoi-acquittement");
+    expect(rendu("fr", FRANCE, "booklibre")).not.toContain("envoi-acquittement");
     expect(rendu("fr", FRANCE, "pdf", "cloudprinter", { report: AVEC })).not.toContain("envoi-acquittement-case");
   });
 
   it("grise « Faire imprimer » au-delà de 200 pages et dit pourquoi, la porte PDF reste ouverte", () => {
     const long = (pages: number): PrevolReport => ({ ...REPORT, fiche: { ...REPORT.fiche, pages_interieur: pages } });
     for (const [pages, grise] of [[488, true], [201, true], [200, false], [198, false]] as const) {
-      const html = rendu("fr", FRANCE, "colophon", "cloudprinter", { report: long(pages), limitePages: 200 });
+      const html = rendu("fr", FRANCE, "booklibre", "cloudprinter", { report: long(pages), limitePages: 200 });
       expect(bouton(html).includes("disabled"), `${pages} pages`).toBe(grise);
       expect(html.includes('aria-describedby="envoi-trop-de-pages"'), `${pages} pages`).toBe(grise);
       expect(visible(html).includes("La commande dans Booklibre va jusqu’à 200 pages"), `${pages} pages`).toBe(grise);
     }
-    expect(visible(rendu("en", FRANCE, "colophon", "cloudprinter", { report: long(488), limitePages: 200 }))).toContain(
+    expect(visible(rendu("en", FRANCE, "booklibre", "cloudprinter", { report: long(488), limitePages: 200 }))).toContain(
       "This book has 488 pages. Ordering in Booklibre goes up to 200 pages",
     );
     const pdf = rendu("fr", FRANCE, "pdf", "cloudprinter", { report: long(488), limitePages: 200 });
     expect(bouton(pdf)).not.toContain("disabled");
     expect(pdf).not.toContain("envoi-trop-de-pages");
     // Sans limite lue, rien ne se grise.
-    expect(bouton(rendu("fr", FRANCE, "colophon", "cloudprinter", { report: long(488) }))).not.toContain("disabled");
+    expect(bouton(rendu("fr", FRANCE, "booklibre", "cloudprinter", { report: long(488) }))).not.toContain("disabled");
     // 202 puis 198 : le même écran se réactive, sans rechargement.
-    expect(bouton(rendu("fr", FRANCE, "colophon", "cloudprinter", { report: long(202), limitePages: 200 }))).toContain("disabled");
-    expect(bouton(rendu("fr", FRANCE, "colophon", "cloudprinter", { report: long(198), limitePages: 200 }))).not.toContain("disabled");
+    expect(bouton(rendu("fr", FRANCE, "booklibre", "cloudprinter", { report: long(202), limitePages: 200 }))).toContain("disabled");
+    expect(bouton(rendu("fr", FRANCE, "booklibre", "cloudprinter", { report: long(198), limitePages: 200 }))).not.toContain("disabled");
   });
 
   it("grise toujours sur ce que l'imprimeur refuse", () => {
@@ -305,7 +305,7 @@ describe("Comment ça se passe", () => {
   // commande. L'encadré n'y mène donc nulle part (A4, décision 10).
   for (const lang of ["fr", "en"] as const) {
     it(`ne mène jamais à Signaler (${lang})`, () => {
-      const html = rendu(lang, FRANCE, "colophon");
+      const html = rendu(lang, FRANCE, "booklibre");
       const encadre = html.match(/<aside class="rassurance"[\s\S]*?<\/aside>/)?.[0];
       expect(encadre).toBeDefined();
       expect(encadre).not.toMatch(/<button|<a /);
@@ -317,7 +317,7 @@ describe("Comment ça se passe", () => {
 describe("le livre et son fond", () => {
   it("montre le livre en volume, et les huit pastilles sous lui", () => {
     setLangue("fr");
-    const html = rendu("fr", FRANCE, "colophon");
+    const html = rendu("fr", FRANCE, "booklibre");
     expect(html).toContain("livre3d");
     expect(html).toContain("La couleur du fond de la couverture et du dos.");
     expect(html.match(/class="fond-pastille[^"]*"/g)?.length).toBeGreaterThanOrEqual(3);
@@ -361,7 +361,7 @@ describe("Envoi et l'aperçu partageable (A-s2)", () => {
 
   it("n'affiche rien sans adresse d'aperçu compilée, ni dans la version App Store", () => {
     for (const lang of ["fr", "en"] as const) {
-      const html = rendu(lang, FRANCE, "colophon", "cloudprinter", { apercu: null });
+      const html = rendu(lang, FRANCE, "booklibre", "cloudprinter", { apercu: null });
       expect(html).not.toContain("envoi-apercu");
       expect(visible(html)).not.toMatch(/Partager un aperçu|Share a preview/);
       expect(rendu(lang, FRANCE, "pdf")).not.toContain("envoi-apercu");
@@ -369,7 +369,7 @@ describe("Envoi et l'aperçu partageable (A-s2)", () => {
   });
 
   it("affiche le bloc sous l'action, sur l'une ou l'autre porte", () => {
-    for (const porte of ["colophon", "pdf"] as const) {
+    for (const porte of ["booklibre", "pdf"] as const) {
       const html = rendu("fr", FRANCE, porte, "cloudprinter", { apercu: controle({ genre: "aucun" }) });
       expect(html).toContain('class="envoi-apercu"');
       expect(html.indexOf("envoi-actions")).toBeLessThan(html.indexOf("envoi-apercu"));
@@ -379,7 +379,7 @@ describe("Envoi et l'aperçu partageable (A-s2)", () => {
 
   it("le bloc n'ajoute aucun mot d'imprimeur à l'écran", () => {
     for (const lang of ["fr", "en"] as const) {
-      const texte = visible(rendu(lang, FRANCE, "colophon", "cloudprinter", { apercu: controle({ genre: "aucun" }) }));
+      const texte = visible(rendu(lang, FRANCE, "booklibre", "cloudprinter", { apercu: controle({ genre: "aucun" }) }));
       for (const mot of LISTE_NOIRE[lang]) expect(texte, String(mot)).not.toMatch(mot);
     }
   });

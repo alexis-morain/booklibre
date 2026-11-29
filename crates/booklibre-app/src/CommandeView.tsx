@@ -102,7 +102,7 @@ export function useRelais(): { relais: Relais | null; sonde: boolean; sonder: ()
         const r = relaisDe(p);
         // La release publique n'en porte aucun : ce n'est pas une panne,
         // mais au harnais comme dans une release de test on doit le voir.
-        if (r.etat === "absent") console.info("colophon : aucun relais compilé, Commander ne s'offre pas");
+        if (r.etat === "absent") console.info("booklibre : aucun relais compilé, Commander ne s'offre pas");
         setRelais(r);
         setSonde(false);
       },

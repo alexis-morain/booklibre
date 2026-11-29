@@ -1582,13 +1582,13 @@ mod tests {
     fn sans_case_vide_rien_ne_se_mesure() {
         // Un dossier sans rien : sans case vide, aucune lecture et aucune note.
         let a = album(vec![pleine_page(&["p.jpg"])]);
-        let r = remplir(Path::new("/nulle-part/colophon-remplir"), &a).unwrap();
+        let r = remplir(Path::new("/nulle-part/booklibre-remplir"), &a).unwrap();
         assert!(r.poses.is_empty() && r.restees.is_empty() && r.note.is_none());
     }
 
     #[test]
     fn un_dossier_sans_mesure_laisse_les_cases_vides_et_le_dit() {
-        let dir = std::env::temp_dir().join(format!("colophon-remplir-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-remplir-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let a = album(vec![pleine_page(&["p.jpg"]), vide()]);
@@ -1607,7 +1607,7 @@ mod tests {
     /// une panique ni une erreur — c'est un état atteignable à la main.
     #[test]
     fn un_dossier_sans_releve_ni_vignettes_rend_une_liste_vide_et_le_dit() {
-        let dir = std::env::temp_dir().join(format!("colophon-reserve-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-reserve-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let a = album(vec![planche(&["p.jpg"])]);
@@ -1630,7 +1630,7 @@ mod tests {
     #[test]
     fn des_vignettes_sans_originaux_classent_sur_la_nettete_et_le_disent() {
         let dir =
-            std::env::temp_dir().join(format!("colophon-reserve-vignettes-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-reserve-vignettes-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let cache = dir.join(".cache").join("thumbs");
         std::fs::create_dir_all(&cache).unwrap();
@@ -1703,13 +1703,13 @@ mod tests {
 
     /// Le banc de l'œil : la réserve d'un vrai album, pour chaque planche
     /// demandée, et ce que coûte le second appel une fois les vignettes
-    /// mesurées. `COLOPHON_ALBUM=.albums/corse-2013 cargo test -p
+    /// mesurées. `BOOKLIBRE_ALBUM=.albums/corse-2013 cargo test -p
     /// booklibre-core --release banc_reserve_du_mac -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn banc_reserve_du_mac() {
         let dir = std::path::PathBuf::from(
-            std::env::var("COLOPHON_ALBUM").expect("COLOPHON_ALBUM=<dossier d'album>"),
+            std::env::var("BOOKLIBRE_ALBUM").expect("BOOKLIBRE_ALBUM=<dossier d'album>"),
         );
         let album: Album =
             serde_json::from_str(&std::fs::read_to_string(dir.join("album.json")).unwrap())

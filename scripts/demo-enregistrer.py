@@ -54,7 +54,7 @@ class Harnais:
         self.proc: subprocess.Popen | None = None
 
     def __enter__(self):
-        env = dict(os.environ, COLOPHON_ALBUM=str(self.album))
+        env = dict(os.environ, BOOKLIBRE_ALBUM=str(self.album))
         self.proc = subprocess.Popen(
             ["npx", "vite", "--port", str(PORT), "--strictPort"],
             cwd=APP, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

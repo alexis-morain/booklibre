@@ -88,8 +88,8 @@ export function TemplatePicker({
   // The Planche menu's « Gabarit… » opens the same panel as a click.
   useEffect(() => {
     const onOpen = () => setOpen(true);
-    window.addEventListener("colophon:gabarit", onOpen);
-    return () => window.removeEventListener("colophon:gabarit", onOpen);
+    window.addEventListener("booklibre:gabarit", onOpen);
+    return () => window.removeEventListener("booklibre:gabarit", onOpen);
   }, []);
 
   // One entry per arrangement, grouped by how many photos it holds: the

@@ -77,7 +77,7 @@ typography:
     fontFamily: "{typography.display.fontFamily}"
     fontFeature: "tnum"
   book:
-    fontFamily: "colophon-album, Source Sans 3, sans-serif"
+    fontFamily: "booklibre-album, Source Sans 3, sans-serif"
     fontWeight: 400
 rounded:
   tag: "4px"

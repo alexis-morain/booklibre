@@ -19,15 +19,17 @@
 // key in `localStorage`, no library.
 
 import { useSyncExternalStore } from "react";
+import { lireCle } from "./stockage";
 
 export type Rendu = "dom" | "canvas";
 
-const CLE = "colophon.rendu";
+const CLE = "booklibre.rendu";
+const ANCIENNE = "colophon.rendu";
 
 let courant: Rendu = (() => {
   try {
     const garde =
-      typeof localStorage === "undefined" ? null : localStorage.getItem(CLE);
+      lireCle(CLE, ANCIENNE);
     if (garde === "dom" || garde === "canvas") return garde;
   } catch {
     /* un stockage bloqué ne coûte que la mémoire du choix */

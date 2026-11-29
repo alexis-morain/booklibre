@@ -1,6 +1,6 @@
 // La feuille qui tourne : le modèle, et rien qui touche au DOM.
 //
-// L'unité de Colophon est la planche double. La feuille de papier, elle, n'en
+// L'unité de Booklibre est la planche double. La feuille de papier, elle, n'en
 // est pas une : elle porte au recto la page de droite de la planche N, et au
 // verso la page de gauche de la planche N + 1. Un livre relié n'a pas d'autre
 // géométrie, et celle-ci tombe juste avec l'invariant du projet — aucune image

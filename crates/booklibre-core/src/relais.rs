@@ -27,7 +27,7 @@ use std::path::Path;
 use std::time::Duration;
 
 /// L'adresse du relais sandbox.
-const SANDBOX: &str = "https://colophon-relais-sandbox.alexis-c1f.workers.dev";
+const SANDBOX: &str = "https://booklibre-relais-sandbox.alexis-c1f.workers.dev";
 
 /// L'adresse du relais pour un build de debug ou de release : le sandbox en
 /// debug ; en release, le sandbox si la compilation l'a demandé (`sandbox`,
@@ -59,14 +59,14 @@ pub const fn mode_pour(debug: bool, sandbox: bool, reel: Option<&'static str>) -
     }
 }
 
-/// `COLOPHON_RELAIS_SANDBOX` : absent, ou `1` exactement. Toute autre valeur
+/// `BOOKLIBRE_RELAIS_SANDBOX` : absent, ou `1` exactement. Toute autre valeur
 /// arrête le build, comme une adresse réelle refusée : un `0` qui
 /// brancherait quand même le sandbox serait le piège.
 pub const fn sandbox_valide(v: Option<&'static str>) -> Result<bool, &'static str> {
     match v {
         None => Ok(false),
         Some(v) if v.len() == 1 && v.as_bytes()[0] == b'1' => Ok(true),
-        Some(_) => Err("COLOPHON_RELAIS_SANDBOX : 1, ou ne pas la poser"),
+        Some(_) => Err("BOOKLIBRE_RELAIS_SANDBOX : 1, ou ne pas la poser"),
     }
 }
 
@@ -74,7 +74,7 @@ pub const fn sandbox_valide(v: Option<&'static str>) -> Result<bool, &'static st
 /// compilation, plutôt que de laisser l'un gagner en silence.
 pub const fn relais_unique(sandbox: bool, reel: Option<&'static str>) -> Result<(), &'static str> {
     if sandbox && reel.is_some() {
-        Err("COLOPHON_RELAIS_SANDBOX et COLOPHON_RELAIS_REEL : l'un ou l'autre")
+        Err("BOOKLIBRE_RELAIS_SANDBOX et BOOKLIBRE_RELAIS_REEL : l'un ou l'autre")
     } else {
         Ok(())
     }
@@ -90,10 +90,10 @@ pub const fn reel_valide(reel: Option<&'static str>) -> Result<Option<&'static s
     };
     match hote_seul(url) {
         Ok(()) => Ok(Some(url)),
-        Err(RefusHote::Forme) => Err("COLOPHON_RELAIS_REEL : https:// suivi d'un hôte"),
-        Err(RefusHote::EtiquetteVide) => Err("COLOPHON_RELAIS_REEL : étiquette vide dans l'hôte"),
+        Err(RefusHote::Forme) => Err("BOOKLIBRE_RELAIS_REEL : https:// suivi d'un hôte"),
+        Err(RefusHote::EtiquetteVide) => Err("BOOKLIBRE_RELAIS_REEL : étiquette vide dans l'hôte"),
         Err(RefusHote::Caractere) => {
-            Err("COLOPHON_RELAIS_REEL : un hôte seul, sans chemin, port, identifiants ni requête")
+            Err("BOOKLIBRE_RELAIS_REEL : un hôte seul, sans chemin, port, identifiants ni requête")
         }
     }
 }
@@ -147,21 +147,21 @@ pub const fn hote_seul(url: &str) -> Result<(), RefusHote> {
     Ok(())
 }
 
-/// Le relais réel que la compilation a reçu par `COLOPHON_RELAIS_REEL`, jugé
+/// Le relais réel que la compilation a reçu par `BOOKLIBRE_RELAIS_REEL`, jugé
 /// par [`reel_valide`] : une adresse refusée fait échouer le build, ici, à
 /// l'évaluation de la constante. La CI publique ne la pose pas : les builds
 /// publiés n'ont aucun relais. Cargo relit la variable à chaque build
 /// (`option_env!` entre dans les dépendances du crate) : la changer
 /// recompile le moteur.
-pub const REEL: Option<&str> = match reel_valide(option_env!("COLOPHON_RELAIS_REEL")) {
+pub const REEL: Option<&str> = match reel_valide(option_env!("BOOKLIBRE_RELAIS_REEL")) {
     Ok(r) => r,
     Err(raison) => panic!("{}", raison),
 };
 
-/// Une release branchée sur le sandbox, par `COLOPHON_RELAIS_SANDBOX=1` à la
+/// Une release branchée sur le sandbox, par `BOOKLIBRE_RELAIS_SANDBOX=1` à la
 /// compilation : le produit final à tester, paiement à la carte de test. La
 /// CI publique ne la pose pas plus que le relais réel.
-pub const SANDBOX_EN_RELEASE: bool = match sandbox_valide(option_env!("COLOPHON_RELAIS_SANDBOX")) {
+pub const SANDBOX_EN_RELEASE: bool = match sandbox_valide(option_env!("BOOKLIBRE_RELAIS_SANDBOX")) {
     Ok(s) => match relais_unique(s, REEL) {
         Ok(()) => s,
         Err(raison) => panic!("{}", raison),
@@ -1240,7 +1240,7 @@ mod tests {
 
     #[test]
     fn l_adresse_du_relais_est_le_sandbox_en_debug_et_le_reel_compile_en_release() {
-        // Sans `COLOPHON_RELAIS_REEL`, la release ne porte rien : c'est ce qui
+        // Sans `BOOKLIBRE_RELAIS_REEL`, la release ne porte rien : c'est ce qui
         // rend Commander inerte dans le bundle publié (décision 3). Le gate
         // tourne en debug, d'où `url_pour`.
         assert_eq!(url_pour(false, false, None), None);
@@ -1293,27 +1293,27 @@ mod tests {
     fn le_relais_reel_compile_est_https_et_un_hote_seul() {
         assert_eq!(reel_valide(None), Ok(None));
         assert_eq!(
-            reel_valide(Some("https://relais.colophon.fr")),
-            Ok(Some("https://relais.colophon.fr"))
+            reel_valide(Some("https://relais.booklibre.fr")),
+            Ok(Some("https://relais.booklibre.fr"))
         );
         assert_eq!(
             reel_valide(Some("https://relais-1.exemple")),
             Ok(Some("https://relais-1.exemple"))
         );
         for refusee in [
-            "http://relais.colophon.fr",
-            "https://relais.colophon.fr/",
-            "https://relais.colophon.fr/v1",
-            "https://relais.colophon.fr:8443",
-            "https://moi:mdp@relais.colophon.fr",
-            "https://relais.colophon.fr?x=1",
-            "https://relais.colophon.fr#x",
+            "http://relais.booklibre.fr",
+            "https://relais.booklibre.fr/",
+            "https://relais.booklibre.fr/v1",
+            "https://relais.booklibre.fr:8443",
+            "https://moi:mdp@relais.booklibre.fr",
+            "https://relais.booklibre.fr?x=1",
+            "https://relais.booklibre.fr#x",
             "https://",
-            "https://.colophon.fr",
-            "https://relais..colophon.fr",
-            "https://relais.colophon.fr.",
-            " https://relais.colophon.fr",
-            "relais.colophon.fr",
+            "https://.booklibre.fr",
+            "https://relais..booklibre.fr",
+            "https://relais.booklibre.fr.",
+            " https://relais.booklibre.fr",
+            "relais.booklibre.fr",
         ] {
             assert!(
                 reel_valide(Some(refusee)).is_err(),
@@ -1843,7 +1843,7 @@ mod tests {
     #[test]
     fn la_demande_lit_les_deux_fichiers_et_refuse_un_autre_papier() {
         let dir =
-            std::env::temp_dir().join(format!("colophon-relais-demande-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-relais-demande-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(LIVRAISON_INTERIEUR), b"abc").unwrap();
@@ -1887,7 +1887,7 @@ mod tests {
     #[test]
     fn le_put_reel_annonce_sa_longueur_et_envoie_le_fichier_en_flux() {
         use std::io::{BufRead, BufReader, Read, Write};
-        let dir = std::env::temp_dir().join(format!("colophon-relais-put-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-relais-put-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let chemin = dir.join(LIVRAISON_INTERIEUR);
@@ -2036,25 +2036,25 @@ mod tests {
 
     /// Le banc du sandbox (`#[ignore]`), à la main : le parcours de l'app
     /// contre le relais sandbox déployé, sur les deux PDF vérifiés de
-    /// `.albums/papier` (`COLOPHON_PAPIER` pour un autre dossier). Intention,
+    /// `.albums/papier` (`BOOKLIBRE_PAPIER` pour un autre dossier). Intention,
     /// les deux PUT (le gros d'abord) avec durée, octets et ETag, `fichiers`,
     /// puis `paiement`, dont on ne garde que l'hôte de l'URL : la session
     /// n'est **ni payée ni ouverte**. Puis deux abandons (S-s4b) : le relais
     /// expire la session chez Stripe, rend 200 deux fois, et l'intention se
     /// relit `abandonnee`. Aucune clé n'est lue.
-    /// La mesure, expurgée (ni secret ni URL), va dans `COLOPHON_MESURE`.
+    /// La mesure, expurgée (ni secret ni URL), va dans `BOOKLIBRE_MESURE`.
     #[test]
     #[ignore]
     fn banc_relais_sandbox() {
         use crate::printer::PrinterProfile;
         use std::time::Instant;
         // Un build de release ne porte aucune adresse : le banc se lance en
-        // debug, ou `COLOPHON_RELAIS` la donne.
-        let base = std::env::var("COLOPHON_RELAIS")
+        // debug, ou `BOOKLIBRE_RELAIS` la donne.
+        let base = std::env::var("BOOKLIBRE_RELAIS")
             .ok()
             .or(RELAIS_URL.map(str::to_string))
-            .expect("aucune adresse de relais : build de debug, ou COLOPHON_RELAIS");
-        let papier = std::env::var("COLOPHON_PAPIER")
+            .expect("aucune adresse de relais : build de debug, ou BOOKLIBRE_RELAIS");
+        let papier = std::env::var("BOOKLIBRE_PAPIER")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|_| {
                 std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.albums/papier")
@@ -2180,7 +2180,7 @@ mod tests {
         assert!(
             !texte.contains("X-Amz-") && !texte.contains("cs_test_") && !texte.contains("cs_live_")
         );
-        let sortie = std::env::var("COLOPHON_MESURE").unwrap_or_else(|_| "/dev/null".into());
+        let sortie = std::env::var("BOOKLIBRE_MESURE").unwrap_or_else(|_| "/dev/null".into());
         std::fs::write(&sortie, texte + "\n").unwrap();
         assert_eq!(etat, "attente_paiement");
         assert_eq!(hote, "checkout.stripe.com");

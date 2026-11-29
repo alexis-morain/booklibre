@@ -412,7 +412,7 @@ export default function App() {
   // bilan, l'aperçu se lit, et l'appliquer passe par `apply` — donc par
   // l'historique, donc par ⌘Z, et l'écriture automatique l'emporte ensuite.
   const [bascule, setBascule] = useState<"recomposer" | "format" | "police" | false>(false);
-  // Les formats que Colophon fait imprimer, pour Recomposer : la liste de
+  // Les formats que Booklibre fait imprimer, pour Recomposer : la liste de
   // l'écran de création, lue une fois.
   const [imprimables, setImprimables] = useState<string[] | null>(null);
   const [basculeFormats, setBasculeFormats] = useState<FormatPreset[]>([]);
@@ -1723,7 +1723,7 @@ export default function App() {
     },
     gabarit: () => {
       if (album && view === "livre" && index >= 0) {
-        window.dispatchEvent(new Event("colophon:gabarit"));
+        window.dispatchEvent(new Event("booklibre:gabarit"));
       }
     },
     "gabarit-suivant": () => cycleGabarit(1),
@@ -1949,7 +1949,7 @@ export default function App() {
       // case : la coller est l'ajouter à la planche affichée.
       if (photoACopier.current) {
         const photo = photoACopier.current;
-        e.clipboardData.setData("application/x-colophon-photo", JSON.stringify(photo));
+        e.clipboardData.setData("application/x-booklibre-photo", JSON.stringify(photo));
         e.clipboardData.setData("text/plain", photo.src);
         e.preventDefault();
         setStatus(t("photo.copiee"));
@@ -1975,7 +1975,7 @@ export default function App() {
       const spread = album!.spreads[index];
       // Une photo copiée s'ajoute à la planche affichée, qui grandit d'une
       // case ; pleine, elle le dit et ne bouge pas.
-      const photoCollee = spread ? e.clipboardData.getData("application/x-colophon-photo") : "";
+      const photoCollee = spread ? e.clipboardData.getData("application/x-booklibre-photo") : "";
       if (photoCollee) {
         e.preventDefault();
         let photo: Slot | null = null;
@@ -2080,16 +2080,16 @@ export default function App() {
       const kind = (e as CustomEvent<string>).detail;
       if (kind === "dater" || kind === "dedater") fire("menu", kind);
     };
-    window.addEventListener("colophon:signaler", onSignal);
-    window.addEventListener("colophon:stockage", onStockage);
-    window.addEventListener("colophon:dater", onDater);
+    window.addEventListener("booklibre:signaler", onSignal);
+    window.addEventListener("booklibre:stockage", onStockage);
+    window.addEventListener("booklibre:dater", onDater);
     const onRemplir = () => fire("menu", "remplir");
-    window.addEventListener("colophon:remplir", onRemplir);
+    window.addEventListener("booklibre:remplir", onRemplir);
     return () => {
-      window.removeEventListener("colophon:remplir", onRemplir);
-      window.removeEventListener("colophon:signaler", onSignal);
-      window.removeEventListener("colophon:stockage", onStockage);
-      window.removeEventListener("colophon:dater", onDater);
+      window.removeEventListener("booklibre:remplir", onRemplir);
+      window.removeEventListener("booklibre:signaler", onSignal);
+      window.removeEventListener("booklibre:stockage", onStockage);
+      window.removeEventListener("booklibre:dater", onDater);
     };
   }, [fire]);
 
@@ -4208,7 +4208,7 @@ function Empty({
   const [format, setFormat] = useState("carre-21");
   const [spreads, setSpreads] = useState(48);
 
-  // The formats Colophon can have printed, and their geometry dumps loaded
+  // The formats Booklibre can have printed, and their geometry dumps loaded
   // ahead: the preview draws the engine's own cells, and switching format
   // should not flash the placeholder while a dump is fetched.
   useEffect(() => {

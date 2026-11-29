@@ -816,9 +816,9 @@ mod tests {
     #[ignore]
     fn banc_raw_du_mac() {
         let dir = std::path::PathBuf::from(std::env::var("HOME").unwrap())
-            .join("Pictures/colophon-testsets/raw");
+            .join("Pictures/booklibre-testsets/raw");
         let mut fichiers: Vec<_> = std::fs::read_dir(&dir)
-            .expect("~/Pictures/colophon-testsets/raw absent")
+            .expect("~/Pictures/booklibre-testsets/raw absent")
             .filter_map(Result::ok)
             .map(|e| e.path())
             .filter(|p| is_raw(p))
@@ -914,7 +914,7 @@ mod tests {
     fn une_photo_p3_garde_ses_valeurs_et_son_profil() {
         use image::ImageEncoder;
         let p3 = std::fs::read("/System/Library/ColorSync/Profiles/Display P3.icc").unwrap();
-        let dir = std::env::temp_dir().join(format!("colophon-heic-p3-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-heic-p3-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("p3.png");
         let rgb = image::RgbImage::from_pixel(16, 16, image::Rgb([200, 100, 50]));

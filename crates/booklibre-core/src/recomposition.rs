@@ -193,7 +193,7 @@ mod tests {
     /// Un dossier de photos jetable et son dossier d'album, pas encore créé.
     fn dossier(nom: &str) -> (PathBuf, PathBuf) {
         let base = std::env::temp_dir().join(format!(
-            "colophon-recomposition-{nom}-{}",
+            "booklibre-recomposition-{nom}-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&base);

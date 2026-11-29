@@ -40,7 +40,7 @@ unsafe impl Send for Acces {}
 #[cfg(all(target_os = "macos", feature = "mas"))]
 impl Drop for Acces {
     fn drop(&mut self) {
-        unsafe { ffi::colophon_signet_finir(self.poignee) }
+        unsafe { ffi::booklibre_signet_finir(self.poignee) }
     }
 }
 
@@ -128,12 +128,12 @@ fn creer(root: &Path) -> Option<Vec<u8>> {
     let c = std::ffi::CString::new(root.as_os_str().as_bytes()).ok()?;
     let mut longueur = 0usize;
     unsafe {
-        let p = ffi::colophon_signet_creer(c.as_ptr(), &mut longueur);
+        let p = ffi::booklibre_signet_creer(c.as_ptr(), &mut longueur);
         if p.is_null() {
             return None;
         }
         let octets = std::slice::from_raw_parts(p, longueur).to_vec();
-        ffi::colophon_signet_liberer(p.cast());
+        ffi::booklibre_signet_liberer(p.cast());
         Some(octets)
     }
 }
@@ -145,12 +145,12 @@ fn commencer(octets: &[u8]) -> Option<(Acces, bool)> {
     let mut perime: std::ffi::c_int = 0;
     unsafe {
         let poignee =
-            ffi::colophon_signet_commencer(octets.as_ptr(), octets.len(), &mut chemin, &mut perime);
+            ffi::booklibre_signet_commencer(octets.as_ptr(), octets.len(), &mut chemin, &mut perime);
         if poignee.is_null() {
             return None;
         }
         let lu = std::ffi::CStr::from_ptr(chemin).to_bytes().to_vec();
-        ffi::colophon_signet_liberer(chemin.cast());
+        ffi::booklibre_signet_liberer(chemin.cast());
         let chemin = PathBuf::from(std::ffi::OsStr::from_bytes(&lu));
         Some((Acces { poignee, chemin }, perime != 0))
     }
@@ -180,17 +180,17 @@ pub mod bureau {
 
     pub fn reveler(cible: &Path) -> std::io::Result<()> {
         let c = c(cible.as_os_str().as_bytes())?;
-        accepte(unsafe { ffi::colophon_bureau_reveler(c.as_ptr()) })
+        accepte(unsafe { ffi::booklibre_bureau_reveler(c.as_ptr()) })
     }
 
     pub fn ouvrir_dossier(dir: &Path) -> std::io::Result<()> {
         let c = c(dir.as_os_str().as_bytes())?;
-        accepte(unsafe { ffi::colophon_bureau_ouvrir(c.as_ptr(), 1) })
+        accepte(unsafe { ffi::booklibre_bureau_ouvrir(c.as_ptr(), 1) })
     }
 
     pub fn ouvrir_url(url: &str) -> std::io::Result<()> {
         let c = c(url.as_bytes())?;
-        accepte(unsafe { ffi::colophon_bureau_ouvrir(c.as_ptr(), 0) })
+        accepte(unsafe { ffi::booklibre_bureau_ouvrir(c.as_ptr(), 0) })
     }
 }
 
@@ -198,17 +198,17 @@ pub mod bureau {
 mod ffi {
     use std::ffi::{c_char, c_int, c_void};
     extern "C" {
-        pub fn colophon_signet_creer(chemin: *const c_char, longueur: *mut usize) -> *mut u8;
-        pub fn colophon_signet_liberer(p: *mut c_void);
-        pub fn colophon_signet_commencer(
+        pub fn booklibre_signet_creer(chemin: *const c_char, longueur: *mut usize) -> *mut u8;
+        pub fn booklibre_signet_liberer(p: *mut c_void);
+        pub fn booklibre_signet_commencer(
             octets: *const u8,
             longueur: usize,
             chemin: *mut *mut c_char,
             perime: *mut c_int,
         ) -> *mut c_void;
-        pub fn colophon_signet_finir(poignee: *mut c_void);
-        pub fn colophon_bureau_reveler(chemin: *const c_char) -> c_int;
-        pub fn colophon_bureau_ouvrir(cible: *const c_char, dossier: c_int) -> c_int;
+        pub fn booklibre_signet_finir(poignee: *mut c_void);
+        pub fn booklibre_bureau_reveler(chemin: *const c_char) -> c_int;
+        pub fn booklibre_bureau_ouvrir(cible: *const c_char, dossier: c_int) -> c_int;
     }
 }
 
@@ -216,10 +216,10 @@ mod ffi {
 mod tests {
     use super::*;
 
-    /// `<temp>/colophon-signet-<tag>-<pid>/<nom>`, avec ses photos, neuf.
+    /// `<temp>/booklibre-signet-<tag>-<pid>/<nom>`, avec ses photos, neuf.
     fn dossier(tag: &str, nom: &str, photos: &[&str]) -> PathBuf {
         let base =
-            std::env::temp_dir().join(format!("colophon-signet-{tag}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-signet-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let d = base.join(nom);
         std::fs::create_dir_all(&d).unwrap();

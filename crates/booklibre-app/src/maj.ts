@@ -1,7 +1,7 @@
 // La veille : est-ce que l'application demande à GitHub, au lancement, s'il
 // existe une version plus récente.
 //
-// **Pourquoi un interrupteur, et pourquoi il est allumé.** Colophon se
+// **Pourquoi un interrupteur, et pourquoi il est allumé.** Booklibre se
 // distribue en dehors de toute boutique et sans signature d'éditeur : la
 // seule chose qui amène un correctif de sûreté sur la machine de quelqu'un
 // est cette question posée au démarrage, et la couper par défaut coûterait
@@ -9,7 +9,7 @@
 // se dit, elle se nomme, et elle se coupe. Ce qui part est une requête HTTPS
 // vers le flux des versions ; ce qui arrive chez GitHub est l'adresse IP et
 // l'agent utilisateur de cette requête, rien du dossier, rien de l'album,
-// aucun identifiant que Colophon fabriquerait. Rien n'est jamais installé
+// aucun identifiant que Booklibre fabriquerait. Rien n'est jamais installé
 // sans un clic : le bandeau attend.
 //
 // **Sauf dans la version Mac App Store**, qui n'a pas d'updater (règle
@@ -24,16 +24,18 @@
 // un crochet, une clé de `localStorage`, aucune bibliothèque.
 
 import { useSyncExternalStore } from "react";
+import { lireCle } from "./stockage";
 import { saveurMas } from "./saveur";
 
 export type Veille = "au-lancement" | "jamais";
 
-const CLE = "colophon.maj";
+const CLE = "booklibre.maj";
+const ANCIENNE = "colophon.maj";
 
 let courante: Veille = (() => {
   try {
     const garde =
-      typeof localStorage === "undefined" ? null : localStorage.getItem(CLE);
+      lireCle(CLE, ANCIENNE);
     if (garde === "au-lancement" || garde === "jamais") return garde;
   } catch {
     /* un stockage bloqué ne coûte que la mémoire du choix */

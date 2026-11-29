@@ -5,7 +5,7 @@
 
 import type { FormatPreset, Miniature } from "./bridge";
 
-/** Les formats du moteur que Colophon sait faire imprimer, dans l'ordre du
+/** Les formats du moteur que Booklibre sait faire imprimer, dans l'ordre du
  *  moteur. Tant que la liste des imprimables n'est pas arrivée (`null`),
  *  tous restent : un écran sans carte serait pire qu'une carte de trop
  *  pendant quelques millisecondes. */

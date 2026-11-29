@@ -4,13 +4,13 @@
 // bloque, et où (chaque défaut mène à ce qui le répare ; une photo trop
 // petite pour sa case porte ses propres gestes). Puis deux portes, une seule
 // ouverte : « Télécharger le PDF », pour l'imprimeur de son choix, et « Faire
-// imprimer par Colophon », le livre relié livré chez soi. Le bouton suit la
+// imprimer par Booklibre », le livre relié livré chez soi. Le bouton suit la
 // porte. À droite, le livre : sa couverture, trois lignes en clair, et
 // « Feuilleter ». La fiche technique, que demande un imprimeur au téléphone,
 // est repliée sous « Pour les imprimeurs », sous la porte PDF seulement.
 //
-// Sans relais compilé (la release publique), la porte Colophon n'existe pas
-// et rien ne l'annonce : le PDF seul, sans carte. Sous la porte Colophon,
+// Sans relais compilé (la release publique), la porte Booklibre n'existe pas
+// et rien ne l'annonce : le PDF seul, sans carte. Sous la porte Booklibre,
 // « Faire imprimer » prépare sans boîte et la commande s'ouvre derrière
 // (`CommandeView`), avec à droite ce qu'on peut vérifier de ce qui se passe
 // (`Rassurance`).
@@ -241,7 +241,7 @@ export type EnvoiPageProps = Omit<EnvoiViewProps, "onRendrePourApercu" | "onAper
   /** La porte choisie ; null tant qu'on n'a rien choisi (`porteEffective`). */
   porte: Porte | null;
   onPorte: (p: Porte) => void;
-  /** Le « à partir de » de la porte Colophon, en centimes, quand une grille
+  /** Le « à partir de » de la porte Booklibre, en centimes, quand une grille
    *  du relais l'a dit ; null sinon, et alors aucun prix. */
   prixMin: number | null;
   onGrille: (grille: Niveau[]) => void;
@@ -309,8 +309,8 @@ export function EnvoiPage(props: EnvoiPageProps) {
   const action = chosen ? actionEnvoi(chosen, ouverte) : null;
   const choisir = (p: Porte) => {
     onPorte(p);
-    // Colophon ne fait imprimer que chez Cloudprinter.
-    if (p === "colophon" && libre) onProfil(PROFIL_ENVOI);
+    // Booklibre ne fait imprimer que chez Cloudprinter.
+    if (p === "booklibre" && libre) onProfil(PROFIL_ENVOI);
   };
   // « Préparer à nouveau » refait la préparation de la même façon.
   const preparerEncore = () => onPrepare(preparation?.commande === true);
@@ -334,16 +334,16 @@ export function EnvoiPage(props: EnvoiPageProps) {
   // ouvre ce repli : on ne cache pas ce qu'une ligne demande de décocher.
   const pagesOuvertes = (report?.defauts ?? []).some((d) => destinationDe(d) === "ici");
   const enFrance = relais?.etat === "joignable" && livreEnFrance(relais.pays);
-  const indisponible = ouverte === "colophon" && relais?.etat === "injoignable";
+  const indisponible = ouverte === "booklibre" && relais?.etat === "injoignable";
   // « Faire imprimer » a préparé ce dossier dans cette ouverture : le
   // parcours a pris la main, et « Commander » le rouvre au repos. Le bouton
   // ne se répète pas au-dessus, où il relancerait une préparation.
   const parcoursOuvert =
-    ouverte === "colophon" &&
+    ouverte === "booklibre" &&
     preparation?.commande === true &&
     preparation !== prepareeAvant &&
     preparation.rapport.ok;
-  const papier = ouverte === "colophon" && chosen ? papierEnClair(chosen, report?.fiche.grammage_g_m2 ?? 0) : null;
+  const papier = ouverte === "booklibre" && chosen ? papierEnClair(chosen, report?.fiche.grammage_g_m2 ?? 0) : null;
   // Ce que chaque destination fait d'un clic. « Préparer à nouveau » ne
   // s'offre que sous le dossier préparé : les fichiers ne se jugent plus
   // ailleurs, et avant lui le bouton du bas est déjà la porte.
@@ -583,7 +583,7 @@ export function EnvoiPage(props: EnvoiPageProps) {
           onFeuilleter={onFeuilleter}
           onFond={onFond}
         />
-        {ouverte === "colophon" && <Rassurance enFrance={enFrance} />}
+        {ouverte === "booklibre" && <Rassurance enFrance={enFrance} />}
       </div>
     </div>
   );
@@ -611,7 +611,7 @@ function Portes({
   enFrance: boolean;
   prix: string | null;
 }) {
-  const ordre: Porte[] = ["pdf", "colophon"];
+  const ordre: Porte[] = ["pdf", "booklibre"];
   const clavier = (e: React.KeyboardEvent) => {
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
     e.preventDefault();
@@ -642,14 +642,14 @@ function Portes({
         </>,
       )}
       {carte(
-        "colophon",
+        "booklibre",
         <>
-          <span className="envoi-porte-titre">{t("envoi.porte.colophon.titre")}</span>
+          <span className="envoi-porte-titre">{t("envoi.porte.booklibre.titre")}</span>
           <span className="envoi-porte-texte">
-            {t(enFrance ? "envoi.porte.colophon.texte.france" : "envoi.porte.colophon.texte")}
+            {t(enFrance ? "envoi.porte.booklibre.texte.france" : "envoi.porte.booklibre.texte")}
           </span>
-          {prix && <span className="envoi-porte-prix">{t("envoi.porte.colophon.prix", { prix })}</span>}
-          <span className="envoi-porte-partenaire">{t("envoi.porte.colophon.partenaire")}</span>
+          {prix && <span className="envoi-porte-prix">{t("envoi.porte.booklibre.prix", { prix })}</span>}
+          <span className="envoi-porte-partenaire">{t("envoi.porte.booklibre.partenaire")}</span>
         </>,
       )}
     </div>

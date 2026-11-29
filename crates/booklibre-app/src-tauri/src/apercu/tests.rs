@@ -13,7 +13,7 @@ const PAGE: &str = "https://share-sandbox.booklibre.app/0123456789abcdef01234567
 const DATE: &str = "2026-12-28T10:00:00.000Z";
 
 fn dossier(nom: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("colophon-apercus-{nom}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("booklibre-apercus-{nom}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }

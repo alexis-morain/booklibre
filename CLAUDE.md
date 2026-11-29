@@ -13,17 +13,25 @@ Logiciel libre d'albums photo : un dossier en entrée, composition automatique, 
 modifiable, PDF prêt à imprimer. Tauri 2 (Rust + React), GPL-3.0, version 1.3.0 : `release.yml` refuse un tag
 si les quatre fichiers de version ou la section `## [X.Y.Z]` du CHANGELOG manquent. Depuis la
 1.1, la release compile le relais réel et les tarifs (variables du dépôt
-`COLOPHON_RELAIS_REEL` et `COLOPHON_TARIFS_REEL`), depuis la 1.3 l'API de l'aperçu
-(`COLOPHON_APERCU_REEL`) ; `mas.sh` les retire. Le tag `v1.0.0` (`b222272`) existe, ne sort jamais (import
+`BOOKLIBRE_RELAIS_REEL` et `BOOKLIBRE_TARIFS_REEL`), depuis la 1.3 l'API de l'aperçu
+(`BOOKLIBRE_APERCU_REEL`) ; `mas.sh` les retire. Le tag `v1.0.0` (`b222272`) existe, ne sort jamais (import
 Photos cassé) et ne se repose pas ; au Mac App Store, la 1.0.0 (build 173) a été retirée de la revue et la 1.1.0 (build 198) y attend, sortie manuelle.
 
-**Le logiciel s'appelle Booklibre (R-s1), le code s'appelle encore Colophon.** Tout ce
+**Le logiciel s'appelle Booklibre, le code aussi (N-s2).** Tout ce
 qu'un utilisateur lit dit Booklibre : `productName`, fenêtre, menus, i18n, installeurs,
 CLI `booklibre`, page de fin (« Composé le … avec Booklibre {version}. », titre
 « Colophon » inchangé), `/Producer` et `x:xmptk`, liens (`booklibre.app`,
-`hello@booklibre.app`, `github.com/alexis-morain/booklibre`). Ne bougent pas, exprès :
-l'identifiant `fr.morain.colophon`, les crates et modules, `COLOPHON_*`, `album.json`
-et **l'`UpgradeCode` du MSI**, épinglé dans `tauri.conf.json` à la
+`hello@booklibre.app`, `github.com/alexis-morain/booklibre`). Les crates, les modules
+et les variables s'appellent `booklibre-*` / `BOOKLIBRE_*` depuis N-s2. **Gardent le nom
+Colophon, exprès** : la page de fin (clé `colophon` d'`album.json`, `colophon.rs`,
+`setColophon`/`hasColophon`, clés i18n `*.colophon.*`, `colophon_size_mm`), le pack
+d'ornements `colophon` (`PACK_INTERNE`, cité par les albums), le fichier `colophon.log` du dossier de données ; les clés `localStorage` s'appellent
+`booklibre.langue|maj|impression|recents|rendu` et `stockage.ts::lireCle` relit l'ancienne
+clé `colophon.*` (recopiée sous la neuve) : ne jamais la retirer,
+l'identifiant `fr.morain.colophon`, l'ancien dossier d'import `~/Pictures/Colophon`
+(`photos::DOSSIER_D_AVANT`, toujours accepté : les photos déjà importées y vivent), les noms des dépôts et Workers `colophon-relais`,
+`colophon-tarifs`, `colophon-site` jusqu'à N-s3 et N-s5, et **l'`UpgradeCode` du MSI**,
+épinglé dans `tauri.conf.json` à la
 valeur lue par `msiinfo` dans le MSI publié de `v1.0.1` (le UUID v5 de
 `Colophon.exe.app.x64`) : sans lui, Tauri le dérive du `productName` et la 1.1
 s'installerait à côté de la 1.0.1. `i18n.test.ts` refuse « Colophon » dans toute chaîne
@@ -279,7 +287,7 @@ manifeste et le resteront. **Pas de second algorithme de hachage** : `export::em
 est le FNV-1a doublé que `pdfx` écrivait pour le `/ID`, sorti de son module et partagé
 par les deux appelants — le workspace n'a aucun crate de hachage et n'en gagne pas un.
 Et **on ne hache pas les photographies** : 95 Mo à chaque prévol paierait très cher un
-cas rare, donc une photo réécrite hors de Colophon n'est pas vue, et un `root` repointé
+cas rare, donc une photo réécrite hors de Booklibre n'est pas vue, et un `root` repointé
 sur un autre dossier aux mêmes noms non plus. `octets` attrape le reste pour le prix d'un
 `stat`. **Deux appelants notent, par la même fonction `export::noter`** : la CLI
 (`main.rs`, après `--print` et après `--cover`) dans le dossier de l'album, et
@@ -337,7 +345,7 @@ boîtiers : aperçu 15 à 153 ms, dématriçage 0,5 à 2,2 s ; Sony et Panasonic
 aperçu de 1616 et 1920 px, Fuji et Olympus un aperçu plus petit que le capteur, Canon et
 Nikon la pleine taille. `heic::decodages_pleins()` compte, et deux bancs le tiennent :
 `banc_raw_du_mac` et `banc_raw_compose_sans_decodage_plein`, sur les huit RAW de
-référence (CC0, raw.pixls.us) de `~/Pictures/colophon-testsets/raw/`, hors dépôt. Non
+référence (CC0, raw.pixls.us) de `~/Pictures/booklibre-testsets/raw/`, hors dépôt. Non
 vérifié faute d'échantillon : un RAW en portrait (les huit sont droits), la parité
 d'orientation entre l'aperçu et le capteur y est supposée.
 
@@ -413,7 +421,7 @@ l'écran pour un caractère que le papier n'aura pas.
 
 **L'app mesure les octets de l'album, jamais une police installée** (`font.ts`). La
 commande `police_octets` rend les octets que l'émetteur embarquera, `chargerFace` les
-enregistre en `FontFace` sous la famille interne **`colophon-album`**, et `--font-book`
+enregistre en `FontFace` sous la famille interne **`booklibre-album`**, et `--font-book`
 comme le canvas lisent cette pile. La parité est vraie **par construction** : mêmes
 octets des deux côtés. Le crénage et les ligatures sont coupés des deux côtés
 (`featureSettings`, `ctx.fontKerning`), le moteur n'en dessinant aucun. Mesuré le
@@ -518,7 +526,7 @@ cette machine : PhotoKit ne lit **que** la bibliothèque système (`SystemLibrar
 `group.com.apple.photolibraryd.private`), pas celle qui est ouverte dans Photos.app, et
 un renommage de photothèque laisse le chemin mort — autorisation accordée, échecs
 `NSXPCConnection` en boucle, zéro album. La phrase de cet état nomme le chemin et la
-case à cocher ; sans elle on cherche le défaut dans Colophon pendant une heure.
+case à cocher ; sans elle on cherche le défaut dans Booklibre pendant une heure.
 **Ce chemin n'explique qu'une liste vide** (`photos::classer`) : mesuré le 17/10, il nomme
 encore un dossier supprimé alors que PhotoKit lit la bibliothèque désignée depuis, et sous
 bac à sable il ne se lit pas ; des albums rendus l'emportent toujours. **Un booléen du pont
@@ -538,7 +546,7 @@ et `scan.rs` ignore déjà `json`.
 
 **`PHAccessLevelReadWrite` n'est pas un choix** : l'énumération n'offre que `AddOnly` et
 `ReadWrite`, il n'existe aucun niveau lecture seule, et `AddOnly` ne lit rien. macOS
-annoncera donc que Colophon peut modifier la photothèque, ce qui est faux ; la
+annoncera donc que Booklibre peut modifier la photothèque, ce qui est faux ; la
 `NSPhotoLibraryUsageDescription` de l'`Info.plist` est le seul endroit où la vérité se
 rétablit, et c'est elle que l'utilisateur lit.
 
@@ -630,7 +638,7 @@ sur la fenêtre de la plage, coupée aux sauts de vitesse ; sans trace, la suite
 une grille** : chaque coordonnée est arrondie au micromètre avant toute simplification, parce que
 `sin`, `ln` et `atan2` ne rendent pas le même dernier bit sur les trois systèmes ; les empreintes
 d'or de `carte/tests.rs` (monde, pays, ville) en dépendent. Le voyage réel entier se dessine en
-16 ms. Rendu pour les yeux : `COLOPHON_CARTE_RENDU=<dossier> cargo test -p booklibre-core --lib
+16 ms. Rendu pour les yeux : `BOOKLIBRE_CARTE_RENDU=<dossier> cargo test -p booklibre-core --lib
 carte:: -- --include-ignored le_rendu_des_cas` (SVG, `rsvg-convert` pour les PNG ; `qlmanage`
 rogne). Sur ce Mac, la licence Xcode n'est pas signée : `DEVELOPER_DIR=/Library/Developer/CommandLineTools`
 suffit à lier.
@@ -681,7 +689,7 @@ plancher) ; températures min et max. CLI : `--chiffres` à la composition,
 `--legendes`. Pas de pictos (V2). Les deux cases sont dans l'app depuis P-s3 (ci-dessous).
 
 **L'import Polarsteps est en pause (17/11, décision d'Alexis)** : les photos du lien plafonnent à
-960 × 1280. `voyageOffert()` exige en plus `VITE_COLOPHON_VOYAGE=1` à la construction, donc le bouton
+960 × 1280. `voyageOffert()` exige en plus `VITE_BOOKLIBRE_VOYAGE=1` à la construction, donc le bouton
 n'existe dans aucune release ; les commandes Rust, le moteur et la CLI restent, et un album de voyage
 déjà importé s'ouvre comme avant. Ne pas coder plus loin sans que la pause soit levée.
 
@@ -760,7 +768,7 @@ d'office** : elle redistribue les planches non retouchées. Sur le cas fabriqué
 ont leur original, et recomposer fait passer l'album de 153 à 450 photos placées ; le bilan le dit
 (`Rapport::revenues_possibles`, curation `definition` ou `hors_budget`), la personne tranche. CLI :
 `--originaux <DOSSIER> --originaux-voyage <VOYAGE> [--originaux-album <ALBUM>]`. Banc hors dépôt :
-`COLOPHON_ORIGINAUX_CAS=<cas> cargo test -p booklibre-core --release banc_du_cas -- --ignored --nocapture`.
+`BOOKLIBRE_ORIGINAUX_CAS=<cas> cargo test -p booklibre-core --release banc_du_cas -- --ignored --nocapture`.
 **Non vérifié sur un vrai voyage** : les originaux du voyage réel n'existent pas. Cas fabriqué avec la
 moitié des originaux en HEIC (`sips`) : mêmes 469 appariés, 0 faux, que tout en JPEG.
 
@@ -770,7 +778,7 @@ moitié des originaux en HEIC (`sips`) : mêmes 469 appariés, 0 faux, que tout 
 `EnvoiView` tient l'état, `EnvoiPage` le dessine et se rend sans navigateur
 (`envoi-page.test.tsx`). Les défauts d'abord, puis **deux portes** en cartes radio
 (`envoi.ts::portesOffertes`, `porteEffective`) : « Télécharger le PDF » et « Faire imprimer
-par Colophon ». **Sans relais compilé, la seconde n'existe pas** et la première n'est pas
+par Booklibre ». **Sans relais compilé, la seconde n'existe pas** et la première n'est pas
 une carte : rien n'annonce la commande (test). Le bouton suit la porte
 (`actionEnvoi(p, porte)`) : « Télécharger le PDF » prépare le dossier Cloudprinter dans
 une boîte, ou le PDF libre sous « Un autre imprimeur ? » (profil `generique`, `export_pdf`,
@@ -800,8 +808,8 @@ jamais dans un `match` sur l'identifiant. MD5 et SHA-256 sont écrits à la main
 crate de hachage et n'en gagne pas. Le chemin du dossier reste dans `AppState`
 (`montrer_dossier_prepare`), le front n'en reçoit que le nom.
 
-**Par la porte Colophon, le bouton s'appelle « Faire imprimer »** (A1,
-`envoi.ts::actionEnvoi(p, "colophon")`) : `preparer_pour_commande(titre)`, le même
+**Par la porte Booklibre, le bouton s'appelle « Faire imprimer »** (A1,
+`envoi.ts::actionEnvoi(p, "booklibre")`) : `preparer_pour_commande(titre)`, le même
 `export::preparer` sous Cloudprinter, **sans boîte ni Finder**, dans
 `<données>/commandes/<Titre> – Cloudprinter` (`dossier_pour_commande`, qui vide
 `commandes/` d'abord : une préparation à la fois, jamais hors du dossier de données).
@@ -861,9 +869,9 @@ photo : le relais le garde 180 jours, sans effet sur prix ni états.
 Worker) devise, encaisse par Stripe Checkout et commande chez Cloudprinter. L'app ne
 connaît qu'une adresse compilée, **`relais::RELAIS_URL`** =
 `url_pour(cfg!(debug_assertions), SANDBOX_EN_RELEASE, REEL)` : le sandbox `workers.dev` en
-debug, ou en release avec `COLOPHON_RELAIS_SANDBOX=1` (le produit final à tester, intentions
+debug, ou en release avec `BOOKLIBRE_RELAIS_SANDBOX=1` (le produit final à tester, intentions
 en mode sandbox, sinon `Stock::vue` les cacherait) ; en release sinon, **`REEL`**, lu par
-`option_env!("COLOPHON_RELAIS_REEL")`, et rien sans lui ; les deux à la fois, ou une autre
+`option_env!("BOOKLIBRE_RELAIS_REEL")`, et rien sans lui ; les deux à la fois, ou une autre
 valeur que `1`, arrêtent le build (`sandbox_valide`, `relais_unique`) (le gate tourne en debug, d'où la
 fonction : son test tient aussi la valeur de la release). La CI publique ne la pose pas : la
 release publiée reste inerte. Posée, elle doit être `https://` puis un hôte seul
@@ -877,9 +885,9 @@ pas (jamais grisé) ; une adresse qui échoue n'est pas une absence, et la phras
 **un produit à ses cotes** (`Fiche::produit`, `commande::produit_pour`, Cloudprinter seul) :
 un 28 × 21 ou une taille libre affichent `commande.format.invendable` à la place, et
 `relais_creer` les refuse avant le réseau. **Une release contre le sandbox** :
-`COLOPHON_RELAIS_SANDBOX=1 npm run tauri build -- --bundles app`, signée par
+`BOOKLIBRE_RELAIS_SANDBOX=1 npm run tauri build -- --bundles app`, signée par
 `APPLE_SIGNING_IDENTITY`. **Un bundle contre le relais réel** :
-`COLOPHON_RELAIS_REEL=https://<hôte> npm run tauri build` dans `crates/booklibre-app` (l'hôte
+`BOOKLIBRE_RELAIS_REEL=https://<hôte> npm run tauri build` dans `crates/booklibre-app` (l'hôte
 seul, sans `/` final), puis `install-app.sh` comme d'habitude.
 
 **Le client vit dans le moteur** (`core::relais`), derrière son trait `Transport` (GET,
@@ -978,14 +986,14 @@ sept jours (`core::tarifs`, et le Worker le refuse aussi) : jamais un chiffre en
 
 **L'appel ne part qu'après « Par Booklibre »** (revue 1.1-c-f, C59) : la question « Comment
 l'imprimer ? » (`QuestionAccueil`, sur l'accueil, puis les Préférences) est rangée dans
-`colophon.impression` sur le modèle de `maj.ts`, et `impression.ts::appelPermis` décide. Une
+`booklibre.impression` sur le modèle de `maj.ts`, et `impression.ts::appelPermis` décide. Une
 lecture par ouverture, en mémoire. « Moi-même » oublie la table. Le pays vient de la table
 (noms par `Intl.DisplayNames`), « Un autre pays » dit « pas encore livré » et continue ; il ne
 part jamais. **Jamais dans la version App Store** : `tarifs_offerts` et `tarifs_lire` y sont
 coupés par `cfg`, le front ne pose pas la question, `mas.sh` refuse un binaire qui porte
 `colophon-tarifs` ou `/v1/prices`. **L'adresse est compilée comme celle du relais**
-(`tarifs::url_pour`) : le sandbox en debug ou avec `COLOPHON_RELAIS_SANDBOX=1`, sinon
-`COLOPHON_TARIFS_REEL` (hôte seul, `reel_valide`), posé par `release.yml` depuis la variable du
+(`tarifs::url_pour`) : le sandbox en debug ou avec `BOOKLIBRE_RELAIS_SANDBOX=1`, sinon
+`BOOKLIBRE_TARIFS_REEL` (hôte seul, `reel_valide`), posé par `release.yml` depuis la variable du
 dépôt du même nom, seulement si elle l'est. Sans adresse, ni question ni prix. Un GET nu par
 `relais::Transport`, sans bearer ni en-tête propre. Au harnais, `/__dev/relais/tarifs` rend une
 table fixe.
@@ -1053,7 +1061,7 @@ et `quatrieme_resolution` (bloque), mesurés par `check_mesure` dans la face que
 (`devis`, `commander`, `etat`, `annuler`) derrière le trait `Http`, `Ureq` en vrai
 (rustls, 60 s), un faux en test ; `core::depot` pose les deux PDF sur un seau S3 par PUT
 présigné (`rusty-s3`, URL en chemin), lisible sept jours, clés d'objet limitées à
-`colophon/<référence>/album-print.pdf` et `album-cover.pdf`. Le moteur reste synchrone,
+`booklibre/<référence>/album-print.pdf` et `album-cover.pdf`. Le moteur reste synchrone,
 sans tokio ; les deux crates sont passés à l'audit de licence avant leur première ligne.
 Seul `--devis` les appelle depuis la CLI ; le dépôt et la commande ne tournent qu'au banc.
 `SECURITY.md` le dit : l'app fait un appel, la vérification de mise à jour, et la CLI
@@ -1086,7 +1094,7 @@ plus grave à gauche (`qualite.ts::GRAVITE`). Une bulle au survol et au focus de
 en petit dessous (`detailDAlerte`) ; chaque signe porte `role="img"` et sa phrase. **La
 légende du pied** (`LegendeQualite.tsx`, Livre et Planches) compte les cases par cause,
 chaque compte mène à la première planche concernée puis à la suivante
-(`qualite.ts::plancheSuivante`), et se tait quand tout est bon : Colophon ne note pas
+(`qualite.ts::plancheSuivante`), et se tait quand tout est bon : Booklibre ne note pas
 les photos. `sous_resolution` sur la taille de l'**original**, pas de la vignette,
 `sombre` sur la vignette au travers du réglage, `floue` dans le dernier décile de
 netteté du dossier (`qualite::seuil_de_flou`, `PART_FLOUE`, rien sous `PETIT_DOSSIER`).
@@ -1469,8 +1477,8 @@ serait tue.
 le Worker `booklibre-apercu`** (dépôt du relais, A-s1 ; plan `plans/2026-11-28-apercu-partageable.md`
 côté gestion, conditions A1 à A36). Hors édition App Store et hors build sans adresse compilée.
 
-- **Moteur** (`core::apercu`) : l'adresse sur le patron du relais (`COLOPHON_APERCU_REEL`, hôte seul,
-  jugé à la compilation ; debug ou `COLOPHON_RELAIS_SANDBOX=1` : `share-api-sandbox.booklibre.app`) ;
+- **Moteur** (`core::apercu`) : l'adresse sur le patron du relais (`BOOKLIBRE_APERCU_REEL`, hôte seul,
+  jugé à la compilation ; debug ou `BOOKLIBRE_RELAIS_SANDBOX=1` : `share-api-sandbox.booklibre.app`) ;
   le client (`Apercus`, trait `relais::Transport` étendu de `put_octets` et `delete`) ; **A21** :
   l'adresse publique rendue vaut exactement `https://share[-sandbox].booklibre.app/` + 32 hex, sinon
   `Erreur::Url` ; **A22** : `jpeg::nettoyer` retire tout APPn et COM de la sortie du navigateur puis
@@ -1508,7 +1516,7 @@ clavier, Stockage, À propos, **fiche d'une photo ⌘I**, **Préférences ⌘,**
 `i18n.ts` sans redémarrage, mises à jour, apparence), **aperçu
 fidèle ⇧⌘P** (pdf.js). Ni clé ni dépôt dans les Préférences : Commander passe par le
 relais (voir plus haut). L'interrupteur DOM/canvas a quitté les Préférences : il ne vit
-plus que dans la clé `colophon.rendu` du `localStorage` (`rendu.ts`), pour la mesure.
+plus que dans la clé `booklibre.rendu` du `localStorage` (`rendu.ts`), pour la mesure.
 
 **L'album s'écrit seul** (1.1-b, `autosave.ts`) : une seconde après la dernière
 modification, et tout de suite avant Envoi, un rendu PDF, une recomposition. Une écriture
@@ -1563,7 +1571,7 @@ redit une forme du moteur. G et ⇧G lisent la même liste.
 **Recomposer ouvre un panneau, et c'est là que le format se change** (C3,
 `RecomposerView.tsx`, `recomposer.ts`). Les cinq formats de Nouvel album (le format
 d'un album en 28 × 21 ou en taille libre s'y ajoute, coché, « non imprimable par
-Colophon »), la `VisionneuseFormat` garnie des vignettes de l'album, la case « Moins de
+Booklibre »), la `VisionneuseFormat` garnie des vignettes de l'album, la case « Moins de
 photos, plus grandes » (`aeree`), la phrase chiffrée des planches gardées, et le bouton.
 Le panneau n'envoie **que ce qui a changé** (`choixDeRecomposition`) : rien de changé,
 `recompose_album` reçoit `format: null, densite: null` et rend l'`album.json` d'avant au
@@ -1898,7 +1906,7 @@ de scène porte un angle et une origine, **jamais une matrice**.
 ```
 
 ```bash
-./target/release/booklibre ~/Pictures/colophon-testsets/corse-2013 -o .albums/corse-2013 --format carre-21 && ./target/release/booklibre --audit -o .albums/corse-2013
+./target/release/booklibre ~/Pictures/booklibre-testsets/corse-2013 -o .albums/corse-2013 --format carre-21 && ./target/release/booklibre --audit -o .albums/corse-2013
 ```
 
 Autres drapeaux : `--print`, `--cover`, `--prevol --profil <id>`, `--densite`,
@@ -1940,12 +1948,12 @@ face du Mac dans un album sans passer par la fenêtre, puis mesurer la parité �
 contre la référence du moteur.
 
 ```bash
-COLOPHON_ALBUM=.albums/corse-2013 COLOPHON_FACE="Helvetica Neue Regular" \
+BOOKLIBRE_ALBUM=.albums/corse-2013 BOOKLIBRE_FACE="Helvetica Neue Regular" \
   cargo test -p booklibre-core --release banc_poser_une_face_du_mac -- --ignored --nocapture
 ```
 
 ```bash
-COLOPHON_POLICE=.albums/corse-2013 cargo test -p booklibre-core --release \
+BOOKLIBRE_POLICE=.albums/corse-2013 cargo test -p booklibre-core --release \
   banc_parite_ecran_papier -- --ignored --nocapture > /tmp/ref.json
 ```
 
@@ -1997,7 +2005,7 @@ par Apple, agrafé, accepté par `spctl`, installé, demande la photothèque et 
 albums. La forme du refus sans la clé n'est pas mesurée. `signature-macos.sh verifier`
 tourne aussi en local avec un certificat Apple Development.
 **La version Mac App Store est une saveur, pas une branche** (MAS-s1) : feature Cargo
-`mas` et `VITE_COLOPHON_MAS=1`, construite par `scripts/mas.sh build|pkg|valider|envoyer`
+`mas` et `VITE_BOOKLIBRE_MAS=1`, construite par `scripts/mas.sh build|pkg|valider|envoyer`
 seulement, jamais par la CI ni le DMG. Elle n'enregistre pas l'updater et ne charge pas
 `capabilities/maj.json` (`build.rs`), `tauri.appstore.conf.json` retire `plugins.updater`
 par fusion (`null`), et `mas.sh` le **prouve sur le binaire** (ni `latest.json` ni la clé).
@@ -2017,7 +2025,7 @@ profile found ») : l'essai à l'écran se fait par `mas.sh build --essai`, ad h
 `valider` vérifie la signature Installer du .pkg, le profil et le bac à sable de l'app qu'il
 porte, la clé, l'app chez Apple et un build neuf et croissant ; les refus d'Apple sur le binaire
 n'arrivent qu'à l'envoi (buildUpload FAILED, messages affichés). Le `CFBundleVersion` est le nombre de commits de `HEAD`
-(`COLOPHON_MAS_BUILD` le force) : unique et croissant si l'on envoie depuis `main` à jour.
+(`BOOKLIBRE_MAS_BUILD` le force) : unique et croissant si l'on envoie depuis `main` à jour.
 Ouvrir, révéler, naviguer passent par NSWorkspace en `mas`, par `open` ailleurs. Les droits
 sont exactement ceux de `entitlements.mas.plist`, un test les compte ; **`network.client` y est
 pour WebKit**, pas pour l'app : sans lui, sous bac à sable, WebContent meurt au lancement et la

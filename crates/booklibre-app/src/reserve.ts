@@ -10,7 +10,7 @@ import { t } from "./i18n";
 import type { Alerte } from "./photos";
 
 /** Le type sous lequel une photo voyage, du tiroir à une case. */
-export const TYPE_PHOTO = "application/x-colophon-photo";
+export const TYPE_PHOTO = "application/x-booklibre-photo";
 
 /** L'effet qu'une case annonce au survol. Le tiroir n'autorise que la copie
  *  (`effectAllowed = "copy"`) : annoncer `move` à sa photo fait annuler le

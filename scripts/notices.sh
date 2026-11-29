@@ -31,7 +31,7 @@ trap 'rm -f "$tmp"' EXIT
 if command -v cargo-about >/dev/null; then
   echo "## Rust (Cargo.lock)" >> "$tmp"
   echo >> "$tmp"
-  # Colophon's own three crates are not a third party to itself: they are
+  # Booklibre's own three crates are not a third party to itself: they are
   # filtered out here rather than in about.toml, whose `private` key only
   # covers unpublished crates by registry, not by name.
   cargo about generate about.hbs \

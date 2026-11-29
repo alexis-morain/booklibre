@@ -7,7 +7,7 @@ import type { FormatPreset } from "./bridge";
 import { t } from "./i18n";
 
 export type FormatOffert = FormatPreset & {
-  /** Faux pour un format que Colophon ne sait pas faire imprimer (28 × 21,
+  /** Faux pour un format que Booklibre ne sait pas faire imprimer (28 × 21,
    *  taille libre) : il n'est offert que parce que l'album l'a déjà. */
   imprimable: boolean;
 };

@@ -82,7 +82,7 @@ mod tests {
     /// RAW of the folder is accounted for, once.
     #[test]
     fn un_raw_est_admis_ou_compte_jamais_inconnu() {
-        let dir = std::env::temp_dir().join(format!("colophon-scan-raw-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-scan-raw-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for nom in [

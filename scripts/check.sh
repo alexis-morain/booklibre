@@ -33,7 +33,7 @@ cargo test --workspace
 # Les fichiers bruts (40 Mo) ne sont pas dans le dépôt : sans eux, le test
 # `l_actif_correspond_a_sa_provenance` (dans cargo test) tient l'empreinte écrite
 # dans assets/carte/SOURCE.md, et ce pas-ci le dit au lieu de se taire.
-NE="${COLOPHON_NATURAL_EARTH:-$HOME/Documents/08_IA/02_Outputs/Booklibre/travail/natural-earth}"
+NE="${BOOKLIBRE_NATURAL_EARTH:-$HOME/Documents/08_IA/02_Outputs/Booklibre/travail/natural-earth}"
 if [ -d "$NE/ne_10m_coastline" ]; then
   ./scripts/carte.sh verifier "$NE"
 else
@@ -45,7 +45,7 @@ fi
 # here before it ships. It never skips: with the photos it composes from
 # them, without them it composes from their fiches, and where both are at
 # hand it asserts the two give the same album to the byte.
-TESTSETS="${COLOPHON_TESTSETS:-$HOME/Pictures/colophon-testsets}"
+TESTSETS="${BOOKLIBRE_TESTSETS:-$HOME/Pictures/booklibre-testsets}"
 FICHES="crates/booklibre-core/fiches"
 for set in corse-2013 mauritanie-2019 random-2024; do
   # No fiches, no linter, and that is a failure rather than a tolerance: the

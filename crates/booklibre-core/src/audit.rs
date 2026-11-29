@@ -1289,10 +1289,10 @@ mod tests {
     fn un_bloc_se_compte_dans_sa_police_et_une_police_absente_ne_casse_rien() {
         use crate::model::{Alignement, Contenu, Objet, Police};
         let dir =
-            std::env::temp_dir().join(format!("colophon-audit-police-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-audit-police-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let nom = "objet-ColophonTest-Regular.ttf";
+        let nom = "objet-BooklibreTest-Regular.ttf";
         fs::write(dir.join(nom), crate::font::tests::face_latin1()).unwrap();
 
         let bloc = |x: f64, fichier: &str| Objet {

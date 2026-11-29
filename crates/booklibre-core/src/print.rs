@@ -416,7 +416,7 @@ pub(crate) fn poser_pdf(writer: pdf::PdfWriter, out: &Path) -> Result<PathBuf> {
 /// qu'une fois le PDF entier sur le disque.
 fn ecrire_par_le_temporaire(writer: pdf::PdfWriter, out: &Path) -> Result<PathBuf> {
     let tmp = std::env::temp_dir().join(format!(
-        "colophon-export-{}-{}.pdf.part",
+        "booklibre-export-{}-{}.pdf.part",
         std::process::id(),
         out.file_name()
             .map(|n| n.to_string_lossy().to_string())
@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn export_vers_un_fichier_seul_accorde() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("colophon-seul-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-seul-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let src_dir = dir.join("photos");
         fs::create_dir_all(&src_dir).unwrap();
@@ -513,7 +513,7 @@ mod tests {
     /// .part. The DoD's « annuler un export en cours sans corruption ».
     #[test]
     fn cancelled_export_leaves_no_file() {
-        let dir = std::env::temp_dir().join(format!("colophon-cancel-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-cancel-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         // Minimal album folder: one spread, one photo.
         let src_dir = dir.join("photos");
@@ -567,7 +567,7 @@ mod tests {
     /// le nombre de pages bouge d'une unité.
     #[test]
     fn la_decoupe_pose_une_photo_par_page_et_ferme_par_une_blanche() {
-        let dir = std::env::temp_dir().join(format!("colophon-simples-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-simples-{}", std::process::id()));
         let photos = dir.join("photos");
         fs::create_dir_all(&photos).unwrap();
         for n in ["a", "b", "c"] {
@@ -660,7 +660,7 @@ mod tests {
 
     #[test]
     fn asset_passthrough_and_downscale() {
-        let dir = std::env::temp_dir().join(format!("colophon-print-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-print-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let src = dir.join("t.jpg");
         let img = image::RgbImage::from_fn(400, 300, |x, y| {
@@ -703,7 +703,7 @@ mod tests {
     /// it either, and the message says which file.
     #[test]
     fn un_jpeg_tronque_ne_part_jamais_a_l_impression() {
-        let dir = std::env::temp_dir().join(format!("colophon-tronque-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-tronque-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let entier = dir.join("entier.jpg");
         let img = image::RgbImage::from_fn(400, 300, |x, y| {
@@ -805,12 +805,12 @@ mod tests {
     }
 
     fn dirs_photos() -> PathBuf {
-        std::env::var_os("COLOPHON_TESTSETS")
+        std::env::var_os("BOOKLIBRE_TESTSETS")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
                 PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
                     .join("Pictures")
-                    .join("colophon-testsets")
+                    .join("booklibre-testsets")
             })
     }
 
@@ -820,7 +820,7 @@ mod tests {
     /// makes this fall.
     #[test]
     fn un_reglage_change_les_pixels_du_tirage() {
-        let dir = std::env::temp_dir().join(format!("colophon-reglage-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-reglage-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let src = dir.join("t.jpg");
         // A flat mid-grey: JPEG round-trips a uniform block almost exactly,

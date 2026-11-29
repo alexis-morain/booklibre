@@ -11,7 +11,7 @@
 //
 // **En pause depuis le 17/11** (décision d'Alexis) : les photos du lien public
 // plafonnent à 960 × 1280, trop peu pour un album imprimé. Le bouton ne se
-// dessine plus dans aucune construction, sauf `VITE_COLOPHON_VOYAGE=1` (pour
+// dessine plus dans aucune construction, sauf `VITE_BOOKLIBRE_VOYAGE=1` (pour
 // reprendre le chantier). Un album de voyage déjà importé s'ouvre comme avant :
 // seule l'entrée de l'import est retirée.
 
@@ -23,7 +23,7 @@ import { saveurMas } from "./saveur";
 
 /** Le point d'entrée existe-t-il dans cette version de l'app ? */
 export function voyageOffert(): boolean {
-  return inTauri && !saveurMas() && import.meta.env.VITE_COLOPHON_VOYAGE === "1";
+  return inTauri && !saveurMas() && import.meta.env.VITE_BOOKLIBRE_VOYAGE === "1";
 }
 
 // ---- ce que le moteur rend ---------------------------------------------------

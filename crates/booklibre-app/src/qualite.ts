@@ -1,5 +1,5 @@
 // La légende de la qualité, dans la barre de statut : combien de cases
-// portent chaque alerte, et où les trouver. Colophon ne note pas les
+// portent chaque alerte, et où les trouver. Booklibre ne note pas les
 // photos ; il dit ce qui imprimera mal, cause par cause, et rien quand tout
 // est bon. Les alertes elles-mêmes viennent de `photos.ts::badgesDe`, seule
 // règle : ce module ne fait que les compter.

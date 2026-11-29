@@ -174,25 +174,25 @@ describe("le point d'entrée", () => {
     vi.unstubAllGlobals();
   });
 
-  it("en pause : absent de l'application tant que VITE_COLOPHON_VOYAGE ne vaut pas 1", async () => {
+  it("en pause : absent de l'application tant que VITE_BOOKLIBRE_VOYAGE ne vaut pas 1", async () => {
     vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
     vi.resetModules();
     expect((await import("./voyage")).voyageOffert()).toBe(false);
-    vi.stubEnv("VITE_COLOPHON_VOYAGE", "0");
+    vi.stubEnv("VITE_BOOKLIBRE_VOYAGE", "0");
     expect((await import("./voyage")).voyageOffert()).toBe(false);
   });
 
   it("rallumé, existe dans l'application, jamais dans la version Mac App Store", async () => {
     vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
-    vi.stubEnv("VITE_COLOPHON_VOYAGE", "1");
+    vi.stubEnv("VITE_BOOKLIBRE_VOYAGE", "1");
     vi.resetModules();
     expect((await import("./voyage")).voyageOffert()).toBe(true);
-    vi.stubEnv("VITE_COLOPHON_MAS", "1");
+    vi.stubEnv("VITE_BOOKLIBRE_MAS", "1");
     expect((await import("./voyage")).voyageOffert()).toBe(false);
   });
 
   it("n'existe pas dans le navigateur, même rallumé", async () => {
-    vi.stubEnv("VITE_COLOPHON_VOYAGE", "1");
+    vi.stubEnv("VITE_BOOKLIBRE_VOYAGE", "1");
     vi.resetModules();
     expect((await import("./voyage")).voyageOffert()).toBe(false);
   });

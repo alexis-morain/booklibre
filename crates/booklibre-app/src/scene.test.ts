@@ -648,10 +648,10 @@ describe("a block set in its own face", () => {
     };
     const scene = sceneOf(spread, g, espion);
     expect(familles[1].length).toBeGreaterThan(0);
-    expect(new Set(familles[1])).toEqual(new Set(["colophon-objet-HelveticaNeue-Bold"]));
+    expect(new Set(familles[1])).toEqual(new Set(["booklibre-objet-HelveticaNeue-Bold"]));
     const libres = scene.objects.filter((o) => o.role.role === "free_text");
     expect(libres.map((o) => (o.role as { famille?: string }).famille)).toEqual([
-      "colophon-objet-HelveticaNeue-Bold",
+      "booklibre-objet-HelveticaNeue-Bold",
       undefined,
     ]);
   });

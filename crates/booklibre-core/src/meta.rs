@@ -472,7 +472,7 @@ mod tests {
     /// naming conventions the cataloguing app used.
     #[test]
     fn sidecar_rating_wins_over_nothing() {
-        let dir = std::env::temp_dir().join(format!("colophon-meta-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-meta-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
@@ -506,7 +506,7 @@ mod tests {
     /// Un dossier jetable pour les tests de sidecars Takeout.
     fn dossier(nom: &str) -> std::path::PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("colophon-takeout-{nom}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-takeout-{nom}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -751,7 +751,7 @@ mod tests {
     #[test]
     #[ignore]
     fn banc_meta_read_1000() {
-        let base = std::env::temp_dir().join(format!("colophon-banc-meta-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("booklibre-banc-meta-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let img = image::RgbImage::from_fn(80, 80, |x, y| {
             image::Rgb([(x * 3) as u8, (y * 2) as u8, 30])
@@ -807,7 +807,7 @@ mod tests {
     /// it, and only within the header window.
     #[test]
     fn embedded_packet_is_read_in_the_header_only() {
-        let dir = std::env::temp_dir().join(format!("colophon-meta-emb-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-meta-emb-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 

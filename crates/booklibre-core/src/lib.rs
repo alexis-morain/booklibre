@@ -1,4 +1,4 @@
-//! Colophon engine. Everything between a folder of photos and a rendered
+//! Booklibre engine. Everything between a folder of photos and a rendered
 //! album lives here: scanning, metadata, curation, layout, PDF. The CLI and
 //! the desktop app are both thin shells over this crate.
 

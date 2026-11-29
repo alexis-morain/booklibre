@@ -6,7 +6,7 @@
        Six droits, et pas un de plus : un dossier choisi par la personne, le
        marque-page qui le retrouve au lancement suivant, le dossier Images où
        l'import depuis Photos écrit, la photothèque, et network.client.
-       Celui-là n'est pas pour Colophon, qui n'appelle personne (ni updater
+       Celui-là n'est pas pour Booklibre, qui n'appelle personne (ni updater
        ni relais dans cette version) : c'est WebKit qui l'exige. Mesuré le
        15/10 sous bac à sable, signature ad hoc : sans lui, le noyau refuse au
        processus `com.apple.networkd.plist` et `nsurlstoraged`, le processus

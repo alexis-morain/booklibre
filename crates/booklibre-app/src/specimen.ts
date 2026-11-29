@@ -35,7 +35,7 @@ const BUDGET = 24 * 1024 * 1024;
 /** La famille sous laquelle un rang est posé. Interne, comme celle de
  *  `font.ts` : rien sur aucune machine ne s'appelle comme ça, donc la pile
  *  ne peut résoudre que vers les octets qu'on a posés. */
-const famille = (rang: number) => `colophon-apercu-${rang}`;
+const famille = (rang: number) => `booklibre-apercu-${rang}`;
 
 type Etat = { famille: string } | { famille: null };
 

@@ -3,13 +3,15 @@
 // album never enters the list.
 
 import { RecentAlbum } from "./menu";
+import { lireCle } from "./stockage";
 
-const KEY = "colophon.recents";
+const KEY = "booklibre.recents";
+const ANCIENNE = "colophon.recents";
 const CAP = 3;
 
 export function readRecents(): RecentAlbum[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = lireCle(KEY, ANCIENNE);
     if (!raw) return [];
     const list = JSON.parse(raw) as RecentAlbum[];
     return list.filter((r) => r && typeof r.dir === "string" && r.dir !== "");

@@ -99,7 +99,7 @@ describe("la question", () => {
   });
 
   it("la version App Store ne pose pas la question, n'appelle rien, ignore un choix d'avant", async () => {
-    vi.stubEnv("VITE_COLOPHON_MAS", "1");
+    vi.stubEnv("VITE_BOOKLIBRE_MAS", "1");
     poser(memoire({ "colophon.impression": JSON.stringify({ choix: "booklibre", pays: "FR" }) }));
     const m = await import("./impression");
     expect(m.impression()).toBeNull();

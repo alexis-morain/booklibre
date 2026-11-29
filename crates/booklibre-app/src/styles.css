@@ -124,7 +124,7 @@
      somebody happens to have installed. The second entry only covers the
      milliseconds before they land, and it is the engine's face rather than
      a system serif. Kept in step with `font.ts::PILE`. */
-  --font-book: "colophon-album", "Source Sans 3", sans-serif;
+  --font-book: "booklibre-album", "Source Sans 3", sans-serif;
 
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
@@ -2131,7 +2131,7 @@ textarea {
   color: var(--ink-muted);
 }
 
-/* La mention d'un format que Colophon ne fait pas imprimer, sous ses cotes. */
+/* La mention d'un format que Booklibre ne fait pas imprimer, sous ses cotes. */
 .format-note {
   font-size: var(--fs-12);
   color: var(--ink-muted);

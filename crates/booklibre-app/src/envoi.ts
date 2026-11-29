@@ -31,35 +31,35 @@ export function imprimeurAffiche(
 }
 
 /** Les deux portes d'Envoi : le PDF, pour l'imprimeur de son choix, et le
- *  livre que Colophon fait imprimer (A2). */
-export type Porte = "pdf" | "colophon";
+ *  livre que Booklibre fait imprimer (A2). */
+export type Porte = "pdf" | "booklibre";
 
-/** Les portes que l'écran offre. Sans relais compilé, la porte Colophon
+/** Les portes que l'écran offre. Sans relais compilé, la porte Booklibre
  *  n'existe pas, et rien ne l'annonce : la release publique ne montre que
  *  le PDF. Tant que le relais n'a pas répondu, pareil. Un relais compilé en
  *  panne garde sa porte, qui dit la panne. */
 export function portesOffertes(relais: Relais | null): Porte[] {
-  return relais === null || relais.etat === "absent" ? ["pdf"] : ["pdf", "colophon"];
+  return relais === null || relais.etat === "absent" ? ["pdf"] : ["pdf", "booklibre"];
 }
 
 /** La porte ouverte : celle qu'on a choisie si elle existe encore, sinon
- *  Colophon quand le relais répond, le PDF dans tous les autres cas. */
+ *  Booklibre quand le relais répond, le PDF dans tous les autres cas. */
 export function porteEffective(choisie: Porte | null, relais: Relais | null): Porte {
   const offertes = portesOffertes(relais);
   if (choisie !== null && offertes.includes(choisie)) return choisie;
-  return relais?.etat === "joignable" ? "colophon" : "pdf";
+  return relais?.etat === "joignable" ? "booklibre" : "pdf";
 }
 
 /** Le bouton de l'écran, qui suit la porte. Par la porte PDF il télécharge :
  *  chez qui relie deux fichiers, le dossier préparé dans une boîte qu'on
- *  choisit ; sinon un seul PDF. Par la porte Colophon, chez Cloudprinter, il
+ *  choisit ; sinon un seul PDF. Par la porte Booklibre, chez Cloudprinter, il
  *  devient « Faire imprimer » : la préparation se fait sans boîte, dans le
  *  dossier de données, et mène droit à la commande (`commande`). */
 export function actionEnvoi(
   p: Printer,
   porte: Porte = "pdf",
 ): { prepare: boolean; commande: boolean; texte: string; titre: string } {
-  if (porte === "colophon" && p.id === PROFIL_ENVOI && p.fichiers === "deux") {
+  if (porte === "booklibre" && p.id === PROFIL_ENVOI && p.fichiers === "deux") {
     return { prepare: true, commande: true, texte: t("envoi.faire_imprimer"), titre: t("envoi.faire_imprimer.titre") };
   }
   return p.fichiers === "deux"

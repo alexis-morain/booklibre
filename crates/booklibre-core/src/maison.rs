@@ -55,7 +55,7 @@ mod tests {
     #[test]
     fn le_dossier_personnel_ne_suit_pas_home() {
         let avant = std::env::var_os("HOME");
-        let conteneur = "/tmp/colophon-conteneur-simule/Data";
+        let conteneur = "/tmp/booklibre-conteneur-simule/Data";
         std::env::set_var("HOME", conteneur);
         let lu = vrai_dossier_personnel();
         match avant {

@@ -115,7 +115,7 @@ describe("effetDeDepot", () => {
   });
 
   it("garde move pour l'échange de deux cases", () => {
-    expect(effetDeDepot(["text/colophon-slot"])).toBe("move");
+    expect(effetDeDepot(["text/booklibre-slot"])).toBe("move");
     expect(effetDeDepot([])).toBe("move");
   });
 });

@@ -12,9 +12,9 @@ fn main() {
             // ARC : le module ne gère aucun compte de références à la main, et
             // c'est ce qui le garde lisible. La seule mémoire qu'il possède
             // sont les chaînes rendues à Rust, libérées par
-            // `colophon_photos_liberer`.
+            // `booklibre_photos_liberer`.
             .flag("-fobjc-arc")
-            .compile("colophon_photos");
+            .compile("booklibre_photos");
         println!("cargo:rustc-link-lib=framework=Photos");
         println!("cargo:rustc-link-lib=framework=Foundation");
         println!("cargo:rerun-if-changed=src/photos.m");
@@ -25,7 +25,7 @@ fn main() {
         cc::Build::new()
             .file("src/signet.m")
             .flag("-fobjc-arc")
-            .compile("colophon_signet");
+            .compile("booklibre_signet");
         println!("cargo:rustc-link-lib=framework=AppKit");
         println!("cargo:rerun-if-changed=src/signet.m");
     }

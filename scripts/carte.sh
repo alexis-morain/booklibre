@@ -6,7 +6,7 @@
 #
 # `dossier` contient un dossier par couche, comme les zips de naturalearthdata.com
 # dézippés (ne_10m_coastline/ne_10m_coastline.shp…) ; par défaut
-# $COLOPHON_NATURAL_EARTH. Les six couches, leurs versions et leurs empreintes
+# $BOOKLIBRE_NATURAL_EARTH. Les six couches, leurs versions et leurs empreintes
 # sont dans crates/booklibre-core/assets/carte/SOURCE.md. Les fichiers bruts ne
 # sont pas dans le dépôt : sans eux `verifier` s'arrête avec un code non nul,
 # et le gate le saute en le disant (check.sh).
@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 mode="${1:-verifier}"
-NE="${2:-${COLOPHON_NATURAL_EARTH:-$HOME/Documents/08_IA/02_Outputs/Booklibre/travail/natural-earth}}"
+NE="${2:-${BOOKLIBRE_NATURAL_EARTH:-$HOME/Documents/08_IA/02_Outputs/Booklibre/travail/natural-earth}}"
 ACTIF="crates/booklibre-core/assets/carte/carte.bin"
 
 if [ ! -d "$NE/ne_10m_coastline" ]; then

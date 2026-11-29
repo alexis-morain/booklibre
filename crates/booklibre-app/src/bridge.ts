@@ -304,7 +304,7 @@ export async function openAlbum(path: string): Promise<OpenedAlbum> {
   if (!res.ok) throw new Error(await res.text());
   if (!res.headers.get("content-type")?.includes("json")) {
     throw new Error(
-      "Serveur de dev sans album : relancez avec COLOPHON_ALBUM=<dossier> npm run dev",
+      "Serveur de dev sans album : relancez avec BOOKLIBRE_ALBUM=<dossier> npm run dev",
     );
   }
   const opened = (await res.json()) as OpenedAlbum;
@@ -1112,7 +1112,7 @@ export async function checkUpdate(): Promise<{
   // La version App Store n'a pas d'updater : la condition est écrite en
   // clair pour que Vite la remplace à la construction et que le paquet du
   // plugin ne finisse pas dans le bundle (`scripts/mas.sh` le vérifie).
-  if (!inTauri || import.meta.env.VITE_COLOPHON_MAS === "1") return null;
+  if (!inTauri || import.meta.env.VITE_BOOKLIBRE_MAS === "1") return null;
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
     const maj = await check();
@@ -1392,7 +1392,7 @@ export type Preparation = {
  *  fermée. Le chemin reste côté moteur, comme pour `exportPdf`.
  *
  *  Au harnais, le serveur de dev appelle `booklibre --preparer` dans le
- *  dossier jetable que `COLOPHON_PREPARER` nomme (le répertoire temporaire
+ *  dossier jetable que `BOOKLIBRE_PREPARER` nomme (le répertoire temporaire
  *  du système à défaut), jamais à côté de l'album. */
 export async function preparerDossier(
   title: string,

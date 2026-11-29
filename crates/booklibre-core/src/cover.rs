@@ -1251,7 +1251,7 @@ mod tests {
     #[test]
     fn la_quatrieme_porte_sa_photo_et_sa_face() {
         use crate::model::{PositionQuatrieme as P, TailleQuatrieme as T};
-        let dir = std::env::temp_dir().join(format!("colophon-quatrieme-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-quatrieme-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let img = image::RgbImage::from_pixel(1600, 1600, image::Rgb([70, 110, 160]));
@@ -1369,7 +1369,7 @@ mod tests {
     /// back out: the definition of done for this part of the session.
     #[test]
     fn the_rendered_sheet_measures_what_the_geometry_promised() {
-        let dir = std::env::temp_dir().join(format!("colophon-cover-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-cover-{}", std::process::id()));
         let photos = dir.join("photos");
         fs::create_dir_all(&photos).unwrap();
         let img = image::RgbImage::from_pixel(2400, 1600, image::Rgb([70, 110, 160]));
@@ -1527,7 +1527,7 @@ mod tests {
     /// fichier ne dépend que de la face du projet et de l'arithmétique : il
     /// rend les mêmes octets sur les trois OS du gate.
     fn feuille_figee(nom: &str, fond: Option<&str>) -> Vec<u8> {
-        let dir = std::env::temp_dir().join(format!("colophon-fond-{nom}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-fond-{nom}-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut album = album_de(48);
         album.root = dir.to_string_lossy().to_string();
@@ -1668,7 +1668,7 @@ mod tests {
     #[test]
     fn le_feuillet_porte_le_fond_aussi() {
         let dir =
-            std::env::temp_dir().join(format!("colophon-feuillet-fond-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-feuillet-fond-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let img = image::RgbImage::from_pixel(2400, 1600, image::Rgb([70, 110, 160]));
         image::DynamicImage::ImageRgb8(img)
@@ -1751,9 +1751,9 @@ mod tests {
     /// file is valid, so nothing but this test catches it.
     #[test]
     fn a_single_file_supplier_gets_the_cover_inside_the_interior() {
-        // Its own name: `colophon-print-` is already taken by a print.rs test
+        // Its own name: `booklibre-print-` is already taken by a print.rs test
         // that removes the folder while this one is still writing into it.
-        let dir = std::env::temp_dir().join(format!("colophon-couv-int-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-couv-int-{}", std::process::id()));
         let photos = dir.join("photos");
         fs::create_dir_all(&photos).unwrap();
         let img = image::RgbImage::from_pixel(2400, 1600, image::Rgb([70, 110, 160]));
@@ -1861,8 +1861,8 @@ mod tests {
     /// de 24, les panneaux de 210, les deux mors de 5.
     ///
     /// ```text
-    /// COLOPHON_ALBUM=.albums/corse-2013 \
-    /// COLOPHON_GABARIT="$HOME/Downloads/photobook_cw_s210_s_fc_product (1)/photobook_cw_s210_s_fc_cover.pdf" \
+    /// BOOKLIBRE_ALBUM=.albums/corse-2013 \
+    /// BOOKLIBRE_GABARIT="$HOME/Downloads/photobook_cw_s210_s_fc_product (1)/photobook_cw_s210_s_fc_cover.pdf" \
     ///   cargo test -p booklibre-core --release banc_la_feuille_du_boitier -- --ignored --nocapture
     /// ```
     #[cfg(target_os = "macos")]
@@ -1870,7 +1870,7 @@ mod tests {
     #[ignore]
     fn banc_la_feuille_du_boitier() {
         let dir = PathBuf::from(
-            std::env::var("COLOPHON_ALBUM").expect("COLOPHON_ALBUM = dossier d'un album composé"),
+            std::env::var("BOOKLIBRE_ALBUM").expect("BOOKLIBRE_ALBUM = dossier d'un album composé"),
         );
         let cp = PrinterProfile::par_id("cloudprinter").unwrap();
         let album: Album =
@@ -1888,7 +1888,7 @@ mod tests {
         feuille.save(out.join("feuille.png")).unwrap();
 
         // 2. Leur gabarit, sous nos lignes. Le dos forcé au sien.
-        let gabarit = std::env::var("COLOPHON_GABARIT").ok().map(PathBuf::from);
+        let gabarit = std::env::var("BOOKLIBRE_GABARIT").ok().map(PathBuf::from);
         if let Some(src) = gabarit.filter(|p| p.is_file()) {
             let mut leur = rasterise(&src, &out.join("gabarit-brut.png"));
             const DOS_DU_GABARIT: f64 = 14.0;
@@ -1908,7 +1908,7 @@ mod tests {
             leur.save(out.join("gabarit.png")).unwrap();
             println!("gabarit  : {}", out.join("gabarit.png").display());
         } else {
-            println!("gabarit  : absent (COLOPHON_GABARIT), la superposition n'est pas faite");
+            println!("gabarit  : absent (BOOKLIBRE_GABARIT), la superposition n'est pas faite");
         }
 
         println!("feuille  : {}", out.join("feuille.png").display());

@@ -14,7 +14,7 @@
 //! ne sait que lire ; la porte est dans `src-tauri` et `impression.ts`.
 //!
 //! **L'adresse est compilée comme celle du relais** : le sandbox en debug ou
-//! avec `COLOPHON_RELAIS_SANDBOX=1`, sinon `COLOPHON_TARIFS_REEL` (un hôte
+//! avec `BOOKLIBRE_RELAIS_SANDBOX=1`, sinon `BOOKLIBRE_TARIFS_REEL` (un hôte
 //! seul, jugé par [`relais::reel_valide`]), et rien sans elle.
 
 use crate::relais::{self, Mode, Transport};
@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 /// L'adresse du Worker des tarifs au sandbox.
-const SANDBOX: &str = "https://colophon-tarifs-sandbox.alexis-c1f.workers.dev";
+const SANDBOX: &str = "https://booklibre-tarifs-sandbox.alexis-c1f.workers.dev";
 
 /// Le chemin de la seule ressource.
 pub const CHEMIN: &str = "/v1/prices";
@@ -50,17 +50,17 @@ pub const fn url_pour(
     }
 }
 
-/// Le Worker réel reçu par `COLOPHON_TARIFS_REEL`, jugé à la compilation :
+/// Le Worker réel reçu par `BOOKLIBRE_TARIFS_REEL`, jugé à la compilation :
 /// une adresse refusée arrête le build, comme celle du relais.
-pub const REEL: Option<&str> = match relais::reel_valide(option_env!("COLOPHON_TARIFS_REEL")) {
+pub const REEL: Option<&str> = match relais::reel_valide(option_env!("BOOKLIBRE_TARIFS_REEL")) {
     Ok(r) => r,
-    Err(_) => panic!("COLOPHON_TARIFS_REEL : https:// suivi d'un hôte seul, sans chemin, port, identifiants ni requête"),
+    Err(_) => panic!("BOOKLIBRE_TARIFS_REEL : https:// suivi d'un hôte seul, sans chemin, port, identifiants ni requête"),
 };
 
 /// Le sandbox et le réel à la fois arrêtent la compilation.
 const _: () = match relais::relais_unique(relais::SANDBOX_EN_RELEASE, REEL) {
     Ok(()) => (),
-    Err(_) => panic!("COLOPHON_RELAIS_SANDBOX et COLOPHON_TARIFS_REEL : l'un ou l'autre"),
+    Err(_) => panic!("BOOKLIBRE_RELAIS_SANDBOX et BOOKLIBRE_TARIFS_REEL : l'un ou l'autre"),
 };
 
 /// L'adresse compilée du Worker des tarifs. Sans elle, l'app ne pose pas la

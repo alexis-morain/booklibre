@@ -20,7 +20,7 @@
 
 const PORT = process.env.CDP_PORT ?? "9333";
 const ALBUM = process.argv[2] ?? "?";
-const URL = process.env.COLOPHON_URL ?? "http://localhost:1420";
+const URL = process.env.BOOKLIBRE_URL ?? "http://localhost:1420";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

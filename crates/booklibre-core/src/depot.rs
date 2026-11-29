@@ -36,8 +36,8 @@ const DUREE_DU_GESTE: Duration = Duration::from_secs(3600);
 /// Au-delà, un objet se retire quel que soit l'état de sa commande.
 pub const GARDE_JOURS: i64 = 30;
 
-/// Le préfixe de toute clé d'objet posée par Colophon.
-pub const PREFIXE: &str = "colophon";
+/// Le préfixe de toute clé d'objet posée par Booklibre.
+pub const PREFIXE: &str = "booklibre";
 
 /// Un accès au dépôt. Son `Debug` et son `Display` rendent `***`, il n'a pas
 /// de `Serialize`.
@@ -153,7 +153,7 @@ impl Depot {
     }
 
     /// La clé d'objet d'un fichier de la livraison pour la commande
-    /// `reference` : `colophon/<référence>/album-print.pdf` ou
+    /// `reference` : `booklibre/<référence>/album-print.pdf` ou
     /// `album-cover.pdf`. Refuse tout autre nom, et toute référence qui
     /// ouvrirait un autre chemin.
     pub fn objet(reference: &str, nom: &str) -> Result<Objet> {
@@ -196,7 +196,7 @@ impl Depot {
     }
 
     /// Vérifie les accès : pose un objet de zéro octet,
-    /// `colophon/verification`, puis le retire. C'est le bouton « Vérifier »
+    /// `booklibre/verification`, puis le retire. C'est le bouton « Vérifier »
     /// des préférences ; il ne touche à aucun objet d'une commande.
     pub fn verifier(&self) -> Result<()> {
         let objet = Objet {
@@ -389,14 +389,14 @@ mod tests {
     #[test]
     fn la_cle_d_objet_porte_la_reference_et_le_nom_de_livraison() {
         assert_eq!(
-            Depot::objet("colophon-2026-10-03-a", LIVRAISON_INTERIEUR)
+            Depot::objet("booklibre-2026-10-03-a", LIVRAISON_INTERIEUR)
                 .unwrap()
                 .cle,
-            "colophon/colophon-2026-10-03-a/album-print.pdf"
+            "booklibre/booklibre-2026-10-03-a/album-print.pdf"
         );
         assert_eq!(
             Depot::objet("CP_42", LIVRAISON_COUVERTURE).unwrap().cle,
-            "colophon/CP_42/album-cover.pdf"
+            "booklibre/CP_42/album-cover.pdf"
         );
         for nom in [
             "album.pdf",
@@ -473,17 +473,17 @@ mod tests {
     #[test]
     fn l_url_de_lecture_est_en_chemin_et_vaut_sept_jours() {
         let depot = Depot::new(reglages("https://compte.r2.cloudflarestorage.com")).unwrap();
-        let objet = Depot::objet("colophon-2026-10-03-a", LIVRAISON_INTERIEUR).unwrap();
+        let objet = Depot::objet("booklibre-2026-10-03-a", LIVRAISON_INTERIEUR).unwrap();
         let quand: jiff::Timestamp = "2026-10-03T12:00:00Z".parse().unwrap();
         let url = depot.url_de_lecture_a(&objet, &quand);
         assert!(url.contains("X-Amz-Expires=604800&"), "{url}");
         assert_eq!(
             url,
-            "https://compte.r2.cloudflarestorage.com/albums/colophon/colophon-2026-10-03-a/album-print.pdf\
+            "https://compte.r2.cloudflarestorage.com/albums/booklibre/booklibre-2026-10-03-a/album-print.pdf\
              ?X-Amz-Algorithm=AWS4-HMAC-SHA256\
              &X-Amz-Credential=ACCES-DE-TEST-0001%2F20261003%2Fauto%2Fs3%2Faws4_request\
              &X-Amz-Date=20261003T120000Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host\
-             &X-Amz-Signature=c45819b01d5a51f24a2b576dad2dd073a70f774a36e1dac098066c0b75cacb26"
+             &X-Amz-Signature=24a93a97d3df9e932ad886f59d6b4dfe743d8ec710fbb44fc085b29726f1ba2f"
         );
     }
 
@@ -491,20 +491,20 @@ mod tests {
     fn deposer_pousse_le_fichier_en_flux_par_put_presigne() {
         let (adresse, vu) = serveur("200 OK");
         let depot = Depot::new(reglages(&adresse)).unwrap();
-        let dossier = std::env::temp_dir().join(format!("colophon-depot-{}", std::process::id()));
+        let dossier = std::env::temp_dir().join(format!("booklibre-depot-{}", std::process::id()));
         std::fs::create_dir_all(&dossier).unwrap();
         let fichier = dossier.join(LIVRAISON_INTERIEUR);
         let taille = 3 * 1024 * 1024 + 17;
         std::fs::write(&fichier, vec![0x25u8; taille]).unwrap();
 
-        let objet = depot.deposer("colophon-2026-10-03-a", &fichier).unwrap();
+        let objet = depot.deposer("booklibre-2026-10-03-a", &fichier).unwrap();
         std::fs::remove_dir_all(&dossier).unwrap();
-        assert_eq!(objet.cle, "colophon/colophon-2026-10-03-a/album-print.pdf");
+        assert_eq!(objet.cle, "booklibre/booklibre-2026-10-03-a/album-print.pdf");
         let vu = vu.recv().unwrap();
         assert_eq!(vu.methode, "PUT");
         assert_eq!(
             vu.chemin,
-            "/albums/colophon/colophon-2026-10-03-a/album-print.pdf"
+            "/albums/booklibre/booklibre-2026-10-03-a/album-print.pdf"
         );
         assert_eq!(vu.longueur_annoncee, Some(taille as u64));
         assert_eq!(vu.octets_recus, taille as u64);
@@ -516,7 +516,7 @@ mod tests {
         let (adresse, _vu) = serveur("403 Forbidden");
         let depot = Depot::new(reglages(&adresse)).unwrap();
         let dossier =
-            std::env::temp_dir().join(format!("colophon-depot-refus-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-depot-refus-{}", std::process::id()));
         std::fs::create_dir_all(&dossier).unwrap();
         let fichier = dossier.join(LIVRAISON_COUVERTURE);
         std::fs::write(&fichier, b"%PDF-1.6").unwrap();
@@ -535,13 +535,13 @@ mod tests {
         let put = vu.recv().unwrap();
         assert_eq!(
             (put.methode.as_str(), put.chemin.as_str()),
-            ("PUT", "/albums/colophon/verification")
+            ("PUT", "/albums/booklibre/verification")
         );
         assert_eq!((put.longueur_annoncee, put.octets_recus), (Some(0), 0));
         let del = vu.recv().unwrap();
         assert_eq!(
             (del.methode.as_str(), del.chemin.as_str()),
-            ("DELETE", "/albums/colophon/verification")
+            ("DELETE", "/albums/booklibre/verification")
         );
     }
 
@@ -564,7 +564,7 @@ mod tests {
             .unwrap();
         let vu = vu.recv().unwrap();
         assert_eq!(vu.methode, "DELETE");
-        assert_eq!(vu.chemin, "/albums/colophon/a/album-cover.pdf");
+        assert_eq!(vu.chemin, "/albums/booklibre/a/album-cover.pdf");
     }
 
     #[test]

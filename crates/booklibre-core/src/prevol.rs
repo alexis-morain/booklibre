@@ -1895,7 +1895,7 @@ mod tests {
     #[test]
     fn le_prevol_de_l_album_ne_juge_pas_les_fichiers_d_a_cote() {
         let dir =
-            std::env::temp_dir().join(format!("colophon-prevol-album-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-prevol-album-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let a = album_de(24, 3.0);
@@ -3327,7 +3327,7 @@ mod tests {
     #[test]
     fn l_apercu_de_la_couverture_n_est_jamais_juge() {
         let dir =
-            std::env::temp_dir().join(format!("colophon-prevol-apercu-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-prevol-apercu-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
@@ -3650,7 +3650,7 @@ mod tests {
     #[test]
     fn un_fichier_illisible_se_dit_au_lieu_de_paniquer() {
         let dir =
-            std::env::temp_dir().join(format!("colophon-prevol-fichiers-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-prevol-fichiers-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 

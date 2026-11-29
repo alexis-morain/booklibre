@@ -13,7 +13,7 @@
 //! n'entre dans aucune erreur.
 //!
 //! **L'adresse est compilée**, sur le patron du relais : le sandbox en debug
-//! ou avec `COLOPHON_RELAIS_SANDBOX=1`, sinon `COLOPHON_APERCU_REEL` (un hôte
+//! ou avec `BOOKLIBRE_RELAIS_SANDBOX=1`, sinon `BOOKLIBRE_APERCU_REEL` (un hôte
 //! seul, jugé à la compilation) ; sans l'un ni l'autre, [`APERCU_URL`] est
 //! `None` et l'app n'offre pas le bouton (A24).
 
@@ -58,7 +58,7 @@ pub const fn mode_pour(debug: bool, sandbox: bool, reel: Option<&'static str>) -
     }
 }
 
-/// `COLOPHON_APERCU_REEL` : `https://` et un hôte seul, ou rien. Une adresse
+/// `BOOKLIBRE_APERCU_REEL` : `https://` et un hôte seul, ou rien. Une adresse
 /// refusée arrête le build, comme celle du relais.
 pub const fn reel_valide(reel: Option<&'static str>) -> Result<Option<&'static str>, &'static str> {
     let Some(url) = reel else {
@@ -66,10 +66,10 @@ pub const fn reel_valide(reel: Option<&'static str>) -> Result<Option<&'static s
     };
     match hote_seul(url) {
         Ok(()) => Ok(Some(url)),
-        Err(RefusHote::Forme) => Err("COLOPHON_APERCU_REEL : https:// suivi d'un hôte"),
-        Err(RefusHote::EtiquetteVide) => Err("COLOPHON_APERCU_REEL : étiquette vide dans l'hôte"),
+        Err(RefusHote::Forme) => Err("BOOKLIBRE_APERCU_REEL : https:// suivi d'un hôte"),
+        Err(RefusHote::EtiquetteVide) => Err("BOOKLIBRE_APERCU_REEL : étiquette vide dans l'hôte"),
         Err(RefusHote::Caractere) => {
-            Err("COLOPHON_APERCU_REEL : un hôte seul, sans chemin, port, identifiants ni requête")
+            Err("BOOKLIBRE_APERCU_REEL : un hôte seul, sans chemin, port, identifiants ni requête")
         }
     }
 }
@@ -77,14 +77,14 @@ pub const fn reel_valide(reel: Option<&'static str>) -> Result<Option<&'static s
 /// Un build sandbox et une API réelle à la fois : l'un ou l'autre.
 pub const fn apercu_unique(sandbox: bool, reel: Option<&'static str>) -> Result<(), &'static str> {
     if sandbox && reel.is_some() {
-        Err("COLOPHON_RELAIS_SANDBOX et COLOPHON_APERCU_REEL : l'un ou l'autre")
+        Err("BOOKLIBRE_RELAIS_SANDBOX et BOOKLIBRE_APERCU_REEL : l'un ou l'autre")
     } else {
         Ok(())
     }
 }
 
-/// L'hôte réel que la compilation a reçu par `COLOPHON_APERCU_REEL`.
-pub const REEL: Option<&str> = match reel_valide(option_env!("COLOPHON_APERCU_REEL")) {
+/// L'hôte réel que la compilation a reçu par `BOOKLIBRE_APERCU_REEL`.
+pub const REEL: Option<&str> = match reel_valide(option_env!("BOOKLIBRE_APERCU_REEL")) {
     Ok(r) => match apercu_unique(SANDBOX_EN_RELEASE, r) {
         Ok(()) => r,
         Err(raison) => panic!("{}", raison),

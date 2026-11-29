@@ -18,7 +18,7 @@ export function FormatCard({
   f: FormatPreset;
   active: boolean;
   onPick: () => void;
-  /** Une mention sous les cotes : « non imprimable par Colophon ». */
+  /** Une mention sous les cotes : « non imprimable par Booklibre ». */
   note?: string;
 }) {
   const p = planchePx(f, ECHELLE_CARTE);

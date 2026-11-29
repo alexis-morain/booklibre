@@ -2351,7 +2351,7 @@ mod tests {
 
     /// A throwaway photos folder and its (not yet created) output folder.
     fn dossier_test(name: &str) -> (PathBuf, PathBuf) {
-        let base = std::env::temp_dir().join(format!("colophon-{name}-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("booklibre-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let photos = base.join("photos");
         fs::create_dir_all(&photos).unwrap();
@@ -2364,17 +2364,17 @@ mod tests {
     /// veraPDF on an album set in a system face, the screen/paper parity of
     /// `scripts/police-cdp.mjs`, and the weight the album ends up carrying.
     ///
-    /// `COLOPHON_ALBUM=<dossier> COLOPHON_FACE="Helvetica Neue Regular"
+    /// `BOOKLIBRE_ALBUM=<dossier> BOOKLIBRE_FACE="Helvetica Neue Regular"
     /// cargo test -p booklibre-core --release banc_poser_une_face_du_mac --
     /// --ignored --nocapture`
     #[test]
     #[ignore]
     fn banc_poser_une_face_du_mac() {
         let (Some(dir), Some(voulue)) = (
-            std::env::var_os("COLOPHON_ALBUM"),
-            std::env::var("COLOPHON_FACE").ok(),
+            std::env::var_os("BOOKLIBRE_ALBUM"),
+            std::env::var("BOOKLIBRE_FACE").ok(),
         ) else {
-            println!("COLOPHON_ALBUM=<dossier> COLOPHON_FACE=<nom> attendus");
+            println!("BOOKLIBRE_ALBUM=<dossier> BOOKLIBRE_FACE=<nom> attendus");
             return;
         };
         let dir = PathBuf::from(dir);
@@ -3465,7 +3465,7 @@ mod tests {
     /// first write leaves no .bak because there is nothing to keep.
     #[test]
     fn each_save_keeps_the_previous_version_as_bak() {
-        let dir = std::env::temp_dir().join(format!("colophon-bak-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-bak-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
@@ -3493,7 +3493,7 @@ mod tests {
     }
 
     /// The promise of 5.3, held on the eight reference RAW files (CC0,
-    /// raw.pixls.us, `~/Pictures/colophon-testsets/raw`, out of the
+    /// raw.pixls.us, `~/Pictures/booklibre-testsets/raw`, out of the
     /// repository): a RAW folder composes — scan, metadata, thumbnails,
     /// analysis, curation, layout, preview PDF — without one full decode.
     /// Every date must come from the file, never from mtime, the four
@@ -3504,9 +3504,9 @@ mod tests {
     #[ignore]
     fn banc_raw_compose_sans_decodage_plein() {
         let dir = std::path::PathBuf::from(std::env::var("HOME").unwrap())
-            .join("Pictures/colophon-testsets/raw");
+            .join("Pictures/booklibre-testsets/raw");
         assert!(dir.is_dir(), "{} absent", dir.display());
-        let out = std::env::temp_dir().join(format!("colophon-banc-raw-{}", std::process::id()));
+        let out = std::env::temp_dir().join(format!("booklibre-banc-raw-{}", std::process::id()));
         let _ = fs::remove_dir_all(&out);
         let avant = crate::heic::decodages_pleins();
         let t = std::time::Instant::now();
@@ -3551,7 +3551,7 @@ mod tests {
     /// prédicat étant purement syntaxique.
     #[test]
     fn un_enregistrement_ne_supprime_que_ses_propres_propositions() {
-        let d = &std::env::temp_dir().join(format!("colophon-oubli-{}", std::process::id()));
+        let d = &std::env::temp_dir().join(format!("booklibre-oubli-{}", std::process::id()));
         let _ = fs::remove_dir_all(d);
         fs::create_dir_all(d).unwrap();
         let poser = |nom: &str| fs::write(d.join(nom), b"{}").unwrap();
@@ -3624,7 +3624,7 @@ mod tests {
     #[test]
     fn oublier_dans_un_dossier_absent_ne_compte_rien() {
         assert_eq!(
-            oublier_variantes(&std::env::temp_dir().join("colophon-nulle-part")),
+            oublier_variantes(&std::env::temp_dir().join("booklibre-nulle-part")),
             0
         );
     }
@@ -3632,7 +3632,7 @@ mod tests {
     /// ouverture suivante l'écrase, octet pour octet.
     #[test]
     fn la_copie_d_ouverture_suit_la_derniere_ouverture() {
-        let d = &std::env::temp_dir().join(format!("colophon-ouverture-{}", std::process::id()));
+        let d = &std::env::temp_dir().join(format!("booklibre-ouverture-{}", std::process::id()));
         let _ = fs::remove_dir_all(d);
         fs::create_dir_all(d).unwrap();
         fs::write(d.join("album.json"), b"un").unwrap();
@@ -3657,7 +3657,7 @@ mod tests {
     /// police du livre ni un fichier hors grammaire ne sont jamais touchés.
     #[test]
     fn la_sauvegarde_elague_les_polices_d_objet_orphelines() {
-        let dir = std::env::temp_dir().join(format!("colophon-elagage-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-elagage-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         for f in [
@@ -3739,7 +3739,7 @@ mod tests {
     /// dont le nom se réduit au même fichier est refusée, pas écrite par-dessus.
     #[test]
     fn une_police_d_objet_se_pose_une_fois_et_ne_s_ecrase_pas() {
-        let dir = std::env::temp_dir().join(format!("colophon-pose-objet-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-pose-objet-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("systeme")).unwrap();
         fs::write(dir.join("systeme/source.ttf"), crate::font::FONT_DATA).unwrap();

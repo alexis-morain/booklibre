@@ -13,7 +13,7 @@
 /// processus a accès en ce moment (la personne vient de le choisir, ou un
 /// marque-page précédent est ouvert). Rend un tampon `malloc` et sa longueur,
 /// NULL si le système refuse.
-uint8_t *colophon_signet_creer(const char *chemin, size_t *longueur) {
+uint8_t *booklibre_signet_creer(const char *chemin, size_t *longueur) {
     @autoreleasepool {
         NSURL *url = [NSURL fileURLWithFileSystemRepresentation:chemin
                                                     isDirectory:YES
@@ -31,16 +31,16 @@ uint8_t *colophon_signet_creer(const char *chemin, size_t *longueur) {
     }
 }
 
-void colophon_signet_liberer(void *p) {
+void booklibre_signet_liberer(void *p) {
     if (p) free(p);
 }
 
 /// Résout un marque-page et ouvre l'accès au dossier qu'il désigne. Rend une
-/// poignée à passer à `colophon_signet_finir`, NULL si le marque-page ne se
+/// poignée à passer à `booklibre_signet_finir`, NULL si le marque-page ne se
 /// résout pas ou si le système refuse l'accès. `chemin` reçoit le chemin
 /// d'aujourd'hui (un dossier déplacé se suit), à libérer ; `perime` dit que
 /// le marque-page doit être réécrit.
-void *colophon_signet_commencer(const uint8_t *octets, size_t longueur,
+void *booklibre_signet_commencer(const uint8_t *octets, size_t longueur,
                                 char **chemin, int *perime) {
     @autoreleasepool {
         NSData *d = [NSData dataWithBytes:octets length:longueur];
@@ -61,8 +61,8 @@ void *colophon_signet_commencer(const uint8_t *octets, size_t longueur,
     }
 }
 
-/// Referme l'accès ouvert par `colophon_signet_commencer`.
-void colophon_signet_finir(void *poignee) {
+/// Referme l'accès ouvert par `booklibre_signet_commencer`.
+void booklibre_signet_finir(void *poignee) {
     if (!poignee) return;
     NSURL *url = CFBridgingRelease(poignee);
     [url stopAccessingSecurityScopedResource];
@@ -72,7 +72,7 @@ void colophon_signet_finir(void *poignee) {
 
 /// Montre un fichier dans le Finder, sélectionné : l'équivalent de `open -R`,
 /// sans processus.
-int colophon_bureau_reveler(const char *chemin) {
+int booklibre_bureau_reveler(const char *chemin) {
     @autoreleasepool {
         NSURL *url = [NSURL fileURLWithFileSystemRepresentation:chemin
                                                     isDirectory:NO
@@ -84,7 +84,7 @@ int colophon_bureau_reveler(const char *chemin) {
 
 /// Ouvre un dossier dans le Finder (`dossier` à 1) ou une adresse web dans le
 /// navigateur par défaut (`dossier` à 0). 1 si le système a accepté.
-int colophon_bureau_ouvrir(const char *cible, int dossier) {
+int booklibre_bureau_ouvrir(const char *cible, int dossier) {
     @autoreleasepool {
         NSURL *url = dossier
             ? [NSURL fileURLWithFileSystemRepresentation:cible isDirectory:YES relativeToURL:nil]

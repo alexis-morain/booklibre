@@ -1950,7 +1950,7 @@ function CropPhoto({
       onPointerCancel={endCrop}
       draggable={Boolean(onSwap) && !selected}
       onDragStart={(e) => {
-        e.dataTransfer.setData("text/colophon-slot", String(index));
+        e.dataTransfer.setData("text/booklibre-slot", String(index));
         e.dataTransfer.effectAllowed = "move";
       }}
       onDragOver={
@@ -1977,7 +1977,7 @@ function CropPhoto({
             }
             return;
           }
-          const from = Number(e.dataTransfer.getData("text/colophon-slot"));
+          const from = Number(e.dataTransfer.getData("text/booklibre-slot"));
           if (Number.isInteger(from) && onSwap) onSwap(from);
         })
       }

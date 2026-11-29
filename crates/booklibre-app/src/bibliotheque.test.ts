@@ -82,7 +82,7 @@ describe("un import qui échoue", () => {
 
   it("garde le rapport d'un import qui aboutit", async () => {
     const rapport: RapportImport = {
-      album: "Colophon test",
+      album: "Booklibre test",
       dossier: "/x",
       demandees: 1,
       importees: 1,

@@ -168,7 +168,7 @@ mod tests {
 
     fn dossier(nom: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("colophon-qualite-{nom}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-qualite-{nom}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -345,14 +345,14 @@ mod tests {
     /// gaussien σ = 1,5 et σ = 3 px à sa taille. Le seuil est le haut des
     /// floutées σ = 3, s'il reste sous le 2ᵉ centile des originales ; sinon
     /// aucun chiffre n'est réglé au jugé. Écrit la mesure dans
-    /// `docs/mesures/` (`COLOPHON_MESURE`) et le compte de photos floues par
+    /// `docs/mesures/` (`BOOKLIBRE_MESURE`) et le compte de photos floues par
     /// jeu, avant (le décile seul) et après.
     /// `cargo test -p booklibre-core --release banc_seuil_de_flou -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn banc_seuil_de_flou() {
         let home = PathBuf::from(std::env::var("HOME").unwrap());
-        let jeux = home.join("Pictures/colophon-testsets");
+        let jeux = home.join("Pictures/booklibre-testsets");
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let cache = crate::thumb::ThumbCache::new(&repo.join(".albums/banc-flou")).unwrap();
         let mut par_jeu = Vec::new();
@@ -427,7 +427,7 @@ mod tests {
             },
             "jeux": jeux_json,
         });
-        if let Ok(chemin) = std::env::var("COLOPHON_MESURE") {
+        if let Ok(chemin) = std::env::var("BOOKLIBRE_MESURE") {
             fs::write(
                 &chemin,
                 serde_json::to_string_pretty(&mesure).unwrap() + "\n",
@@ -454,7 +454,7 @@ mod tests {
     /// ses photos, qui n'a pas de relevé). Pour chaque pleine page, la tête
     /// de « Remplacer par… » avant et après 1.1-a.
     ///
-    /// `COLOPHON_MESURE=docs/mesures/2026-10-19-badges-pleine-page.json
+    /// `BOOKLIBRE_MESURE=docs/mesures/2026-10-19-badges-pleine-page.json
     /// cargo test -p booklibre-core --release banc_badges_pleine_page --
     /// --ignored --nocapture`, depuis la racine du dépôt.
     #[test]
@@ -468,8 +468,8 @@ mod tests {
         let fiches = Path::new(env!("CARGO_MANIFEST_DIR")).join("fiches");
         let testsets = crate::maison::vrai_dossier_personnel()
             .expect("dossier personnel")
-            .join("Pictures/colophon-testsets");
-        let tmp = std::env::temp_dir().join(format!("colophon-banc-badges-{}", std::process::id()));
+            .join("Pictures/booklibre-testsets");
+        let tmp = std::env::temp_dir().join(format!("booklibre-banc-badges-{}", std::process::id()));
         let mut lignes = Vec::new();
         let mut total = [0usize; 6];
         for jeu in ["corse-2013", "mauritanie-2019", "random-2024"] {
@@ -598,7 +598,7 @@ mod tests {
             "albums": lignes,
         });
         let texte = serde_json::to_string_pretty(&rapport).unwrap();
-        match std::env::var("COLOPHON_MESURE") {
+        match std::env::var("BOOKLIBRE_MESURE") {
             Ok(chemin) => fs::write(chemin, texte + "\n").unwrap(),
             Err(_) => println!("{texte}"),
         }

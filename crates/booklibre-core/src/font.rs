@@ -1796,9 +1796,9 @@ pub(crate) mod tests {
                 // would go unnoticed against a 1000-unit em.
                 upem: 2048,
                 fs_type: 0,
-                famille: "Colophon Test".into(),
+                famille: "Booklibre Test".into(),
                 style: "Regular".into(),
-                postscript: Some("ColophonTest-Regular".into()),
+                postscript: Some("BooklibreTest-Regular".into()),
                 plateformes: &[3],
                 cmap: Cmap::Format4,
                 contours: Some(*b"glyf"),
@@ -2044,7 +2044,7 @@ pub(crate) mod tests {
     }
 
     /// Une face qui n'est pas celle du projet, pour les tests des autres
-    /// modules : `ColophonTest-Regular`, qui ne dessine que 0x20..0xFF. Un
+    /// modules : `BooklibreTest-Regular`, qui ne dessine que 0x20..0xFF. Un
     /// « ł » y est absent là où Source Sans 3 le porte, et c'est ce qui
     /// permet de voir dans quelle face une chose a été comptée.
     pub(crate) fn face_latin1() -> Vec<u8> {
@@ -2103,7 +2103,7 @@ pub(crate) mod tests {
     }
 
     fn dossier(nom: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("colophon-font-{nom}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-font-{nom}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -2256,21 +2256,21 @@ pub(crate) mod tests {
     #[test]
     fn la_face_d_un_objet_se_pose_et_se_resout() {
         let systeme = dossier("objet-systeme");
-        fs::write(systeme.join("colophon.ttf"), fichier(&[Fonte::neuve()])).unwrap();
+        fs::write(systeme.join("booklibre.ttf"), fichier(&[Fonte::neuve()])).unwrap();
         let installee = installed_in(&[systeme.clone()]).remove(0);
         let (nom, octets) = extraire_pour_objet(&installee).expect("la face sort");
-        assert_eq!(nom, "objet-ColophonTest-Regular.ttf");
+        assert_eq!(nom, "objet-BooklibreTest-Regular.ttf");
 
         let album = dossier("objet-album");
         fs::write(album.join(&nom), &octets).unwrap();
         let police = crate::model::Police {
             fichier: nom.clone(),
-            postscript: "ColophonTest-Regular".into(),
-            nom: "Colophon Test Regular".into(),
+            postscript: "BooklibreTest-Regular".into(),
+            nom: "Booklibre Test Regular".into(),
         };
         let posee = face_objet(&album, &police);
         assert!(posee.defaut.is_none());
-        assert_eq!(posee.face.postscript(), "ColophonTest-Regular");
+        assert_eq!(posee.face.postscript(), "BooklibreTest-Regular");
 
         fs::remove_file(album.join(&nom)).unwrap();
         let perdue = face_objet(&album, &police);
@@ -2298,10 +2298,10 @@ pub(crate) mod tests {
     fn une_ttf_synthetique_se_lit_en_entier() {
         let data = fichier(&[Fonte::neuve()]);
         let f = Face::parse(&data, 0).expect("face lisible");
-        assert_eq!(f.postscript, "ColophonTest-Regular");
-        assert_eq!(f.nom, "Colophon Test Regular");
+        assert_eq!(f.postscript, "BooklibreTest-Regular");
+        assert_eq!(f.nom, "Booklibre Test Regular");
         assert_eq!(
-            f.famille, "Colophon Test",
+            f.famille, "Booklibre Test",
             "la famille seule, pour le sélecteur"
         );
 
@@ -2342,12 +2342,12 @@ pub(crate) mod tests {
     #[test]
     fn une_collection_rend_ses_deux_faces() {
         let mut une = Fonte::neuve();
-        une.famille = "Colophon Une".into();
-        une.postscript = Some("ColophonUne-Regular".into());
+        une.famille = "Booklibre Une".into();
+        une.postscript = Some("BooklibreUne-Regular".into());
         let mut deux = Fonte::neuve();
-        deux.famille = "Colophon Deux".into();
+        deux.famille = "Booklibre Deux".into();
         deux.style = "Italic".into();
-        deux.postscript = Some("ColophonDeux-Italic".into());
+        deux.postscript = Some("BooklibreDeux-Italic".into());
         // Un em différent : lire la mauvaise face se verrait au chiffre.
         deux.upem = 1000;
 
@@ -2361,10 +2361,10 @@ pub(crate) mod tests {
         let f0 = Face::parse(&data, 0).expect("face 0");
         let f1 = Face::parse(&data, 1).expect("face 1");
         assert_eq!((f0.index, f1.index), (0, 1));
-        assert_eq!(f0.nom, "Colophon Une Regular");
-        assert_eq!(f1.nom, "Colophon Deux Italic");
-        assert_eq!(f0.postscript, "ColophonUne-Regular");
-        assert_eq!(f1.postscript, "ColophonDeux-Italic");
+        assert_eq!(f0.nom, "Booklibre Une Regular");
+        assert_eq!(f1.nom, "Booklibre Deux Italic");
+        assert_eq!(f0.postscript, "BooklibreUne-Regular");
+        assert_eq!(f1.postscript, "BooklibreDeux-Italic");
         assert!(f0.metrics.is_some() && f1.metrics.is_some());
         assert_eq!((chasse(&data, 0), chasse(&data, 1)), (500, 1024));
         assert_eq!(
@@ -2404,7 +2404,7 @@ pub(crate) mod tests {
         let s = Face::parse(&fichier(&[symbole]), 0).unwrap();
         assert_eq!(s.refus, Some(REFUS_CMAP_ILLISIBLE));
         assert!(s.metrics.is_none());
-        assert_eq!(s.nom, "Colophon Test Regular");
+        assert_eq!(s.nom, "Booklibre Test Regular");
 
         // Un format que le lecteur ne parcourt pas, et pas de cmap du tout.
         for cmap in [Cmap::Format0, Cmap::Aucune] {
@@ -2430,7 +2430,7 @@ pub(crate) mod tests {
         apple.bitmap = true;
         let a = Face::parse(&fichier(&[apple]), 0).unwrap();
         assert_eq!(a.refus, Some(REFUS_BITMAP_SEULEMENT));
-        assert_eq!(a.nom, "Colophon Test Regular");
+        assert_eq!(a.nom, "Booklibre Test Regular");
         assert!(a.metrics.is_none());
 
         // Un fichier tronqué, un fichier qui n'est pas une police.
@@ -2484,7 +2484,7 @@ pub(crate) mod tests {
         let mut windows = Fonte::neuve();
         windows.plateformes = &[3];
         let f = Face::parse(&fichier(&[windows]), 0).unwrap();
-        assert_eq!(f.postscript, "ColophonTest-Regular");
+        assert_eq!(f.postscript, "BooklibreTest-Regular");
         assert!(
             !f.nom.contains('\0'),
             "UTF-16BE décodé, pas recopié : {:?}",
@@ -2494,24 +2494,24 @@ pub(crate) mod tests {
         // Macintosh seul, MacRoman, accents compris.
         let mut mac = Fonte::neuve();
         mac.plateformes = &[1];
-        mac.famille = "Colophon Été".into();
+        mac.famille = "Booklibre Été".into();
         let f = Face::parse(&fichier(&[mac]), 0).unwrap();
-        assert_eq!(f.nom, "Colophon Été Regular");
-        assert_eq!(f.postscript, "ColophonTest-Regular");
+        assert_eq!(f.nom, "Booklibre Été Regular");
+        assert_eq!(f.postscript, "BooklibreTest-Regular");
 
         // Six langues dans le `name`, l'anglais listé après : le nom rendu
         // est l'anglais, pas le premier venu. Sans la règle, la face
-        // s'appellerait « Colophon 標準體 », ce que rend vraiment Times.ttc.
+        // s'appellerait « Booklibre 標準體 », ce que rend vraiment Times.ttc.
         let mut polyglotte = Fonte::neuve();
-        polyglotte.autre_langue = Some((0x0404, "Colophon 標準體".into()));
+        polyglotte.autre_langue = Some((0x0404, "Booklibre 標準體".into()));
         let f = Face::parse(&fichier(&[polyglotte]), 0).unwrap();
-        assert_eq!(f.nom, "Colophon Test Regular");
+        assert_eq!(f.nom, "Booklibre Test Regular");
 
         // Les deux : Windows préféré, et rien de perdu.
         let mut deux = Fonte::neuve();
         deux.plateformes = &[3, 1];
         let f = Face::parse(&fichier(&[deux]), 0).unwrap();
-        assert_eq!(f.nom, "Colophon Test Regular");
+        assert_eq!(f.nom, "Booklibre Test Regular");
 
         // Sans aucun nom lisible, il n'y a pas de face à montrer.
         let mut muette = Fonte::neuve();
@@ -2599,11 +2599,11 @@ pub(crate) mod tests {
     #[test]
     fn une_face_de_collection_sort_seule() {
         let mut une = Fonte::neuve();
-        une.famille = "Colophon Une".into();
+        une.famille = "Booklibre Une".into();
         let mut deux = Fonte::neuve();
-        deux.famille = "Colophon Deux".into();
+        deux.famille = "Booklibre Deux".into();
         deux.style = "Italic".into();
-        deux.postscript = Some("ColophonDeux-Italic".into());
+        deux.postscript = Some("BooklibreDeux-Italic".into());
         // Un em différent : lire la mauvaise face se verrait au chiffre.
         deux.upem = 1000;
 
@@ -2613,8 +2613,8 @@ pub(crate) mod tests {
         assert_eq!(face_count(&sortie), 1);
 
         let f = Face::parse(&sortie, 0).expect("relue");
-        assert_eq!(f.nom, "Colophon Deux Italic");
-        assert_eq!(f.postscript, "ColophonDeux-Italic");
+        assert_eq!(f.nom, "Booklibre Deux Italic");
+        assert_eq!(f.postscript, "BooklibreDeux-Italic");
         // Mordant : ses métriques à elle. Extraire la face 0 rendrait 500.
         assert!(f.metrics.is_some());
         assert_eq!(chasse(&sortie, 0), 1024);
@@ -2667,7 +2667,7 @@ pub(crate) mod tests {
         // 1. La face choisie, lue depuis le dossier de l'album.
         let choisie = face_album(&dir, Some(nom));
         assert!(choisie.defaut.is_none());
-        assert_eq!(choisie.face.postscript(), "ColophonTest-Regular");
+        assert_eq!(choisie.face.postscript(), "BooklibreTest-Regular");
         // La fixture donne 500 à chaque glyphe sur un em de mille : deux
         // caractères font un em, soit la taille en points, en millimètres.
         assert!((choisie.face.largeur_mm("AA", 72.0) - 25.4).abs() < 1e-9);
@@ -2863,7 +2863,7 @@ pub(crate) mod tests {
         assert_eq!(f.refus, Some(REFUS_FORMAT_NON_EMBARQUABLE));
         assert!(!f.embeddable());
         assert_eq!(
-            f.nom, "Colophon Test Regular",
+            f.nom, "Booklibre Test Regular",
             "refusée, et nommée quand même"
         );
         assert_eq!(
@@ -2949,9 +2949,9 @@ pub(crate) mod tests {
         fs::create_dir_all(&sous).unwrap();
 
         let mut une = Fonte::neuve();
-        une.famille = "Colophon Une".into();
+        une.famille = "Booklibre Une".into();
         let mut deux = Fonte::neuve();
-        deux.famille = "Colophon Deux".into();
+        deux.famille = "Booklibre Deux".into();
         let mut otto = Fonte::neuve();
         otto.tag = *b"OTTO";
         otto.contours = Some(*b"CFF ");
@@ -3236,13 +3236,13 @@ pub(crate) mod tests {
     /// format impose, un demi-millième d'em par glyphe, l'em du PDF valant
     /// mille et celui d'une face du Mac valant souvent 2048.
     ///
-    /// `COLOPHON_POLICE=<dossier d'album> cargo test -p booklibre-core --release
+    /// `BOOKLIBRE_POLICE=<dossier d'album> cargo test -p booklibre-core --release
     /// banc_parite_ecran_papier -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn banc_parite_ecran_papier() {
-        let Some(dir) = std::env::var_os("COLOPHON_POLICE") else {
-            println!("COLOPHON_POLICE=<dossier d'album> attendu");
+        let Some(dir) = std::env::var_os("BOOKLIBRE_POLICE") else {
+            println!("BOOKLIBRE_POLICE=<dossier d'album> attendu");
             return;
         };
         let dir = PathBuf::from(dir);

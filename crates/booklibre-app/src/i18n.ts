@@ -19,10 +19,12 @@
 // une entrée que l'autre n'a pas.
 
 import { useSyncExternalStore } from "react";
+import { lireCle } from "./stockage";
 
 export type Lang = "fr" | "en";
 
-const CLE = "colophon.langue";
+const CLE = "booklibre.langue";
+const ANCIENNE = "colophon.langue";
 
 /** Le français d'abord : c'est la langue dans laquelle tout a été écrit, et
  *  celle qui sert de référence quand les deux divergent. */
@@ -918,13 +920,13 @@ export const FR = {
   "envoi.portes": "Comment recevoir votre livre",
   "envoi.porte.pdf.titre": "Télécharger le PDF",
   "envoi.porte.pdf.texte": "Un fichier prêt à imprimer, chez l’imprimeur de votre choix. Gratuit, sans compte.",
-  "envoi.porte.colophon.titre": "Faire imprimer par Booklibre",
-  "envoi.porte.colophon.texte":
+  "envoi.porte.booklibre.titre": "Faire imprimer par Booklibre",
+  "envoi.porte.booklibre.texte":
     "Un livre relié, couverture rigide, livré chez vous. Booklibre s’occupe de tout, de l’impression à la livraison.",
-  "envoi.porte.colophon.texte.france":
+  "envoi.porte.booklibre.texte.france":
     "Un livre relié, couverture rigide, livré chez vous en France. Booklibre s’occupe de tout, de l’impression à la livraison.",
-  "envoi.porte.colophon.partenaire": "Imprimé et relié par notre partenaire Cloudprinter.",
-  "envoi.porte.colophon.prix": "à partir de {prix}",
+  "envoi.porte.booklibre.partenaire": "Imprimé et relié par notre partenaire Cloudprinter.",
+  "envoi.porte.booklibre.prix": "à partir de {prix}",
   "envoi.imprimeurs": "Pour les imprimeurs",
   "envoi.pages": "Pages de début et de fin",
   "envoi.livre": "Votre livre",
@@ -2374,13 +2376,13 @@ export const EN: Record<Cle, string> = {
   "envoi.portes": "How to get your book",
   "envoi.porte.pdf.titre": "Download the PDF",
   "envoi.porte.pdf.texte": "A print-ready file, for the printer of your choice. Free, no account.",
-  "envoi.porte.colophon.titre": "Have Booklibre print it",
-  "envoi.porte.colophon.texte":
+  "envoi.porte.booklibre.titre": "Have Booklibre print it",
+  "envoi.porte.booklibre.texte":
     "A bound book, hardcover, delivered to your door. Booklibre takes care of everything, from printing to delivery.",
-  "envoi.porte.colophon.texte.france":
+  "envoi.porte.booklibre.texte.france":
     "A bound book, hardcover, delivered to your door in France. Booklibre takes care of everything, from printing to delivery.",
-  "envoi.porte.colophon.partenaire": "Printed and bound by our partner Cloudprinter.",
-  "envoi.porte.colophon.prix": "from {prix}",
+  "envoi.porte.booklibre.partenaire": "Printed and bound by our partner Cloudprinter.",
+  "envoi.porte.booklibre.prix": "from {prix}",
   "envoi.imprimeurs": "For printers",
   "envoi.pages": "First and last pages",
   "envoi.livre": "Your book",
@@ -3000,7 +3002,7 @@ function langueParDefaut(): Lang {
 let courante: Lang = (() => {
   try {
     const gardee =
-      typeof localStorage === "undefined" ? null : localStorage.getItem(CLE);
+      lireCle(CLE, ANCIENNE);
     if (gardee === "fr" || gardee === "en") return gardee;
   } catch {
     /* un stockage bloqué ne coûte que la mémoire du choix */

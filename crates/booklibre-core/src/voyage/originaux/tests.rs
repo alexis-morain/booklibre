@@ -218,11 +218,11 @@ fn vignette_en_memoire(fichier: &str, img: &RgbImage, debut: &str, fuseau: &str)
 
 /// Le banc du cas fabriqué (hors dépôt) : pour chaque vignette, la distance au
 /// bon original et au meilleur des mauvais. À la main :
-/// `COLOPHON_ORIGINAUX_CAS=<cas> cargo test -p booklibre-core --release banc_du_cas -- --ignored --nocapture`
+/// `BOOKLIBRE_ORIGINAUX_CAS=<cas> cargo test -p booklibre-core --release banc_du_cas -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn banc_du_cas_fabrique() {
-    let Ok(cas) = std::env::var("COLOPHON_ORIGINAUX_CAS") else {
+    let Ok(cas) = std::env::var("BOOKLIBRE_ORIGINAUX_CAS") else {
         return;
     };
     let cas = PathBuf::from(cas);

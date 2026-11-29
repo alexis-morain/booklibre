@@ -31,7 +31,7 @@ import type { Police } from "./album";
 /** The album's face, whatever it turns out to be. Internal: nothing on any
  *  machine is called this, so the stack below can only resolve to the bytes
  *  we registered — or, until they land, to the face the engine ships. */
-export const FAMILLE = "colophon-album";
+export const FAMILLE = "booklibre-album";
 
 /** The one stack, used by the canvas here and by `--font-book` in the
  *  stylesheet. The second entry is not a fallback anybody should reach: it
@@ -64,10 +64,10 @@ export function fichierObjetValide(nom: string): boolean {
 
 /** La famille interne de la face d'un bloc, tirée de son fichier : le slug
  *  est déjà réduit à `[A-Za-z0-9-]`, donc il tient entre guillemets dans une
- *  pile CSS. Interne comme `colophon-album` : rien d'installé ne s'appelle
+ *  pile CSS. Interne comme `booklibre-album` : rien d'installé ne s'appelle
  *  ainsi, donc la pile ne résout que vers les octets posés ici. */
 export function familleObjet(police: Police): string {
-  return `colophon-objet-${police.fichier.replace(/^objet-/, "").replace(/\.(ttf|otf)$/, "")}`;
+  return `booklibre-objet-${police.fichier.replace(/^objet-/, "").replace(/\.(ttf|otf)$/, "")}`;
 }
 
 /** The one canvas context of the process: creating one per call would make

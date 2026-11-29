@@ -15,6 +15,7 @@
 // `localStorage`, aucune bibliothèque. La table lue reste en mémoire.
 
 import { useSyncExternalStore } from "react";
+import { lireCle } from "./stockage";
 import type { Album } from "./album";
 import { lireTarifs, tarifsOfferts, type FormatPreset, type Tarifs } from "./bridge";
 import { saveurMas } from "./saveur";
@@ -25,11 +26,12 @@ export type Choix = "moi-meme" | "booklibre";
  *  vaut `null` pour « un autre pays », que le relais ne livre pas encore. */
 export type Impression = { choix: Choix; pays: string | null };
 
-const CLE = "colophon.impression";
+const CLE = "booklibre.impression";
+const ANCIENNE = "colophon.impression";
 
 function lu(): Impression | null {
   try {
-    const brut = typeof localStorage === "undefined" ? null : localStorage.getItem(CLE);
+    const brut = lireCle(CLE, ANCIENNE);
     if (brut === null) return null;
     const v = JSON.parse(brut) as Partial<Impression>;
     const pays = typeof v.pays === "string" && /^[A-Z]{2}$/.test(v.pays) ? v.pays : null;

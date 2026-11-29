@@ -99,12 +99,12 @@ describe("actionEnvoi", () => {
     expect(a).toMatchObject({ prepare: false, commande: false, texte: "Télécharger le PDF" });
   });
 
-  it("devient « Faire imprimer » par la porte Colophon, chez Cloudprinter seulement", () => {
+  it("devient « Faire imprimer » par la porte Booklibre, chez Cloudprinter seulement", () => {
     setLangue("fr");
-    expect(actionEnvoi(PROFILS[0], "colophon")).toMatchObject({ prepare: true, commande: true, texte: "Faire imprimer" });
+    expect(actionEnvoi(PROFILS[0], "booklibre")).toMatchObject({ prepare: true, commande: true, texte: "Faire imprimer" });
     setLangue("en");
-    expect(actionEnvoi(PROFILS[0], "colophon").texte).toBe("Have it printed");
-    for (const p of PROFILS.slice(1)) expect(actionEnvoi(p, "colophon").commande, p.id).toBe(false);
+    expect(actionEnvoi(PROFILS[0], "booklibre").texte).toBe("Have it printed");
+    for (const p of PROFILS.slice(1)) expect(actionEnvoi(p, "booklibre").commande, p.id).toBe(false);
   });
 
   it("garde la porte PDF par défaut", () => {
@@ -119,19 +119,19 @@ describe("les deux portes", () => {
   });
 
   it("offrent les deux dès qu'un relais est compilé, même en panne", () => {
-    expect(portesOffertes({ etat: "joignable", pays: [] })).toEqual(["pdf", "colophon"]);
-    expect(portesOffertes({ etat: "injoignable" })).toEqual(["pdf", "colophon"]);
+    expect(portesOffertes({ etat: "joignable", pays: [] })).toEqual(["pdf", "booklibre"]);
+    expect(portesOffertes({ etat: "injoignable" })).toEqual(["pdf", "booklibre"]);
   });
 
-  it("ouvrent sur Colophon quand le relais répond, sur le PDF sinon, et gardent le choix fait", () => {
+  it("ouvrent sur Booklibre quand le relais répond, sur le PDF sinon, et gardent le choix fait", () => {
     const joignable = { etat: "joignable" as const, pays: [] };
-    expect(porteEffective(null, joignable)).toBe("colophon");
+    expect(porteEffective(null, joignable)).toBe("booklibre");
     expect(porteEffective(null, { etat: "injoignable" })).toBe("pdf");
     expect(porteEffective("pdf", joignable)).toBe("pdf");
-    expect(porteEffective("colophon", { etat: "injoignable" })).toBe("colophon");
+    expect(porteEffective("booklibre", { etat: "injoignable" })).toBe("booklibre");
     // Une porte qui n'existe plus ne reste pas choisie.
-    expect(porteEffective("colophon", { etat: "absent" })).toBe("pdf");
-    expect(porteEffective("colophon", null)).toBe("pdf");
+    expect(porteEffective("booklibre", { etat: "absent" })).toBe("pdf");
+    expect(porteEffective("booklibre", null)).toBe("pdf");
   });
 });
 

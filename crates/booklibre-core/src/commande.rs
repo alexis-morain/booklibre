@@ -95,7 +95,7 @@ pub const COTES_DES_PRODUITS: [CotesProduit; 5] = [
     },
 ];
 
-/// Le produit Cloudprinter d'un format de Colophon (`format::FORMATS`), ou
+/// Le produit Cloudprinter d'un format de Booklibre (`format::FORMATS`), ou
 /// aucun. Un format n'a de produit que si les cotes que l'API rend pour lui
 /// égalent celles du profil au dixième de millimètre : un produit voisin
 /// recevrait un fichier qu'il couperait ailleurs.
@@ -826,7 +826,7 @@ mod tests {
 
     const CLE: &str = "cle-de-test-0123456789abcdef";
 
-    /// L'écran de création n'offre que ce que Colophon sait faire imprimer :
+    /// L'écran de création n'offre que ce que Booklibre sait faire imprimer :
     /// les formats à produit, dans l'ordre de `format::FORMATS`, le défaut en
     /// tête. Un format qui gagne ou perd son produit change cette liste sans
     /// qu'on la touche, et ce test le dit.
@@ -926,7 +926,7 @@ mod tests {
 
     fn commande_exemple() -> Commande {
         Commande {
-            reference: "colophon-2026-10-03-a".into(),
+            reference: "booklibre-2026-10-03-a".into(),
             adresse: Adresse {
                 prenom: "Alexis".into(),
                 nom: "Morain".into(),
@@ -941,11 +941,11 @@ mod tests {
             livre: livre(),
             quote: "a1b2".into(),
             couverture: FichierCommande {
-                url: "https://depot.example/colophon/colophon-2026-10-03-a/album-cover.pdf?X-Amz-Signature=1".into(),
+                url: "https://depot.example/booklibre/booklibre-2026-10-03-a/album-cover.pdf?X-Amz-Signature=1".into(),
                 md5: "0123456789abcdef0123456789abcdef".into(),
             },
             interieur: FichierCommande {
-                url: "https://depot.example/colophon/colophon-2026-10-03-a/album-print.pdf?X-Amz-Signature=2".into(),
+                url: "https://depot.example/booklibre/booklibre-2026-10-03-a/album-print.pdf?X-Amz-Signature=2".into(),
                 md5: "fedcba9876543210fedcba9876543210".into(),
             },
         }
@@ -1034,7 +1034,7 @@ mod tests {
         let (url, corps) = http.dernier();
         assert_eq!(url, format!("{BASE}orders/add"));
         assert_eq!(corps["apikey"], CLE);
-        assert_eq!(corps["reference"], "colophon-2026-10-03-a");
+        assert_eq!(corps["reference"], "booklibre-2026-10-03-a");
         assert_eq!(corps["email"], "alexis@example.org");
         let a = &corps["addresses"][0];
         assert_eq!(a["type"], "delivery");
@@ -1126,27 +1126,27 @@ mod tests {
     #[test]
     fn l_etat_se_lit_dans_orders_info_en_nombre_comme_en_texte() {
         for corps in [
-            r#"{"reference": "colophon-a", "state": 501, "state_code": "order_state_sandbox_done",
+            r#"{"reference": "booklibre-a", "state": 501, "state_code": "order_state_sandbox_done",
                 "is_cancelable": true, "items": [{"reference": "livre", "state": 75}]}"#,
-            r#"{"reference": "colophon-a", "state": "501", "state_code": "order_state_sandbox_done"}"#,
+            r#"{"reference": "booklibre-a", "state": "501", "state_code": "order_state_sandbox_done"}"#,
         ] {
             let http = Faux::new(200, corps);
             assert_eq!(
-                etat(&http, &compte(), "colophon-a").unwrap(),
+                etat(&http, &compte(), "booklibre-a").unwrap(),
                 Etat::SandboxTerminee
             );
             let (url, envoye) = http.dernier();
             assert_eq!(url, format!("{BASE}orders/info"));
-            assert_eq!(envoye, json!({"apikey": CLE, "reference": "colophon-a"}));
+            assert_eq!(envoye, json!({"apikey": CLE, "reference": "booklibre-a"}));
         }
         let http = Faux::new(200, r#"{"state": 8, "state_code": "order_state_x"}"#);
         assert_eq!(
-            etat(&http, &compte(), "colophon-a").unwrap(),
+            etat(&http, &compte(), "booklibre-a").unwrap(),
             Etat::Inconnu(8)
         );
         let http = Faux::new(200, r#"{"state_code": "order_state_sandbox_done"}"#);
         assert!(matches!(
-            etat(&http, &compte(), "colophon-a"),
+            etat(&http, &compte(), "booklibre-a"),
             Err(Erreur::Reponse(_))
         ));
     }
@@ -1167,12 +1167,12 @@ mod tests {
     #[test]
     fn annuler_rend_rien_et_le_409_dit_que_la_production_a_commence() {
         let http = Faux::new(200, "{}");
-        annuler(&http, &compte(), "colophon-a").unwrap();
+        annuler(&http, &compte(), "booklibre-a").unwrap();
         let (url, envoye) = http.dernier();
         assert_eq!(url, format!("{BASE}orders/cancel"));
-        assert_eq!(envoye, json!({"apikey": CLE, "reference": "colophon-a"}));
+        assert_eq!(envoye, json!({"apikey": CLE, "reference": "booklibre-a"}));
 
-        let e = annuler(&Faux::new(409, ""), &compte(), "colophon-a").unwrap_err();
+        let e = annuler(&Faux::new(409, ""), &compte(), "booklibre-a").unwrap_err();
         assert_eq!(e, Erreur::TropTard);
         assert_eq!(
             e.to_string(),
@@ -1481,10 +1481,10 @@ mod tests {
     /// l'environnement, n'en affiche aucun, dépose les deux PDF de
     /// `.albums/papier` (lecture seule), demande un devis France, commande au
     /// sandbox, relit l'état jusqu'à 501 ou dix minutes, puis retire les
-    /// objets quoi qu'il arrive. Ce qu'il voit va dans `COLOPHON_MESURE`.
+    /// objets quoi qu'il arrive. Ce qu'il voit va dans `BOOKLIBRE_MESURE`.
     ///
     /// ```text
-    /// (set -a; . <.env>; set +a; COLOPHON_MESURE=docs/mesures/2026-10-03-la-commande-sandbox.json \
+    /// (set -a; . <.env>; set +a; BOOKLIBRE_MESURE=docs/mesures/2026-10-03-la-commande-sandbox.json \
     ///   cargo test -p booklibre-core --lib banc_commande_sandbox -- --ignored --nocapture)
     /// ```
     #[test]
@@ -1529,7 +1529,7 @@ mod tests {
         let livre = Livre::pour(profil, pages).unwrap();
         let debut = std::time::Instant::now();
         let reference = format!(
-            "colophon-banc-{}",
+            "booklibre-banc-{}",
             chrono::Utc::now().format("%Y%m%d%H%M%S")
         );
         let http = Ureq::default();
@@ -1590,10 +1590,10 @@ mod tests {
             mesure["commande"] = json!({"identifiant_rendu": !id.is_empty()});
             let mut etats: Vec<Value> = Vec::new();
             let mut dernier = None;
-            // Dix minutes, la borne de la décision 8 ; `COLOPHON_BANC_LIMITE_S`
+            // Dix minutes, la borne de la décision 8 ; `BOOKLIBRE_BANC_LIMITE_S`
             // la raccourcit quand le banc doit tenir dans une fenêtre plus courte.
             let limite = std::time::Duration::from_secs(
-                std::env::var("COLOPHON_BANC_LIMITE_S")
+                std::env::var("BOOKLIBRE_BANC_LIMITE_S")
                     .ok()
                     .and_then(|s| s.parse().ok())
                     .unwrap_or(600),
@@ -1672,7 +1672,7 @@ mod tests {
         for s in secrets.iter().filter(|s| !s.is_empty()) {
             texte = texte.replace(s, "***");
         }
-        let sortie = std::env::var("COLOPHON_MESURE").unwrap_or_else(|_| "/dev/null".into());
+        let sortie = std::env::var("BOOKLIBRE_MESURE").unwrap_or_else(|_| "/dev/null".into());
         std::fs::write(&sortie, texte + "\n").unwrap();
         resultat.unwrap();
     }

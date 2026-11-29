@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 /// **trois causes distinctes rendent cette même liste vide** : pas encore
 /// autorisé, autorisé mais bibliothèque système injoignable, et réellement
 /// vide. Les confondre fait dire « aucun album » à quelqu'un qui n'a rien à
-/// corriger dans Colophon.
+/// corriger dans Booklibre.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(tag = "etat", rename_all = "kebab-case")]
 pub enum Etat {
@@ -204,16 +204,16 @@ mod mac {
     use std::time::Duration;
 
     extern "C" {
-        fn colophon_photos_statut() -> c_int;
-        fn colophon_photos_demander() -> c_int;
-        fn colophon_photos_albums() -> *mut c_char;
-        fn colophon_photos_lister(album: *const c_char) -> *mut c_char;
-        fn colophon_photos_exporter(
+        fn booklibre_photos_statut() -> c_int;
+        fn booklibre_photos_demander() -> c_int;
+        fn booklibre_photos_albums() -> *mut c_char;
+        fn booklibre_photos_lister(album: *const c_char) -> *mut c_char;
+        fn booklibre_photos_exporter(
             asset: *const c_char,
             dest: *const c_char,
             reseau: c_int,
         ) -> *mut c_char;
-        fn colophon_photos_liberer(p: *mut c_char);
+        fn booklibre_photos_liberer(p: *mut c_char);
     }
 
     /// Reprend une chaîne du pont et la libère. Toute valeur qui traverse
@@ -223,13 +223,13 @@ mod mac {
             return String::new();
         }
         let s = CStr::from_ptr(p).to_string_lossy().into_owned();
-        colophon_photos_liberer(p);
+        booklibre_photos_liberer(p);
         s
     }
 
     /// La garde de délai.
     ///
-    /// Mesuré le 02/09 : sous une signature ad-hoc — celle de Colophon
+    /// Mesuré le 02/09 : sous une signature ad-hoc — celle de Booklibre
     /// aujourd'hui, `TeamIdentifier` absent —, une requête PhotoKit peut ne
     /// **jamais** rendre la main ; elle boucle sur `NSXPCConnection`. Une
     /// fenêtre figée serait le pire des trois états.
@@ -280,14 +280,14 @@ mod mac {
 
     /// Le statut brut de l'autorisation. 3 et 4 valent « on peut lire ».
     pub fn statut() -> i32 {
-        unsafe { colophon_photos_statut() }
+        unsafe { booklibre_photos_statut() }
     }
 
     /// Demande l'accès. Bloque tant que l'utilisateur n'a pas répondu à la
     /// fenêtre du système, ce qui est voulu : il n'y a rien à afficher entre
     /// la question et la réponse.
     pub fn demander() -> i32 {
-        unsafe { colophon_photos_demander() }
+        unsafe { booklibre_photos_demander() }
     }
 
     /// L'état de la bibliothèque, prêt pour l'écran.
@@ -302,7 +302,7 @@ mod mac {
             1 | 2 => return Etat::Refuse,
             _ => {}
         }
-        let brut = match avec_delai(5, || unsafe { reprendre(colophon_photos_albums()) }) {
+        let brut = match avec_delai(5, || unsafe { reprendre(booklibre_photos_albums()) }) {
             Some(s) => s,
             // Le délai a mordu : la bibliothèque ne répond pas. On ne connaît
             // pas son chemin, la phrase générique fera le travail.
@@ -327,7 +327,7 @@ mod mac {
     pub fn lister(album: &str) -> Result<(String, Vec<FichePhoto>), String> {
         let id = CString::new(album).map_err(|_| "identifiant d'album invalide".to_string())?;
         let brut = avec_delai(10, move || unsafe {
-            reprendre(colophon_photos_lister(id.as_ptr()))
+            reprendre(booklibre_photos_lister(id.as_ptr()))
         })
         .ok_or_else(|| "la photothèque ne répond pas".to_string())?;
         let r: ReponseListe =
@@ -358,7 +358,7 @@ mod mac {
             return refus("chemin ou identifiant invalide");
         };
         let brut = match avec_delai(120, move || unsafe {
-            reprendre(colophon_photos_exporter(
+            reprendre(booklibre_photos_exporter(
                 id.as_ptr(),
                 chemin.as_ptr(),
                 if reseau { 1 } else { 0 },
@@ -566,12 +566,12 @@ mod tests {
     #[test]
     fn des_albums_rendus_l_emportent_sur_le_chemin_declare() {
         let attendu = Etat::Lisible {
-            albums: vec![album("Colophon test")],
+            albums: vec![album("Booklibre test")],
         };
         let mort = "/Users/x/Pictures/Photos Library.photoslibrary".to_string();
-        assert_eq!(classer(vec![album("Colophon test")], mort, false), attendu);
+        assert_eq!(classer(vec![album("Booklibre test")], mort, false), attendu);
         assert_eq!(
-            classer(vec![album("Colophon test")], String::new(), false),
+            classer(vec![album("Booklibre test")], String::new(), false),
             attendu
         );
     }

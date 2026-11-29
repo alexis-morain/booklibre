@@ -224,7 +224,7 @@ mod tests {
 
     fn dossier(nom: &str) -> std::path::PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("colophon-survol-{nom}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-survol-{nom}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

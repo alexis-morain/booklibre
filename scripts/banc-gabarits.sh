@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TESTSETS="$HOME/Pictures/colophon-testsets"
+TESTSETS="$HOME/Pictures/booklibre-testsets"
 [ -d "$TESTSETS" ] || { echo "jeux de test absents : $TESTSETS" >&2; exit 1; }
 
 cargo build --release

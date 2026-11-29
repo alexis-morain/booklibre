@@ -1015,7 +1015,7 @@ fn list_formats() -> Vec<FormatPreset> {
         .collect()
 }
 
-/// The formats the creation screen offers: those Colophon can have printed
+/// The formats the creation screen offers: those Booklibre can have printed
 /// (`commande::formats_imprimables`). The others stay with the CLI.
 #[tauri::command]
 fn formats_imprimables() -> Vec<&'static str> {
@@ -1327,7 +1327,7 @@ fn photos_etat() -> photos::Etat {
 
 /// Demande l'accès, puis rend le nouvel état. Bloque le temps que
 /// l'utilisateur réponde à la fenêtre du système, d'où le fil dédié : sans
-/// lui, la fenêtre de Colophon se fige derrière celle de macOS.
+/// lui, la fenêtre de Booklibre se fige derrière celle de macOS.
 #[tauri::command]
 async fn photos_demander() -> Result<photos::Etat, String> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -2230,7 +2230,7 @@ fn donnees(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 /// L'adresse compilée du relais, ou le refus : un build de release n'en
-/// porte aucune sans `COLOPHON_RELAIS_REEL` ni `COLOPHON_RELAIS_SANDBOX` à la
+/// porte aucune sans `BOOKLIBRE_RELAIS_REEL` ni `BOOKLIBRE_RELAIS_SANDBOX` à la
 /// compilation.
 fn relais_url() -> Result<&'static str, String> {
     booklibre_core::relais::RELAIS_URL.ok_or_else(|| "aucun relais dans ce build".to_string())
@@ -3462,7 +3462,7 @@ mod tests {
     /// sa police.
     #[test]
     fn l_ecriture_automatique_ne_supprime_ni_variante_ni_police() {
-        let dir = std::env::temp_dir().join(format!("colophon-ecrire-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-ecrire-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let gardes = [
@@ -3526,7 +3526,7 @@ mod tests {
         spread.template = template.clone();
         spread.slots.truncate(cap);
 
-        let tmp = std::env::temp_dir().join(format!("colophon-save-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("booklibre-save-{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         booklibre_core::write_album_json(&tmp, &album).expect("écriture atomique");
         let reread: Album =
@@ -3685,7 +3685,7 @@ mod tests {
     /// sibling standing in for the photo folder the deletion must never see.
     fn albums_root(tag: &str) -> PathBuf {
         let base =
-            std::env::temp_dir().join(format!("colophon-albums-{tag}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-albums-{tag}-{}", std::process::id()));
         std::fs::remove_dir_all(&base).ok();
         std::fs::create_dir_all(base.join("albums").join("corse-2013-abcd1234")).unwrap();
         std::fs::create_dir_all(base.join("photos-de-la-famille")).unwrap();
@@ -3803,7 +3803,7 @@ mod tests {
     #[test]
     fn le_rapport_ne_cite_jamais_commande_json() {
         let dir =
-            std::env::temp_dir().join(format!("colophon-rapport-commande-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-rapport-commande-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         booklibre_core::log::init(&dir).unwrap();
@@ -3866,7 +3866,7 @@ mod tests {
     #[test]
     fn la_preparation_pour_commande_reste_dans_le_dossier_de_donnees_et_se_remplace() {
         let donnees =
-            std::env::temp_dir().join(format!("colophon-commandes-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-commandes-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&donnees);
         std::fs::create_dir_all(&donnees).unwrap();
         let commandes = donnees.join("commandes");

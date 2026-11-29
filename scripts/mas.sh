@@ -17,11 +17,11 @@
 # Le numéro de build (`CFBundleVersion`) doit être unique et croissant d'un
 # envoi à l'autre ; la version affichée reste celle de `tauri.conf.json`. Il
 # vaut le nombre de commits de HEAD, qui croît à chaque fusion dans `main`
-# (d'où : envoyer depuis `main` à jour), ou `COLOPHON_MAS_BUILD` s'il est posé.
+# (d'où : envoyer depuis `main` à jour), ou `BOOKLIBRE_MAS_BUILD` s'il est posé.
 #
 # Les identités et la clé d'API se lisent dans le .env de gestion
 # (`APPLE_MAS_APP`, `APPLE_MAS_INSTALLER`, `APPLE_MAS_API_KEY_ID`,
-# `APPLE_MAS_API_ISSUER`, `COLOPHON_MAS_PROFIL`, et le fichier .p8 dans
+# `APPLE_MAS_API_ISSUER`, `BOOKLIBRE_MAS_PROFIL`, et le fichier .p8 dans
 # `APPLE_MAS_API_KEY_PATH` ou `ASC_KEY_PATH`, à défaut
 # ~/.appstoreconnect/private_keys/AuthKey_<id>.p8), ou dans l'environnement qui
 # les a déjà, et ne s'affichent jamais. Sans identité ni profil, `build`
@@ -50,7 +50,7 @@ CIBLE="universal-apple-darwin"
 SORTIE="target/mas"
 BUNDLE="target/$CIBLE/release/bundle/macos/Booklibre.app"
 PKG="$SORTIE/Booklibre.pkg"
-GESTION="${COLOPHON_GESTION:-$HOME/Documents/08_IA/02_Outputs/Booklibre}"
+GESTION="${BOOKLIBRE_GESTION:-$HOME/Documents/08_IA/02_Outputs/Booklibre}"
 
 echouer() { echo "mas : $*" >&2; exit 1; }
 
@@ -89,14 +89,14 @@ build() {
 
   local identite profil conf
   identite="$(lire APPLE_MAS_APP)"
-  profil="$(lire COLOPHON_MAS_PROFIL)"
+  profil="$(lire BOOKLIBRE_MAS_PROFIL)"
   conf="$TAURI/tauri.appstore.conf.json"
 
   if [ "$essai" = 1 ]; then
     identite=""; profil=""
   fi
   if [ -n "$identite" ] && [ -n "$profil" ]; then
-    [ -f "$profil" ] || echouer "COLOPHON_MAS_PROFIL ne désigne aucun fichier"
+    [ -f "$profil" ] || echouer "BOOKLIBRE_MAS_PROFIL ne désigne aucun fichier"
     # Le profil le temps de la construction, jamais suivi par git (.gitignore).
     cp "$profil" "$TAURI/embedded.provisionprofile"
     trap 'rm -f "$TAURI/embedded.provisionprofile"' EXIT
@@ -128,7 +128,7 @@ PY
     conf="$SORTIE/tauri.essai.conf.json"
   fi
 
-  local numero="${COLOPHON_MAS_BUILD:-$(git rev-list --count HEAD)}"
+  local numero="${BOOKLIBRE_MAS_BUILD:-$(git rev-list --count HEAD)}"
   [[ "$numero" =~ ^[0-9]+$ ]] || echouer "numéro de build invalide : $numero (un entier)"
   echo "mas : numéro de build $numero"
 
@@ -139,8 +139,8 @@ PY
     cd "$APP_DIR"
     env -u APPLE_ID -u APPLE_PASSWORD -u APPLE_TEAM_ID -u APPLE_API_KEY -u APPLE_API_ISSUER \
       -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD \
-      -u COLOPHON_RELAIS_REEL -u COLOPHON_RELAIS_SANDBOX -u COLOPHON_TARIFS_REEL -u COLOPHON_APERCU_REEL \
-      APPLE_SIGNING_IDENTITY="$identite" VITE_COLOPHON_MAS=1 \
+      -u BOOKLIBRE_RELAIS_REEL -u BOOKLIBRE_RELAIS_SANDBOX -u BOOKLIBRE_TARIFS_REEL -u BOOKLIBRE_APERCU_REEL \
+      APPLE_SIGNING_IDENTITY="$identite" VITE_BOOKLIBRE_MAS=1 \
       npm run tauri build -- --target "$CIBLE" --bundles app \
       --config "$OLDPWD/$conf" \
       --config "{\"bundle\":{\"macOS\":{\"bundleVersion\":\"$numero\"}}}" \
@@ -171,7 +171,7 @@ prouver() {
   if grep -rqF "plugin:updater" "$APP_DIR/dist"; then echouer "le bundle web porte encore le plugin updater"; fi
   # Les tarifs (1.1-f, C59) : ni l'adresse du Worker ni sa ressource. La
   # version App Store n'appelle aucun serveur.
-  if grep -aqF "colophon-tarifs" "$binaire" || grep -aqF "/v1/prices" "$binaire"; then
+  if grep -aqF "booklibre-tarifs" "$binaire" || grep -aqF "/v1/prices" "$binaire"; then
     echouer "le binaire porte encore l'adresse des tarifs"
   fi
   # Le lecteur du lien d'un voyage (P-s1, plan D2) : l'adresse de l'API d'un

@@ -55,7 +55,7 @@ describe("la mesure de l'écran", () => {
     measureMm("Corse, 2013", 10);
 
     expect(ctx.font.startsWith(`100px "${FAMILLE}"`)).toBe(true);
-    expect(FAMILLE).toBe("colophon-album");
+    expect(FAMILLE).toBe("booklibre-album");
     // Aucune face du système ne se nomme ici. « Source Sans 3 » n'est
     // présente qu'en repli, derrière la face de l'album, et c'est celle que
     // le moteur embarque quand l'album n'a rien choisi — jamais celle d'une
@@ -139,17 +139,17 @@ describe("la face d'un bloc", () => {
 
   it("se nomme d'après son fichier, jamais d'après la police installée", async () => {
     const { familleObjet } = await import("./font");
-    expect(familleObjet(police)).toBe("colophon-objet-HelveticaNeue-Bold");
+    expect(familleObjet(police)).toBe("booklibre-objet-HelveticaNeue-Bold");
     expect(familleObjet({ ...police, fichier: "objet-Didot.otf" })).toBe(
-      "colophon-objet-Didot",
+      "booklibre-objet-Didot",
     );
   });
 
   it("se mesure devant la face du livre, qui la remplace tant qu'elle manque", async () => {
     const { measureMm, FAMILLE } = await import("./font");
-    measureMm("Corse", 10, "colophon-objet-HelveticaNeue-Bold");
+    measureMm("Corse", 10, "booklibre-objet-HelveticaNeue-Bold");
     expect(ctx.font).toBe(
-      `100px "colophon-objet-HelveticaNeue-Bold", "${FAMILLE}", "Source Sans 3", sans-serif`,
+      `100px "booklibre-objet-HelveticaNeue-Bold", "${FAMILLE}", "Source Sans 3", sans-serif`,
     );
     expect(ctx.font).not.toContain("Helvetica Neue");
     // Sans famille, la pile du livre, telle qu'avant.
@@ -191,7 +191,7 @@ describe("la face d'un bloc", () => {
     expect(faceObjetManque("objet-Parti.ttf")).toBe(true);
     expect(tourDeFace()).toBeGreaterThan(avant);
     const familles = [...posees].map((f) => (f as { family: string }).family);
-    expect(familles).toContain("colophon-objet-A");
+    expect(familles).toContain("booklibre-objet-A");
     const options = [...posees].map((f) => (f as { options: Record<string, string> }).options);
     expect(options[0].featureSettings).toContain('"kern" 0');
 

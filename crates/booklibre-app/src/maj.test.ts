@@ -117,7 +117,7 @@ describe("la veille", () => {
    *  veille y vaut « jamais », même avec un choix rangé par un DMG d'avant,
    *  et personne ne la rallume. Le bandeau et l'interrogation en dépendent. */
   it("ne regarde jamais dans la version App Store, et ne se rallume pas", async () => {
-    vi.stubEnv("VITE_COLOPHON_MAS", "1");
+    vi.stubEnv("VITE_BOOKLIBRE_MAS", "1");
     poser(memoire({ "colophon.maj": "au-lancement" }));
     const { veille, setVeille, majPossible } = await import("./maj");
     expect(majPossible()).toBe(false);

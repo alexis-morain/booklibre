@@ -27,7 +27,7 @@ import { fichierObjetValide } from "./font";
 import { PACK_INTERNE } from "./ornement";
 
 /** Le type sous lequel un objet voyage. */
-export const TYPE_OBJET = "application/x-colophon-objet";
+export const TYPE_OBJET = "application/x-booklibre-objet";
 
 /** Un objet reçu du presse-papier : l'objet, et la planche d'où il vient.
  *  `de` sert au collage et ne va jamais dans l'album. */

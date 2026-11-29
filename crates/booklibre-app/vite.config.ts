@@ -10,17 +10,17 @@ import { creerFauxApercu } from "./src/apercu-faux";
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 // @ts-expect-error process is a nodejs global
-const devAlbum: string | undefined = process.env.COLOPHON_ALBUM;
-// Où « Préparer » écrit au harnais : COLOPHON_PREPARER quand il est posé,
+const devAlbum: string | undefined = process.env.BOOKLIBRE_ALBUM;
+// Où « Préparer » écrit au harnais : BOOKLIBRE_PREPARER quand il est posé,
 // sinon un dossier du répertoire temporaire du système. Jamais à côté de
 // l'album, jamais dans `.albums/`.
 const devPreparer: string =
   // @ts-expect-error process is a nodejs global
-  process.env.COLOPHON_PREPARER ??
-  join(tmpdir(), "colophon-preparer", "Album – Cloudprinter");
+  process.env.BOOKLIBRE_PREPARER ??
+  join(tmpdir(), "booklibre-preparer", "Album – Cloudprinter");
 
 /**
- * Dev-only album server. With COLOPHON_ALBUM pointing at a folder built by the
+ * Dev-only album server. With BOOKLIBRE_ALBUM pointing at a folder built by the
  * CLI, `npm run dev` alone is enough to work on the book view in a browser.
  * It mirrors the two Tauri commands and nothing else.
  */
@@ -28,7 +28,7 @@ function albumDevServer(dir: string): Plugin {
   const read = (...p: string[]) => readFileSync(join(dir, ...p));
   const engineBinary = join(__dirname, "../../target/release/booklibre");
   return {
-    name: "colophon-album-dev-server",
+    name: "booklibre-album-dev-server",
     apply: "serve",
     configureServer(server) {
       server.middlewares.use("/__dev/album", (req, res) => {
@@ -119,7 +119,7 @@ function albumDevServer(dir: string): Plugin {
         }
       });
       // « Préparer pour Cloudprinter » au harnais : `booklibre --preparer`, le
-      // même `export::preparer` que la fenêtre, dans COLOPHON_PREPARER. La
+      // même `export::preparer` que la fenêtre, dans BOOKLIBRE_PREPARER. La
       // réponse a la forme de la commande Tauri : le nom du dossier, jamais
       // son chemin.
       server.middlewares.use("/__dev/relais", relaisDev());
@@ -166,7 +166,7 @@ function albumDevServer(dir: string): Plugin {
           res.end("POST seulement");
           return;
         }
-        const commandes = join(tmpdir(), "colophon-donnees", "commandes");
+        const commandes = join(tmpdir(), "booklibre-donnees", "commandes");
         const dest = join(commandes, "Album – Cloudprinter");
         console.log(`[preparer-commande] ${dest}`);
         rmSync(commandes, { recursive: true, force: true });
@@ -567,7 +567,7 @@ function geometryParity(): Plugin {
   }
 
   return {
-    name: "colophon-geometry-parity",
+    name: "booklibre-geometry-parity",
     apply: "serve",
     configureServer(server) {
       server.middlewares.use("/__dev/geometry", (_req, res) => {
@@ -603,7 +603,7 @@ function geometryParity(): Plugin {
  * sandbox le 13/10 (502), jusqu'à `{"pays": false}` : de quoi voir l'écran
  * dire la panne et « Réessayer ». `{"absent": true}` rend `pays` nul, comme
  * un build sans relais compilé (la release publique) : Envoi sans porte
- * Colophon, jusqu'à `{"absent": false}`.
+ * Booklibre, jusqu'à `{"absent": false}`.
  */
 function relaisDev() {
   type Intention = {

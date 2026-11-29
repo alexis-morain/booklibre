@@ -1,4 +1,4 @@
-// Preferences (⌘,): the application language, whether Colophon looks for a
+// Preferences (⌘,): the application language, whether Booklibre looks for a
 // new version at launch, how the book will be printed (and so whether the
 // price table is read), and a note about appearance. Every one of them is a React render, never a restart; the native
 // menu is rebuilt by App the moment the language moves.
@@ -9,7 +9,7 @@
 // panel to check that claim must find the answer, not a slogan.
 //
 // Le choix Éléments / Canvas n'est plus ici : il ne servait à personne qui
-// fabrique un album. `rendu.ts` et sa clé `colophon.rendu` restent pour les
+// fabrique un album. `rendu.ts` et sa clé `booklibre.rendu` restent pour les
 // mesures de `scripts/mesure-rendu.md`.
 
 import { Dialogue } from "./Dialogue";

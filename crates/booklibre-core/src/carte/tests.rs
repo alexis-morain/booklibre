@@ -645,7 +645,7 @@ fn l_actif_correspond_a_sa_provenance() {
 #[test]
 #[ignore = "recompile Natural Earth (hors dépôt) : scripts/carte.sh verifier le fait dans le gate local"]
 fn l_actif_se_recompile_a_l_identique() {
-    let dossier = std::env::var("COLOPHON_NATURAL_EARTH").unwrap_or_else(|_| {
+    let dossier = std::env::var("BOOKLIBRE_NATURAL_EARTH").unwrap_or_else(|_| {
         format!(
             "{}/Documents/08_IA/02_Outputs/Booklibre/travail/natural-earth",
             std::env::var("HOME").unwrap()
@@ -721,14 +721,14 @@ fn svg(d: &Dessin) -> String {
 }
 
 fn ecrire_svg(nom: &str, d: &Dessin) {
-    if let Ok(dir) = std::env::var("COLOPHON_CARTE_RENDU") {
+    if let Ok(dir) = std::env::var("BOOKLIBRE_CARTE_RENDU") {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(format!("{dir}/{nom}.svg"), svg(d)).unwrap();
     }
 }
 
 #[test]
-#[ignore = "écrit les SVG des cas dans $COLOPHON_CARTE_RENDU, pour les yeux"]
+#[ignore = "écrit les SVG des cas dans $BOOKLIBRE_CARTE_RENDU, pour les yeux"]
 fn le_rendu_des_cas() {
     ecrire_svg(
         "1-monde-antimeridien",
@@ -743,10 +743,10 @@ fn le_rendu_des_cas() {
 }
 
 #[test]
-#[ignore = "le voyage réel d'Alexis (hors dépôt) : $COLOPHON_VOYAGE_REEL"]
+#[ignore = "le voyage réel d'Alexis (hors dépôt) : $BOOKLIBRE_VOYAGE_REEL"]
 fn le_voyage_reel() {
     let dossier = std::path::PathBuf::from(
-        std::env::var("COLOPHON_VOYAGE_REEL").expect("COLOPHON_VOYAGE_REEL"),
+        std::env::var("BOOKLIBRE_VOYAGE_REEL").expect("BOOKLIBRE_VOYAGE_REEL"),
     );
     let v = crate::voyage::lire(&dossier).unwrap();
     let t0 = std::time::Instant::now();

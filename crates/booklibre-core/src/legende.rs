@@ -454,7 +454,7 @@ mod tests {
     #[test]
     fn dates_fiables_ne_rend_que_les_dates_fiables() {
         let dir =
-            std::env::temp_dir().join(format!("colophon-dates-fiables-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-dates-fiables-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Un sidecar Takeout date « a.jpg » : 2020-05-10 12:00:00 UTC.
@@ -582,11 +582,11 @@ mod tests {
     #[test]
     fn poser_mentions_ecrit_la_table_et_l_ote() {
         let dir = std::env::temp_dir()
-            // Pas « colophon-mentions-» : c'est le dossier de
+            // Pas « booklibre-mentions-» : c'est le dossier de
             // `build::dossier_test("mentions")`, que ce test effaçait sous
             // lui quand les deux tournaient ensemble.
             .join(format!(
-                "colophon-legende-poser-mentions-{}",
+                "booklibre-legende-poser-mentions-{}",
                 std::process::id()
             ));
         let _ = std::fs::remove_dir_all(&dir);

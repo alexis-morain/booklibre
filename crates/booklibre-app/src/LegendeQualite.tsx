@@ -1,7 +1,7 @@
 // La légende de la qualité, au pied du livre : « Qualité : 2 trop petites ·
 // 1 sombre · 3 peu nettes ». Chaque compte mène à la première planche
 // concernée, puis à la suivante à chaque clic. Rien quand tout est bon : pas
-// de note, pas d'étoiles, Colophon signale ce qui imprimera mal.
+// de note, pas d'étoiles, Booklibre signale ce qui imprimera mal.
 //
 // Les alertes sont celles des cases (`badgesDe`, seule règle), calculées
 // sur tout l'album. « Sombre » lit les pixels de la vignette : son compte

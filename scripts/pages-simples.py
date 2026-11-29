@@ -29,7 +29,7 @@ pas. Quatre choses sont mesurées :
 D'abord l'échelle du raster se déduit de la taille voulue, jamais l'inverse :
 pdfium arrondit la taille du bitmap vers le haut puis y étire la page, si bien
 qu'une planche demandée à 3408 pixels sort à 3409 et se retrouve dessinée un
-demi-pixel trop large au bout. Ensuite, les coordonnées d'un PDF Colophon sont
+demi-pixel trop large au bout. Ensuite, les coordonnées d'un PDF Booklibre sont
 écrites en points à deux décimales : la même arête vaut 613,70 dans la planche
 et 18,43 dans la page, deux nombres qui disent le même millimètre **à deux
 microns près**. Deux microns ne se voient pas sur du papier, mais ils suffisent

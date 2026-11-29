@@ -192,7 +192,7 @@ mod tests {
     /// goes, a referenced one stays, a subfolder is left alone.
     #[test]
     fn le_cache_ne_garde_que_ce_que_l_index_nomme() {
-        let dir = std::env::temp_dir().join(format!("colophon-elague-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-elague-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let cache = ThumbCache::new(&dir).unwrap();
         let racine = dir.join(".cache").join("thumbs");

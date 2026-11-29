@@ -29,7 +29,7 @@
 //! erreur : notre propre comptabilité ne doit refuser aucun album.
 //!
 //! **On ne hache pas les photographies.** 95 Mo à chaque prévol serait payer
-//! très cher un cas rare. Une photo réécrite **hors** de Colophon n'est donc
+//! très cher un cas rare. Une photo réécrite **hors** de Booklibre n'est donc
 //! pas vue, et un `root` repointé sur un autre dossier aux mêmes noms non
 //! plus : c'est une limite assumée, à côté de celle que le contrôle de
 //! géométrie a déjà laissée.
@@ -856,7 +856,7 @@ mod tests {
     #[test]
     fn le_md5_du_fichier_est_celui_de_ses_octets() {
         let donnees: Vec<u8> = (0..(3 << 20) + 5u32).map(|i| (i * 7 % 253) as u8).collect();
-        let chemin = std::env::temp_dir().join(format!("colophon-md5-{}.bin", std::process::id()));
+        let chemin = std::env::temp_dir().join(format!("booklibre-md5-{}.bin", std::process::id()));
         fs::write(&chemin, &donnees).unwrap();
         let lu = md5_du_fichier(&chemin);
         fs::remove_file(&chemin).unwrap();
@@ -885,7 +885,7 @@ mod tests {
     }
 
     fn dossier(nom: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("colophon-export-{nom}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("booklibre-export-{nom}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d

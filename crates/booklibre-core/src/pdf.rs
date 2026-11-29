@@ -1801,7 +1801,7 @@ impl PdfWriter {
         ));
     }
 
-    /// One page, its boxes and its content. Every page in every file Colophon
+    /// One page, its boxes and its content. Every page in every file Booklibre
     /// writes goes through here, spread or cover: the TrimBox is not
     /// something a second code path can forget.
     pub(crate) fn add_page(&mut self, boxes: Boxes, content: String, xobjects: lopdf::Dictionary) {
@@ -2043,7 +2043,7 @@ mod tests {
         let mut w = PdfWriter::new(&album, std::path::Path::new("."));
         w.add_spread(&album.spreads[0], &assets).unwrap();
         let path = std::env::temp_dir().join(format!(
-            "colophon-icc-{}-{:?}.pdf",
+            "booklibre-icc-{}-{:?}.pdf",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -2097,7 +2097,7 @@ mod tests {
     }
 
     /// The same album at a pinned instant. Splitting the stamp out is what
-    /// makes byte identity testable: it is the one field of a Colophon PDF
+    /// makes byte identity testable: it is the one field of a Booklibre PDF
     /// that is not a function of the album.
     fn written_at(stamp: chrono::DateTime<chrono::Local>) -> (Vec<u8>, Document) {
         let mut album = Album::new(
@@ -2132,7 +2132,7 @@ mod tests {
         let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
         w.add_spread(&album.spreads[0], &assets).unwrap();
         let path = std::env::temp_dir().join(format!(
-            "colophon-pdfx-{}-{:?}-{}.pdf",
+            "booklibre-pdfx-{}-{:?}-{}.pdf",
             std::process::id(),
             std::thread::current().id(),
             stamp.timestamp_nanos_opt().unwrap_or_default()
@@ -2145,7 +2145,7 @@ mod tests {
     }
 
     /// Two exports of the same album at the same instant are the same file,
-    /// byte for byte. Everything a Colophon PDF holds is a pure function of
+    /// byte for byte. Everything a Booklibre PDF holds is a pure function of
     /// the album and its assets except the declared instant, so pinning that
     /// pins the bytes.
     ///
@@ -2180,8 +2180,8 @@ mod tests {
         use chrono::{Local, TimeZone};
         let t = Local.with_ymd_and_hms(2026, 9, 4, 11, 0, 0).unwrap();
         let (bytes, _) = written_at(t);
-        let out = std::env::var("COLOPHON_OCTETS")
-            .unwrap_or_else(|_| "/tmp/colophon-octets.pdf".to_string());
+        let out = std::env::var("BOOKLIBRE_OCTETS")
+            .unwrap_or_else(|_| "/tmp/booklibre-octets.pdf".to_string());
         std::fs::write(&out, &bytes).unwrap();
         println!("{} octets écrits dans {out}", bytes.len());
     }
@@ -2202,7 +2202,7 @@ mod tests {
         let mut w = PdfWriter::new(&album, std::path::Path::new("."));
         w.add_spread(&album.spreads[0], &[]).unwrap();
         let path = std::env::temp_dir().join(format!(
-            "colophon-libre-{}-{:?}.pdf",
+            "booklibre-libre-{}-{:?}.pdf",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -2314,7 +2314,7 @@ mod tests {
         let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
         w.add_spread(&album.spreads[0], &[]).unwrap();
         let path = std::env::temp_dir().join(format!(
-            "colophon-carte-{}-{:?}.pdf",
+            "booklibre-carte-{}-{:?}.pdf",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -2456,14 +2456,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Écrit dans `COLOPHON_CARTE_PDF` le PDF d'une carte du Pacifique (la
+    /// Écrit dans `BOOKLIBRE_CARTE_PDF` le PDF d'une carte du Pacifique (la
     /// couture du monde tombe sur l'Afrique et l'Europe : la terre y est coupée
     /// en deux moitiés qui se touchent), pour le lire dans un vrai lecteur :
     /// `pdftoppm`, pas notre moteur. Les PNG sont l'affaire de l'œil.
     #[test]
-    #[ignore = "écrit un PDF pour le lecteur : COLOPHON_CARTE_PDF=<dossier>"]
+    #[ignore = "écrit un PDF pour le lecteur : BOOKLIBRE_CARTE_PDF=<dossier>"]
     fn le_pdf_du_pacifique_pour_le_lecteur() {
-        let Ok(sortie) = std::env::var("COLOPHON_CARTE_PDF") else {
+        let Ok(sortie) = std::env::var("BOOKLIBRE_CARTE_PDF") else {
             return;
         };
         let dir = dossier_de_voyage("pacifique");
@@ -2711,7 +2711,7 @@ mod tests {
             let mut w = PdfWriter::new(&album, std::path::Path::new("."));
             w.add_spread(&album.spreads[0], &[]).unwrap();
             let path = std::env::temp_dir().join(format!(
-                "colophon-sans-{}-{:?}.pdf",
+                "booklibre-sans-{}-{:?}.pdf",
                 std::process::id(),
                 std::thread::current().id()
             ));
@@ -2785,7 +2785,7 @@ mod tests {
     }
 
     fn dossier_objets(nom: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("colophon-{nom}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-{nom}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -2854,12 +2854,12 @@ mod tests {
     #[test]
     fn un_bloc_dans_sa_police_ajoute_une_face_au_fichier() {
         let dir = dossier_objets("deux-faces");
-        let nom = "objet-ColophonTest-Regular.ttf";
+        let nom = "objet-BooklibreTest-Regular.ttf";
         std::fs::write(dir.join(nom), font::tests::face_latin1()).unwrap();
         let police = crate::model::Police {
             fichier: nom.into(),
-            postscript: "ColophonTest-Regular".into(),
-            nom: "Colophon Test Regular".into(),
+            postscript: "BooklibreTest-Regular".into(),
+            nom: "Booklibre Test Regular".into(),
         };
         let propre = crate::model::Objet {
             police: Some(police),
@@ -2868,7 +2868,7 @@ mod tests {
         let doc = ecrit_objets(&dir, vec![bloc_libre(0.0), propre.clone(), propre]);
         assert_eq!(ressources_de_police(&doc), ["F1", "F2"]);
         let mut attendu = vec![
-            "ColophonTest-Regular".to_string(),
+            "BooklibreTest-Regular".to_string(),
             font::FONT_NAME.to_string(),
         ];
         attendu.sort();
@@ -2913,15 +2913,15 @@ mod tests {
 
     /// Le fichier de veraPDF pour A-s1 : une planche, le livre en Source
     /// Sans, un bloc dans une vraie face du Mac, coloré, un autre tourné, et
-    /// un ornement coloré. `COLOPHON_FACE` choisit la face (Helvetica Neue
+    /// un ornement coloré. `BOOKLIBRE_FACE` choisit la face (Helvetica Neue
     /// Bold par défaut).
     /// `cargo test -p booklibre-core --release banc_deux_faces -- --ignored --nocapture`
-    /// puis `verapdf -f 2b --format text /tmp/colophon-deux-faces.pdf`.
+    /// puis `verapdf -f 2b --format text /tmp/booklibre-deux-faces.pdf`.
     #[test]
     #[ignore]
     fn banc_deux_faces() {
         let voulue =
-            std::env::var("COLOPHON_FACE").unwrap_or_else(|_| "Helvetica Neue Bold".into());
+            std::env::var("BOOKLIBRE_FACE").unwrap_or_else(|_| "Helvetica Neue Bold".into());
         let Some(installee) = font::installed()
             .into_iter()
             .find(|i| i.face.embeddable() && i.face.nom == voulue)
@@ -2981,7 +2981,7 @@ mod tests {
         ];
         let mut w = PdfWriter::new(&album, &dir);
         w.add_spread(&album.spreads[0], &assets).unwrap();
-        let out = "/tmp/colophon-deux-faces.pdf";
+        let out = "/tmp/booklibre-deux-faces.pdf";
         w.save(std::path::Path::new(out)).unwrap();
         let doc = Document::load(out).unwrap();
         println!(
@@ -3359,7 +3359,7 @@ mod tests {
     /// is nowhere in the file.
     #[test]
     fn les_octets_poses_a_cote_de_lalbum_sont_ceux_du_fichier() {
-        let dir = std::env::temp_dir().join(format!("colophon-police-pdf-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-police-pdf-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
@@ -3405,7 +3405,7 @@ mod tests {
     #[test]
     fn une_police_effacee_a_la_main_sort_quand_meme_et_se_dit() {
         let dir =
-            std::env::temp_dir().join(format!("colophon-police-absente-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-police-absente-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 

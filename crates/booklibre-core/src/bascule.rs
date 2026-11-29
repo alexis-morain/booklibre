@@ -769,7 +769,7 @@ mod tests {
         use crate::releve::Releve;
 
         let dir =
-            std::env::temp_dir().join(format!("colophon-bascule-releve-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-bascule-releve-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let racine = std::path::PathBuf::from("/ailleurs/corse-2013");
@@ -855,7 +855,7 @@ mod tests {
     #[test]
     fn une_bascule_ne_reecrit_jamais_l_origine() {
         let dir =
-            std::env::temp_dir().join(format!("colophon-bascule-origine-{}", std::process::id()));
+            std::env::temp_dir().join(format!("booklibre-bascule-origine-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 

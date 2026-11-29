@@ -802,14 +802,14 @@ fn limites_larges() -> Limites {
 
 // ---- le vrai réseau : à la main -----------------------------------------------
 
-/// `COLOPHON_LIEN_POLARSTEPS=<url> COLOPHON_LIEN_VERS=/tmp/... cargo test -p
+/// `BOOKLIBRE_LIEN_POLARSTEPS=<url> BOOKLIBRE_LIEN_VERS=/tmp/... cargo test -p
 /// booklibre-core --release lien_reel -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn lien_reel() {
-    let url = std::env::var("COLOPHON_LIEN_POLARSTEPS").expect("COLOPHON_LIEN_POLARSTEPS");
+    let url = std::env::var("BOOKLIBRE_LIEN_POLARSTEPS").expect("BOOKLIBRE_LIEN_POLARSTEPS");
     let vers =
-        std::path::PathBuf::from(std::env::var("COLOPHON_LIEN_VERS").expect("COLOPHON_LIEN_VERS"));
+        std::path::PathBuf::from(std::env::var("BOOKLIBRE_LIEN_VERS").expect("BOOKLIBRE_LIEN_VERS"));
     assert!(
         vers.starts_with(std::env::temp_dir()) || vers.starts_with("/tmp"),
         "écrire hors du dépôt, sous /tmp"

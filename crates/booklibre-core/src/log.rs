@@ -149,7 +149,7 @@ mod tests {
     /// a fresh one starts, so two files bound the total.
     #[test]
     fn the_log_rotates_and_never_grows_past_two_files() {
-        let dir = std::env::temp_dir().join(format!("colophon-log-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("booklibre-log-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         init(&dir).unwrap();
         let big = "x".repeat(600);

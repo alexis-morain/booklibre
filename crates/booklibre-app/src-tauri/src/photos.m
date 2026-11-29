@@ -33,7 +33,7 @@ static char *dump(id obj) {
     return dup_utf8([[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]);
 }
 
-void colophon_photos_liberer(char *p) {
+void booklibre_photos_liberer(char *p) {
     if (p) free(p);
 }
 
@@ -47,7 +47,7 @@ void colophon_photos_liberer(char *p) {
 /// vide. Sans cette lecture, une bibliothèque interdite est indiscernable
 /// d'une bibliothèque vide, et l'écran dit « aucun album » à quelqu'un qui
 /// n'a simplement pas encore autorisé.
-int colophon_photos_statut(void) {
+int booklibre_photos_statut(void) {
     return (int)[PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
 }
 
@@ -55,11 +55,11 @@ int colophon_photos_statut(void) {
 ///
 /// `PHAccessLevelReadWrite` n'est pas un choix : l'énumération `PHAccessLevel`
 /// n'offre que `AddOnly` et `ReadWrite`, et il n'existe aucun niveau lecture
-/// seule. Colophon n'écrit jamais dans la photothèque, mais macOS annoncera
+/// seule. Booklibre n'écrit jamais dans la photothèque, mais macOS annoncera
 /// quand même qu'il le pourrait. Ce que l'utilisateur lit vraiment est la
 /// phrase de `NSPhotoLibraryUsageDescription`, et c'est là que la vérité est
 /// rétablie. Ne pas « corriger » ceci en `AddOnly` : plus rien ne se lirait.
-int colophon_photos_demander(void) {
+int booklibre_photos_demander(void) {
     __block PHAuthorizationStatus out = PHAuthorizationStatusNotDetermined;
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
     [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite
@@ -88,7 +88,7 @@ static PHFetchOptions *photos_seulement(void) {
 /// bibliothèque-là, pas celle qui est ouverte dans Photos.app, et le 02/09 ce
 /// chemin pointait un dossier supprimé sur cette machine — autorisation
 /// accordée, soixante-quatre échecs XPC, et zéro album. Sans cette phrase,
-/// quelqu'un cherche le défaut dans Colophon pendant une heure. Si la clé
+/// quelqu'un cherche le défaut dans Booklibre pendant une heure. Si la clé
 /// disparaît d'une version de macOS, on rend la chaîne vide et l'écran
 /// retombe sur son message générique : rien ne casse.
 static NSString *bibliotheque_systeme(void) {
@@ -103,14 +103,14 @@ static NSString *bibliotheque_systeme(void) {
 /// l'offrir ferait de l'import une invitation à cloner une bibliothèque.
 ///
 /// Les albums intelligents sont le repli de qui n'a créé aucun album. Leur
-/// titre remonte dans la langue de Photos, pas dans celle de Colophon
+/// titre remonte dans la langue de Photos, pas dans celle de Booklibre
 /// (mesuré : « Recents », « Selfies » sur un système français) : c'est le nom
 /// que l'utilisateur voit dans Photos, on ne le traduit pas.
 ///
 /// Le chemin de la bibliothèque système voyage avec la liste : c'est ce qui
 /// permet de distinguer « vide » de « injoignable », deux causes qui rendent
 /// la même liste vide.
-char *colophon_photos_albums(void) {
+char *booklibre_photos_albums(void) {
     NSMutableArray *out = [NSMutableArray array];
     PHFetchOptions *img = photos_seulement();
 
@@ -161,7 +161,7 @@ static PHAssetResource *ressource_a_ecrire(PHAsset *a) {
 /// Les photographies d'un album, dans l'ordre de l'album, sans lire un octet
 /// de pixel. Rend de quoi nommer, compter et annoncer un import avant de le
 /// lancer.
-char *colophon_photos_lister(const char *album_id) {
+char *booklibre_photos_lister(const char *album_id) {
     NSString *aid = [NSString stringWithUTF8String:album_id];
     PHFetchResult *cols = [PHAssetCollection fetchAssetCollectionsWithLocalIdentifiers:@[aid]
                                                                               options:nil];
@@ -196,7 +196,7 @@ char *colophon_photos_lister(const char *album_id) {
 /// octet, et sur le même volume APFS il coûte quasiment zéro — PhotoKit
 /// clone les blocs. C'est ce qui autorise l'import à matérialiser un vrai
 /// dossier de photographies au lieu d'inventer un accès paresseux.
-char *colophon_photos_exporter(const char *asset_id, const char *dest, int reseau) {
+char *booklibre_photos_exporter(const char *asset_id, const char *dest, int reseau) {
     NSString *aid = [NSString stringWithUTF8String:asset_id];
     NSString *chemin = [NSString stringWithUTF8String:dest];
 

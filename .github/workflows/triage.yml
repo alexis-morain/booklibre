@@ -45,7 +45,7 @@ jobs:
             // le label part quand le diff de ces fichiers nomme l'une de ces fonctions,
             // dans ses lignes ou dans l'en-tête de contexte d'un bloc (`@@ … fn …`).
             // Un patch trop gros pour l'API arrive sans `patch` : on le signale par prudence.
-            const GEOMETRIE = /^crates\/colophon-(core\/src\/(pdf|cover)\.rs|app\/src\/album\.ts)$/;
+            const GEOMETRIE = /^crates\/booklibre-(core\/src\/(pdf|cover)\.rs|app\/src\/album\.ts)$/;
             const FONCTIONS = /\b(slots_for|slotsFor|geometry|spreadGeometry|coverSheet)\b/;
             const ACCUEIL = [
               'Thanks for this pull request!',

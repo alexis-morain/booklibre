@@ -20,8 +20,8 @@ a Cloudflare Worker) for its price table: one HTTPS GET for one file, with
 no identifier, no header of its own, and not even the country you picked,
 which stays on your machine. Cloudflare sees the IP address and user agent of
 that request; the Worker logs neither. Which price server a build talks to
-is fixed when it is compiled (`COLOPHON_TARIFS_REEL`, a host alone; a debug
-build and a release built with `COLOPHON_RELAIS_SANDBOX=1` use the test
+is fixed when it is compiled (`BOOKLIBRE_TARIFS_REEL`, a host alone; a debug
+build and a release built with `BOOKLIBRE_RELAIS_SANDBOX=1` use the test
 one); a build without one never asks the question. The Mac App Store version
 has neither the question nor the call. With both switched off, nothing
 leaves the machine at all.
@@ -50,7 +50,7 @@ relay a build talks to is fixed when it is compiled. Since 1.1, the published
 builds for macOS and Windows carry Booklibre's relay, `api.booklibre.app` (a
 Cloudflare Worker), and ordering is open for delivery in France; up to 1.0.1
 they carried none. A debug build points at a test relay, as does a release built from source with
-`COLOPHON_RELAIS_SANDBOX=1`; a release built with `COLOPHON_RELAIS_REEL` set
+`BOOKLIBRE_RELAIS_SANDBOX=1`; a release built with `BOOKLIBRE_RELAIS_REEL` set
 points at that address. Setting both stops the build.
 
 A build that carries a relay asks it for the list of countries it delivers
@@ -95,8 +95,8 @@ album folder copied to another computer carries the link, not the token: it
 cannot update or delete the preview. If the token is lost, the preview stays
 online until it expires. Deleting removes it from Booklibre's servers, not a
 copy someone already saw. The Mac App Store version has no such button and its
-binary carries no such address; a build without `COLOPHON_APERCU_REEL` (a debug
-build and a release built with `COLOPHON_RELAIS_SANDBOX=1` use the test server)
+binary carries no such address; a build without `BOOKLIBRE_APERCU_REEL` (a debug
+build and a release built with `BOOKLIBRE_RELAIS_SANDBOX=1` use the test server)
 has no button either.
 
 The attack surface is the files it reads (your images, `album.json`) and the
