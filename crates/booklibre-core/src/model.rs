@@ -204,9 +204,41 @@ pub struct Spread {
     /// drop them at the next save. See [`SCHEMA`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub objets: Vec<Objet>,
+    /// Le fond de la page de gauche, `#rrggbb` ; absent, le blanc du papier
+    /// (F-s1). Additif comme [`Cover::fond`] et sans montée de schéma : une
+    /// version plus ancienne l'ignore et le perd à l'enregistrement, la page
+    /// retombe en blanc, perte bénigne et visible. Il se lit par
+    /// [`Spread::fond_rgb`] et rien d'autre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fond_gauche: Option<String>,
+    /// Le fond de la page de droite, mêmes règles que [`Spread::fond_gauche`].
+    /// Une page n'a que le sien : l'aplat s'arrête au pli.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fond_droite: Option<String>,
 }
 
 impl Spread {
+    /// Le fond que la page `cote` demande, s'il se lit. **La seule porte** :
+    /// la même règle que [`Cover::fond_rgb`], dont elle partage la lecture.
+    /// Une valeur hors `#rrggbb` vaut « pas de fond » et se signale au
+    /// journal ; elle n'empêche ni l'ouverture ni l'export.
+    pub fn fond_rgb(&self, cote: crate::imposition::Cote) -> Option<[f64; 3]> {
+        use crate::imposition::Cote;
+        let (f, ou) = match cote {
+            Cote::Gauche => (self.fond_gauche.as_deref()?, "page de gauche"),
+            Cote::Droite => (self.fond_droite.as_deref()?, "page de droite"),
+        };
+        fond_lu(f, ou)
+    }
+
+    /// Les fonds illisibles de la planche, signalés au journal sans rien
+    /// changer : l'appel de l'ouverture d'un album (`load_album`).
+    pub fn signaler_fonds(&self) {
+        use crate::imposition::Cote;
+        let _ = self.fond_rgb(Cote::Gauche);
+        let _ = self.fond_rgb(Cote::Droite);
+    }
+
     /// Une planche sans rien : ni photo, ni légende, ni texte.
     pub fn vide() -> Self {
         Spread {
@@ -216,6 +248,8 @@ impl Spread {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         }
     }
@@ -487,13 +521,18 @@ impl Cover {
     /// ne doit jamais empêcher un album de s'ouvrir ni de s'exporter. Elle se
     /// signale au journal, une ligne, sans le chemin de personne.
     pub fn fond_rgb(&self) -> Option<[f64; 3]> {
-        let f = self.fond.as_deref()?;
-        let rgb = crate::couleur::parse(f);
-        if rgb.is_none() {
-            crate::log::line(&format!("couverture : fond {f:?} ignoré, #rrggbb attendu"));
-        }
-        rgb
+        fond_lu(self.fond.as_deref()?, "couverture")
     }
+}
+
+/// La lecture d'un fond, écrite une fois : la couverture et les deux pages
+/// d'une planche passent ici. `ou` dit au journal d'où vient la valeur gâtée.
+fn fond_lu(f: &str, ou: &str) -> Option<[f64; 3]> {
+    let rgb = crate::couleur::parse(f);
+    if rgb.is_none() {
+        crate::log::line(&format!("{ou} : fond {f:?} ignoré, #rrggbb attendu"));
+    }
+    rgb
 }
 
 pub fn default_zoom() -> f64 {
@@ -657,6 +696,60 @@ mod tests {
             gate.fond.as_deref(),
             Some("noir"),
             "la valeur reste, réparable à la main"
+        );
+    }
+
+    /// Le fond d'une page (F-s1) est additif comme celui de la couverture et
+    /// sans montée de schéma : une planche d'avant se relit sans lui et n'en
+    /// écrit pas ; chaque côté se lit et se réécrit seul ; une valeur gâtée se
+    /// lit `None` sans casser l'ouverture et reste là, réparable à la main.
+    #[test]
+    fn le_fond_d_une_page_est_additif() {
+        use crate::imposition::Cote::{Droite, Gauche};
+        let ancienne: Spread = serde_json::from_str(r#"{ "template": "duo", "slots": [] }"#)
+            .expect("une planche d'avant s'ouvre telle quelle");
+        assert!(ancienne.fond_gauche.is_none() && ancienne.fond_droite.is_none());
+        assert_eq!(ancienne.fond_rgb(Gauche), None);
+        assert!(!serde_json::to_string(&ancienne).unwrap().contains("fond"));
+
+        // Gauche seul, droite seul, les deux : chaque champ voyage seul.
+        for (g, d) in [
+            (Some("#1a1a1a"), None),
+            (None, Some("#f3ead8")),
+            (Some("#1a1a1a"), Some("#f3ead8")),
+        ] {
+            let p = Spread {
+                fond_gauche: g.map(str::to_string),
+                fond_droite: d.map(str::to_string),
+                ..ancienne.clone()
+            };
+            let ecrit = serde_json::to_string(&p).unwrap();
+            assert_eq!(ecrit.contains("fond_gauche"), g.is_some(), "{ecrit}");
+            assert_eq!(ecrit.contains("fond_droite"), d.is_some(), "{ecrit}");
+            let relu: Spread = serde_json::from_str(&ecrit).unwrap();
+            assert_eq!(relu.fond_gauche.as_deref(), g);
+            assert_eq!(relu.fond_droite.as_deref(), d);
+            assert_eq!(relu.fond_rgb(Gauche).is_some(), g.is_some());
+            assert_eq!(relu.fond_rgb(Droite).is_some(), d.is_some());
+            assert_eq!(
+                serde_json::to_string(&relu).unwrap(),
+                ecrit,
+                "réécrit à l'identique"
+            );
+        }
+
+        let gatee: Spread = serde_json::from_str(
+            r##"{ "template": "duo", "slots": [], "fond_gauche": "noir", "fond_droite": "#abc" }"##,
+        )
+        .expect("une couleur gâtée ne ferme pas l'album");
+        assert_eq!(
+            (gatee.fond_rgb(Gauche), gatee.fond_rgb(Droite)),
+            (None, None)
+        );
+        assert_eq!(
+            gatee.fond_gauche.as_deref(),
+            Some("noir"),
+            "la valeur reste"
         );
     }
 
@@ -828,6 +921,8 @@ mod tests {
             text: None,
             edited: true,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         });
         let back: Album = serde_json::from_str(&serde_json::to_string(&album).unwrap()).unwrap();

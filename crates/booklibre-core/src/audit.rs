@@ -1079,6 +1079,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         };
         let faits = crate::colophon::Faits {
@@ -1174,6 +1176,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: vec![Objet {
                 couleur: None,
                 police: None,
@@ -1241,6 +1245,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         };
         a.spreads = vec![planche(None), planche(Some("Le vif zéphyr"))];
@@ -1323,6 +1329,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: vec![bloc(20.0, nom), bloc(250.0, "objet-Disparue.ttf")],
         }];
         fs::write(dir.join("album.json"), serde_json::to_string(&a).unwrap()).unwrap();
@@ -1390,6 +1398,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets,
         };
         // Deux planches sans photo : aucun compteur de case n'a rien à lire,
@@ -1462,6 +1472,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: vec![Objet {
                 couleur: None,
                 police: None,
@@ -1554,6 +1566,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: vec![Objet {
                 couleur: None,
                 police: None,
@@ -1602,6 +1616,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets,
         };
         // La case de la première photo, lue de la scène : le compteur mesure

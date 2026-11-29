@@ -440,6 +440,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         });
         assert_eq!(proposition(&album, 0, Langue::Fr), None);
@@ -478,6 +480,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         });
 
@@ -617,6 +621,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         });
         let avant = serde_json::to_string(&album).unwrap();

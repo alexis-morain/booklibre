@@ -174,6 +174,8 @@ fn load_album(path: &Path) -> Result<(PathBuf, Album, ThumbIndex), String> {
     // Un fond de couverture gâté à la main se lit « pas de fond » et se
     // signale au journal, ici une fois à l'ouverture ; il ne ferme rien.
     let _ = album.cover.as_ref().map(|c| c.fond_rgb());
+    // Idem pour le fond d'une page : « pas de fond », une ligne au journal.
+    album.spreads.iter().for_each(|s| s.signaler_fonds());
 
     let thumbs: ThumbIndex = std::fs::read_to_string(dir.join("thumbs.json"))
         .ok()

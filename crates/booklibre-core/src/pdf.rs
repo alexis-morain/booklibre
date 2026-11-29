@@ -2,6 +2,7 @@
 //! Images are embedded as JPEG (DCTDecode passthrough), cover-cropped
 //! into their slot via a clip rectangle, anchored on the focal point.
 
+use crate::couleur;
 use crate::font;
 use crate::model::{Album, Alignement, Spread};
 use crate::pdfx;
@@ -880,6 +881,8 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
                         text: None,
                         edited: false,
                         locked: false,
+                        fond_gauche: None,
+                        fond_droite: None,
                         objets: Vec::new(),
                     };
                     spreads
@@ -1117,6 +1120,118 @@ pub const TEXT_INK: [f64; 3] = [0.2, 0.19, 0.16];
 /// les ornements imprimés avant que les objets aient une couleur.
 pub const ORNEMENT_INK: [f64; 3] = [0.0, 0.0, 0.0];
 
+/// Les fonds de page d'un flux, et l'encre qui s'y pose (F-s1).
+///
+/// Un flux est une planche (deux pages, le pli à `pli_mm`) ou une page seule
+/// (une feuille d'imprimeur qui relie page par page) : dans le second cas le
+/// pli est rejeté à un bord, `media_w` pour une page de gauche, 0 pour une page
+/// de droite, et l'aplat de la page unique couvre toute la feuille, fond perdu
+/// du côté du pli compris quand l'imposition en donne un. Un seul type pour
+/// les deux : l'émetteur ne sait pas lequel il écrit.
+///
+/// **Sans fond, il ne fait rien du tout** : pas un opérateur, et l'encre qu'on
+/// lui demande est celle qu'on lui donne. C'est ce qui rend le PDF d'un album
+/// sans fond celui d'avant, à l'octet.
+pub(crate) struct Fonds {
+    gauche: Option<[f64; 3]>,
+    droite: Option<[f64; 3]>,
+    /// L'abscisse du pli dans le repère du flux, en millimètres.
+    pli_mm: f64,
+    media_mm: [f64; 2],
+}
+
+impl Fonds {
+    /// Les deux pages d'une planche, le pli au milieu de la feuille.
+    pub(crate) fn planche(spread: &Spread, g: &SpreadGeometry) -> Self {
+        use crate::imposition::Cote;
+        Fonds {
+            gauche: spread.fond_rgb(Cote::Gauche),
+            droite: spread.fond_rgb(Cote::Droite),
+            pli_mm: g.media_w / 2.0,
+            media_mm: [g.media_w, g.media_h],
+        }
+    }
+
+    /// Une page seule, sur sa feuille.
+    pub(crate) fn page(spread: &Spread, cote: crate::imposition::Cote, media_mm: [f64; 2]) -> Self {
+        use crate::imposition::Cote;
+        let fond = spread.fond_rgb(cote);
+        match cote {
+            Cote::Gauche => Fonds {
+                gauche: fond,
+                droite: None,
+                pli_mm: media_mm[0],
+                media_mm,
+            },
+            Cote::Droite => Fonds {
+                gauche: None,
+                droite: fond,
+                pli_mm: 0.0,
+                media_mm,
+            },
+        }
+    }
+
+    /// Les aplats, en tête du flux : un par page qui a un fond, avant tout ce
+    /// que produit le gabarit et avant les objets libres.
+    ///
+    /// Arrondis **par excès** au centième de point sur les bords extérieurs,
+    /// comme celui de la couverture : arrondi au plus proche, un aplat pouvait
+    /// s'arrêter à quelques millièmes du bord, et un filet de blanc au couteau
+    /// est exactement ce que le fond perdu empêche. **Au pli, l'arrondi est
+    /// au plus proche et à dix-millième de point, le même nombre des deux
+    /// côtés** : ni recouvrement ni fente, et l'aplat s'arrête au pli.
+    fn aplats(&self, content: &mut String) {
+        let pt = |mm: f64| mm * 72.0 / 25.4;
+        let haut = |mm: f64| (pt(mm) * 100.0).ceil() / 100.0;
+        let [mw, mh] = self.media_mm;
+        let pli = (pt(self.pli_mm.clamp(0.0, mw)) * 10000.0).round() / 10000.0;
+        let bord = haut(mw);
+        let nombre = |v: f64| {
+            if v == 0.0 {
+                "0".to_string()
+            } else {
+                format!("{v:.4}")
+            }
+        };
+        for (fond, x0, x1) in [
+            (self.gauche, 0.0, if self.pli_mm >= mw { bord } else { pli }),
+            (
+                self.droite,
+                if self.pli_mm <= 0.0 { 0.0 } else { pli },
+                bord,
+            ),
+        ] {
+            let Some([r, v, b]) = fond else { continue };
+            content.push_str(&format!(
+                "q {r} {v} {b} rg {} 0 {} {:.2} re f Q\n",
+                nombre(x0),
+                nombre(x1 - x0),
+                haut(mh)
+            ));
+        }
+    }
+
+    /// L'encre d'un texte par défaut posé à l'abscisse `x_mm` : celle qu'on
+    /// donne tant que la page n'a pas de fond, sinon celle des deux, elle ou
+    /// le blanc papier, qui s'y lit ([`couleur::encre_lisible`]). Une encre
+    /// que l'utilisateur a choisie ne passe jamais ici.
+    pub(crate) fn encre(&self, par_defaut: [f64; 3], x_mm: f64) -> [f64; 3] {
+        self.fond_a(x_mm).map_or(par_defaut, |f| {
+            couleur::encre_lisible(f, par_defaut, crate::cover::PAPER)
+        })
+    }
+
+    /// Le fond de la page où tombe l'abscisse `x_mm`, s'il y en a un.
+    pub(crate) fn fond_a(&self, x_mm: f64) -> Option<[f64; 3]> {
+        if x_mm < self.pli_mm {
+            self.gauche
+        } else {
+            self.droite
+        }
+    }
+}
+
 /// Where a `texte` spread's first baseline sits: left margin of the recto
 /// page, at 62 % of the height. The editor mirrors this anchor.
 pub fn text_anchor(g: &SpreadGeometry) -> Point {
@@ -1230,6 +1345,8 @@ pub fn render_template_sheets(album: &Album, dir: &Path) -> Result<Vec<std::path
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         };
         let assets: Vec<JpegAsset> = (0..*n)
@@ -1518,7 +1635,8 @@ impl PdfWriter {
     /// silent about it.
     pub fn add_spread(&mut self, spread: &Spread, assets: &[JpegAsset]) -> Result<()> {
         let scene = self.scene_de(spread);
-        let (content, xobjects) = self.dessiner(&scene.objects, assets, &spread.objets);
+        let fonds = Fonds::planche(spread, &self.geom);
+        let (content, xobjects) = self.dessiner(&scene.objects, assets, &spread.objets, &fonds);
         let b = self.bleed_mm;
         self.add_page(
             Boxes {
@@ -1567,12 +1685,17 @@ impl PdfWriter {
         objets: &[crate::scene::Object],
         assets: &[JpegAsset],
         libres: &[crate::model::Objet],
+        fonds: &Fonds,
     ) -> (String, lopdf::Dictionary) {
         use crate::scene::Role;
         let mut content = String::new();
+        fonds.aplats(&mut content);
         let mut xobjects = dictionary! {};
 
         for object in objets {
+            // La page d'un objet est celle de son centre : rien ne franchit le
+            // pli, et c'est elle qui dit sur quel fond son encre se pose.
+            let milieu = object.rect.x + object.rect.w / 2.0;
             match &object.role {
                 Role::Photo { cell, .. } => {
                     // A spread whose thumbnails went missing is refused by the
@@ -1593,7 +1716,7 @@ impl PdfWriter {
                         at.x,
                         at.y,
                         PHOTO_CAPTION_SIZE_PT,
-                        INK,
+                        fonds.encre(INK, milieu),
                         text,
                     );
                 }
@@ -1609,7 +1732,7 @@ impl PdfWriter {
                             at.x,
                             at.y - l.dy_mm,
                             l.size_pt,
-                            TEXT_INK,
+                            fonds.encre(TEXT_INK, milieu),
                             &l.text,
                         );
                     }
@@ -1622,7 +1745,7 @@ impl PdfWriter {
                         at.x,
                         at.y,
                         SPREAD_CAPTION_SIZE_PT,
-                        INK,
+                        fonds.encre(INK, milieu),
                         text,
                     );
                 }
@@ -1638,7 +1761,11 @@ impl PdfWriter {
                     let face = self
                         .ecrivain
                         .ressource(libre.and_then(|o| o.police_texte()));
-                    let rgb = libre.and_then(|o| o.rgb()).unwrap_or(TEXT_INK);
+                    // Une couleur choisie ne bouge jamais ; seule l'encre par
+                    // défaut suit le fond de sa page.
+                    let rgb = libre
+                        .and_then(|o| o.rgb())
+                        .unwrap_or_else(|| fonds.encre(TEXT_INK, milieu));
                     let centre = crate::scene::centre(&object.rect);
                     for l in lines {
                         let p = crate::scene::tourner(
@@ -1671,7 +1798,7 @@ impl PdfWriter {
                         let rgb = libres
                             .get(*index)
                             .and_then(|o| o.rgb())
-                            .unwrap_or(ORNEMENT_INK);
+                            .unwrap_or_else(|| fonds.encre(ORNEMENT_INK, milieu));
                         ornement_op(&mut content, &o.dessin, &object.rect, object.angle, rgb);
                     }
                 }
@@ -1705,8 +1832,9 @@ impl PdfWriter {
     ) -> Result<()> {
         let scene = self.scene_de(spread);
         let objets = crate::imposition::page(&scene, cote, &self.geom, pli_mm);
-        let (content, xobjects) = self.dessiner(&objets, assets, &spread.objets);
         let f = crate::imposition::page_simple(album, cote, pli_mm);
+        let fonds = Fonds::page(spread, cote, [f.media_w, f.media_h]);
+        let (content, xobjects) = self.dessiner(&objets, assets, &spread.objets, &fonds);
         self.add_page(
             Boxes {
                 media: [f.media_w, f.media_h],
@@ -2031,6 +2159,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         });
         let assets: Vec<JpegAsset> = profils
@@ -2121,6 +2251,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         });
         let assets = vec![
@@ -2186,6 +2318,394 @@ mod tests {
         println!("{} octets écrits dans {out}", bytes.len());
     }
 
+    /// Trois planches sans fond de page : un duo légendé, une page de texte,
+    /// et une planche à bloc libre et ornement (légende de chapitre comprise).
+    /// `fond_de` pose le fond de chacune, pour que le même album serve les
+    /// deux preuves : l'octet d'avant, et ce que le fond change.
+    fn trois_planches(fond_de: impl Fn(usize, &mut Spread)) -> Vec<Spread> {
+        let mut planches = vec![
+            Spread {
+                template: "duo".into(),
+                slots: vec![
+                    Slot {
+                        src: "a.jpg".into(),
+                        focal: [0.5, 0.5],
+                        zoom: 1.0,
+                        caption: Some("la plage".into()),
+                        mention: None,
+                    },
+                    Slot::new("b.jpg".into(), [0.5, 0.5]),
+                ],
+                caption: Some("Corse, 2013".into()),
+                ..Spread::vide()
+            },
+            Spread {
+                template: "texte".into(),
+                text: Some("Un soir d'été,\nla mer.".into()),
+                ..Spread::vide()
+            },
+            Spread {
+                caption: Some("Fin du chapitre".into()),
+                fond_gauche: None,
+                fond_droite: None,
+                objets: vec![bloc_libre(0.0), ornement_libre(0.0)],
+                ..Spread::vide()
+            },
+        ];
+        for (i, p) in planches.iter_mut().enumerate() {
+            fond_de(i, p);
+        }
+        planches
+    }
+
+    /// Les flux de contenu de ces planches, page après page, et la taille du
+    /// fichier entier. Les flux ne portent ni date ni producteur : leur
+    /// empreinte est la même sous tous les fuseaux et sur les trois OS.
+    fn flux_de_planches(planches: Vec<Spread>) -> (Vec<String>, usize) {
+        use chrono::{Local, TimeZone};
+        let mut album = Album::new("t", std::path::Path::new("."), Size { w: 210.0, h: 210.0 });
+        album.spreads = planches;
+        let assets = vec![
+            solid_jpeg([200, 30, 40], 160, 120).unwrap(),
+            solid_jpeg([30, 120, 200], 160, 120).unwrap(),
+        ];
+        let stamp = Local.with_ymd_and_hms(2026, 11, 29, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
+        for p in &album.spreads {
+            w.add_spread(p, &assets).unwrap();
+        }
+        ecrit_et_relit(w)
+    }
+
+    /// Le fichier que l'écrivain produit, relu : le flux de chaque page, et sa
+    /// taille. Ce que dit le fichier, jamais ce que l'écrivain tenait en main.
+    fn ecrit_et_relit(w: PdfWriter) -> (Vec<String>, usize) {
+        let path = std::env::temp_dir().join(format!(
+            "booklibre-fonds-{}-{:?}.pdf",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        w.save(&path).unwrap();
+        let taille = std::fs::metadata(&path).unwrap().len() as usize;
+        let doc = Document::load(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let flux_des_pages = doc
+            .get_pages()
+            .values()
+            .map(|p| {
+                let id = doc
+                    .get_dictionary(*p)
+                    .unwrap()
+                    .get(b"Contents")
+                    .unwrap()
+                    .as_reference()
+                    .unwrap();
+                String::from_utf8_lossy(&flux(&doc, id)).into_owned()
+            })
+            .collect();
+        (flux_des_pages, taille)
+    }
+
+    /// **Sans fond de page, le PDF est celui de `main`, à l'octet.** Le chiffre
+    /// est relevé sur `main` (d35e3fe), avant la première ligne de F-s1 : les
+    /// flux de trois planches (un duo légendé, une page de texte, un bloc et
+    /// un ornement libres), plus la taille du fichier. Un album qui n'a pas
+    /// choisi de couleur ne doit rien voir changer, et la planche à fond qui
+    /// suit le prouve mordante.
+    #[test]
+    fn sans_fond_de_page_le_pdf_est_celui_d_avant_a_l_octet() {
+        let (flux, taille) = flux_de_planches(trois_planches(|_, _| {}));
+        assert_eq!(
+            (
+                crate::export::empreinte(flux.join("\u{1}").as_bytes()),
+                taille
+            ),
+            (EMPREINTE_FLUX_SANS_FOND, TAILLE_SANS_FOND)
+        );
+    }
+
+    /// Un aplat de tête de flux : `q r g b rg x 0 w h re f Q`.
+    #[derive(Debug, Clone, PartialEq)]
+    struct Aplat {
+        rgb: [f64; 3],
+        x: f64,
+        w: f64,
+        h: f64,
+    }
+
+    /// Les aplats qui ouvrent un flux, dans l'ordre, et le reste du flux.
+    fn aplats_de(flux: &str) -> (Vec<Aplat>, String) {
+        let mut aplats = Vec::new();
+        let mut reste = flux;
+        while let Some((ligne, suite)) = reste.split_once('\n') {
+            let t: Vec<&str> = ligne.split_whitespace().collect();
+            if t.len() != 12 || t[0] != "q" || t[4] != "rg" || t[9] != "re" || t[10] != "f" {
+                break;
+            }
+            let n = |i: usize| t[i].parse::<f64>().unwrap();
+            assert_eq!(n(6), 0.0, "l'aplat part du bas de la feuille : {ligne}");
+            aplats.push(Aplat {
+                rgb: [n(1), n(2), n(3)],
+                x: n(5),
+                w: n(7),
+                h: n(8),
+            });
+            reste = suite;
+        }
+        (aplats, reste.to_string())
+    }
+
+    /// Le pli de la planche et sa feuille, en points.
+    fn feuille_en_points() -> (f64, f64, f64) {
+        let g = geometry(&Album::new(
+            "t",
+            std::path::Path::new("."),
+            Size { w: 210.0, h: 210.0 },
+        ));
+        (
+            g.media_w / 2.0 * MM_TO_PT,
+            g.media_w * MM_TO_PT,
+            g.media_h * MM_TO_PT,
+        )
+    }
+
+    fn avec_fonds(gauche: Option<&str>, droite: Option<&str>) -> Vec<String> {
+        flux_de_planches(trois_planches(|i, p| {
+            if i == 0 {
+                p.fond_gauche = gauche.map(str::to_string);
+                p.fond_droite = droite.map(str::to_string);
+            }
+        }))
+        .0
+    }
+
+    /// Le fond de la page de gauche, seul : un aplat du bord gauche au pli,
+    /// fond perdu compris en haut, en bas et à gauche, et **rien** à droite
+    /// du pli. La règle est lue dans le fichier, pas dans l'arithmétique.
+    #[test]
+    fn un_fond_a_gauche_seul_s_arrete_au_pli() {
+        let (pli, _, haut) = feuille_en_points();
+        let flux = avec_fonds(Some("#1a1a1a"), None);
+        let (aplats, _) = aplats_de(&flux[0]);
+        assert_eq!(aplats.len(), 1, "{}", flux[0]);
+        let a = &aplats[0];
+        assert_eq!(a.rgb, [26.0 / 255.0; 3]);
+        assert_eq!(a.x, 0.0, "il part du bord, fond perdu compris");
+        assert!(
+            (a.w - pli).abs() < 1e-3,
+            "il s'arrête au pli : {} contre {pli}",
+            a.w
+        );
+        assert!(a.h >= haut && a.h - haut < 0.02, "{} contre {haut}", a.h);
+        // Les autres planches n'ont rien demandé.
+        assert!(aplats_de(&flux[1]).0.is_empty() && aplats_de(&flux[2]).0.is_empty());
+    }
+
+    /// Le fond de la page de droite, seul : il part du pli, exactement, et
+    /// court jusqu'au bord de la feuille, fond perdu compris.
+    #[test]
+    fn un_fond_a_droite_seul_part_du_pli() {
+        let (pli, feuille, haut) = feuille_en_points();
+        let flux = avec_fonds(None, Some("#f3ead8"));
+        let (aplats, _) = aplats_de(&flux[0]);
+        assert_eq!(aplats.len(), 1, "{}", flux[0]);
+        let a = &aplats[0];
+        assert!((a.x - pli).abs() < 1e-3, "{} contre le pli {pli}", a.x);
+        let bord = a.x + a.w;
+        assert!(
+            bord >= feuille - 1e-3 && bord - feuille < 0.02,
+            "{bord} contre {feuille}"
+        );
+        assert!(a.h >= haut && a.h - haut < 0.02);
+    }
+
+    /// Les deux pages, deux couleurs : deux aplats, chacun à sa page, qui se
+    /// touchent au pli sans se recouvrir ni laisser de fente.
+    #[test]
+    fn deux_fonds_se_touchent_au_pli_sans_se_recouvrir() {
+        let (pli, feuille, _) = feuille_en_points();
+        let flux = avec_fonds(Some("#1a1a1a"), Some("#f3ead8"));
+        let (aplats, _) = aplats_de(&flux[0]);
+        assert_eq!(aplats.len(), 2, "{}", flux[0]);
+        assert_eq!(aplats[0].rgb, [26.0 / 255.0; 3], "la gauche d'abord");
+        assert_eq!(aplats[1].rgb, [243.0 / 255.0, 234.0 / 255.0, 216.0 / 255.0]);
+        let (g, d) = (&aplats[0], &aplats[1]);
+        assert_eq!(g.x, 0.0);
+        assert!(
+            (g.x + g.w - d.x).abs() < 1e-9,
+            "même nombre des deux côtés du pli"
+        );
+        assert!((d.x - pli).abs() < 1e-3);
+        assert!(d.x + d.w >= feuille - 1e-3);
+    }
+
+    /// Une valeur hors `#rrggbb` est ignorée : le flux est celui d'un album
+    /// sans fond, à l'octet, et l'album s'exporte.
+    #[test]
+    fn un_fond_de_page_illisible_rend_la_planche_sans_fond() {
+        let sans = flux_de_planches(trois_planches(|_, _| {})).0;
+        for gate in ["terracotta", "#abc", "#12345g", ""] {
+            let flux = avec_fonds(Some(gate), Some(gate));
+            assert_eq!(flux, sans, "{gate:?}");
+        }
+    }
+
+    /// Un fond clair ne change **rien d'autre** que l'aplat : l'encre par
+    /// défaut tient 4,5:1 sur du crème, donc tout ce qui suit l'aplat est le
+    /// flux d'un album sans fond, caractère pour caractère.
+    #[test]
+    fn apres_l_aplat_le_flux_est_celui_d_avant() {
+        let sans = flux_de_planches(trois_planches(|_, _| {})).0;
+        let avec = avec_fonds(Some("#f3ead8"), Some("#f3ead8"));
+        let (aplats, reste) = aplats_de(&avec[0]);
+        assert_eq!(aplats.len(), 2);
+        assert_eq!(reste, sans[0]);
+        assert_eq!(avec[1], sans[1]);
+        assert_eq!(avec[2], sans[2]);
+    }
+
+    /// L'encre de chaque ligne de texte d'un flux, dans l'ordre : le triplet
+    /// qui précède `rg` sur les lignes `BT … Tj ET`.
+    fn encres_de(flux: &str) -> Vec<String> {
+        flux.lines()
+            .filter(|l| l.starts_with("BT"))
+            .map(|l| {
+                let t: Vec<&str> = l.split_whitespace().collect();
+                let i = t.iter().position(|s| *s == "rg").unwrap();
+                format!("{} {} {}", t[i - 3], t[i - 2], t[i - 1])
+            })
+            .collect()
+    }
+
+    fn encre(rgb: [f64; 3]) -> String {
+        format!("{} {} {}", rgb[0], rgb[1], rgb[2])
+    }
+
+    /// Une planche à un bloc libre de chaque côté du pli, sans couleur, et un
+    /// ornement à gauche (sans couleur non plus).
+    fn planche_de_blocs(couleur_gauche: Option<&str>) -> Spread {
+        let mut gauche = bloc_libre(0.0);
+        gauche.couleur = couleur_gauche.map(str::to_string);
+        let mut droite = bloc_libre(0.0);
+        droite.x = 250.0;
+        Spread {
+            objets: vec![gauche, droite],
+            ..Spread::vide()
+        }
+    }
+
+    /// **Sur un fond noir, l'encre par défaut est lisible.** Le gris de
+    /// légende, l'encre de texte et le noir d'un ornement cèdent au blanc
+    /// papier ; une couleur que l'utilisateur a choisie ne bouge jamais, et
+    /// la page voisine, sans fond, garde son encre d'avant.
+    #[test]
+    fn sur_un_fond_noir_l_encre_par_defaut_est_lisible() {
+        let papier = encre(crate::cover::PAPER);
+        // Page de gauche noire : le bloc de gauche passe au papier, celui de
+        // droite (fond blanc) garde son encre.
+        let mut p = planche_de_blocs(None);
+        p.fond_gauche = Some("#000000".into());
+        let (flux, _) = flux_de_planches(vec![p]);
+        assert_eq!(encres_de(&flux[0]), [papier.clone(), encre(TEXT_INK)]);
+
+        // Une couleur choisie n'est jamais changée, même illisible.
+        let mut p = planche_de_blocs(Some("#202020"));
+        p.fond_gauche = Some("#000000".into());
+        let (flux, _) = flux_de_planches(vec![p]);
+        let choisie = encre(crate::couleur::parse("#202020").unwrap());
+        assert_eq!(encres_de(&flux[0]), [choisie, encre(TEXT_INK)]);
+
+        // Les deux pages noires : tout est au papier.
+        let mut p = planche_de_blocs(None);
+        p.fond_gauche = Some("#000000".into());
+        p.fond_droite = Some("#000000".into());
+        let (flux, _) = flux_de_planches(vec![p]);
+        assert_eq!(encres_de(&flux[0]), [papier.clone(), papier.clone()]);
+
+        // Les légendes d'une planche photo, et son texte : même règle.
+        let (flux, _) = flux_de_planches(trois_planches(|_, p| {
+            p.fond_gauche = Some("#000000".into());
+            p.fond_droite = Some("#000000".into());
+        }));
+        for (i, f) in flux.iter().enumerate() {
+            let encres = encres_de(f);
+            assert!(!encres.is_empty());
+            assert!(
+                encres.iter().all(|e| *e == papier),
+                "planche {i} : {encres:?}"
+            );
+        }
+    }
+
+    /// L'ornement sans couleur est noir : sur du noir il passe au papier, sur
+    /// du crème il reste noir.
+    #[test]
+    fn un_ornement_par_defaut_suit_le_fond() {
+        let flux_de = |fond: Option<&str>| {
+            let mut p = Spread {
+                objets: vec![ornement_libre(0.0)],
+                ..Spread::vide()
+            };
+            p.fond_gauche = fond.map(str::to_string);
+            flux_de_planches(vec![p]).0.remove(0)
+        };
+        let papier = encre(crate::cover::PAPER);
+        assert!(flux_de(Some("#000000")).contains(&format!("{papier} rg")));
+        assert!(flux_de(Some("#f3ead8")).contains("0 0 0 rg"));
+        assert!(flux_de(None).contains("0 0 0 rg"));
+    }
+
+    /// Une imposition page par page : chaque page porte son aplat, sur toute
+    /// sa feuille — fond perdu du pli compris —, et son encre suit son fond.
+    #[test]
+    fn en_pages_simples_chaque_page_porte_son_aplat_et_son_encre() {
+        use crate::imposition::{page_simple, Cote};
+        let mut album = Album::new("t", std::path::Path::new("."), Size { w: 210.0, h: 210.0 });
+        let mut p = planche_de_blocs(None);
+        p.fond_gauche = Some("#000000".into());
+        p.fond_droite = Some("#f3ead8".into());
+        album.spreads.push(p);
+        let stamp =
+            chrono::TimeZone::with_ymd_and_hms(&chrono::Local, 2026, 11, 29, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
+        let pli_mm = 3.0;
+        for cote in [Cote::Gauche, Cote::Droite] {
+            w.add_page_simple(&album, &album.spreads[0], &[], cote, pli_mm)
+                .unwrap();
+        }
+        let (flux, _) = ecrit_et_relit(w);
+        let f = page_simple(&album, Cote::Gauche, pli_mm);
+        let (feuille, haut) = (f.media_w * MM_TO_PT, f.media_h * MM_TO_PT);
+        for (i, (rgb, encre_attendue)) in [
+            ([0.0; 3], encre(crate::cover::PAPER)),
+            (
+                [243.0 / 255.0, 234.0 / 255.0, 216.0 / 255.0],
+                encre(TEXT_INK),
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (aplats, reste) = aplats_de(&flux[i]);
+            assert_eq!(aplats.len(), 1, "page {i} : {}", flux[i]);
+            let a = &aplats[0];
+            assert_eq!(a.rgb, rgb);
+            assert_eq!(a.x, 0.0, "toute la feuille, pli compris");
+            assert!(
+                a.w >= feuille && a.w - feuille < 0.02,
+                "{} contre {feuille}",
+                a.w
+            );
+            assert!(a.h >= haut && a.h - haut < 0.02);
+            assert_eq!(encres_de(&reste), [encre_attendue], "page {i}");
+        }
+    }
+
+    const EMPREINTE_FLUX_SANS_FOND: [u8; 16] = [
+        12, 155, 39, 86, 228, 111, 78, 125, 44, 27, 39, 1, 31, 4, 245, 154,
+    ];
+    const TAILLE_SANS_FOND: usize = 215_846;
+
     /// The content stream of a spread that carries one free object, so a test
     /// can read what the emitter actually wrote.
     fn flux_avec_objet(objet: crate::model::Objet) -> String {
@@ -2197,6 +2717,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: vec![objet],
         });
         let mut w = PdfWriter::new(&album, std::path::Path::new("."));
@@ -2307,6 +2829,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: vec![objet],
         });
         let stamp =
@@ -2706,6 +3230,8 @@ mod tests {
                 text: None,
                 edited: false,
                 locked: false,
+                fond_gauche: None,
+                fond_droite: None,
                 objets: vec![],
             });
             let mut w = PdfWriter::new(&album, std::path::Path::new("."));
@@ -2745,6 +3271,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets,
         });
         let mut w = PdfWriter::new(&album, dir);
@@ -2963,6 +3491,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: vec![
                 bloc(0.0, "#c0604a", "Zażółć gęślą jaźń, un été à l'Île-Rousse"),
                 crate::model::Objet {
@@ -3336,6 +3866,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         });
         let assets = vec![

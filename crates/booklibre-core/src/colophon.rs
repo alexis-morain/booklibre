@@ -237,6 +237,8 @@ pub fn spread(
         text: Some(texte(f, trim, grammage, version, langue)),
         edited: false,
         locked: false,
+        fond_gauche: None,
+        fond_droite: None,
         objets: Vec::new(),
     }
 }

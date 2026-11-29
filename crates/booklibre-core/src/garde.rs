@@ -110,6 +110,8 @@ pub fn spread(titre: &str, f: &Faits, place_mm: f64, langue: Langue) -> crate::m
         text: Some(texte(titre, f, place_mm, langue)),
         edited: false,
         locked: false,
+        fond_gauche: None,
+        fond_droite: None,
         objets: Vec::new(),
     }
 }

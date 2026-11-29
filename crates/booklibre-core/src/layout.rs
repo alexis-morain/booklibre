@@ -417,6 +417,8 @@ impl Composer {
                 text: None,
                 edited: false,
                 locked: false,
+                fond_gauche: None,
+                fond_droite: None,
                 objets: Vec::new(),
             });
 
@@ -638,6 +640,8 @@ impl Composer {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         };
         let family = nom.trim_end_matches("_verso").to_string();
