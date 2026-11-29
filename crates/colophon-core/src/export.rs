@@ -136,13 +136,16 @@ pub fn noter(dir: &Path, album: &Album, fichier: &str, profil: &str) -> Result<(
 /// l'estampille de schéma : une migration la change sans que le livre change.
 /// `root` est l'endroit où vivent les photographies, pas ce que montre le
 /// livre — et `scripts/identite-fiches.py` le neutralise déjà pour exactement
-/// cette raison. Tout le reste entre, parce que tout le reste se voit à
+/// cette raison. `apercu` l'est aussi : un lien en ligne ne s'imprime pas. Tout le reste entre, parce que tout le reste se voit à
 /// l'impression : le titre, le format, le fond perdu, les planches, la
 /// couverture, le rythme, le colophon, les réglages, la police.
 pub fn empreinte_album(album: &Album) -> String {
     let mut a = album.clone();
     a.version = 0;
     a.root = String::new();
+    // Publier un aperçu ne change rien de ce qui s'imprime : le lien n'est pas
+    // le livre, et un export déjà rendu ne devient pas périmé pour autant.
+    a.apercu = None;
     let octets = serde_json::to_vec(&a).expect("un album se sérialise toujours");
     hex(&empreinte(&octets))
 }
@@ -919,6 +922,20 @@ mod tests {
             reference,
             "l'aller-retour par le disque"
         );
+    }
+
+    /// Publier un aperçu ne rend aucun export périmé : le lien n'est pas ce que
+    /// montre le livre. Sans cela, partager son album ferait rougir le prévol
+    /// (`fichier_perime`) sur un dossier préparé la minute d'avant.
+    #[test]
+    fn un_apercu_publie_ne_change_pas_l_empreinte() {
+        let a = album();
+        let mut b = a.clone();
+        b.apercu = Some(crate::model::Apercu {
+            url: "https://share.booklibre.app/0123456789abcdef0123456789abcdef".into(),
+            expire_le: "2026-12-28T10:00:00.000Z".into(),
+        });
+        assert_eq!(empreinte_album(&b), empreinte_album(&a));
     }
 
     /// Une famille de changement par test, parce qu'une seule assertion

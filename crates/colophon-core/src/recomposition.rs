@@ -174,6 +174,8 @@ pub fn recomposer(dir: &Path, opts: Recomposition) -> Result<BuildReport> {
         cartes: crate::voyage::composition::Cartes::Seulement(plages_de_cartes(&album)),
         // La page de chiffres, comme les cartes : celle de l'album, ni plus ni moins.
         chiffres: album.chiffres,
+        // Le lien de l'aperçu : le jeton qui le gère n'est pas dans l'album.
+        apercu: album.apercu.clone(),
     };
     build_album(&root, dir, build)
 }
@@ -398,6 +400,31 @@ mod tests {
             fs::read_to_string(b.join("album.json")).unwrap(),
             "sans format ni rythme, la recomposition d'avant au bit près"
         );
+    }
+
+    /// Le lien de l'aperçu partageable survit à la recomposition : le jeton
+    /// qui le gère est dans les données de l'app, et un lien effacé d'ici
+    /// resterait en ligne sans que rien ne dise comment le retirer.
+    #[test]
+    fn la_recomposition_garde_le_lien_de_l_apercu() {
+        let (photos, dir) = dossier("apercu");
+        voyage(&photos);
+        composer(&photos, &dir);
+        let mut album = lire(&dir);
+        album.apercu = Some(crate::model::Apercu {
+            url: "https://share.booklibre.app/0123456789abcdef0123456789abcdef".into(),
+            expire_le: "2026-12-28T10:00:00.000Z".into(),
+        });
+        crate::build::write_album_json(&dir, &album).unwrap();
+        recomposer(
+            &dir,
+            Recomposition {
+                aujourdhui: Some(jour_fixe()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(lire(&dir).apercu, album.apercu);
     }
 
     /// Le rythme donné remplace celui de l'album, et il est écrit.

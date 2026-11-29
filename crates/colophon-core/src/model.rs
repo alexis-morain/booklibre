@@ -62,6 +62,21 @@ pub struct Album {
     /// reposée par la composition. Additif, absent quand faux.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chiffres: bool,
+    /// L'aperçu partageable de cet album (A-s2) : le lien public et l'instant
+    /// où le serveur le retire. Additif comme `police`, sans montée de schéma.
+    /// **Ni l'identifiant ni le jeton de gestion n'y sont jamais** : ils vivent
+    /// dans les données de l'app (`apercus.json`) et ne voyagent pas avec le
+    /// dossier. Un dossier copié porte donc le lien, et pas le droit de le
+    /// mettre à jour ni de le supprimer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apercu: Option<Apercu>,
+}
+
+/// Le lien d'un aperçu publié, tel que le serveur l'a rendu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Apercu {
+    pub url: String,
+    pub expire_le: String,
 }
 
 /// Le réglage « sous les photos » d'un album.
@@ -882,6 +897,7 @@ impl Album {
             police: None,
             legendes: None,
             chiffres: false,
+            apercu: None,
         }
     }
 

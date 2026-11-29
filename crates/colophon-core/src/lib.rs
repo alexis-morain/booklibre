@@ -3,6 +3,7 @@
 //! the desktop app are both thin shells over this crate.
 
 pub mod analyze;
+pub mod apercu;
 pub mod audit;
 pub mod banc;
 pub mod bascule;

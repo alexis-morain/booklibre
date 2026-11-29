@@ -1,0 +1,142 @@
+[
+  {
+    "fichier": "valide-baseline.jpg",
+    "attendu": "ok",
+    "largeur": 64,
+    "hauteur": 48
+  },
+  {
+    "fichier": "valide-progressive.jpg",
+    "attendu": "ok",
+    "largeur": 64,
+    "hauteur": 48
+  },
+  {
+    "fichier": "valide-gris.jpg",
+    "attendu": "ok",
+    "largeur": 40,
+    "hauteur": 40
+  },
+  {
+    "fichier": "valide-social.jpg",
+    "attendu": "ok",
+    "largeur": 1200,
+    "hauteur": 630,
+    "social": true
+  },
+  {
+    "fichier": "hostile-app1-exif.jpg",
+    "attendu": "app_segment"
+  },
+  {
+    "fichier": "hostile-app1-gps.jpg",
+    "attendu": "app_segment"
+  },
+  {
+    "fichier": "hostile-app0-jfif.jpg",
+    "attendu": "app_segment"
+  },
+  {
+    "fichier": "hostile-app2-icc.jpg",
+    "attendu": "app_segment"
+  },
+  {
+    "fichier": "hostile-com.jpg",
+    "attendu": "commentaire"
+  },
+  {
+    "fichier": "hostile-octet-apres-eoi.jpg",
+    "attendu": "octets_apres_eoi"
+  },
+  {
+    "fichier": "hostile-second-jpeg.jpg",
+    "attendu": "octets_apres_eoi"
+  },
+  {
+    "fichier": "hostile-double-soi.jpg",
+    "attendu": "soi_multiple"
+  },
+  {
+    "fichier": "hostile-pas-jpeg.jpg",
+    "attendu": "pas_jpeg"
+  },
+  {
+    "fichier": "hostile-tronque.jpg",
+    "attendu": "segment_tronque"
+  },
+  {
+    "fichier": "hostile-tronque-scan.jpg",
+    "attendu": "eoi_absent"
+  },
+  {
+    "fichier": "hostile-segment-deborde.jpg",
+    "attendu": "segment_tronque"
+  },
+  {
+    "fichier": "hostile-sof3.jpg",
+    "attendu": "sof_interdit"
+  },
+  {
+    "fichier": "hostile-sof-arithmetique.jpg",
+    "attendu": "sof_interdit"
+  },
+  {
+    "fichier": "hostile-65535.jpg",
+    "attendu": "dimensions_hors_limites"
+  },
+  {
+    "fichier": "hostile-dimension-nulle.jpg",
+    "attendu": "dimension_nulle"
+  },
+  {
+    "fichier": "hostile-4-composantes.jpg",
+    "attendu": "sof_composantes"
+  },
+  {
+    "fichier": "hostile-aspect-5-1.jpg",
+    "attendu": "rapport_hors_limites"
+  },
+  {
+    "fichier": "hostile-trop-petit.jpg",
+    "attendu": "dimensions_hors_limites"
+  },
+  {
+    "fichier": "hostile-social-mauvaise-taille.jpg",
+    "attendu": "social_taille",
+    "social": true
+  },
+  {
+    "fichier": "hostile-dnl.jpg",
+    "attendu": "dnl"
+  },
+  {
+    "fichier": "hostile-marqueur-reserve.jpg",
+    "attendu": "marqueur_inconnu"
+  },
+  {
+    "fichier": "hostile-sans-sos.jpg",
+    "attendu": "sans_sos"
+  },
+  {
+    "fichier": "hostile-dqt-charge-arbitraire.jpg",
+    "attendu": "dqt_invalide"
+  },
+  {
+    "fichier": "hostile-dqt-exif.jpg",
+    "attendu": "dqt_invalide"
+  },
+  {
+    "fichier": "hostile-dht-trop-long.jpg",
+    "attendu": "dht_invalide"
+  },
+  {
+    "fichier": "hostile-sans-donnees-de-scan.jpg",
+    "attendu": "scan_vide"
+  },
+  {
+    "fichier": "valide-progressive-optimise.jpg",
+    "attendu": "ok",
+    "largeur": 240,
+    "hauteur": 160
+  }
+]

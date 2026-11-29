@@ -88,15 +88,39 @@ pub const fn reel_valide(reel: Option<&'static str>) -> Result<Option<&'static s
     let Some(url) = reel else {
         return Ok(None);
     };
+    match hote_seul(url) {
+        Ok(()) => Ok(Some(url)),
+        Err(RefusHote::Forme) => Err("COLOPHON_RELAIS_REEL : https:// suivi d'un hôte"),
+        Err(RefusHote::EtiquetteVide) => Err("COLOPHON_RELAIS_REEL : étiquette vide dans l'hôte"),
+        Err(RefusHote::Caractere) => Err(
+            "COLOPHON_RELAIS_REEL : un hôte seul, sans chemin, port, identifiants ni requête",
+        ),
+    }
+}
+
+/// Pourquoi une adresse n'est pas un hôte seul en `https://`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusHote {
+    /// Pas de `https://`, ou rien derrière.
+    Forme,
+    EtiquetteVide,
+    /// Un chemin, un port, des identifiants, une requête, un fragment.
+    Caractere,
+}
+
+/// `https://` puis un hôte seul : la règle de [`reel_valide`], partagée avec
+/// le Worker d'aperçu (`apercu::reel_valide`), qui lui donne son propre
+/// message.
+pub const fn hote_seul(url: &str) -> Result<(), RefusHote> {
     let o = url.as_bytes();
     let prefixe = b"https://";
     if o.len() <= prefixe.len() {
-        return Err("COLOPHON_RELAIS_REEL : https:// suivi d'un hôte");
+        return Err(RefusHote::Forme);
     }
     let mut i = 0;
     while i < prefixe.len() {
         if o[i] != prefixe[i] {
-            return Err("COLOPHON_RELAIS_REEL : https:// suivi d'un hôte");
+            return Err(RefusHote::Forme);
         }
         i += 1;
     }
@@ -107,22 +131,20 @@ pub const fn reel_valide(reel: Option<&'static str>) -> Result<Option<&'static s
         let c = o[i];
         if c == b'.' {
             if precedent_point {
-                return Err("COLOPHON_RELAIS_REEL : étiquette vide dans l'hôte");
+                return Err(RefusHote::EtiquetteVide);
             }
             precedent_point = true;
         } else if c.is_ascii_alphanumeric() || c == b'-' {
             precedent_point = false;
         } else {
-            return Err(
-                "COLOPHON_RELAIS_REEL : un hôte seul, sans chemin, port, identifiants ni requête",
-            );
+            return Err(RefusHote::Caractere);
         }
         i += 1;
     }
     if precedent_point {
-        return Err("COLOPHON_RELAIS_REEL : étiquette vide dans l'hôte");
+        return Err(RefusHote::EtiquetteVide);
     }
-    Ok(Some(url))
+    Ok(())
 }
 
 /// Le relais réel que la compilation a reçu par `COLOPHON_RELAIS_REEL`, jugé
@@ -185,9 +207,15 @@ impl Secret {
         Secret(valeur.into())
     }
 
+    /// La valeur, pour un test qui lit ce que le transport a reçu.
+    #[cfg(test)]
+    pub(crate) fn valeur(&self) -> &str {
+        &self.0
+    }
+
     /// Retire le secret d'un texte venu d'ailleurs avant qu'il entre dans une
     /// [`Erreur`], sur le modèle de `Cle::masquer`.
-    fn masquer(&self, texte: &str) -> String {
+    pub(crate) fn masquer(&self, texte: &str) -> String {
         if self.0.is_empty() {
             texte.to_string()
         } else {
@@ -238,6 +266,22 @@ pub trait Transport {
         envoi: &Envoi<'_>,
         progression: &dyn Fn(u64),
     ) -> Result<(u16, Option<String>), String>;
+    /// Un PUT d'octets en mémoire avec son type, `Authorization: Bearer`
+    /// (l'aperçu partageable, `apercu`). Par défaut le transport ne sait pas :
+    /// seuls le réseau et les faux de l'aperçu s'en servent.
+    fn put_octets(
+        &self,
+        _url: &str,
+        _bearer: &Secret,
+        _type_mime: &str,
+        _octets: &[u8],
+    ) -> Result<(u16, String), String> {
+        Err("PUT d'octets non pris en charge".to_string())
+    }
+    /// Un DELETE, `Authorization: Bearer`.
+    fn delete(&self, _url: &str, _bearer: &Secret) -> Result<(u16, String), String> {
+        Err("DELETE non pris en charge".to_string())
+    }
 }
 
 /// Le transport réel, synchrone, TLS par rustls : le même `ureq` que
@@ -252,12 +296,16 @@ pub struct Reseau {
 
 impl Default for Reseau {
     fn default() -> Self {
+        // Un `User-Agent` qui dit Booklibre sur chaque appel : Cloudflare
+        // refuse (1010) les clients qui n'en portent pas un reconnaissable.
         let json = ureq::Agent::config_builder()
+            .user_agent(crate::voyage::lien::agent_utilisateur())
             .http_status_as_error(false)
             .timeout_global(Some(Duration::from_secs(60)))
             .build()
             .into();
         let envoi = ureq::Agent::config_builder()
+            .user_agent(crate::voyage::lien::agent_utilisateur())
             .http_status_as_error(false)
             .timeout_connect(Some(Duration::from_secs(30)))
             .build()
@@ -367,6 +415,31 @@ impl Transport for Reseau {
             .map(str::to_string);
         let _ = r.body_mut().read_to_string();
         Ok((statut, etag))
+    }
+
+    fn put_octets(
+        &self,
+        url: &str,
+        bearer: &Secret,
+        type_mime: &str,
+        octets: &[u8],
+    ) -> Result<(u16, String), String> {
+        texte_de(
+            self.json
+                .put(url)
+                .header("Authorization", format!("Bearer {}", bearer.0))
+                .header("Content-Type", type_mime)
+                .send(octets),
+        )
+    }
+
+    fn delete(&self, url: &str, bearer: &Secret) -> Result<(u16, String), String> {
+        texte_de(
+            self.json
+                .delete(url)
+                .header("Authorization", format!("Bearer {}", bearer.0))
+                .call(),
+        )
     }
 }
 
