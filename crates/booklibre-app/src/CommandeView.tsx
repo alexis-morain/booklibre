@@ -824,7 +824,7 @@ function CarteCommande({ i, langue, children }: { i: IntentionVue; langue: strin
 }
 
 /** Ce qui se passe, en faits que le relais tient (A3, décision 10). Chaque
- *  phrase a sa preuve dans `colophon-relais` : Stripe Checkout encaisse sur
+ *  phrase a sa preuve dans `booklibre-relais` : Stripe Checkout encaisse sur
  *  sa page (le relais ne voit qu'une session) ; rien n'est débité sans
  *  session payée ; les fichiers montent en `https` (l'app refuse toute autre
  *  URL de dépôt) et le balayage quotidien retire les objets dès l'état 100
