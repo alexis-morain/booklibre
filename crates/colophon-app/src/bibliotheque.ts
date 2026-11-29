@@ -55,7 +55,7 @@ export async function demanderAcces(): Promise<Etat> {
 
 /** Le dossier d'import proposé : visible, dans les Images, nommé par l'album. */
 export async function dossierPropose(nom: string): Promise<string> {
-  if (!inTauri) return `~/Pictures/Colophon/${nom}`;
+  if (!inTauri) return `~/Pictures/Booklibre/${nom}`;
   return invoke<string>("photos_dossier_propose", { nom });
 }
 

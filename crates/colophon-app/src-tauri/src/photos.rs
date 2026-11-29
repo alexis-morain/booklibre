@@ -177,11 +177,21 @@ pub fn dossier_propose(maison: &Path, nom_album: &str) -> PathBuf {
         .collect();
     let propre = propre.trim();
     let propre = if propre.is_empty() { "Album" } else { propre };
-    // `Colophon` survit au renommage en Booklibre (R-s1), exprès : c'est là
-    // que vivent les photos déjà importées, et `dossier_d_import_valide` (lib.rs)
-    // n'accepte que ce dossier-là. Le déplacer est une migration de données.
-    maison.join("Pictures").join("Colophon").join(propre)
+    // Un album importé avant le renommage (jusqu'à la 1.3) vit sous
+    // `Pictures/Colophon` et `album.root` y pointe : le réimporter réutilise
+    // ce dossier plutôt que de recopier ses photos. Rien n'est déplacé.
+    let ancien = maison.join("Pictures").join(DOSSIER_D_AVANT).join(propre);
+    if ancien.is_dir() {
+        return ancien;
+    }
+    maison.join("Pictures").join(DOSSIER).join(propre)
 }
+
+/// Le dossier des imports, dans les Images.
+pub const DOSSIER: &str = "Booklibre";
+
+/// Le dossier des imports d'avant le renommage, encore accepté et réutilisé.
+pub const DOSSIER_D_AVANT: &str = "Colophon";
 
 #[cfg(target_os = "macos")]
 pub use mac::*;
@@ -487,13 +497,28 @@ mod tests {
     #[test]
     fn le_dossier_propose_est_trouvable_a_la_main() {
         let d = dossier_propose(Path::new("/Users/x"), "Corse 2013");
-        assert_eq!(d, PathBuf::from("/Users/x/Pictures/Colophon/Corse 2013"));
+        assert_eq!(d, PathBuf::from("/Users/x/Pictures/Booklibre/Corse 2013"));
     }
 
     #[test]
     fn un_nom_dalbum_ne_creuse_pas_darborescence() {
         let d = dossier_propose(Path::new("/Users/x"), "Été/2019");
-        assert_eq!(d, PathBuf::from("/Users/x/Pictures/Colophon/Été-2019"));
+        assert_eq!(d, PathBuf::from("/Users/x/Pictures/Booklibre/Été-2019"));
+    }
+
+    /// Un album importé avant le renommage garde son dossier : le réimporter
+    /// ne recopie pas ses photos ailleurs, et rien n'est déplacé.
+    #[test]
+    fn un_album_importe_sous_l_ancien_nom_garde_son_dossier() {
+        let maison = std::env::temp_dir().join(format!("booklibre-maison-{}", std::process::id()));
+        let ancien = maison.join("Pictures").join("Colophon").join("Corse 2013");
+        std::fs::create_dir_all(&ancien).unwrap();
+        assert_eq!(dossier_propose(&maison, "Corse 2013"), ancien);
+        assert_eq!(
+            dossier_propose(&maison, "Été 2026"),
+            maison.join("Pictures").join("Booklibre").join("Été 2026")
+        );
+        std::fs::remove_dir_all(&maison).ok();
     }
 
     /// Les trois états ne se sérialisent pas pareil : le front en dépend pour

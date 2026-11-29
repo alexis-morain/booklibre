@@ -23,7 +23,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-const LIEN = { id: 11306874, dossier: "/Users/x/Pictures/Colophon/Voyage 11306874" };
+const LIEN = { id: 11306874, dossier: "/Users/x/Pictures/Booklibre/Voyage 11306874" };
 const COLLE = reduire(ETAT_INITIAL, { type: "url", url: "https://www.polarsteps.com/q/11306874-v", lien: LIEN });
 
 describe("la machine d'états", () => {

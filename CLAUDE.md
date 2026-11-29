@@ -22,9 +22,8 @@ qu'un utilisateur lit dit Booklibre : `productName`, fenêtre, menus, i18n, inst
 CLI `booklibre`, page de fin (« Composé le … avec Booklibre {version}. », titre
 « Colophon » inchangé), `/Producer` et `x:xmptk`, liens (`booklibre.app`,
 `hello@booklibre.app`, `github.com/alexis-morain/booklibre`). Ne bougent pas, exprès :
-l'identifiant `fr.morain.colophon`, les crates et modules, `COLOPHON_*`, `album.json`,
-le dossier d'import `~/Pictures/Colophon` (`photos::dossier_propose`, les photos déjà
-importées y vivent) et **l'`UpgradeCode` du MSI**, épinglé dans `tauri.conf.json` à la
+l'identifiant `fr.morain.colophon`, les crates et modules, `COLOPHON_*`, `album.json`
+et **l'`UpgradeCode` du MSI**, épinglé dans `tauri.conf.json` à la
 valeur lue par `msiinfo` dans le MSI publié de `v1.0.1` (le UUID v5 de
 `Colophon.exe.app.x64`) : sans lui, Tauri le dérive du `productName` et la 1.1
 s'installerait à côté de la 1.0.1. `i18n.test.ts` refuse « Colophon » dans toute chaîne
@@ -35,6 +34,13 @@ tient la configuration. L'updater interroge `booklibre.app/latest.json` puis Git
 `banc_octets_d_un_album_sans_objet_libre` rend désormais **214 821 o** (les 214 814 cités
 plus bas sont ceux de l'ancien nom, et le code de R-s1 les rend encore avec lui), et
 `EMPREINTE_SANS_FOND` de `cover.rs` a été reprise de même.
+
+**Le dossier d'import est `~/Pictures/Booklibre/<album>` (N-s1).** Un album importé avant
+lui vit sous `~/Pictures/Colophon/<album>` et `album.root` y pointe : `photos::dossier_propose`
+réutilise ce dossier s'il existe (un réimport ne recopie rien), `dossier_d_import_valide`
+accepte les deux bases, et rien n'est jamais déplacé. La phrase de la photothèque
+(`Info.plist`, `Info.mas.plist`, les deux `InfoPlist.strings`) nomme le nouveau dossier, un
+test le tient.
 
 ## Si tu es une session cloud, commence par ça
 
@@ -685,7 +691,7 @@ Polarsteps » (texte, « non affilié », FR/EN), **hors édition App Store** : 
 `voyage_importer` (`#[cfg(not(feature = "mas"))]`, y compris dans `generate_handler!`) et
 l'appel au lecteur n'existent pas là ; `mas.sh prouver` refuse `api.polarsteps.com` dans le
 binaire. `voyage_analyser` valide l'adresse **sans réseau** (`analyser_url`) et propose le
-dossier `~/Pictures/Colophon/Voyage <id>` (même patron que la photothèque, validé par
+dossier `~/Pictures/Booklibre/Voyage <id>` (même patron que la photothèque, validé par
 `dossier_d_import_valide`, pas de sélecteur). `voyage_importer` : progression par l'événement
 `voyage:progres` (faites, total), **annulation par `cancel_build`** (le bouton Annuler des autres
 imports), erreur sérialisée `{genre, detail}` (`Erreur::genre()` : `url`, `prive`, `format`,
