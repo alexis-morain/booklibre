@@ -608,7 +608,29 @@ fn chaque_appel_du_transport_reel_porte_un_user_agent_booklibre() {
                 }
                 tampon.extend_from_slice(&morceau[..n]);
             }
-            vus.push(String::from_utf8_lossy(&tampon).to_string());
+            // Puis le corps annoncé, en entier : sous Windows, fermer un socket
+            // qui garde des octets non lus envoie un RST, et le client le reçoit
+            // avant la réponse (os error 10053).
+            let fin = tampon
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .map_or(tampon.len(), |i| i + 4);
+            let entetes = String::from_utf8_lossy(&tampon[..fin]).to_string();
+            let longueur: usize = entetes
+                .lines()
+                .find_map(|l| {
+                    let (nom, valeur) = l.split_once(':')?;
+                    nom.eq_ignore_ascii_case("content-length")
+                        .then(|| valeur.trim().parse().unwrap())
+                })
+                .unwrap_or(0);
+            let mut deja = tampon.len() - fin;
+            while deja < longueur {
+                let n = s.read(&mut morceau).unwrap();
+                assert!(n > 0, "corps incomplet");
+                deja += n;
+            }
+            vus.push(entetes);
             s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
                 .unwrap();
         }
