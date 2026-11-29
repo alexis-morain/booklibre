@@ -83,6 +83,8 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("resolution.case", &[]),
     ("zone_sure", &["marge_mm", "imprimeur", "sure_mm"]),
     ("zone_sure.retirer", &[]),
+    ("legende_peu_contrastee", &["n", "ratio"]),
+    ("legende_peu_contrastee.fond", &[]),
     ("objet_coupe", &["n", "depasse_mm"]),
     ("objet_coupe.deplacer", &[]),
     ("objet_pli", &["n"]),
@@ -153,6 +155,7 @@ pub const REGLES: &[&str] = &[
     "fond_perdu",
     "format_sans_produit",
     "imposition",
+    "legende_peu_contrastee",
     "objet_coupe",
     "objet_pli",
     "pagination",
@@ -962,6 +965,81 @@ pub fn check_mesure(
                         ("imprimeur", profil.nom.into()),
                         ("sure_mm", format!("{:.1}", profil.safe_mm)),
                     ],
+                ),
+            });
+        }
+    }
+
+    // 6 ter. Légendes et blocs sur un fond de page (F-s1). Un compteur qui
+    // avertit et ne décide pas, comme la zone sûre : l'encre par défaut suit
+    // le fond (`Fonds::encre`), donc ce qui reste sous 4,5:1 est une couleur
+    // que l'auteur a choisie, ou un fond de ton moyen où ni l'encre du livre
+    // ni le blanc papier ne tiennent. Le texte posé sur une photo est exclu :
+    // il garde son blanc et son ombre, et le fond n'est pas ce qu'il lit.
+    // Sans fond sur une page, rien n'est mesuré : le papier blanc est
+    // l'affaire de l'encre par défaut, jamais d'un avertissement nouveau.
+    for (si, spread) in album.spreads.iter().enumerate() {
+        let fonds = crate::pdf::Fonds::planche(spread, &g);
+        let scene = scene::Scene::of(spread, &g);
+        let photos: Vec<&scene::Object> = scene
+            .objects
+            .iter()
+            .filter(|o| matches!(o.role, scene::Role::Photo { .. }))
+            .collect();
+        let (mut n, mut pire) = (0usize, f64::INFINITY);
+        for o in &scene.objects {
+            let milieu = o.rect.x + o.rect.w / 2.0;
+            let Some(fond) = fonds.fond_a(milieu) else {
+                continue;
+            };
+            let encre = match &o.role {
+                scene::Role::PhotoCaption { .. } | scene::Role::ChapterCaption { .. } => {
+                    fonds.encre(crate::pdf::INK, milieu)
+                }
+                scene::Role::Text { .. } => fonds.encre(crate::pdf::TEXT_INK, milieu),
+                scene::Role::FreeText { index, .. } => {
+                    if photos
+                        .iter()
+                        .any(|p| scene::recouvre(&o.rect, o.angle, &p.rect, p.angle))
+                    {
+                        continue;
+                    }
+                    spread
+                        .objets
+                        .get(*index)
+                        .and_then(|b| b.rgb())
+                        .unwrap_or_else(|| fonds.encre(crate::pdf::TEXT_INK, milieu))
+                }
+                _ => continue,
+            };
+            let ratio = crate::couleur::contraste(fond, encre);
+            if ratio < crate::couleur::CONTRASTE_MIN {
+                n += 1;
+                pire = pire.min(ratio);
+            }
+        }
+        if n > 0 {
+            defauts.push(Defaut {
+                regle: "legende_peu_contrastee",
+                bloquant: false,
+                planche: Some(si + 1),
+                case_idx: None,
+                src: None,
+                cause: format!(
+                    "{} sur le fond de la page : contraste de {pire:.1}:1 au plus bas, \
+                     {:.1}:1 attendu",
+                    if n > 1 {
+                        format!("{n} textes se lisent mal")
+                    } else {
+                        "un texte se lit mal".to_string()
+                    },
+                    crate::couleur::CONTRASTE_MIN
+                ),
+                remede: "changez le fond de la page, ou la couleur du texte".into(),
+                phrase: phrase(
+                    "legende_peu_contrastee",
+                    "legende_peu_contrastee.fond",
+                    vec![("n", n.to_string()), ("ratio", format!("{pire:.1}"))],
                 ),
             });
         }
@@ -1787,6 +1865,8 @@ mod tests {
                 text: None,
                 edited: false,
                 locked: false,
+                fond_gauche: None,
+                fond_droite: None,
                 objets: Vec::new(),
             });
         }
@@ -2084,6 +2164,132 @@ mod tests {
             &FichiersPoses::default(),
         );
         assert_eq!(cp.ok, gen.ok, "cp {:?} / gen {:?}", cp.defauts, gen.defauts);
+    }
+
+    /// Les défauts `legende_peu_contrastee` d'un album, par planche.
+    fn peu_contrastes(a: &Album) -> (Vec<(usize, bool)>, bool) {
+        let dims: HashMap<String, (u32, u32)> = (0..a.spreads.len())
+            .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
+            .collect();
+        let r = check(
+            a,
+            PrinterProfile::par_id("generique").unwrap(),
+            &dims,
+            &FichiersPoses::default(),
+        );
+        let v = r
+            .defauts
+            .iter()
+            .filter(|d| d.regle == "legende_peu_contrastee")
+            .map(|d| (d.planche.unwrap(), d.bloquant))
+            .collect();
+        (v, r.ok)
+    }
+
+    /// **Un texte qu'on ne lit pas sur son fond est signalé, jamais bloquant.**
+    /// L'encre par défaut suit le fond (noir : blanc papier, crème : l'encre),
+    /// donc un fond sombre ou clair ne dit rien ; ce qui reste est une couleur
+    /// choisie qui ne se lit pas, ou un ton moyen où ni l'encre ni le papier
+    /// ne tiennent 4,5:1. Texte sur photo exclu, page sans fond non mesurée.
+    #[test]
+    fn un_texte_peu_contraste_sur_son_fond_avertit_sans_bloquer() {
+        use crate::model::{Alignement, Contenu, Objet};
+        let bloc = |x: f64, couleur: Option<&str>| Objet {
+            couleur: couleur.map(str::to_string),
+            police: None,
+            x,
+            y: 60.0,
+            w: 40.0,
+            h: 20.0,
+            angle: 0.0,
+            contenu: Contenu::Texte {
+                texte: "Calvi".into(),
+                taille_pt: 10.0,
+                interligne_mm: Some(5.0),
+                alignement: Alignement::Gauche,
+            },
+        };
+        let mut a = album_de(4, 3.0);
+        for s in &mut a.spreads[1..] {
+            s.caption = Some("une légende".into());
+        }
+
+        // Sans aucun fond : rien de nouveau, même avec une encre pâle.
+        a.spreads[1].objets = vec![bloc(40.0, Some("#f0f0f0"))];
+        assert_eq!(peu_contrastes(&a), (vec![], true));
+        a.spreads[1].objets.clear();
+
+        // Un fond noir : légende et bloc passent au papier, rien à dire.
+        a.spreads[1].fond_gauche = Some("#000000".into());
+        a.spreads[1].fond_droite = Some("#000000".into());
+        a.spreads[1].objets = vec![bloc(40.0, None), bloc(250.0, None)];
+        assert_eq!(peu_contrastes(&a), (vec![], true));
+
+        // Un gris foncé choisi à la main sur du noir : signalé, planche 2,
+        // et l'album reste livrable.
+        a.spreads[1].objets = vec![bloc(40.0, Some("#202020"))];
+        assert_eq!(peu_contrastes(&a), (vec![(2, false)], true));
+
+        // Un ton moyen : ni l'encre ni le papier n'y tiennent, la légende
+        // elle-même est signalée.
+        a.spreads[1].objets.clear();
+        a.spreads[1].fond_gauche = Some("#808080".into());
+        a.spreads[1].fond_droite = Some("#808080".into());
+        assert_eq!(peu_contrastes(&a), (vec![(2, false)], true));
+
+        // Une seule page à fond moyen : l'autre, blanche, n'est pas mesurée.
+        // (Sans légende, pour que seul le bloc parle.)
+        // La photo d'un `solo` couvre la page de droite, et ce qu'on y pose est
+        // du texte sur photo : on vide la planche pour mesurer le fond.
+        a.spreads[1].caption = None;
+        a.spreads[1].template = "vide".into();
+        a.spreads[1].slots.clear();
+        a.spreads[1].fond_gauche = None;
+        a.spreads[1].objets = vec![bloc(40.0, Some("#f0f0f0"))];
+        assert_eq!(
+            peu_contrastes(&a),
+            (vec![], true),
+            "page de gauche sans fond"
+        );
+        a.spreads[1].objets = vec![bloc(250.0, Some("#f0f0f0"))];
+        assert_eq!(
+            peu_contrastes(&a),
+            (vec![(2, false)], true),
+            "page de droite grise"
+        );
+    }
+
+    /// Un bloc libre posé sur une photo est du texte sur photo : il garde son
+    /// blanc et son ombre, le fond de la page n'est pas ce qu'il lit.
+    #[test]
+    fn un_texte_sur_une_photo_n_est_pas_mesure_contre_le_fond() {
+        use crate::model::{Alignement, Contenu, Objet};
+        let mut a = album_de(2, 3.0);
+        let g = pdf::geometry(&a);
+        let photo = scene::Scene::of(&a.spreads[1], &g)
+            .objects
+            .iter()
+            .find_map(|o| matches!(o.role, scene::Role::Photo { .. }).then_some(o.rect))
+            .unwrap();
+        let bloc = |x: f64, y: f64| Objet {
+            couleur: Some("#202020".into()),
+            police: None,
+            x,
+            y,
+            w: 20.0,
+            h: 10.0,
+            angle: 0.0,
+            contenu: Contenu::Texte {
+                texte: "Calvi".into(),
+                taille_pt: 10.0,
+                interligne_mm: Some(5.0),
+                alignement: Alignement::Gauche,
+            },
+        };
+        a.spreads[1].fond_gauche = Some("#000000".into());
+        a.spreads[1].fond_droite = Some("#000000".into());
+        a.spreads[1].objets = vec![bloc(photo.x + 5.0, photo.y + 5.0)];
+        assert_eq!(peu_contrastes(&a), (vec![], true), "sur la photo : exclu");
     }
 
     /// Un objet libre que la coupe traverse, un autre que le pli traverse :

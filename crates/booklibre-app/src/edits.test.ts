@@ -49,6 +49,7 @@ import {
   setSlotCrop,
   setCover,
   setFond,
+  setFondDePage,
   setGarde,
   setObjet,
   setObjetTexte,
@@ -987,6 +988,68 @@ describe("daterLegendes et dedaterLegendes", () => {
     expect(pile[0]).toBe(a);
     expect(JSON.stringify(a)).toBe(avant);
     expect(apres.spreads.every((s) => s.edited)).toBe(true);
+  });
+});
+
+describe("setFondDePage", () => {
+  const deux = () => album(spread("duo", 2), spread("solo", 1));
+
+  it("pose le fond d'une page seule, en un pas, l'album d'avant intact", () => {
+    const a = deux();
+    const g = setFondDePage(a, 0, "gauche", "#1A1A1A");
+    expect(g).not.toBe(a);
+    expect(g.spreads[0].fond_gauche).toBe("#1a1a1a");
+    expect("fond_droite" in g.spreads[0]).toBe(false);
+    // Le pas d'annulation est l'album d'avant, tel quel : ⌘Z le rend.
+    expect("fond_gauche" in a.spreads[0]).toBe(false);
+    expect(g.spreads[1]).toBe(a.spreads[1]);
+    const d = setFondDePage(a, 1, "droite", "#f3ead8");
+    expect(d.spreads[1].fond_droite).toBe("#f3ead8");
+    expect("fond_gauche" in d.spreads[1]).toBe(false);
+  });
+
+  it("« les deux » pose les deux champs d'un seul geste, jamais une valeur à part", () => {
+    const b = setFondDePage(deux(), 0, "les-deux", "#1a1a1a");
+    expect(b.spreads[0].fond_gauche).toBe("#1a1a1a");
+    expect(b.spreads[0].fond_droite).toBe("#1a1a1a");
+    expect(Object.keys(b.spreads[0]).filter((k) => k.startsWith("fond"))).toEqual([
+      "fond_gauche",
+      "fond_droite",
+    ]);
+    // Un côté déjà posé d'une autre couleur est écrasé, l'autre complété.
+    const c = setFondDePage(setFondDePage(deux(), 0, "gauche", "#000000"), 0, "les-deux", "#f3ead8");
+    expect([c.spreads[0].fond_gauche, c.spreads[0].fond_droite]).toEqual(["#f3ead8", "#f3ead8"]);
+  });
+
+  it("marque la planche : la recomposition ne la reconstruit pas", () => {
+    const b = setFondDePage(deux(), 0, "gauche", "#1a1a1a");
+    expect(b.spreads[0].edited).toBe(true);
+  });
+
+  it("ne pose aucun pas pour la couleur déjà là, ni pour une valeur illisible", () => {
+    const b = setFondDePage(deux(), 0, "gauche", "#1a1a1a");
+    expect(setFondDePage(b, 0, "gauche", "#1a1a1a")).toBe(b);
+    expect(setFondDePage(b, 0, "gauche", "#1A1A1A")).toBe(b);
+    const a = deux();
+    expect(setFondDePage(a, 0, "gauche", "noir")).toBe(a);
+    expect(setFondDePage(a, 0, "gauche", "#abc")).toBe(a);
+    expect(setFondDePage(a, 7, "gauche", "#1a1a1a")).toBe(a);
+    // Les deux côtés déjà à cette couleur : rien à faire non plus.
+    const c = setFondDePage(deux(), 0, "les-deux", "#1a1a1a");
+    expect(setFondDePage(c, 0, "les-deux", "#1a1a1a")).toBe(c);
+  });
+
+  it("null retire le champ : le blanc papier est l'absence", () => {
+    const b = setFondDePage(deux(), 0, "les-deux", "#1a1a1a");
+    const c = setFondDePage(b, 0, "gauche", null);
+    expect("fond_gauche" in c.spreads[0]).toBe(false);
+    expect(c.spreads[0].fond_droite).toBe("#1a1a1a");
+    const d = setFondDePage(c, 0, "les-deux", null);
+    expect("fond_gauche" in d.spreads[0] || "fond_droite" in d.spreads[0]).toBe(false);
+    // Ce qui n'y est pas ne pose aucun pas.
+    const a = deux();
+    expect(setFondDePage(a, 1, "les-deux", null)).toBe(a);
+    expect(setFondDePage(d, 0, "droite", null)).toBe(d);
   });
 });
 

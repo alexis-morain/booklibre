@@ -10,6 +10,8 @@ import {
   contraste,
   couleurDe,
   couleurValide,
+  encreLisible,
+  ENCRE_LEGENDE,
   encreSurFond,
   ENCRE_LIVRE,
   luminance,
@@ -49,6 +51,10 @@ describe("versHex", () => {
 describe("les encres par défaut sont celles du moteur", () => {
   it("TEXT_INK", () => {
     expect([...TEXT_INK]).toEqual(constanteDuMoteur("TEXT_INK"));
+  });
+
+  it("INK, le gris des légendes", () => {
+    expect(ENCRE_LEGENDE).toBe(versHex(constanteDuMoteur("INK") as [number, number, number]));
   });
 
   it("ORNEMENT_INK", () => {
@@ -138,5 +144,27 @@ describe("le contraste du texte de couverture, miroir de couleur.rs", () => {
   it("sans fond, ou sur un fond gâté, l'encre du livre", () => {
     expect(encreSurFond(null)).toBe(ENCRE_LIVRE);
     expect(encreSurFond("noir")).toBe(ENCRE_LIVRE);
+  });
+});
+
+describe("encreLisible, miroir de couleur::encre_lisible", () => {
+  it("rend l'encre donnée sans fond, ou sur un fond illisible", () => {
+    expect(encreLisible(null, ENCRE_LEGENDE)).toBe(ENCRE_LEGENDE);
+    expect(encreLisible(undefined, ENCRE_LEGENDE)).toBe(ENCRE_LEGENDE);
+    expect(encreLisible("noir", ENCRE_LEGENDE)).toBe(ENCRE_LEGENDE);
+  });
+
+  it("garde l'encre qui tient 4,5:1, passe au papier sinon", () => {
+    expect(encreLisible("#f3ead8", ENCRE_LEGENDE)).toBe(ENCRE_LEGENDE);
+    expect(encreLisible("#000000", ENCRE_LEGENDE)).toBe(versHex(PAPIER));
+    expect(encreLisible("#000000", ENCRE_ORNEMENT)).toBe(versHex(PAPIER));
+    // L'encre noire d'un ornement sur du crème tient largement.
+    expect(encreLisible("#f3ead8", ENCRE_ORNEMENT)).toBe(ENCRE_ORNEMENT);
+  });
+
+  it("encreSurFond en est le cas de l'encre du livre", () => {
+    for (const f of ["#000000", "#f3ead8", "#808080", "#1a1a1a", "nope", null]) {
+      expect(encreSurFond(f)).toBe(encreLisible(f, ENCRE_LIVRE));
+    }
   });
 });

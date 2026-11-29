@@ -187,6 +187,11 @@ if command -v sips >/dev/null && "$PY" -c "import PIL" 2>/dev/null; then
   # première encrée, la photo de quatrième dans son cadre, son texte sous
   # elle, le mors nu. Le mutant tourne sur le même raster (1.2-d).
   "$PY" scripts/couverture-encre.py target/release/booklibre --avec-mutant
+  # Le fond de page (F-s1), lu sur le papier : l'aplat couvre sa page fond
+  # perdu compris et change au pli, l'encre par défaut d'un bloc et d'un
+  # ornement posés sur du noir est claire, le fichier passe PDF/A-2b et le
+  # prévol Cloudprinter n'y gagne aucun défaut. Mutant dans la foulée.
+  "$PY" scripts/fond-de-page.py target/release/booklibre
 else
   echo "pdf-png : sauté (sips ou Pillow absent)"
 fi

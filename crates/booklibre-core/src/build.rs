@@ -2625,6 +2625,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: vec![model::Objet {
                 couleur: None,
                 police: None,
@@ -2711,6 +2713,8 @@ mod tests {
             text: None,
             edited: true,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: vec![
                 model::Objet {
                     couleur: None,
@@ -3678,6 +3682,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets,
         };
         let bloc = model::Objet {

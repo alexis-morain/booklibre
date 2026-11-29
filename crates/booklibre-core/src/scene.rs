@@ -39,6 +39,16 @@ use serde::Serialize;
 #[derive(Debug, Clone, Serialize)]
 pub struct Scene {
     pub objects: Vec<Object>,
+    /// Le fond de la page de gauche, `#rrggbb` en minuscules, **lu** : une
+    /// valeur hors grammaire n'y est pas (« pas de fond »), comme à l'export.
+    /// Absent sans fond, donc une fixture d'avant F-s1 reste celle d'avant.
+    /// Un fond n'est pas un objet : il n'a ni rang de lecture ni rectangle,
+    /// il est ce sous quoi tout le reste se pose.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fond_gauche: Option<String>,
+    /// Le fond de la page de droite, mêmes règles.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fond_droite: Option<String>,
 }
 
 /// One visible element. It carries where it is, how it is turned, when it is
@@ -558,7 +568,18 @@ impl Scene {
             reading += 1;
         }
 
-        Scene { objects }
+        // Lu sans journal : la scène se bâtit dix fois par planche, et c'est
+        // `Spread::fond_rgb` qui signale, à l'ouverture et au rendu.
+        let lu = |f: &Option<String>| {
+            f.as_deref()
+                .filter(|f| crate::couleur::parse(f).is_some())
+                .map(str::to_lowercase)
+        };
+        Scene {
+            objects,
+            fond_gauche: lu(&spread.fond_gauche),
+            fond_droite: lu(&spread.fond_droite),
+        }
     }
 
     /// How far the closest edge of every object sits from the guillotine, in
@@ -846,6 +867,8 @@ mod tests {
             text: None,
             edited: false,
             locked: false,
+            fond_gauche: None,
+            fond_droite: None,
             objets: Vec::new(),
         }
     }

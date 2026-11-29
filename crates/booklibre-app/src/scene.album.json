@@ -24,7 +24,8 @@
      ]
     }
    ],
-   "caption": "Corse, 2013"
+   "caption": "Corse, 2013",
+   "fond_gauche": "#1A1A1A"
   },
   {
    "template": "duo",
@@ -47,7 +48,9 @@
      "caption": ""
     }
    ],
-   "caption": "Une légende de chapitre assez longue pour mesurer"
+   "caption": "Une légende de chapitre assez longue pour mesurer",
+   "fond_droite": "#f3ead8",
+   "fond_gauche": "noir"
   },
   {
    "template": "quad",
@@ -125,7 +128,9 @@
   {
    "template": "texte",
    "slots": [],
-   "text": "Première ligne.\n\nTroisième ligne, après un blanc qui prend son tour.\nQuatrième."
+   "text": "Première ligne.\n\nTroisième ligne, après un blanc qui prend son tour.\nQuatrième.",
+   "fond_gauche": "#102030",
+   "fond_droite": "#102030"
   },
   {
    "template": "gabarit-inconnu-repare-a-la-main",

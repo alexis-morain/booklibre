@@ -121,6 +121,11 @@
       "imprimeur",
       "objets"
     ],
+    "legende_peu_contrastee": [
+      "n",
+      "ratio"
+    ],
+    "legende_peu_contrastee.fond": [],
     "objet_coupe": [
       "n",
       "depasse_mm"
@@ -200,6 +205,7 @@
     "fond_perdu",
     "format_sans_produit",
     "imposition",
+    "legende_peu_contrastee",
     "objet_coupe",
     "objet_pli",
     "pagination",

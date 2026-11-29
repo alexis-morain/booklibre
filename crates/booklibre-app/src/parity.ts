@@ -352,7 +352,11 @@ export function sceneProblems(
   label: string,
 ): string[] {
   const problems: string[] = [];
-  const scenes = fixture as { objects: ObjetMoteur[] }[];
+  const scenes = fixture as {
+    objects: ObjetMoteur[];
+    fond_gauche?: string;
+    fond_droite?: string;
+  }[];
   if (!Array.isArray(scenes) || scenes.length !== spreads.length) {
     return [
       `${label}: ${spreads.length} planches, ${
@@ -373,6 +377,16 @@ export function sceneProblems(
   scenes.forEach((attendu, i) => {
     const tag = `${label} planche ${i + 1}`;
     const scene: Scene = sceneOf(spreads[i], g, mesureSynthetique);
+    // Le fond de chaque page : lu de la même façon des deux côtés (`#rrggbb`
+    // rangé en minuscules, une valeur illisible n'est pas un fond).
+    for (const [quoi, moteur, port] of [
+      ["fond_gauche", attendu.fond_gauche, scene.fondGauche],
+      ["fond_droite", attendu.fond_droite, scene.fondDroite],
+    ] as const) {
+      if ((moteur ?? null) !== (port ?? null)) {
+        problems.push(`${tag} ${quoi}: moteur ${moteur ?? "aucun"}, port ${port ?? "aucun"}`);
+      }
+    }
     if (scene.objects.length !== attendu.objects.length) {
       problems.push(
         `${tag}: moteur ${attendu.objects.length} objets, port ${scene.objects.length}` +
