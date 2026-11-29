@@ -998,6 +998,23 @@ export function setFondDePage(
 }
 
 /**
+ * Pose, ou retire, le même fond sur les deux pages de chaque planche de
+ * l'album (F-s2), d'un seul pas d'annulation : la couverture n'en fait pas
+ * partie, elle a son propre fond (`setFond`). Une planche qui l'a déjà telle
+ * quelle garde sa référence ; si aucune ne change, l'album revient tel quel
+ * et ne pose aucun pas. Les planches touchées sont marquées, comme par
+ * `setFondDePage`, dont c'est la boucle.
+ */
+export function setFondDeToutesLesPages(album: Album, couleur: string | null): Album {
+  if (couleur !== null && !couleurValide(couleur)) return album;
+  let suivant = album;
+  for (let i = 0; i < album.spreads.length; i++) {
+    suivant = setFondDePage(suivant, i, "les-deux", couleur);
+  }
+  return suivant;
+}
+
+/**
  * Rename the album. The cover follows when it was never given a title of its
  * own: an untitled cover prints the album's name, and letting the two drift
  * apart at the first rename would be the surprise, not the convenience.

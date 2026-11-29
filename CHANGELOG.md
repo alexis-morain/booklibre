@@ -23,6 +23,11 @@ sur la page des releases.
   reads on it; a colour you chose is never changed. The preflight warns about a text that is
   hard to read on its page. An album without a background prints the file it always did.
 
+- Pick a page background in the editor. The panel of a spread has a "Page background" control:
+  the cover's colour choices (paper white, cream, black, tones taken from the page's photo,
+  any other colour), for the left page, the right page or both, plus "Apply to all pages" and
+  "Remove from all pages". Every choice is a single undo step, and the web demo has it too.
+
 - Replace a trip's thumbnails with your original photos. A trip imported from its link
   only has 960 px thumbnails, almost all too small to print sharp. In the import summary,
   and in Page, Dates and places, "Photos d'origine" lets you pick the folder of your
