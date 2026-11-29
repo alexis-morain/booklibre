@@ -53,13 +53,13 @@ describe("la veille", () => {
   });
 
   it("relit le choix rangé au lancement précédent", async () => {
-    poser(memoire({ "colophon.maj": "jamais" }));
+    poser(memoire({ "booklibre.maj": "jamais" }));
     const { veille } = await import("./maj");
     expect(veille()).toBe("jamais");
   });
 
   it("ignore une valeur que personne n'a écrite", async () => {
-    poser(memoire({ "colophon.maj": "peut-être" }));
+    poser(memoire({ "booklibre.maj": "peut-être" }));
     const { veille } = await import("./maj");
     expect(veille()).toBe("au-lancement");
   });
@@ -69,9 +69,9 @@ describe("la veille", () => {
     poser(sac);
     const { setVeille } = await import("./maj");
     setVeille("jamais");
-    expect(sac.getItem("colophon.maj")).toBe("jamais");
+    expect(sac.getItem("booklibre.maj")).toBe("jamais");
     setVeille("au-lancement");
-    expect(sac.getItem("colophon.maj")).toBe("au-lancement");
+    expect(sac.getItem("booklibre.maj")).toBe("au-lancement");
   });
 
   it("garde le choix en mémoire quand le stockage refuse d'écrire", async () => {
@@ -118,7 +118,7 @@ describe("la veille", () => {
    *  et personne ne la rallume. Le bandeau et l'interrogation en dépendent. */
   it("ne regarde jamais dans la version App Store, et ne se rallume pas", async () => {
     vi.stubEnv("VITE_BOOKLIBRE_MAS", "1");
-    poser(memoire({ "colophon.maj": "au-lancement" }));
+    poser(memoire({ "booklibre.maj": "au-lancement" }));
     const { veille, setVeille, majPossible } = await import("./maj");
     expect(majPossible()).toBe(false);
     expect(veille()).toBe("jamais");

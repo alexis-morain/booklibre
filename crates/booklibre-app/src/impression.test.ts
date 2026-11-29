@@ -84,11 +84,11 @@ describe("la question", () => {
     await m.chargerTarifs();
     expect(appels.lire).toBe(1);
     expect(m.etatTarifs()).toEqual({ etat: "lus", tarifs: TABLE });
-    expect(JSON.parse(sac.sac["colophon.impression"]!)).toEqual({ choix: "booklibre", pays: "FR" });
+    expect(JSON.parse(sac.sac["booklibre.impression"]!)).toEqual({ choix: "booklibre", pays: "FR" });
   });
 
   it("« Moi-même » oublie la table et ne lit plus rien", async () => {
-    poser(memoire({ "colophon.impression": JSON.stringify({ choix: "booklibre", pays: "FR" }) }));
+    poser(memoire({ "booklibre.impression": JSON.stringify({ choix: "booklibre", pays: "FR" }) }));
     const m = await import("./impression");
     await m.chargerTarifs();
     expect(appels.lire).toBe(1);
@@ -100,7 +100,7 @@ describe("la question", () => {
 
   it("la version App Store ne pose pas la question, n'appelle rien, ignore un choix d'avant", async () => {
     vi.stubEnv("VITE_BOOKLIBRE_MAS", "1");
-    poser(memoire({ "colophon.impression": JSON.stringify({ choix: "booklibre", pays: "FR" }) }));
+    poser(memoire({ "booklibre.impression": JSON.stringify({ choix: "booklibre", pays: "FR" }) }));
     const m = await import("./impression");
     expect(m.impression()).toBeNull();
     m.setImpression({ choix: "booklibre", pays: "FR" });
@@ -110,7 +110,7 @@ describe("la question", () => {
   });
 
   it("une réponse absente ou une panne : aucun prix, aucune valeur codée en dur", async () => {
-    poser(memoire({ "colophon.impression": JSON.stringify({ choix: "booklibre", pays: "FR" }) }));
+    poser(memoire({ "booklibre.impression": JSON.stringify({ choix: "booklibre", pays: "FR" }) }));
     reponse = null;
     const m = await import("./impression");
     await m.chargerTarifs();
@@ -118,10 +118,10 @@ describe("la question", () => {
   });
 
   it("un texte abîmé ou un pays hors forme se relisent sans casser", async () => {
-    poser(memoire({ "colophon.impression": "{pas du json" }));
+    poser(memoire({ "booklibre.impression": "{pas du json" }));
     expect((await import("./impression")).impression()).toBeNull();
     vi.resetModules();
-    poser(memoire({ "colophon.impression": JSON.stringify({ choix: "booklibre", pays: "../x" }) }));
+    poser(memoire({ "booklibre.impression": JSON.stringify({ choix: "booklibre", pays: "../x" }) }));
     expect((await import("./impression")).impression()).toEqual({ choix: "booklibre", pays: null });
     vi.resetModules();
     poser(null);
