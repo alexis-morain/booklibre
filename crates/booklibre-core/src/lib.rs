@@ -51,6 +51,7 @@ pub mod scan;
 pub mod scene;
 pub mod survol;
 pub mod tarifs;
+pub mod theme;
 pub mod thumb;
 pub mod voyage;
 
