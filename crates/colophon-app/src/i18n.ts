@@ -853,6 +853,58 @@ export const FR = {
   "envoi.libre.tete":
     "PDF sans contrainte, pour l’imprimeur de votre choix : un seul fichier, couverture comprise, sans dos ni feuille à plat. Le contrôle ne vise plus Cloudprinter.",
   "envoi.libre.retour": "Revenir à Cloudprinter",
+  // -- l'aperçu partageable (A-s2)
+  "apercu.titre": "Partager un aperçu",
+  "apercu.intro":
+    "Mettez les planches en ligne et envoyez un lien à vos proches : ils les voient sur un téléphone, avant que vous commandiez.",
+  "apercu.consentement.qui":
+    "Toute personne qui a le lien verra ces {n} planches, légendes, dates et lieux compris.",
+  "apercu.consentement.ou":
+    "Les images sont gardées par notre hébergeur, Cloudflare. Aucune photo d’origine ne part : seulement les planches telles que le PDF les montre.",
+  "apercu.consentement.duree": "Le lien reste valable 30 jours, et chaque mise à jour repart pour 30 jours.",
+  "apercu.consentement.supprimer":
+    "Supprimer l’aperçu le retire de nos serveurs, pas la copie que quelqu’un a déjà vue.",
+  "apercu.partager": "Partager un aperçu",
+  "apercu.trop": "Un aperçu porte au plus {max} planches.",
+  "apercu.prepare": "Préparation des planches…",
+  "apercu.envoi": "Envoi de l’aperçu : image {fait} sur {total}",
+  "apercu.annuler": "Annuler",
+  "apercu.suppression.cours": "Suppression de l’aperçu…",
+  "apercu.en.ligne": "L’aperçu est en ligne. Toute personne qui a ce lien peut le voir.",
+  "apercu.ailleurs":
+    "Cet album porte un lien d’aperçu. Il se gère depuis l’ordinateur et le dossier d’où il a été partagé : ici, on ne peut ni le mettre à jour ni le supprimer.",
+  "apercu.lien": "Lien de l’aperçu",
+  "apercu.copier": "Copier le lien",
+  "apercu.copie": "Lien copié",
+  "apercu.expire": "Valable jusqu’au {date}.",
+  "apercu.injoignable": "Le serveur ne répond pas : cette date est celle du dernier relevé.",
+  "apercu.maj": "Mettre à jour l’aperçu",
+  "apercu.supprimer": "Supprimer l’aperçu",
+  "apercu.jeton.perdu":
+    "Si cet ordinateur perdait le contact avec l’aperçu (réinstallation, dossier déplacé), le lien resterait en ligne jusqu’à sa date d’expiration.",
+  "apercu.disparu": "L’aperçu n’existe plus : il a expiré ou il a été supprimé.",
+  "apercu.reessayer": "Réessayer",
+  "apercu.fermer": "Fermer",
+  "apercu.supprimer.titre": "Supprimer l’aperçu ?",
+  "apercu.supprimer.texte":
+    "Le lien cesse de fonctionner tout de suite et les images quittent nos serveurs. Une personne qui l’a déjà ouvert en garde le souvenir, ou une capture, que nous ne pouvons pas retirer.",
+  "apercu.supprimer.oui": "Supprimer l’aperçu",
+  "apercu.supprimer.non": "Garder",
+  "apercu.erreur.reseau": "Booklibre n’a pas pu joindre le serveur d’aperçus. Vérifiez la connexion et réessayez.",
+  "apercu.erreur.installation":
+    "Vous avez atteint le nombre d’aperçus en ligne depuis cet ordinateur. Supprimez-en un avant d’en partager un autre.",
+  "apercu.erreur.jour": "Trop de demandes aujourd’hui. Réessayez demain.",
+  "apercu.erreur.sature": "Le service d’aperçus est saturé pour le moment. Réessayez plus tard.",
+  "apercu.erreur.introuvable": "L’aperçu n’est plus chez nous. Partagez-le de nouveau.",
+  "apercu.erreur.image":
+    "Une image n’a pas passé les contrôles d’envoi. Rien n’a été mis en ligne.",
+  "apercu.erreur.forme":
+    "Le titre ou le nombre de planches ne convient pas à un aperçu (de 1 à 120 planches).",
+  "apercu.erreur.couverture":
+    "La couverture n’a pas pu être dessinée. Ouvrez la couverture, corrigez ce qui manque, puis réessayez.",
+  "apercu.erreur.reponse": "Le serveur a rendu une réponse inattendue. Rien n’est affiché.",
+  "apercu.erreur.interrompu": "L’envoi a été interrompu. Réessayez.",
+  "apercu.erreur.autre": "L’aperçu a échoué. Réessayez.",
   "envoi.prepare.ok":
     "Dossier « {dossier} » prêt : les deux PDF relus, rien ne s’oppose à l’impression.",
   "envoi.prepare.ko.un":
@@ -2258,6 +2310,57 @@ export const EN: Record<Cle, string> = {
   "envoi.libre.tete":
     "A PDF without constraints, for the printer of your choice: one file, cover included, no spine and no flat sheet. The check no longer aims at Cloudprinter.",
   "envoi.libre.retour": "Back to Cloudprinter",
+  // -- shareable preview (A-s2)
+  "apercu.titre": "Share a preview",
+  "apercu.intro":
+    "Put the spreads online and send a link to your family: they see them on a phone, before you order.",
+  "apercu.consentement.qui":
+    "Anyone who has the link will see these {n} spreads, captions, dates and places included.",
+  "apercu.consentement.ou":
+    "The images are kept by our host, Cloudflare. No original photo is sent: only the spreads as the PDF shows them.",
+  "apercu.consentement.duree": "The link stays valid for 30 days, and each update restarts the 30 days.",
+  "apercu.consentement.supprimer":
+    "Deleting the preview removes it from our servers, not a copy someone has already seen.",
+  "apercu.partager": "Share a preview",
+  "apercu.trop": "A preview holds at most {max} spreads.",
+  "apercu.prepare": "Preparing the spreads…",
+  "apercu.envoi": "Sending the preview: image {fait} of {total}",
+  "apercu.annuler": "Cancel",
+  "apercu.suppression.cours": "Deleting the preview…",
+  "apercu.en.ligne": "The preview is online. Anyone who has this link can see it.",
+  "apercu.ailleurs":
+    "This album carries a preview link. It is managed from the computer and folder it was shared from: here, you can neither update nor delete it.",
+  "apercu.lien": "Preview link",
+  "apercu.copier": "Copy the link",
+  "apercu.copie": "Link copied",
+  "apercu.expire": "Valid until {date}.",
+  "apercu.injoignable": "The server is not answering: this date is the last one read.",
+  "apercu.maj": "Update the preview",
+  "apercu.supprimer": "Delete the preview",
+  "apercu.jeton.perdu":
+    "If this computer lost touch with the preview (reinstall, folder moved), the link would stay online until its expiry date.",
+  "apercu.disparu": "The preview no longer exists: it expired or was deleted.",
+  "apercu.reessayer": "Try again",
+  "apercu.fermer": "Close",
+  "apercu.supprimer.titre": "Delete the preview?",
+  "apercu.supprimer.texte":
+    "The link stops working right away and the images leave our servers. Someone who already opened it remembers it, or has a screenshot, which we cannot take back.",
+  "apercu.supprimer.oui": "Delete the preview",
+  "apercu.supprimer.non": "Keep it",
+  "apercu.erreur.reseau": "Booklibre could not reach the preview server. Check the connection and try again.",
+  "apercu.erreur.installation":
+    "You have reached the number of previews online from this computer. Delete one before sharing another.",
+  "apercu.erreur.jour": "Too many requests today. Try again tomorrow.",
+  "apercu.erreur.sature": "The preview service is overloaded for now. Try again later.",
+  "apercu.erreur.introuvable": "The preview is no longer with us. Share it again.",
+  "apercu.erreur.image": "An image did not pass the upload checks. Nothing was put online.",
+  "apercu.erreur.forme":
+    "The title or the number of spreads does not suit a preview (from 1 to 120 spreads).",
+  "apercu.erreur.couverture":
+    "The cover could not be drawn. Open the cover, fix what is missing, then try again.",
+  "apercu.erreur.reponse": "The server gave an unexpected answer. Nothing is shown.",
+  "apercu.erreur.interrompu": "The upload was interrupted. Try again.",
+  "apercu.erreur.autre": "The preview failed. Try again.",
   "envoi.prepare.ok":
     "Folder “{dossier}” ready: both PDFs read again, nothing stands in the way of printing.",
   "envoi.prepare.ko.un":

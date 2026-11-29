@@ -37,7 +37,11 @@ pub const TITRE_MAX: usize = 120;
 
 /// L'API de l'aperçu pour ce build : le sandbox en debug ou en release
 /// sandbox, sinon l'hôte réel reçu, sinon rien.
-pub const fn url_pour(debug: bool, sandbox: bool, reel: Option<&'static str>) -> Option<&'static str> {
+pub const fn url_pour(
+    debug: bool,
+    sandbox: bool,
+    reel: Option<&'static str>,
+) -> Option<&'static str> {
     if debug || sandbox {
         Some(SANDBOX_API)
     } else {
@@ -64,9 +68,9 @@ pub const fn reel_valide(reel: Option<&'static str>) -> Result<Option<&'static s
         Ok(()) => Ok(Some(url)),
         Err(RefusHote::Forme) => Err("COLOPHON_APERCU_REEL : https:// suivi d'un hôte"),
         Err(RefusHote::EtiquetteVide) => Err("COLOPHON_APERCU_REEL : étiquette vide dans l'hôte"),
-        Err(RefusHote::Caractere) => Err(
-            "COLOPHON_APERCU_REEL : un hôte seul, sans chemin, port, identifiants ni requête",
-        ),
+        Err(RefusHote::Caractere) => {
+            Err("COLOPHON_APERCU_REEL : un hôte seul, sans chemin, port, identifiants ni requête")
+        }
     }
 }
 
@@ -295,7 +299,10 @@ impl Apercus<'_> {
         })
     }
 
-    fn lire<T: serde::de::DeserializeOwned>(texte: &str, jeton: Option<&Secret>) -> Result<T, Erreur> {
+    fn lire<T: serde::de::DeserializeOwned>(
+        texte: &str,
+        jeton: Option<&Secret>,
+    ) -> Result<T, Erreur> {
         serde_json::from_str(texte).map_err(|e| {
             let m = e.to_string();
             Erreur::Reponse(jeton.map_or(m.clone(), |s| s.masquer(&m)))
@@ -303,7 +310,12 @@ impl Apercus<'_> {
     }
 
     /// `POST /v1/previews` : un brouillon neuf, son identifiant, son jeton.
-    pub fn creer(&self, titre: &str, installation: &str, planches: usize) -> Result<Brouillon, Erreur> {
+    pub fn creer(
+        &self,
+        titre: &str,
+        installation: &str,
+        planches: usize,
+    ) -> Result<Brouillon, Erreur> {
         let titre = titre_valide(titre)?;
         let planches = planches_valides(planches)?;
         #[derive(Deserialize)]
@@ -333,7 +345,13 @@ impl Apercus<'_> {
     }
 
     /// `POST /v1/previews/{id}/revisions` : une mise à jour, au même lien.
-    pub fn reviser(&self, id: &str, jeton: &Secret, titre: &str, planches: usize) -> Result<String, Erreur> {
+    pub fn reviser(
+        &self,
+        id: &str,
+        jeton: &Secret,
+        titre: &str,
+        planches: usize,
+    ) -> Result<String, Erreur> {
         let titre = titre_valide(titre)?;
         let planches = planches_valides(planches)?;
         #[derive(Deserialize)]
@@ -389,7 +407,9 @@ impl Apercus<'_> {
         let mut attente = self.attente;
         let mut essai = 1;
         loop {
-            let issue = self.transport.put_octets(&url, jeton, "image/jpeg", &propre);
+            let issue = self
+                .transport
+                .put_octets(&url, jeton, "image/jpeg", &propre);
             let a_rejouer = match &issue {
                 Err(_) => true,
                 Ok((statut, _)) => *statut == 429 || *statut >= 500,
@@ -449,8 +469,10 @@ impl Apercus<'_> {
             planches: u32,
         }
         let texte = Self::verdict(
-            self.transport
-                .get(&self.url(&format!("/v1/previews/{}", chemin_id(id)?)), Some(jeton)),
+            self.transport.get(
+                &self.url(&format!("/v1/previews/{}", chemin_id(id)?)),
+                Some(jeton),
+            ),
             Some(jeton),
         )?;
         let r: R = Self::lire(&texte, Some(jeton))?;
@@ -476,8 +498,10 @@ impl Apercus<'_> {
     /// `DELETE /v1/previews/{id}` : l'aperçu part de nos serveurs (204).
     pub fn supprimer(&self, id: &str, jeton: &Secret) -> Result<(), Erreur> {
         Self::verdict(
-            self.transport
-                .delete(&self.url(&format!("/v1/previews/{}", chemin_id(id)?)), jeton),
+            self.transport.delete(
+                &self.url(&format!("/v1/previews/{}", chemin_id(id)?)),
+                jeton,
+            ),
             Some(jeton),
         )
         .map(|_| ())
@@ -518,9 +542,8 @@ fn planches_valides(n: usize) -> Result<usize, Erreur> {
 /// vide, ni plus de [`TITRE_MAX`] points de code, ni contrôle ni marque de
 /// direction.
 pub fn titre_valide(t: &str) -> Result<&str, Erreur> {
-    let mauvais = |c: char| {
-        c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-    };
+    let mauvais =
+        |c: char| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     if t.is_empty() || t.chars().count() > TITRE_MAX || t.chars().any(mauvais) {
         Err(Erreur::Titre)
     } else {

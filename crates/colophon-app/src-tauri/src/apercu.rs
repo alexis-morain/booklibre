@@ -360,7 +360,12 @@ pub fn publier(
 /// Supprime l'aperçu de cet album : le serveur d'abord, l'oubli du jeton
 /// seulement sur son 204 ou son 404 (qui dit qu'il n'y a plus rien à
 /// supprimer). Une panne laisse tout comme avant.
-pub fn supprimer(verrou: &Mutex<()>, dir: &Path, api: &Apercus<'_>, album: &str) -> Result<(), String> {
+pub fn supprimer(
+    verrou: &Mutex<()>,
+    dir: &Path,
+    api: &Apercus<'_>,
+    album: &str,
+) -> Result<(), String> {
     let g = lire_sous(verrou, dir)?
         .trouver(album, api.mode)
         .cloned()

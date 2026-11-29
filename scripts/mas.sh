@@ -180,6 +180,11 @@ prouver() {
   if grep -aqF "api.polarsteps.com" "$binaire"; then
     echouer "le binaire porte encore l'adresse de l'API des voyages"
   fi
+  # L'aperçu partageable (A24) : ni l'API réelle ni celle du sandbox. L'app ne
+  # les appelle que derrière `cfg(not(feature = "mas"))`.
+  if grep -aqF "share-api.booklibre.app" "$binaire" || grep -aqF "share-api-sandbox" "$binaire"; then
+    echouer "le binaire porte encore l'adresse de l'aperçu partageable"
+  fi
   codesign --verify --strict "$BUNDLE" || echouer "signature invalide"
   codesign -d --entitlements - --xml "$BUNDLE" 2>/dev/null | python3 -c '
 import plistlib, sys

@@ -157,6 +157,7 @@ import { PlanchesView } from "./PlanchesView";
 import { ditSuppression } from "./planches";
 import { CoverView } from "./CoverView";
 import { EnvoiView } from "./EnvoiView";
+import { type LienApercu, avecApercuPartout } from "./apercu";
 import { langue, t, useLangue } from "./i18n";
 import { etatRacine, refusRevoir } from "./racine";
 import { jusquAuRendu } from "./mesure";
@@ -918,6 +919,31 @@ export default function App() {
       setRendering(false);
     }
   }, [ecrire]);
+
+  /** L'aperçu partageable : l'album d'abord sur le disque, puis les deux PDF
+   *  d'aperçu rendus comme pour l'aperçu fidèle, et la clé sous laquelle
+   *  `raster.ts` les ouvre. Rien n'est affiché : le PDF n'est lu que pour en
+   *  faire des images. */
+  const rendrePourApercu = useCallback(async () => {
+    if (inTauri) {
+      if (!(await ecrire())) return null;
+      await renderPdf();
+    }
+    const couverture = await renderCoverPreview(profilRef.current).then(
+      () => true,
+      () => false,
+    );
+    forgetPdfs();
+    return { cle: Date.now(), couverture };
+  }, [ecrire]);
+
+  /** Le lien de l'aperçu entre dans l'album, et dans tout son historique :
+   *  ce n'est pas une retouche du livre, ⌘Z ne le retire pas. L'écriture
+   *  automatique l'emporte une seconde plus tard. */
+  const poserApercu = useCallback(
+    (lien: LienApercu | null) => setHist((h) => (h ? avecApercuPartout(h, lien) : h)),
+    [],
+  );
 
   /**
    * Show another of the proposals composed from the same photos. The album on
@@ -3191,6 +3217,8 @@ export default function App() {
             void basculerFidele(true);
           }}
           progresExport={progresExport}
+          onRendrePourApercu={rendrePourApercu}
+          onApercuLien={poserApercu}
         />
 
       ) : view === "planches" ? (

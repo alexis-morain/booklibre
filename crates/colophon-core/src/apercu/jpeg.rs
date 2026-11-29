@@ -409,7 +409,12 @@ mod tests {
         for (c, o) in &corpus() {
             let n = nettoyer(o, c.social);
             match c.attendu.as_str() {
-                "ok" => assert_eq!(n.as_deref(), Ok(o.as_slice()), "{} passe tel quel", c.fichier),
+                "ok" => assert_eq!(
+                    n.as_deref(),
+                    Ok(o.as_slice()),
+                    "{} passe tel quel",
+                    c.fichier
+                ),
                 "app_segment" | "commentaire" => {
                     let propre = n.unwrap_or_else(|r| panic!("{} : {r}", c.fichier));
                     assert!(valider(&propre, c.social).is_ok(), "{}", c.fichier);

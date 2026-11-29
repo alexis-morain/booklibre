@@ -76,7 +76,13 @@ impl Transport for Faux {
     fn put_fichier(&self, _: &Envoi<'_>, _: &dyn Fn(u64)) -> Result<(u16, Option<String>), String> {
         unreachable!()
     }
-    fn put_octets(&self, url: &str, _: &Secret, _: &str, _: &[u8]) -> Result<(u16, String), String> {
+    fn put_octets(
+        &self,
+        url: &str,
+        _: &Secret,
+        _: &str,
+        _: &[u8],
+    ) -> Result<(u16, String), String> {
         self.rendre("PUT", url)
     }
     fn delete(&self, url: &str, _: &Secret) -> Result<(u16, String), String> {
@@ -96,7 +102,9 @@ fn api<'a>(t: &'a Faux, mode: Mode) -> Apercus<'a> {
 fn creation() -> (u16, String) {
     (
         201,
-        format!(r#"{{"id":"{ID}","jeton":"{JETON}","revision":"{REV}","brouillon_expire_le":"{DATE}"}}"#),
+        format!(
+            r#"{{"id":"{ID}","jeton":"{JETON}","revision":"{REV}","brouillon_expire_le":"{DATE}"}}"#
+        ),
     )
 }
 
@@ -107,7 +115,8 @@ fn publie() -> (u16, String) {
 fn etat_publie() -> (u16, String) {
     (
         200,
-        json!({"etat":"publie","url":PAGE,"expire_le":DATE,"revision":REV,"planches":2}).to_string(),
+        json!({"etat":"publie","url":PAGE,"expire_le":DATE,"revision":REV,"planches":2})
+            .to_string(),
     )
 }
 
@@ -122,7 +131,10 @@ fn ok() -> (u16, String) {
 #[test]
 fn le_stock_s_ecrit_en_0600_et_se_relit() {
     let dir = dossier("0600");
-    assert!(Stock::lire(&dir).unwrap().apercus.is_empty(), "absent : vide");
+    assert!(
+        Stock::lire(&dir).unwrap().apercus.is_empty(),
+        "absent : vide"
+    );
     let mut s = Stock::default();
     s.poser(Gardee {
         id: ID.into(),
@@ -134,7 +146,10 @@ fn le_stock_s_ecrit_en_0600_et_se_relit() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(dir.join(FICHIER)).unwrap().permissions().mode();
+        let mode = std::fs::metadata(dir.join(FICHIER))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o600);
     }
     let restes: Vec<_> = std::fs::read_dir(&dir)
@@ -205,7 +220,10 @@ fn la_fenetre_ne_voit_ni_l_identifiant_ni_le_jeton() {
     assert!(!texte.contains(JETON));
     let o: Value = serde_json::from_str(&texte).unwrap();
     let champs: Vec<&String> = o.as_object().unwrap().keys().collect();
-    assert_eq!(champs, ["disparu", "expire_le", "gere", "injoignable", "url"]);
+    assert_eq!(
+        champs,
+        ["disparu", "expire_le", "gere", "injoignable", "url"]
+    );
 }
 
 #[test]
@@ -229,16 +247,31 @@ fn l_identifiant_d_installation_est_un_uuid_v4_tire_une_fois() {
     let u = uuid_v4();
     assert_eq!(u.len(), 36);
     let p: Vec<&str> = u.split('-').collect();
-    assert_eq!(p.iter().map(|x| x.len()).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
+    assert_eq!(
+        p.iter().map(|x| x.len()).collect::<Vec<_>>(),
+        [8, 4, 4, 4, 12]
+    );
     assert!(p[2].starts_with('4'), "version 4 : {u}");
-    assert!("89ab".contains(p[3].chars().next().unwrap()), "variante : {u}");
-    assert!(u.bytes().all(|c| c == b'-' || matches!(c, b'0'..=b'9' | b'a'..=b'f')));
+    assert!(
+        "89ab".contains(p[3].chars().next().unwrap()),
+        "variante : {u}"
+    );
+    assert!(u
+        .bytes()
+        .all(|c| c == b'-' || matches!(c, b'0'..=b'9' | b'a'..=b'f')));
     assert_ne!(u, uuid_v4());
     let dir = dossier("inst");
     let verrou = Mutex::new(());
     let un = installation(&verrou, &dir).unwrap();
-    assert_eq!(un, installation(&verrou, &dir).unwrap(), "tiré une fois, gardé");
-    assert_eq!(Stock::lire(&dir).unwrap().installation.as_deref(), Some(un.as_str()));
+    assert_eq!(
+        un,
+        installation(&verrou, &dir).unwrap(),
+        "tiré une fois, gardé"
+    );
+    assert_eq!(
+        Stock::lire(&dir).unwrap().installation.as_deref(),
+        Some(un.as_str())
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -251,7 +284,10 @@ fn relire_l_etat_sans_apercu_connu_ne_fait_aucun_appel() {
     let dir = dossier("zero");
     let verrou = Mutex::new(());
     let t = Faux::new(vec![]);
-    assert_eq!(etat(&verrou, &dir, &api(&t, Mode::Sandbox), "cle").unwrap(), Vue::rien());
+    assert_eq!(
+        etat(&verrou, &dir, &api(&t, Mode::Sandbox), "cle").unwrap(),
+        Vue::rien()
+    );
     assert_eq!(t.appels(), 0);
     assert!(
         !dir.join(FICHIER).exists(),
@@ -266,7 +302,9 @@ fn relire_l_etat_sans_apercu_connu_ne_fait_aucun_appel() {
 fn ni_le_lancement_ni_l_ouverture_d_un_album_n_appellent_l_apercu() {
     let src = include_str!("../lib.rs");
     let corps = |debut: &str| -> String {
-        let i = src.find(debut).unwrap_or_else(|| panic!("{debut} introuvable"));
+        let i = src
+            .find(debut)
+            .unwrap_or_else(|| panic!("{debut} introuvable"));
         let suite = &src[i..];
         // jusqu'à la prochaine fonction de même niveau
         let fin = suite[debut.len()..]
@@ -274,10 +312,7 @@ fn ni_le_lancement_ni_l_ouverture_d_un_album_n_appellent_l_apercu() {
             .map_or(suite.len(), |f| f + debut.len());
         suite[..fin].to_string()
     };
-    for (nom, debut) in [
-        ("open_album", "fn open_album("),
-        ("run", "pub fn run() {"),
-    ] {
+    for (nom, debut) in [("open_album", "fn open_album("), ("run", "pub fn run() {")] {
         let c = corps(debut);
         assert!(!c.contains("apercu::"), "{nom} appelle l'aperçu");
         assert!(!c.contains("Apercus"), "{nom} appelle l'aperçu");
@@ -286,9 +321,15 @@ fn ni_le_lancement_ni_l_ouverture_d_un_album_n_appellent_l_apercu() {
     // `apercu_*` : jamais une autre.
     for (i, _) in src.match_indices("Apercus::new(") {
         let avant = &src[..i];
-        let fonction = avant.rfind("\nasync fn ").max(avant.rfind("\nfn ")).unwrap();
+        let fonction = avant
+            .rfind("\nasync fn ")
+            .max(avant.rfind("\nfn "))
+            .unwrap();
         let nom = &src[fonction..][..60];
-        assert!(nom.contains("apercu_"), "client d'aperçu hors commande : {nom}");
+        assert!(
+            nom.contains("apercu_"),
+            "client d'aperçu hors commande : {nom}"
+        );
     }
 }
 
@@ -296,8 +337,9 @@ fn ni_le_lancement_ni_l_ouverture_d_un_album_n_appellent_l_apercu() {
 /// de la fenêtre, donc `connect-src` reste `'self'` et l'IPC.
 #[test]
 fn la_csp_connect_src_ne_bouge_pas() {
-    let conf = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json"))
-        .unwrap();
+    let conf =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json"))
+            .unwrap();
     let v: Value = serde_json::from_str(&conf).unwrap();
     let csp = v["app"]["security"]["csp"].as_str().expect("une CSP");
     let connect = csp
@@ -306,7 +348,10 @@ fn la_csp_connect_src_ne_bouge_pas() {
         .find(|d| d.starts_with("connect-src"))
         .unwrap();
     assert_eq!(connect, "connect-src 'self' ipc: http://ipc.localhost");
-    assert!(!csp.contains("booklibre"), "aucun hôte d'aperçu dans la CSP");
+    assert!(
+        !csp.contains("booklibre"),
+        "aucun hôte d'aperçu dans la CSP"
+    );
     assert!(!csp.contains("workers.dev"));
 }
 
@@ -324,7 +369,9 @@ fn toute_commande_apercu_est_hors_de_l_edition_app_store() {
     for (i, l) in lignes.iter().enumerate() {
         let t = l.trim();
         // Une définition : `fn apercu_x(` ou `async fn apercu_x(`.
-        let def = t.strip_prefix("async fn ").or_else(|| t.strip_prefix("fn "));
+        let def = t
+            .strip_prefix("async fn ")
+            .or_else(|| t.strip_prefix("fn "));
         if let Some(d) = def.filter(|d| d.starts_with("apercu_")) {
             commandes += 1;
             // Remonter à travers les attributs : `#[tauri::command]` et le cfg.
@@ -343,7 +390,10 @@ fn toute_commande_apercu_est_hors_de_l_edition_app_store() {
     }
     assert!(commandes >= 6, "les commandes sont là : {commandes}");
     // Le module lui-même.
-    let decl = lignes.iter().position(|l| l.trim() == "mod apercu;").unwrap();
+    let decl = lignes
+        .iter()
+        .position(|l| l.trim() == "mod apercu;")
+        .unwrap();
     assert_eq!(lignes[decl - 1].trim(), cfg);
 }
 
@@ -358,11 +408,17 @@ fn partager_mettre_a_jour_puis_supprimer() {
     let verrou = Mutex::new(());
     let t = Faux::new(vec![
         creation(),
-        ok(), ok(), ok(), ok(), // couverture, social, 0, 1
+        ok(),
+        ok(),
+        ok(),
+        ok(), // couverture, social, 0, 1
         publie(),
         etat_publie(),
         (201, json!({"revision": REV2}).to_string()), // mise à jour
-        ok(), ok(), ok(), ok(),
+        ok(),
+        ok(),
+        ok(),
+        ok(),
         publie(),
         (204, String::new()), // suppression
     ]);
@@ -379,7 +435,10 @@ fn partager_mettre_a_jour_puis_supprimer() {
 
     // Un ordre incomplet est refusé sans appel.
     let avant = t.appels();
-    assert_eq!(publier(&verrou, &dir, &a, &en).unwrap_err(), "images_incompletes");
+    assert_eq!(
+        publier(&verrou, &dir, &a, &en).unwrap_err(),
+        "images_incompletes"
+    );
     assert_eq!(t.appels(), avant);
     // Un nom hors manifeste aussi.
     assert_eq!(
@@ -406,10 +465,17 @@ fn partager_mettre_a_jour_puis_supprimer() {
         image(&verrou, &dir, &a, &mut en2, n, &o).unwrap();
     }
     publier(&verrou, &dir, &a, &en2).unwrap();
-    assert_eq!(Stock::lire(&dir).unwrap().apercus.len(), 1, "un seul aperçu");
+    assert_eq!(
+        Stock::lire(&dir).unwrap().apercus.len(),
+        1,
+        "un seul aperçu"
+    );
 
     supprimer(&verrou, &dir, &a, cle).unwrap();
-    assert!(Stock::lire(&dir).unwrap().apercus.is_empty(), "le jeton est oublié");
+    assert!(
+        Stock::lire(&dir).unwrap().apercus.is_empty(),
+        "le jeton est oublié"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -440,7 +506,10 @@ fn un_apercu_disparu_est_oublie_et_se_recree() {
     assert!(Stock::lire(&dir).unwrap().apercus.is_empty());
 
     garde();
-    let t = Faux::new(vec![(404, r#"{"erreur":"introuvable"}"#.into()), creation()]);
+    let t = Faux::new(vec![
+        (404, r#"{"erreur":"introuvable"}"#.into()),
+        creation(),
+    ]);
     let en = preparer(&verrou, &dir, &api(&t, Mode::Sandbox), cle, "T", 1).unwrap();
     assert_eq!(en.id, ID);
     assert_eq!(Stock::lire(&dir).unwrap().apercus.len(), 1);
@@ -467,13 +536,20 @@ fn une_panne_n_oublie_pas_le_jeton() {
     let v = etat(&verrou, &dir, &api(&t, Mode::Sandbox), "cle").unwrap();
     assert!(v.gere && v.injoignable && !v.disparu);
     let t = Faux::panne();
-    assert_eq!(supprimer(&verrou, &dir, &api(&t, Mode::Sandbox), "cle").unwrap_err(), "reseau");
+    assert_eq!(
+        supprimer(&verrou, &dir, &api(&t, Mode::Sandbox), "cle").unwrap_err(),
+        "reseau"
+    );
     let t = Faux::new(vec![(503, r#"{"erreur":"plafond_global"}"#.into())]);
     assert_eq!(
         supprimer(&verrou, &dir, &api(&t, Mode::Sandbox), "cle").unwrap_err(),
         "plafond_global"
     );
-    assert_eq!(Stock::lire(&dir).unwrap().apercus.len(), 1, "le jeton reste");
+    assert_eq!(
+        Stock::lire(&dir).unwrap().apercus.len(),
+        1,
+        "le jeton reste"
+    );
     // Un 404 à la suppression : il n'y a plus rien à supprimer, le jeton part.
     let t = Faux::new(vec![(404, r#"{"erreur":"introuvable"}"#.into())]);
     supprimer(&verrou, &dir, &api(&t, Mode::Sandbox), "cle").unwrap();
@@ -492,4 +568,21 @@ fn une_creation_refusee_ne_garde_rien() {
     assert_eq!(e, "plafond_installation");
     assert!(Stock::lire(&dir).unwrap().apercus.is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A24 : `mas.sh prouver` refuse un binaire qui porte l'API de l'aperçu, réelle
+/// ou sandbox.
+#[test]
+fn mas_sh_refuse_un_binaire_qui_porte_l_adresse_de_l_apercu() {
+    let mas = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../scripts/mas.sh"),
+    )
+    .unwrap();
+    let prouver = &mas[mas.find("prouver() {").unwrap()..];
+    let prouver = &prouver[..prouver.find("\n}\n").unwrap()];
+    assert!(prouver.contains(r#"grep -aqF "share-api.booklibre.app" "$binaire""#));
+    assert!(prouver.contains(r#"grep -aqF "share-api-sandbox" "$binaire""#));
+    // Et c'est bien l'hôte que le moteur compile.
+    assert!(include_str!("../../../../colophon-core/src/apercu/mod.rs")
+        .contains("https://share-api-sandbox.booklibre.app"));
 }

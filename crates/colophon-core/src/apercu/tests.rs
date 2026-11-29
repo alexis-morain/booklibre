@@ -208,7 +208,9 @@ fn les_dates_d_expiration_ont_la_forme_du_serveur() {
 /// supprimer. Le jeton ne part qu'en `Bearer`, jamais dans une URL ni un corps.
 #[test]
 fn le_cycle_entier_contre_un_faux_worker() {
-    let corps_creation = format!(r#"{{"id":"{ID}","jeton":"{JETON}","revision":"{REV}","brouillon_expire_le":"2026-11-28T12:00:00.000Z"}}"#);
+    let corps_creation = format!(
+        r#"{{"id":"{ID}","jeton":"{JETON}","revision":"{REV}","brouillon_expire_le":"2026-11-28T12:00:00.000Z"}}"#
+    );
     let publie = format!(
         r#"{{"url":"{}","expire_le":"2026-12-28T10:00:00.000Z"}}"#,
         page(ID)
@@ -239,7 +241,8 @@ fn le_cycle_entier_contre_un_faux_worker() {
 
     let jpeg = fixture("valide-baseline.jpg");
     let social = fixture("valide-social.jpg");
-    a.televerser(ID, &b.jeton, REV, "couverture", &jpeg).unwrap();
+    a.televerser(ID, &b.jeton, REV, "couverture", &jpeg)
+        .unwrap();
     a.televerser(ID, &b.jeton, REV, "social", &social).unwrap();
     a.televerser(ID, &b.jeton, REV, "0", &jpeg).unwrap();
     a.televerser(ID, &b.jeton, REV, "1", &jpeg).unwrap();
@@ -254,13 +257,31 @@ fn le_cycle_entier_contre_un_faux_worker() {
     let vus = t.appels();
     let attendu: Vec<(&str, String)> = vec![
         ("POST", "https://api.exemple/v1/previews".into()),
-        ("PUT", format!("https://api.exemple/v1/previews/{ID}/revisions/{REV}/images/couverture")),
-        ("PUT", format!("https://api.exemple/v1/previews/{ID}/revisions/{REV}/images/social")),
-        ("PUT", format!("https://api.exemple/v1/previews/{ID}/revisions/{REV}/images/0")),
-        ("PUT", format!("https://api.exemple/v1/previews/{ID}/revisions/{REV}/images/1")),
-        ("POST", format!("https://api.exemple/v1/previews/{ID}/revisions/{REV}/publier")),
+        (
+            "PUT",
+            format!("https://api.exemple/v1/previews/{ID}/revisions/{REV}/images/couverture"),
+        ),
+        (
+            "PUT",
+            format!("https://api.exemple/v1/previews/{ID}/revisions/{REV}/images/social"),
+        ),
+        (
+            "PUT",
+            format!("https://api.exemple/v1/previews/{ID}/revisions/{REV}/images/0"),
+        ),
+        (
+            "PUT",
+            format!("https://api.exemple/v1/previews/{ID}/revisions/{REV}/images/1"),
+        ),
+        (
+            "POST",
+            format!("https://api.exemple/v1/previews/{ID}/revisions/{REV}/publier"),
+        ),
         ("GET", format!("https://api.exemple/v1/previews/{ID}")),
-        ("POST", format!("https://api.exemple/v1/previews/{ID}/revisions")),
+        (
+            "POST",
+            format!("https://api.exemple/v1/previews/{ID}/revisions"),
+        ),
         ("DELETE", format!("https://api.exemple/v1/previews/{ID}")),
     ];
     let reel: Vec<(&str, String)> = vus.iter().map(|r| (r.methode, r.url.clone())).collect();
@@ -290,11 +311,16 @@ fn une_creation_hors_contrat_est_refusee() {
         format!(r#"{{"id":"../x","jeton":"{JETON}","revision":"{REV}"}}"#),
         format!(r#"{{"id":"{ID}","jeton":"court","revision":"{REV}"}}"#),
         format!(r#"{{"id":"{ID}","jeton":"{JETON}","revision":"x/y"}}"#),
-        format!(r#"{{"id":"{}","jeton":"{JETON}","revision":"{REV}"}}"#, ID.to_uppercase()),
+        format!(
+            r#"{{"id":"{}","jeton":"{JETON}","revision":"{REV}"}}"#,
+            ID.to_uppercase()
+        ),
         r#"{"id":1}"#.to_string(),
     ] {
         let t = Faux::ok(vec![(201, &corps)]);
-        let e = api(&t, Mode::Sandbox).creer("T", INSTALLATION, 1).unwrap_err();
+        let e = api(&t, Mode::Sandbox)
+            .creer("T", INSTALLATION, 1)
+            .unwrap_err();
         assert!(matches!(e, Erreur::Reponse(_)), "{corps} → {e:?}");
         // Et l'erreur ne recopie pas le jeton.
         assert!(!format!("{e:?}").contains(JETON));
@@ -318,14 +344,30 @@ fn un_identifiant_garde_hors_forme_n_atteint_aucun_chemin() {
 #[test]
 fn les_refus_du_serveur_gardent_leur_code_et_rien_d_autre() {
     let cas = [
-        (429, r#"{"erreur":"plafond_installation"}"#, "plafond_installation"),
+        (
+            429,
+            r#"{"erreur":"plafond_installation"}"#,
+            "plafond_installation",
+        ),
         (503, r#"{"erreur":"plafond_global"}"#, "plafond_global"),
         (404, r#"{"erreur":"introuvable"}"#, "introuvable"),
-        (409, r#"{"erreur":"images_incompletes"}"#, "images_incompletes"),
-        (422, r#"{"erreur":"jpeg_invalide","raison":"app_segment"}"#, "jpeg_app_segment"),
+        (
+            409,
+            r#"{"erreur":"images_incompletes"}"#,
+            "images_incompletes",
+        ),
+        (
+            422,
+            r#"{"erreur":"jpeg_invalide","raison":"app_segment"}"#,
+            "jpeg_app_segment",
+        ),
         (400, "<html>pas du json</html>", "illisible"),
         // un code qui n'est pas un mot fermé n'est pas relayé
-        (400, r#"{"erreur":"<script>alert(1)</script>"}"#, "illisible"),
+        (
+            400,
+            r#"{"erreur":"<script>alert(1)</script>"}"#,
+            "illisible",
+        ),
     ];
     for (statut, corps, code) in cas {
         let t = Faux::ok(vec![(statut, corps)]);
@@ -391,18 +433,30 @@ fn un_put_se_rejoue_sur_une_coupure_un_5xx_ou_un_429() {
     let jpg = fixture("valide-baseline.jpg");
     let coupure = || Err("Connection reset by peer".to_string());
     // Coupure, 503, puis ok : trois PUT identiques.
-    let t = Faux::new(vec![coupure(), Ok((503, "{}".into())), Ok((200, "{}".into()))]);
+    let t = Faux::new(vec![
+        coupure(),
+        Ok((503, "{}".into())),
+        Ok((200, "{}".into())),
+    ]);
     api(&t, Mode::Sandbox)
         .televerser(ID, &jeton(), REV, "3", &jpg)
         .unwrap();
     let vus = t.appels();
     assert_eq!(vus.len(), 3);
-    assert!(vus.iter().all(|r| r.url == vus[0].url && r.corps == vus[0].corps));
+    assert!(vus
+        .iter()
+        .all(|r| r.url == vus[0].url && r.corps == vus[0].corps));
     assert!(vus.iter().all(|r| r.bearer.as_deref() == Some(JETON)));
 
     // 429 deux fois, ok.
-    let t = Faux::new(vec![Ok((429, "{}".into())), Ok((429, "{}".into())), Ok((200, "{}".into()))]);
-    assert!(api(&t, Mode::Sandbox).televerser(ID, &jeton(), REV, "3", &jpg).is_ok());
+    let t = Faux::new(vec![
+        Ok((429, "{}".into())),
+        Ok((429, "{}".into())),
+        Ok((200, "{}".into())),
+    ]);
+    assert!(api(&t, Mode::Sandbox)
+        .televerser(ID, &jeton(), REV, "3", &jpg)
+        .is_ok());
 
     // Trois échecs : on s'arrête, avec le dernier.
     let t = Faux::new(vec![coupure(), coupure(), coupure()]);
@@ -426,7 +480,9 @@ fn un_put_se_rejoue_sur_une_coupure_un_5xx_ou_un_429() {
         (409, r#"{"erreur":"revision_close"}"#),
     ] {
         let t = Faux::ok(vec![(statut, corps)]);
-        assert!(api(&t, Mode::Sandbox).televerser(ID, &jeton(), REV, "3", &jpg).is_err());
+        assert!(api(&t, Mode::Sandbox)
+            .televerser(ID, &jeton(), REV, "3", &jpg)
+            .is_err());
         assert_eq!(t.appels().len(), 1, "{statut}");
     }
 }
@@ -435,13 +491,21 @@ fn un_put_se_rejoue_sur_une_coupure_un_5xx_ou_un_429() {
 #[test]
 fn l_attente_double_a_chaque_nouvelle_tentative() {
     let jpg = fixture("valide-baseline.jpg");
-    let t = Faux::new(vec![Err("coupé".into()), Err("coupé".into()), Ok((200, "{}".into()))]);
+    let t = Faux::new(vec![
+        Err("coupé".into()),
+        Err("coupé".into()),
+        Ok((200, "{}".into())),
+    ]);
     let mut a = api(&t, Mode::Sandbox);
     a.attente = Duration::from_millis(30);
     let debut = std::time::Instant::now();
     a.televerser(ID, &jeton(), REV, "0", &jpg).unwrap();
     // 30 + 60 ms au moins.
-    assert!(debut.elapsed() >= Duration::from_millis(90), "{:?}", debut.elapsed());
+    assert!(
+        debut.elapsed() >= Duration::from_millis(90),
+        "{:?}",
+        debut.elapsed()
+    );
 }
 
 // ---- le titre, l'adresse compilée ------------------------------------------------------------
@@ -458,8 +522,14 @@ fn un_titre_que_le_worker_refuserait_n_est_pas_envoye() {
     ] {
         assert_eq!(a.creer(&titre, INSTALLATION, 3).unwrap_err(), Erreur::Titre);
     }
-    assert_eq!(a.creer("ok", INSTALLATION, 0).unwrap_err(), Erreur::Planches(0));
-    assert_eq!(a.creer("ok", INSTALLATION, 121).unwrap_err(), Erreur::Planches(121));
+    assert_eq!(
+        a.creer("ok", INSTALLATION, 0).unwrap_err(),
+        Erreur::Planches(0)
+    );
+    assert_eq!(
+        a.creer("ok", INSTALLATION, 121).unwrap_err(),
+        Erreur::Planches(121)
+    );
     assert!(t.appels().is_empty());
     // 120 points de code, en comptant ce qui pèse plusieurs octets.
     assert!(titre_valide(&"é".repeat(120)).is_ok());
@@ -469,13 +539,22 @@ fn un_titre_que_le_worker_refuserait_n_est_pas_envoye() {
 #[test]
 fn l_adresse_compilee_suit_le_patron_du_relais() {
     assert_eq!(url_pour(true, false, None), Some(SANDBOX_API));
-    assert_eq!(url_pour(true, false, Some("https://x.test")), Some(SANDBOX_API));
+    assert_eq!(
+        url_pour(true, false, Some("https://x.test")),
+        Some(SANDBOX_API)
+    );
     assert_eq!(url_pour(false, true, None), Some(SANDBOX_API));
-    assert_eq!(url_pour(false, false, Some("https://share-api.booklibre.app")), Some("https://share-api.booklibre.app"));
+    assert_eq!(
+        url_pour(false, false, Some("https://share-api.booklibre.app")),
+        Some("https://share-api.booklibre.app")
+    );
     assert_eq!(url_pour(false, false, None), None);
     assert_eq!(mode_pour(true, false, None), Some(Mode::Sandbox));
     assert_eq!(mode_pour(false, true, None), Some(Mode::Sandbox));
-    assert_eq!(mode_pour(false, false, Some("https://x.test")), Some(Mode::Reel));
+    assert_eq!(
+        mode_pour(false, false, Some("https://x.test")),
+        Some(Mode::Reel)
+    );
     assert_eq!(mode_pour(false, false, None), None);
 
     assert_eq!(reel_valide(None), Ok(None));
@@ -552,6 +631,9 @@ fn chaque_appel_du_transport_reel_porte_un_user_agent_booklibre() {
             minuscule.contains(&attendu.to_ascii_lowercase()),
             "{verbe} sans User-Agent Booklibre :\n{requete}"
         );
-        assert!(minuscule.contains(&format!("authorization: bearer {JETON}")), "{verbe}");
+        assert!(
+            minuscule.contains(&format!("authorization: bearer {JETON}")),
+            "{verbe}"
+        );
     }
 }

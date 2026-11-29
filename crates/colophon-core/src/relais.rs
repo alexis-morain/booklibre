@@ -92,9 +92,9 @@ pub const fn reel_valide(reel: Option<&'static str>) -> Result<Option<&'static s
         Ok(()) => Ok(Some(url)),
         Err(RefusHote::Forme) => Err("COLOPHON_RELAIS_REEL : https:// suivi d'un hôte"),
         Err(RefusHote::EtiquetteVide) => Err("COLOPHON_RELAIS_REEL : étiquette vide dans l'hôte"),
-        Err(RefusHote::Caractere) => Err(
-            "COLOPHON_RELAIS_REEL : un hôte seul, sans chemin, port, identifiants ni requête",
-        ),
+        Err(RefusHote::Caractere) => {
+            Err("COLOPHON_RELAIS_REEL : un hôte seul, sans chemin, port, identifiants ni requête")
+        }
     }
 }
 

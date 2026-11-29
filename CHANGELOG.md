@@ -26,6 +26,13 @@ sur la page des releases.
 
 ### Added
 
+- Share a preview, from the Send panel: the album's spreads go online as JPEG images behind a
+  link you send to your family, who open it on a phone before you order. Nothing goes until you
+  click, after the panel has said who will see what, where the images are kept and for how long
+  (30 days, renewed at each update). "Update the preview" keeps the same link; "Delete the
+  preview" removes it from the server. The images come from the preview PDF, with no EXIF, GPS
+  or profile; the original photos never leave. Not in the Mac App Store version, and absent from
+  any build compiled without a preview server address.
 - Replace a trip's thumbnails with your original photos. A trip imported from its link
   only has 960 px thumbnails, almost all too small to print sharp. In the import summary,
   and in Page, Dates and places, "Photos d'origine" lets you pick the folder of your

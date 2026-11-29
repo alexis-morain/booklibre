@@ -22,11 +22,14 @@
 // et se rend sans navigateur (`envoi-page.test.tsx`).
 
 import { useEffect, useState } from "react";
+import { ApercuBloc } from "./ApercuBloc";
 import { Dialogue } from "./Dialogue";
 import { phraseAbsents } from "./PoliceView";
 import { CommandeView, Rassurance, useRelais } from "./CommandeView";
 import { phraseDefaut, texteMoteur } from "./moteur";
 import { Album } from "./album";
+import type { LienApercu } from "./apercu";
+import { type ApercuControle, useApercu } from "./useApercu";
 import {
   Defaut,
   Fiche,
@@ -139,6 +142,13 @@ export type EnvoiViewProps = {
   onFond: (fond: string | null) => void;
   /** Où en est la préparation qui tourne, en pages rendues ; null sinon. */
   progresExport: { done: number; total: number } | null;
+  /** L'aperçu partageable : l'album écrit, les deux PDF d'aperçu rendus, et la
+   *  clé sous laquelle `raster.ts` les ouvre ; `null` si l'album n'a pas pu
+   *  s'écrire. `couverture` faux : sa feuille n'a pas pu se dessiner. */
+  onRendrePourApercu: () => Promise<{ cle: number; couverture: boolean } | null>;
+  /** Le lien de l'aperçu, posé sur l'album sans entrer dans l'historique : ⌘Z
+   *  ne le retire pas. `null` : l'aperçu n'existe plus. */
+  onApercuLien: (lien: LienApercu | null) => void;
 };
 
 export function EnvoiView(props: EnvoiViewProps) {
@@ -177,6 +187,13 @@ export function EnvoiView(props: EnvoiViewProps) {
   const coche = acquitte.cle === cleAcq && acquitte.coche;
   const [confirmation, setConfirmation] = useState(false);
 
+  const apercu = useApercu({
+    album,
+    printer: props.printers?.find((p) => p.id === profil) ?? null,
+    rendre: props.onRendrePourApercu,
+    onLien: props.onApercuLien,
+  });
+
   const { relais, sonde, sonder } = useRelais();
   const cle = clePrix(report?.fiche.produit, report?.fiche.pages_interieur ?? 0);
   const [prixVu, setPrixVu] = useState<{ cle: string | null; centimes: number | null }>({ cle: null, centimes: null });
@@ -201,6 +218,7 @@ export function EnvoiView(props: EnvoiViewProps) {
       prixMin={prixMin}
       onGrille={onGrille}
       prepareeAvant={prepareeAvant}
+      apercu={apercu}
       acquitte={coche}
       onAcquitte={(c) => setAcquitte({ cle: cleAcq, coche: c })}
       confirmation={confirmation}
@@ -209,7 +227,9 @@ export function EnvoiView(props: EnvoiViewProps) {
   );
 }
 
-export type EnvoiPageProps = EnvoiViewProps & {
+export type EnvoiPageProps = Omit<EnvoiViewProps, "onRendrePourApercu" | "onApercuLien"> & {
+  /** L'aperçu partageable, ou `null`/absent hors des builds qui l'offrent. */
+  apercu?: ApercuControle | null;
   /** La limite de pages du relais (`Tarifs.pages_max`), `null` tant que la table n'est pas lue. */
   limitePages?: number | null;
   report: PrevolReport | null;
@@ -273,6 +293,7 @@ export function EnvoiPage(props: EnvoiPageProps) {
     prixMin,
     onGrille,
     prepareeAvant,
+    apercu = null,
     acquitte = false,
     onAcquitte = () => {},
     confirmation = false,
@@ -524,6 +545,8 @@ export function EnvoiPage(props: EnvoiPageProps) {
           )}
           {ouverte === "pdf" && report && <PourLesImprimeurs report={report} chosen={chosen} />}
         </section>
+
+        {apercu && <ApercuBloc c={apercu} />}
 
         {colophonPossible && (
           <details className="envoi-colophon" open={pagesOuvertes}>

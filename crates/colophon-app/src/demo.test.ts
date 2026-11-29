@@ -86,6 +86,9 @@ describe("repondre : ce qui demande le moteur", () => {
     ["GET", "/__dev/remplir", "remplir"],
     ["GET", "/__dev/survol", "album"],
     ["POST", "/__dev/relais/creer", "commande"],
+    ["POST", "/__dev/apercu/preparer", "apercu"],
+    ["POST", "/__dev/apercu/etat", "apercu"],
+    ["POST", "/__dev/apercu/publier", "apercu"],
   ];
 
   it.each(demandes)("%s %s répond 501 avec le message « %s » et le lien de téléchargement", (m, u, quoi) => {

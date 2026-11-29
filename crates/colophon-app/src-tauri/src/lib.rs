@@ -3230,7 +3230,10 @@ async fn apercu_preparer(
 /// requête (pas en tableau de nombres), le nom dans l'en-tête `nom`.
 #[cfg(not(feature = "mas"))]
 #[tauri::command]
-async fn apercu_image(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+async fn apercu_image(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
     let tauri::ipc::InvokeBody::Raw(octets) = request.body() else {
         return Err("image_inconnue".into());
     };
