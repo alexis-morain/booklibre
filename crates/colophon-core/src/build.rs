@@ -2071,7 +2071,7 @@ fn rendre_apercu(dir: &Path, stamp: chrono::DateTime<chrono::Local>) -> Result<P
             .collect();
         anyhow::ensure!(
             assets.len() == spread.slots.len(),
-            "planche {}: vignette manquante, régénérez l'album avec la commande colophon",
+            "planche {}: vignette manquante, régénérez l'album avec la commande booklibre",
             i + 1
         );
         writer.add_spread(spread, &assets)?;
@@ -3907,5 +3907,25 @@ mod tests {
             !ecrit.contains("\"mention\"") && !ecrit.contains("\"legendes\""),
             "{ecrit}"
         );
+    }
+
+    /// The command line is called `booklibre` since R-s1: a message that
+    /// naming the old one sends the user to a command that no longer exists.
+    #[test]
+    fn les_messages_nomment_la_commande_booklibre() {
+        let ancienne = concat!("commande ", "colophon");
+        for (nom, source) in [
+            ("build.rs", include_str!("build.rs")),
+            (
+                "lib.rs",
+                include_str!("../../colophon-app/src-tauri/src/lib.rs"),
+            ),
+            (
+                "bridge.ts",
+                include_str!("../../colophon-app/src/bridge.ts"),
+            ),
+        ] {
+            assert!(!source.contains(ancienne), "{nom} nomme encore {ancienne}");
+        }
     }
 }

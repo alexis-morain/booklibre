@@ -1465,7 +1465,7 @@ export async function exportPdf(
   onProgress?: (done: number, total: number) => void,
 ): Promise<string[] | null> {
   if (!inTauri) {
-    throw new Error("PDF hors application : utilisez la commande colophon");
+    throw new Error("PDF hors application : utilisez la commande booklibre");
   }
   // The destination is asked by the engine side, never sent from here: a
   // command that wrote at any path the webview named was a primitive this
