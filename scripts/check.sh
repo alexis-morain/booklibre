@@ -33,7 +33,7 @@ cargo test --workspace
 # Les fichiers bruts (40 Mo) ne sont pas dans le dépôt : sans eux, le test
 # `l_actif_correspond_a_sa_provenance` (dans cargo test) tient l'empreinte écrite
 # dans assets/carte/SOURCE.md, et ce pas-ci le dit au lieu de se taire.
-NE="${COLOPHON_NATURAL_EARTH:-$HOME/Documents/08_IA/02_Outputs/colophon/travail/natural-earth}"
+NE="${COLOPHON_NATURAL_EARTH:-$HOME/Documents/08_IA/02_Outputs/Booklibre/travail/natural-earth}"
 if [ -d "$NE/ne_10m_coastline" ]; then
   ./scripts/carte.sh verifier "$NE"
 else

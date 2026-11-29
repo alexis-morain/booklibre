@@ -3,7 +3,7 @@
 Ce fichier possède la **technique** : le moteur, l'app, le gate, les pièges de code,
 l'architecture. La **gestion** (le cap, la publication, les fournisseurs, le verdict
 papier, le lancement, les arbitrages produit) vit hors du dépôt, dans
-`~/Documents/08_IA/02_Outputs/colophon/CLAUDE.md`. Une session cloud ne voit que ce
+`~/Documents/08_IA/02_Outputs/Booklibre/CLAUDE.md`. Une session cloud ne voit que ce
 fichier : tout ce qu'il faut pour coder est ici, et rien d'autre n'est supposé.
 
 Le glossaire du domaine est `CONTEXT.md`. Un synonyme dans un diff est un rapport de bug
