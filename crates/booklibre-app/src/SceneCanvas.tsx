@@ -26,7 +26,8 @@ import {
   SpreadGeometry,
 } from "./album";
 import { pile } from "./font";
-import { angleEcran, centre, Point, Scene } from "./scene";
+import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
+import { angleEcran, centre, encreDePage, fondA, Point, Scene } from "./scene";
 import { carteDe, peindreCarte } from "./carte";
 import { ornementDe, peindre as peindreOrnement } from "./ornement";
 import { imageDe, imageRegleeDe, surImage } from "./photos";
@@ -86,6 +87,19 @@ export function peindre(
   ctx.clearRect(0, 0, g.w, g.h);
   ctx.fillStyle = c.paper;
   ctx.fillRect(0, 0, g.w, g.h);
+  // Le fond de chaque page, par-dessus le papier : un aplat qui s'arrête au pli.
+  if (scene.fondGauche) {
+    ctx.fillStyle = scene.fondGauche;
+    ctx.fillRect(0, 0, g.w / 2, g.h);
+  }
+  if (scene.fondDroite) {
+    ctx.fillStyle = scene.fondDroite;
+    ctx.fillRect(g.w / 2, 0, g.w / 2, g.h);
+  }
+  /** L'encre d'un texte par défaut posé à `x` : celle du thème tant que la
+   *  page n'a pas de fond, sinon celle que le fond lui laisse. */
+  const encreFond = (x: number, parDefaut: string, theme: string) =>
+    fondA(scene, x, g) === undefined ? theme : encreDePage(scene, x, g, parDefaut);
 
   const texte = (
     s: string,
@@ -202,7 +216,7 @@ export function peindre(
           lignePx / mm,
           PHOTO_CAPTION_SIZE_MM,
           PLANCHER_LEGENDE,
-          c.inkSoft,
+          encreFond(role.at.x, ENCRE_LEGENDE, c.inkSoft),
         );
         break;
       }
@@ -210,7 +224,14 @@ export function peindre(
       // and a title that shrinks with the window is the one piece of type
       // whose size a reader is judging.
       case "chapter_caption":
-        texte(role.text, role.at.x, role.at.y, CAPTION_SIZE_MM, 0, c.ink);
+        texte(
+          role.text,
+          role.at.x,
+          role.at.y,
+          CAPTION_SIZE_MM,
+          0,
+          encreFond(role.at.x, ENCRE_LEGENDE, c.ink),
+        );
         break;
       case "text":
         for (const l of role.lines) {
@@ -220,7 +241,7 @@ export function peindre(
             role.at.y + l.dyMm,
             l.sizeMm,
             PLANCHER_TEXTE,
-            c.ink,
+            encreFond(role.at.x, ENCRE_LIVRE, c.ink),
           );
         }
         break;

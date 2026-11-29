@@ -74,10 +74,22 @@ export function contraste(
  *  4,5:1, sinon la plus contrastée d'elle et du blanc papier. Sans fond, ou
  *  sur un fond hors grammaire, l'encre du livre, comme au PDF. */
 export function encreSurFond(fond: string | null | undefined): string {
+  return encreLisible(fond, ENCRE_LIVRE);
+}
+
+/** `pdf.rs::INK`, le gris des légendes. */
+export const ENCRE_LEGENDE = versHex([0.25, 0.25, 0.25]);
+
+/** `couleur.rs::encre_lisible` pour une encre par défaut quelconque : `encre`
+ *  tant qu'elle tient 4,5:1 sur `fond`, sinon la plus contrastée d'elle et du
+ *  blanc papier. Sans fond, ou sur un fond hors grammaire, `encre` telle
+ *  quelle. **Une encre que l'utilisateur a choisie ne passe jamais ici.** */
+export function encreLisible(fond: string | null | undefined, encre: string): string {
   const f = fond ? versRgb(fond) : null;
-  if (!f) return ENCRE_LIVRE;
-  const ce = contraste(f, TEXT_INK);
-  return ce >= CONTRASTE_MIN || ce >= contraste(f, PAPIER) ? ENCRE_LIVRE : versHex(PAPIER);
+  const e = versRgb(encre);
+  if (!f || !e) return encre;
+  const ce = contraste(f, e);
+  return ce >= CONTRASTE_MIN || ce >= contraste(f, PAPIER) ? encre : versHex(PAPIER);
 }
 
 /** La couleur dans laquelle un objet s'imprime. */

@@ -48,7 +48,7 @@ import {
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
 } from "./album";
-import { couleurDe } from "./couleur";
+import { couleurDe, couleurValide, encreLisible } from "./couleur";
 import { familleObjet } from "./font";
 
 /** Millimetres, origin top-left of the media box. */
@@ -450,7 +450,39 @@ export function replier(
 /** Everything visible on one spread, back to front. **The index is the
  *  depth**: object `n` paints over object `n - 1`, in the exact order the
  *  PDF's content stream lays them down. */
-export type Scene = { objects: SceneObject[] };
+export type Scene = {
+  objects: SceneObject[];
+  /** Le fond de la page de gauche, `#rrggbb` en minuscules, lu : absent sans
+   *  fond ou hors grammaire, comme `scene.rs::Scene::fond_gauche`. Un fond
+   *  n'est pas un objet : il est ce sous quoi tout le reste se pose. */
+  fondGauche?: string;
+  /** Le fond de la page de droite, mêmes règles. */
+  fondDroite?: string;
+};
+
+/** Le fond de la page où tombe l'abscisse `x` (millimètres, repère de la
+ *  scène), s'il y en a un : la page de gauche jusqu'au pli, celle de droite
+ *  après. */
+export function fondA(scene: Scene, x: number, g: SpreadGeometry): string | undefined {
+  return x < g.w / 2 ? scene.fondGauche : scene.fondDroite;
+}
+
+/** L'encre par défaut d'un texte posé à l'abscisse `x`, suivant le fond de sa
+ *  page : celle qu'on donne sans fond, `encreLisible` avec. Le miroir de
+ *  `pdf.rs::Fonds::encre`. */
+export function encreDePage(
+  scene: Scene,
+  x: number,
+  g: SpreadGeometry,
+  parDefaut: string,
+): string {
+  return encreLisible(fondA(scene, x, g), parDefaut);
+}
+
+/** Un fond lu comme le moteur le lit : `#rrggbb` ou rien. */
+function fondLu(f: string | undefined): string | undefined {
+  return f !== undefined && couleurValide(f) ? f.toLowerCase() : undefined;
+}
 
 /** Width of a string at a print size in millimetres. Passed in rather than
  *  imported so the assembler stays pure: the application hands it
@@ -592,12 +624,26 @@ export function sceneOf(
   // The free objects come last, so they are on top: the order is the depth
   // here as in the engine, and what the reader placed covers what the
   // template produced.
+  const fondGauche = fondLu(spread.fond_gauche);
+  const fondDroite = fondLu(spread.fond_droite);
+  const sceneDesFonds: Scene = { objects, fondGauche, fondDroite };
   (spread.objets ?? []).forEach((objet, index) => {
-    objects.push(objetLibre(index, objet, g, reading, measure));
+    const o = objetLibre(index, objet, g, reading, measure);
+    // Seule l'encre par défaut suit le fond de la page ; une couleur choisie
+    // ne bouge jamais, même illisible (le prévol s'en inquiète).
+    const choisie = objet.couleur !== undefined && couleurValide(objet.couleur);
+    if (!choisie && (o.role.role === "free_text" || o.role.role === "ornement")) {
+      o.role.couleur = encreDePage(sceneDesFonds, o.rect.x + o.rect.w / 2, g, o.role.couleur);
+    }
+    objects.push(o);
     reading += 1;
   });
 
-  return { objects };
+  return {
+    objects,
+    ...(fondGauche ? { fondGauche } : {}),
+    ...(fondDroite ? { fondDroite } : {}),
+  };
 }
 
 /** The one text block a spread may carry, whichever of the three pages it
@@ -743,6 +789,7 @@ export function avecRecadrage(
   zoom: number,
 ): Scene {
   return {
+    ...scene,
     objects: scene.objects.map((o) =>
       o.role.role === "photo" && o.role.cell === cell
         ? { ...o, role: { ...o.role, focal, zoom } }

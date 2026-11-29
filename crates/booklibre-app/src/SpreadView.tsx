@@ -69,6 +69,8 @@ import {
   angleEcran,
   avecRecadrage,
   corners,
+  encreDePage,
+  fondA,
   gaucheCollee,
   estLibre,
   hitTest,
@@ -79,6 +81,7 @@ import {
   SceneObject,
   sceneOf,
 } from "./scene";
+import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
 import { Cible } from "./contextuel";
 import { attributsCalque, attributViewBox as viewBoxCarte, carteDe, rapportCarte } from "./carte";
 import { attributD, attributViewBox, ornementDe, rapport } from "./ornement";
@@ -267,6 +270,11 @@ export function SpreadView({
   const scene = draft
     ? avecRecadrage(pose, draft.slot, draft.focal, draft.zoom)
     : pose;
+  /** L'encre d'un texte par défaut posé à `x` : celle du thème tant que la
+   *  page n'a pas de fond, sinon celle qu'un fond de page lui laisse
+   *  (`encreSurFond` au PDF), jamais un choix de l'utilisateur. */
+  const encreFond = (x: number, parDefaut: string): string | undefined =>
+    fondA(scene, x, geom) === undefined ? undefined : encreDePage(scene, x, geom, parDefaut);
   const cellRects = new Map<number, Rect>();
   scene.objects.forEach((o) => {
     if (o.role.role === "photo") cellRects.set(o.role.cell, o.rect);
@@ -423,6 +431,7 @@ export function SpreadView({
           left: `${at.x * mm}px`,
           top: `${at.y * mm}px`,
           fontSize: `${CAPTION_SIZE_MM * mm * 1.35}px`,
+          color: encreFond(at.x, ENCRE_LEGENDE),
         }}
         // Ce qu'un rendu peint est du décor : la couche de proxies nomme
         // déjà cet objet, et un nom donné deux fois est un nom lu deux
@@ -755,6 +764,7 @@ export function SpreadView({
               left: `${role.at.x * mm}px`,
               top: `${(role.at.y + l.dyMm) * mm - px}px`,
               fontSize: `${px}px`,
+              color: encreFond(role.at.x, ENCRE_LIVRE),
             }}
           >
             {l.text}
@@ -792,6 +802,7 @@ export function SpreadView({
         onEditing={setEditingText}
         onText={spread.template === "texte" || colophon ? onText : undefined}
         objetDeScene
+        encre={encreFond(role.at.x, ENCRE_LIVRE)}
       />
     );
   };
@@ -872,12 +883,43 @@ export function SpreadView({
           })
         }
       >
+        {/* Le fond de chaque page, sous tout le reste : un aplat qui s'arrête
+            au pli et couvre le fond perdu. Sous le canvas aussi, qui le
+            repeint dans son propre papier. Du décor : aucun nom, aucun geste. */}
+        {(scene.fondGauche || scene.fondDroite) && (
+          <>
+            {scene.fondGauche && (
+              <div
+                className="fond-de-page"
+                aria-hidden="true"
+                data-cote="gauche"
+                style={{
+                  left: 0,
+                  width: `${(geom.w / 2) * mm}px`,
+                  background: scene.fondGauche,
+                }}
+              />
+            )}
+            {scene.fondDroite && (
+              <div
+                className="fond-de-page"
+                aria-hidden="true"
+                data-cote="droite"
+                style={{
+                  left: `${(geom.w / 2) * mm}px`,
+                  width: `${(geom.w / 2) * mm}px`,
+                  background: scene.fondDroite,
+                }}
+              />
+            )}
+          </>
+        )}
         {/* Painted in one element rather than thirty, when the switch says
             so. The gestures below it read the same scene through the hit
             test; nothing here decides what a spread holds. */}
         {modeCanvas && (
           <SceneCanvas
-            scene={{ objects: scene.objects.filter((o) => !enEdition(o)) }}
+            scene={{ ...scene, objects: scene.objects.filter((o) => !enEdition(o)) }}
             geom={geom}
             mm={mm}
             selected={selected}
@@ -983,6 +1025,7 @@ export function SpreadView({
                     top: `${lignePx}px`,
                     maxWidth: "none",
                     fontSize: `${corpsPx}px`,
+                    color: encreFond(role.at.x, ENCRE_LEGENDE),
                   }}
                   title={over ? t("planche.legende.deborde") : undefined}
                   // Nommée par son proxy, comme tout objet de la scène.
@@ -1604,6 +1647,7 @@ function TextBlock({
   onEditing,
   onText,
   objetDeScene,
+  encre,
 }: {
   text: string;
   /** The block's first baseline, millimetres, top-left origin. */
@@ -1623,6 +1667,8 @@ function TextBlock({
    *  texte encore vide, qui ne double aucun proxy et doit donc être sa
    *  propre porte d'entrée. */
   objetDeScene: boolean;
+  /** L'encre que le fond de la page laisse au texte ; absente sans fond. */
+  encre?: string;
 }) {
 
   const x = at.x * mm;
@@ -1666,6 +1712,7 @@ function TextBlock({
         width: `${width}px`,
         fontSize: `${fontPx}px`,
         lineHeight: `${Math.max(leadPx, fontPx * 1.3)}px`,
+        color: encre,
       }}
       title={onText ? t("planche.texte.editer") : undefined}
       aria-hidden={objetDeScene ? true : undefined}

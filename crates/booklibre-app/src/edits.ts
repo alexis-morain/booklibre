@@ -957,6 +957,46 @@ export function setFond(album: Album, fond: string | null): Album {
   return { ...album, cover: f === null ? reste : { ...reste, fond: f } };
 }
 
+/** Quelle page d'une planche : l'une des deux, ou les deux d'un seul geste. */
+export type CoteDuFond = "gauche" | "droite" | "les-deux";
+
+/**
+ * Pose, ou retire, le fond d'une page (F-s1) : `gauche`, `droite`, ou
+ * `les-deux`, qui pose les deux champs d'un seul pas — il n'existe aucune
+ * valeur « planche entière » dans `album.json`. `null` est le blanc papier,
+ * c'est-à-dire l'absence : le champ quitte la planche, et `album.json`
+ * redevient celui d'avant. Comme `setFond`, la couleur se range en minuscules ;
+ * la même couleur, une chaîne hors `#rrggbb` ou une planche qui n'existe pas
+ * ne posent aucun pas.
+ *
+ * Un fond est un geste de la main : la planche est marquée, et la
+ * recomposition ne la reconstruit pas.
+ */
+export function setFondDePage(
+  album: Album,
+  at: number,
+  cote: CoteDuFond,
+  couleur: string | null,
+): Album {
+  const spread = album.spreads[at];
+  if (!spread) return album;
+  if (couleur !== null && !couleurValide(couleur)) return album;
+  const f = couleur?.toLowerCase() ?? null;
+  const champs: ("fond_gauche" | "fond_droite")[] =
+    cote === "gauche"
+      ? ["fond_gauche"]
+      : cote === "droite"
+        ? ["fond_droite"]
+        : ["fond_gauche", "fond_droite"];
+  if (champs.every((c) => (spread[c]?.toLowerCase() ?? null) === f)) return album;
+  const suivant: Spread = { ...spread };
+  for (const c of champs) {
+    if (f === null) delete suivant[c];
+    else suivant[c] = f;
+  }
+  return withSpread(album, at, touched(suivant));
+}
+
 /**
  * Rename the album. The cover follows when it was never given a title of its
  * own: an untitled cover prints the album's name, and letting the two drift

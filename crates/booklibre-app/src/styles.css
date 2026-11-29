@@ -637,6 +637,15 @@ textarea {
   position: absolute;
 }
 
+/* Le fond d'une page (F-s1) : un aplat sur toute la hauteur de la feuille,
+   fond perdu compris, qui s'arrête au pli. Du décor sous tout le reste. */
+.fond-de-page {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
 .slot {
   position: absolute;
   overflow: hidden;

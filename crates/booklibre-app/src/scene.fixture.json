@@ -38,6 +38,7 @@
    ]
   },
   {
+   "fond_gauche": "#1a1a1a",
    "objects": [
     {
      "reading": 0,
@@ -78,6 +79,7 @@
    ]
   },
   {
+   "fond_droite": "#f3ead8",
    "objects": [
     {
      "reading": 0,
@@ -353,6 +355,8 @@
    ]
   },
   {
+   "fond_droite": "#102030",
+   "fond_gauche": "#102030",
    "objects": [
     {
      "reading": 0,
@@ -741,6 +745,7 @@
    ]
   },
   {
+   "fond_gauche": "#1a1a1a",
    "objects": [
     {
      "reading": 0,
@@ -781,6 +786,7 @@
    ]
   },
   {
+   "fond_droite": "#f3ead8",
    "objects": [
     {
      "reading": 0,
@@ -1056,6 +1062,8 @@
    ]
   },
   {
+   "fond_droite": "#102030",
+   "fond_gauche": "#102030",
    "objects": [
     {
      "reading": 0,
@@ -1444,6 +1452,7 @@
    ]
   },
   {
+   "fond_gauche": "#1a1a1a",
    "objects": [
     {
      "reading": 0,
@@ -1484,6 +1493,7 @@
    ]
   },
   {
+   "fond_droite": "#f3ead8",
    "objects": [
     {
      "reading": 0,
@@ -1759,6 +1769,8 @@
    ]
   },
   {
+   "fond_droite": "#102030",
+   "fond_gauche": "#102030",
    "objects": [
     {
      "reading": 0,
@@ -2147,6 +2159,7 @@
    ]
   },
   {
+   "fond_gauche": "#1a1a1a",
    "objects": [
     {
      "reading": 0,
@@ -2187,6 +2200,7 @@
    ]
   },
   {
+   "fond_droite": "#f3ead8",
    "objects": [
     {
      "reading": 0,
@@ -2462,6 +2476,8 @@
    ]
   },
   {
+   "fond_droite": "#102030",
+   "fond_gauche": "#102030",
    "objects": [
     {
      "reading": 0,
@@ -2850,6 +2866,7 @@
    ]
   },
   {
+   "fond_gauche": "#1a1a1a",
    "objects": [
     {
      "reading": 0,
@@ -2890,6 +2907,7 @@
    ]
   },
   {
+   "fond_droite": "#f3ead8",
    "objects": [
     {
      "reading": 0,
@@ -3165,6 +3183,8 @@
    ]
   },
   {
+   "fond_droite": "#102030",
+   "fond_gauche": "#102030",
    "objects": [
     {
      "reading": 0,
@@ -3553,6 +3573,7 @@
    ]
   },
   {
+   "fond_gauche": "#1a1a1a",
    "objects": [
     {
      "reading": 0,
@@ -3593,6 +3614,7 @@
    ]
   },
   {
+   "fond_droite": "#f3ead8",
    "objects": [
     {
      "reading": 0,
@@ -3868,6 +3890,8 @@
    ]
   },
   {
+   "fond_droite": "#102030",
+   "fond_gauche": "#102030",
    "objects": [
     {
      "reading": 0,

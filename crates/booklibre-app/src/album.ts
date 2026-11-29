@@ -39,6 +39,12 @@ export type Spread = {
    *  the engine writes. Everything else on this side is top-left; `scene.ts`
    *  is where the two meet, once. */
   objets?: Objet[];
+  /** Le fond de la page de gauche, `#rrggbb` ; absent, le blanc du papier.
+   *  Miroir de `model.rs::Spread::fond_gauche` : additif, sans montée de
+   *  schéma. Une valeur hors `#rrggbb` se lit « pas de fond » (`scene.ts`). */
+  fond_gauche?: string;
+  /** Le fond de la page de droite, mêmes règles. */
+  fond_droite?: string;
 };
 
 /** One free object as `album.json` stores it: a box, an angle, and what

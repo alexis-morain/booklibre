@@ -20,6 +20,8 @@ import {
   coteDuGlisse,
   decalage,
   depthOfCell,
+  encreDePage,
+  fondA,
   distanceToTrim,
   gaucheCollee,
   hitTest,
@@ -383,6 +385,69 @@ describe("a crop still being made", () => {
     expect(scene.objects[0].role).toMatchObject({ focal: [0.5, 0.42], zoom: 1 });
   });
 });
+
+// ---- le fond de page (F-s1) ---------------------------------------------
+
+describe("le fond de chaque page sur la scène", () => {
+  it("se lit comme le moteur : minuscules, ou rien quand il est illisible", () => {
+    const p = planche("duo", 2);
+    p.fond_gauche = "#1A1A1A";
+    p.fond_droite = "noir";
+    const scene = sceneOf(p, g, mesure);
+    expect(scene.fondGauche).toBe("#1a1a1a");
+    expect("fondDroite" in scene).toBe(false);
+    const sans = sceneOf(planche("duo", 2), g, mesure);
+    expect("fondGauche" in sans || "fondDroite" in sans).toBe(false);
+  });
+
+  it("s'arrête au pli : la page se lit à l'abscisse de son centre", () => {
+    const p = planche("duo", 2);
+    p.fond_gauche = "#000000";
+    p.fond_droite = "#f3ead8";
+    const scene = sceneOf(p, g, mesure);
+    expect(fondA(scene, g.w / 2 - 0.01, g)).toBe("#000000");
+    expect(fondA(scene, g.w / 2, g)).toBe("#f3ead8");
+    expect(fondA(scene, 0, g)).toBe("#000000");
+    expect(fondA(scene, g.w, g)).toBe("#f3ead8");
+  });
+
+  it("garde la scène d'avant sans fond, à l'identique", () => {
+    const p = planche("duo", 2);
+    p.objets = [bloc({ x: 20 }), bloc({ x: 250 })];
+    const avant = JSON.stringify(sceneOf(p, g, mesure));
+    expect(avant).not.toContain("fond");
+  });
+
+  it("change l'encre par défaut d'un bloc et d'un ornement, jamais celle qu'on a choisie", () => {
+    const p = planche("duo", 2);
+    p.fond_gauche = "#000000";
+    p.objets = [
+      bloc({ x: 20 }),
+      bloc({ x: 250 }),
+      bloc({ x: 20, couleur: "#202020" }),
+      { x: 20, y: 100, w: 40, h: 4, type: "ornement", pack: "colophon", id: "filet-losange" } as Objet,
+    ];
+    const libres = sceneOf(p, g, mesure).objects.filter((o) => estCouleur(o));
+    const encres = libres.map((o) => (o.role as { couleur: string }).couleur);
+    // Le papier sur le noir, l'encre du livre sur la page sans fond, la
+    // couleur choisie telle quelle, et l'ornement noir passe au papier.
+    expect(encres).toEqual(["#fcf7f0", "#333029", "#202020", "#fcf7f0"]);
+  });
+
+  it("encreDePage rend l'encre donnée sans fond, la plus lisible avec", () => {
+    const p = planche("duo", 2);
+    p.fond_gauche = "#000000";
+    p.fond_droite = "#f3ead8";
+    const scene = sceneOf(p, g, mesure);
+    expect(encreDePage(scene, 10, g, "#404040")).toBe("#fcf7f0");
+    expect(encreDePage(scene, g.w - 10, g, "#404040")).toBe("#404040");
+    expect(encreDePage(sceneOf(planche("duo", 2), g, mesure), 10, g, "#404040")).toBe("#404040");
+  });
+});
+
+function estCouleur(o: SceneObject): boolean {
+  return o.role.role === "free_text" || o.role.role === "ornement";
+}
 
 // ---- les objets libres, et l'angle qu'ils apportent ---------------------
 //
