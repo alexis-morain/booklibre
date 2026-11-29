@@ -156,6 +156,8 @@ pub fn recomposer(dir: &Path, opts: Recomposition) -> Result<BuildReport> {
         // which the rebuild writes into, so only the album's record of it
         // could be lost — silently, and in the one place nobody would look.
         police: album.police.clone(),
+        police_titres: album.police_titres.clone(),
+        theme: album.theme.clone(),
         // Le colophon dit le jour où le livre a été composé, et une
         // recomposition le compose : la date du jour, sauf à la donner.
         aujourdhui: opts.aujourdhui,
@@ -425,6 +427,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(lire(&dir).apercu, album.apercu);
+    }
+
+    /// La face des titres et le nom du thème survivent à la recomposition
+    /// (T-s1) : un champ que `BuildOptions` ne porte pas est détruit par la
+    /// reconstruction, et le fichier de la face resterait sur le disque sans
+    /// que l'album le nomme.
+    #[test]
+    fn la_recomposition_garde_la_face_des_titres_et_le_nom_du_theme() {
+        let (photos, dir) = dossier("titres");
+        voyage(&photos);
+        composer(&photos, &dir);
+        let mut album = lire(&dir);
+        album.police_titres = Some(crate::model::Police {
+            fichier: "objet-Titres.ttf".into(),
+            postscript: "Titres".into(),
+            nom: "Titres".into(),
+        });
+        album.theme = Some("essai".into());
+        crate::build::write_album_json(&dir, &album).unwrap();
+        recomposer(
+            &dir,
+            Recomposition {
+                aujourdhui: Some(jour_fixe()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let apres = lire(&dir);
+        assert_eq!(apres.police_titres, album.police_titres);
+        assert_eq!(apres.theme.as_deref(), Some("essai"));
     }
 
     /// Le rythme donné remplace celui de l'album, et il est écrit.

@@ -1391,6 +1391,9 @@ pub struct PdfWriter {
     /// The refusal code of a face named by the album and not found, or
     /// `None`. Carried rather than logged: the screen has to say it.
     police_defaut: Option<&'static str>,
+    /// La face des titres de l'album (T-s1), copie de [`Album::police_titres`] :
+    /// `dessiner` n'a pas l'album sous la main.
+    police_titres: Option<crate::model::Police>,
     geom: SpreadGeometry,
     /// Le voyage de l'album, lu une fois et seulement si une planche porte une
     /// carte : un album sans carte ne touche pas le disque ici.
@@ -1587,6 +1590,7 @@ impl PdfWriter {
             font_ids: vec![font_id],
             ecrivain: Ecrivain::depuis(choix.face, Some(dir)),
             police_defaut: choix.defaut,
+            police_titres: album.police_titres.clone(),
             geom: geometry(album),
             voyage: crate::carte::voyage_de(album),
             cartes: std::collections::HashMap::new(),
@@ -1738,10 +1742,16 @@ impl PdfWriter {
                     }
                 }
                 Role::ChapterCaption { text, at } => {
+                    // La face des titres (T-s1) ; absente, celle du livre.
+                    let face = if text.is_empty() {
+                        1
+                    } else {
+                        self.ecrivain.ressource(self.police_titres.as_ref())
+                    };
                     text_op(
                         &mut content,
                         &mut self.ecrivain,
-                        1,
+                        face,
                         at.x,
                         at.y,
                         SPREAD_CAPTION_SIZE_PT,
@@ -3413,6 +3423,72 @@ mod tests {
         let contenu = String::from_utf8_lossy(&flux(&doc, c)).into_owned();
         assert_eq!(contenu.matches("/F1 ").count(), 1, "{contenu}");
         assert_eq!(contenu.matches("/F2 ").count(), 2, "{contenu}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Un album d'une planche à légende de chapitre, dont les titres sont dans
+    /// la face `police_titres` (T-s1) : le document, et le flux de sa page.
+    fn ecrit_legende(
+        dir: &std::path::Path,
+        police_titres: Option<crate::model::Police>,
+    ) -> (Document, String) {
+        let mut album = Album::new("t", std::path::Path::new("."), Size { w: 210.0, h: 210.0 });
+        album.police_titres = police_titres;
+        album.spreads.push(Spread {
+            caption: Some("Fin du chapitre".into()),
+            ..Spread::vide()
+        });
+        let mut w = PdfWriter::new(&album, dir);
+        w.add_spread(&album.spreads[0], &[]).unwrap();
+        let path = dir.join("legende.pdf");
+        w.save(&path).unwrap();
+        let doc = Document::load(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let (_, page_id) = doc.get_pages().into_iter().next().unwrap();
+        let c = doc
+            .get_dictionary(page_id)
+            .unwrap()
+            .get(b"Contents")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let contenu = String::from_utf8_lossy(&flux(&doc, c)).into_owned();
+        (doc, contenu)
+    }
+
+    /// **La face des titres (T-s1)** : la légende de chapitre passe dans `/F2`,
+    /// la face du livre garde `/F1`. Absente, introuvable ou hors grammaire,
+    /// la légende reste dans la face du livre et l'export ne casse pas ; et sans
+    /// elle le document n'a qu'une face.
+    #[test]
+    fn la_legende_de_chapitre_suit_la_face_des_titres() {
+        let dir = dossier_objets("titres");
+        let nom = "objet-BooklibreTest-Regular.ttf";
+        std::fs::write(dir.join(nom), font::tests::face_latin1()).unwrap();
+        let police = crate::model::Police {
+            fichier: nom.into(),
+            postscript: "BooklibreTest-Regular".into(),
+            nom: "Booklibre Test Regular".into(),
+        };
+        let (doc, flux) = ecrit_legende(&dir, Some(police));
+        assert_eq!(ressources_de_police(&doc), ["F1", "F2"]);
+        assert_eq!(flux.matches("/F2 ").count(), 1, "{flux}");
+        assert_eq!(flux.matches("/F1 ").count(), 0, "{flux}");
+
+        for fichier in ["objet-Disparue.ttf", "../police.ttf"] {
+            let police = crate::model::Police {
+                fichier: fichier.into(),
+                postscript: "Disparue".into(),
+                nom: "Disparue".into(),
+            };
+            let (doc, flux) = ecrit_legende(&dir, Some(police));
+            assert_eq!(ressources_de_police(&doc), ["F1"], "{fichier}");
+            assert_eq!(flux.matches("/F1 ").count(), 1, "{fichier} : {flux}");
+        }
+
+        let (doc, flux) = ecrit_legende(&dir, None);
+        assert_eq!(ressources_de_police(&doc), ["F1"]);
+        assert_eq!(flux.matches("/F1 ").count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -1,0 +1,1299 @@
+[
+  {
+    "a_retirer": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#f3ead8",
+        "title": ""
+      },
+      "densite": "aeree",
+      "legendes": {
+        "contenu": "lieu",
+        "date": "jour",
+        "langue": "fr"
+      },
+      "police": {
+        "fichier": "police.ttf",
+        "nom": "Essai Texte",
+        "postscript": "EssaiTexte"
+      },
+      "police_titres": {
+        "fichier": "objet-EssaiTitres.ttf",
+        "nom": "EssaiTitres",
+        "postscript": "EssaiTitres"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_droite": "#f3ead8",
+          "fond_gauche": "#f3ead8",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#e8efe6",
+          "fond_gauche": "#e8efe6",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#1a1a1a",
+          "fond_gauche": "#1a1a1a",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "theme": "essai-clair",
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "album": {
+      "bleed_mm": 3.0,
+      "root": ".",
+      "spreads": [
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "applique": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#f3ead8",
+        "title": ""
+      },
+      "densite": "aeree",
+      "legendes": {
+        "contenu": "lieu",
+        "date": "jour",
+        "langue": "fr"
+      },
+      "police": {
+        "fichier": "police.ttf",
+        "nom": "Essai Texte",
+        "postscript": "EssaiTexte"
+      },
+      "police_titres": {
+        "fichier": "objet-EssaiTitres.ttf",
+        "nom": "EssaiTitres",
+        "postscript": "EssaiTitres"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_droite": "#f3ead8",
+          "fond_gauche": "#f3ead8",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#e8efe6",
+          "fond_gauche": "#e8efe6",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#1a1a1a",
+          "fond_gauche": "#1a1a1a",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "theme": "essai-clair",
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "faces": {
+      "texte": {
+        "fichier": "police.ttf",
+        "nom": "Essai Texte",
+        "postscript": "EssaiTexte"
+      },
+      "titres": {
+        "fichier": "objet-EssaiTitres.ttf",
+        "nom": "EssaiTitres",
+        "postscript": "EssaiTitres"
+      }
+    },
+    "nom": "alterne",
+    "retire": {
+      "bleed_mm": 3.0,
+      "root": ".",
+      "spreads": [
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "theme": {
+      "couverture_fond": "#f3ead8",
+      "densite": "aeree",
+      "id": "essai-clair",
+      "legendes": "lieu",
+      "nom_en": "Light trial",
+      "nom_fr": "Essai clair",
+      "ornements": [
+        "filet-flare",
+        "fleuron-lierre"
+      ],
+      "pages_fonds": [
+        "#f3ead8",
+        "#e8efe6",
+        "#1a1a1a"
+      ],
+      "pages_regle": "alterne",
+      "police_texte": "Essai Texte",
+      "police_titres": "Essai Titres",
+      "stickers": [
+        "etoile",
+        "ruban-bleu"
+      ]
+    }
+  },
+  {
+    "a_retirer": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#f3ead8",
+        "title": ""
+      },
+      "densite": "aeree",
+      "legendes": {
+        "contenu": "lieu",
+        "date": "jour",
+        "langue": "fr"
+      },
+      "police": {
+        "fichier": "police.ttf",
+        "nom": "Essai Texte",
+        "postscript": "EssaiTexte"
+      },
+      "police_titres": {
+        "fichier": "objet-EssaiTitres.ttf",
+        "nom": "EssaiTitres",
+        "postscript": "EssaiTitres"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_droite": "#f3ead8",
+          "fond_gauche": "#f3ead8",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#e8efe6",
+          "fond_gauche": "#e8efe6",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#1a1a1a",
+          "fond_gauche": "#1a1a1a",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "theme": "essai-clair",
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "album": {
+      "bleed_mm": 3.0,
+      "root": ".",
+      "spreads": [
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "applique": {
+      "bleed_mm": 3.0,
+      "root": ".",
+      "spreads": [
+        {
+          "fond_droite": "#222222",
+          "fond_gauche": "#222222",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#222222",
+          "fond_gauche": "#222222",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#222222",
+          "fond_gauche": "#222222",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "theme": "essai-sobre",
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "faces": {
+      "texte": null,
+      "titres": null
+    },
+    "nom": "uni_sans_faces",
+    "retire": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#f3ead8",
+        "title": ""
+      },
+      "densite": "aeree",
+      "legendes": {
+        "contenu": "lieu",
+        "date": "jour",
+        "langue": "fr"
+      },
+      "police": {
+        "fichier": "police.ttf",
+        "nom": "Essai Texte",
+        "postscript": "EssaiTexte"
+      },
+      "police_titres": {
+        "fichier": "objet-EssaiTitres.ttf",
+        "nom": "EssaiTitres",
+        "postscript": "EssaiTitres"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_droite": "#f3ead8",
+          "fond_gauche": "#f3ead8",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#e8efe6",
+          "fond_gauche": "#e8efe6",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#1a1a1a",
+          "fond_gauche": "#1a1a1a",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "theme": {
+      "id": "essai-sobre",
+      "nom_en": "Plain trial",
+      "nom_fr": "Essai sobre",
+      "pages_fonds": [
+        "#222222"
+      ]
+    }
+  },
+  {
+    "a_retirer": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#abcdef",
+        "title": "Un titre"
+      },
+      "densite": "dense",
+      "legendes": {
+        "contenu": "date",
+        "date": "court",
+        "langue": "en",
+        "meteo": true
+      },
+      "police": {
+        "fichier": "objet-Ancienne.ttf",
+        "nom": "Ancienne",
+        "postscript": "Ancienne"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_gauche": "#ABCDEF",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "fond_droite": "#ff0000",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Habité",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "album": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#abcdef",
+        "title": "Un titre"
+      },
+      "densite": "dense",
+      "legendes": {
+        "contenu": "date",
+        "date": "court",
+        "langue": "en",
+        "meteo": true
+      },
+      "police": {
+        "fichier": "objet-Ancienne.ttf",
+        "nom": "Ancienne",
+        "postscript": "Ancienne"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_gauche": "#ABCDEF",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "fond_droite": "#ff0000",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Habité",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "applique": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#f3ead8",
+        "title": "Un titre"
+      },
+      "densite": "aeree",
+      "legendes": {
+        "contenu": "lieu",
+        "date": "court",
+        "langue": "en",
+        "meteo": true
+      },
+      "police": {
+        "fichier": "police.ttf",
+        "nom": "Essai Texte",
+        "postscript": "EssaiTexte"
+      },
+      "police_titres": {
+        "fichier": "objet-EssaiTitres.ttf",
+        "nom": "EssaiTitres",
+        "postscript": "EssaiTitres"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_droite": "#f3ead8",
+          "fond_gauche": "#f3ead8",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#e8efe6",
+          "fond_gauche": "#e8efe6",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#1a1a1a",
+          "fond_gauche": "#1a1a1a",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "fond_droite": "#ff0000",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "theme": "essai-clair",
+      "title": "Habité",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "faces": {
+      "texte": {
+        "fichier": "police.ttf",
+        "nom": "Essai Texte",
+        "postscript": "EssaiTexte"
+      },
+      "titres": {
+        "fichier": "objet-EssaiTitres.ttf",
+        "nom": "EssaiTitres",
+        "postscript": "EssaiTitres"
+      }
+    },
+    "nom": "album_habite",
+    "retire": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#abcdef",
+        "title": "Un titre"
+      },
+      "densite": "dense",
+      "legendes": {
+        "contenu": "date",
+        "date": "court",
+        "langue": "en",
+        "meteo": true
+      },
+      "police": {
+        "fichier": "objet-Ancienne.ttf",
+        "nom": "Ancienne",
+        "postscript": "Ancienne"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_gauche": "#ABCDEF",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "fond_droite": "#ff0000",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Habité",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "theme": {
+      "couverture_fond": "#f3ead8",
+      "densite": "aeree",
+      "id": "essai-clair",
+      "legendes": "lieu",
+      "nom_en": "Light trial",
+      "nom_fr": "Essai clair",
+      "ornements": [
+        "filet-flare",
+        "fleuron-lierre"
+      ],
+      "pages_fonds": [
+        "#f3ead8",
+        "#e8efe6",
+        "#1a1a1a"
+      ],
+      "pages_regle": "alterne",
+      "police_texte": "Essai Texte",
+      "police_titres": "Essai Titres",
+      "stickers": [
+        "etoile",
+        "ruban-bleu"
+      ]
+    }
+  },
+  {
+    "a_retirer": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#123456",
+        "title": ""
+      },
+      "densite": "dense",
+      "legendes": {
+        "contenu": "lieu",
+        "date": "jour",
+        "langue": "fr"
+      },
+      "police": {
+        "fichier": "objet-Autre.ttf",
+        "nom": "Autre",
+        "postscript": "Autre"
+      },
+      "police_titres": {
+        "fichier": "objet-EssaiTitres.ttf",
+        "nom": "EssaiTitres",
+        "postscript": "EssaiTitres"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "edited": true,
+          "fond_droite": "#f3ead8",
+          "fond_gauche": "#f3ead8",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#e8efe6",
+          "fond_gauche": "#abcdef",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#1a1a1a",
+          "fond_gauche": "#1a1a1a",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "theme": "essai-clair",
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "album": {
+      "bleed_mm": 3.0,
+      "root": ".",
+      "spreads": [
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "applique": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#f3ead8",
+        "title": ""
+      },
+      "densite": "aeree",
+      "legendes": {
+        "contenu": "lieu",
+        "date": "jour",
+        "langue": "fr"
+      },
+      "police": {
+        "fichier": "police.ttf",
+        "nom": "Essai Texte",
+        "postscript": "EssaiTexte"
+      },
+      "police_titres": {
+        "fichier": "objet-EssaiTitres.ttf",
+        "nom": "EssaiTitres",
+        "postscript": "EssaiTitres"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_droite": "#f3ead8",
+          "fond_gauche": "#f3ead8",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#e8efe6",
+          "fond_gauche": "#e8efe6",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_droite": "#1a1a1a",
+          "fond_gauche": "#1a1a1a",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "theme": "essai-clair",
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "faces": {
+      "texte": {
+        "fichier": "police.ttf",
+        "nom": "Essai Texte",
+        "postscript": "EssaiTexte"
+      },
+      "titres": {
+        "fichier": "objet-EssaiTitres.ttf",
+        "nom": "EssaiTitres",
+        "postscript": "EssaiTitres"
+      }
+    },
+    "nom": "retrait_apres_retouches",
+    "retire": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#123456",
+        "title": ""
+      },
+      "densite": "dense",
+      "police": {
+        "fichier": "objet-Autre.ttf",
+        "nom": "Autre",
+        "postscript": "Autre"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "fond_gauche": "#abcdef",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "theme": {
+      "couverture_fond": "#f3ead8",
+      "densite": "aeree",
+      "id": "essai-clair",
+      "legendes": "lieu",
+      "nom_en": "Light trial",
+      "nom_fr": "Essai clair",
+      "ornements": [
+        "filet-flare",
+        "fleuron-lierre"
+      ],
+      "pages_fonds": [
+        "#f3ead8",
+        "#e8efe6",
+        "#1a1a1a"
+      ],
+      "pages_regle": "alterne",
+      "police_texte": "Essai Texte",
+      "police_titres": "Essai Titres",
+      "stickers": [
+        "etoile",
+        "ruban-bleu"
+      ]
+    }
+  },
+  {
+    "a_retirer": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#222222",
+        "title": "Un titre"
+      },
+      "police": {
+        "fichier": "objet-Ancienne.ttf",
+        "nom": "Ancienne",
+        "postscript": "Ancienne"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_gauche": "#ABCDEF",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "fond_droite": "#ff0000",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "theme": "rien",
+      "title": "Habité",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "album": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#abcdef",
+        "title": "Un titre"
+      },
+      "densite": "dense",
+      "legendes": {
+        "contenu": "date",
+        "date": "court",
+        "langue": "en",
+        "meteo": true
+      },
+      "police": {
+        "fichier": "objet-Ancienne.ttf",
+        "nom": "Ancienne",
+        "postscript": "Ancienne"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_gauche": "#ABCDEF",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "fond_droite": "#ff0000",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Habité",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "applique": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "fond": "#222222",
+        "title": "Un titre"
+      },
+      "police": {
+        "fichier": "objet-Ancienne.ttf",
+        "nom": "Ancienne",
+        "postscript": "Ancienne"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_gauche": "#ABCDEF",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "fond_droite": "#ff0000",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "theme": "rien",
+      "title": "Habité",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "faces": {
+      "texte": null,
+      "titres": null
+    },
+    "nom": "rien_et_equilibree",
+    "retire": {
+      "bleed_mm": 3.0,
+      "cover": {
+        "title": "Un titre"
+      },
+      "police": {
+        "fichier": "objet-Ancienne.ttf",
+        "nom": "Ancienne",
+        "postscript": "Ancienne"
+      },
+      "root": ".",
+      "spreads": [
+        {
+          "fond_gauche": "#ABCDEF",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "fond_droite": "#ff0000",
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Habité",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "theme": {
+      "couverture_fond": "#222222",
+      "densite": "equilibree",
+      "id": "rien",
+      "legendes": "rien",
+      "nom_en": "R",
+      "nom_fr": "R"
+    }
+  },
+  {
+    "a_retirer": {
+      "bleed_mm": 3.0,
+      "root": ".",
+      "spreads": [
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "album": {
+      "bleed_mm": 3.0,
+      "root": ".",
+      "spreads": [
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "applique": {
+      "bleed_mm": 3.0,
+      "root": ".",
+      "spreads": [
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "theme": "propose",
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "faces": {
+      "texte": null,
+      "titres": null
+    },
+    "nom": "propose_sans_pose",
+    "retire": {
+      "bleed_mm": 3.0,
+      "root": ".",
+      "spreads": [
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "edited": true,
+          "slots": [],
+          "template": "duo"
+        },
+        {
+          "locked": true,
+          "slots": [],
+          "template": "duo"
+        }
+      ],
+      "title": "Corse",
+      "trim_mm": {
+        "h": 210.0,
+        "w": 210.0
+      },
+      "version": 4
+    },
+    "theme": {
+      "id": "propose",
+      "nom_en": "P",
+      "nom_fr": "P",
+      "pages_fonds": [
+        "#222222",
+        "#333333"
+      ],
+      "pages_regle": "aucun"
+    }
+  }
+]

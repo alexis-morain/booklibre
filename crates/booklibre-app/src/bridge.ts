@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { DessinCarte, setCartes } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
+import { setThemes, type Theme } from "./theme";
 import { Album, Discard, Legendes, OpenedAlbum, Police, Spread } from "./album";
 import type { BilanComposition } from "./voyage";
 
@@ -331,6 +332,24 @@ export async function chargeOrnements(): Promise<void> {
     if (res.ok) setOrnements((await res.json()) as Ornement[]);
   } catch {
     // Rien : le pack reste vide, et le panneau des ornements le dira.
+  }
+}
+
+/**
+ * Charger les thèmes compilés, une fois pour la vie de la fenêtre. Comme le
+ * pack d'ornements, **ils ne bloquent rien** : sans eux l'album reste entier
+ * et la liste des thèmes se dit vide.
+ */
+export async function chargeThemes(): Promise<void> {
+  try {
+    if (inTauri) {
+      setThemes(await invoke<Theme[]>("themes"));
+      return;
+    }
+    const res = await fetch("/__dev/themes");
+    if (res.ok) setThemes((await res.json()) as Theme[]);
+  } catch {
+    // Rien : la liste reste vide.
   }
 }
 

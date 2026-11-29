@@ -16,6 +16,12 @@ sur la page des releases.
 
 ### Added
 
+- A theme is now data (engine only for now, no screen yet, no theme shipped): a file in
+  `assets/themes/` naming a typeface, a cover colour, page colours, the caption setting, the
+  rhythm and the ornaments offered first. Applying one copies its values into the fields an album
+  already has and keeps only its name in `album.json`; removing it takes back what it set and
+  leaves what you changed. Titles (chapter captions, cover title, spine) can be set in their own
+  typeface (`police_titres`); without one the file printed is the one it always was.
 - A page can carry a background colour (engine only for now, no screen to pick it yet). Each
   page of a spread takes its own plain colour in `album.json` (`fond_gauche`, `fond_droite`),
   printed under everything else, bleed included, and stopping at the fold. Captions and text

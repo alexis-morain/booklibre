@@ -210,6 +210,21 @@ function albumDevServer(dir: string): Plugin {
           res.end(String(e));
         }
       });
+      // Les thèmes compilés (T-s1), tels que le moteur les lit.
+      server.middlewares.use("/__dev/themes", (_req, res) => {
+        try {
+          res.setHeader("Content-Type", "application/json");
+          res.end(
+            execFileSync(engineBinary, ["--dump-themes"], {
+              encoding: "utf8",
+              maxBuffer: 32 * 1024 * 1024,
+            }),
+          );
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(String(e));
+        }
+      });
       // Les dessins des cartes de l'album, tels que le moteur les calcule : le
       // harnais tire du même endroit que la fenêtre.
       server.middlewares.use("/__dev/cartes", (_req, res) => {

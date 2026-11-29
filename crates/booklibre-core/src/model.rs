@@ -70,6 +70,24 @@ pub struct Album {
     /// mettre à jour ni de le supprimer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apercu: Option<Apercu>,
+    /// La face des titres (T-s1) : les légendes de chapitre, le titre de la
+    /// couverture et celui du dos. Absente, ils sont dans la face du livre,
+    /// [`Album::police`], et le PDF est celui d'avant à l'octet. Additive comme
+    /// `police`, sans montée de schéma : une version qui ne la connaît pas
+    /// l'ignore et la perd à l'enregistrement, les titres retombent dans la
+    /// face du livre. Son fichier suit la grammaire des faces d'objet
+    /// (`objet-*.ttf`, [`crate::font::fichier_objet_valide`]) : le nom du livre
+    /// n'a que deux valeurs, et ce fichier-ci doit pouvoir coexister avec elles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub police_titres: Option<Police>,
+    /// Le nom du thème posé sur cet album (T-s1), pour l'écran et rien
+    /// d'autre : les valeurs du thème sont **copiées** dans les champs de
+    /// l'album ([`crate::theme::appliquer_theme`]), et **le rendu ne lit
+    /// jamais ce champ**. Additif, sans montée de schéma : un album à thème
+    /// s'ouvre, s'enregistre et s'exporte dans une version qui ne connaît pas
+    /// les thèmes, qui perd le nom et garde les valeurs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
 }
 
 /// Le lien d'un aperçu publié, tel que le serveur l'a rendu.
@@ -516,6 +534,21 @@ impl TailleQuatrieme {
 }
 
 impl Cover {
+    /// Une couverture qui ne dit rien : celle que [`Cover::default`] rend. Le
+    /// thème en crée une pour porter un fond sur un album qui n'en avait pas,
+    /// et la retire quand le fond part ; le titre de couverture retombe alors
+    /// sur celui de l'album (`cover::cover_title`).
+    pub fn est_vide(&self) -> bool {
+        self.title.is_empty()
+            && self.subtitle.is_empty()
+            && self.photo.is_none()
+            && self.back_text.is_empty()
+            && self.fond.is_none()
+            && self.back_photo.is_none()
+            && self.back_police.is_none()
+            && self.back_taille_pt.is_none()
+    }
+
     /// Le fond qu'elle demande, s'il se lit. Une valeur hors `#rrggbb` vaut
     /// « pas de fond » : le fichier se répare à la main, et une couleur gâtée
     /// ne doit jamais empêcher un album de s'ouvrir ni de s'exporter. Elle se
@@ -993,6 +1026,8 @@ impl Album {
             legendes: None,
             chiffres: false,
             apercu: None,
+            police_titres: None,
+            theme: None,
         }
     }
 
