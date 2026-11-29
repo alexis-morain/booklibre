@@ -1349,7 +1349,7 @@ fn photos_dossier_propose(nom: String, app: tauri::AppHandle) -> Result<String, 
 
 /// Le dossier personnel où l'import écrit. Sur macOS, celui de la base des
 /// comptes et jamais `$HOME`, que le bac à sable du Mac App Store pointe sur
-/// le conteneur : `~/Pictures/Colophon` y serait un dossier que personne ne
+/// le conteneur : `~/Pictures/Booklibre` y serait un dossier que personne ne
 /// voit (`colophon_core::maison`). Ailleurs, ce que Tauri annonce.
 fn maison(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     #[cfg(target_os = "macos")]
@@ -1401,18 +1401,21 @@ fn nom_propre(titre: &str) -> String {
 }
 
 /// Whether an import destination is one this app proposes: a direct child
-/// of `<maison>/Pictures/Colophon`, no `..` on the way. The front receives
+/// of `<maison>/Pictures/Booklibre`, or of `Pictures/Colophon` where albums
+/// imported before the rename live, no `..` on the way. The front receives
 /// the proposal from `photos_dossier_propose` and hands it back; a folder
 /// it made up is refused before a file is created in it.
 fn dossier_d_import_valide(maison: &Path, dossier: &Path) -> bool {
-    let base = maison.join("Pictures").join("Colophon");
     let composants_surs = dossier.components().all(|c| {
         !matches!(
             c,
             std::path::Component::ParentDir | std::path::Component::CurDir
         )
     });
-    composants_surs && dossier.parent() == Some(base.as_path())
+    composants_surs
+        && [photos::DOSSIER, photos::DOSSIER_D_AVANT]
+            .iter()
+            .any(|nom| dossier.parent() == Some(maison.join("Pictures").join(nom).as_path()))
 }
 
 /// Importe un album dans un dossier et rend son rapport.
@@ -3749,19 +3752,26 @@ mod tests {
     }
 
     /// The import writes only where the app proposes: a child of
-    /// `Pictures/Colophon`, nothing above, beside or made up.
+    /// `Pictures/Booklibre` (or the pre-rename `Pictures/Colophon`), nothing
+    /// above, beside or made up.
     #[test]
     fn l_import_n_ecrit_que_dans_le_dossier_propose() {
         let maison = Path::new("/Users/qui");
         let ok = |p: &str| dossier_d_import_valide(maison, Path::new(p));
+        assert!(ok("/Users/qui/Pictures/Booklibre/Corse 2013"));
+        // Albums imported before the rename keep their folder.
         assert!(ok("/Users/qui/Pictures/Colophon/Corse 2013"));
         assert!(ok(
             &photos::dossier_propose(maison, "Été/2013").to_string_lossy()
         ));
         // A `.` in the middle is normalised away by `components()` : this is
         // the proposed folder, spelt oddly, and it passes.
-        assert!(ok("/Users/qui/Pictures/Colophon/./x"));
+        assert!(ok("/Users/qui/Pictures/Booklibre/./x"));
         for mauvais in [
+            "/Users/qui/Pictures/Booklibre",
+            "/Users/qui/Pictures/Booklibre/a/b",
+            "/Users/qui/Pictures/Booklibre/../Documents",
+            "/Users/qui/Pictures/Booklibre/x/..",
             "/Users/qui/Pictures/Colophon",
             "/Users/qui/Pictures/Colophon/a/b",
             "/Users/qui/Pictures/Colophon/../Documents",
@@ -4156,6 +4166,9 @@ mod tests {
         assert_eq!(plist(&fichier("Info.plist")).replace("&apos;", "'"), en);
         assert!(en.contains("For example"), "{en}");
         assert!(fr.contains("Par exemple"), "{fr}");
+        // The example names the folder the import really writes to.
+        assert!(en.contains("Pictures/Booklibre/Summer 2026"), "{en}");
+        assert!(fr.contains("Images/Booklibre/Été 2026"), "{fr}");
         for p in [&en, &fr] {
             assert!(!p.contains(" — "), "deux langues collées : {p}");
             assert!(!p.contains('"'), "guillemet droit dans un .strings : {p}");
@@ -4241,7 +4254,7 @@ mod tests {
             let t = Statut(200, Cell::new(0));
             for d in [
                 "/Users/test/Documents",
-                "/Users/test/Pictures/Colophon/../x",
+                "/Users/test/Pictures/Booklibre/../x",
                 "/etc",
             ] {
                 let e = importer_un_voyage(

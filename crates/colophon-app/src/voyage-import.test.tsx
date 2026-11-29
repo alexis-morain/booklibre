@@ -12,7 +12,7 @@ import type { Album } from "./album";
 
 afterEach(() => setLangue("en"));
 
-const LIEN = { id: 4242, dossier: "/Users/x/Pictures/Colophon/Voyage 4242" };
+const LIEN = { id: 4242, dossier: "/Users/x/Pictures/Booklibre/Voyage 4242" };
 const rendre = (etat: Etat) =>
   renderToStaticMarkup(
     <VoyageImportVue etat={etat} onUrl={() => {}} onLancer={() => {}} onAnnuler={() => {}} onRetour={() => {}} />,
