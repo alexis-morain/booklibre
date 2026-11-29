@@ -290,7 +290,9 @@ fn marcher(b: &[u8], social: bool, nettoyer: bool) -> Result<Marche, Raison> {
             let Some((_, _, nf)) = dims else {
                 return Err(Raison::SansSof);
             };
-            let ns = b[c];
+            // Un SOS de longueur 2 au bout du fichier n'a pas d'octet `Ns` :
+            // 0 refuse en `structure`, comme le `undefined` du Worker.
+            let ns = b.get(c).copied().unwrap_or(0);
             if ns < 1 || ns > nf || len != 6 + 2 * usize::from(ns) {
                 return Err(Raison::Structure);
             }
@@ -399,6 +401,22 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Un SOS de longueur 2 posé au bout du fichier : la charge est vide et
+    /// le nombre de composantes n'existe pas. Le Worker lit `undefined` et
+    /// rend `structure` ; ici, pas de panique, la même raison.
+    #[test]
+    fn un_sos_vide_au_bout_du_fichier_rend_structure() {
+        let (_, o) = corpus()
+            .into_iter()
+            .find(|(c, _)| c.fichier == "valide-baseline.jpg")
+            .unwrap();
+        let sos = o.windows(2).position(|w| w == [0xff, 0xda]).unwrap();
+        let mut b = o[..sos].to_vec();
+        b.extend_from_slice(&[0xff, 0xda, 0x00, 0x02]);
+        assert_eq!(valider(&b, false), Err(Raison::Structure));
+        assert_eq!(nettoyer(&b, false), Err(Raison::Structure));
     }
 
     /// Le nettoyage ôte tout `APPn` et `COM` : ce que le navigateur écrirait
