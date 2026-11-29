@@ -16,6 +16,13 @@ sur la page des releases.
 
 ### Added
 
+- A page can carry a background colour (engine only for now, no screen to pick it yet). Each
+  page of a spread takes its own plain colour in `album.json` (`fond_gauche`, `fond_droite`),
+  printed under everything else, bleed included, and stopping at the fold. Captions and text
+  blocks left in their default ink switch to whichever of the book's ink and the paper white
+  reads on it; a colour you chose is never changed. The preflight warns about a text that is
+  hard to read on its page. An album without a background prints the file it always did.
+
 - Replace a trip's thumbnails with your original photos. A trip imported from its link
   only has 960 px thumbnails, almost all too small to print sharp. In the import summary,
   and in Page, Dates and places, "Photos d'origine" lets you pick the folder of your

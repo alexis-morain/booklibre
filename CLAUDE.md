@@ -1036,6 +1036,57 @@ dans Envoi il s'enregistre aussi (`appliquerDepuisEnvoi`), le dossier préparé 
 périmé par l'empreinte. Au harnais, `POST /__dev/couverture?profil=` rend l'aperçu de
 couverture par `--cover --apercu` (caché), que `renderCoverPreview` appelle hors Tauri.
 
+### Le fond de page (F-s1)
+
+**`Spread::fond_gauche` et `fond_droite`, deux `#rrggbb` additifs, sans montée de schéma**
+(même politique que `cover.fond` : une version plus ancienne les ignore et les perd à
+l'enregistrement). « Les deux d'un seul geste » pose les deux champs ; aucune valeur
+« planche entière » n'existe dans le fichier. Une lecture, `Spread::fond_rgb(Cote)`, qui
+partage `fond_lu` avec `Cover::fond_rgb` ; une valeur hors grammaire vaut « pas de fond »,
+se signale au journal (`signaler_fonds` à l'ouverture, `fond_rgb` au rendu) et ne ferme
+rien. Un côté qui n'existe pas à l'impression (la gauche de la première planche en pages
+simples) est ignoré sans erreur.
+
+**`pdf::Fonds`, une seule porte pour l'aplat et pour l'encre.** Une opération de
+remplissage par page qui a un fond, **en tête du flux**, avant le gabarit et les objets
+libres (`dessiner` est commun aux planches doubles et aux pages simples). Aux bords
+extérieurs elle est arrondie au centième de point **par excès** comme celle de la
+couverture ; **au pli, au plus proche et à dix-millième de point, le même nombre des deux
+côtés** : ni recouvrement ni fente, et l'aplat s'arrête au pli. En pages simples le pli est
+rejeté à un bord de la feuille (`Fonds::page`), l'aplat de la page unique couvre toute sa
+feuille, fond perdu du pli compris quand l'imposition en donne un. La page blanche qui clôt
+le bloc n'a pas de fond. **Sans fond, `Fonds` n'écrit rien et rend l'encre qu'on lui donne** :
+l'album sans fond rend le PDF de `main` à l'octet (banc 214 821 o, relevé sur `main`
+avant F-s1 ; `sans_fond_de_page_le_pdf_est_celui_d_avant_a_l_octet` tient les flux de
+trois planches).
+
+**Les encres par défaut suivent le fond de leur page** (`Fonds::encre`, l'abscisse du centre
+de l'objet dit la page) : légendes et titres de chapitre, pages de texte, bloc libre ou
+ornement sans couleur passent par `couleur::encre_lisible` (`cover::PAPER`, devenu
+`pub(crate)`). **Une couleur choisie ne passe jamais là**, même illisible : c'est le
+prévol qui s'en inquiète. `couleur.ts::encreLisible` en est le miroir (`encreSurFond` en
+est le cas de l'encre du livre) ; `scene.ts` l'applique aux blocs et ornements, les deux
+rendus l'appliquent aux légendes et aux pages de texte.
+
+**Prévol : `legende_peu_contrastee`**, une ligne par planche, avertissement jamais bloquant
+(un compteur compte, détaille, ne décide pas) : un texte dont l'encre effective tombe sous
+4,5:1 sur le fond de sa page. Ne mesure **que les pages qui ont un fond** ; exclut le bloc
+libre qui recouvre une photo (texte sur photo : blanc et ombre) ; le texte d'une page de
+texte, d'une légende ou d'un bloc compte. Code et phrases dans `PHRASES`, destination
+`planche` dans `envoi.ts`, phrases simples dans `i18n.ts`.
+
+**La scène porte le fond** (`Scene::fond_gauche`/`fond_droite`, `#rrggbb` en minuscules,
+lu, absents sans fond : les anciennes fixtures n'ont pas bougé) ; `scene.ts` en est le
+miroir (`fondGauche`, `fondA`, `encreDePage`), `parity.ts` compare les deux, et la
+planche 2, 3 et 7 de `scene.album.json` en portent (majuscules, valeur illisible).
+**Écran en affichage seulement** : `.fond-de-page` sous les objets du DOM, le canvas
+repeint l'aplat sur son papier ; `edits.ts::setFondDePage(album, planche,
+"gauche" | "droite" | "les-deux", couleur | null)` existe et est testée, la palette et
+« appliquer à toutes » sont F-s2. **Preuves au papier** : `scripts/fond-de-page.py`
+(`check.sh`, bloc `pdf-png`) lit le raster — aplat, fond perdu, pli, encre claire sur
+noir, mutant sans fond — et passe le fichier à veraPDF PDF/A-2b (sauté et annoncé si
+absent) ; le prévol Cloudprinter ne gagne aucun défaut à cause du fond.
+
 ### La quatrième (1.2-d)
 
 **Trois champs additifs sur `Cover`, sans montée de schéma, comme `fond`** :
