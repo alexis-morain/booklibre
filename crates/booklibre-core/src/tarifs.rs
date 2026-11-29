@@ -1,7 +1,7 @@
 //! La table des tarifs (1.1-f) : ce que l'app lit pour dire « À partir de
 //! 46 € livré » pendant qu'on construit l'album.
 //!
-//! **Un Worker à part, `colophon-tarifs`**, publie une seule ressource,
+//! **Un Worker à part, `booklibre-tarifs`**, publie une seule ressource,
 //! `GET /v1/prices` : par format et par pays, le prix de vente TTC en
 //! centimes pour chaque nombre pair de pages, déjà calculé par le relais.
 //! L'app lit une case et ne recalcule rien. Aucune intention n'est créée,

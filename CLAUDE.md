@@ -29,8 +29,8 @@ d'ornements `colophon` (`PACK_INTERNE`, cité par les albums), le fichier `colop
 `booklibre.langue|maj|impression|recents|rendu` et `stockage.ts::lireCle` relit l'ancienne
 clé `colophon.*` (recopiée sous la neuve) : ne jamais la retirer,
 l'identifiant `fr.morain.colophon`, l'ancien dossier d'import `~/Pictures/Colophon`
-(`photos::DOSSIER_D_AVANT`, toujours accepté : les photos déjà importées y vivent), les noms des dépôts et Workers `colophon-relais`,
-`colophon-tarifs`, `colophon-site` jusqu'à N-s3 et N-s5, et **l'`UpgradeCode` du MSI**,
+(`photos::DOSSIER_D_AVANT`, toujours accepté : les photos déjà importées y vivent), le petit
+dépôt `colophon-site` (renvois Pages de la 1.0.1), et **l'`UpgradeCode` du MSI**,
 épinglé dans `tauri.conf.json` à la
 valeur lue par `msiinfo` dans le MSI publié de `v1.0.1` (le UUID v5 de
 `Colophon.exe.app.x64`) : sans lui, Tauri le dérive du `productName` et la 1.1
@@ -865,7 +865,7 @@ photo : le relais le garde 180 jours, sans effet sur prix ni états.
 
 ### Commander, par le relais (S-s3)
 
-**L'app ne tient aucune clé.** Le relais d'Alexis (`colophon-relais`, dépôt privé, un
+**L'app ne tient aucune clé.** Le relais d'Alexis (`booklibre-relais`, dépôt privé, un
 Worker) devise, encaisse par Stripe Checkout et commande chez Cloudprinter. L'app ne
 connaît qu'une adresse compilée, **`relais::RELAIS_URL`** =
 `url_pour(cfg!(debug_assertions), SANDBOX_EN_RELEASE, REEL)` : le sandbox `workers.dev` en
@@ -978,7 +978,7 @@ publique, quelqu'un y citerait sa commande ; un contact commande attend le réel
 
 **« À partir de 46 € livré » dans le pied du livre et des planches** (`ChoixImpression.tsx::PrixLivre`),
 pour `2 × planches` pages relevées au minimum du produit, lu dans une table que publie un Worker
-à part, `colophon-tarifs` (dépôt du relais, `wrangler.tarifs.toml`), rempli par cron quotidien :
+à part, `booklibre-tarifs` (dépôt du relais, `wrangler.tarifs.toml`), rempli par cron quotidien :
 un devis par nombre pair de pages, parce que Cloudprinter change de site en chemin (mesure du
 20/10). **L'app lit une case et ne recalcule rien** (`impression.ts::prixPour`). Rien sans table,
 sans pays livré, pour un format sans produit, au-delà de 200 pages ou d'un instantané de plus de
@@ -991,7 +991,7 @@ lecture par ouverture, en mémoire. « Moi-même » oublie la table. Le pays vie
 (noms par `Intl.DisplayNames`), « Un autre pays » dit « pas encore livré » et continue ; il ne
 part jamais. **Jamais dans la version App Store** : `tarifs_offerts` et `tarifs_lire` y sont
 coupés par `cfg`, le front ne pose pas la question, `mas.sh` refuse un binaire qui porte
-`colophon-tarifs` ou `/v1/prices`. **L'adresse est compilée comme celle du relais**
+`booklibre-tarifs` ou `/v1/prices`. **L'adresse est compilée comme celle du relais**
 (`tarifs::url_pour`) : le sandbox en debug ou avec `BOOKLIBRE_RELAIS_SANDBOX=1`, sinon
 `BOOKLIBRE_TARIFS_REEL` (hôte seul, `reel_valide`), posé par `release.yml` depuis la variable du
 dépôt du même nom, seulement si elle l'est. Sans adresse, ni question ni prix. Un GET nu par

@@ -1,8 +1,8 @@
 //! Command line shell over `booklibre-core`.
 
 use anyhow::{Context, Result};
-use clap::Parser;
 use booklibre_core::{build_album, format, pdf, Album, BuildOptions};
+use clap::Parser;
 use std::path::{Path, PathBuf};
 
 /// Booklibre: from a folder of photos to a print-ready album.
@@ -423,7 +423,8 @@ fn main() -> Result<()> {
     }
 
     if let Some(voyage) = &cli.originaux_retablir {
-        let r = booklibre_core::voyage::originaux::retablir(voyage, cli.originaux_album.as_deref())?;
+        let r =
+            booklibre_core::voyage::originaux::retablir(voyage, cli.originaux_album.as_deref())?;
         println!("{} vignettes rendues", r.vignettes_rendues);
         return Ok(());
     }

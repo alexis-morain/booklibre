@@ -1,6 +1,6 @@
 # Le corpus de JPEG de l'aperçu partageable
 
-Copie de `test/fixtures/jpeg/` du dépôt `colophon-relais` (branche
+Copie de `test/fixtures/jpeg/` du dépôt `booklibre-relais` (branche
 `apercu-worker`, commit `7ebf94a`, 28/11/2026 : 32 cas, dont les tables DQT et
 DHT, le scan vide et le progressif optimisé).
 `cas.json` dit, pour chaque fichier, ce que le Worker `booklibre-apercu`

@@ -395,7 +395,8 @@ mod tests {
     }
 
     fn dossier(nom: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("booklibre-stock-{nom}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-stock-{nom}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }

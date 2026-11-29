@@ -499,7 +499,10 @@ mod tests {
 
         let objet = depot.deposer("booklibre-2026-10-03-a", &fichier).unwrap();
         std::fs::remove_dir_all(&dossier).unwrap();
-        assert_eq!(objet.cle, "booklibre/booklibre-2026-10-03-a/album-print.pdf");
+        assert_eq!(
+            objet.cle,
+            "booklibre/booklibre-2026-10-03-a/album-print.pdf"
+        );
         let vu = vu.recv().unwrap();
         assert_eq!(vu.methode, "PUT");
         assert_eq!(

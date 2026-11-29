@@ -4,7 +4,7 @@
 //! Le navigateur écrit ce qu'il veut dans un JPEG : un JFIF en `APP0`, parfois
 //! un profil ou des métadonnées. [`nettoyer`] retire **tout** segment `APPn` et
 //! `COM` de sa sortie, puis lui applique la validation que le Worker applique
-//! au PUT (A7, `colophon-relais/src/apercu/jpeg.ts`) : une marche stricte des
+//! au PUT (A7, `booklibre-relais/src/apercu/jpeg.ts`) : une marche stricte des
 //! segments, sans décoder un pixel. Un refus arrête l'envoi, avec sa raison.
 //!
 //! **Une seule marche, deux usages.** [`valider`] refuse un `APPn` ou un `COM` ;
