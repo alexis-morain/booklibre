@@ -1220,9 +1220,12 @@ sur la boîte, l'angle et l'identité, pas sur des milliers de coordonnées que 
 côtés recalculeraient chacun de son côté.
 
 **Le mot « clipart » a quitté le projet.** `CONTRIBUTING.md` porte désormais la frontière
-publiquement : stickers, masques, fonds décoratifs et cadres fantaisie restent refusés,
-l'ornement typographique entre sous son nom. `CONTEXT.md` le définit, et l'interdit comme
-synonyme.
+publiquement, réécrite le 29/11 : l'ornement typographique entre sous son nom, et le
+**sticker** aussi, sous le sien (dessin vectoriel en couleur d'un pack, CC0 ou domaine
+public, permis sur une photo, jamais à travers le pli), avec le fond de page uni et le bord
+blanc de la famille carnet ; masques, fonds à motif ou à image, cadres fantaisie et toute
+retouche des pixels restent refusés. `CONTEXT.md` définit les deux mots et interdit l'un
+comme synonyme de l'autre. Sticker, fond de page, thème et carnet ne sont pas encore codés.
 
 **La boîte d'un ornement garde le rapport de son `viewBox`** (`Dessin::rapport`,
 `ornement.ts::rapport`), et c'est la décision dont tout le reste découle : la boîte **est**

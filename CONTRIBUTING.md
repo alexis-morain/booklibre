@@ -94,15 +94,23 @@ test, sometimes a new counter in the linter.
 
 ## What will get declined
 
-Stickers, masks, decorative backgrounds, fancy borders. Anything that
-retouches the user's pixels.
+Masks. Patterned or image backgrounds. Fancy borders and frames. Anything
+that retouches the user's pixels.
 
-Typographic ornaments are the one thing on that list that came back, under its
-own name: a fleuron closing a chapter, a rule parting two blocks, a printer's
-divider. They ship as a small, coherent, public-domain set — never as a
-library to browse — and they are the boundary, not an opening: a sticker is
-still a sticker when it is called an ornament. Telemetry, in any form, however anonymous,
-however opt-in. Accounts, logins, sync. Onboarding carousels, guided tours,
+This line moved once, on purpose, and it is drawn here so it does not drift.
+What is in: typographic ornaments (a fleuron, a rule, a printer's divider);
+stickers, as their own thing and under their own name; a flat colour behind a
+page; and the plain white border of a photo in the *carnet* layouts. What
+those share is that none of them touches a photograph's pixels, and none is
+an image: an ornament and a sticker are vector drawings from a pack shipped
+with the application, under CC0 or the public domain only, because a licence
+that asks for credit would follow the user's own book. A sticker may sit on a
+photo, never across the fold. A background is one colour, never a texture.
+The white border is the only frame there is. Stickers, page backgrounds,
+themes and the carnet layouts are planned and not built yet: open an issue
+before sending one, so it lands in the format the engine will read.
+
+Telemetry, in any form, however anonymous, however opt-in. Accounts, logins, sync. Onboarding carousels, guided tours,
 badges, streaks, rating prompts, promotional banners. Any feature that makes a
 project captive.
 
