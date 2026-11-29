@@ -309,7 +309,8 @@ fn detected_focal(src: String, state: State<'_, AppState>) -> Result<[f64; 2], S
 /// `i18n.ts` stores. Refused rather than read as French when it is anything
 /// else: a typo here would print the wrong language on paper, silently.
 fn langue_de(code: &str) -> Result<booklibre_core::langue::Langue, String> {
-    booklibre_core::langue::Langue::par_code(code).ok_or_else(|| format!("langue inconnue : {code}"))
+    booklibre_core::langue::Langue::par_code(code)
+        .ok_or_else(|| format!("langue inconnue : {code}"))
 }
 
 /// The EXIF capture date of a photo, formatted the way chapter captions
@@ -548,7 +549,9 @@ fn proposition_legende(
         .map_err(|e| format!("lecture de album.json : {e}"))?;
     let album: Album =
         serde_json::from_str(&text).map_err(|e| format!("album.json illisible : {e}"))?;
-    Ok(booklibre_core::legende::proposition(&album, planche, langue))
+    Ok(booklibre_core::legende::proposition(
+        &album, planche, langue,
+    ))
 }
 
 /// The whole geometry dump for the open album. The editor draws every
@@ -1167,7 +1170,10 @@ async fn build_album_from_folder(
                 // One question, three answers. The analysis is what costs;
                 // composing two more proposals from the same photos is
                 // arithmetic, and it turns a wait into a choice.
-                variantes: booklibre_core::build::variantes_offertes(densite, spreads.clamp(8, 200)),
+                variantes: booklibre_core::build::variantes_offertes(
+                    densite,
+                    spreads.clamp(8, 200),
+                ),
                 // Les mots du livre dans la langue de l'interface qui compose.
                 langue,
                 // La case « Dates et lieux sous les photos » de la création.

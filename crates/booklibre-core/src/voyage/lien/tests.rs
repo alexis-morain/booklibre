@@ -808,8 +808,9 @@ fn limites_larges() -> Limites {
 #[ignore]
 fn lien_reel() {
     let url = std::env::var("BOOKLIBRE_LIEN_POLARSTEPS").expect("BOOKLIBRE_LIEN_POLARSTEPS");
-    let vers =
-        std::path::PathBuf::from(std::env::var("BOOKLIBRE_LIEN_VERS").expect("BOOKLIBRE_LIEN_VERS"));
+    let vers = std::path::PathBuf::from(
+        std::env::var("BOOKLIBRE_LIEN_VERS").expect("BOOKLIBRE_LIEN_VERS"),
+    );
     assert!(
         vers.starts_with(std::env::temp_dir()) || vers.starts_with("/tmp"),
         "écrire hors du dépôt, sous /tmp"

@@ -144,8 +144,12 @@ fn commencer(octets: &[u8]) -> Option<(Acces, bool)> {
     let mut chemin: *mut std::ffi::c_char = std::ptr::null_mut();
     let mut perime: std::ffi::c_int = 0;
     unsafe {
-        let poignee =
-            ffi::booklibre_signet_commencer(octets.as_ptr(), octets.len(), &mut chemin, &mut perime);
+        let poignee = ffi::booklibre_signet_commencer(
+            octets.as_ptr(),
+            octets.len(),
+            &mut chemin,
+            &mut perime,
+        );
         if poignee.is_null() {
             return None;
         }

@@ -469,7 +469,8 @@ mod tests {
         let testsets = crate::maison::vrai_dossier_personnel()
             .expect("dossier personnel")
             .join("Pictures/booklibre-testsets");
-        let tmp = std::env::temp_dir().join(format!("booklibre-banc-badges-{}", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("booklibre-banc-badges-{}", std::process::id()));
         let mut lignes = Vec::new();
         let mut total = [0usize; 6];
         for jeu in ["corse-2013", "mauritanie-2019", "random-2024"] {

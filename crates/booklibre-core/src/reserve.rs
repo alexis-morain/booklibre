@@ -1629,8 +1629,10 @@ mod tests {
     /// netteté et la note dit l'absence de date.
     #[test]
     fn des_vignettes_sans_originaux_classent_sur_la_nettete_et_le_disent() {
-        let dir =
-            std::env::temp_dir().join(format!("booklibre-reserve-vignettes-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "booklibre-reserve-vignettes-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         let cache = dir.join(".cache").join("thumbs");
         std::fs::create_dir_all(&cache).unwrap();
