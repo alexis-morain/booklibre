@@ -16,6 +16,8 @@ import { LockGlyph } from "./PlanchesView";
 import { MiniThumb } from "./MiniThumb";
 import { OrnementPicker } from "./OrnementPicker";
 import { Ornement } from "./ornement";
+import { FondDePage } from "./FondDePage";
+import type { CoteDuFond } from "./edits";
 import { Alerte, phraseDAlerte, detailDAlerte } from "./photos";
 import { legendeQualite, motDeLigne } from "./qualite";
 import { ReglageBloc } from "./ReglageBloc";
@@ -80,6 +82,9 @@ export function Proprietes({
   onAjouterObjet,
   onAjouterOrnement,
   onSupprimer,
+  reliure,
+  onFondDePage,
+  onFondToutes,
 }: {
   album: Album;
   spread: Spread | null;
@@ -99,6 +104,13 @@ export function Proprietes({
   /** Supprimer la planche affichée, comme le menu et la vue Planches : un
    *  pas d'annulation, ⌘Z la ramène (retours du 30/10). */
   onSupprimer?: () => void;
+  /** Le profil d'impression : la première page de gauche est collée chez qui
+   *  relie page par page, et n'a pas de fond. */
+  reliure?: { pages_simples: boolean } | null;
+  /** Le fond d'une page, un pas d'annulation (F-s2). */
+  onFondDePage?: (cote: CoteDuFond, couleur: string | null) => void;
+  /** Le fond de toutes les pages, un seul pas. */
+  onFondToutes?: (couleur: string | null) => void;
 }) {
   const alertes = useAlertesDeLaPlanche(album, onCover ? -1 : index);
   const slot = spread && selected !== null ? (spread.slots[selected] ?? null) : null;
@@ -189,6 +201,20 @@ export function Proprietes({
       </dl>
 
       <hr className="props-filet" />
+
+      {onFondDePage && onFondToutes && (
+        <>
+          <FondDePage
+            album={album}
+            spread={spread}
+            index={index}
+            reliure={reliure}
+            onFond={onFondDePage}
+            onToutes={onFondToutes}
+          />
+          <hr className="props-filet" />
+        </>
+      )}
 
       {slot && selected !== null ? (
         <section className="props-photo" aria-label={t("props.photo")}>

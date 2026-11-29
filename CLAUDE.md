@@ -1079,10 +1079,24 @@ texte, d'une légende ou d'un bloc compte. Code et phrases dans `PHRASES`, desti
 lu, absents sans fond : les anciennes fixtures n'ont pas bougé) ; `scene.ts` en est le
 miroir (`fondGauche`, `fondA`, `encreDePage`), `parity.ts` compare les deux, et la
 planche 2, 3 et 7 de `scene.album.json` en portent (majuscules, valeur illisible).
-**Écran en affichage seulement** : `.fond-de-page` sous les objets du DOM, le canvas
-repeint l'aplat sur son papier ; `edits.ts::setFondDePage(album, planche,
-"gauche" | "droite" | "les-deux", couleur | null)` existe et est testée, la palette et
-« appliquer à toutes » sont F-s2. **Preuves au papier** : `scripts/fond-de-page.py`
+**Écran** : `.fond-de-page` sous les objets du DOM, le canvas repeint l'aplat sur son
+papier ; `edits.ts::setFondDePage(album, planche, "gauche" | "droite" | "les-deux",
+couleur | null)` en est le geste.
+
+**L'éditeur (F-s2)** : `FondDePage.tsx`, section « Fond de la page » du panneau `Proprietes`
+(avant la photo choisie). Un sélecteur de cible (radios : gauche, droite, les deux), la
+palette de la couverture, puis « Appliquer à toutes les pages » (grisé sans couleur posée sur
+la cible) et « Retirer de toutes les pages » (grisé sans aucun fond). `PaletteFond.tsx` a
+été scindé : `PalettePastilles` est le cœur (src des teintes, `pose` = couleur, `null` papier,
+`undefined` indéterminée quand les deux pages diffèrent : rien de pressé), `PaletteFond`
+n'en est que l'habillage de la couverture. `fondPage.ts` : `photoDeLaPage` (teintes de la
+plus grande case de la page, à défaut de la planche, à défaut aucune), `cotesOfferts` (la
+première planche en pages simples n'offre que sa droite, `Proprietes` reçoit `reliure`),
+`fondDeLaCible`. `edits.ts::setFondDeToutesLesPages` boucle sur `setFondDePage("les-deux")` :
+un seul pas, la couverture exclue. Chaque pastille se nomme par `nomDuFond`. Aucun appel
+Tauri : la démo web l'a telle quelle. Le choix natif « Autre… » ne pose son pas qu'à `change`.
+Pas de test de clic (ni jsdom ni testing-library dans le dépôt) : les gestes sont des
+fonctions pures testées, le composant l'est en rendu statique. **Preuves au papier** : `scripts/fond-de-page.py`
 (`check.sh`, bloc `pdf-png`) lit le raster — aplat, fond perdu, pli, encre claire sur
 noir, mutant sans fond — et passe le fichier à veraPDF PDF/A-2b (sauté et annoncé si
 absent) ; le prévol Cloudprinter ne gagne aucun défaut à cause du fond.

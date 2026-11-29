@@ -40,6 +40,7 @@ function teintesDeLaPhoto(src: string): string[] | null {
   return teintes;
 }
 
+/** Le choix du fond de la couverture et du dos. */
 export function PaletteFond({
   album,
   onFond,
@@ -48,7 +49,40 @@ export function PaletteFond({
   /** Un pas d'annulation. `null` : le blanc papier. */
   onFond: (fond: string | null) => void;
 }) {
-  const src = album.cover?.photo?.src ?? null;
+  const brut = album.cover?.fond;
+  const pose = brut && couleurValide(brut) ? brut.toLowerCase() : null;
+  return (
+    <PalettePastilles
+      src={album.cover?.photo?.src ?? null}
+      pose={pose}
+      onFond={onFond}
+      titre={t("fond.titre")}
+      phrase={t("fond.phrase")}
+    />
+  );
+}
+
+/**
+ * Le cœur de la palette, commun à la couverture et aux pages (F-s2) : les
+ * pastilles, « Autre… », les teintes de `src`.
+ */
+export function PalettePastilles({
+  src,
+  pose,
+  onFond,
+  titre,
+  phrase,
+}: {
+  /** La photo dont on tire les teintes ; `null`, aucune. */
+  src: string | null;
+  /** La couleur posée ; `null` le blanc papier ; `undefined` indéterminée
+   *  (deux pages de fonds différents) : aucune pastille n'est pressée. */
+  pose: string | null | undefined;
+  /** Un pas d'annulation. `null` : le blanc papier. */
+  onFond: (fond: string | null) => void;
+  titre: string;
+  phrase?: string;
+}) {
   const [teintes, setTeintes] = useState<string[]>(() => (src ? memoire.get(src) ?? [] : []));
   useEffect(() => {
     if (!src) {
@@ -65,10 +99,8 @@ export function PaletteFond({
     });
   }, [src]);
 
-  const brut = album.cover?.fond;
-  const pose = brut && couleurValide(brut) ? brut.toLowerCase() : null;
   const pastilles = pastillesFond(teintes);
-  const autre = pose !== null && !pastilles.some((p) => p.hex === pose);
+  const autre = pose !== null && pose !== undefined && !pastilles.some((p) => p.hex === pose);
 
   const natif = useRef<HTMLInputElement>(null);
   const onFondRef = useRef(onFond);
@@ -83,9 +115,9 @@ export function PaletteFond({
 
   return (
     <div className="fond">
-      <div className="fond-pastilles" role="group" aria-label={t("fond.titre")}>
+      <div className="fond-pastilles" role="group" aria-label={titre}>
         {pastilles.map((p, i) => {
-          const choisie = p.hex === pose;
+          const choisie = pose !== undefined && p.hex === pose;
           const nom =
             p.cle === "teinte"
               ? t("fond.teinte", { n: i - 2, nom: nomDuFond(p.hex) })
@@ -123,7 +155,7 @@ export function PaletteFond({
         </button>
         <input
           ref={natif}
-          key={pose ?? "papier"}
+          key={pose ?? (pose === null ? "papier" : "mixte")}
           type="color"
           className="fond-natif"
           tabIndex={-1}
@@ -131,7 +163,7 @@ export function PaletteFond({
           defaultValue={pose ?? "#ffffff"}
         />
       </div>
-      <p className="fond-phrase">{t("fond.phrase")}</p>
+      {phrase && <p className="fond-phrase">{phrase}</p>}
     </div>
   );
 }

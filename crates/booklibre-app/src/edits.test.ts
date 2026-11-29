@@ -50,6 +50,7 @@ import {
   setCover,
   setFond,
   setFondDePage,
+  setFondDeToutesLesPages,
   setGarde,
   setObjet,
   setObjetTexte,
@@ -1050,6 +1051,71 @@ describe("setFondDePage", () => {
     const a = deux();
     expect(setFondDePage(a, 1, "les-deux", null)).toBe(a);
     expect(setFondDePage(d, 0, "droite", null)).toBe(d);
+  });
+});
+
+describe("setFondDeToutesLesPages", () => {
+  const trois = () => album(spread("duo", 2), spread("solo", 1), spread("duo", 2));
+
+  it("pose la couleur sur les deux pages de chaque planche, en un seul pas", () => {
+    const a = trois();
+    const pile: Album[] = [];
+    const appliquer = (edit: (x: Album) => Album, x: Album) => {
+      const suivant = edit(x);
+      if (suivant !== x) pile.push(x);
+      return suivant;
+    };
+    const b = appliquer((x) => setFondDeToutesLesPages(x, "#1A1A1A"), a);
+    expect(pile).toEqual([a]);
+    for (const s of b.spreads) {
+      expect([s.fond_gauche, s.fond_droite]).toEqual(["#1a1a1a", "#1a1a1a"]);
+      expect(s.edited).toBe(true);
+    }
+    // L'album d'avant n'a pas bougé : ⌘Z le rend tel quel.
+    expect(a.spreads.some((s) => "fond_gauche" in s || "edited" in s)).toBe(false);
+  });
+
+  it("écrase les fonds déjà posés, de toute couleur, et complète les autres", () => {
+    const a = setFondDePage(trois(), 1, "gauche", "#f3ead8");
+    const b = setFondDeToutesLesPages(a, "#000000");
+    expect(b.spreads.map((s) => [s.fond_gauche, s.fond_droite])).toEqual([
+      ["#000000", "#000000"],
+      ["#000000", "#000000"],
+      ["#000000", "#000000"],
+    ]);
+  });
+
+  it("null retire tous les fonds, et rien d'autre", () => {
+    const a = setFondDeToutesLesPages(trois(), "#1a1a1a");
+    const b = setFondDeToutesLesPages(a, null);
+    for (const s of b.spreads) {
+      expect("fond_gauche" in s || "fond_droite" in s).toBe(false);
+      expect(s.template).toBe(a.spreads[b.spreads.indexOf(s)].template);
+      expect(s.slots).toBe(a.spreads[b.spreads.indexOf(s)].slots);
+    }
+  });
+
+  it("ne pose aucun pas quand tout est déjà ainsi, ou pour une valeur illisible", () => {
+    const a = trois();
+    expect(setFondDeToutesLesPages(a, null)).toBe(a);
+    expect(setFondDeToutesLesPages(a, "noir")).toBe(a);
+    expect(setFondDeToutesLesPages(a, "#abc")).toBe(a);
+    const b = setFondDeToutesLesPages(a, "#1a1a1a");
+    expect(setFondDeToutesLesPages(b, "#1a1a1a")).toBe(b);
+    expect(setFondDeToutesLesPages(b, "#1A1A1A")).toBe(b);
+  });
+
+  it("ne touche pas aux planches déjà conformes (même référence)", () => {
+    const a = setFondDePage(trois(), 0, "les-deux", "#1a1a1a");
+    const b = setFondDeToutesLesPages(a, "#1a1a1a");
+    expect(b.spreads[0]).toBe(a.spreads[0]);
+    expect(b.spreads[1]).not.toBe(a.spreads[1]);
+  });
+
+  it("ne touche ni à la couverture ni au reste de l'album", () => {
+    const a = { ...trois(), cover: { title: "t", fond: "#f3ead8" } } as Album;
+    const b = setFondDeToutesLesPages(a, "#1a1a1a");
+    expect(b.cover).toBe(a.cover);
   });
 });
 

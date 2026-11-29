@@ -112,6 +112,8 @@ import {
   restoreSpread,
   setCover,
   setFond,
+  setFondDePage,
+  setFondDeToutesLesPages,
   setReglage,
   setSlotCaption,
   daterLegendes,
@@ -3387,6 +3389,12 @@ export default function App() {
                 : undefined
             }
             onSupprimer={spread && !onCover ? () => supprimerPlanche(index) : undefined}
+            reliure={printers?.find((p) => p.id === profil) ?? null}
+            onFondDePage={(cote, c) => apply((a) => setFondDePage(a, index, cote, c))}
+            onFondToutes={(c) => {
+              apply((a) => setFondDeToutesLesPages(a, c));
+              setStatus(c ? t("fond.toutes.status") : t("fond.toutes.retire.status"));
+            }}
           />
         )}
         </div>

@@ -5215,6 +5215,31 @@ button.envoi-defaut-ou:focus-visible {
   pointer-events: none;
 }
 
+.fond-cibles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: var(--fs-12);
+}
+
+.fond-cible {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.props-fond {
+  display: grid;
+  gap: 8px;
+}
+
+.fond-toutes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .fond-phrase {
   margin: 0;
   font-size: var(--fs-12);
