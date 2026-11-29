@@ -39,7 +39,7 @@ from pathlib import Path
 PORT = 1420
 PLAFOND = 25 * 1024 * 1024  # Cloudflare Workers assets : 25 MiB par fichier
 RACINE = Path(__file__).resolve().parent.parent
-APP = RACINE / "crates" / "colophon-app"
+APP = RACINE / "crates" / "booklibre-app"
 
 
 def cle_de_route(chemin: str, params: dict[str, str]) -> str:

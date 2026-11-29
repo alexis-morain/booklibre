@@ -19,8 +19,8 @@ cd "$(dirname "$0")/.."
 BIN=./target/release/booklibre
 [ -x "$BIN" ] || { echo "construisez d'abord : cargo build --release" >&2; exit 1; }
 
-ALBUM=crates/colophon-app/src/scene.album.json
-OUT=crates/colophon-app/src/scene.fixture.json
+ALBUM=crates/booklibre-app/src/scene.album.json
+OUT=crates/booklibre-app/src/scene.fixture.json
 
 python3 - "$BIN" "$ALBUM" "$OUT" <<'PY'
 import json, subprocess, sys, pathlib

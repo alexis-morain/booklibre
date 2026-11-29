@@ -28,7 +28,7 @@ cargo build --release
 ./target/release/booklibre ~/Pictures/some-folder -o .albums/test --format carre-21
 ```
 
-The editor runs from `crates/colophon-app` with `npm install` then
+The editor runs from `crates/booklibre-app` with `npm install` then
 `npm run tauri dev`.
 
 ## The one gate
@@ -69,9 +69,9 @@ Recomposing over it would quietly fold manual fixes into the reference and the
 measurement would fall to zero on its own.
 
 **The bundled typeface is an asset of the repository, and it ships twice.**
-Source Sans 3 lives in `crates/colophon-core/assets/` with its OFL licence
+Source Sans 3 lives in `crates/booklibre-core/assets/` with its OFL licence
 next to it, embedded in every exported PDF, and again in
-`crates/colophon-app/public/fonts/` for the editor. Substitute one and you
+`crates/booklibre-app/public/fonts/` for the editor. Substitute one and you
 substitute both, and any substitute has to pass the tests in `font.rs`: an
 `fsType` that allows embedding, and the full French character set. A font
 missing the `œ` glyph compiles perfectly and ruins a book.

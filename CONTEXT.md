@@ -467,7 +467,7 @@ Every fiche one reading of a folder produced, plus what that reading skipped
 or could not decode. Serialized, it replays a composition on a machine that
 holds no photograph; an album composed that way carries it as `releve.json`,
 and the linter measures from it. The fiches of the reference sets live in
-`crates/colophon-core/fiches/`.
+`crates/booklibre-core/fiches/`.
 _Avoid_: dump, snapshot, manifest
 
 **Voyage**:

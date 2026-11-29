@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TESTSETS="${COLOPHON_TESTSETS:-$HOME/Pictures/colophon-testsets}"
-FICHES="crates/colophon-core/fiches"
+FICHES="crates/booklibre-core/fiches"
 TRAVAIL=".albums/fiches"
 JEUX="corse-2013 mauritanie-2019 random-2024"
 

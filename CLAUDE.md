@@ -51,8 +51,8 @@ test le tient.
 Il pose deux choses que l'image n'a pas, et sans lesquelles le gate ment :
 
 - les **dépendances système de Tauri** (webkit2gtk et compagnie), sans quoi
-  `cargo build` échoue sur `colophon-app` et rien d'autre ne se lit dans l'erreur ;
-- les **paquets npm** de `crates/colophon-app`. Mesuré le 27/08 : sans `node_modules`,
+  `cargo build` échoue sur `booklibre-app` et rien d'autre ne se lit dans l'erreur ;
+- les **paquets npm** de `crates/booklibre-app`. Mesuré le 27/08 : sans `node_modules`,
   `npx tsc --noEmit` sort 1088 erreurs de résolution de modules, aucune ne parlant d'un
   type du projet, et `vitest` ne démarre jamais. Le gate rend 2 sans que rien du projet
   soit en cause. La CI ne voit pas ce piège, elle fait son `npm ci` en étape séparée.
@@ -78,7 +78,7 @@ Le linter d'albums, lui, ne se saute plus jamais : fiches absentes, gate rouge.
 Le linter recompose les trois jeux de référence avec le code du jour, puis les audite :
 c'est lui qui attrape une régression du Composer avant qu'elle ne parte. Les photos
 (5,7 Go) restent sur le Mac ; ce qui voyage, c'est leur relevé — les fiches versionnées
-de `crates/colophon-core/fiches/`, régénérées par `scripts/fiches.sh` quand l'analyse
+de `crates/booklibre-core/fiches/`, régénérées par `scripts/fiches.sh` quand l'analyse
 change. Sans les photos, `check.sh` compose depuis les fiches (`--depuis-fiches`, qui
 s'arrête avant les pixels et le dit : ni vignettes, ni PDF, ni couverture) et audite
 pareil — l'audit lit le `releve.json` posé à côté de l'album, et **refuse de noter**
@@ -630,7 +630,7 @@ sur la fenêtre de la plage, coupée aux sauts de vitesse ; sans trace, la suite
 une grille** : chaque coordonnée est arrondie au micromètre avant toute simplification, parce que
 `sin`, `ln` et `atan2` ne rendent pas le même dernier bit sur les trois systèmes ; les empreintes
 d'or de `carte/tests.rs` (monde, pays, ville) en dépendent. Le voyage réel entier se dessine en
-16 ms. Rendu pour les yeux : `COLOPHON_CARTE_RENDU=<dossier> cargo test -p colophon-core --lib
+16 ms. Rendu pour les yeux : `COLOPHON_CARTE_RENDU=<dossier> cargo test -p booklibre-core --lib
 carte:: -- --include-ignored le_rendu_des_cas` (SVG, `rsvg-convert` pour les PNG ; `qlmanage`
 rogne). Sur ce Mac, la licence Xcode n'est pas signée : `DEVELOPER_DIR=/Library/Developer/CommandLineTools`
 suffit à lier.
@@ -760,7 +760,7 @@ d'office** : elle redistribue les planches non retouchées. Sur le cas fabriqué
 ont leur original, et recomposer fait passer l'album de 153 à 450 photos placées ; le bilan le dit
 (`Rapport::revenues_possibles`, curation `definition` ou `hors_budget`), la personne tranche. CLI :
 `--originaux <DOSSIER> --originaux-voyage <VOYAGE> [--originaux-album <ALBUM>]`. Banc hors dépôt :
-`COLOPHON_ORIGINAUX_CAS=<cas> cargo test -p colophon-core --release banc_du_cas -- --ignored --nocapture`.
+`COLOPHON_ORIGINAUX_CAS=<cas> cargo test -p booklibre-core --release banc_du_cas -- --ignored --nocapture`.
 **Non vérifié sur un vrai voyage** : les originaux du voyage réel n'existent pas. Cas fabriqué avec la
 moitié des originaux en HEIC (`sips`) : mêmes 469 appariés, 0 faux, que tout en JPEG.
 
@@ -879,7 +879,7 @@ un 28 × 21 ou une taille libre affichent `commande.format.invendable` à la pla
 `relais_creer` les refuse avant le réseau. **Une release contre le sandbox** :
 `COLOPHON_RELAIS_SANDBOX=1 npm run tauri build -- --bundles app`, signée par
 `APPLE_SIGNING_IDENTITY`. **Un bundle contre le relais réel** :
-`COLOPHON_RELAIS_REEL=https://<hôte> npm run tauri build` dans `crates/colophon-app` (l'hôte
+`COLOPHON_RELAIS_REEL=https://<hôte> npm run tauri build` dans `crates/booklibre-app` (l'hôte
 seul, sans `/` final), puis `install-app.sh` comme d'habitude.
 
 **Le client vit dans le moteur** (`core::relais`), derrière son trait `Transport` (GET,
@@ -1763,7 +1763,7 @@ identifiant (`VarianteResume.densite` pour « autre-rythme »), et les textes fi
 notes du rapport, réserves des profils — se reconnaissent à leur français exact.
 L'écran français affiche le français du moteur tel quel, aucune copie dans l'app. La
 liste est `moteur.codes.json`, tenue fraîche par `codes.rs` (régénérer :
-`cargo test -p colophon-core ecrire_la_liste_des_codes -- --ignored`) ; `moteur.test.ts`
+`cargo test -p booklibre-core ecrire_la_liste_des_codes -- --ignored`) ; `moteur.test.ts`
 exige une phrase anglaise par code et aucun trou sans valeur, et un mot changé dans une
 réserve ou une note rougit jusqu'à ce que l'anglais suive. Un code inconnu rend le
 français, jamais un trou. **Une nouvelle règle de prévol = son nom dans `REGLES`, un
@@ -1789,7 +1789,7 @@ proposition. `check.sh` efface avant. **Les seuils du linter sont co-réglés av
 Composer** (250 ppi, écart 1,4, doublons 24 bits dHash / 8 pHash / 180 s, couleur ≤ 20)
 dans `audit.rs`, importés par `layout.rs`.
 
-**Les actifs sous licence gardent leur licence à côté** : `colophon-core/assets/` (OFL,
+**Les actifs sous licence gardent leur licence à côté** : `booklibre-core/assets/` (OFL,
 ICC sRGB, GeoNames **CC-BY, attribution obligatoire**) ; l'écran À propos porte les trois.
 Le pack d'ornements a le sien, `assets/ornements/LICENCES.md`, **engendré** par
 `ornement::licences_md` et dont la fraîcheur est un test — un inventaire de licences tenu
@@ -1941,18 +1941,18 @@ contre la référence du moteur.
 
 ```bash
 COLOPHON_ALBUM=.albums/corse-2013 COLOPHON_FACE="Helvetica Neue Regular" \
-  cargo test -p colophon-core --release banc_poser_une_face_du_mac -- --ignored --nocapture
+  cargo test -p booklibre-core --release banc_poser_une_face_du_mac -- --ignored --nocapture
 ```
 
 ```bash
-COLOPHON_POLICE=.albums/corse-2013 cargo test -p colophon-core --release \
+COLOPHON_POLICE=.albums/corse-2013 cargo test -p booklibre-core --release \
   banc_parite_ecran_papier -- --ignored --nocapture > /tmp/ref.json
 ```
 
 
 ## Architecture
 
-Workspace Cargo. **`colophon-core`** : `scan` → `meta` → `thumb` → `analyze` → `face` →
+Workspace Cargo. **`booklibre-core`** : `scan` → `meta` → `thumb` → `analyze` → `face` →
 `heic` → `pipeline` (curation) → `layout` (Composer, `Densite`) → `scene` → `pdf` →
 `print` → `cover` → `audit` ; `build.rs` enchaîne. À côté : `font`, `icc`, `places`,
 `ornement` (le pack), `pdfx`, `reprise`, `log`, `printer`, `prevol`, `recomposition`
@@ -1962,7 +1962,7 @@ l'empreinte d'un album, le dossier préparé, MD5 et SHA-256), `colophon` (la pa
 `fiche` (la fiche d'une photo), `qualite` (la mesure de l'alerte), `legende` (la
 proposition et les dates), `reserve`, `commande` (CloudCore), `depot` (le seau S3), `relais` (le client du relais
 marchand), `voyage` (le voyage neutre et le lecteur du lien), `carte` (le fond de carte d'un voyage).
-**`colophon-cli`** : clap. **`colophon-app`** : React et Vite (`bridge.ts` seule porte,
+**`booklibre-cli`** : clap. **`booklibre-app`** : React et Vite (`bridge.ts` seule porte,
 `album.ts` géométries, `scene.ts` la scène et `hitTest`, `SceneCanvas.tsx` le peintre,
 `SceneProxies.tsx` le clavier, `rendu.ts` l'interrupteur, `feuille.ts` le modèle de la
 feuille qui tourne, `raster.ts` le PDF en bitmaps, `Feuilletage.tsx` la scène du

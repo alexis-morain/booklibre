@@ -44,7 +44,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP_DIR="crates/colophon-app"
+APP_DIR="crates/booklibre-app"
 TAURI="$APP_DIR/src-tauri"
 CIBLE="universal-apple-darwin"
 SORTIE="target/mas"
@@ -157,7 +157,7 @@ PY
 
 # Les preuves, sur les fichiers produits.
 prouver() {
-  local identite="$1" numero="$2" binaire="$BUNDLE/Contents/MacOS/colophon-app"
+  local identite="$1" numero="$2" binaire="$BUNDLE/Contents/MacOS/booklibre-app"
   local lu
   lu="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$BUNDLE/Contents/Info.plist")"
   [ "$lu" = "$numero" ] || echouer "CFBundleVersion vaut $lu, attendu $numero"

@@ -14,7 +14,7 @@
 #
 # Il ne sort jamais en erreur. Un hook qui échoue empêche la session de
 # démarrer, et une session sans webkit reste utile pour tout ce qui ne compile
-# pas colophon-app. Si les paquets manquent vraiment, c'est cargo qui le dira,
+# pas booklibre-app. Si les paquets manquent vraiment, c'est cargo qui le dira,
 # à un endroit où on peut le lire.
 
 # Hors session cloud : rien à faire.
@@ -46,7 +46,7 @@ $PRIV apt-get install -y -qq \
 if pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
   echo "colophon : dépendances Tauri posées"
 else
-  echo "colophon : dépendances Tauri ABSENTES, cargo build échouera sur colophon-app" >&2
+  echo "colophon : dépendances Tauri ABSENTES, cargo build échouera sur booklibre-app" >&2
 fi
 
 # Les paquets npm, sans quoi le gate meurt à l'avant-dernière étape.
@@ -57,12 +57,12 @@ fi
 # parce que check.sh est en set -e. Le gate rendait 2 sans que rien du projet
 # soit en cause. La CI ne voyait pas le problème : check.yml fait `npm ci` en
 # étape séparée AVANT d'appeler check.sh, ce script doit donc en faire autant.
-if [ -d crates/colophon-app ] && [ ! -d crates/colophon-app/node_modules ]; then
-  echo "colophon : npm ci (crates/colophon-app)"
-  ( cd crates/colophon-app && npm ci --no-audit --no-fund 2>&1 | tail -3 )
+if [ -d crates/booklibre-app ] && [ ! -d crates/booklibre-app/node_modules ]; then
+  echo "colophon : npm ci (crates/booklibre-app)"
+  ( cd crates/booklibre-app && npm ci --no-audit --no-fund 2>&1 | tail -3 )
 fi
 
-if [ -d crates/colophon-app/node_modules ]; then
+if [ -d crates/booklibre-app/node_modules ]; then
   echo "colophon : node_modules en place ($(node --version))"
 else
   echo "colophon : node_modules ABSENT, tsc et vitest échoueront sur la résolution" >&2

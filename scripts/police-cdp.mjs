@@ -7,7 +7,7 @@
 // La référence est écrite par le banc du moteur, sur les octets que l'album
 // porte à côté de lui :
 //
-//   COLOPHON_POLICE=<dossier d'album> cargo test -p colophon-core --release \
+//   COLOPHON_POLICE=<dossier d'album> cargo test -p booklibre-core --release \
 //     banc_parite_ecran_papier -- --ignored --nocapture
 //
 // Et l'application tourne sur ce même album (`COLOPHON_ALBUM=<dossier> npm run

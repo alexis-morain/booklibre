@@ -262,7 +262,7 @@ cargo build --release
 The desktop editor:
 
 ```bash
-cd crates/colophon-app && npm install && npm run tauri dev
+cd crates/booklibre-app && npm install && npm run tauri dev
 ```
 
 ## How it works
@@ -282,8 +282,8 @@ The whole pipeline runs on 1600 px thumbnails. The original file is opened
 once, at final render, one at a time, so a 600-photo album does not eat your
 memory.
 
-A Cargo workspace with three crates: `colophon-core` is the engine,
-`colophon-cli` the command line, `colophon-app` a React interface behind a
+A Cargo workspace with three crates: `booklibre-core` is the engine,
+`booklibre-cli` the command line, `booklibre-app` a React interface behind a
 Tauri shell.
 
 ## Questions people actually ask
@@ -375,7 +375,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Short version: `./scripts/check.sh`
 has to stay green, the composer's constants and the linter's thresholds are
 one setting split across two files, and the two geometry implementations must
 be changed together. Adding an ornament is an entry in
-`crates/colophon-core/assets/ornements/pack.toml` and one SVG file, no code,
+`crates/booklibre-core/assets/ornements/pack.toml` and one SVG file, no code,
 under CC0 or in the public domain.
 
 ## License
@@ -385,7 +385,7 @@ section 7 allows distribution through the Mac App Store: see
 [LICENSE-APPSTORE.md](LICENSE-APPSTORE.md).
 
 What ships inside the app, each with its licence next to it in
-`crates/colophon-core/assets/`:
+`crates/booklibre-core/assets/`:
 
 - the default typeface, Source Sans 3, under the SIL Open Font License;
 - the sRGB colour profile the PDF carries, published by the International

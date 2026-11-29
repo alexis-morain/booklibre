@@ -30,10 +30,10 @@ jobs:
             const PROPRIETAIRE = 'alexis-morain';
             // Premier motif qui correspond, par fichier ; un fichier peut ne rien porter.
             const ZONES = [
-              ['core',     /^crates\/colophon-core\//],
-              ['tauri',    /^crates\/colophon-app\/src-tauri\//],
-              ['editor',   /^crates\/colophon-app\//],
-              ['cli',      /^crates\/colophon-cli\//],
+              ['core',     /^crates\/booklibre-core\//],
+              ['tauri',    /^crates\/booklibre-app\/src-tauri\//],
+              ['editor',   /^crates\/booklibre-app\//],
+              ['cli',      /^crates\/booklibre-cli\//],
               ['design',   /^design\/|^DESIGN\.md$/],
               ['ci',       /^\.github\/|^scripts\//],
               ['docs',     /^docs\/|\.md$/],

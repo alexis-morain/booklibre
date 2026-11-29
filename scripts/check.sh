@@ -46,7 +46,7 @@ fi
 # them, without them it composes from their fiches, and where both are at
 # hand it asserts the two give the same album to the byte.
 TESTSETS="${COLOPHON_TESTSETS:-$HOME/Pictures/colophon-testsets}"
-FICHES="crates/colophon-core/fiches"
+FICHES="crates/booklibre-core/fiches"
 for set in corse-2013 mauritanie-2019 random-2024; do
   # No fiches, no linter, and that is a failure rather than a tolerance: the
   # album linter is the Composer's non-regression gate, and a gate that
@@ -206,7 +206,7 @@ else
   echo "pages-simples : sauté (pas de photos, un tirage 300 dpi en demande)"
 fi
 
-cd crates/colophon-app
+cd crates/booklibre-app
 npx tsc --noEmit
 npx vitest run
 # Le bundle Vite, celui que `tauri build` embarque : la release était le

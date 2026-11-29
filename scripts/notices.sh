@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SORTIE="crates/colophon-app/src-tauri/notices.md"
+SORTIE="crates/booklibre-app/src-tauri/notices.md"
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
@@ -41,7 +41,7 @@ texte = sys.stdin.read()
 blocs = re.split(r'^### ', texte, flags=re.M)
 garde = [blocs[0]]
 for b in blocs[1:]:
-    if 'GNU General Public License v3.0' in b.split(chr(10))[0] and 'colophon-core' in b:
+    if 'GNU General Public License v3.0' in b.split(chr(10))[0] and 'booklibre-core' in b:
         continue
     garde.append('### ' + b)
 sys.stdout.write(''.join(garde))
@@ -64,7 +64,7 @@ import sys
 from pathlib import Path
 
 sortie = Path(sys.argv[1])
-lock = json.loads(Path("crates/colophon-app/package-lock.json").read_text())
+lock = json.loads(Path("crates/booklibre-app/package-lock.json").read_text())
 paquets = {}
 for chemin, info in lock.get("packages", {}).items():
     if not chemin.startswith("node_modules/"):

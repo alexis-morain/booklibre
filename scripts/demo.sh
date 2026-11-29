@@ -36,7 +36,7 @@ PY="${DEMO_PYTHON:-$(command -v python3 || command -v python || true)}"
 "$PY" -c "import PIL" 2>/dev/null || { echo "Pillow manque : pip install Pillow" >&2; exit 1; }
 
 # Un build natif en cours n'est pas à déranger : ce script ne le lance ni ne le coupe.
-APP=crates/colophon-app
+APP=crates/booklibre-app
 "$PY" scripts/demo-enregistrer.py "$ALBUM_FR" "$ALBUM_EN" "$APP/demo-data"
 
 (cd "$APP" && npm run build:demo)

@@ -56,9 +56,9 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-          cache-dependency-path: crates/colophon-app/package-lock.json
+          cache-dependency-path: crates/booklibre-app/package-lock.json
       - name: npm ci
-        working-directory: crates/colophon-app
+        working-directory: crates/booklibre-app
         run: npm ci
       - name: check.sh
         shell: bash
@@ -117,10 +117,10 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-          cache-dependency-path: crates/colophon-app/package-lock.json
+          cache-dependency-path: crates/booklibre-app/package-lock.json
 
       - name: npm ci
-        working-directory: crates/colophon-app
+        working-directory: crates/booklibre-app
         run: npm ci
 
       # Les notices des licences tierces voyagent dans le binaire : l'écran
@@ -155,7 +155,7 @@ jobs:
       # dans le dépôt. Sans elle, le bundle sort quand même : ce sont les
       # artefacts de mise à jour, et eux seuls, qui ne sont pas produits.
       - name: Bundle
-        working-directory: crates/colophon-app
+        working-directory: crates/booklibre-app
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
