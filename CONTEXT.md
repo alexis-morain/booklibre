@@ -227,6 +227,23 @@ whichever ink reads there.
 _Avoid_: background, couleur de couverture, teinte (a teinte is one of the five
 colours proposed from the cover photograph, not the chosen fond)
 
+**Fond de page**:
+The colour of one page of a spread: a flat fill of that page, bleed included,
+under everything the template produces. Never a pattern, a texture or an
+image, so nothing about it crosses the fold. Absent means paper white. The
+cover has its own, the **fond**; the two are different fields and different
+words. Not in the code yet.
+_Avoid_: background, page colour, wallpaper
+
+**Thème**:
+A named set of choices — typeface, fonds and their inks, margins, caption
+style, the ornaments and stickers offered first, the default rhythm — that
+the album copies into the fields it already has when the theme is applied.
+`album.json` keeps only the theme's name, for the screen: an album made with
+a theme prints the same in a build that knows no themes. A spread touched by
+hand keeps its own choices when the theme changes. Not in the code yet.
+_Avoid_: template (a template is a spread layout), style, skin, preset
+
 **Quatrième**:
 The back cover: its text (`back_text`), set in its own face and size when it
 was given them, and at most one **framed photo** — a square set inside the
@@ -304,9 +321,10 @@ rectangle the template already owns.
 An object no template can generate, placed by hand, which is why it is stored —
 the first thing `album.json` has ever held beyond a template and its slots. It
 carries its box, its angle and what fills it; its order in the spread's list is
-its depth, and it sits above everything the template produced. Two of them
-exist: free text, and an ornament.
-_Avoid_: custom element, overlay, sticker, layer
+its depth, and it sits above everything the template produced. Three of them
+exist: free text, an ornament, and a map; a sticker will be the fourth.
+_Avoid_: custom element, overlay, layer (and sticker, which is one kind of
+free object, not the name of them all)
 
 **Ornament**:
 A vector drawing taken from a pack shipped with the application, designated by
@@ -314,8 +332,28 @@ its pack and its identifier — never by a file path, and never carrying its own
 paths into `album.json`. A fleuron, a rule, a divider: the vocabulary of
 typography, not of clip art, and the word « clipart » does not belong to this
 project. Its box keeps its drawing's aspect ratio, which is what makes the box
-its ink.
-_Avoid_: clipart, sticker, decoration, graphic, asset
+its ink. One ink, `Objet::couleur`.
+_Avoid_: clipart, sticker (a sticker is something else), decoration, graphic,
+asset
+
+**Sticker**:
+A drawing in colour taken from a pack shipped with the application — a heart,
+a balloon, a shell, a suitcase — designated, like an ornament, by its pack and
+its identifier, and like it a vector drawing whose box keeps its aspect ratio.
+It is not an ornament: an ornament belongs to typography and takes one ink;
+a sticker belongs to the occasion, carries its own colours, one per path, and
+may sit on a photo, counted by the linter, never across the fold. CC0 or the
+public domain only. Not in the code yet.
+_Avoid_: clipart, emoji, ornament, decoration, graphic
+
+**Carnet**:
+A family of spread layouts in the scrapbook manner: two to six photos, each
+tilted by a few degrees with a plain white border, overlapping a little,
+never at the bleed and never across the fold, so a carnet cell is never
+trimmed. The Composer chooses it only when a theme asks for it or the user
+picks it. The white border is the only frame the project has. Not in the code
+yet.
+_Avoid_: scrapbook mode, collage, free layout
 
 ## The measures
 

@@ -2,9 +2,10 @@
 //! qu'il a le droit de parler.
 //!
 //! Un ornement est un fleuron qui ferme un chapitre, un filet qui sépare deux
-//! blocs. **Ce n'est pas un clipart** : `CONTRIBUTING.md` refuse toujours les
-//! stickers, les masques, les fonds décoratifs et les cadres fantaisie, et le
-//! mot lui-même a quitté le projet.
+//! blocs. **Ce n'est pas un clipart**, ni un sticker : le sticker, admis par
+//! `CONTRIBUTING.md` depuis le 29/11, est un autre objet, en couleur ; l'ornement
+//! garde une seule encre. Les masques, les fonds à motif et les cadres fantaisie
+//! restent refusés, et le mot « clipart » a quitté le projet.
 //!
 //! **Ce module ne dessine rien.** Il rend un [`Dessin`] normalisé — des
 //! coordonnées absolues, des droites et des cubiques, rien d'autre — et
