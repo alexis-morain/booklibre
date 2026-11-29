@@ -181,7 +181,7 @@ fn load_album(path: &Path) -> Result<(PathBuf, Album, ThumbIndex), String> {
         .unwrap_or_default();
     if thumbs.is_empty() {
         return Err(format!(
-            "thumbs.json absent ou vide dans {}. Régénérez l'album avec la commande colophon.",
+            "thumbs.json absent ou vide dans {}. Régénérez l'album avec la commande booklibre.",
             dir.display()
         ));
     }

@@ -5,7 +5,6 @@ Free, offline, open source. Your photos never leave your machine, the album is
 a file you own, and you print it wherever you like.
 
 What Darktable is to Lightroom, Booklibre is to Blurb.
-Booklibre was called Colophon until version 1.0.1.
 Website: [booklibre.app](https://booklibre.app). Contact:
 [hello@booklibre.app](mailto:hello@booklibre.app).
 
