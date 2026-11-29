@@ -164,6 +164,8 @@ sur la page des releases.
   signature is checked against our key. The updater also refuses non-canonical signatures now.
 - url 2.5.9 (RUSTSEC-2026-0592: stack overflow in `Url::origin()` on nested `blob:` URLs). Our
   code never calls `Url::origin()`; the bump keeps the audit clean.
+- cookie 0.18.3 (RUSTSEC-2026-0594: private cookie nonces can repeat after `fork()`). Booklibre
+  uses no private cookies and never forks; the bump keeps the audit clean.
 
 ## [1.2.0] - 2026-10-31
 
