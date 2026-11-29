@@ -235,7 +235,7 @@ def main() -> None:
             print(f"album : {len(planches)} planches, {len(srcs)} photos")
 
             for chemin, nom in [("/__dev/curation", "curation.json"), ("/__dev/geometrie", "geometrie.json"),
-                                ("/__dev/cartes", "cartes.json"), ("/__dev/ornements", "ornements.json"),
+                                ("/__dev/cartes", "cartes.json"), ("/__dev/ornements", "ornements.json"), ("/__dev/themes", "themes.json"),
                                 ("/__dev/printers", "printers.json"), ("/__dev/releve", "releve.json")]:
                 enregistrer(chemin, None, nom)
             # La géométrie du format de l'album, par la requête du panneau Format.

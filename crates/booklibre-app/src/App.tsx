@@ -38,6 +38,7 @@ import {
   survolDossier,
   Survol,
   chargeOrnements,
+  chargeThemes,
   listPrinters,
   onBuildProgress,
   colophonSpread,
@@ -483,6 +484,7 @@ export default function App() {
   // laisse un album entier lisible.
   useEffect(() => {
     void chargeOrnements();
+    void chargeThemes();
   }, []);
 
   // Une seule interrogation, au lancement, en arrière-plan, et seulement si

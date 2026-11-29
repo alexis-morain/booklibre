@@ -242,7 +242,9 @@ style, the ornaments and stickers offered first, the default rhythm — that
 the album copies into the fields it already has when the theme is applied.
 `album.json` keeps only the theme's name, for the screen: an album made with
 a theme prints the same in a build that knows no themes. A spread touched by
-hand keeps its own choices when the theme changes. Not in the code yet.
+hand keeps its own choices when the theme changes. In the engine and the
+TypeScript port since T-s1 (no screen yet; margins and caption style wait for
+the album to have a field for them).
 _Avoid_: template (a template is a spread layout), style, skin, preset
 
 **Quatrième**:

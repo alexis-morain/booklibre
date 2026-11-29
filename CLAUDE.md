@@ -1101,6 +1101,65 @@ fonctions pures testées, le composant l'est en rendu statique. **Preuves au pap
 noir, mutant sans fond — et passe le fichier à veraPDF PDF/A-2b (sauté et annoncé si
 absent) ; le prévol Cloudprinter ne gagne aucun défaut à cause du fond.
 
+### Le thème (T-s1)
+
+**Un thème est un fichier de données, et poser un thème copie.** `core::theme`,
+`assets/themes/<id>.toml` (un par thème, `LISEZMOI.md` en tient le format), compilés par
+`include_str!` dans `theme::FICHIERS` comme le pack d'ornements, **refusés à la fabrication** :
+le test `les_themes_livres_sont_conformes_et_tous_compiles` lit le dossier, refuse un `.toml` hors
+de `FICHIERS` et la lecture de chacun nomme **le fichier, le champ et la raison** (`RefusTheme`).
+Même TOML lu à la main que `pack.toml`, avec les listes `["a", "b"]` en plus. Identifiant = nom de
+fichier, `[a-z0-9-]+`. Champs, tous facultatifs sauf `nom.fr` et `nom.en` : `police.texte` et
+`police.titres` (un **nom de famille**, jamais un fichier), `couverture.fond`, `pages.fonds`
+(1 à 6 `#rrggbb` minuscules) avec `pages.regle` (`uni`, `alterne`, `aucun`), `legendes`
+(`date`, `lieu`, `date-lieu`, `rien`), `densite`, `ornements` (validés contre le pack) et
+`stickers` (validés en forme seulement). **Marges et style de légende n'y sont pas** : l'album n'a
+pas de champ pour eux. Le dossier est vide : les cinq thèmes réels sont T-s3, les tests portent
+deux thèmes d'essai et douze fichiers mal formés.
+
+**`appliquer_theme(album, theme, faces)` et `retirer_theme(album, theme, faces)` sont pures**
+(`theme.ts` en est le miroir, tenu par `theme.fixture.json` que le moteur écrit :
+`BOOKLIBRE_REGENERER=1 cargo test -p booklibre-core --lib theme::tests::la_fixture`). Poser écrit
+dans `police`, `police_titres`, `cover.fond` (une `Cover` par défaut est créée au besoin, son titre
+retombe sur celui de l'album), `fond_gauche/droite` de chaque planche, `legendes` (seul le
+*contenu*, forme de date, langue et météo restent ceux de l'album ; un album sans réglage prend les
+défauts du moteur : `jour`, `fr`), `densite`, et note **`album.theme`, le nom seulement**. Les
+planches `edited` **ou** `locked` gardent leurs fonds. `uni` pose la première couleur partout,
+`alterne` la couleur `i % n` à la planche `i` (les deux pages ensemble), `aucun` ne touche aucun fond,
+ni à la pose ni au retrait. **Une face n'est pas une donnée** : c'est un fichier copié à côté
+d'`album.json`, donc `faces` (`Faces { texte, titres }`) entre déjà résolue, et
+`theme::poser_polices(dir, theme, installees)` est l'unique effet de bord (famille trouvée parmi
+les faces installées, embarquable, ni grasse ni italique ; texte → `police.ttf|otf`, titres →
+`objet-*`). Une famille introuvable laisse la face à `None` : le champ n'est ni posé ni retiré.
+
+**Retirer a une seule règle : la comparaison de valeur.** Un champ dont la valeur actuelle est
+égale à celle que le thème poserait retourne à son absence ; une valeur différente reste.
+`edited` n'y entre pas. Trois conséquences voulues, chacune figée par un test : retirer rend
+**l'absence, pas la valeur d'avant** (aller-retour exact pour un album dont ces champs étaient
+vides) ; **une planche qui avait déjà, avant le thème, exactement la couleur du thème la perd au
+retrait** ; une planche prise en main après la pose et qui porte encore la couleur du thème la
+perd aussi. Changer de thème est retirer puis poser. **Poser ne recompose pas** : `densite` est
+posée et la prochaine composition la lira ; `legendes` pose le réglage et pas les mots sous les
+photos (`legende::poser_mentions`, que l'appelant lance). Les fonds posés sur une planche non
+épinglée disparaissent à une recomposition, qui reconstruit ces planches (à traiter avec T-s2).
+
+**`album.police_titres`, additif** (`Option<Police>`, fichier `objet-*`), lu par la légende de
+chapitre (`pdf.rs`), le titre de couverture et celui du dos (`cover.rs`) par `Ecrivain::ressource`
+comme la face d'un bloc ; absent, introuvable ou hors grammaire, la face du livre, et le PDF est
+celui d'avant à l'octet (banc `banc_octets_d_un_album_sans_objet_libre` : 214 821 o, comparé à
+`main`). Le sous-titre, la garde, le colophon et les pages de texte restent dans la face du livre.
+`BuildOptions` le porte avec `theme` (une recomposition détruit tout champ qu'elle ne porte pas) et
+`elaguer_polices_objet` le nomme. **`album.theme` est additif, sans montée de schéma, et le rendu
+ne le lit jamais** (test : mêmes octets avec et sans le nom) : un album à thème s'ouvre,
+s'enregistre et s'exporte dans un build qui ne connaît pas les thèmes.
+
+**Les thèmes arrivent à l'app comme le pack d'ornements** : `--dump-themes`, commande Tauri
+`themes`, `/__dev/themes` (et `demo-enregistrer.py` l'enregistre pour la démo web), `bridge.ts::chargeThemes`,
+`theme.ts::themes()`. **Ce qui attend T-s2** : le sélecteur ; la face des titres à l'écran
+(`scene.ts`, `font.ts` mesurent et dessinent tout en `booklibre-album`) ; le compteur
+`caractere_absent` pour cette face ; la langue du réglage `legendes` pris par défaut ; la
+résolution des polices appelée depuis une commande Tauri.
+
 ### La quatrième (1.2-d)
 
 **Trois champs additifs sur `Cover`, sans montée de schéma, comme `fond`** :
@@ -1298,7 +1357,7 @@ publiquement, réécrite le 29/11 : l'ornement typographique entre sous son nom,
 public, permis sur une photo, jamais à travers le pli), avec le fond de page uni et le bord
 blanc de la famille carnet ; masques, fonds à motif ou à image, cadres fantaisie et toute
 retouche des pixels restent refusés. `CONTEXT.md` définit les deux mots et interdit l'un
-comme synonyme de l'autre. Sticker, fond de page, thème et carnet ne sont pas encore codés.
+comme synonyme de l'autre. Sticker et carnet ne sont pas encore codés ; le fond de page l'est (F-s1, F-s2) et le thème aussi (T-s1, voir « Le thème »).
 
 **La boîte d'un ornement garde le rapport de son `viewBox`** (`Dessin::rapport`,
 `ornement.ts::rapport`), et c'est la décision dont tout le reste découle : la boîte **est**
@@ -1519,7 +1578,8 @@ que parce qu'une main l'a posé.
 
 ### Le schéma, et sa migration étagée (6.4)
 
-**`SCHEMA` vaut 3, et 3 veut dire « ce fichier peut porter des objets libres ».** Rien ne
+**`SCHEMA` vaut 4** (3 : « ce fichier peut porter des objets libres » ; 4 : la carte, P-s5).
+**Le 3, qui est celui de cette section, veut dire « ce fichier peut porter des objets libres ».** Rien ne
 s'y lit autrement — `objets` et `police` sont additifs, un album de schéma 2 les lit
 déjà. La montée achète **une seule chose**, et elle la vaut : `migrate_album_folder`
 **refuse** désormais toute version au-dessus de la sienne (`SchemaTropRecent`), au lieu

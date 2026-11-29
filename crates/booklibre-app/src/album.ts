@@ -179,6 +179,15 @@ export type Album = {
    *  le droit de le gérer. Poser ou retirer ce champ n'est pas une retouche :
    *  `apercu.ts::avecApercuPartout` le fait hors de l'historique. */
   apercu?: { url: string; expire_le: string };
+  /** La face des titres (T-s1) : légendes de chapitre, titre de couverture et
+   *  du dos. Absente = la face du livre. Miroir de `model.rs::Album::police_titres`,
+   *  additif ; son fichier est un `objet-*`. Rien ne l'affiche encore : la face
+   *  des titres à l'écran attend T-s2. */
+  police_titres?: Police;
+  /** Le nom du thème posé, pour l'écran seulement : ses valeurs sont copiées
+   *  dans les champs de l'album, et le rendu ne lit jamais ce nom
+   *  (`theme.ts`). */
+  theme?: string;
 };
 
 /** Le réglage « sous les photos ». */

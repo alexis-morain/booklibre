@@ -598,6 +598,13 @@ fn ornements() -> &'static [booklibre_core::ornement::Ornement] {
     booklibre_core::ornement::pack()
 }
 
+/// The compiled themes (T-s1). Like the ornament pack, the screen reads them
+/// from the engine and keeps no list of its own.
+#[tauri::command]
+fn themes() -> &'static [booklibre_core::theme::Theme] {
+    booklibre_core::theme::themes()
+}
+
 /// The map drawings of the open album, one per range of steps. The screen
 /// draws a map from the **same** `carte::dessiner` the PDF does, so a map has
 /// one geometry and the preview cannot show a coastline the print does not.
@@ -3377,6 +3384,7 @@ pub fn run() {
             remplir_cases_vides,
             geometrie,
             ornements,
+            themes,
             cartes,
             geometrie_format,
             detected_focal,
