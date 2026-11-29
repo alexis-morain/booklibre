@@ -300,7 +300,9 @@ fn relire_l_etat_sans_apercu_connu_ne_fait_aucun_appel() {
 /// appelle sur un geste.
 #[test]
 fn ni_le_lancement_ni_l_ouverture_d_un_album_n_appellent_l_apercu() {
-    let src = include_str!("../lib.rs");
+    // Git rend les sources en CRLF sous Windows : on cherche des fins de ligne `\n`.
+    let src = include_str!("../lib.rs").replace("\r\n", "\n");
+    let src = src.as_str();
     let corps = |debut: &str| -> String {
         let i = src
             .find(debut)
@@ -577,7 +579,8 @@ fn mas_sh_refuse_un_binaire_qui_porte_l_adresse_de_l_apercu() {
     let mas = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../scripts/mas.sh"),
     )
-    .unwrap();
+    .unwrap()
+    .replace("\r\n", "\n");
     let prouver = &mas[mas.find("prouver() {").unwrap()..];
     let prouver = &prouver[..prouver.find("\n}\n").unwrap()];
     assert!(prouver.contains(r#"grep -aqF "share-api.booklibre.app" "$binaire""#));
