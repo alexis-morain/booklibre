@@ -647,7 +647,7 @@ fn l_actif_correspond_a_sa_provenance() {
 fn l_actif_se_recompile_a_l_identique() {
     let dossier = std::env::var("COLOPHON_NATURAL_EARTH").unwrap_or_else(|_| {
         format!(
-            "{}/Documents/08_IA/02_Outputs/colophon/travail/natural-earth",
+            "{}/Documents/08_IA/02_Outputs/Booklibre/travail/natural-earth",
             std::env::var("HOME").unwrap()
         )
     });

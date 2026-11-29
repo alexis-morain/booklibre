@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 mode="${1:-verifier}"
-NE="${2:-${COLOPHON_NATURAL_EARTH:-$HOME/Documents/08_IA/02_Outputs/colophon/travail/natural-earth}}"
+NE="${2:-${COLOPHON_NATURAL_EARTH:-$HOME/Documents/08_IA/02_Outputs/Booklibre/travail/natural-earth}}"
 ACTIF="crates/colophon-core/assets/carte/carte.bin"
 
 if [ ! -d "$NE/ne_10m_coastline" ]; then

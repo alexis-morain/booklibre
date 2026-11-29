@@ -50,7 +50,7 @@ CIBLE="universal-apple-darwin"
 SORTIE="target/mas"
 BUNDLE="target/$CIBLE/release/bundle/macos/Booklibre.app"
 PKG="$SORTIE/Booklibre.pkg"
-GESTION="${COLOPHON_GESTION:-$HOME/Documents/08_IA/02_Outputs/colophon}"
+GESTION="${COLOPHON_GESTION:-$HOME/Documents/08_IA/02_Outputs/Booklibre}"
 
 echouer() { echo "mas : $*" >&2; exit 1; }
 
