@@ -113,7 +113,7 @@ async function souris(type, x, y, extra = {}) {
 await focusEmule();
 await trameOuMort("avant réglage");
 
-await ev(`localStorage.setItem("colophon.rendu", ${JSON.stringify(RENDU)})`);
+await ev(`localStorage.setItem("booklibre.rendu", ${JSON.stringify(RENDU)})`);
 await send("Page.reload", { ignoreCache: false });
 await sleep(2000);
 await focusEmule();
@@ -121,7 +121,7 @@ await attendPret();
 await trameOuMort("après rechargement");
 
 const etat = await ev(
-  `({vis: document.visibilityState, focus: document.hasFocus(), rendu: localStorage.getItem("colophon.rendu"), canvas: !!document.querySelector("canvas.scene-canvas") || !!document.querySelector(".scene-canvas")})`,
+  `({vis: document.visibilityState, focus: document.hasFocus(), rendu: localStorage.getItem("booklibre.rendu"), canvas: !!document.querySelector("canvas.scene-canvas") || !!document.querySelector(".scene-canvas")})`,
 );
 if (etat.rendu !== RENDU) throw new Error("le rendu n'a pas pris : " + JSON.stringify(etat));
 

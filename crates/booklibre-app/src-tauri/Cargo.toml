@@ -1,0 +1,38 @@
+[package]
+name = "booklibre-app"
+description = "Booklibre desktop editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+# The `_lib` suffix keeps the library name distinct from the binary on Windows.
+name = "booklibre_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# La saveur Mac App Store (`scripts/mas.sh`) : bac à sable, sans updater, avec
+# les marque-pages de sécurité et NSWorkspace. Le DMG et la CI ne l'activent
+# jamais. L'updater reste une dépendance dans les deux saveurs, seul son
+# enregistrement et sa capacité sont retirés : le linker ne garde rien de ce
+# que personne n'appelle, et la preuve est faite sur le binaire (mas.sh).
+mas = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+# Compile le pont Objective-C vers PhotoKit (src/photos.m), sur macOS
+# seulement. C'est la seule dépendance que la vague 5.2 ajoute, et elle ne
+# sert qu'à la construction : rien n'entre dans le binaire hormis notre
+# propre fichier et deux frameworks du système.
+cc = "1"
+
+[dependencies]
+booklibre-core = { path = "../../booklibre-core" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2.14.1"
+tauri-plugin-process = "2.3.1"

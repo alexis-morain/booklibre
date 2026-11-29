@@ -7,7 +7,7 @@
 #   Booklibre-1.1.0-macos-x64.dmg
 #   Booklibre-1.1.0-windows-x64.msi
 #
-# Jusqu'à la 1.0.1 ils commençaient par « Colophon- ». Le site ne lit plus ces
+# Jusqu'à la 1.0.1 ils commençaient par « Booklibre- ». Le site ne lit plus ces
 # noms (il mène à `releases/latest`), mais `latest.json` les cite : le
 # manifeste et ses archives se nomment ensemble, plus bas.
 #
@@ -56,9 +56,9 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-          cache-dependency-path: crates/colophon-app/package-lock.json
+          cache-dependency-path: crates/booklibre-app/package-lock.json
       - name: npm ci
-        working-directory: crates/colophon-app
+        working-directory: crates/booklibre-app
         run: npm ci
       - name: check.sh
         shell: bash
@@ -117,10 +117,10 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-          cache-dependency-path: crates/colophon-app/package-lock.json
+          cache-dependency-path: crates/booklibre-app/package-lock.json
 
       - name: npm ci
-        working-directory: crates/colophon-app
+        working-directory: crates/booklibre-app
         run: npm ci
 
       # Les notices des licences tierces voyagent dans le binaire : l'écran
@@ -155,7 +155,7 @@ jobs:
       # dans le dépôt. Sans elle, le bundle sort quand même : ce sont les
       # artefacts de mise à jour, et eux seuls, qui ne sont pas produits.
       - name: Bundle
-        working-directory: crates/colophon-app
+        working-directory: crates/booklibre-app
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -168,13 +168,13 @@ jobs:
           # Le Worker des tarifs (1.1-f), une variable du dépôt et pas un
           # secret : une adresse publique. Absente, la release n'a ni la
           # question « Comment l'imprimer ? » ni aucun prix.
-          S_TARIFS: ${{ vars.COLOPHON_TARIFS_REEL }}
+          S_TARIFS: ${{ vars.BOOKLIBRE_TARIFS_REEL }}
           # Le relais réel (Commander), une variable du dépôt elle aussi :
           # absente, la release n'a pas le bouton Commander.
-          S_RELAIS: ${{ vars.COLOPHON_RELAIS_REEL }}
+          S_RELAIS: ${{ vars.BOOKLIBRE_RELAIS_REEL }}
           # L'API de l'aperçu partageable (A24, A30), une adresse publique :
           # absente, la release n'a pas le bouton « Partager un aperçu ».
-          S_APERCU: ${{ vars.COLOPHON_APERCU_REEL }}
+          S_APERCU: ${{ vars.BOOKLIBRE_APERCU_REEL }}
         # Tauri lit les variables Apple par leur seule présence : une
         # variable vide vaudrait un certificat vide et ferait échouer
         # l'import. Elles ne sont donc exportées que posées. Avec elles,
@@ -195,9 +195,9 @@ jobs:
           fi
           # Exportée seulement posée : vide, `core::tarifs` la refuserait et
           # le build s'arrêterait.
-          if [ -n "$S_TARIFS" ]; then export COLOPHON_TARIFS_REEL="$S_TARIFS"; fi
-          if [ -n "$S_RELAIS" ]; then export COLOPHON_RELAIS_REEL="$S_RELAIS"; fi
-          if [ -n "$S_APERCU" ]; then export COLOPHON_APERCU_REEL="$S_APERCU"; fi
+          if [ -n "$S_TARIFS" ]; then export BOOKLIBRE_TARIFS_REEL="$S_TARIFS"; fi
+          if [ -n "$S_RELAIS" ]; then export BOOKLIBRE_RELAIS_REEL="$S_RELAIS"; fi
+          if [ -n "$S_APERCU" ]; then export BOOKLIBRE_APERCU_REEL="$S_APERCU"; fi
           npm run tauri build -- \
             --target ${{ matrix.cible }} \
             --config src-tauri/tauri.release.conf.json
@@ -276,7 +276,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: colophon-${{ matrix.suffixe }}
+          name: booklibre-${{ matrix.suffixe }}
           path: publication/*
 
   publier:

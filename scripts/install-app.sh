@@ -7,19 +7,19 @@
 # choisir lequel il ouvre.
 set -e
 
-cd "$(dirname "$0")/../crates/colophon-app"
+cd "$(dirname "$0")/../crates/booklibre-app"
 npm run tauri build
 
 APP="../../target/release/bundle/macos/Booklibre.app"
 DEST="/Applications/Booklibre.app"
 ANCIEN="/Applications/Colophon.app"
 
-# Le processus s'appelle « colophon-app », pas « Booklibre » : c'est le
+# Le processus s'appelle « booklibre-app », pas « Booklibre » : c'est le
 # CFBundleExecutable, et c'est ce que pgrep voit. Écrite avec le nom
 # d'affichage, la garde ne matchait jamais — le bundle se faisait remplacer
 # sous une app qui tournait, et l'app gardait l'ancien code. Trouvé le 29/08
 # en vérifiant un correctif à l'écran : c'est l'ancien qui répondait.
-if pgrep -x colophon-app >/dev/null 2>&1; then
+if pgrep -x booklibre-app >/dev/null 2>&1; then
   echo "Booklibre tourne : quitter l'app avant de la remplacer." >&2
   exit 1
 fi

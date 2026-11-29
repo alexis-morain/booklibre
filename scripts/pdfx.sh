@@ -56,7 +56,7 @@ done
 
 # The real thing: composed albums, real photos, captions in Source Sans 3,
 # and the 300 dpi render that is what actually reaches a printer.
-TESTSETS="$HOME/Pictures/colophon-testsets"
+TESTSETS="$HOME/Pictures/booklibre-testsets"
 if [ "$FULL" = "full" ] && [ -d "$TESTSETS" ]; then
   echo "albums composés :"
   for set in corse-2013 mauritanie-2019 random-2024; do

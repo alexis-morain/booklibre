@@ -1,0 +1,17 @@
+[package]
+name = "booklibre-cli"
+description = "Booklibre command line: build an album from a folder of photos"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "booklibre"
+path = "src/main.rs"
+
+[dependencies]
+booklibre-core = { path = "../booklibre-core" }
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }
+serde_json.workspace = true

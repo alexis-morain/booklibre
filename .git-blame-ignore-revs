@@ -3,3 +3,6 @@
 
 # cargo fmt --all (#157)
 57098cff765fcaf8b27a0a6100d423400330b878
+
+# crates colophon-* -> booklibre-* (N-s2)
+600010e93267fae035a1205b6b25ada2e2dbc80b

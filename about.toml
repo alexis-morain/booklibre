@@ -29,7 +29,7 @@ targets = [
     "x86_64-pc-windows-msvc",
 ]
 
-# Colophon's own crates are not a third party to itself: their GPL-3.0 is the
+# Booklibre's own crates are not a third party to itself: their GPL-3.0 is the
 # project's licence, published at the root of the repository.
 [private]
 ignore = true

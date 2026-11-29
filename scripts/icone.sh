@@ -52,10 +52,10 @@ PY
 
 # Le jeu du bundle, par l'outil de Tauri : il écrit dans src-tauri/icons,
 # exactement les fichiers que tauri.conf.json déclare.
-(cd crates/colophon-app && npx tauri icon "../../$OUT/icone-1024.png")
-# `tauri icon` écrit aussi les jeux Android et iOS. Colophon est un logiciel
+(cd crates/booklibre-app && npx tauri icon "../../$OUT/icone-1024.png")
+# `tauri icon` écrit aussi les jeux Android et iOS. Booklibre est un logiciel
 # de bureau : ces dossiers ne partent nulle part et n'ont rien à faire dans
 # le dépôt.
-rm -rf crates/colophon-app/src-tauri/icons/android crates/colophon-app/src-tauri/icons/ios
+rm -rf crates/booklibre-app/src-tauri/icons/android crates/booklibre-app/src-tauri/icons/ios
 
-echo "icône : $SRC → crates/colophon-app/src-tauri/icons et $OUT"
+echo "icône : $SRC → crates/booklibre-app/src-tauri/icons et $OUT"

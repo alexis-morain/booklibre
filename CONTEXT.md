@@ -8,10 +8,11 @@ This is a glossary, not a specification. What the project is building lives in
 the README; what it decided and why lives in `docs/adr/`.
 
 **Booklibre**:
-The software. It was called Colophon until 1.0.1, and the code still is: the
-crates, the modules, the `COLOPHON_*` variables and the bundle identifier
-keep the old name on purpose. In anything a user reads, the software is
-Booklibre, and *colophon* is only ever the last page of the book.
+The software. It was called Colophon until 1.0.1; the code was renamed in N-s2
+(crates, modules, `BOOKLIBRE_*` variables). Only the bundle identifier, the
+import folder, the ornament pack and a few stored keys keep the old name on
+purpose. The software is Booklibre, and *colophon* is only ever the last page
+of the book.
 _Avoid_: Colophon, for the software.
 
 ## The book
@@ -467,7 +468,7 @@ Every fiche one reading of a folder produced, plus what that reading skipped
 or could not decode. Serialized, it replays a composition on a machine that
 holds no photograph; an album composed that way carries it as `releve.json`,
 and the linter measures from it. The fiches of the reference sets live in
-`crates/colophon-core/fiches/`.
+`crates/booklibre-core/fiches/`.
 _Avoid_: dump, snapshot, manifest
 
 **Voyage**:

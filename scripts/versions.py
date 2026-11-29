@@ -23,7 +23,7 @@ for flux in (sys.stdout, sys.stderr):
         flux.reconfigure(encoding="utf-8", errors="replace")
 
 RACINE = Path(__file__).resolve().parent.parent
-APP = RACINE / "crates" / "colophon-app"
+APP = RACINE / "crates" / "booklibre-app"
 
 
 def lues() -> dict[str, str]:

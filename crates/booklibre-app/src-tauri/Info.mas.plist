@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- La version Mac App Store (tauri.appstore.conf.json) prend ce fichier à
+       la place d'Info.plist. La phrase de photothèque est celle d'Info.plist
+       au caractère près, et un test le tient (lib.rs). Le chiffrement : Booklibre
+       n'en fait aucun hors de ce que le système fournit, d'où false, ce qui
+       épargne la question à chaque envoi. La catégorie est celle que
+       `bundle.category` donne déjà, écrite en clair pour App Store Connect.
+
+       La phrase que macOS montre quand Booklibre demande la photothèque.
+       PhotoKit n'offre aucun niveau lecture seule : l'énumération
+       PHAccessLevel ne connaît que AddOnly et ReadWrite, et AddOnly ne
+       permet pas de lire. macOS annoncera donc que l'application peut
+       modifier la photothèque, ce qui est faux de Booklibre. Cette phrase-ci
+       est le seul endroit où la vérité peut être rétablie, et c'est elle que
+       l'utilisateur lit vraiment. Voir src/photos.m, booklibre_photos_demander. -->
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>Booklibre reads the photos of the album you choose and copies them to a folder in your Pictures, to lay them out in a print-ready photo book. For example, if you choose your “Summer 2026” album, its photos are copied to Pictures/Booklibre/Summer 2026 and the pages are composed from them. Nothing in your photo library is ever changed or deleted.</string>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.photography</string>
+</dict>
+</plist>

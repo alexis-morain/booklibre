@@ -13,7 +13,7 @@
 #
 # Les jeux de photos de référence ne sont pas dans le dépôt (des giga-octets
 # de photos de famille) : le linter compose alors depuis leurs fiches
-# versionnées (crates/colophon-core/fiches) et rend le même verdict que sur le
+# versionnées (crates/booklibre-core/fiches) et rend le même verdict que sur le
 # Mac. Seul le PDF → PNG se saute hors macOS (sips), en le disant.
 
 name: check
@@ -60,10 +60,10 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-          cache-dependency-path: crates/colophon-app/package-lock.json
+          cache-dependency-path: crates/booklibre-app/package-lock.json
 
       - name: npm ci
-        working-directory: crates/colophon-app
+        working-directory: crates/booklibre-app
         run: npm ci
 
       - name: Pillow, pour le PDF → PNG

@@ -243,6 +243,53 @@ dependencies = [
 ]
 
 [[package]]
+name = "booklibre-app"
+version = "1.3.0"
+dependencies = [
+ "anyhow",
+ "booklibre-core",
+ "cc",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+]
+
+[[package]]
+name = "booklibre-cli"
+version = "1.3.0"
+dependencies = [
+ "anyhow",
+ "booklibre-core",
+ "clap",
+ "serde_json",
+]
+
+[[package]]
+name = "booklibre-core"
+version = "1.3.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "image",
+ "image_hasher",
+ "jiff",
+ "kamadak-exif",
+ "libc",
+ "lopdf",
+ "rayon",
+ "rustface",
+ "rusty-s3",
+ "serde",
+ "serde_json",
+ "ureq",
+ "walkdir",
+]
+
+[[package]]
 name = "brotli"
 version = "9.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -511,53 +558,6 @@ name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
-
-[[package]]
-name = "colophon-app"
-version = "1.3.0"
-dependencies = [
- "anyhow",
- "cc",
- "colophon-core",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-process",
- "tauri-plugin-updater",
-]
-
-[[package]]
-name = "colophon-cli"
-version = "1.3.0"
-dependencies = [
- "anyhow",
- "clap",
- "colophon-core",
- "serde_json",
-]
-
-[[package]]
-name = "colophon-core"
-version = "1.3.0"
-dependencies = [
- "anyhow",
- "chrono",
- "image",
- "image_hasher",
- "jiff",
- "kamadak-exif",
- "libc",
- "lopdf",
- "rayon",
- "rustface",
- "rusty-s3",
- "serde",
- "serde_json",
- "ureq",
- "walkdir",
-]
 
 [[package]]
 name = "colorchoice"

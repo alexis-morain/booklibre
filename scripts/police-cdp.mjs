@@ -7,10 +7,10 @@
 // La référence est écrite par le banc du moteur, sur les octets que l'album
 // porte à côté de lui :
 //
-//   COLOPHON_POLICE=<dossier d'album> cargo test -p colophon-core --release \
+//   BOOKLIBRE_POLICE=<dossier d'album> cargo test -p booklibre-core --release \
 //     banc_parite_ecran_papier -- --ignored --nocapture
 //
-// Et l'application tourne sur ce même album (`COLOPHON_ALBUM=<dossier> npm run
+// Et l'application tourne sur ce même album (`BOOKLIBRE_ALBUM=<dossier> npm run
 // dev`), dans l'instance Brave de la cure — `scripts/mesure-rendu.md` § « La
 // cure ». Une fenêtre borgne mesure très bien du texte, elle : rien ici ne
 // demande de trame d'animation. Ce qu'il faut, c'est que la face de l'album
@@ -26,7 +26,7 @@
 import { readFileSync } from "node:fs";
 
 const PORT = process.env.CDP_PORT ?? "9333";
-const URL = process.env.COLOPHON_URL ?? "http://localhost:1420";
+const URL = process.env.BOOKLIBRE_URL ?? "http://localhost:1420";
 const REF = JSON.parse(readFileSync(process.argv[2] ?? "/dev/stdin", "utf8"));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -101,7 +101,7 @@ async function ev(expression, awaitPromise = false) {
 // mesure ci-dessous tomberait sur le repli, et le vert ne voudrait rien dire.
 await sleep(1500);
 const chargee = await ev(
-  `document.fonts.check('100px "colophon-album"')`,
+  `document.fonts.check('100px "booklibre-album"')`,
 );
 juge("la face de l'album est chargée dans le navigateur", chargee);
 
