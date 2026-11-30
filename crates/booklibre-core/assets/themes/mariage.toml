@@ -1,0 +1,12 @@
+# Mariage : ivoire chaud, deux garaldes, un rythme calme.
+nom.fr = "Mariage"
+nom.en = "Wedding"
+police.titres = "Cormorant Garamond"
+police.texte = "EB Garamond"
+couverture.fond = "#ece3d3"
+pages.fonds = ["#fbf8f1"]
+pages.regle = "uni"
+legendes = "date"
+densite = "aeree"
+ornements = ["filet-flare", "fleuron-lys", "filet-perle", "fleuron-rose", "filet-fuseaux", "fleuron-brin"]
+stickers = []

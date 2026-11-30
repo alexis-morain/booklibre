@@ -1,0 +1,12 @@
+# Famille : l'album de l'année, couverture profonde, papier chaud.
+nom.fr = "Famille"
+nom.en = "Family"
+police.titres = "Fraunces"
+police.texte = "EB Garamond"
+couverture.fond = "#2f4a3a"
+pages.fonds = ["#faf5ea"]
+pages.regle = "uni"
+legendes = "date-lieu"
+densite = "equilibree"
+ornements = ["fleuron-lierre", "filet-feuillage", "fleuron-vigne", "separateur-rameaux", "filet-losange"]
+stickers = []

@@ -1,0 +1,12 @@
+# Naissance : une seule face, tout en douceur.
+nom.fr = "Naissance"
+nom.en = "Newborn"
+police.titres = "Nunito"
+police.texte = "Nunito"
+couverture.fond = "#dbe7f1"
+pages.fonds = ["#edf5f3"]
+pages.regle = "uni"
+legendes = "date"
+densite = "aeree"
+ornements = ["fleuron-brin", "filet-effile", "filet-olive", "fleuron-bouquet"]
+stickers = []

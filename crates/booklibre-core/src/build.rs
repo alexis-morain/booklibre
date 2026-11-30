@@ -1673,9 +1673,15 @@ pub fn write_album_json(dir: &Path, album: &model::Album) -> Result<PathBuf> {
 /// halfway never leaves a truncated face beside a book that names it.
 pub fn poser_police(dir: &Path, source: &Path, index: u32) -> Result<model::Police> {
     let data = fs::read(source).with_context(|| format!("lecture de {}", source.display()))?;
-    let face = crate::font::Face::parse(&data, index)
+    poser_police_depuis(dir, &data, index)
+}
+
+/// [`poser_police`] pour une face déjà en mémoire (celles des thèmes, que le
+/// binaire porte).
+pub fn poser_police_depuis(dir: &Path, data: &[u8], index: u32) -> Result<model::Police> {
+    let face = crate::font::Face::parse(data, index)
         .map_err(|c| anyhow::anyhow!("police illisible : {c}"))?;
-    let (nom_fichier, octets) = crate::font::extraire_pour_album(&data, index)
+    let (nom_fichier, octets) = crate::font::extraire_pour_album(data, index)
         .map_err(|c| anyhow::anyhow!("police refusée : {c}"))?;
 
     let target = dir.join(nom_fichier);
@@ -1712,8 +1718,20 @@ pub fn poser_police(dir: &Path, source: &Path, index: u32) -> Result<model::Poli
 /// n'est pas touché : la fiche entre dans l'album par l'historique de
 /// l'éditeur.
 pub fn poser_police_objet(dir: &Path, installee: &crate::font::Installee) -> Result<model::Police> {
-    let (nom_fichier, octets) = crate::font::extraire_pour_objet(installee)
-        .map_err(|c| anyhow::anyhow!("police refusée : {c}"))?;
+    let extrait = crate::font::extraire_pour_objet(installee);
+    poser_objet_extrait(dir, extrait)
+}
+
+/// [`poser_police_objet`] pour une face déjà en mémoire.
+pub fn poser_police_objet_depuis(dir: &Path, data: &[u8], index: u32) -> Result<model::Police> {
+    poser_objet_extrait(dir, crate::font::extraire_pour_objet_depuis(data, index))
+}
+
+fn poser_objet_extrait(
+    dir: &Path,
+    extrait: std::result::Result<(String, Vec<u8>), &'static str>,
+) -> Result<model::Police> {
+    let (nom_fichier, octets) = extrait.map_err(|c| anyhow::anyhow!("police refusée : {c}"))?;
     let face = crate::font::Face::parse(&octets, 0)
         .map_err(|c| anyhow::anyhow!("police illisible : {c}"))?;
 
