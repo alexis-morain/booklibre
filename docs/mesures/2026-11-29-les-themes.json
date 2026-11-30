@@ -1,0 +1,21 @@
+{
+  "date": "2026-11-29",
+  "album_d_essai": "trois planches (duo légendé, page de texte, bloc et ornement libres), 210x210, deux JPEG unis",
+  "note": "octets_ajoutes est net : sous un thème qui remplace la face du livre et celle des titres, la face par défaut (Source Sans 3, 430 Ko) n'est plus écrite dans ce PDF d'essai, d'où un solde négatif pour les faces légères. Les polices sont écrites entières, compressées par le flux.",
+  "octets_pdf_sans_theme": 215859,
+  "faces": [
+    {"famille": "Cormorant Garamond", "fichier": "CormorantGaramond-SemiBold.ttf", "octets_fichier": 774040, "octets_embarques": 694428, "sha256": "00f2c8d1c1a654dcd4a3fea9754eb03651dc78cced6103e16c465ead461a4c37"},
+    {"famille": "EB Garamond", "fichier": "EBGaramond-Regular.ttf", "octets_fichier": 518872, "octets_embarques": 408468, "sha256": "dd4b0b7c64d68b8791f9dc1410399866f3f47b611364acd06d2b6c161411350f"},
+    {"famille": "Fraunces", "fichier": "Fraunces-SemiBold.ttf", "octets_fichier": 73208, "octets_embarques": 67996, "sha256": "cc3fbf15d04c11fb71ea96df7b5f2c769e4cc5037069143178e4bfeead0dcf56"},
+    {"famille": "Nunito", "fichier": "Nunito-Regular.ttf", "octets_fichier": 132328, "octets_embarques": 93324, "sha256": "e5257a66be8923eba6d98a8c10645f72a24ed1b84bd98b396bc7e7aed1da28f9"},
+    {"famille": "Caveat", "fichier": "Caveat-Bold.ttf", "octets_fichier": 266456, "octets_embarques": 220292, "sha256": "e263c20862bf6f1b5f48505b912edbd5a1e35686c31c92b9430f2186077f284e"},
+    {"famille": "Work Sans", "fichier": "WorkSans-Regular.ttf", "octets_fichier": 192828, "octets_embarques": 97468, "sha256": "9e8b0ce90376007380e1f201447c597256ce9334a877f852ad20d751ef4ccd66"}
+  ],
+  "themes": [
+    {"id": "mariage", "octets_pdf": 379884, "octets_ajoutes": 164025},
+    {"id": "anniversaire", "octets_pdf": 101033, "octets_ajoutes": -114826},
+    {"id": "vacances", "octets_pdf": 182547, "octets_ajoutes": -33312},
+    {"id": "naissance", "octets_pdf": 108350, "octets_ajoutes": -107509},
+    {"id": "famille", "octets_pdf": 243583, "octets_ajoutes": 27724}
+  ]
+}

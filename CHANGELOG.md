@@ -16,6 +16,10 @@ sur la page des releases.
 
 ### Added
 
+- Five starter themes (Wedding, Birthday, Holidays, Newborn, Family) and the six typefaces they
+  use (Cormorant Garamond, EB Garamond, Fraunces, Nunito, Caveat, Work Sans, SIL OFL 1.1), compiled
+  into the app and tried before the machine's own faces: the same themed album now writes the same
+  PDF on macOS, Windows and Linux. Engine only, the theme screen comes next.
 - A theme is now data (engine only for now, no screen yet, no theme shipped): a file in
   `assets/themes/` naming a typeface, a cover colour, page colours, the caption setting, the
   rhythm and the ornaments offered first. Applying one copies its values into the fields an album

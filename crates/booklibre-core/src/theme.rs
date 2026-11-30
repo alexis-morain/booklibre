@@ -72,7 +72,70 @@ use std::sync::OnceLock;
 /// ligne de plus ici — `include_str!` veut un chemin littéral — et le test des
 /// thèmes livrés refuse un `.toml` du dossier qui n'y figure pas, comme une
 /// ligne ici dont le fichier a disparu.
-const FICHIERS: &[(&str, &str)] = &[];
+const FICHIERS: &[(&str, &str)] = &[
+    (
+        "mariage.toml",
+        include_str!("../assets/themes/mariage.toml"),
+    ),
+    (
+        "anniversaire.toml",
+        include_str!("../assets/themes/anniversaire.toml"),
+    ),
+    (
+        "vacances.toml",
+        include_str!("../assets/themes/vacances.toml"),
+    ),
+    (
+        "naissance.toml",
+        include_str!("../assets/themes/naissance.toml"),
+    ),
+    (
+        "famille.toml",
+        include_str!("../assets/themes/famille.toml"),
+    ),
+];
+
+/// Les six faces que le binaire porte pour les thèmes de départ (T-s3), par
+/// **nom de famille**, écrit ici une seule fois : celui que les `.toml` citent.
+/// Des instances statiques OFL 1.1 (`scripts/instancier-polices.py`, licences
+/// dans `assets/polices-themes/`). Résolues **avant** les faces de la machine :
+/// c'est ce qui fait qu'un même album à thème rend le même PDF sous macOS,
+/// Windows et Linux. Le filtre gras/italique ne s'y applique pas : Cormorant
+/// SemiBold et Caveat Bold se disent grasses, et c'est leur dessin.
+pub const FACES_EMBARQUEES: &[(&str, &[u8])] = &[
+    (
+        "Cormorant Garamond",
+        include_bytes!("../assets/polices-themes/CormorantGaramond-SemiBold.ttf"),
+    ),
+    (
+        "EB Garamond",
+        include_bytes!("../assets/polices-themes/EBGaramond-Regular.ttf"),
+    ),
+    (
+        "Fraunces",
+        include_bytes!("../assets/polices-themes/Fraunces-SemiBold.ttf"),
+    ),
+    (
+        "Nunito",
+        include_bytes!("../assets/polices-themes/Nunito-Regular.ttf"),
+    ),
+    (
+        "Caveat",
+        include_bytes!("../assets/polices-themes/Caveat-Bold.ttf"),
+    ),
+    (
+        "Work Sans",
+        include_bytes!("../assets/polices-themes/WorkSans-Regular.ttf"),
+    ),
+];
+
+/// Les octets de la face embarquée d'une famille, majuscules indifférentes.
+pub fn face_embarquee(famille: &str) -> Option<&'static [u8]> {
+    FACES_EMBARQUEES
+        .iter()
+        .find(|(f, _)| f.eq_ignore_ascii_case(famille))
+        .map(|(_, d)| *d)
+}
 
 pub const PALETTE_MIN: usize = 1;
 pub const PALETTE_MAX: usize = 6;
@@ -291,8 +354,10 @@ fn retirer_fonds(s: &mut Spread, pose: Option<&str>) {
 /// Résoudre les noms de famille du thème en faces **posées** à côté d'`album.json`
 /// (`dir`), prêtes pour [`appliquer_theme`] et [`retirer_theme`].
 ///
-/// `installees` est ce que la machine porte ([`crate::font::installed`]) ou ce
-/// que l'appelant embarque. Pour une famille, la face retenue est la première,
+/// Une famille d'abord cherchée parmi les six faces que le binaire porte
+/// ([`FACES_EMBARQUEES`], sans filtre gras/italique), puis seulement parmi
+/// `installees`, ce que la machine porte ([`crate::font::installed`]). Pour
+/// une famille installée, la face retenue est la première,
 /// dans l'ordre reçu, qui s'embarque et qui n'est ni grasse ni italique. La
 /// face du texte devient `police.ttf|otf` ([`crate::build::poser_police`]),
 /// celle des titres un fichier `objet-*` ([`crate::build::poser_police_objet`]),
@@ -315,11 +380,19 @@ pub fn poser_polices(
         })
     };
     let mut faces = Faces::default();
-    if let Some(i) = theme.police_texte.as_deref().and_then(trouve) {
-        faces.texte = Some(crate::build::poser_police(dir, &i.chemin, i.face.index)?);
+    if let Some(nom) = theme.police_texte.as_deref() {
+        if let Some(d) = face_embarquee(nom) {
+            faces.texte = Some(crate::build::poser_police_depuis(dir, d, 0)?);
+        } else if let Some(i) = trouve(nom) {
+            faces.texte = Some(crate::build::poser_police(dir, &i.chemin, i.face.index)?);
+        }
     }
-    if let Some(i) = theme.police_titres.as_deref().and_then(trouve) {
-        faces.titres = Some(crate::build::poser_police_objet(dir, i)?);
+    if let Some(nom) = theme.police_titres.as_deref() {
+        if let Some(d) = face_embarquee(nom) {
+            faces.titres = Some(crate::build::poser_police_objet_depuis(dir, d, 0)?);
+        } else if let Some(i) = trouve(nom) {
+            faces.titres = Some(crate::build::poser_police_objet(dir, i)?);
+        }
     }
     Ok(faces)
 }

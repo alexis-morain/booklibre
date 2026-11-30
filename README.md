@@ -388,6 +388,8 @@ What ships inside the app, each with its licence next to it in
 `crates/booklibre-core/assets/`:
 
 - the default typeface, Source Sans 3, under the SIL Open Font License;
+- six more typefaces for the starter themes (Cormorant Garamond, EB Garamond,
+  Fraunces, Nunito, Caveat, Work Sans), each under the SIL Open Font License;
 - the sRGB colour profile the PDF carries, published by the International
   Color Consortium;
 - the town names used for chapter titles, from GeoNames, under CC BY 4.0;

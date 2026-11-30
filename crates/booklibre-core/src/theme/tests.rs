@@ -275,12 +275,18 @@ fn les_themes_livres_sont_conformes_et_tous_compiles() {
         .filter(|n| n.ends_with(".toml"))
         .collect();
     sur_disque.sort();
-    let mut compiles: Vec<&str> = FICHIERS.iter().map(|(n, _)| *n).collect();
-    compiles.sort();
-    assert_eq!(sur_disque, compiles, "assets/themes et FICHIERS divergent");
+    let compiles: Vec<&str> = FICHIERS.iter().map(|(n, _)| *n).collect();
+    if let Some(m) = ecart_dossier(&sur_disque, &compiles) {
+        panic!("{m}");
+    }
     for (nom, src) in FICHIERS {
         let sur_le_disque = std::fs::read_to_string(dossier.join(nom)).unwrap();
-        assert_eq!(*src, sur_le_disque.as_str(), "{nom}");
+        // Comparés en valeurs, pas en octets : Windows extrait en CRLF.
+        assert_eq!(
+            src.replace("\r\n", "\n"),
+            sur_le_disque.replace("\r\n", "\n"),
+            "{nom}"
+        );
     }
     // Lus pour de bon : un refus panique ici avec son message.
     let t = themes();
@@ -765,4 +771,200 @@ fn la_fixture_de_parite_est_celle_du_moteur() {
         committee == serde_json::Value::Array(fixture),
         "theme.fixture.json n'est plus celle du moteur : BOOKLIBRE_REGENERER=1 cargo test -p booklibre-core --lib theme::tests::la_fixture_de_parite"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Les thèmes de départ (T-s3)
+// ---------------------------------------------------------------------------
+
+/// Ce que dit le test des thèmes livrés quand le dossier et `FICHIERS`
+/// divergent : **le fichier** qui manque d'un côté, nommé.
+fn ecart_dossier(sur_disque: &[String], compiles: &[&str]) -> Option<String> {
+    let mut m = Vec::new();
+    for f in sur_disque {
+        if !compiles.contains(&f.as_str()) {
+            m.push(format!(
+                "assets/themes/{f} n'est pas inscrit dans theme::FICHIERS (ajouter sa ligne include_str!)"
+            ));
+        }
+    }
+    for f in compiles {
+        if !sur_disque.iter().any(|d| d == f) {
+            m.push(format!("theme::FICHIERS cite {f}, absent de assets/themes"));
+        }
+    }
+    (!m.is_empty()).then(|| m.join(" ; "))
+}
+
+#[test]
+fn un_toml_pose_sans_etre_inscrit_est_nomme() {
+    let disque = vec!["mariage.toml".to_string(), "oublie.toml".to_string()];
+    let m = ecart_dossier(&disque, &["mariage.toml"]).expect("écart");
+    assert!(m.contains("assets/themes/oublie.toml"), "{m}");
+    assert!(!m.contains("mariage"), "{m}");
+    let m = ecart_dossier(&disque[..1], &["mariage.toml", "fantome.toml"]).expect("écart");
+    assert!(m.contains("fantome.toml"), "{m}");
+    assert!(ecart_dossier(&disque, &["mariage.toml", "oublie.toml"]).is_none());
+}
+
+const DEPART: [&str; 5] = [
+    "mariage",
+    "anniversaire",
+    "vacances",
+    "naissance",
+    "famille",
+];
+
+fn hex_de(c: &str) -> [f64; 3] {
+    crate::couleur::parse(c).unwrap_or_else(|| panic!("couleur {c}"))
+}
+
+#[test]
+fn les_cinq_themes_de_depart_sont_livres_et_contrastes() {
+    let mut ids: Vec<&str> = themes().iter().map(|t| t.id.as_str()).collect();
+    ids.sort();
+    let mut attendu = DEPART.to_vec();
+    attendu.sort();
+    assert_eq!(ids, attendu);
+    for t in themes() {
+        assert!(t.stickers.is_empty(), "{} : stickers à S-s3", t.id);
+        assert!(
+            (3..=6).contains(&t.ornements.len()),
+            "{} : {} ornements",
+            t.id,
+            t.ornements.len()
+        );
+        assert!(
+            t.police_texte.is_some() && t.police_titres.is_some(),
+            "{}",
+            t.id
+        );
+        assert!(
+            !t.pages_fonds.is_empty() && t.couverture_fond.is_some(),
+            "{}",
+            t.id
+        );
+        for f in &t.pages_fonds {
+            let fond = hex_de(f);
+            // Très pâle, et l'encre par défaut s'y lit.
+            assert!(
+                crate::couleur::luminance(fond) > 0.8,
+                "{} : {f} trop soutenu",
+                t.id
+            );
+            let c = crate::couleur::contraste(fond, crate::pdf::TEXT_INK);
+            assert!(
+                c >= crate::couleur::CONTRASTE_MIN,
+                "{} : {f} contraste {c:.2}",
+                t.id
+            );
+        }
+        // Le titre de couverture : l'encre ou le papier, celle qui se lit.
+        let fond = hex_de(t.couverture_fond.as_deref().unwrap());
+        let encre = crate::couleur::encre_lisible(fond, crate::pdf::TEXT_INK, crate::cover::PAPER);
+        let c = crate::couleur::contraste(fond, encre);
+        assert!(
+            c >= crate::couleur::CONTRASTE_MIN,
+            "{} : couverture {c:.2}",
+            t.id
+        );
+        // Le noir des règles : « alterne » a plus d'une couleur, « uni » une.
+        match t.pages_regle {
+            Some(Regle::Alterne) => assert!(t.pages_fonds.len() > 1, "{}", t.id),
+            _ => {}
+        }
+        // « dense » n'est pas offerte.
+        assert!(
+            t.densite.map_or(true, |d| Densite::offertes().contains(&d)),
+            "{}",
+            t.id
+        );
+    }
+}
+
+/// D5 : une machine sans aucune face installée résout toutes les familles des
+/// cinq thèmes, parce que les six faces sont dans le binaire.
+#[test]
+fn sans_face_installee_les_cinq_themes_resolvent_toutes_leurs_familles() {
+    for t in themes() {
+        let dir = std::env::temp_dir().join(format!(
+            "booklibre-theme-embarquees-{}-{}",
+            std::process::id(),
+            t.id
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = poser_polices(&dir, t, &[]).unwrap();
+        let texte = f.texte.unwrap_or_else(|| panic!("{} : texte", t.id));
+        let titres = f.titres.unwrap_or_else(|| panic!("{} : titres", t.id));
+        assert!(dir.join(&texte.fichier).is_file() && dir.join(&titres.fichier).is_file());
+        assert!(
+            crate::font::fichier_objet_valide(&titres.fichier),
+            "{}",
+            titres.fichier
+        );
+        // La face posée est lisible par le moteur d'écriture.
+        crate::font::Embarquee::depuis(std::fs::read(dir.join(&texte.fichier)).unwrap(), 0)
+            .unwrap_or_else(|c| panic!("{} texte : {c}", t.id));
+        crate::font::Embarquee::depuis(std::fs::read(dir.join(&titres.fichier)).unwrap(), 0)
+            .unwrap_or_else(|c| panic!("{} titres : {c}", t.id));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Les faces embarquées passent avant celles de la machine : une « EB
+/// Garamond » installée ne change pas le fichier posé.
+#[test]
+fn les_faces_embarquees_passent_avant_les_installees() {
+    let dir = std::env::temp_dir().join(format!("booklibre-theme-avant-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("source.ttf");
+    std::fs::write(&source, crate::font::tests::face_latin1()).unwrap();
+    let ins = vec![installee(source, "EB Garamond")];
+    let t = par_id("mariage").unwrap();
+    let f = poser_polices(&dir, t, &ins).unwrap();
+    let posee = std::fs::read(dir.join(&f.texte.unwrap().fichier)).unwrap();
+    let face = crate::font::Face::parse(&posee, 0).unwrap();
+    assert_eq!(face.postscript, "EBGaramond-Regular");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Chaque famille citée par un thème est dans la table, une seule fois, et
+/// chaque face de la table a sa licence à côté.
+#[test]
+fn les_six_faces_sont_dans_la_table_avec_leur_licence() {
+    assert_eq!(FACES_EMBARQUEES.len(), 6);
+    for t in themes() {
+        for nom in [&t.police_texte, &t.police_titres].into_iter().flatten() {
+            assert!(face_embarquee(nom).is_some(), "{} cite {nom}", t.id);
+        }
+    }
+    let dossier = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/polices-themes");
+    for (famille, octets) in FACES_EMBARQUEES {
+        let face = crate::font::Face::parse(octets, 0).unwrap();
+        assert!(face.embeddable(), "{famille}");
+        assert!(
+            ["àâçéèêëîïôœùûüÿ«»’–—…€"]
+                .iter()
+                .all(|cs| cs
+                    .chars()
+                    .all(|c| crate::font::Embarquee::depuis(octets.to_vec(), 0)
+                        .unwrap()
+                        .glyphes(&c.to_string())
+                        .iter()
+                        .all(|(_, o)| *o == c))),
+            "{famille} : jeu français incomplet"
+        );
+    }
+    for lic in [
+        "cormorantgaramond",
+        "ebgaramond",
+        "fraunces",
+        "nunito",
+        "caveat",
+        "worksans",
+    ] {
+        assert!(dossier.join(format!("{lic}.OFL.txt")).is_file(), "{lic}");
+    }
 }

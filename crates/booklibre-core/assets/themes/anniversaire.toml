@@ -1,0 +1,12 @@
+# Anniversaire : couverture franche, trois pastels qui alternent.
+nom.fr = "Anniversaire"
+nom.en = "Birthday"
+police.titres = "Fraunces"
+police.texte = "Nunito"
+couverture.fond = "#c2255c"
+pages.fonds = ["#fde8ef", "#e6f0fb", "#fff6d5"]
+pages.regle = "alterne"
+legendes = "date"
+densite = "equilibree"
+ornements = ["fleuron-trophee", "separateur-boucles", "filet-fleurettes", "fleuron-grappe", "separateur-spirales"]
+stickers = []

@@ -1,0 +1,14 @@
+# Vacances : bleu profond, sable et ciel qui alternent, légendes datées et situées.
+# Écart assumé : la densité reste « equilibree », parce que « dense » n'est pas
+# offerte (layout::Densite::offertes) ; à passer en « dense » le jour où elle l'est.
+nom.fr = "Vacances"
+nom.en = "Holidays"
+police.titres = "Caveat"
+police.texte = "Work Sans"
+couverture.fond = "#1f5f8b"
+pages.fonds = ["#f8f1e2", "#e9f3f8"]
+pages.regle = "alterne"
+legendes = "date-lieu"
+densite = "equilibree"
+ornements = ["separateur-vague", "filet-ondule", "fleuron-oiseau", "filet-frise"]
+stickers = []

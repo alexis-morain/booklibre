@@ -846,12 +846,20 @@ pub fn extraire_pour_objet(
     installee: &Installee,
 ) -> std::result::Result<(String, Vec<u8>), &'static str> {
     let data = std::fs::read(&installee.chemin).map_err(|_| REFUS_ILLISIBLE)?;
-    let index = installee.face.index;
-    let face = Face::parse(&data, index)?;
+    extraire_pour_objet_depuis(&data, installee.face.index)
+}
+
+/// [`extraire_pour_objet`] pour une face déjà en mémoire : celles que le
+/// binaire porte (les faces des thèmes) n'ont pas de fichier à lire.
+pub fn extraire_pour_objet_depuis(
+    data: &[u8],
+    index: u32,
+) -> std::result::Result<(String, Vec<u8>), &'static str> {
+    let face = Face::parse(data, index)?;
     let genre = face.genre.ok_or(REFUS_BITMAP_SEULEMENT)?;
     Ok((
         fichier_objet(&face.postscript, genre),
-        Face::extraire(&data, index)?,
+        Face::extraire(data, index)?,
     ))
 }
 
