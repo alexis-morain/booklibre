@@ -11,4 +11,4 @@ pages.regle = "alterne"
 legendes = "date-lieu"
 densite = "equilibree"
 ornements = ["separateur-vague", "filet-ondule", "fleuron-oiseau", "filet-frise"]
-stickers = []
+stickers = ["palmier", "valise", "avion", "voilier", "parasol", "coquillage", "vague", "ile", "soleil", "appareil-photo", "lunettes-de-soleil", "tongs", "bouee", "etoile-de-mer", "crabe", "poisson", "ancre", "phare", "mouettes", "boussole", "repere", "billet", "timbre", "sac-a-dos", "tente", "montagnes", "voiture", "glace", "ananas", "pasteque", "velo", "cerf-volant", "panier", "nuage", "etoile", "cadre"]

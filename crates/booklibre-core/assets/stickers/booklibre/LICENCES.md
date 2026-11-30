@@ -1,0 +1,119 @@
+# Stickers — provenance et licences
+
+Chaque sticker livré avec Booklibre a été **dessiné pour Booklibre** (dessins de
+l'agent, pour Alexis Morain) et est donné en **CC0-1.0** : aucune source
+tierce, aucune attribution exigée. Aucune autre licence n'entre dans ce pack.
+
+Une ligne par fichier de `booklibre/`. Un test du dépôt rougit s'il y a un
+`.svg` sans ligne ici, une ligne sans `.svg`, ou une ligne qui ne dit pas ce
+que `pack.toml` dit du même sticker.
+
+| identifiant | licence | auteur | provenance |
+|---|---|---|---|
+| `coeur` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `coeurs-deux` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `etoile` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `etoiles-trois` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `soleil` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `lune` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `nuage` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `arc-en-ciel` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `fleur` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `tulipe` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `branche` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `appareil-photo` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `cadeau` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `noeud` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `ballon-rouge` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `ballon-bleu` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `ballon-jaune` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `ballons` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `gateau` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `part-de-gateau` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `cupcake` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `bougie` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `chapeau-de-fete` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `fanions` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `confettis` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `serpentin` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `mirliton` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `sucette` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `glace` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `couronne` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `maison` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `arbre` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `sapin` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `chien` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `chat` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `velo` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `cerf-volant` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `tasse` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `livre` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `ballon-de-foot` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `pomme` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `oiseau` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `papillon` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `coccinelle` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `champignon` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `feuille-d-automne` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `cadre` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `panier` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `crayon` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `alliances` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `bague` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `gateau-de-mariage` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `colombe` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `colombes` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `coupes` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `champagne` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `bouquet` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `cloches` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `enveloppe` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `noeud-papillon` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `rose` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `couronne-de-fleurs` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `coeur-fleche` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `bougies-mariage` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `petales` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `biberon` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `tetine` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `hochet` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `nounours` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `poussette` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `pieds` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `main` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `body` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `chaussons` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `canard` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `lapin` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `cubes` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `epingle` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `mobile` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `berceau` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `palmier` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `ile` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `valise` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `avion` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `voilier` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `vague` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `coquillage` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `etoile-de-mer` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `poisson` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `parasol` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `lunettes-de-soleil` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `tongs` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `montagnes` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `tente` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `boussole` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `repere` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `voiture` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `ancre` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `bouee` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `crabe` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `billet` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `sac-a-dos` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `mouettes` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `phare` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `ananas` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `pasteque` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `timbre` | CC0-1.0 | Booklibre | dessiné pour Booklibre |

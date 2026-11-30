@@ -1113,7 +1113,7 @@ fichier, `[a-z0-9-]+`. Champs, tous facultatifs sauf `nom.fr` et `nom.en` : `pol
 `police.titres` (un **nom de famille**, jamais un fichier), `couverture.fond`, `pages.fonds`
 (1 à 6 `#rrggbb` minuscules) avec `pages.regle` (`uni`, `alterne`, `aucun`), `legendes`
 (`date`, `lieu`, `date-lieu`, `rien`), `densite`, `ornements` (validés contre le pack) et
-`stickers` (validés en forme seulement). **Marges et style de légende n'y sont pas** : l'album n'a
+`stickers` (en forme au chargement ; qu'ils existent dans le pack exposé, un test le tient). **Marges et style de légende n'y sont pas** : l'album n'a
 pas de champ pour eux. Les cinq thèmes réels sont dans le dossier (T-s3, section suivante) ; les tests portent
 en plus deux thèmes d'essai et douze fichiers mal formés.
 
@@ -1163,7 +1163,7 @@ des polices par une commande Tauri sont faits.
 ### Les thèmes de départ (T-s3)
 
 **Cinq thèmes, six faces dans le binaire.** `assets/themes/{mariage,anniversaire,vacances,naissance,famille}.toml`
-(inscrits dans `FICHIERS`, `stickers = []` : S-s3 les rattache). Palette de pages **très pâle**
+(inscrits dans `FICHIERS` ; leur champ `stickers` est rempli par S-s3, voir « Le pack de stickers »). Palette de pages **très pâle**
 (luminance > 0,8, 4,5:1 contre `pdf::TEXT_INK`) et titre de couverture lisible
 (`encre_lisible`) : un test par thème. **Vacances reste en `equilibree`** : `dense` n'est pas
 offerte (`Densite::offertes`), le `.toml` le dit en commentaire.
@@ -1535,12 +1535,12 @@ ignorer. Plafonds de la note, refusés **à la fabrication du pack** : 16 Ko de 
 **Le PDF** : `pdf::poser_dessin` (le `q`, la rotation, la matrice du `viewBox`) est écrit une fois
 pour l'ornement et le sticker — l'ornement rend les mêmes octets qu'avant —, puis `sticker_chemins`
 écrit `r g b rg` quand la couleur change, jamais `g`. Un nom que le catalogue ne porte pas ne dessine
-rien et ne fait rien échouer. **Le pack livré n'existe pas encore** : `assets/stickers/test/` (trois
-dessins CC0, pack `"test"`, `sticker::PACK_DE_TEST`) donne de la matière aux tests. **Il n'est
+rien et ne fait rien échouer. **Deux packs** : `assets/stickers/test/` (trois
+dessins CC0, pack `"test"`, `sticker::PACK_DE_TEST`) donne de la matière aux tests, et le pack livré `booklibre` (S-s3, section suivante). **Il n'est
 jamais exposé** : `sticker::exposes()` (le catalogue moins lui) est la seule liste que rendent la
 commande Tauri `stickers`, `--dump-stickers` et `/__dev/stickers` ; seul `--dump-stickers
 --avec-stickers-de-test` le donne, pour les tests. Le moteur, lui, le résout toujours (`catalogue`,
-`par_id`, PDF, prévol). S-s3 apporte le vrai pack, ses thèmes et `LICENCES.md`. L'app lit la liste
+`par_id`, PDF, prévol). S-s3 a apporté le vrai pack, ses thèmes et `LICENCES.md`. L'app lit la liste
 exposée comme celle des ornements (`sticker.ts`) ; `demo-enregistrer.py` enregistre la route.
 **Deux listes côté app depuis S-s2** : voir « Le sélecteur de stickers ».
 
@@ -1588,8 +1588,40 @@ déclencheur « Sticker » ou « Ornement ») ferait renvoyer les flèches par l
 d'`App` (un `BUTTON` focalisé garde ses touches), et le proxy de l'objet posé les prendrait pour
 marcher d'une case à l'autre au lieu de pousser l'objet. Au corps, les flèches poussent l'objet
 (`nudgeObjet`). Les grilles ouvertes depuis le menu se ferment au changement d'album, de planche ou de vue.
-Non fait ici : le pack et ses thèmes (S-s3), le menu contextuel d'un sticker déjà posé (il n'a que
+Non fait ici : le menu contextuel d'un sticker déjà posé (il n'a que
 les entrées des objets libres).
+
+### Le pack de stickers (S-s3)
+
+**Le pack `booklibre`** (`sticker::PACK_LIVRE`, `assets/stickers/booklibre/`) : **107 stickers**, CC0-1.0,
+dessinés pour Booklibre par l'agent à la demande d'Alexis Morain (aucune source tierce, D2). Le seul pack
+que `exposes()` rende. Les SVG viennent de `depot/stickers/svg/` (côté gestion, `fabriquer.py` les écrit
+depuis `registre.py` et `pack_*.py`) : **le dépôt ne garde pas le script de fabrication**, il n'est pas
+l'outil d'un contributeur, et le pack est des fichiers qu'on remplace. `cigogne.svg`, orphelin de
+`depot/stickers/svg/` (hors registre), n'est pas entré. `pack.toml` porte, par sticker, id, fichier,
+`titre.fr`, `titre.en` (les noms vocaux, **distincts** d'un sticker à l'autre : un test), licence, auteur
+(`Booklibre`), source ; les noms ont été écrits à la main depuis l'id, **en anglais américain** (Airplane, Ladybug, Stroller, Soccer ball, Life ring : public mondial). Les fichiers sont compilés par la
+macro `fichiers!` de `sticker.rs` : ajouter un sticker, c'est le `.svg`, son bloc `pack.toml`, sa ligne de
+`LICENCES.md` **et** son id dans `PACKS` (un test compare le dossier à la liste compilée).
+
+**`LICENCES.md` est écrit à la main**, une ligne de tableau par fichier (contrairement à celui des
+ornements, engendré). **Les trois refus, chacun testé sur le pack réel et sur un cas fabriqué** :
+*licence* (`verifier_licences` : un `.svg` sans ligne, une ligne sans `.svg`, un doublon, une
+contradiction avec le manifeste), *champ* (chacun des sept champs retiré du manifeste livré, un champ vide
+valant absent), *sous-ensemble* (le lecteur sur les 107 : chemins seuls, `fill`, 16 Ko, 24 couleurs ;
+mesuré : max 2 083 o et 7 couleurs). Chaque refus a été **vu rouge sur le pack réel muté**
+(ligne retirée, `.svg` orphelin, `titre.en` retiré, `stroke` ajouté), puis remis.
+
+**Les thèmes** : `stickers` des cinq `.toml` (29, 29, 36, 34 et 50) vient du registre, **les plus évidents
+du thème d'abord** (alliances, gâteau, palmier, biberon, maison), les partagés ensuite. Un test (`theme/tests.rs`)
+exige que chaque id existe dans le pack exposé, sans doublon, et que chaque sticker soit rangé par un
+thème au moins. **`EMPREINTES_THEMES` n'a pas bougé** : poser un thème ne pose aucun sticker. Le sélecteur
+montre « Thème : X » puis « Tous les stickers ». **PDF** : un sticker de chaque thème dans un même PDF
+passe PDF/A-2b (`un_sticker_de_chaque_theme_passe_pdf_a_2b`, veraPDF requis comme les thèmes) ;
+`scripts/ornement-encre.py` mesure aussi cinq stickers du vrai pack (voilier, gâteau, boussole, colombe
+tournée, phare), sans le ralentir (1,14 s avant et après). **Poids** :
+`docs/mesures/2026-11-30-le-pack-de-stickers.json` (+165 Ko au binaire, rien au bundle web ; `--dump-stickers`
+pèse 1,1 Mo en JSON et part **deux fois** à l'ouverture, `stickers` et `stickers_connus`).
 
 ### L'ornement se pose (6.3 s2)
 

@@ -27,6 +27,11 @@ sur la page des releases.
   schema 5; the 1.3.0 reads an album that carries a sticker as « unreadable » (nothing is lost, the
   file is not rewritten). From this build on the schema version is read first, so a future schema
   is refused by name. An album without stickers writes the same PDF as before, byte for byte.
+- The sticker pack (S-s3): 107 colour stickers drawn for Booklibre and given under CC0-1.0
+  (weddings, birthdays, holidays, newborns, family, from rings and cakes to palm trees and prams),
+  with a French and an English name each for screen readers. The picker now shows them, and each
+  theme offers its own first, the most obvious ones at the top. The pack adds about 165 KB to the
+  app. An album without stickers writes the same PDF as before, byte for byte.
 - The sticker picker (S-s2): a "Sticker" button next to "Ornament" in the properties column and a
   "Sticker" entry in a page's context menu, one picker apart from the ornaments'. Stickers are
   grouped by theme: the album's theme first, in the order the theme names them, then all the

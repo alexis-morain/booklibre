@@ -9,4 +9,4 @@ pages.regle = "uni"
 legendes = "date"
 densite = "aeree"
 ornements = ["filet-flare", "fleuron-lys", "filet-perle", "fleuron-rose", "filet-fuseaux", "fleuron-brin"]
-stickers = []
+stickers = ["alliances", "coeurs-deux", "colombes", "gateau-de-mariage", "bouquet", "coupes", "cloches", "bague", "coeur-fleche", "couronne-de-fleurs", "rose", "noeud-papillon", "champagne", "colombe", "bougies-mariage", "petales", "enveloppe", "coeur", "etoiles-trois", "fleur", "branche", "noeud", "papillon", "confettis", "fanions", "bougie", "appareil-photo", "cadre", "voiture"]

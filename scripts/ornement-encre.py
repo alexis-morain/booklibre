@@ -71,6 +71,16 @@ POSES = [
     {"type": "sticker", "pack": "test", "id": "coeur", "x": 40.0, "y": 100.0, "w": 40.0, "h": 35.2, "angle": 0.0},
     {"type": "sticker", "pack": "test", "id": "ballon-rouge", "x": 100.0, "y": 100.0, "w": 25.0, "h": 50.117, "angle": -30.0},
     {"type": "sticker", "pack": "test", "id": "palmier", "x": 250.0, "y": 130.0, "w": 30.0, "h": 36.0, "angle": 0.0},
+    # Le vrai pack (`sticker::PACK_LIVRE`, S-s3), cinq dessins de formes
+    # différentes (voile et mât, gâteau à étages, cadran, ailes déployées, tour
+    # étroite), le dernier tourné. Les boîtes gardent le rapport du `viewBox`
+    # (101,02:97,23, 88:91, 92:96, 102:68, 100:98). Le test du pack tient les
+    # 107 au sous-ensemble ; cette sonde tient que la boîte est l'encre.
+    {"type": "sticker", "pack": "booklibre", "id": "voilier", "x": 20.0, "y": 10.0, "w": 40.0, "h": 38.505, "angle": 0.0},
+    {"type": "sticker", "pack": "booklibre", "id": "gateau", "x": 200.0, "y": 20.0, "w": 30.0, "h": 31.023, "angle": 0.0},
+    {"type": "sticker", "pack": "booklibre", "id": "boussole", "x": 140.0, "y": 100.0, "w": 30.0, "h": 31.304, "angle": 0.0},
+    {"type": "sticker", "pack": "booklibre", "id": "colombe", "x": 30.0, "y": 150.0, "w": 50.0, "h": 33.333, "angle": 15.0},
+    {"type": "sticker", "pack": "booklibre", "id": "phare", "x": 320.0, "y": 40.0, "w": 30.0, "h": 29.4, "angle": 0.0},
 ]
 
 

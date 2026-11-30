@@ -197,7 +197,8 @@ pub struct Theme {
     pub densite: Option<Densite>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ornements: Vec<String>,
-    /// Lus et validés en forme seulement : le pack de stickers n'existe pas encore.
+    /// Identifiants du pack exposé, proposés en premier dans l'ordre ; un test vérifie
+    /// que chacun existe (`les_stickers_des_themes_existent_et_le_pack_est_range`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stickers: Vec<String>,
 }

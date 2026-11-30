@@ -848,6 +848,35 @@ const DEPART: [&str; 5] = [
     "famille",
 ];
 
+/// Chaque identifiant de sticker d'un thème existe dans le pack **exposé** (jamais
+/// le pack d'essai), sans doublon, et chaque sticker exposé est proposé par au
+/// moins un thème : un dessin que nul thème ne range ne serait trouvé que dans
+/// « Tous les stickers ».
+#[test]
+fn les_stickers_des_themes_existent_et_le_pack_est_range() {
+    let exposes = crate::sticker::exposes();
+    let mut rattaches = std::collections::HashSet::new();
+    for t in themes() {
+        let mut vus = std::collections::HashSet::new();
+        for id in &t.stickers {
+            assert!(
+                exposes.iter().any(|s| &s.id == id),
+                "{} : le sticker « {id} » n'est pas dans le pack exposé",
+                t.id
+            );
+            assert!(vus.insert(id), "{} : « {id} » deux fois", t.id);
+            rattaches.insert(id.as_str());
+        }
+    }
+    for s in &exposes {
+        assert!(
+            rattaches.contains(s.id.as_str()),
+            "le sticker « {} » n'est rangé par aucun thème",
+            s.id
+        );
+    }
+}
+
 fn hex_de(c: &str) -> [f64; 3] {
     crate::couleur::parse(c).unwrap_or_else(|| panic!("couleur {c}"))
 }
@@ -860,7 +889,12 @@ fn les_cinq_themes_de_depart_sont_livres_et_contrastes() {
     attendu.sort();
     assert_eq!(ids, attendu);
     for t in themes() {
-        assert!(t.stickers.is_empty(), "{} : stickers à S-s3", t.id);
+        assert!(
+            t.stickers.len() >= 29,
+            "{} : {} stickers, une trentaine au départ",
+            t.id,
+            t.stickers.len()
+        );
         assert!(
             (3..=6).contains(&t.ornements.len()),
             "{} : {} ornements",
