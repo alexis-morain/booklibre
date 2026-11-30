@@ -453,6 +453,10 @@ fn poser_le_theme(
         anyhow::anyhow!("thème inconnu : {id} ({})", ids.join(", "))
     })?;
     std::fs::create_dir_all(&cli.out)?;
+    // Un dossier qu'on ne sait pas lister est un dossier qu'on ne saurait pas
+    // restaurer : on s'arrête avant de poser quoi que ce soit.
+    std::fs::read_dir(&cli.out)
+        .map_err(|e| anyhow::anyhow!("--theme : {} illisible ({e})", cli.out.display()))?;
     let faces_avant = booklibre_core::theme::instantane_des_polices(&cli.out);
     // Une face qu'on ne sait pas lire est une face qu'on ne saurait pas rendre :
     // le thème ne la remplace pas.
