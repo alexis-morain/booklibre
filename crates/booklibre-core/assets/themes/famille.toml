@@ -8,5 +8,7 @@ pages.fonds = ["#faf5ea"]
 pages.regle = "uni"
 legendes = "date-lieu"
 densite = "equilibree"
+# Le carnet doux (C-s2) : 3°, un bord blanc de 5 mm, pour un album de l'année qui reste sage.
+carnet = "k3w5"
 ornements = ["fleuron-lierre", "filet-feuillage", "fleuron-vigne", "separateur-rameaux", "filet-losange"]
 stickers = ["maison", "coeur", "coeurs-deux", "appareil-photo", "cadre", "arbre", "chien", "chat", "ballon-de-foot", "velo", "cerf-volant", "tasse", "livre", "panier", "soleil", "arc-en-ciel", "fleur", "tulipe", "pomme", "oiseau", "papillon", "coccinelle", "champignon", "feuille-d-automne", "sapin", "crayon", "nounours", "main", "canard", "lapin", "cubes", "cadeau", "bougie", "bouquet", "rose", "branche", "etoile", "couronne", "fanions", "sucette", "glace", "enveloppe", "bougies-mariage", "montagnes", "tente", "repere", "voiture", "sac-a-dos", "pasteque", "timbre"]

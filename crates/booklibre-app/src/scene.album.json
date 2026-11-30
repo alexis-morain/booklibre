@@ -327,6 +327,66 @@
      ]
     }
    ]
+  },
+  {
+   "template": "g_1x1l_1x2l_k5w6_verso",
+   "slots": [
+    {
+     "src": "c1.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c2.jpg",
+     "focal": [
+      0.3,
+      0.5
+     ]
+    },
+    {
+     "src": "c3.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    }
+   ],
+   "caption": "Kyoto, 2019"
+  },
+  {
+   "template": "g_1x2l_2x1l_k3w5",
+   "slots": [
+    {
+     "src": "c1.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c2.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c3.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c4.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    }
+   ]
   }
  ]
 }

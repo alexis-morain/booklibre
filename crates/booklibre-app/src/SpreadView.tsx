@@ -84,6 +84,7 @@ import {
   gaucheCollee,
   estLibre,
   hitTest,
+  caseAuPoint,
   largeurCollee,
   retournerBoite,
   Point,
@@ -600,14 +601,7 @@ export function SpreadView({
   /** The cell under a point, through the scene: the hit test reads the
    *  paint order backwards, so a caption over a photograph answers for the
    *  photograph it names — which is the case a gesture is about. */
-  const caseSous = (x: number, y: number): number | null => {
-    const at = hitTest(scene, x, y);
-    if (at === null) return null;
-    const role = scene.objects[at].role;
-    return role.role === "photo" || role.role === "photo_caption"
-      ? role.cell
-      : null;
-  };
+  const caseSous = (x: number, y: number): number | null => caseAuPoint(scene, x, y);
 
   const surPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;

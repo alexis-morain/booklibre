@@ -51,8 +51,10 @@ const VARIANTES: [&str; 3] = [
 
 #[derive(Debug, Serialize)]
 pub struct RapportBanc {
-    /// Enumerated candidates, before any verdict.
+    /// Enumerated candidates, before any verdict (the straight ones).
     pub candidats: usize,
+    /// The carnet family's candidates (C-s2), judged in the same pass.
+    pub candidats_carnet: usize,
     /// The reference sets seen, by their source folder.
     pub jeux: Vec<String>,
     /// Albums measured (directories × variants).
@@ -60,6 +62,10 @@ pub struct RapportBanc {
     /// The names that earned their place: assignable on every set, every
     /// substitution green. Paste into `gabarit::RETENUS`.
     pub verts: Vec<String>,
+    /// Same for the carnet family: paste into `gabarit::RETENUS_CARNET`.
+    pub verts_carnet: Vec<String>,
+    /// Le verdict de chaque candidat carnet, un par nom : le tableau de la PR.
+    pub verdicts_carnet: BTreeMap<String, String>,
     /// Candidates never assignable anywhere.
     pub sans_essai: usize,
     /// Candidates assignable somewhere, but not on every set.
@@ -79,7 +85,13 @@ struct Etat {
 /// reference sets by the album's source folder (`album.root`); the caller
 /// composes them fresh (`scripts/banc-gabarits.sh`), this side only reads.
 pub fn banc(dirs: &[PathBuf], progress: &dyn Fn(String)) -> Result<RapportBanc> {
-    let candidats = gabarit::combinaisons();
+    // The straight combinations first, the carnet family after them: the
+    // verdicts of the first never depend on the second.
+    let nb_droits = gabarit::combinaisons().len();
+    let candidats: Vec<&Spec> = gabarit::combinaisons()
+        .iter()
+        .chain(gabarit::carnets_candidats())
+        .collect();
     let mut etats: Vec<Etat> = candidats
         .iter()
         .map(|_| Etat {
@@ -95,7 +107,11 @@ pub fn banc(dirs: &[PathBuf], progress: &dyn Fn(String)) -> Result<RapportBanc> 
         let (jeu, srcs) = {
             let premier = &charges[0].1;
             let root = PathBuf::from(&premier.root);
-            if !root.is_dir() {
+            // Un album composé depuis les fiches (`--depuis-fiches`) porte son
+            // relevé : l'audit mesure les photos par lui, le dossier d'origine
+            // n'a pas à être là.
+            let releve = crate::releve::Releve::dans_album(dir)?.is_some();
+            if !root.is_dir() && !releve {
                 bail!(
                     "{} : dossier de photos introuvable ({}), le banc ne mesure pas \
                      une résolution absente",
@@ -124,9 +140,15 @@ pub fn banc(dirs: &[PathBuf], progress: &dyn Fn(String)) -> Result<RapportBanc> 
             albums += 1;
             let g = pdf::geometry(album);
             let base = audit::compteurs(album, &infos, &g);
-            if !base.all().iter().all(|c| c.passes()) {
+            // La référence doit être propre sur ce que le banc juge : les
+            // compteurs de structure de chapitre (`ouverture_faible`,
+            // `chapitre_orphelin`) sont jugés sur l'album de base et ne
+            // départagent aucun candidat, donc ils ne barrent pas le banc
+            // (la proposition resserrée de corse en carré 30 en porte un, sans
+            // lien avec un gabarit).
+            if let Some((nom, _)) = compteurs_juges(&base).iter().find(|(_, c)| !c.passes()) {
                 bail!(
-                    "{}/{variante} n'est pas vert avant toute substitution : \
+                    "{}/{variante} n'est pas vert avant toute substitution ({nom}) : \
                      le banc exige une référence propre (check.sh)",
                     dir.display()
                 );
@@ -175,9 +197,29 @@ pub fn banc(dirs: &[PathBuf], progress: &dyn Fn(String)) -> Result<RapportBanc> 
     }
 
     let mut verts = Vec::new();
+    let mut verts_carnet = Vec::new();
+    let mut verdicts_carnet = BTreeMap::new();
     let mut defauts = BTreeMap::new();
     let (mut sans_essai, mut jeu_manquant, mut recales) = (0usize, 0usize, 0usize);
     for (cand, etat) in candidats.iter().zip(&etats) {
+        if cand.carnet.is_some() {
+            let verdict = match (&etat.defaut, etat.jeux.len()) {
+                (Some(d), _) => format!("recalé : {d}"),
+                (None, 0) => "sans essai".to_string(),
+                (None, n) if n < jeux.len() => format!(
+                    "jeu manquant ({} sur {} : manque {})",
+                    n,
+                    jeux.len(),
+                    jeux.iter()
+                        .filter(|j| !etat.jeux.contains(*j))
+                        .map(|j| j.rsplit('/').next().unwrap_or(j))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                (None, _) => "vert".to_string(),
+            };
+            verdicts_carnet.insert(cand.nom.to_string(), verdict);
+        }
         match (&etat.defaut, etat.jeux.len()) {
             (Some(d), _) => {
                 recales += 1;
@@ -185,14 +227,18 @@ pub fn banc(dirs: &[PathBuf], progress: &dyn Fn(String)) -> Result<RapportBanc> 
             }
             (None, 0) => sans_essai += 1,
             (None, n) if n < jeux.len() => jeu_manquant += 1,
+            (None, _) if cand.carnet.is_some() => verts_carnet.push(cand.nom.to_string()),
             (None, _) => verts.push(cand.nom.to_string()),
         }
     }
     Ok(RapportBanc {
-        candidats: candidats.len(),
+        candidats: nb_droits,
+        candidats_carnet: candidats.len() - nb_droits,
         jeux: jeux.into_iter().collect(),
         albums,
         verts,
+        verts_carnet,
+        verdicts_carnet,
         sans_essai,
         jeu_manquant,
         recales,
@@ -239,6 +285,9 @@ pub(crate) fn essaie_sur_planche(
         return None;
     }
     let slots = assignation(cand, &spread.slots, infos, g)?;
+    if let Some(refus) = refus_du_carnet(cand, spread.slots.len(), g) {
+        return Some(Err(refus.into()));
+    }
 
     let mut essai = album.clone();
     essai.spreads[si].template = cand.nom.to_string();
@@ -250,7 +299,16 @@ pub(crate) fn essaie_sur_planche(
     let c = audit::compteurs(&essai, infos, g);
     // The chapter-structure counters are judged on the base album (the
     // bench's test caption would split a chapter; see the module doc).
-    let juges: [(&str, &audit::Counter); 8] = [
+    match compteurs_juges(&c).iter().find(|(_, c)| !c.passes()) {
+        Some((nom, _)) => Some(Err((*nom).to_string())),
+        None => Some(Ok(())),
+    }
+}
+
+/// Les huit compteurs que le banc juge, ceux qu'une substitution de gabarit
+/// peut faire bouger. Les compteurs de structure de chapitre n'en sont pas.
+fn compteurs_juges(c: &audit::Counters) -> [(&'static str, &audit::Counter); 8] {
+    [
         ("visage_coupe", &c.visage_coupe),
         ("orientation_trahie", &c.orientation_trahie),
         ("doublon_planche", &c.doublon_planche),
@@ -259,11 +317,43 @@ pub(crate) fn essaie_sur_planche(
         ("legende_manquante", &c.legende_manquante),
         ("legende_sur_photo", &c.legende_sur_photo),
         ("repetition_gabarit", &c.repetition_gabarit),
-    ];
-    match juges.iter().find(|(_, c)| !c.passes()) {
-        Some((nom, _)) => Some(Err((*nom).to_string())),
-        None => Some(Ok(())),
+    ]
+}
+
+/// Le plus petit côté d'une fenêtre de photo carnet, en millimètres : sous ce
+/// seuil la photo n'est plus qu'une vignette dans son cadre blanc, et le
+/// carnet y perd ce qui le justifie. Mesuré au banc (C-s2) : voir la PR.
+pub const CARNET_FENETRE_MIN_MM: f64 = 40.0;
+
+/// Ce que le banc exige en plus d'un carnet, au-delà de ce que la grille
+/// droite lui demande déjà (orientation, ppi, visages) : que le nom dise la
+/// case que le PDF dessine, et qu'elle ait de la place.
+///
+/// - **`carnet_reduit`** : le moteur a aminci le bord ou redressé la case
+///   (`fenetre_carnet`) parce que la cellule était trop petite ; le nom
+///   mentirait.
+/// - **`carnet_trop_petit`** : la fenêtre a un côté sous
+///   [`CARNET_FENETRE_MIN_MM`].
+///
+/// Le fond perdu et le pli ne sont pas jugés ici : `fenetre_carnet` les tient
+/// par construction (un test le prouve sur toute la famille) et le prévol les
+/// revérifie (`case_carnet`).
+fn refus_du_carnet(cand: &Spec, n: usize, g: &SpreadGeometry) -> Option<&'static str> {
+    let k = cand.carnet?;
+    let cases = gabarit::cases(cand, n, g);
+    if cases
+        .iter()
+        .any(|c| c.angle.abs() != k.angle_deg || c.bord_mm != k.bord_mm)
+    {
+        return Some("carnet_reduit");
     }
+    if cases
+        .iter()
+        .any(|c| c.rect.w.min(c.rect.h) < CARNET_FENETRE_MIN_MM)
+    {
+        return Some("carnet_trop_petit");
+    }
+    None
 }
 
 /// The composer's assignment rules, read off the audit's measurements:

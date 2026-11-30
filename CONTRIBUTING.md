@@ -107,8 +107,8 @@ with the application, under CC0 or the public domain only, because a licence
 that asks for credit would follow the user's own book. A sticker may sit on a
 photo, never across the fold. A background is one colour, never a texture.
 The white border is the only frame there is. Stickers, page backgrounds,
-themes and the carnet layouts are planned and not built yet: open an issue
-before sending one, so it lands in the format the engine will read.
+themes and the carnet layouts are built: to add or change one, open an issue
+first, so it lands in the format the engine reads.
 
 Telemetry, in any form, however anonymous, however opt-in. Accounts, logins, sync. Onboarding carousels, guided tours,
 badges, streaks, rating prompts, promotional banners. Any feature that makes a

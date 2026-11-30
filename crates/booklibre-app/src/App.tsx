@@ -160,7 +160,7 @@ import {
 } from "./reserve";
 import { Remplissage, remplirCasesVides, Reserve, reserveClassee, revelerPhoto } from "./bridge";
 import { FichePhoto } from "./FichePhoto";
-import { choixOfferts, faceFor, cleDeForme, formeDe } from "./gabarit";
+import { choixOfferts, faceFor, cleDeForme, formeDe, styleCarnetDe } from "./gabarit";
 import { RevueView, TriView } from "./TriView";
 import { Drawer } from "./Drawer";
 import { PlanchesView } from "./PlanchesView";
@@ -1589,7 +1589,14 @@ export default function App() {
       // Same entries as the picker — one per arrangement — so G and the
       // panel walk one list and not two: exact capacity only, the cycle
       // never drops a photo, the smaller layouts stay in the picker.
-      const choix = choixOfferts(offerts, spread.template).filter(
+      const choix = choixOfferts(
+        offerts,
+        spread.template,
+        styleCarnetDe(
+          spread.template,
+          album.theme ? themeDe(album.theme)?.carnet : null,
+        ),
+      ).filter(
         (c) => c.capacite === spread.slots.length,
       );
       const f = formeDe(spread.template);

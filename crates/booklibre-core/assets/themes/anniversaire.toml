@@ -8,5 +8,7 @@ pages.fonds = ["#fde8ef", "#e6f0fb", "#fff6d5"]
 pages.regle = "alterne"
 legendes = "date"
 densite = "equilibree"
+# Le carnet marqué (C-s2) : la fête se colle de travers, à 5°, un bord blanc de 6 mm.
+carnet = "k5w6"
 ornements = ["fleuron-trophee", "separateur-boucles", "filet-fleurettes", "fleuron-grappe", "separateur-spirales"]
 stickers = ["gateau", "ballons", "cadeau", "part-de-gateau", "bougie", "chapeau-de-fete", "cupcake", "ballon-rouge", "ballon-bleu", "ballon-jaune", "confettis", "serpentin", "mirliton", "fanions", "couronne", "sucette", "glace", "coupes", "champagne", "etoile", "etoiles-trois", "coeur", "noeud", "nounours", "velo", "appareil-photo", "cadre", "enveloppe", "fleur"]

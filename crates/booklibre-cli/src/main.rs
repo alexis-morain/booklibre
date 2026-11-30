@@ -48,6 +48,14 @@ struct Cli {
     #[arg(long, value_name = "CONTENT")]
     legendes: Option<String>,
 
+    /// Compose sous un thème, comme l'écran de création : `mariage`,
+    /// `anniversaire`, `vacances`, `naissance` ou `famille`. Le thème règle le
+    /// rythme, les mots sous les photos, les polices (celles que le binaire
+    /// embarque), les fonds de page et de couverture, et, s'il le demande, la
+    /// famille de dispositions carnet. Sans lui, aucun thème.
+    #[arg(long, value_name = "ID")]
+    theme: Option<String>,
+
     /// Avec --legendes, dans un voyage : ajoute la météo de l'étape (« 31 °C,
     /// pluie ») à la mention. Sans --legendes, un voyage a déjà date, lieu et
     /// météo à sa première composition.
@@ -912,6 +920,33 @@ fn main() -> Result<()> {
             })
         }
     };
+    // Le thème se pose **avant** la première composition, comme à la création
+    // dans l'app : son rythme et ses mots sous les photos comptent dès le
+    // premier album, ses faces sont déjà à côté d'`album.json`.
+    let mut densite = densite;
+    let mut legendes = legendes;
+    let (mut police, mut police_titres, mut nom_du_theme) = (None, None, None);
+    let mut legendes_de_voyage = true;
+    if let Some(id) = cli.theme.as_deref() {
+        let t = booklibre_core::theme::par_id(id).ok_or_else(|| {
+            let ids: Vec<&str> = booklibre_core::theme::themes()
+                .iter()
+                .map(|t| t.id.as_str())
+                .collect();
+            anyhow::anyhow!("thème inconnu : {id} ({})", ids.join(", "))
+        })?;
+        std::fs::create_dir_all(&cli.out)?;
+        // Aucune face installée : les cinq thèmes ne nomment que des faces que
+        // le binaire embarque (D5), le même album rend le même PDF partout.
+        let faces = booklibre_core::theme::poser_polices_atomique(&cli.out, t, &[])?;
+        let c = booklibre_core::theme::pour_la_creation(t, legendes, langue);
+        densite = c.densite.unwrap_or(densite);
+        legendes = c.legendes;
+        legendes_de_voyage = c.legendes_de_voyage_par_defaut;
+        police = faces.texte;
+        police_titres = faces.titres;
+        nom_du_theme = Some(t.id.clone());
+    }
     // The two halves of a composition, each reachable on its own: dump what
     // the photographs say, or compose from what they said. Neither replaces
     // the plain path below, which still runs both in a row.
@@ -966,6 +1001,10 @@ fn main() -> Result<()> {
                 densite,
                 langue,
                 legendes,
+                police: police.clone(),
+                police_titres: police_titres.clone(),
+                theme: nom_du_theme.clone(),
+                legendes_de_voyage_par_defaut: legendes_de_voyage,
                 progress: Box::new(|line| eprintln!("{line}")),
                 variantes: if cli.variantes {
                     booklibre_core::build::variantes_offertes(densite, cli.spreads.max(8))
@@ -998,6 +1037,10 @@ fn main() -> Result<()> {
             densite,
             langue,
             legendes,
+            police,
+            police_titres,
+            theme: nom_du_theme,
+            legendes_de_voyage_par_defaut: legendes_de_voyage,
             progress: Box::new(|line| eprintln!("{line}")),
             variantes: if cli.variantes {
                 booklibre_core::build::variantes_offertes(densite, cli.spreads.max(8))

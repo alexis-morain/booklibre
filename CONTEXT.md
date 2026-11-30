@@ -350,12 +350,13 @@ public domain only. Not in the code yet.
 _Avoid_: clipart, emoji, ornament, decoration, graphic
 
 **Carnet**:
-A family of spread layouts in the scrapbook manner: two to six photos, each
-tilted by a few degrees with a plain white border, overlapping a little,
-never at the bleed and never across the fold, so a carnet cell is never
-trimmed. The Composer chooses it only when a theme asks for it or the user
-picks it. The white border is the only frame the project has. Not in the code
-yet.
+A family of spread layouts in the scrapbook manner: two to four photos (the
+layout bench kept none of six), each tilted by a few degrees with a plain
+white border, never at the bleed and never across the fold, so a carnet cell
+is never trimmed. The Composer chooses it only when a theme asks for it or the
+user picks it in the layout picker, where it is named « Carnet » in French and
+"Scrapbook" in English (the label the interface shows; the domain word stays
+*carnet*). The white border is the only frame the project has.
 _Avoid_: scrapbook mode, collage, free layout
 
 ## The measures

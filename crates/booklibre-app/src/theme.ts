@@ -41,6 +41,9 @@ export type Theme = {
   densite?: Densite;
   ornements?: string[];
   stickers?: string[];
+  /** Le style de carnet que le thème demande au Composer (`k5w6`), absent
+   *  sinon. Lu par le sélecteur de dispositions pour poser le style du thème. */
+  carnet?: string;
 };
 
 /** Les faces d'un thème, résolues (miroir de `theme.rs::Faces`). `null` ou

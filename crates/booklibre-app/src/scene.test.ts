@@ -23,6 +23,7 @@ import {
   angleEcran,
   avecRecadrage,
   boiteExterne,
+  emprise,
   versRepereCase,
   contains,
   corners,
@@ -35,6 +36,7 @@ import {
   distanceToTrim,
   gaucheCollee,
   hitTest,
+  caseAuPoint,
   horsMarge,
   pageDePose,
   recouvre,
@@ -605,6 +607,56 @@ describe("une case carnet sur la scène (C-s1)", () => {
     const avecBord = distanceToTrim(boiteExterne(photo.rect, 5), photo.angle, g);
     expect(avecBord).toBeLessThan(nue);
     expect(avecBord).toBeGreaterThan(0);
+  });
+});
+
+describe("la case sous un point, sur une case penchée (C-s2)", () => {
+  // `caseAuPoint` est ce que le geste d'échange et le recadrage lisent
+  // (SpreadView::caseSous). C-s1 l'avait préparée sans qu'aucune disposition
+  // l'offre ; la famille de C-s2 l'offre, et le test regarde une case penchée
+  // et encadrée, pas une fenêtre droite.
+  const nom = "g_1x1l_1x1l_k5w6";
+
+  it("trouve la case au centre, et sur son bord blanc", () => {
+    const scene = sceneOf(planche(nom, 2), g, mesure);
+    for (const cell of [0, 1]) {
+      const o = scene.objects.find((x) => x.role.role === "photo" && x.role.cell === cell)!;
+      const c = { x: o.rect.x + o.rect.w / 2, y: o.rect.y + o.rect.h / 2 };
+      expect(caseAuPoint(scene, c.x, c.y)).toBe(cell);
+      // Un point du bord blanc : au-delà de la fenêtre, avant la boîte
+      // externe, dans le repère de la case (donc tourné avec elle).
+      const th = (-o.angle * Math.PI) / 180;
+      const dx = o.rect.w / 2 + 3;
+      const p = {
+        x: c.x + dx * Math.cos(th) + 0 * Math.sin(th),
+        y: c.y - dx * Math.sin(th),
+      };
+      expect(caseAuPoint(scene, p.x, p.y), `bord de la case ${cell}`).toBe(cell);
+    }
+  });
+
+  it("ne prend pas pour la case le coin de sa boîte droite, que la rotation a quitté", () => {
+    const scene = sceneOf(planche(nom, 2), g, mesure);
+    const o = scene.objects.find((x) => x.role.role === "photo" && x.role.cell === 0)!;
+    const e = emprise(o.rect, o.angle, o.role.role === "photo" ? o.role.bordMm ?? 0 : 0);
+    expect(caseAuPoint(scene, e.x + 0.2, e.y + 0.2)).toBeNull();
+    expect(caseAuPoint(scene, e.x + e.w - 0.2, e.y + e.h - 0.2)).toBeNull();
+  });
+
+  it("rend la case du dessus quand deux cases se recouvrent un peu", () => {
+    const d = structuredClone(fixture) as unknown as Dump;
+    const t = d.templates[nom];
+    const [x, y, w, h] = t.slots[0];
+    // La seconde fenêtre mord sur la première : l'ordre est la profondeur.
+    t.slots[1] = [x + w - 8, y, w, h];
+    setGeometrie(d);
+    try {
+      const scene = sceneOf(planche(nom, 2), g, mesure);
+      expect(caseAuPoint(scene, x + w - 4, y + h / 2)).toBe(1);
+      expect(caseAuPoint(scene, x + 4, y + h / 2)).toBe(0);
+    } finally {
+      setGeometrie(fixture as unknown as Dump);
+    }
   });
 });
 

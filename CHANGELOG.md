@@ -16,6 +16,17 @@ sur la page des releases.
 
 ### Added
 
+- The carnet layout family (C-s2): 70 layouts for two to four photos, each photo tilted a few
+  degrees with a white border (two styles, `k3w5` soft and `k5w6` marked), measured at the layout
+  bench before they entered `gabarit::RETENUS_CARNET`. The layout picker names them (« Carnet : une par
+  page » / "Scrapbook: one per page") next to the straight layouts, on any album, and a carnet photo
+  is cropped, swapped and drawn on screen as it prints. A theme can ask for the family: Holidays,
+  Birthday (marked) and Family (soft) do, and the Composer then gives about every other spread of
+  two to four photos a carnet layout, where the photos fit one; Wedding and Newborn keep their calm
+  rhythm. An album with no theme, or with a theme that does not ask, composes exactly as before, and
+  every PDF without a carnet layout is byte for byte the same. CLI: `--theme <id>` composes under a
+  theme, as the creation screen does. `scripts/banc-gabarits.sh` composes from the versioned fiches
+  when the photos are not on the machine.
 - Tilted photo cases in the engine (C-s1, engine and editor drawing only: no carnet family yet, no
   layout offers one, the Composer never picks one). A layout whose name ends in `_k<degrees>w<mm>`
   (for example `g_1x1c_1x1c_k4w5`) gives each photo a few degrees of tilt, alternating, and a white

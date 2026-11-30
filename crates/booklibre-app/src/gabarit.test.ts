@@ -23,6 +23,7 @@ import {
   formeDe,
   libelleForme,
   libelleGabarit,
+  styleCarnetDe,
 } from "./gabarit";
 import { setLangue } from "./i18n";
 
@@ -134,6 +135,93 @@ describe("le libellé d'une disposition", () => {
     expect(libelleForme(formeDe("g_1x2f_1x2f")!)).toBe("Two stacked per page");
     expect(libelleForme(formeDe("full1")!)).toBe("Full page");
     setLangue("fr");
+  });
+});
+
+describe("la famille carnet (C-s2)", () => {
+  const carnets = avecPhotos.filter(([nom]) => /_k\d+w\d+/.test(nom));
+
+  it("le dump porte la famille, de deux à quatre photos", () => {
+    expect(carnets.length).toBeGreaterThan(60);
+    expect(new Set(carnets.map(([, cap]) => cap))).toEqual(new Set([2, 3, 4]));
+  });
+
+  it("lit tous les noms de la famille, et les déclare carnet", () => {
+    for (const [nom] of carnets) {
+      const f = formeDe(nom);
+      expect(f, nom).not.toBeNull();
+      expect(f!.carnet, nom).toBe(true);
+    }
+    expect(formeDe("g_1x2l_2x1l")!.carnet).toBeFalsy();
+  });
+
+  it("n'est jamais la même disposition que la droite, mais replie style, verso et forme", () => {
+    const droite = cleDeForme(formeDe("g_1x2l_2x1l")!);
+    const carnet = cleDeForme(formeDe("g_1x2l_2x1l_k3w5")!);
+    expect(carnet).not.toBe(droite);
+    expect(cleDeForme(formeDe("g_1x2l_2x1l_k5w6")!)).toBe(carnet);
+    expect(cleDeForme(formeDe("g_1x2c_2x1q_k5w6")!)).toBe(carnet);
+    expect(cleDeForme(formeDe("g_1x2l_2x1l_k3w5_verso")!)).toBe(carnet);
+  });
+
+  it("nomme la famille dans les deux langues", () => {
+    setLangue("fr");
+    expect(libelleGabarit("g_1x2l_2x1l_k3w5")).toBe(
+      "Carnet : deux en colonne, et deux côte à côte",
+    );
+    expect(libelleGabarit("g_1x1l_1x1l_k5w6")).toBe("Carnet : une par page");
+    setLangue("en");
+    expect(libelleGabarit("g_1x1l_1x1l_k5w6")).toBe("Scrapbook: one per page");
+    setLangue("fr");
+    for (const [nom] of carnets) {
+      expect(libelleGabarit(nom), nom).toMatch(/^Carnet : /);
+    }
+  });
+
+  const notes = (noms: string[]) => noms.map((n) => [n, 1.1] as [string, number]);
+
+  it("offre le carnet à côté de la droite, jamais à sa place", () => {
+    const choix = choixOfferts(
+      notes(["g_1x2l_2x1l", "g_1x2l_2x1l_k3w5", "g_1x2l_2x1l_k5w6"]),
+      "quad",
+    );
+    const quatre = choix.filter((c) => c.capacite === 4);
+    expect(quatre.map((c) => c.template)).toContain("g_1x2l_2x1l");
+    // Une seule entrée « Carnet » : les deux styles se replient.
+    expect(quatre.filter((c) => /_k/.test(c.template))).toHaveLength(1);
+    // La droite d'abord, le carnet derrière.
+    expect(quatre.findIndex((c) => /_k/.test(c.template))).toBeGreaterThan(
+      quatre.findIndex((c) => c.template === "g_1x2l_2x1l"),
+    );
+  });
+
+  it("pose le style demandé, le doux sans demande", () => {
+    const deux = notes(["g_1x1l_1x1l_k3w5", "g_1x1l_1x1l_k5w6"]);
+    const carnet = (style?: string) =>
+      choixOfferts(deux, "duo", style).find((c) => /_k/.test(c.template))!.template;
+    expect(carnet()).toBe("g_1x1l_1x1l_k3w5");
+    expect(carnet("k5w6")).toBe("g_1x1l_1x1l_k5w6");
+  });
+
+  it("le style demandé est celui de la planche carnet, sinon celui du thème", () => {
+    expect(styleCarnetDe("g_1x1l_1x1l_k5w6", null)).toBe("k5w6");
+    expect(styleCarnetDe("g_1x1l_1x1l_k5w6_verso", "k3w5")).toBe("k5w6");
+    expect(styleCarnetDe("duo", "k3w5")).toBe("k3w5");
+    expect(styleCarnetDe("duo", null)).toBeUndefined();
+  });
+
+  it("le plafond des dispositions droites ne bouge pas, la famille a le sien", () => {
+    // Le pire cas : quatre photos. Les droites restent sous les 23 de la
+    // doc ; le carnet est un groupe à part, d'au plus six dispositions.
+    const toutes = notes(
+      avecPhotos.filter(([, cap]) => cap <= 4).map(([nom]) => nom),
+    );
+    const quatre = choixOfferts(toutes, "quad").filter((c) => c.capacite === 4);
+    const droites = quatre.filter((c) => !/_k\d/.test(c.template));
+    const famille = quatre.filter((c) => /_k\d/.test(c.template));
+    expect(droites.length).toBeLessThanOrEqual(23);
+    expect(famille.length).toBeGreaterThan(0);
+    expect(famille.length).toBeLessThanOrEqual(6);
   });
 });
 

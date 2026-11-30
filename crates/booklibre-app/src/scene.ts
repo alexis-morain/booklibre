@@ -928,9 +928,24 @@ export function hitTest(scene: Scene, x: number, y: number): number | null {
  * always was. One rotation instead of four half-plane tests, and the upright
  * case costs nothing because `tourner` is never called for it. */
 export function touche(o: SceneObject, x: number, y: number): boolean {
-  if (o.angle === 0) return contains(o.rect, x, y);
-  const p = tourner({ x, y }, centre(o.rect), -o.angle);
-  return contains(o.rect, p.x, p.y);
+  // Une case carnet se touche par sa boîte **avec son bord blanc** : le bord
+  // fait partie de la photo que la main voit. Sans bord, `boiteDe` rend `rect`.
+  const boite = boiteDe(o);
+  if (o.angle === 0) return contains(boite, x, y);
+  const p = tourner({ x, y }, centre(boite), -o.angle);
+  return contains(boite, p.x, p.y);
+}
+
+/** La case sous un point, par la scène : le test lit l'ordre de peinture à
+ *  l'envers, donc une légende posée sur une photo répond pour la photo qu'elle
+ *  nomme — le cas dont un geste parle. La case du dessus l'emporte quand deux
+ *  cases carnet se recouvrent un peu (l'ordre des cases est leur profondeur).
+ *  Écrite une fois : le DOM et le canvas la partagent. */
+export function caseAuPoint(scene: Scene, x: number, y: number): number | null {
+  const at = hitTest(scene, x, y);
+  if (at === null) return null;
+  const role = scene.objects[at].role;
+  return role.role === "photo" || role.role === "photo_caption" ? role.cell : null;
 }
 
 /** The depth of the photograph in a given cell, or null when that cell holds

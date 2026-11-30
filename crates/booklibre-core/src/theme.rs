@@ -201,6 +201,12 @@ pub struct Theme {
     /// que chacun existe (`les_stickers_des_themes_existent_et_le_pack_est_range`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stickers: Vec<String>,
+    /// Le style de carnet que le thème demande au Composer (C-s2), `k<degrés>w<mm>`
+    /// parmi ceux de `gabarit::CARNET_STYLES`. **Une consigne de composition, pas
+    /// une valeur copiée dans l'album** : le Composer la lit par `album.theme`,
+    /// le rendu jamais. Absent, le Composer ne choisit aucun carnet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carnet: Option<String>,
 }
 
 impl Theme {
@@ -614,7 +620,7 @@ enum Valeur {
     Liste(Vec<String>),
 }
 
-const CHAMPS: [&str; 11] = [
+const CHAMPS: [&str; 12] = [
     "nom.fr",
     "nom.en",
     "police.texte",
@@ -626,6 +632,7 @@ const CHAMPS: [&str; 11] = [
     "densite",
     "ornements",
     "stickers",
+    "carnet",
 ];
 
 /// Une chaîne entre guillemets doubles, sans échappement.
@@ -836,6 +843,21 @@ pub fn lire_theme(fichier: &str, src: &str) -> Result<Theme, RefusTheme> {
         }
     }
 
+    let carnet = texte("carnet")?;
+    if let Some(k) = &carnet {
+        if crate::gabarit::style_carnet(k).is_none() {
+            let styles: Vec<String> = crate::gabarit::CARNET_STYLES
+                .iter()
+                .map(|&s| crate::gabarit::nom_style_carnet(s))
+                .collect();
+            return Err(refus(
+                fichier,
+                "carnet",
+                &format!("« {k} » : {}", styles.join(" ou ")),
+            ));
+        }
+    }
+
     Ok(Theme {
         id: id.to_string(),
         nom_fr: nom("nom.fr")?,
@@ -849,6 +871,7 @@ pub fn lire_theme(fichier: &str, src: &str) -> Result<Theme, RefusTheme> {
         densite,
         ornements,
         stickers,
+        carnet,
     })
 }
 

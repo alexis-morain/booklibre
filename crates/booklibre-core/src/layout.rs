@@ -13,6 +13,7 @@ use crate::audit::{
     ASPECT_BETRAYAL, DUP_HAMMING, DUP_PHASH, FACE_MARGIN, FACE_MIN_SHARE, MIN_EFFECTIVE_PPI,
     OPENING_MIN_PHOTOS, SCENE_SPREAD_COLOR, SCENE_SPREAD_SECONDS,
 };
+use crate::gabarit;
 use crate::model::{Album, Slot, Spread};
 use crate::pdf::{self, Rect, SpreadGeometry};
 use crate::pipeline::{Chapter, Photo};
@@ -37,6 +38,12 @@ const FULL_SEARCH_WINDOW: usize = 4;
 const GROUP_WINDOW: usize = 8;
 /// Never a fourth spread of the same template family in a row.
 const REPEAT_LIMIT: usize = 3;
+/// Les planches que la famille carnet peut prendre : de deux à quatre photos
+/// (le banc n'en retient aucune de six, et huit cases penchées ne se lisent
+/// plus). Une photo seule reste droite : un panorama ou un grand format s'y
+/// prête mieux, et un carnet d'une photo n'est pas une disposition.
+const CARNET_MIN: usize = 2;
+const CARNET_MAX: usize = 4;
 
 /// How much of the album the composer puts on a spread.
 ///
@@ -204,6 +211,14 @@ pub struct Composer {
     /// donc la plus grosse prise qui tienne avant de la laisser à la réserve.
     /// Faux pour tout autre dossier : leur composition ne bouge pas d'un octet.
     mosaique_de_secours: bool,
+    /// Le style de carnet que le thème de l'album demande (`k5w6`), ou `None` :
+    /// alors aucune planche n'en prend (C-s2). Lu une fois, à la naissance du
+    /// Composer, dans `album.theme` : le rendu, lui, ne lit jamais le thème.
+    carnet: Option<String>,
+    /// La dernière planche de deux à quatre photos était un carnet : la
+    /// suivante reste droite. C'est toute la proportion (une sur deux), et la
+    /// raison pour laquelle un carnet ne devient jamais le livre entier.
+    dernier_carnet: bool,
 }
 
 impl Composer {
@@ -221,6 +236,12 @@ impl Composer {
             densite,
             trop_petites: Vec::new(),
             mosaique_de_secours: false,
+            carnet: album
+                .theme
+                .as_deref()
+                .and_then(crate::theme::par_id)
+                .and_then(|t| t.carnet.clone()),
+            dernier_carnet: false,
         }
     }
 
@@ -389,7 +410,14 @@ impl Composer {
                     }
                     break (solo, vec![0]);
                 }
-                match self.pick(&photos[i..i + take]) {
+                // Le tour du carnet : sous un thème qui le demande, une planche
+                // de deux à quatre photos sur deux essaie d'abord la famille ;
+                // si aucun carnet ne tient ces photos, le choix droit d'hier
+                // reste, à l'octet.
+                let carnet = (take >= CARNET_MIN && take <= CARNET_MAX && !self.dernier_carnet)
+                    .then(|| self.pick_carnet(&photos[i..i + take]))
+                    .flatten();
+                match carnet.or_else(|| self.pick(&photos[i..i + take])) {
                     Some(x) => break x,
                     None => take = clamp_take(take - 1, remaining),
                 }
@@ -422,6 +450,11 @@ impl Composer {
                 objets: Vec::new(),
             });
 
+            // Seules les planches que la famille peut prendre comptent pour
+            // l'alternance : une photo seule, six ou huit photos n'y touchent pas.
+            if self.carnet.is_some() && (CARNET_MIN..=CARNET_MAX).contains(&take) {
+                self.dernier_carnet = gabarit::spec(&name).is_some_and(|sp| sp.carnet.is_some());
+            }
             let family = name.trim_end_matches("_verso").to_string();
             if self.family_run.0 == family {
                 self.family_run.1 += 1;
@@ -684,8 +717,9 @@ impl Composer {
     /// when a verso variant exists, except on a chapter's opening spread.
     fn with_flip(&self, base: &str) -> String {
         let verso = format!("{base}_verso");
-        if !self.ouverture && self.beat % 2 == 1 && pdf::TEMPLATES.iter().any(|(t, _)| *t == verso)
-        {
+        // `spec` et non `pdf::TEMPLATES` : le catalogue historique y répond
+        // pareil, et le verso d'un carnet ne vit que dans les offerts.
+        if !self.ouverture && self.beat % 2 == 1 && gabarit::spec(&verso).is_some() {
             verso
         } else {
             base.to_string()
@@ -709,6 +743,36 @@ impl Composer {
     /// clean resolution, and no face ends up against an edge.
     fn fits_full(&self, p: &Photo) -> bool {
         fits_full_cell(p, &pdf::slots_for("full1", 1, &self.geom)[0])
+    }
+
+    /// Le meilleur carnet du style du thème pour ces photos : même règle
+    /// d'affectation que `pick` (orientation vraie, 250 ppi sur la **fenêtre**,
+    /// visages à l'abri), mêmes cases que le PDF dessine. `None` sans thème
+    /// carnet, ou quand aucune disposition de la famille ne les tient. La
+    /// famille retenue au banc (`gabarit::RETENUS_CARNET`) est la seule liste.
+    fn pick_carnet(&self, chunk: &[Photo]) -> Option<(String, Vec<usize>)> {
+        let style = self.carnet.as_deref()?;
+        let suffixe = format!("_{style}");
+        let mut best: Option<(f64, String, Vec<usize>)> = None;
+        for nom in gabarit::RETENUS_CARNET {
+            if !nom.ends_with(&suffixe) {
+                continue;
+            }
+            let Some(sp) = gabarit::spec(nom) else {
+                continue;
+            };
+            if sp.capacite != chunk.len() {
+                continue;
+            }
+            let name = self.with_flip(nom);
+            let cells = pdf::slots_for(&name, chunk.len(), &self.geom);
+            if let Some((order, score)) = assign(chunk, &cells) {
+                if best.as_ref().is_none_or(|b| score < b.0) {
+                    best = Some((score, name, order));
+                }
+            }
+        }
+        best.map(|(_, name, order)| (name, order))
     }
 
     /// Best template for the chunk: the valid assignment (orientation-true,
@@ -1289,5 +1353,147 @@ mod tests {
     fn quantile_matches_the_audit() {
         let s = [1.0, 2.0, 3.0, 4.0];
         assert_eq!(quantile(&s, 0.75), 3.0);
+    }
+
+    /// Un chapitre de `n` photos de 4:3, assez grandes pour toute case.
+    fn chapitre_paysage(n: u64) -> Chapter {
+        let photos: Vec<Photo> = (0..n).map(|k| photo(k, 4000, 3000)).collect();
+        Chapter {
+            start: photos[0].meta.taken,
+            end: photos[photos.len() - 1].meta.taken,
+            photos,
+        }
+    }
+
+    fn album_au_theme(theme: Option<&str>) -> Album {
+        let mut album = Album::new(
+            "t",
+            std::path::Path::new("/"),
+            crate::model::Size { w: 210.0, h: 210.0 },
+        );
+        album.theme = theme.map(String::from);
+        album
+    }
+
+    fn gabarits(theme: Option<&str>, n: u64) -> Vec<(String, usize)> {
+        let album = album_au_theme(theme);
+        Composer::new(&album)
+            .compose(&chapitre_paysage(n), None, std::path::Path::new("/"))
+            .into_iter()
+            .map(|s| (s.template, s.slots.len()))
+            .collect()
+    }
+
+    /// C-s2 : sans thème, ou sous un thème qui ne demande pas le carnet, le
+    /// Composer compose **exactement** ce qu'il composait avant la famille.
+    #[test]
+    fn sans_demande_de_carnet_le_composer_ne_pose_aucun_carnet_et_ne_bouge_pas() {
+        let sans = gabarits(None, 40);
+        assert!(sans.iter().all(|(t, _)| !t.contains("_k")), "{sans:?}");
+        for theme in ["mariage", "naissance", "un-theme-inconnu"] {
+            assert_eq!(gabarits(Some(theme), 40), sans, "{theme}");
+        }
+    }
+
+    /// C-s2 : sous un thème carnet, une planche sur deux parmi celles de deux à
+    /// quatre photos prend un carnet, au style du thème, jamais deux de suite ;
+    /// une photo seule, six ou huit photos restent droites.
+    #[test]
+    fn un_theme_carnet_pose_un_carnet_sur_deux_planches_de_deux_a_quatre_photos() {
+        let droit = gabarits(None, 60);
+        let carnet = gabarits(Some("vacances"), 60);
+        assert_eq!(
+            droit.iter().map(|(_, n)| n).collect::<Vec<_>>(),
+            carnet.iter().map(|(_, n)| n).collect::<Vec<_>>(),
+            "le carnet change le gabarit, jamais le découpage"
+        );
+        let mut dernier = false;
+        let mut carnets = 0;
+        let mut eligibles = 0;
+        for (nom, n) in &carnet {
+            let est = nom.contains("_k");
+            if !(2..=4).contains(n) {
+                assert!(!est, "{nom} ({n} photos) ne doit pas être un carnet");
+                continue;
+            }
+            eligibles += 1;
+            if est {
+                assert!(
+                    nom.ends_with("_k5w6") || nom.contains("_k5w6_"),
+                    "{nom} : style"
+                );
+                assert!(!dernier, "deux carnets de suite : {carnet:?}");
+                carnets += 1;
+            }
+            dernier = est;
+        }
+        assert!(
+            eligibles >= 6,
+            "le jeu d'essai ne porte pas assez de planches"
+        );
+        assert!(
+            carnets >= eligibles / 3,
+            "{carnets} carnets sur {eligibles}"
+        );
+        assert!(carnets < eligibles, "jamais tout le livre en carnet");
+    }
+
+    /// Une planche dont aucun carnet ne tient les photos (ici des panoramas :
+    /// la famille n'a ni cellule panorama ni cellule étroite) garde son
+    /// gabarit droit, et le tour du carnet n'est pas perdu.
+    #[test]
+    fn une_planche_que_le_carnet_ne_tient_pas_reste_droite() {
+        let panos: Vec<Photo> = (0..24).map(|k| photo(k, 6000, 2000)).collect();
+        let chapter = Chapter {
+            start: panos[0].meta.taken,
+            end: panos[23].meta.taken,
+            photos: panos,
+        };
+        let album = album_au_theme(Some("vacances"));
+        let spreads = Composer::new(&album).compose(&chapter, None, std::path::Path::new("/"));
+        assert!(!spreads.is_empty());
+        assert!(
+            spreads.iter().all(|s| !s.template.contains("_k")),
+            "{:?}",
+            spreads.iter().map(|s| &s.template).collect::<Vec<_>>()
+        );
+    }
+
+    /// Un carnet composé reste dans la règle de tout gabarit offert : chaque
+    /// photo y est posée sans trahir sa case (écart ≤ 1,4).
+    #[test]
+    fn un_carnet_compose_ne_trahit_aucune_case() {
+        let album = album_au_theme(Some("vacances"));
+        let g = pdf::geometry(&album);
+        let photos: Vec<Photo> = (0..40)
+            .map(|k| {
+                if k % 3 == 0 {
+                    photo(k, 3000, 4000)
+                } else {
+                    photo(k, 4000, 3000)
+                }
+            })
+            .collect();
+        let chapter = Chapter {
+            start: photos[0].meta.taken,
+            end: photos[39].meta.taken,
+            photos: photos.clone(),
+        };
+        let spreads = Composer::new(&album).compose(&chapter, None, std::path::Path::new("/"));
+        let mut vus = 0;
+        for s in spreads.iter().filter(|s| s.template.contains("_k")) {
+            let cases = pdf::slots_for(&s.template, s.slots.len(), &g);
+            for (sl, c) in s.slots.iter().zip(&cases) {
+                let p = photos
+                    .iter()
+                    .find(|p| p.path.to_string_lossy() == sl.src)
+                    .unwrap();
+                let a = p.analysis.aspect();
+                let ca = c.w / c.h;
+                assert!((a / ca).max(ca / a) <= ASPECT_BETRAYAL, "{}", s.template);
+                vus += 1;
+            }
+        }
+        assert!(vus > 0, "aucun carnet composé");
     }
 }
