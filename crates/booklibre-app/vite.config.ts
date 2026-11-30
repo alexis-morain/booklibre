@@ -210,6 +210,21 @@ function albumDevServer(dir: string): Plugin {
           res.end(String(e));
         }
       });
+      // Les stickers compilés (S-s1), tels que le moteur les lit.
+      server.middlewares.use("/__dev/stickers", (_req, res) => {
+        try {
+          res.setHeader("Content-Type", "application/json");
+          res.end(
+            execFileSync(engineBinary, ["--dump-stickers"], {
+              encoding: "utf8",
+              maxBuffer: 32 * 1024 * 1024,
+            }),
+          );
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(String(e));
+        }
+      });
       // Les thèmes compilés (T-s1), tels que le moteur les lit.
       server.middlewares.use("/__dev/themes", (_req, res) => {
         try {

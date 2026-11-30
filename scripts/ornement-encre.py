@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""L'encre d'un ornement tombe dans sa boîte, mesurée sur le papier.
+"""L'encre d'un ornement **et d'un sticker** tombe dans sa boîte, mesurée sur le
+papier.
+
+Un sticker (S-s1) est un objet libre comme l'ornement : sa boîte garde le
+rapport de son `viewBox`, donc elle **est** son encre, et la même sonde vaut.
+La seule différence est l'encre elle-même : un ornement est noir, un sticker est
+en couleur, parfois très claire (un reflet, un sable). Le raster ne cherche donc
+plus « sombre » (< 128) mais « différent du papier » (< 240) pour lui.
 
 Le pli, la coupe, le prévol et le linter ne mesurent **jamais** que le
 rectangle d'un objet libre. Pour un bloc de texte c'est une approximation
@@ -20,6 +27,7 @@ premier écart.
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -53,6 +61,16 @@ POSES = [
     {"id": "filet-losange", "x": 40.0, "y": 60.0, "w": 100.0, "h": 5.0, "angle": 0.0},
     {"id": "filet-flare", "x": 220.0, "y": 90.0, "w": 70.0, "h": 4.5, "angle": -46.0},
     {"id": "filet-fleche", "x": 180.0, "y": 140.0, "w": 12.0, "h": 17.0, "angle": 0.0},
+    # Les stickers du pack d'essai (`sticker::PACK_DE_TEST`). **Chacun touche ses
+    # quatre bords** — le cœur par ses lobes, sa pointe et ses flancs, le ballon
+    # par son fil, le palmier par son tronc et ses palmes — donc aucun ne peut
+    # absorber une erreur de matrice dans une pointe. Le ballon est tourné : la
+    # rotation d'un sticker est celle de l'ornement, et c'est le rectangle tourné
+    # que le prévol mesure. Les boîtes gardent le rapport du `viewBox`
+    # (100:88, 60:120,28, 100:120), sinon la boîte ne serait plus l'encre.
+    {"type": "sticker", "pack": "test", "id": "coeur", "x": 40.0, "y": 100.0, "w": 40.0, "h": 35.2, "angle": 0.0},
+    {"type": "sticker", "pack": "test", "id": "ballon-rouge", "x": 100.0, "y": 100.0, "w": 25.0, "h": 50.117, "angle": -30.0},
+    {"type": "sticker", "pack": "test", "id": "palmier", "x": 250.0, "y": 130.0, "w": 30.0, "h": 36.0, "angle": 0.0},
 ]
 
 
@@ -84,11 +102,11 @@ trim = geo["trim_mm"]
 bleed = geo["bleed_mm"]
 
 album = {
-    # `version` est le champ de schéma, et 3 est celui qui porte les objets
-    # libres. Un album refusé ici est un album que le moteur refuserait à
+    # `version` est le champ de schéma, et 5 est celui qui porte les stickers
+    # (3 : les objets libres, 4 : la carte). Un album refusé ici est un album que le moteur refuserait à
     # quelqu'un : l'erreur remonte telle quelle, plus bas, plutôt que d'être
     # avalée.
-    "version": 3,
+    "version": 5,
     "title": "ornement",
     "root": ".",
     "trim_mm": {"w": trim["w"], "h": trim["h"]},
@@ -104,8 +122,8 @@ album = {
                     "w": p["w"],
                     "h": p["h"],
                     **({"angle": p["angle"]} if p["angle"] else {}),
-                    "type": "ornement",
-                    "pack": "colophon",
+                    "type": p.get("type", "ornement"),
+                    "pack": p.get("pack", "colophon"),
                     "id": p["id"],
                 }
                 for p in POSES
@@ -140,6 +158,20 @@ with tempfile.TemporaryDirectory() as td:
         sys.exit(1)
     pdf = os.path.join(dossier, tirage[0])
 
+    # Le même fichier, ornements et stickers dedans, passe PDF/A-2b : un sticker
+    # écrit `r g b rg` dans l'espace que le document déclare, jamais DeviceGray,
+    # et c'est veraPDF qui le dit. Sauté, en le disant, là où veraPDF manque.
+    if shutil.which("verapdf"):
+        verdict = subprocess.run(
+            ["verapdf", "-f", "2b", "--format", "text", pdf], capture_output=True, text=True
+        ).stdout
+        if not verdict.startswith("PASS"):
+            print(f"ornement-encre : veraPDF refuse le fichier\n{verdict}", file=sys.stderr)
+            sys.exit(1)
+        print("  ok   le fichier, stickers compris, passe PDF/A-2b (veraPDF)")
+    else:
+        print("  saut : veraPDF absent (brew install verapdf), PDF/A-2b non mesuré")
+
     png = os.path.join(td, "planche.png")
     subprocess.check_call(
         ["sips", "-s", "format", "png", "-Z", str(int(media["w"] * PX_PAR_MM)),
@@ -170,11 +202,14 @@ with tempfile.TemporaryDirectory() as td:
             min(im.height, int((gy1 + 2) * px_par_mm)),
         )
         vignette = im.crop(boite)
+        # Un ornement est noir ; un sticker a des teintes claires que « < 128 »
+        # ne verrait pas.
+        seuil = 240 if p.get("type") == "sticker" else 128
         sombres = [
             (x + boite[0], y + boite[1])
             for y in range(vignette.height)
             for x in range(vignette.width)
-            if vignette.getpixel((x, y)) < 128
+            if vignette.getpixel((x, y)) < seuil
         ]
         if not sombres:
             print(f"ornement-encre : {p['id']} n'a rien imprimé", file=sys.stderr)
@@ -210,4 +245,4 @@ with tempfile.TemporaryDirectory() as td:
 
 if echecs:
     sys.exit(1)
-print(f"ornement-encre : {len(POSES)} poses, encre dans la boîte")
+print(f"ornement-encre : {len(POSES)} poses (ornements et stickers), encre dans la boîte")

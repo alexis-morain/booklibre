@@ -1447,7 +1447,7 @@ publiquement, réécrite le 29/11 : l'ornement typographique entre sous son nom,
 public, permis sur une photo, jamais à travers le pli), avec le fond de page uni et le bord
 blanc de la famille carnet ; masques, fonds à motif ou à image, cadres fantaisie et toute
 retouche des pixels restent refusés. `CONTEXT.md` définit les deux mots et interdit l'un
-comme synonyme de l'autre. Sticker et carnet ne sont pas encore codés ; le fond de page l'est (F-s1, F-s2) et le thème aussi (T-s1, voir « Le thème »).
+comme synonyme de l'autre. Le carnet n'est pas codé ; le sticker l'est dans le moteur (S-s1, voir « Les stickers ») ; le fond de page l'est (F-s1, F-s2) et le thème aussi (T-s1, voir « Le thème »).
 
 **La boîte d'un ornement garde le rapport de son `viewBox`** (`Dessin::rapport`,
 `ornement.ts::rapport`), et c'est la décision dont tout le reste découle : la boîte **est**
@@ -1513,6 +1513,52 @@ dans « Le linter, la reprise et le prévol devant un objet libre ». Le pack po
 **35 actifs** (#58, normalisés par `scripts/ornement-normaliser.py`). Les cartouches
 n'ont aucun gisement libre sur Commons : trois familles, `fleuron`, `filet`,
 `separateur`, et pas de quatrième.
+
+### Les stickers (S-s1)
+
+**Un sticker est un objet libre de plus, calqué sur l'ornement** : `Contenu::Sticker { pack, id }`
+ne porte que l'identité, `Role::Sticker { index, pack, id }` côté scène (Rust et `scene.ts`), la
+boîte garde le rapport du `viewBox`, et il se pose, se glisse, se tourne et se supprime avec le
+code de 6.2. Ce qui change : **ses couleurs sont les siennes**, une par chemin, et `Objet::couleur`
+ne s'y applique **jamais** (S-s0, décision 5 : un thème choisit ses stickers, il ne les repeint
+pas) ; aucune encre ne suit non plus le fond de la page. Le sélecteur de couleur est absent du
+popover. Détail de la décision : `plans/2026-11-29-note-decision-stickers.md` (côté gestion).
+
+**Le lecteur** (`sticker.rs`) réutilise ceux des ornements (chemins, `viewBox`, manifeste
+`[[sticker]]` via `ornement::toml_tables`) et **ne lit que des `<path>`** : les formes sont
+converties par le script hors dépôt. Il gagne `fill` (**obligatoire**, exactement `#rrggbb`, rendu en
+minuscules) et `fill-rule`, **et refuse tout autre attribut** (`stroke`, `opacity`, `style`,
+`transform`, `class`…), là où le lecteur d'ornements n'en refuse que deux : refuser, jamais
+ignorer. Plafonds de la note, refusés **à la fabrication du pack** : 16 Ko de flux compressé
+(`pdf::octets_de_sticker`, mesuré sur ce que le PDF écrit) et 24 couleurs par sticker.
+
+**Le PDF** : `pdf::poser_dessin` (le `q`, la rotation, la matrice du `viewBox`) est écrit une fois
+pour l'ornement et le sticker — l'ornement rend les mêmes octets qu'avant —, puis `sticker_chemins`
+écrit `r g b rg` quand la couleur change, jamais `g`. Un nom que le catalogue ne porte pas ne dessine
+rien et ne fait rien échouer. **Le pack livré n'existe pas encore** : `assets/stickers/test/` (trois
+dessins CC0, pack `"test"`, `sticker::PACK_DE_TEST`) donne de la matière aux tests. **Il n'est
+jamais exposé** : `sticker::exposes()` (le catalogue moins lui) est la seule liste que rendent la
+commande Tauri `stickers`, `--dump-stickers` et `/__dev/stickers` ; seul `--dump-stickers
+--avec-stickers-de-test` le donne, pour les tests. Le moteur, lui, le résout toujours (`catalogue`,
+`par_id`, PDF, prévol). S-s3 apporte le vrai pack, ses thèmes et `LICENCES.md`. L'app lit la liste
+exposée comme celle des ornements (`sticker.ts`) ; `demo-enregistrer.py` enregistre la route.
+
+**Un sticker inconnu ne se tait pas.** Pack ou id absents du catalogue (faute de frappe, album d'un
+Booklibre plus récent) : le PDF ne dessine rien et n'échoue pas, **mais le prévol bloque**
+(`sticker_inconnu`, destination « planche », message FR/EN qui nomme planche, pack et id et dit de le
+supprimer ou d'ouvrir l'album avec un Booklibre plus récent), parce que le livre imprimé n'aurait pas
+ce que l'écran annonce. À l'écran (DOM et canvas) il se dessine en **boîte pointillée « Sticker
+absent »**, qu'on peut voir, choisir et supprimer. L'audit n'a pas de compteur pour lui : ses compteurs
+mesurent des défauts de composition, et le prévol, qui bloque l'envoi, est l'endroit naturel.
+
+**Le linter** : `sticker_sur_photo` (quinzième compteur), une ligne par sticker dont la boîte recouvre
+une case (`scene::recouvre`) ; **sans seuil** — il compte, détaille, ne décide pas, comme les trois
+compteurs de la main. Le prévol, lui, mord sur un sticker comme sur tout objet (`objet_coupe`,
+`objet_pli`). **Le banc** `banc_octets_d_un_album_sans_objet_libre` reste à 214 821 octets, `cmp` contre
+`main`. `scripts/ornement-encre.py` mesure aussi trois stickers au raster (seuil « différent du
+papier », les teintes claires échappant au « < 128 » des ornements) ; mutation de 4 pt dans
+`sticker_op` : cœur et palmier rougissent, le ballon tourné non (une pose tournée mesure mal une
+erreur fine, comme `filet-flare`).
 
 ### L'ornement se pose (6.3 s2)
 
@@ -1668,7 +1714,7 @@ que parce qu'une main l'a posé.
 
 ### Le schéma, et sa migration étagée (6.4)
 
-**`SCHEMA` vaut 4** (3 : « ce fichier peut porter des objets libres » ; 4 : la carte, P-s5).
+**`SCHEMA` vaut 5** (3 : « ce fichier peut porter des objets libres » ; 4 : la carte, P-s5 ; 5 : le sticker, S-s1). **Ce que le 5 n'achète pas** : la 1.3.0 désérialise tout avant de lire `version`, donc devant un album à sticker son erreur est « album.json illisible : unknown variant `sticker` », pas `SchemaTropRecent` ; rien n'est perdu, le fichier n'est pas réécrit. **Depuis S-s1, `migrate_album_folder` lit `version` d'abord** : un schéma futur est refusé par son nom, variante inconnue comprise (test `un_schema_futur_a_variante_inconnue…`), à partir du schéma 6.
 **Le 3, qui est celui de cette section, veut dire « ce fichier peut porter des objets libres ».** Rien ne
 s'y lit autrement — `objets` et `police` sont additifs, un album de schéma 2 les lit
 déjà. La montée achète **une seule chose**, et elle la vaut : `migrate_album_folder`

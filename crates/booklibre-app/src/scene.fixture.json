@@ -702,6 +702,37 @@
       "index": 6,
       "role": "carte"
      }
+    },
+    {
+     "reading": 10,
+     "rect": {
+      "h": 35.2,
+      "w": 40.0,
+      "x": 30.0,
+      "y": 100.0
+     },
+     "role": {
+      "id": "coeur",
+      "index": 7,
+      "pack": "test",
+      "role": "sticker"
+     }
+    },
+    {
+     "angle": -30.0,
+     "reading": 11,
+     "rect": {
+      "h": 50.117,
+      "w": 25.0,
+      "x": 150.0,
+      "y": 110.0
+     },
+     "role": {
+      "id": "ballon-rouge",
+      "index": 8,
+      "pack": "test",
+      "role": "sticker"
+     }
     }
    ]
   }
@@ -1408,6 +1439,37 @@
       "fin": 9,
       "index": 6,
       "role": "carte"
+     }
+    },
+    {
+     "reading": 10,
+     "rect": {
+      "h": 35.2,
+      "w": 40.0,
+      "x": 30.0,
+      "y": 100.0
+     },
+     "role": {
+      "id": "coeur",
+      "index": 7,
+      "pack": "test",
+      "role": "sticker"
+     }
+    },
+    {
+     "angle": -30.0,
+     "reading": 11,
+     "rect": {
+      "h": 50.117,
+      "w": 25.0,
+      "x": 150.0,
+      "y": 110.0
+     },
+     "role": {
+      "id": "ballon-rouge",
+      "index": 8,
+      "pack": "test",
+      "role": "sticker"
      }
     }
    ]
@@ -2116,6 +2178,37 @@
       "index": 6,
       "role": "carte"
      }
+    },
+    {
+     "reading": 10,
+     "rect": {
+      "h": 35.2,
+      "w": 40.0,
+      "x": 30.0,
+      "y": 100.0
+     },
+     "role": {
+      "id": "coeur",
+      "index": 7,
+      "pack": "test",
+      "role": "sticker"
+     }
+    },
+    {
+     "angle": -30.0,
+     "reading": 11,
+     "rect": {
+      "h": 50.117,
+      "w": 25.0,
+      "x": 150.0,
+      "y": 110.0
+     },
+     "role": {
+      "id": "ballon-rouge",
+      "index": 8,
+      "pack": "test",
+      "role": "sticker"
+     }
     }
    ]
   }
@@ -2822,6 +2915,37 @@
       "fin": 9,
       "index": 6,
       "role": "carte"
+     }
+    },
+    {
+     "reading": 10,
+     "rect": {
+      "h": 35.2,
+      "w": 40.0,
+      "x": 30.0,
+      "y": 100.0
+     },
+     "role": {
+      "id": "coeur",
+      "index": 7,
+      "pack": "test",
+      "role": "sticker"
+     }
+    },
+    {
+     "angle": -30.0,
+     "reading": 11,
+     "rect": {
+      "h": 50.117,
+      "w": 25.0,
+      "x": 150.0,
+      "y": 110.0
+     },
+     "role": {
+      "id": "ballon-rouge",
+      "index": 8,
+      "pack": "test",
+      "role": "sticker"
      }
     }
    ]
@@ -3530,6 +3654,37 @@
       "index": 6,
       "role": "carte"
      }
+    },
+    {
+     "reading": 10,
+     "rect": {
+      "h": 35.2,
+      "w": 40.0,
+      "x": 30.0,
+      "y": 100.0
+     },
+     "role": {
+      "id": "coeur",
+      "index": 7,
+      "pack": "test",
+      "role": "sticker"
+     }
+    },
+    {
+     "angle": -30.0,
+     "reading": 11,
+     "rect": {
+      "h": 50.117,
+      "w": 25.0,
+      "x": 150.0,
+      "y": 110.0
+     },
+     "role": {
+      "id": "ballon-rouge",
+      "index": 8,
+      "pack": "test",
+      "role": "sticker"
+     }
     }
    ]
   }
@@ -4236,6 +4391,37 @@
       "fin": 9,
       "index": 6,
       "role": "carte"
+     }
+    },
+    {
+     "reading": 10,
+     "rect": {
+      "h": 35.2,
+      "w": 40.0,
+      "x": 30.0,
+      "y": 100.0
+     },
+     "role": {
+      "id": "coeur",
+      "index": 7,
+      "pack": "test",
+      "role": "sticker"
+     }
+    },
+    {
+     "angle": -30.0,
+     "reading": 11,
+     "rect": {
+      "h": 50.117,
+      "w": 25.0,
+      "x": 150.0,
+      "y": 110.0
+     },
+     "role": {
+      "id": "ballon-rouge",
+      "index": 8,
+      "pack": "test",
+      "role": "sticker"
      }
     }
    ]

@@ -94,6 +94,12 @@ import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
 import { Cible } from "./contextuel";
 import { attributsCalque, attributViewBox as viewBoxCarte, carteDe, rapportCarte } from "./carte";
 import { attributD, attributViewBox, ornementDe, rapport } from "./ornement";
+import {
+  attributViewBox as viewBoxSticker,
+  rapport as rapportSticker,
+  stickerDe,
+  useStickers,
+} from "./sticker";
 import { cachedThumb, loadThumb } from "./thumbs";
 import { ObjetLibreCalque, PoseObjet } from "./ObjetLibreCalque";
 import { ObjetBloc } from "./ObjetBloc";
@@ -188,6 +194,9 @@ export function SpreadView({
   /** Un dépôt lâché sur la page collée : refusé, et App le dit. */
   onCollee?: () => void;
 }) {
+  // Le catalogue des stickers arrive après le premier rendu : la planche se
+  // refait quand il est là.
+  useStickers();
   const paper = useRef<HTMLDivElement>(null);
   const [mm, setMm] = useState(1);
   const [draft, setDraft] = useState<CropDraft | null>(null);
@@ -537,6 +546,7 @@ export function SpreadView({
       // contexte montre son angle. Le basculer ferme la prise, comme sur une
       // case.
       case "ornement":
+      case "sticker":
       case "carte":
         onObjetSelect?.(objet === o.role.index ? null : o.role.index);
         break;
@@ -1204,6 +1214,90 @@ export function SpreadView({
               );
             }
 
+            // Un sticker : le `<svg>` du pack, posé dans sa boîte comme un
+            // ornement, mais **chaque chemin garde son `fill`** : la couleur
+            // de l'objet ne s'y applique jamais.
+            case "sticker": {
+              const st = stickerDe(role.pack, role.id);
+              const box = o.rect;
+              const index = role.index;
+              // Un sticker que le catalogue ne porte pas ne disparaît pas : une
+              // boîte pointillée « Sticker absent » à sa place, pour qu'on le
+              // voie, le choisisse et le supprime. Le PDF n'en dessine rien, et
+              // c'est le prévol qui le dit (`sticker_inconnu`, bloquant).
+              if (!st) {
+                return (
+                  <div
+                    key={`sticker-${index}`}
+                    className={
+                      "objet-libre objet-sticker-absent" +
+                      (onObjetSelect ? " saisissable" : "") +
+                      (objet === index ? " choisi" : "")
+                    }
+                    aria-hidden="true"
+                    onClick={
+                      onObjetSelect &&
+                      ((e) => {
+                        e.stopPropagation();
+                        onObjetSelect(objet === index ? null : index);
+                      })
+                    }
+                    style={{
+                      left: `${box.x * mm}px`,
+                      top: `${box.y * mm}px`,
+                      width: `${box.w * mm}px`,
+                      height: `${box.h * mm}px`,
+                      transform:
+                        o.angle === 0
+                          ? undefined
+                          : `rotate(${angleEcran(o.angle)}deg)`,
+                    }}
+                  >
+                    {t("sticker.absent")}
+                  </div>
+                );
+              }
+              return (
+                <svg
+                  key={`sticker-${index}`}
+                  className={
+                    "objet-libre objet-ornement objet-sticker" +
+                    (onObjetSelect ? " saisissable" : "") +
+                    (objet === index ? " choisi" : "")
+                  }
+                  aria-hidden="true"
+                  viewBox={viewBoxSticker(st.dessin)}
+                  preserveAspectRatio="none"
+                  onClick={
+                    onObjetSelect &&
+                    ((e) => {
+                      e.stopPropagation();
+                      onObjetSelect(objet === index ? null : index);
+                    })
+                  }
+                  style={{
+                    left: `${box.x * mm}px`,
+                    top: `${box.y * mm}px`,
+                    width: `${box.w * mm}px`,
+                    height: `${box.h * mm}px`,
+                    transform:
+                      o.angle === 0
+                        ? undefined
+                        : `rotate(${angleEcran(o.angle)}deg)`,
+                  }}
+                >
+                  {st.dessin.chemins.map((chemin, i) => (
+                    <path
+                      key={i}
+                      d={attributD(chemin)}
+                      fill={chemin.fill}
+                      fillRule={chemin.evenodd ? "evenodd" : "nonzero"}
+                    />
+                  ))}
+                </svg>
+              );
+            }
+
             // Une carte : le `<svg>` des calques que le moteur a dessinés, dans
             // sa boîte, comme un ornement — le `viewBox` met tout à l'échelle,
             // épaisseurs et tirets compris, et l'`<svg>` découpe à sa boîte
@@ -1286,6 +1380,10 @@ export function SpreadView({
             const bloc = cible.role.role === "free_text" ? cible.role : null;
             const orn =
               cible.role.role === "ornement" ? ornementDe(cible.role.id) : undefined;
+            const stk =
+              cible.role.role === "sticker"
+                ? stickerDe(cible.role.pack, cible.role.id)
+                : undefined;
             const carte =
               cible.role.role === "carte"
                 ? carteDe(cible.role.debut, cible.role.fin)
@@ -1297,7 +1395,11 @@ export function SpreadView({
                 geom={geom}
                 mm={mm}
                 deborde={bloc?.overflow ?? false}
-                rapport={(orn && rapport(orn.dessin)) ?? (carte && rapportCarte(carte))}
+                rapport={
+                  (orn && rapport(orn.dessin)) ??
+                  (stk && rapportSticker(stk.dessin)) ??
+                  (carte && rapportCarte(carte))
+                }
                 gaucheInterdite={largeurCollee(planche, reliure, geom) > 0}
                 onDraft={setDraftObjet}
                 onCommit={(p) => {

@@ -112,6 +112,10 @@ export const PHRASES_EN: Record<string, string> = {
   carte_vide:
     "map no. {n} draws nothing: the voyage cannot be found, or no longer has these steps",
   "carte_vide.supprimer": "delete the map, or put voyage.json back beside the photos",
+  sticker_inconnu:
+    "sticker no. {n} (“{pack} / {id}”) does not exist in this Booklibre: it would not be printed",
+  "sticker_inconnu.supprimer":
+    "delete the sticker, or open this album with a newer Booklibre",
   couverture_resolution:
     "{src} would print at {ppi} ppi on the {w_mm} × {h_mm} mm cover, {imprimeur} requires {min_ppi}",
   "couverture_resolution.choisir":

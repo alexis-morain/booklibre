@@ -601,6 +601,14 @@ fn ornements() -> &'static [booklibre_core::ornement::Ornement] {
     booklibre_core::ornement::pack()
 }
 
+/// The compiled stickers (S-s1) the user may see: **the test pack is never
+/// handed out** ([`booklibre_core::sticker::exposes`]), though the engine still
+/// renders it for its own tests. Like the ornaments, the screen keeps no list.
+#[tauri::command]
+fn stickers() -> Vec<&'static booklibre_core::sticker::Sticker> {
+    booklibre_core::sticker::exposes()
+}
+
 /// The compiled themes (T-s1). Like the ornament pack, the screen reads them
 /// from the engine and keeps no list of its own.
 #[tauri::command]
@@ -3534,6 +3542,7 @@ pub fn run() {
             remplir_cases_vides,
             geometrie,
             ornements,
+            stickers,
             themes,
             cartes,
             geometrie_format,

@@ -239,6 +239,26 @@
      "type": "carte",
      "debut": 2,
      "fin": 9
+    },
+    {
+     "x": 30.0,
+     "y": 100.0,
+     "w": 40.0,
+     "h": 35.2,
+     "type": "sticker",
+     "pack": "test",
+     "id": "coeur"
+    },
+    {
+     "x": 150.0,
+     "y": 110.0,
+     "w": 25.0,
+     "h": 50.117,
+     "angle": -30.0,
+     "couleur": "#00ff00",
+     "type": "sticker",
+     "pack": "test",
+     "id": "ballon-rouge"
     }
    ]
   }

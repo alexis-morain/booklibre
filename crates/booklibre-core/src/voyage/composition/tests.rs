@@ -262,6 +262,7 @@ fn douze_etapes_composent_un_album_a_zero_defaut() {
         ("objet_hors_marge", c.objet_hors_marge.count),
         ("objet_deborde", c.objet_deborde.count),
         ("ornement_sur_photo", c.ornement_sur_photo.count),
+        ("sticker_sur_photo", c.sticker_sur_photo.count),
         ("caractere_absent", c.caractere_absent.count),
     ]
     .into_iter()

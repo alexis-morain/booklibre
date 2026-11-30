@@ -783,6 +783,8 @@ export const FR = {
     "Un objet posé à la main dépasse la coupe : rentrez-le dans la page, ou réduisez-le.",
   "envoi.simple.objet_pli":
     "Un objet posé à la main est à cheval sur le pli : glissez-le d’un seul côté.",
+  "envoi.simple.sticker_inconnu":
+    "Un sticker n’existe pas dans ce Booklibre et ne serait pas imprimé. Supprimez-le, ou ouvrez cet album avec un Booklibre plus récent.",
   "envoi.simple.carte_vide":
     "Une carte ne dessine rien : le voyage est introuvable à côté des photos. Supprimez-la, ou rétablissez voyage.json.",
   "envoi.simple.pagination":
@@ -1200,6 +1202,7 @@ export const FR = {
   "objet.alignement": "Alignement",
   "objet.reglages": "Réglages du bloc de texte",
   "objet.reglages.ornement": "Réglages de l’ornement",
+  "objet.reglages.sticker": "Réglages du sticker",
   "objet.alignement.gauche": "À gauche",
   "objet.alignement.centre": "Centré",
   "objet.alignement.droite": "À droite",
@@ -1312,6 +1315,9 @@ export const FR = {
   "scene.texte.libre.vide": "Texte libre, vide",
   "scene.ornement": "Ornement : {titre}",
   "scene.ornement.inconnu": "Ornement absent du pack",
+  "scene.sticker": "Sticker : {titre}",
+  "scene.sticker.inconnu": "Sticker absent du pack",
+  "sticker.absent": "Sticker absent",
   "scene.carte": "Carte des étapes {de} à {a}",
   "scene.carte.vide": "Carte vide, étapes {de} à {a} : le voyage est introuvable",
   "planche.recadrer":
@@ -2285,6 +2291,8 @@ export const EN: Record<Cle, string> = {
     "The first left page is pasted inside the cover and is not printed, and it holds something: move it, or tick the half-title below.",
   "envoi.simple.objet_coupe": "An object placed by hand runs past the trim: bring it inside the page, or make it smaller.",
   "envoi.simple.objet_pli": "An object placed by hand straddles the fold: slide it to one side.",
+  "envoi.simple.sticker_inconnu":
+    "A sticker does not exist in this Booklibre and would not be printed. Delete it, or open this album with a newer Booklibre.",
   "envoi.simple.carte_vide":
     "A map draws nothing: the voyage cannot be found beside the photos. Delete it, or put voyage.json back.",
   "envoi.simple.pagination":
@@ -2687,6 +2695,7 @@ export const EN: Record<Cle, string> = {
   "objet.alignement": "Alignment",
   "objet.reglages": "Text block settings",
   "objet.reglages.ornement": "Ornament settings",
+  "objet.reglages.sticker": "Sticker settings",
   "objet.alignement.gauche": "Left",
   "objet.alignement.centre": "Centred",
   "objet.alignement.droite": "Right",
@@ -2799,6 +2808,9 @@ export const EN: Record<Cle, string> = {
   "scene.texte.libre.vide": "Free text, empty",
   "scene.ornement": "Ornament: {titre}",
   "scene.ornement.inconnu": "Ornament missing from the pack",
+  "scene.sticker": "Sticker: {titre}",
+  "scene.sticker.inconnu": "Sticker missing from the pack",
+  "sticker.absent": "Sticker missing",
   "scene.carte": "Map of steps {de} to {a}",
   "scene.carte.vide": "Empty map, steps {de} to {a}: the voyage cannot be found",
   "planche.recadrer":

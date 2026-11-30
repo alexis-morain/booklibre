@@ -1924,19 +1924,27 @@ pub struct Migration {
 /// room without anything failing.
 pub fn migrate_album_folder(dir: &Path) -> Result<Option<Migration>> {
     let json = dir.join("album.json");
-    let mut album: model::Album = serde_json::from_str(
+    let brut: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(&json).with_context(|| format!("read {}", json.display()))?,
     )
     .context("album.json illisible")?;
-    // Avant toute lecture : un fichier venu d'au-dessus est refusé. Serde le
-    // lirait sans broncher, en laissant tomber ce qu'il ne connaît pas, et la
-    // prochaine sauvegarde écrirait la perte sur le disque.
-    if album.version > model::SCHEMA {
-        return Err(anyhow::Error::new(SchemaTropRecent {
-            version: album.version,
-            connu: model::SCHEMA,
-        }));
+    // **`version` se lit avant le reste.** Un fichier venu d'au-dessus est
+    // refusé par son nom, même quand il porte une variante que ce build ne sait
+    // pas désérialiser : sans cela, l'erreur serait « unknown variant … », que
+    // personne ne sait lire (la 1.3.0, qui désérialisait tout d'abord, la
+    // donne pour un album à sticker — rien n'y est perdu, le fichier n'est pas
+    // réécrit). Et pour ce qui se désérialise, serde le lirait sans broncher
+    // en laissant tomber ce qu'il ne connaît pas, et la prochaine sauvegarde
+    // écrirait la perte sur le disque.
+    if let Some(version) = brut.get("version").and_then(serde_json::Value::as_u64) {
+        if version > u64::from(model::SCHEMA) {
+            return Err(anyhow::Error::new(SchemaTropRecent {
+                version: u32::try_from(version).unwrap_or(u32::MAX),
+                connu: model::SCHEMA,
+            }));
+        }
     }
+    let mut album: model::Album = serde_json::from_value(brut).context("album.json illisible")?;
     if album.version == model::SCHEMA {
         return Ok(None);
     }
@@ -2837,7 +2845,7 @@ mod tests {
             (0, 0),
             "l'étape 3 → 4 ne convertit rien"
         );
-        album.version = 4;
+        album.version = model::SCHEMA;
         assert_eq!(
             fs::read_to_string(&json).unwrap(),
             serde_json::to_string_pretty(&album).unwrap(),
@@ -2861,6 +2869,145 @@ mod tests {
             migrate_album_folder(&out).unwrap().is_none(),
             "ne re-migre pas"
         );
+    }
+
+    /// 4 → 5, l'étape que S-s1 ajoute : **un stamp, et rien d'autre**. L'album
+    /// de schéma 4 porte une carte et un texte (un fichier valide d'avant les
+    /// stickers) ; il sort estampillé 5, objets intacts, sans reconversion des
+    /// `focal` (ce que la migration non étagée aurait fait). Et un album qui
+    /// porte un sticker se relit.
+    #[test]
+    fn un_album_de_schema_4_monte_en_5_sans_toucher_a_rien() {
+        let (_photos, out) = dossier_test("migration-4-vers-5");
+        fs::create_dir_all(&out).unwrap();
+        let mut album = model::Album::new("t", Path::new("."), model::Size { w: 210.0, h: 210.0 });
+        album.version = 4;
+        album.root = ".".into();
+        album.spreads.push(model::Spread {
+            template: "solo".into(),
+            slots: vec![model::Slot::new("a.jpg".into(), [0.2, 0.8])],
+            caption: None,
+            text: None,
+            edited: true,
+            locked: false,
+            fond_gauche: None,
+            fond_droite: None,
+            objets: vec![model::Objet {
+                couleur: None,
+                police: None,
+                x: 20.0,
+                y: 30.0,
+                w: 100.0,
+                h: 60.0,
+                angle: 0.0,
+                contenu: model::Contenu::Carte { debut: 2, fin: 9 },
+            }],
+        });
+        let json = out.join("album.json");
+        fs::write(&json, serde_json::to_string_pretty(&album).unwrap()).unwrap();
+
+        let m = migrate_album_folder(&out)
+            .unwrap()
+            .expect("il y avait à estampiller");
+        assert_eq!(m.depuis, 4);
+        assert_eq!(
+            (m.slots, m.irresolus),
+            (0, 0),
+            "l'étape 4 → 5 ne convertit rien"
+        );
+        album.version = 5;
+        assert_eq!(
+            fs::read_to_string(&json).unwrap(),
+            serde_json::to_string_pretty(&album).unwrap(),
+            "l'étape 4 → 5 a touché autre chose que la version"
+        );
+        assert!(
+            migrate_album_folder(&out).unwrap().is_none(),
+            "ne re-migre pas"
+        );
+    }
+
+    /// **Ce que le 5 achète, et ce qu'il n'achète pas.** Un build qui ne connaît
+    /// pas `Sticker` échoue à *désérialiser* un album qui en porte un : la
+    /// 1.3.0 lit tout avant de lire `version`, donc son erreur est « album.json
+    /// illisible : unknown variant `sticker` » et **pas** un refus nommé. Rien
+    /// n'est perdu (le fichier n'est pas réécrit), le message est seulement
+    /// mauvais. Ce build lit `version` d'abord (voir le test du schéma futur),
+    /// donc le refus nommé commence au schéma 6. On prouve ici l'échec du build
+    /// d'avant, recréé : un `Contenu` sans la variante.
+    #[test]
+    fn un_album_qui_porte_un_sticker_est_estampille_5_et_se_relit() {
+        let mut album = model::Album::new("t", Path::new("."), model::Size { w: 210.0, h: 210.0 });
+        assert_eq!(album.version, 5, "ce build écrit le schéma 5");
+        album.spreads.push(model::Spread {
+            objets: vec![model::Objet {
+                couleur: None,
+                police: None,
+                x: 20.0,
+                y: 30.0,
+                w: 40.0,
+                h: 35.0,
+                angle: 12.5,
+                contenu: model::Contenu::Sticker {
+                    pack: "test".into(),
+                    id: "coeur".into(),
+                },
+            }],
+            ..model::Spread::vide()
+        });
+        let ecrit = serde_json::to_string_pretty(&album).unwrap();
+        assert!(
+            ecrit.contains(r#""type": "sticker""#),
+            "le tag est dans le fichier : {ecrit}"
+        );
+        let relu: model::Album = serde_json::from_str(&ecrit).unwrap();
+        assert_eq!(relu.spreads[0].objets, album.spreads[0].objets);
+
+        // Le build d'avant : même énumération, moins la variante. Le fichier
+        // le fait échouer à la lecture — c'est ce que le 5 remplace par un
+        // refus nommé, puisque `version` se lit avant le reste.
+        #[derive(serde::Deserialize)]
+        #[serde(tag = "type", rename_all = "snake_case")]
+        #[allow(dead_code)]
+        enum ContenuDAvant {
+            Texte {},
+            Ornement {},
+            Carte {},
+        }
+        let v: serde_json::Value = serde_json::from_str(&ecrit).unwrap();
+        let objet = v["spreads"][0]["objets"][0].clone();
+        assert!(serde_json::from_value::<ContenuDAvant>(objet).is_err());
+    }
+
+    /// **Un schéma futur est refusé par son nom, même quand il porte ce que ce
+    /// build ne sait pas désérialiser** : une variante de `Contenu` inconnue
+    /// (`hologramme`) ne doit pas se lire comme « album.json illisible » —
+    /// `version` se lit avant le reste. C'est ce que le 5 n'a pas pu offrir à
+    /// la 1.3.0, qui désérialisait tout d'abord ; ce build et les suivants le
+    /// font.
+    #[test]
+    fn un_schema_futur_a_variante_inconnue_est_refuse_par_son_nom() {
+        let (_photos, out) = dossier_test("migration-futur-variante");
+        fs::create_dir_all(&out).unwrap();
+        let json = out.join("album.json");
+        let ecrit = r#"{"version":99,"title":"t","root":".","trim_mm":{"w":210.0,"h":210.0},
+               "bleed_mm":3.0,"spreads":[{"template":"vide","slots":[],"objets":[
+                 {"x":1.0,"y":2.0,"w":3.0,"h":4.0,"type":"hologramme","rayon":7}]}]}"#;
+        fs::write(&json, ecrit).unwrap();
+
+        let err = migrate_album_folder(&out).expect_err("un schéma futur doit être refusé");
+        assert!(
+            err.is::<SchemaTropRecent>(),
+            "refus nommé attendu, pas une erreur serde : {err:#}"
+        );
+        assert!(format!("{err}").contains("99"), "{err}");
+        assert_eq!(fs::read_to_string(&json).unwrap(), ecrit, "réécrit");
+
+        // Un fichier qui n'est pas du JSON, ou sans version, reste illisible.
+        fs::write(&json, "pas du json").unwrap();
+        let err = migrate_album_folder(&out).expect_err("illisible");
+        assert!(!err.is::<SchemaTropRecent>());
+        assert!(format!("{err:#}").contains("illisible"), "{err:#}");
     }
 
     /// Un album écrit par un build plus récent est refusé, au lieu d'être

@@ -183,6 +183,12 @@
       "min_ppi"
     ],
     "resolution.case": [],
+    "sticker_inconnu": [
+      "n",
+      "pack",
+      "id"
+    ],
+    "sticker_inconnu.supprimer": [],
     "zone_sure": [
       "marge_mm",
       "imprimeur",
@@ -219,6 +225,7 @@
     "quatrieme_resolution",
     "quatrieme_zone_sure",
     "resolution",
+    "sticker_inconnu",
     "zone_sure"
   ],
   "reserves": {

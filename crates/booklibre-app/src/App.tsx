@@ -38,6 +38,7 @@ import {
   survolDossier,
   Survol,
   chargeOrnements,
+  chargeStickers,
   chargeThemes,
   listPrinters,
   onBuildProgress,
@@ -491,6 +492,7 @@ export default function App() {
   // laisse un album entier lisible.
   useEffect(() => {
     void chargeOrnements();
+    void chargeStickers();
     void chargeThemes();
   }, []);
 
@@ -4044,7 +4046,8 @@ function ContextLine({
                 // serait promettre un geste qui ne fait rien. Sa boîte, elle,
                 // garde ses proportions, et c'est la seule chose que la
                 // phrase doit apprendre.
-                spread.objets?.[objet]?.type === "ornement"
+                spread.objets?.[objet]?.type === "ornement" ||
+                spread.objets?.[objet]?.type === "sticker"
                 ? t("contexte.ornement")
                 : spread.objets?.[objet]?.type === "carte"
                   ? t("contexte.carte")

@@ -27,7 +27,7 @@ import {
   templates,
 } from "./album";
 import { Dump, setGeometrie } from "./geometrie";
-import { decalage, replier, Scene, SceneObject, sceneOf } from "./scene";
+import { decalage, estLibre, replier, Scene, SceneObject, sceneOf } from "./scene";
 import { ecartsQuatrieme, quatrieme, tailleQuatrieme } from "./quatrieme";
 
 /** Page formats the parity run sweeps: every preset shape plus a free size. */
@@ -436,7 +436,7 @@ function objetProblems(
   // its numbers must match, and the only slack is the point-to-millimetre
   // conversion the two sides write differently.
   const photo = got.role.role === "photo";
-  const libre = got.role.role === "free_text";
+  const libre = estLibre(got.role);
   const tol = photo ? NEAR_MM : NEAR_TEXTE_MM;
   ecart("rect.x", wr.x, got.rect.x, tol);
   ecart("rect.y", wr.y, got.rect.y, tol);
@@ -520,10 +520,16 @@ function objetProblems(
       }
       break;
     }
-    // L'identité d'un ornement et d'une carte : la scène ne connaît pas leurs
+    // L'identité d'un ornement, d'un sticker et d'une carte : la scène ne connaît pas leurs
     // chemins, donc c'est ici, et seulement ici, que l'accord se lit — avec la
     // boîte et l'angle comparés plus haut pour tout objet.
     case "ornement": {
+      egal("index", want.role.index, got.role.index);
+      egal("pack", want.role.pack, got.role.pack);
+      egal("identifiant", want.role.id, got.role.id);
+      break;
+    }
+    case "sticker": {
       egal("index", want.role.index, got.role.index);
       egal("pack", want.role.pack, got.role.pack);
       egal("identifiant", want.role.id, got.role.id);

@@ -287,6 +287,15 @@ pub enum Role {
         pack: String,
         id: String,
     },
+    /// A sticker the reader placed, indexed into `spread.objets` like an
+    /// ornament and for the same reason: **the scene does not know the paths**,
+    /// the parity bears on the box, the angle and the identity. No colour
+    /// either — a sticker's colours are the drawing's own, never the object's.
+    Sticker {
+        index: usize,
+        pack: String,
+        id: String,
+    },
     /// La carte d'un voyage, indexée dans `spread.objets` comme un ornement
     /// et pour la même raison : **la scène ne connaît pas les chemins**. Elle
     /// nomme la plage d'étapes (`debut..fin`) et s'arrête là ; le dessin se
@@ -310,6 +319,7 @@ impl Role {
         match self {
             Role::FreeText { index, .. }
             | Role::Ornement { index, .. }
+            | Role::Sticker { index, .. }
             | Role::Carte { index, .. } => Some(*index),
             _ => None,
         }
@@ -755,6 +765,20 @@ fn objet_libre(
                 },
             };
         }
+        // Neither is a sticker: its box keeps the drawing's aspect ratio,
+        // so the box is the ink.
+        crate::model::Contenu::Sticker { pack, id } => {
+            return Object {
+                rect,
+                angle: objet.angle,
+                reading,
+                role: Role::Sticker {
+                    index,
+                    pack: pack.clone(),
+                    id: id.clone(),
+                },
+            };
+        }
         // A map is laid out by nothing either: its box keeps the drawing's
         // aspect ratio, so the box is the ink.
         crate::model::Contenu::Carte { debut, fin } => {
@@ -892,6 +916,43 @@ mod tests {
         }
     }
 
+    /// Un sticker posé est un objet de scène comme un ornement : une boîte,
+    /// un angle, son index dans `spread.objets`, son identité — pack compris —
+    /// et **rien de plus**, ni couleur ni chemin. L'accesseur `index_libre`
+    /// le voit, donc le linter et le prévol le mesurent.
+    #[test]
+    fn un_sticker_est_un_objet_de_scene_qui_ne_porte_que_son_identite() {
+        let g = geom();
+        let mut s = spread("duo", 2);
+        s.objets.push(crate::model::Objet {
+            couleur: Some("#00ff00".into()),
+            police: None,
+            x: 20.0,
+            y: 30.0,
+            w: 40.0,
+            h: 35.0,
+            angle: 12.5,
+            contenu: crate::model::Contenu::Sticker {
+                pack: "test".into(),
+                id: "coeur".into(),
+            },
+        });
+        let scene = Scene::of(&s, &g);
+        let o = scene.objects.last().expect("le sticker est dans la scène");
+        assert_eq!(
+            (o.rect.x, o.rect.y, o.rect.w, o.rect.h),
+            (20.0, 30.0, 40.0, 35.0)
+        );
+        assert_eq!(o.angle, 12.5);
+        assert!(matches!(
+            &o.role,
+            Role::Sticker { index: 0, pack, id } if pack == "test" && id == "coeur"
+        ));
+        assert_eq!(o.role.index_libre(), Some(0));
+        let json = serde_json::to_value(&o.role).unwrap();
+        assert!(json.get("couleur").is_none(), "{json}");
+    }
+
     /// The load-bearing claim of the whole session: for every template the
     /// catalogue offers, at every photo count, on every page shape, the
     /// scene's photo rectangles are the ones `slots_for` has always produced.
@@ -967,6 +1028,7 @@ mod tests {
                 Role::Text { .. } => "texte",
                 Role::FreeText { .. } => "libre",
                 Role::Ornement { .. } => "ornement",
+                Role::Sticker { .. } => "sticker",
                 Role::Carte { .. } => "carte",
             })
             .collect();
@@ -1477,6 +1539,7 @@ mod tests {
                 Role::Text { .. } => "texte",
                 Role::FreeText { .. } => "libre",
                 Role::Ornement { .. } => "ornement",
+                Role::Sticker { .. } => "sticker",
                 Role::Carte { .. } => "carte",
             })
             .collect();
