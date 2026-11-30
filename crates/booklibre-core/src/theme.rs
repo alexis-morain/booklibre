@@ -444,6 +444,46 @@ pub fn poser_polices(
     resoudre_polices(Some(dir), theme, installees)
 }
 
+/// Les fichiers de face d'un dossier d'album (`police*`, `objet-*`, en `.ttf` ou
+/// `.otf`) avec leurs octets : ce qu'il faut garder avant qu'un thème en pose
+/// d'autres, pour pouvoir remettre le dossier tel qu'il était si la composition
+/// qui suit échoue (la CLI, `--theme`). Ni `album.json` ni une photo.
+pub fn instantane_des_polices(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let Ok(lecture) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(std::path::PathBuf, Vec<u8>)> = lecture
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| est_un_fichier_de_face(p))
+        .filter_map(|p| std::fs::read(&p).ok().map(|o| (p, o)))
+        .collect();
+    out.sort();
+    out
+}
+
+/// Remet les fichiers de face du dossier tels que `avant` les décrit : retire
+/// ceux qui n'y étaient pas, réécrit ceux qui y étaient. Au mieux : une erreur
+/// d'écriture n'en cache pas une autre, l'appelant a déjà son échec à dire.
+pub fn restaurer_les_polices(dir: &std::path::Path, avant: &[(std::path::PathBuf, Vec<u8>)]) {
+    if let Ok(lecture) = std::fs::read_dir(dir) {
+        for p in lecture.filter_map(Result::ok).map(|e| e.path()) {
+            if est_un_fichier_de_face(&p) && !avant.iter().any(|(q, _)| *q == p) {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
+    for (p, octets) in avant {
+        let _ = std::fs::write(p, octets);
+    }
+}
+
+fn est_un_fichier_de_face(p: &std::path::Path) -> bool {
+    let nom = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    (nom.starts_with("police") || nom.starts_with("objet-"))
+        && (nom.ends_with(".ttf") || nom.ends_with(".otf"))
+}
+
 /// [`poser_polices`] **tout ou rien** : les deux faces s'écrivent d'abord dans un
 /// dossier temporaire à côté de l'album, puis se renomment à leur place. Une
 /// erreur (face illisible, disque plein) laisse le disque tel qu'il était, sans

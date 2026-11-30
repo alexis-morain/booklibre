@@ -388,6 +388,73 @@ fn profil(id: &str) -> Result<&'static booklibre_core::printer::PrinterProfile> 
         .ok_or_else(|| anyhow::anyhow!("profil inconnu : {id} (voir --profils)"))
 }
 
+/// Ce que `--theme` règle avant une composition (voir [`poser_le_theme`]).
+struct ThemePose {
+    densite: booklibre_core::layout::Densite,
+    legendes: Option<booklibre_core::model::Legendes>,
+    police: Option<booklibre_core::model::Police>,
+    police_titres: Option<booklibre_core::model::Police>,
+    theme: Option<String>,
+    legendes_de_voyage: bool,
+    /// Les faces du dossier avant que le thème n'en pose : si la composition
+    /// échoue, `restaurer` remet le dossier tel qu'il était (album.json, lui,
+    /// n'est écrit qu'à la réussite).
+    faces_d_avant: Vec<(PathBuf, Vec<u8>)>,
+}
+
+impl ThemePose {
+    fn restaurer(&self, out: &std::path::Path) {
+        booklibre_core::theme::restaurer_les_polices(out, &self.faces_d_avant);
+    }
+}
+
+/// Le thème se pose **avant** la première composition, comme à la création dans
+/// l'app : son rythme et ses mots sous les photos comptent dès le premier
+/// album, ses faces sont déjà à côté d'`album.json`. Appelé par les deux chemins
+/// qui composent, **après** ce qui peut échouer sans rien écrire (le relevé lu,
+/// l'identifiant du thème), jamais par `--dump-fiches` qui ne compose pas.
+/// Sans `--theme`, les valeurs de l'appelant reviennent telles quelles.
+fn poser_le_theme(
+    cli: &Cli,
+    langue: booklibre_core::langue::Langue,
+    densite: booklibre_core::layout::Densite,
+    legendes: Option<booklibre_core::model::Legendes>,
+) -> Result<ThemePose> {
+    let Some(id) = cli.theme.as_deref() else {
+        return Ok(ThemePose {
+            densite,
+            legendes,
+            police: None,
+            police_titres: None,
+            theme: None,
+            legendes_de_voyage: true,
+            faces_d_avant: Vec::new(),
+        });
+    };
+    let t = booklibre_core::theme::par_id(id).ok_or_else(|| {
+        let ids: Vec<&str> = booklibre_core::theme::themes()
+            .iter()
+            .map(|t| t.id.as_str())
+            .collect();
+        anyhow::anyhow!("thème inconnu : {id} ({})", ids.join(", "))
+    })?;
+    std::fs::create_dir_all(&cli.out)?;
+    let faces_d_avant = booklibre_core::theme::instantane_des_polices(&cli.out);
+    // Aucune face installée : les cinq thèmes ne nomment que des faces que le
+    // binaire embarque (D5), le même album rend le même PDF partout.
+    let faces = booklibre_core::theme::poser_polices_atomique(&cli.out, t, &[])?;
+    let c = booklibre_core::theme::pour_la_creation(t, legendes, langue);
+    Ok(ThemePose {
+        densite: c.densite.unwrap_or(densite),
+        legendes: c.legendes,
+        police: faces.texte,
+        police_titres: faces.titres,
+        theme: Some(t.id.clone()),
+        legendes_de_voyage: c.legendes_de_voyage_par_defaut,
+        faces_d_avant,
+    })
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     if cli.formats {
@@ -920,33 +987,6 @@ fn main() -> Result<()> {
             })
         }
     };
-    // Le thème se pose **avant** la première composition, comme à la création
-    // dans l'app : son rythme et ses mots sous les photos comptent dès le
-    // premier album, ses faces sont déjà à côté d'`album.json`.
-    let mut densite = densite;
-    let mut legendes = legendes;
-    let (mut police, mut police_titres, mut nom_du_theme) = (None, None, None);
-    let mut legendes_de_voyage = true;
-    if let Some(id) = cli.theme.as_deref() {
-        let t = booklibre_core::theme::par_id(id).ok_or_else(|| {
-            let ids: Vec<&str> = booklibre_core::theme::themes()
-                .iter()
-                .map(|t| t.id.as_str())
-                .collect();
-            anyhow::anyhow!("thème inconnu : {id} ({})", ids.join(", "))
-        })?;
-        std::fs::create_dir_all(&cli.out)?;
-        // Aucune face installée : les cinq thèmes ne nomment que des faces que
-        // le binaire embarque (D5), le même album rend le même PDF partout.
-        let faces = booklibre_core::theme::poser_polices_atomique(&cli.out, t, &[])?;
-        let c = booklibre_core::theme::pour_la_creation(t, legendes, langue);
-        densite = c.densite.unwrap_or(densite);
-        legendes = c.legendes;
-        legendes_de_voyage = c.legendes_de_voyage_par_defaut;
-        police = faces.texte;
-        police_titres = faces.titres;
-        nom_du_theme = Some(t.id.clone());
-    }
     // The two halves of a composition, each reachable on its own: dump what
     // the photographs say, or compose from what they said. Neither replaces
     // the plain path below, which still runs both in a row.
@@ -991,6 +1031,8 @@ fn main() -> Result<()> {
             releve.skipped_other
         );
         let t0 = std::time::Instant::now();
+        let pose = poser_le_theme(&cli, langue, densite, legendes.clone())?;
+        let (densite, legendes_posees) = (pose.densite, pose.legendes.clone());
         let report = booklibre_core::build::composer(
             releve,
             &cli.out,
@@ -1000,11 +1042,11 @@ fn main() -> Result<()> {
                 trim,
                 densite,
                 langue,
-                legendes,
-                police: police.clone(),
-                police_titres: police_titres.clone(),
-                theme: nom_du_theme.clone(),
-                legendes_de_voyage_par_defaut: legendes_de_voyage,
+                legendes: legendes_posees,
+                police: pose.police.clone(),
+                police_titres: pose.police_titres.clone(),
+                theme: pose.theme.clone(),
+                legendes_de_voyage_par_defaut: pose.legendes_de_voyage,
                 progress: Box::new(|line| eprintln!("{line}")),
                 variantes: if cli.variantes {
                     booklibre_core::build::variantes_offertes(densite, cli.spreads.max(8))
@@ -1015,7 +1057,8 @@ fn main() -> Result<()> {
                 chiffres: cli.chiffres,
                 ..Default::default()
             },
-        )?;
+        )
+        .inspect_err(|_| pose.restaurer(&cli.out))?;
         eprintln!(
             "done in {:.1?}: {}",
             t0.elapsed(),
@@ -1027,6 +1070,8 @@ fn main() -> Result<()> {
     let photos = cli.photos.clone().expect("clap enforces this");
     let t0 = std::time::Instant::now();
 
+    let pose = poser_le_theme(&cli, langue, densite, legendes)?;
+    let densite = pose.densite;
     let report = build_album(
         &photos,
         &cli.out,
@@ -1036,11 +1081,11 @@ fn main() -> Result<()> {
             trim,
             densite,
             langue,
-            legendes,
-            police,
-            police_titres,
-            theme: nom_du_theme,
-            legendes_de_voyage_par_defaut: legendes_de_voyage,
+            legendes: pose.legendes.clone(),
+            police: pose.police.clone(),
+            police_titres: pose.police_titres.clone(),
+            theme: pose.theme.clone(),
+            legendes_de_voyage_par_defaut: pose.legendes_de_voyage,
             progress: Box::new(|line| eprintln!("{line}")),
             variantes: if cli.variantes {
                 booklibre_core::build::variantes_offertes(densite, cli.spreads.max(8))
@@ -1051,7 +1096,8 @@ fn main() -> Result<()> {
             chiffres: cli.chiffres,
             ..Default::default()
         },
-    )?;
+    )
+    .inspect_err(|_| pose.restaurer(&cli.out))?;
 
     eprintln!(
         "done in {:.1?}: {} and {}",

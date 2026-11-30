@@ -685,6 +685,11 @@ impl Composer {
         }
         self.since_break += 1;
         self.beat += 1;
+        // Une ouverture de deux à quatre photos est une planche droite que
+        // l'alternance du carnet compte : la suivante peut prendre son tour.
+        if self.carnet.is_some() && (CARNET_MIN..=CARNET_MAX).contains(&n) {
+            self.dernier_carnet = false;
+        }
         Some(spread)
     }
 
@@ -1495,5 +1500,35 @@ mod tests {
             }
         }
         assert!(vus > 0, "aucun carnet composé");
+    }
+
+    /// Relecture CodeRabbit : une ouverture à texte (voyage) de deux à quatre
+    /// photos est une planche droite que l'alternance doit compter, sinon
+    /// carnet → droite → droite.
+    #[test]
+    fn une_ouverture_a_texte_compte_dans_l_alternance_du_carnet() {
+        let album = album_au_theme(Some("vacances"));
+        let mut composer = Composer::new(&album);
+        composer.dernier_carnet = true;
+        let chapter = chapitre_paysage(12);
+        let mut photos = chapter.photos.clone();
+        let barre = Composer::barre_d_ouverture(&photos);
+        let spread = composer
+            .ouverture_avec_texte(
+                &mut photos,
+                barre,
+                std::path::Path::new("/"),
+                TexteOuvert::Page,
+            )
+            .expect("douze photos 4:3 s'ouvrent sur une page de texte");
+        assert!(
+            (CARNET_MIN..=CARNET_MAX).contains(&spread.slots.len()),
+            "{}",
+            spread.slots.len()
+        );
+        assert!(
+            !composer.dernier_carnet,
+            "l'ouverture droite n'a pas remis le tour"
+        );
     }
 }

@@ -1321,3 +1321,36 @@ fn poser_un_theme_est_tout_ou_rien() {
     assert!(!dir.join(".theme-0.tmp").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Relecture CodeRabbit : `--theme` pose des faces dans le dossier de l'album
+/// avant la composition ; si elle échoue, le dossier doit redevenir ce qu'il
+/// était. L'instantané ne prend que les fichiers de face (`police*`, `objet-*`),
+/// jamais `album.json` ni une photo.
+#[test]
+fn les_faces_d_un_dossier_se_restaurent_telles_qu_avant() {
+    let dir = std::env::temp_dir().join(format!("booklibre-faces-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("police.ttf"), b"avant").unwrap();
+    std::fs::write(dir.join("objet-X.ttf"), b"x").unwrap();
+    std::fs::write(dir.join("album.json"), b"{}").unwrap();
+    let avant = instantane_des_polices(&dir);
+    assert_eq!(avant.len(), 2, "ni album.json ni une photo");
+
+    // Le thème a écrasé la face du texte, posé une autre, retiré une troisième.
+    std::fs::write(dir.join("police.ttf"), b"apres").unwrap();
+    std::fs::write(dir.join("objet-Y.ttf"), b"y").unwrap();
+    std::fs::remove_file(dir.join("objet-X.ttf")).unwrap();
+    std::fs::write(dir.join("album.json"), b"{\"neuf\":1}").unwrap();
+
+    restaurer_les_polices(&dir, &avant);
+    assert_eq!(std::fs::read(dir.join("police.ttf")).unwrap(), b"avant");
+    assert_eq!(std::fs::read(dir.join("objet-X.ttf")).unwrap(), b"x");
+    assert!(!dir.join("objet-Y.ttf").exists());
+    // Le reste du dossier n'est pas son affaire.
+    assert_eq!(
+        std::fs::read(dir.join("album.json")).unwrap(),
+        b"{\"neuf\":1}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -1697,7 +1697,7 @@ qui ne les connaît pas). **Vacances (`k5w6`), Anniversaire (`k5w6`) et Famille 
 thèmes au rythme `equilibree`, de deux à quatre photos par planche. **Mariage et Naissance (`aeree`) non** : une ou deux
 photos par double page, un rythme calme que des cases penchées casseraient ; l'utilisateur peut toujours la prendre. **La
 proportion** : une planche de deux à quatre photos sur deux (`Composer::dernier_carnet`), jamais deux de suite, jamais une
-photo seule, six ni huit ; si aucun carnet ne tient les photos (panoramas, visages au bord, ppi), le choix droit d'hier
+photo seule, six ni huit (une ouverture à texte d'un voyage de 2 à 4 photos compte comme une planche droite) ; si aucun carnet ne tient les photos (panoramas, visages au bord, ppi), le choix droit d'hier
 reste. Mesuré : Japon 12 carnets sur 23 planches éligibles (55 planches à photos), corse 15/30, mauritanie 6/28 (téléphones
 en 18,5:9 : peu de cellules carnet), random 14/27, audit à zéro compteur partout. `pick_carnet` est la seule porte (même
 règle d'affectation que `pick`, mêmes cases que le PDF) ; **`with_flip` lit `gabarit::spec`** pour le verso d'un carnet.
@@ -1706,13 +1706,17 @@ Sans thème ou sous un thème qui ne la demande pas, la composition est celle de
 identiques ; le banc `banc_octets_d_un_album_sans_objet_libre` rend toujours 214 821 o, `cmp` identique sous `TZ=UTC` et
 `TZ=Europe/Paris`. `EMPREINTES_THEMES` n'a pas bougé (les albums d'essai ne composent pas). **La bascule** (`replacant`) ne
 remplace un gabarit que par un carnet si c'était un carnet, et cherche alors d'abord un carnet. CLI : **`--theme <id>`**
-compose comme l'écran de création (faces embarquées, rythme, mots sous les photos, fonds).
+compose comme l'écran de création (faces embarquées, rythme, mots sous les photos, fonds) ; `poser_le_theme` ne s'exécute que
+sur les deux chemins qui composent (jamais `--dump-fiches`), après ce qui peut échouer sans rien écrire (le relevé lu, l'id
+du thème), et **si la composition échoue le dossier retrouve ses faces d'avant** (`theme::instantane_des_polices` /
+`restaurer_les_polices`, que les fichiers `police*` et `objet-*` : ni `album.json` ni une photo).
 
 **Le sélecteur la nomme, sur n'importe quel album.** `gabarit.ts` lit le suffixe `_k<°>w<mm>` : `Forme.carnet`, la clé de
 disposition gagne `|carnet` (« une par page » droite et en carnet sont deux choix), le libellé est « **Carnet : …** » en
 français et « **Scrapbook: …** » en anglais (`gabarit.forme.carnet` ; le mot du domaine reste *carnet*). Les deux styles se
 replient en une entrée ; le style posé est celui de la planche si elle est déjà un carnet, sinon celui du thème de l'album
-(`styleCarnetDe`, `Theme.carnet` côté TS), sinon le doux. **Les droites d'abord** dans chaque groupe, le carnet derrière ; G
+(`styleCarnetDe`, `Theme.carnet` côté TS), sinon le doux (`choixOfferts` le prend par défaut : la note ne départage que deux
+styles également demandés). **Les droites d'abord** dans chaque groupe, le carnet derrière ; G
 et ⇧G lisent la même liste. **Le plafond de 23** porte sur les dispositions droites d'une planche de quatre photos ; la famille
 a le sien (au plus six entrées, un test), rangée dans le même groupe par nombre de photos. Les vignettes du sélecteur
 montrent les cases droites, pas l'inclinaison. **L'éditeur** : `scene.ts::touche` mesure une case carnet par sa boîte

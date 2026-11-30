@@ -113,6 +113,10 @@ function normalise(a: PageForme, b: PageForme, carnet: boolean): Forme {
   return carnet ? { a: x, b: y, carnet } : { a: x, b: y };
 }
 
+/** Le style que le sélecteur pose quand rien ne le fixe : le doux
+ *  (`gabarit::CARNET_STYLE_DOUX`). */
+const nomStyleDoux = "k3w5";
+
 /** Le suffixe d'un carnet dans un nom : `_k5w6`, angle puis bord. */
 const SUFFIXE_CARNET = /_(k\d+w\d+)$/;
 
@@ -260,7 +264,7 @@ export type Choix = { cle: string; template: string; capacite: number; libelle: 
 export function choixOfferts(
   notes: [string, number][],
   courant: string,
-  styleCarnet?: string,
+  styleCarnet: string = nomStyleDoux,
 ): Choix[] {
   const paquets = new Map<
     string,
@@ -273,7 +277,7 @@ export function choixOfferts(
     const bande = /_b\d+(_k\d+w\d+)?$/.test(familyOf(nom));
     // Dans une disposition carnet, le style demandé passe avant la trahison :
     // deux styles cadrent les mêmes photos, et le choix est celui du thème.
-    const style = !!styleCarnet && styleDuNom(nom) === styleCarnet;
+    const style = styleDuNom(nom) === styleCarnet;
     const vu = paquets.get(cle);
     const mieux =
       !vu ||

@@ -203,6 +203,21 @@ describe("la famille carnet (C-s2)", () => {
     expect(carnet("k5w6")).toBe("g_1x1l_1x1l_k5w6");
   });
 
+  it("sans style demandé, le doux l'emporte même quand le style marqué cadre un peu mieux", () => {
+    // La note ne départage que deux styles également demandés : sans demande,
+    // le défaut documenté est le doux (relecture de CodeRabbit sur la PR).
+    const choix = choixOfferts(
+      [
+        ["g_1x1l_1x1l_k3w5", 1.2],
+        ["g_1x1l_1x1l_k5w6", 1.05],
+      ],
+      "duo",
+    );
+    expect(choix.find((c) => /_k/.test(c.template))!.template).toBe(
+      "g_1x1l_1x1l_k3w5",
+    );
+  });
+
   it("le style demandé est celui de la planche carnet, sinon celui du thème", () => {
     expect(styleCarnetDe("g_1x1l_1x1l_k5w6", null)).toBe("k5w6");
     expect(styleCarnetDe("g_1x1l_1x1l_k5w6_verso", "k3w5")).toBe("k5w6");
