@@ -20,7 +20,13 @@ legendes = "lieu"              # date | lieu | date-lieu | rien
 densite = "aeree"              # aeree | equilibree | dense
 ornements = ["filet-flare"]    # identifiants du pack d'ornements
 stickers = ["etoile"]          # identifiants, validés en forme seulement
+carnet = "k3w5"                # k3w5 (doux) | k5w6 (marqué) : le Composer pose des photos penchées
 ```
+
+`carnet` demande la famille de dispositions carnet (`gabarit::RETENUS_CARNET`) :
+le Composer en prend une planche sur deux parmi celles de deux à quatre photos,
+là où elle passe. Sans ce champ, il n'en choisit aucune ; l'utilisateur peut
+toujours la prendre dans le sélecteur de dispositions.
 
 Les couleurs sont en `#rrggbb` minuscules. Seuls `nom.fr` et `nom.en` sont
 obligatoires.

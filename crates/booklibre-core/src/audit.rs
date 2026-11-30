@@ -45,6 +45,11 @@ const REPEAT_RUN: usize = 4;
 /// A chapter needs at least this many photos for the opening-quartile rule:
 /// below that a dedicated opening page would eat the whole chapter.
 pub const OPENING_MIN_PHOTOS: usize = 6;
+/// Les planches que la famille carnet peut prendre : de deux à quatre photos
+/// (le banc n'en retient aucune de six, huit cases penchées ne se lisent plus,
+/// une photo seule reste droite). Le Composer les lit.
+pub const CARNET_MIN_PHOTOS: usize = 2;
+pub const CARNET_MAX_PHOTOS: usize = 4;
 /// The chapter opening must score in this top quantile of its chapter.
 const OPENING_QUANTILE: f64 = 0.75;
 /// Each star multiplies the score by this. A measurement made on pixels

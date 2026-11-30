@@ -18,8 +18,11 @@
 // définition dans ce projet.
 //
 // Le nom généré est une grammaire, celle que `gabarit::parse_genere` relit
-// pour réparer un `album.json` à la main : `g_<page>_<page>[_b<mm>]`, où une
-// page est `v` (rien), `p` (pleine page) ou `<colonnes>x<rangées><forme>`.
+// pour réparer un `album.json` à la main : `g_<page>_<page>[_b<mm>][_k<°>w<mm>]`,
+// où une page est `v` (rien), `p` (pleine page) ou `<colonnes>x<rangées><forme>`,
+// et le suffixe `_k…` fait de la disposition un **carnet** (C-s2) : des photos
+// penchées, un bord blanc. Le carnet est une famille à part, pas une forme de
+// plus : « une par page » droite et « une par page » en carnet sont deux choix.
 // Elle est relue ici pour une seule chose, le libellé, et `gabarit.test.ts`
 // exige qu'aucun nom du dump n'y échappe : le jour où la grammaire bouge,
 // c'est ce test qui le dit, pas un `g_1x2f_1x2f` affiché à quelqu'un.
@@ -37,7 +40,7 @@ export type PageForme =
  *  la planche selon sa parité comme le fait le Composer, donc « à gauche »
  *  et « à droite » ne veulent rien dire ici ; la paire est normalisée pour
  *  que le recto et son verso soient une seule entrée. */
-export type Forme = { a: PageForme; b: PageForme };
+export type Forme = { a: PageForme; b: PageForme; carnet?: boolean };
 
 /** La famille derrière un nom de gabarit, le verso replié. */
 export function familyOf(template: string): string {
@@ -105,8 +108,32 @@ function rang(p: PageForme): number {
   return 2 + p.cols * p.rangs * 100 + p.cols;
 }
 
-function normalise(a: PageForme, b: PageForme): Forme {
-  return rang(a) <= rang(b) ? { a, b } : { a: b, b: a };
+function normalise(a: PageForme, b: PageForme, carnet: boolean): Forme {
+  const [x, y] = rang(a) <= rang(b) ? [a, b] : [b, a];
+  return carnet ? { a: x, b: y, carnet } : { a: x, b: y };
+}
+
+/** Le style que le sélecteur pose quand rien ne le fixe : le doux
+ *  (`gabarit::CARNET_STYLE_DOUX`). */
+const nomStyleDoux = "k3w5";
+
+/** Le suffixe d'un carnet dans un nom : `_k5w6`, angle puis bord. */
+const SUFFIXE_CARNET = /_(k\d+w\d+)$/;
+
+/** Le style de carnet (`k5w6`) que pose un nom, ou `undefined`. */
+export function styleDuNom(template: string): string | undefined {
+  return SUFFIXE_CARNET.exec(familyOf(template))?.[1];
+}
+
+/** Le style qu'un choix de carnet doit prendre : celui de la planche si elle
+ *  est déjà un carnet (on ne change pas de style en changeant de
+ *  disposition), sinon celui que le thème de l'album demande, sinon rien (le
+ *  doux, par ordre du catalogue). */
+export function styleCarnetDe(
+  courant: string,
+  styleDuTheme: string | null | undefined,
+): string | undefined {
+  return styleDuNom(courant) ?? styleDuTheme ?? undefined;
 }
 
 /** La disposition d'un gabarit, ou `null` pour un nom sans cases (une
@@ -117,21 +144,22 @@ export function formeDe(template: string): Forme | null {
   if (hist) {
     const a = parsePage(hist[0]);
     const b = parsePage(hist[1]);
-    return a && b ? normalise(a, b) : null;
+    return a && b ? normalise(a, b, false) : null;
   }
-  const parts = famille.split("_");
+  const carnet = SUFFIXE_CARNET.test(famille);
+  const parts = famille.replace(SUFFIXE_CARNET, "").split("_");
   if (parts.length < 3 || parts.length > 4 || parts[0] !== "g") return null;
   if (parts.length === 4 && !/^b\d+$/.test(parts[3])) return null;
   const a = parsePage(parts[1]);
   const b = parsePage(parts[2]);
-  return a && b ? normalise(a, b) : null;
+  return a && b ? normalise(a, b, carnet) : null;
 }
 
 /** Le nom d'une disposition, celui sous lequel le sélecteur la regroupe. */
 export function cleDeForme(f: Forme): string {
   const page = (p: PageForme) =>
     p.sorte === "grille" ? `${p.cols}x${p.rangs}` : p.sorte === "vide" ? "v" : "p";
-  return `${page(f.a)}|${page(f.b)}`;
+  return `${page(f.a)}|${page(f.b)}${f.carnet ? "|carnet" : ""}`;
 }
 
 /** Combien de photos une page porte. Exporté pour `gabarit.test.ts`, qui
@@ -168,6 +196,14 @@ const majuscule = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
  *  sélecteur groupe par nombre, et le répéter sur chaque case ferait lire
  *  « 4 photos » cinq fois pour ne distinguer aucune des cinq. */
 export function libelleForme(f: Forme): string {
+  if (f.carnet) {
+    // La famille se nomme devant la disposition droite qu'elle penche :
+    // « Carnet : deux en colonne par page ».
+    const droite = libelleForme({ a: f.a, b: f.b });
+    return t("gabarit.forme.carnet", {
+      d: droite.charAt(0).toLocaleLowerCase() + droite.slice(1),
+    });
+  }
   const { a, b } = f;
   if (a.sorte === "vide") {
     if (b.sorte === "pleine") return majuscule(t("gabarit.forme.pleine_page"));
@@ -228,19 +264,27 @@ export type Choix = { cle: string; template: string; capacite: number; libelle: 
 export function choixOfferts(
   notes: [string, number][],
   courant: string,
+  styleCarnet: string = nomStyleDoux,
 ): Choix[] {
-  const paquets = new Map<string, { template: string; note: number; bande: boolean }>();
+  const paquets = new Map<
+    string,
+    { template: string; note: number; bande: boolean; style: boolean }
+  >();
   const retenir = (nom: string, note: number) => {
     const f = formeDe(nom);
     if (!f) return;
     const cle = cleDeForme(f);
-    const bande = /_b\d+$/.test(familyOf(nom));
+    const bande = /_b\d+(_k\d+w\d+)?$/.test(familyOf(nom));
+    // Dans une disposition carnet, le style demandé passe avant la trahison :
+    // deux styles cadrent les mêmes photos, et le choix est celui du thème.
+    const style = styleDuNom(nom) === styleCarnet;
     const vu = paquets.get(cle);
     const mieux =
       !vu ||
-      (vu.bande && !bande) ||
-      (vu.bande === bande && note < vu.note);
-    if (mieux) paquets.set(cle, { template: familyOf(nom), note, bande });
+      (style && !vu.style) ||
+      (style === vu.style && vu.bande && !bande) ||
+      (style === vu.style && vu.bande === bande && note < vu.note);
+    if (mieux) paquets.set(cle, { template: familyOf(nom), note, bande, style });
   };
   for (const [nom, note] of notes) retenir(nom, note);
   // La disposition de la planche entre par la porte de service : elle n'est
@@ -252,6 +296,7 @@ export function choixOfferts(
       template: familyOf(courant),
       note: 1,
       bande: false,
+      style: true,
     });
   }
 
@@ -267,6 +312,8 @@ export function choixOfferts(
       (x, y) =>
         y.capacite - x.capacite ||
         Number(y.cle === cleCourante) - Number(x.cle === cleCourante) ||
+        // Les droites d'abord : le carnet est la famille qu'on va chercher.
+        Number(x.cle.endsWith("|carnet")) - Number(y.cle.endsWith("|carnet")) ||
         x.libelle.localeCompare(y.libelle),
     );
 }

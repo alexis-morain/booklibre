@@ -12,21 +12,33 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TESTSETS="$HOME/Pictures/booklibre-testsets"
-[ -d "$TESTSETS" ] || { echo "jeux de test absents : $TESTSETS" >&2; exit 1; }
+TESTSETS="${BOOKLIBRE_TESTSETS:-$HOME/Pictures/booklibre-testsets}"
+FICHES="crates/booklibre-core/fiches"
 
 cargo build --release
 
 FORMATS="carre-21 carre-30 portrait-a4 paysage-a4 paysage-28x21 portrait-20x25"
 DIRS=()
 for set in corse-2013 mauritanie-2019 random-2024; do
-  [ -d "$TESTSETS/$set" ] || { echo "jeu absent : $set" >&2; exit 1; }
+  # Sans les photos, le banc compose depuis leurs fiches (`--depuis-fiches`),
+  # comme `check.sh` : l'audit mesure alors par le relevé que l'album porte,
+  # les mêmes chiffres que les vignettes auraient donnés.
+  if [ ! -d "$TESTSETS/$set" ] && [ ! -f "$FICHES/$set.json" ]; then
+    echo "jeu absent : $set (ni photos, ni fiches)" >&2
+    exit 1
+  fi
   for format in $FORMATS; do
     out=".albums/banc/$set-$format"
     rm -rf "$out"
-    echo "compose : $set en $format"
-    ./target/release/booklibre "$TESTSETS/$set" -o "$out" --format "$format" \
-      --variantes >/dev/null 2>&1
+    if [ -d "$TESTSETS/$set" ]; then
+      echo "compose : $set en $format"
+      ./target/release/booklibre "$TESTSETS/$set" -o "$out" --format "$format" \
+        --variantes >/dev/null 2>&1
+    else
+      echo "compose : $set en $format (depuis les fiches)"
+      ./target/release/booklibre --depuis-fiches "$FICHES/$set.json" -o "$out" \
+        --format "$format" --variantes >/dev/null 2>&1
+    fi
     DIRS+=("$out")
   done
 done
@@ -35,10 +47,16 @@ done
 python3 - <<'EOF'
 import json
 r = json.load(open('.albums/banc/rapport.json'))
-print(f"{r['candidats']} candidats, {r['albums']} albums, jeux : {len(r['jeux'])}")
-print(f"verts : {len(r['verts'])}, recalés : {r['recales']}, "
-      f"sans essai : {r['sans_essai']}, jeu manquant : {r['jeu_manquant']}")
+print(f"{r['candidats']} candidats droits + {r['candidats_carnet']} carnets, "
+      f"{r['albums']} albums, jeux : {len(r['jeux'])}")
+print(f"verts : {len(r['verts'])} droits + {len(r['verts_carnet'])} carnets, "
+      f"recalés : {r['recales']}, sans essai : {r['sans_essai']}, "
+      f"jeu manquant : {r['jeu_manquant']}")
+print("RETENUS :")
 for v in r['verts']:
+    print(f'    "{v}",')
+print("RETENUS_CARNET :")
+for v in r['verts_carnet']:
     print(f'    "{v}",')
 EOF
 echo "rapport : .albums/banc/rapport.json"

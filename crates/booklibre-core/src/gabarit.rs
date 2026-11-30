@@ -76,8 +76,9 @@ pub struct Spec {
     pub en_tete: bool,
     /// Le carnet (C-s1) : chaque case penche et porte un bord blanc. Nommé
     /// `_k<degrés>w<mm>`. Aucune disposition du catalogue ni des `RETENUS` n'en
-    /// porte : le Composer ne la choisit jamais, et seul un nom écrit à la main
-    /// (ou la famille de C-s2) y mène.
+    /// porte : seule la famille de C-s2 (`RETENUS_CARNET`, jugée au banc) et un
+    /// nom écrit à la main y mènent, et le Composer ne la choisit que si le
+    /// thème de l'album la demande.
     pub carnet: Option<Carnet>,
 }
 
@@ -95,8 +96,10 @@ pub struct Carnet {
 
 /// Les carnets que le moteur sait dessiner **hors de tout sélecteur** : trois
 /// noms qui servent aux tests et à la parité (le dump les décrit à l'éditeur,
-/// la fixture de scène les pose). Aucun n'est offert, aucun n'est retenu ; la
-/// famille carnet de C-s2 les remplacera par des noms mesurés au banc.
+/// la fixture de scène les pose). Aucun n'est offert ni retenu : ils sont
+/// volontairement hors vocabulaire (angle de 4°, bord de 0 ou de 8 mm, bande de
+/// légende), pour que les tests d'extrêmes de C-s1 gardent leur matière. La
+/// famille, elle, est dans [`RETENUS_CARNET`].
 pub const CARNETS_D_ESSAI: &[&str] = &["g_1x1q_1x1q_k4w5", "g_1x2l_2x1c_b8_k8w6", "g_p_1x1f_k3w0"];
 
 /// Plus loin qu'ici une case n'est plus « un peu de travers ».
@@ -578,6 +581,177 @@ pub fn combinaisons() -> &'static [Spec] {
     &COMBINAISONS
 }
 
+// ---------------------------------------------------------------------------
+// La famille carnet (C-s2). Même mécanique que les combinaisons ci-dessus :
+// un générateur énumère, le banc juge, `RETENUS_CARNET` colle le verdict.
+// ---------------------------------------------------------------------------
+
+/// Les deux styles de la famille, `(angle en degrés, bord en mm)`, du plus
+/// doux au plus marqué. Un thème en demande un (`carnet = "k5w6"`), le
+/// sélecteur pose le doux. Deux, pas un continuum : deux angles à un degré
+/// l'un de l'autre sont le même choix pour l'œil, et chaque style multiplie
+/// la liste que le banc doit juger.
+pub const CARNET_STYLES: [(u32, u32); 2] = [(3, 5), (5, 6)];
+
+/// Le style que le sélecteur pose quand rien ne le fixe : le plus doux.
+pub const CARNET_STYLE_DOUX: (u32, u32) = CARNET_STYLES[0];
+
+/// Les nombres de photos d'une planche carnet : ceux que le Composer coupe,
+/// moins un (un carnet seul est une photo penchée sur une page, pas une
+/// disposition) et moins huit (huit cases penchées ne se lisent plus).
+const CARNET_CAPACITES: [usize; 4] = [2, 3, 4, 6];
+
+/// Le nom d'un style, `k<degrés>w<mm>`.
+pub fn nom_style_carnet((angle, bord): (u32, u32)) -> String {
+    format!("k{angle}w{bord}")
+}
+
+/// Un style lu comme un thème l'écrit (`k5w6`) : seulement l'un des deux de la
+/// famille, jamais un angle ou un bord que le banc n'a pas jugé.
+pub fn style_carnet(nom: &str) -> Option<(u32, u32)> {
+    let k = parse_carnet(nom)?;
+    let paire = (k.angle_deg as u32, k.bord_mm as u32);
+    CARNET_STYLES.contains(&paire).then_some(paire)
+}
+
+/// Les candidats de la famille, recto, dans un ordre stable : deux pages qui
+/// portent des photos (jamais une page vide ni pleine : un carnet ne saigne
+/// pas), de une à trois cases par page, en portrait, carré ou paysage, deux
+/// styles. Une paire est émise une fois, le verso dérivé couvre le miroir.
+pub fn carnets_candidats() -> &'static [Spec] {
+    static CANDIDATS: std::sync::LazyLock<Vec<Spec>> = std::sync::LazyLock::new(|| {
+        let formes = [(1, 1), (1, 2), (2, 1), (1, 3), (3, 1), (2, 2)];
+        let ratios = [CELL_PORTRAIT, CELL_CARRE, CELL_LANDSCAPE];
+        let etats: Vec<Page> = formes
+            .iter()
+            .flat_map(|&(cols, rangs)| {
+                ratios.iter().map(move |&r| Page::Grille {
+                    cols,
+                    rangs,
+                    ratio: Some(r),
+                })
+            })
+            .collect();
+        let mut out = Vec::new();
+        for i in 0..etats.len() {
+            for j in i..etats.len() {
+                let (gauche, droite) = (etats[i], etats[j]);
+                let capacite = capacite_page(&gauche) + capacite_page(&droite);
+                if !CARNET_CAPACITES.contains(&capacite) {
+                    continue;
+                }
+                for (angle, bord) in CARNET_STYLES {
+                    let nom = format!(
+                        "g_{}_{}_{}",
+                        code_page(&gauche),
+                        code_page(&droite),
+                        nom_style_carnet((angle, bord))
+                    );
+                    out.push(Spec {
+                        nom: &*Box::leak(nom.into_boxed_str()),
+                        capacite,
+                        gauche,
+                        droite,
+                        ordre: Ordre::ParPage,
+                        legende: 0.0,
+                        en_tete: false,
+                        carnet: Some(Carnet {
+                            angle_deg: f64::from(angle),
+                            bord_mm: f64::from(bord),
+                        }),
+                    });
+                }
+            }
+        }
+        out
+    });
+    &CANDIDATS
+}
+
+/// Les carnets mesurés verts au banc (`scripts/banc-gabarits.sh`, clef
+/// `verts_carnet`) : le nom est toute la déclaration, comme pour `RETENUS`.
+/// Seule liste qui porte des carnets dans `offerts()`.
+///
+/// Mesuré le 2026-11-30 sur les fiches des trois jeux, six formats, trois
+/// propositions (54 albums) : 204 candidats, 70 verts. Aucune disposition de
+/// six photos n'est verte : la proposition de Mauritanie et celle de random
+/// n'ont aucune planche de six photos où la substituer, et un verdict vide
+/// n'est pas un vert (la règle du banc pour tout candidat). Huit candidats
+/// à trois cases sur une page sont recalés (`carnet_trop_petit`). Relancer le
+/// banc avant de toucher à cette liste.
+pub const RETENUS_CARNET: &[&str] = &[
+    "g_1x1q_1x1q_k3w5",
+    "g_1x1q_1x1q_k5w6",
+    "g_1x1q_1x1c_k3w5",
+    "g_1x1q_1x1c_k5w6",
+    "g_1x1q_1x2q_k3w5",
+    "g_1x1q_1x2q_k5w6",
+    "g_1x1q_1x2c_k3w5",
+    "g_1x1q_1x2c_k5w6",
+    "g_1x1q_2x1q_k3w5",
+    "g_1x1q_2x1q_k5w6",
+    "g_1x1q_2x1c_k3w5",
+    "g_1x1q_2x1c_k5w6",
+    "g_1x1c_1x1c_k3w5",
+    "g_1x1c_1x1c_k5w6",
+    "g_1x1c_1x1l_k3w5",
+    "g_1x1c_1x1l_k5w6",
+    "g_1x1c_1x2q_k3w5",
+    "g_1x1c_1x2q_k5w6",
+    "g_1x1c_1x2c_k3w5",
+    "g_1x1c_1x2c_k5w6",
+    "g_1x1c_1x2l_k3w5",
+    "g_1x1c_1x2l_k5w6",
+    "g_1x1c_2x1q_k3w5",
+    "g_1x1c_2x1q_k5w6",
+    "g_1x1c_2x1c_k3w5",
+    "g_1x1c_2x1c_k5w6",
+    "g_1x1c_2x1l_k3w5",
+    "g_1x1c_2x1l_k5w6",
+    "g_1x1c_1x3c_k3w5",
+    "g_1x1c_1x3c_k5w6",
+    "g_1x1c_1x3l_k3w5",
+    "g_1x1c_1x3l_k5w6",
+    "g_1x1c_3x1c_k3w5",
+    "g_1x1c_3x1c_k5w6",
+    "g_1x1l_1x1l_k3w5",
+    "g_1x1l_1x1l_k5w6",
+    "g_1x1l_1x2c_k3w5",
+    "g_1x1l_1x2c_k5w6",
+    "g_1x1l_1x2l_k3w5",
+    "g_1x1l_1x2l_k5w6",
+    "g_1x1l_2x1c_k3w5",
+    "g_1x1l_2x1c_k5w6",
+    "g_1x1l_2x1l_k3w5",
+    "g_1x1l_2x1l_k5w6",
+    "g_1x1l_1x3c_k3w5",
+    "g_1x1l_1x3c_k5w6",
+    "g_1x1l_1x3l_k3w5",
+    "g_1x1l_1x3l_k5w6",
+    "g_1x1l_3x1c_k3w5",
+    "g_1x1l_3x1c_k5w6",
+    "g_1x2c_1x2c_k3w5",
+    "g_1x2c_1x2c_k5w6",
+    "g_1x2c_1x2l_k3w5",
+    "g_1x2c_1x2l_k5w6",
+    "g_1x2c_2x1c_k3w5",
+    "g_1x2c_2x1c_k5w6",
+    "g_1x2c_2x1l_k3w5",
+    "g_1x2c_2x1l_k5w6",
+    "g_1x2l_1x2l_k3w5",
+    "g_1x2l_1x2l_k5w6",
+    "g_1x2l_2x1c_k3w5",
+    "g_1x2l_2x1c_k5w6",
+    "g_1x2l_2x1l_k3w5",
+    "g_1x2l_2x1l_k5w6",
+    "g_2x1c_2x1c_k3w5",
+    "g_2x1c_2x1c_k5w6",
+    "g_2x1c_2x1l_k3w5",
+    "g_2x1c_2x1l_k5w6",
+    "g_2x1l_2x1l_k3w5",
+    "g_2x1l_2x1l_k5w6",
+];
+
 /// Generated templates measured green on the three reference sets — the
 /// bench's verdict, pasted from `scripts/banc-gabarits.sh`. The name is the
 /// whole declaration: it encodes the parameters, and `offerts()` interprets
@@ -783,7 +957,7 @@ pub const RETENUS: &[&str] = &[
 pub fn offerts() -> &'static [Spec] {
     static OFFERTS: std::sync::LazyLock<Vec<Spec>> = std::sync::LazyLock::new(|| {
         let mut out = catalogue().to_vec();
-        for nom in RETENUS {
+        for nom in RETENUS.iter().chain(RETENUS_CARNET) {
             let spec = parse_genere(nom)
                 .unwrap_or_else(|| panic!("RETENUS porte un nom illisible : {nom}"));
             let miroir = (!spec.symetrique()).then(|| Spec {
@@ -1185,7 +1359,7 @@ mod tests {
     #[test]
     fn sans_carnet_les_cases_sont_les_rectangles_d_hier() {
         for g in geoms() {
-            for s in offerts() {
+            for s in offerts().iter().filter(|s| s.carnet.is_none()) {
                 let rs = slots(s, s.capacite, &g);
                 let cs = cases(s, s.capacite, &g);
                 assert_eq!(rs.len(), cs.len(), "{}", s.nom);
@@ -1282,14 +1456,138 @@ mod tests {
         }
     }
 
-    /// Le carnet n'entre dans aucune liste : ni le catalogue historique que le
-    /// Composer parcourt, ni les dispositions proposées. Seul un nom le
-    /// désigne.
+    /// Le carnet n'entre ni dans le catalogue historique que le Composer
+    /// parcourt, ni dans les combinaisons du banc des droites, ni dans
+    /// `RETENUS` : sa famille a sa propre liste (C-s2), et `offerts()` ne porte
+    /// de carnet que ceux-là.
     #[test]
-    fn le_carnet_n_est_dans_aucune_liste() {
+    fn le_carnet_n_est_que_dans_sa_liste() {
         assert!(catalogue().iter().all(|s| s.carnet.is_none()));
-        assert!(offerts().iter().all(|s| s.carnet.is_none()));
         assert!(combinaisons().iter().all(|s| s.carnet.is_none()));
+        assert!(RETENUS.iter().all(|n| !n.contains("_k")));
+        let carnets: Vec<&str> = offerts()
+            .iter()
+            .filter(|s| s.carnet.is_some())
+            .map(|s| s.nom.trim_end_matches("_verso"))
+            .collect();
+        for nom in &carnets {
+            assert!(
+                RETENUS_CARNET.contains(nom),
+                "{nom} offert sans être retenu"
+            );
+        }
+        for nom in RETENUS_CARNET {
+            assert!(carnets.contains(nom), "{nom} retenu mais pas offert");
+        }
+    }
+
+    /// La famille se génère par paramètres : des dispositions de 2 à 6 photos,
+    /// les deux pages portent des photos, aucune page pleine ni vide, deux
+    /// styles modestes, une seule écriture par nom, et l'ordre est stable
+    /// (le verdict du banc doit nommer le même candidat demain).
+    #[test]
+    fn la_famille_carnet_se_genere_par_parametres() {
+        let c = carnets_candidats();
+        assert!(c.len() >= 100, "une famille, pas {} noms", c.len());
+        let mut noms = std::collections::HashSet::new();
+        for s in c {
+            assert!(noms.insert(s.nom), "{} deux fois", s.nom);
+            assert!(
+                (2..=6).contains(&s.capacite) && s.capacite != 5,
+                "{}",
+                s.nom
+            );
+            assert!(s.legende == 0.0 && !s.en_tete, "{}", s.nom);
+            for p in [&s.gauche, &s.droite] {
+                assert!(matches!(p, Page::Grille { .. }), "{} : page {p:?}", s.nom);
+            }
+            let k = s.carnet.expect(s.nom);
+            assert!(CARNET_STYLES.contains(&(k.angle_deg as u32, k.bord_mm as u32)));
+            // Le nom dit les paramètres, tout entiers.
+            let p = parse_genere(s.nom).expect(s.nom);
+            assert_eq!(
+                (p.capacite, p.gauche, p.droite),
+                (s.capacite, s.gauche, s.droite)
+            );
+            assert_eq!(p.carnet, s.carnet);
+        }
+        assert_eq!(
+            c[0].nom, "g_1x1q_1x1q_k3w5",
+            "l'ordre d'énumération a bougé"
+        );
+    }
+
+    /// Les noms retenus sont ceux de la famille, du banc, et rien d'autre.
+    #[test]
+    fn les_retenus_carnet_viennent_des_candidats() {
+        assert!(!RETENUS_CARNET.is_empty(), "le banc n'a rien retenu");
+        let candidats: std::collections::HashSet<&str> =
+            carnets_candidats().iter().map(|s| s.nom).collect();
+        for nom in RETENUS_CARNET {
+            assert!(candidats.contains(nom), "{nom} n'est pas un candidat");
+        }
+        let mut vus = std::collections::HashSet::new();
+        assert!(RETENUS_CARNET.iter().all(|n| vus.insert(*n)), "un doublon");
+    }
+
+    /// La famille couvre ce que le Composer en attend : des dispositions pour
+    /// deux, trois et quatre photos (le banc n'en retient aucune de six, voir
+    /// `RETENUS_CARNET`), et les deux styles.
+    #[test]
+    fn les_retenus_carnet_couvrent_les_capacites_et_les_styles() {
+        for cap in [2, 3, 4] {
+            assert!(
+                RETENUS_CARNET
+                    .iter()
+                    .filter_map(|n| spec(n))
+                    .any(|s| s.capacite == cap),
+                "aucun carnet de {cap} photos"
+            );
+        }
+        for (a, b) in CARNET_STYLES {
+            assert!(
+                RETENUS_CARNET
+                    .iter()
+                    .filter_map(|n| spec(n))
+                    .any(|s| s.carnet
+                        == Some(Carnet {
+                            angle_deg: f64::from(a),
+                            bord_mm: f64::from(b)
+                        })),
+                "aucun carnet k{a}w{b}"
+            );
+        }
+    }
+
+    /// **Aucune case de la famille ne touche le fond perdu ni le pli**, sur
+    /// les six formats d'album, et aucune fenêtre n'est réduite : le nom dit
+    /// la case que le PDF dessine (« la place »).
+    #[test]
+    fn la_famille_carnet_ne_touche_ni_fond_perdu_ni_pli_et_garde_son_nom() {
+        for g in geoms() {
+            for s in carnets_candidats() {
+                for c in cases(s, s.capacite, &g) {
+                    let k = s.carnet.unwrap();
+                    let boite =
+                        crate::pdf::page_box(c.rect.x + c.rect.w / 2.0 > g.media_w / 2.0, &g);
+                    for p in crate::scene::corners(
+                        &crate::scene::boite_externe(&c.rect, c.bord_mm),
+                        c.angle,
+                    ) {
+                        assert!(
+                            p.x >= boite.x - 1e-9
+                                && p.x <= boite.x + boite.w + 1e-9
+                                && p.y >= boite.y - 1e-9
+                                && p.y <= boite.y + boite.h + 1e-9,
+                            "{} sort de sa page",
+                            s.nom
+                        );
+                    }
+                    assert_eq!(c.angle.abs(), k.angle_deg, "{} : angle réduit", s.nom);
+                    assert_eq!(c.bord_mm, k.bord_mm, "{} : bord réduit", s.nom);
+                }
+            }
+        }
     }
 
     /// The historic catalogue declares no band and no overlay: its geometry
@@ -1489,13 +1787,7 @@ mod tests {
     /// parser, so a hand-carried album.json renders exactly.
     #[test]
     fn offerts_et_le_repli_du_parseur() {
-        if RETENUS.is_empty() {
-            let a: Vec<&str> = offerts().iter().map(|s| s.nom).collect();
-            let b: Vec<&str> = catalogue().iter().map(|s| s.nom).collect();
-            assert_eq!(a, b);
-        } else {
-            assert!(offerts().len() > catalogue().len());
-        }
+        assert!(offerts().len() > catalogue().len());
         let s = spec("g_v_2x1q_b8").expect("le repli parse un nom généré");
         assert_eq!(s.capacite, 2);
         assert_eq!(s.legende, 8.0);

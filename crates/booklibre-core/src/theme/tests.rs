@@ -171,6 +171,24 @@ fn un_theme_mal_forme_est_refuse_avec_fichier_champ_et_raison() {
         ),
         (
             "x.toml",
+            format!("{nom}carnet = \"k4w5\"\n"),
+            "carnet",
+            "k3w5 ou k5w6",
+        ),
+        (
+            "x.toml",
+            format!("{nom}carnet = \"oui\"\n"),
+            "carnet",
+            "k3w5 ou k5w6",
+        ),
+        (
+            "x.toml",
+            format!("{nom}carnet = [\"k3w5\"]\n"),
+            "carnet",
+            "chaîne est attendue",
+        ),
+        (
+            "x.toml",
             format!("{nom}stickers = [\"Étoile\"]\n"),
             "stickers",
             "[a-z0-9-]+",
@@ -226,6 +244,45 @@ fn un_theme_mal_forme_est_refuse_avec_fichier_champ_et_raison() {
         assert!(m.contains(fichier), "le fichier est nommé : {m}");
         assert!(m.contains(&format!("« {champ} »")), "{m}");
     }
+}
+
+/// C-s2 : un thème peut demander la famille carnet, par l'un de ses deux
+/// styles ; sans le champ, il ne la demande pas.
+#[test]
+fn un_theme_demande_le_carnet_par_un_style_de_la_famille() {
+    let t = theme(
+        "c.toml",
+        "nom.fr = \"C\"\nnom.en = \"C\"\ncarnet = \"k5w6\"\n",
+    );
+    assert_eq!(t.carnet.as_deref(), Some("k5w6"));
+    assert_eq!(clair().carnet, None);
+    // Additif : sans carnet, le JSON du thème est celui d'avant.
+    assert!(!serde_json::to_string(&clair()).unwrap().contains("carnet"));
+}
+
+/// C-s2, D7 : Vacances au moins, et chaque autre thème pour une raison. Les
+/// deux thèmes `aeree` (Mariage, Naissance) gardent leur calme : une ou deux
+/// photos par double page, pas de carnet que personne n'a pris.
+#[test]
+fn les_themes_qui_demandent_le_carnet_sont_ceux_du_rythme_equilibre() {
+    let demandes: Vec<(&str, Option<&str>)> = themes()
+        .iter()
+        .map(|t| (t.id.as_str(), t.carnet.as_deref()))
+        .collect();
+    for (id, k) in &demandes {
+        let t = par_id(id).unwrap();
+        match id {
+            &"mariage" | &"naissance" => {
+                assert_eq!(*k, None, "{id} garde son calme");
+                assert_eq!(t.densite, Some(Densite::Aeree));
+            }
+            _ => {
+                assert!(k.is_some(), "{id} demande le carnet : {demandes:?}");
+                assert_eq!(t.densite, Some(Densite::Equilibree));
+            }
+        }
+    }
+    assert_eq!(par_id("vacances").unwrap().carnet.as_deref(), Some("k5w6"));
 }
 
 #[test]
@@ -1262,5 +1319,45 @@ fn poser_un_theme_est_tout_ou_rien() {
     let f = poser_polices_atomique(&dir, &t_texte, &[bonne]).unwrap();
     assert!(dir.join(&f.texte.unwrap().fichier).is_file());
     assert!(!dir.join(".theme-0.tmp").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Relecture CodeRabbit : `--theme` pose des faces dans le dossier de l'album
+/// avant la composition ; si elle échoue, le dossier doit redevenir ce qu'il
+/// était. L'instantané ne prend que les fichiers de face (`police*`, `objet-*`),
+/// jamais `album.json` ni une photo.
+#[test]
+fn les_faces_d_un_dossier_se_restaurent_telles_qu_avant() {
+    let dir = std::env::temp_dir().join(format!("booklibre-faces-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("police.ttf"), b"avant").unwrap();
+    std::fs::write(dir.join("objet-X.ttf"), b"x").unwrap();
+    std::fs::write(dir.join("album.json"), b"{}").unwrap();
+    // Un fichier de face illisible (un dossier du même nom) est protégé : ni
+    // retiré, ni écrasé.
+    std::fs::create_dir_all(dir.join("police-illisible.ttf")).unwrap();
+    let avant = instantane_des_polices(&dir);
+    assert_eq!(avant.len(), 3, "ni album.json ni une photo");
+
+    // Le thème a écrasé la face du texte, posé une autre, retiré une troisième.
+    std::fs::write(dir.join("police.ttf"), b"apres").unwrap();
+    std::fs::write(dir.join("objet-Y.ttf"), b"y").unwrap();
+    std::fs::remove_file(dir.join("objet-X.ttf")).unwrap();
+    std::fs::write(dir.join("album.json"), b"{\"neuf\":1}").unwrap();
+
+    restaurer_les_polices(&dir, &avant);
+    assert_eq!(std::fs::read(dir.join("police.ttf")).unwrap(), b"avant");
+    assert_eq!(std::fs::read(dir.join("objet-X.ttf")).unwrap(), b"x");
+    assert!(!dir.join("objet-Y.ttf").exists());
+    assert!(
+        dir.join("police-illisible.ttf").exists(),
+        "l'illisible reste"
+    );
+    // Le reste du dossier n'est pas son affaire.
+    assert_eq!(
+        std::fs::read(dir.join("album.json")).unwrap(),
+        b"{\"neuf\":1}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

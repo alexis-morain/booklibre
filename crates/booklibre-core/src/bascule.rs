@@ -367,10 +367,20 @@ pub fn bascule(
 fn replacant(courant: &str, aspects: &[f64], g: &SpreadGeometry) -> Option<&'static str> {
     let n = aspects.len();
     let famille = courant.trim_end_matches("_verso");
-    let candidats: Vec<&'static str> = gabarit::compatibles(aspects, g)
+    // Un carnet n'est un remplaçant que pour un carnet : changer de format ne
+    // penche jamais une planche que personne n'avait penchée.
+    let etait_carnet = gabarit::spec(courant).is_some_and(|s| s.carnet.is_some());
+    let mut candidats: Vec<&'static str> = gabarit::compatibles(aspects, g)
         .into_iter()
-        .filter(|nom| gabarit::spec(nom).is_some_and(|s| s.capacite == n))
+        .filter(|nom| {
+            gabarit::spec(nom)
+                .is_some_and(|s| s.capacite == n && (etait_carnet || s.carnet.is_none()))
+        })
         .collect();
+    // Un carnet qui ne tient plus cherche d'abord un autre carnet.
+    if etait_carnet {
+        candidats.sort_by_key(|nom| gabarit::spec(nom).is_some_and(|s| s.carnet.is_none()));
+    }
     candidats
         .iter()
         .find(|nom| nom.trim_end_matches("_verso").starts_with(famille))
@@ -439,6 +449,25 @@ mod tests {
 
     /// The promise, and the whole reason the module is not a recomposition:
     /// same spreads, same order, same photographs, same captions, same flags.
+    /// C-s2 : un carnet n'est un remplaçant que pour un carnet. Une planche
+    /// droite que le format trahit ne devient jamais un carnet, et un carnet
+    /// qui ne tient plus cherche d'abord un autre carnet.
+    #[test]
+    fn un_carnet_ne_remplace_qu_un_carnet() {
+        let g = crate::pdf::geometry(&album_de(Vec::new(), carre()));
+        // Deux portraits : « duo_paysage » les trahirait, « duo_portrait »
+        // les tient, et des carnets de portraits les tiennent aussi.
+        let portraits = [0.75, 0.75];
+        let droit = replacant("duo_paysage", &portraits, &g).unwrap();
+        assert!(!droit.contains("_k"), "{droit}");
+        let carnet = replacant("g_1x1l_1x1l_k5w6", &portraits, &g).unwrap();
+        assert!(
+            carnet.contains("_k5w6") || carnet.contains("_k"),
+            "{carnet}"
+        );
+        assert!(gabarit::spec(carnet).unwrap().carnet.is_some());
+    }
+
     #[test]
     fn la_structure_traverse_intacte() {
         let mut spreads = vec![

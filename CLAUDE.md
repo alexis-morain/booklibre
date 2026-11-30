@@ -350,8 +350,9 @@ vérifié faute d'échantillon : un RAW en portrait (les huit sont droits), la p
 d'orientation entre l'aperçu et le capteur y est supposée.
 
 **Le catalogue a un seuil d'entrée** : le banc (`scripts/banc-gabarits.sh`) a retenu 186
-générés sur 1893 dans `gabarit::RETENUS` ; `offerts()` = historique + retenus (387 au
-dump), le Composer reste sur l'historique, `spec()` reparse tout nom `g_*`.
+générés sur 1893 dans `gabarit::RETENUS`, et 70 carnets sur 204 dans `RETENUS_CARNET` (C-s2, voir
+« La famille carnet ») ; `offerts()` = historique + retenus + carnets, le Composer reste sur l'historique
+(et sur la famille carnet quand le thème la demande), `spec()` reparse tout nom `g_*`.
 
 **Les sidecars Takeout comblent ce que l'EXIF a tu** (`meta.rs`, 5.1) : liste fermée
 d'orthographes — jamais un listage de dossier —, l'EXIF gagne toujours, la date de
@@ -1447,7 +1448,7 @@ publiquement, réécrite le 29/11 : l'ornement typographique entre sous son nom,
 public, permis sur une photo, jamais à travers le pli), avec le fond de page uni et le bord
 blanc de la famille carnet ; masques, fonds à motif ou à image, cadres fantaisie et toute
 retouche des pixels restent refusés. `CONTEXT.md` définit les deux mots et interdit l'un
-comme synonyme de l'autre. Le carnet n'est pas codé ; le sticker l'est dans le moteur (S-s1, voir « Les stickers ») ; le fond de page l'est (F-s1, F-s2) et le thème aussi (T-s1, voir « Le thème »).
+comme synonyme de l'autre. Le carnet est codé (C-s1, C-s2, voir « La case carnet » et « La famille carnet ») ; le sticker l'est dans le moteur (S-s1, voir « Les stickers ») ; le fond de page l'est (F-s1, F-s2) et le thème aussi (T-s1, voir « Le thème »).
 
 **La boîte d'un ornement garde le rapport de son `viewBox`** (`Dessin::rapport`,
 `ornement.ts::rapport`), et c'est la décision dont tout le reste découle : la boîte **est**
@@ -1630,8 +1631,9 @@ de la disposition, `g_<gauche>_<droite>[_b<mm>]_k<degrés>w<mm>` (`gabarit::Carn
 15, bord de 0 à 20 mm, entiers, tout autre nom est refusé tel quel). `Spec::carnet`, `gabarit::cases` (angle, bord) ;
 **`slots`/`slots_for` rendent la fenêtre de la photo**, la case réelle, droite : c'est sur elle que se mesurent le ppi
 (prévol, `print`, `qualite`), le recadrage et `trahison`. Les angles alternent (+, −, +… dans l'ordre des cases).
-**Aucune liste ne le porte** (`catalogue`, `offerts`, `combinaisons`, `RETENUS` : un test) : seul un nom y mène,
-`gabarit::CARNETS_D_ESSAI` donne trois noms au dump et à la fixture. La famille de C-s2 les remplacera.
+**Ni le catalogue, ni `combinaisons`, ni `RETENUS` n'en portent** (un test) : seule la famille de C-s2 (`RETENUS_CARNET`, voir
+plus bas) et un nom écrit à la main y mènent. `gabarit::CARNETS_D_ESSAI` garde trois noms hors vocabulaire pour le dump et la
+fixture : les extrêmes de C-s1.
 
 **L'interdit tenu par construction, puis vérifié.** `fenetre_carnet` rend la plus grande fenêtre dont la boîte
 tournée, bord compris, tient dans sa cellule ; la cellule est ramenée à la boîte de contenu de sa page (une page
@@ -1663,6 +1665,72 @@ désérialisé, et le nom passe pour une chaîne). **Éditeur** : `scene.ts` (`c
 dump `templates[nom].carnet = {angles, bords}`, rotation CSS/canvas autour du centre, bord en `box-shadow` / aplat blanc.
 **Recadrage** : le geste d'écran est ramené dans le repère de la case par la rotation inverse (`CropPhoto`), le cadre
 est droit dans la case ; non essayé à la souris dans la vraie fenêtre.
+
+### La famille carnet (C-s2)
+
+**Une famille de 70 dispositions, générée puis jugée.** `gabarit::carnets_candidats()` énumère par paramètres (204 noms,
+ordre stable) : deux pages qui portent des photos (ni vide ni pleine : un carnet ne saigne pas), de une à quatre cases par
+page, portrait, carré ou paysage, deux styles (`CARNET_STYLES` : **`k3w5`** doux, **`k5w6`** marqué), de deux à six photos.
+`scripts/banc-gabarits.sh` les juge **dans la même passe que les droites** (`RapportBanc::verts_carnet`, `verdicts_carnet`,
+un verdict par nom) et ne retient que celles qui passent : assignables sur chacun des trois jeux (la règle des droites),
+aucun compteur franchi, et deux refus propres au carnet (`banc::refus_du_carnet`) : **`carnet_reduit`** (le moteur a
+aminci le bord ou redressé la case : le nom mentirait) et **`carnet_trop_petit`** (un côté de fenêtre sous
+`CARNET_FENETRE_MIN_MM` = 40 mm). Le fond perdu, le pli et la marge sont tenus par construction (`fenetre_carnet`, un test
+sur les 204) et revérifiés par le prévol. Verdict du 30/11 : **70 verts** (10 à deux photos, 28 à trois, 32 à quatre),
+8 recalés `carnet_trop_petit` (trois cases sur une page à côté d'une seule), 126 sans verdict plein. **Aucune disposition de
+six photos n'est verte** : Mauritanie et random n'ont aucune planche de six photos où la substituer, et un verdict vide
+n'est pas un vert. La liste collée vit dans `gabarit::RETENUS_CARNET` ; `offerts()` = historique + `RETENUS` +
+`RETENUS_CARNET`. **Les verdicts des droites ne bougent pas** : les carnets sont énumérés après elles, et la liste des
+droites (`RETENUS`) n'a pas été retouchée (le banc rend aujourd'hui 180 verts droits pour les 186 collés le 19/08 : la
+dérive est celle des compositions de référence, pas du carnet).
+
+**Le banc tourne sans les photos.** Il compose depuis les fiches (`--depuis-fiches`) quand `~/Pictures/booklibre-testsets`
+est absent, comme `check.sh`, et mesure par le relevé que l'album porte (`banc` ne demande le dossier de photos que sans
+relevé). La référence doit être propre sur les huit compteurs que le banc **juge** (`compteurs_juges`), plus sur les
+compteurs de structure de chapitre : la proposition resserrée de corse en carré 30 porte un `ouverture_faible`, sans lien
+avec un gabarit, et barrait tout le banc.
+
+**Le Composer ne la prend que si le thème la demande.** `Theme::carnet` (champ `carnet = "k5w6"` du `.toml`, un des deux
+styles, refusé sinon à la fabrication) est une **consigne de composition**, pas une valeur copiée dans l'album : le Composer
+la lit une fois, par `album.theme`, et le rendu ne lit jamais le thème (D4 tient : un album à thème s'exporte dans un build
+qui ne les connaît pas). **Vacances (`k5w6`), Anniversaire (`k5w6`) et Famille (`k3w5`)** la demandent : ce sont les trois
+thèmes au rythme `equilibree`, de deux à quatre photos par planche. **Mariage et Naissance (`aeree`) non** : une ou deux
+photos par double page, un rythme calme que des cases penchées casseraient ; l'utilisateur peut toujours la prendre. **La
+proportion** : une planche de deux à quatre photos sur deux (`Composer::dernier_carnet`), jamais deux de suite, jamais une
+photo seule, six ni huit (une ouverture à texte d'un voyage de 2 à 4 photos compte comme une planche droite) ; si aucun carnet ne tient les photos (panoramas, visages au bord, ppi), le choix droit d'hier
+reste. Mesuré : Japon 12 carnets sur 23 planches éligibles (55 planches à photos), corse 15/30, mauritanie 6/28 (téléphones
+en 18,5:9 : peu de cellules carnet), random 14/27, audit à zéro compteur partout. `pick_carnet` est la seule porte (même
+règle d'affectation que `pick`, mêmes cases que le PDF) ; **`with_flip` lit `gabarit::spec`** pour le verso d'un carnet.
+Sans thème ou sous un thème qui ne la demande pas, la composition est celle de `main` à l'octet : 18 compositions
+(3 jeux × 3 formats × 2 rythmes, variantes comprises) comparées au binaire de `main`, `album.json` et `curation.json`
+identiques ; le banc `banc_octets_d_un_album_sans_objet_libre` rend toujours 214 821 o, `cmp` identique sous `TZ=UTC` et
+`TZ=Europe/Paris`. `EMPREINTES_THEMES` n'a pas bougé (les albums d'essai ne composent pas). **La bascule** (`replacant`) ne
+remplace un gabarit que par un carnet si c'était un carnet, et cherche alors d'abord un carnet. CLI : **`--theme <id>`**
+compose comme l'écran de création (faces embarquées, rythme, mots sous les photos, fonds) ; `poser_le_theme` ne s'exécute que
+sur les deux chemins qui composent (jamais `--dump-fiches`), après ce qui peut échouer sans rien écrire (le relevé lu, l'id
+du thème), et **si la composition échoue le dossier retrouve ses faces d'avant** (`theme::instantane_des_polices` /
+`restaurer_les_polices`, que les fichiers `police*` et `objet-*`, un illisible étant protégé ; la CLI garde aussi `album.json` et le remet : l'échec peut venir après son écriture) ; sans `--theme`, rien n'est restauré : un échec après l'écriture d'`album.json` laisse le nouvel album en place, et l'ancien survit dans `album.json.bak` ; avec le thème, un fichier de face ou un `album.json` illisible arrête avant toute pose. Les bornes 2 à 4 photos du carnet sont `audit::CARNET_MIN_PHOTOS`/`CARNET_MAX_PHOTOS` (constantes partagées).
+
+**Le sélecteur la nomme, sur n'importe quel album.** `gabarit.ts` lit le suffixe `_k<°>w<mm>` : `Forme.carnet`, la clé de
+disposition gagne `|carnet` (« une par page » droite et en carnet sont deux choix), le libellé est « **Carnet : …** » en
+français et « **Scrapbook: …** » en anglais (`gabarit.forme.carnet` ; le mot du domaine reste *carnet*). Les deux styles se
+replient en une entrée ; le style posé est celui de la planche si elle est déjà un carnet, sinon celui du thème de l'album
+(`styleCarnetDe`, `Theme.carnet` côté TS), sinon le doux (`choixOfferts` le prend par défaut : la note ne départage que deux
+styles également demandés). **Les droites d'abord** dans chaque groupe, le carnet derrière ; G
+et ⇧G lisent la même liste. **Le plafond de 23** porte sur les dispositions droites d'une planche de quatre photos ; la famille
+a le sien (au plus six entrées, un test), rangée dans le même groupe par nombre de photos. Les vignettes du sélecteur
+montrent les cases droites, pas l'inclinaison. **L'éditeur** : `scene.ts::touche` mesure une case carnet par sa boîte
+**avec son bord blanc** (le bord fait partie de la photo que la main voit), et `caseAuPoint` est la seule définition de
+« la case sous ce point », partagée par le DOM et le canvas (`caseSous`) ; testée sur une case penchée et encadrée, avec
+deux cases qui se recouvrent (la dernière peinte l'emporte). Vu à l'écran (Vite + Chromium headless, copie d'album) :
+sélection, recadrage (le geste ramené dans le repère de la case) et échange de deux cases penchées, ⌘Z d'un choix de
+carnet. **Parité Rust/TS** : `geometrie.fixture.json` porte les 70 dispositions (+137 Ko), la parité de géométrie les
+compare toutes sur six formats, et `scene.album.json` gagne deux planches carnet retenues (`g_1x1l_1x2l_k5w6_verso`,
+`g_1x2l_2x1l_k3w5`) sous la parité de scène. **PDF** : `la_famille_carnet_passe_pdf_a_2b` (les 70, veraPDF) ;
+`scripts/carnet-encre.py` mesure aussi deux dispositions de la famille au raster.
+
+**Gabarit de repli après retrait d'une photo** : `fallback_template` ne connaît pas le carnet, une planche carnet qui
+perd une photo retombe sur un gabarit droit (et la main peut reprendre un carnet au sélecteur). Non fait.
 
 ### L'ornement se pose (6.3 s2)
 
@@ -1923,7 +1991,7 @@ vignette, la taille animée en 250 ms.
 **Le sélecteur de gabarits montre des dispositions** (`gabarit.ts`) : verso, bande de
 légende et forme de cellule repliés, une entrée par disposition, groupées par nombre
 de photos — les 171 gabarits qu'une planche de quatre photos peut prendre deviennent
-au plus 23 entrées, et chacune porte un nom français au lieu du `g_1x2f_1x2f` que le
+au plus 23 entrées (**droites** : la famille carnet est un groupe à part, voir « La famille carnet »), et chacune porte un nom français au lieu du `g_1x2f_1x2f` que le
 catalogue généré affichait. La variante réellement posée est celle de plus faible
 trahison, **sans bande d'abord** (le Composer n'en pose aucune) : `gabarits_compatibles`
 remonte donc `[nom, trahison]`, l'aptitude gardant sa définition unique côté moteur.
@@ -2275,7 +2343,7 @@ de scène porte un angle et une origine, **jamais une matrice**.
 ```
 
 Autres drapeaux : `--print`, `--cover`, `--prevol --profil <id>`, `--densite`,
-`--variantes`, `--legendes`, `--reprise`, `--bascule <FORMAT> [--essai]`, `--dump-scene`,
+`--variantes`, `--legendes`, `--theme <id>`, `--reprise`, `--bascule <FORMAT> [--essai]`, `--dump-scene`,
 `--dump-geometry`, `--dump-ornements`, `--profils`, `--preparer <DOSSIER>`. Cachés :
 `--fiche`, `--releve-album`, `--dates`, `--reserve`, `--remplir`, `--cover --apercu`, `--recomposer [--vers <FORMAT>]
 [--rythme <ID>]`, `--devis <album> --pays FR` (le

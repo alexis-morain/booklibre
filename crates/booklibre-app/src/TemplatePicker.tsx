@@ -29,7 +29,9 @@ import {
   faceFor,
   formeDe,
   libelleGabarit,
+  styleCarnetDe,
 } from "./gabarit";
+import { themeDe } from "./theme";
 
 export function TemplatePicker({
   album,
@@ -99,13 +101,18 @@ export function TemplatePicker({
     const notes: [string, number][] =
       compat ?? templateChoices(spread).map(([nom]) => [nom, 1]);
     const par = new Map<number, Choix[]>();
-    for (const c of choixOfferts(notes, spread.template)) {
+    // Le carnet qu'on prend porte le style de la planche, sinon celui du thème.
+    const style = styleCarnetDe(
+      spread.template,
+      album.theme ? themeDe(album.theme)?.carnet : null,
+    );
+    for (const c of choixOfferts(notes, spread.template, style)) {
       const liste = par.get(c.capacite);
       if (liste) liste.push(c);
       else par.set(c.capacite, [c]);
     }
     return [...par.entries()].sort((x, y) => y[0] - x[0]);
-  }, [compat, spread]);
+  }, [compat, spread, album.theme]);
 
   const formeCourante = formeDe(spread.template);
   const cleCourante = formeCourante ? cleDeForme(formeCourante) : "";

@@ -3107,6 +3107,65 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// C-s2 : **chaque disposition de la famille carnet** (les 70 retenues au
+    /// banc), sur un album d'une planche chacune, passe PDF/A-2b. Sauté et
+    /// annoncé sans veraPDF installé : le gate sur le Mac.
+    #[test]
+    fn la_famille_carnet_passe_pdf_a_2b() {
+        use chrono::{Local, TimeZone};
+        let Some(vera) = [
+            "verapdf",
+            "/opt/homebrew/bin/verapdf",
+            "/usr/local/bin/verapdf",
+        ]
+        .into_iter()
+        .find(|c| {
+            std::process::Command::new(c)
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        }) else {
+            eprintln!("saut : veraPDF absent, PDF/A-2b de la famille carnet non mesuré");
+            return;
+        };
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-pdfa-famille-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut album = Album::new("Famille carnet", &dir, Size { w: 210.0, h: 210.0 });
+        album.spreads = crate::gabarit::RETENUS_CARNET
+            .iter()
+            .map(|nom| {
+                let n = crate::gabarit::spec(nom).unwrap().capacite;
+                Spread {
+                    template: (*nom).into(),
+                    slots: (0..n)
+                        .map(|i| Slot::new(format!("{i}.jpg"), [0.5, 0.5]))
+                        .collect(),
+                    ..Spread::vide()
+                }
+            })
+            .collect();
+        let assets: Vec<JpegAsset> = (0..4)
+            .map(|i| solid_jpeg([40 + 50 * i as u8, 120, 200 - 40 * i as u8], 160, 120).unwrap())
+            .collect();
+        let stamp = Local.with_ymd_and_hms(2026, 11, 30, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, &dir, stamp);
+        for p in &album.spreads {
+            w.add_spread(p, &assets[..p.slots.len()]).unwrap();
+        }
+        let f = dir.join("famille.pdf");
+        w.save(&f).unwrap();
+        let r = std::process::Command::new(vera)
+            .args(["-f", "2b", "--format", "text"])
+            .arg(&f)
+            .output()
+            .unwrap();
+        let sortie = String::from_utf8_lossy(&r.stdout);
+        assert!(sortie.starts_with("PASS"), "{sortie}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// La sonde mord : changer d'un point une couleur de fond, ou la face des
     /// titres, change l'empreinte.
     #[test]

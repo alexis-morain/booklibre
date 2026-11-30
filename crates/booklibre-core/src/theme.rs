@@ -201,6 +201,12 @@ pub struct Theme {
     /// que chacun existe (`les_stickers_des_themes_existent_et_le_pack_est_range`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stickers: Vec<String>,
+    /// Le style de carnet que le thème demande au Composer (C-s2), `k<degrés>w<mm>`
+    /// parmi ceux de `gabarit::CARNET_STYLES`. **Une consigne de composition, pas
+    /// une valeur copiée dans l'album** : le Composer la lit par `album.theme`,
+    /// le rendu jamais. Absent, le Composer ne choisit aucun carnet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carnet: Option<String>,
 }
 
 impl Theme {
@@ -438,6 +444,56 @@ pub fn poser_polices(
     resoudre_polices(Some(dir), theme, installees)
 }
 
+/// Les fichiers de face d'un dossier d'album (`police*`, `objet-*`, en `.ttf` ou
+/// `.otf`) avec leurs octets : ce qu'il faut garder avant qu'un thème en pose
+/// d'autres, pour pouvoir remettre le dossier tel qu'il était si la composition
+/// qui suit échoue (la CLI, `--theme`). Ni `album.json` ni une photo.
+pub fn instantane_des_polices(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
+    let Ok(lecture) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    // Un fichier illisible est consigné sans octets : la restauration ne le
+    // retire pas et ne l'écrase pas.
+    let mut out: Vec<(std::path::PathBuf, Option<Vec<u8>>)> = lecture
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| est_un_fichier_de_face(p))
+        .map(|p| {
+            let octets = std::fs::read(&p).ok();
+            (p, octets)
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Remet les fichiers de face du dossier tels que `avant` les décrit : retire
+/// ceux qui n'y étaient pas, réécrit ceux qui y étaient. Au mieux : une erreur
+/// d'écriture n'en cache pas une autre, l'appelant a déjà son échec à dire.
+pub fn restaurer_les_polices(
+    dir: &std::path::Path,
+    avant: &[(std::path::PathBuf, Option<Vec<u8>>)],
+) {
+    if let Ok(lecture) = std::fs::read_dir(dir) {
+        for p in lecture.filter_map(Result::ok).map(|e| e.path()) {
+            if est_un_fichier_de_face(&p) && !avant.iter().any(|(q, _)| *q == p) {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
+    for (p, octets) in avant {
+        if let Some(octets) = octets {
+            let _ = std::fs::write(p, octets);
+        }
+    }
+}
+
+fn est_un_fichier_de_face(p: &std::path::Path) -> bool {
+    let nom = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    (nom.starts_with("police") || nom.starts_with("objet-"))
+        && (nom.ends_with(".ttf") || nom.ends_with(".otf"))
+}
+
 /// [`poser_polices`] **tout ou rien** : les deux faces s'écrivent d'abord dans un
 /// dossier temporaire à côté de l'album, puis se renomment à leur place. Une
 /// erreur (face illisible, disque plein) laisse le disque tel qu'il était, sans
@@ -614,7 +670,7 @@ enum Valeur {
     Liste(Vec<String>),
 }
 
-const CHAMPS: [&str; 11] = [
+const CHAMPS: [&str; 12] = [
     "nom.fr",
     "nom.en",
     "police.texte",
@@ -626,6 +682,7 @@ const CHAMPS: [&str; 11] = [
     "densite",
     "ornements",
     "stickers",
+    "carnet",
 ];
 
 /// Une chaîne entre guillemets doubles, sans échappement.
@@ -836,6 +893,21 @@ pub fn lire_theme(fichier: &str, src: &str) -> Result<Theme, RefusTheme> {
         }
     }
 
+    let carnet = texte("carnet")?;
+    if let Some(k) = &carnet {
+        if crate::gabarit::style_carnet(k).is_none() {
+            let styles: Vec<String> = crate::gabarit::CARNET_STYLES
+                .iter()
+                .map(|&s| crate::gabarit::nom_style_carnet(s))
+                .collect();
+            return Err(refus(
+                fichier,
+                "carnet",
+                &format!("« {k} » : {}", styles.join(" ou ")),
+            ));
+        }
+    }
+
     Ok(Theme {
         id: id.to_string(),
         nom_fr: nom("nom.fr")?,
@@ -849,6 +921,7 @@ pub fn lire_theme(fichier: &str, src: &str) -> Result<Theme, RefusTheme> {
         densite,
         ornements,
         stickers,
+        carnet,
     })
 }
 
