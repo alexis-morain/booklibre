@@ -76,8 +76,14 @@ export function lire(data: Pick<DataTransfer, "getData">): ObjetColle | null {
   if (!fini(x) || !fini(y) || !fini(w) || !fini(h)) return null;
   if (w <= 0 || h <= 0 || Math.max(w, h) < COTE_MIN) return null;
   if (angle !== undefined && !fini(angle)) return null;
+  // Un sticker n'a pas de couleur d'objet : celle qu'un collage porterait est
+  // écartée plus bas, et ne doit pas le faire refuser.
   const { couleur } = o;
-  if (couleur !== undefined && !(typeof couleur === "string" && couleurValide(couleur))) {
+  if (
+    o.type !== "sticker" &&
+    couleur !== undefined &&
+    !(typeof couleur === "string" && couleurValide(couleur))
+  ) {
     return null;
   }
   const boite = {
@@ -114,6 +120,15 @@ export function lire(data: Pick<DataTransfer, "getData">): ObjetColle | null {
     const { pack, id } = o;
     if (pack !== PACK_INTERNE || typeof id !== "string" || id === "") return null;
     return { ...boite, type: "ornement", pack, id };
+  }
+  if (o.type === "sticker") {
+    // Un sticker ne se repeint jamais : la couleur d'objet n'y voyage pas. Le
+    // pack n'est pas contraint à un nom : un pack futur, ou un nom inconnu,
+    // se colle et se dessine « Sticker absent », comme dans un album.
+    const { pack, id } = o;
+    if (typeof pack !== "string" || pack === "" || typeof id !== "string" || id === "") return null;
+    const { couleur: _couleur, ...sansCouleur } = boite;
+    return { ...sansCouleur, type: "sticker", pack, id };
   }
   return null;
 }

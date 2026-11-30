@@ -8,12 +8,16 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setLangue } from "./i18n";
+import { setThemes } from "./theme";
 import {
   attributViewBox,
   PACK_DE_TEST,
   peindre,
   rapport,
+  attributions,
+  groupes,
   setStickers,
+  setStickersConnus,
   Sticker,
   stickerDe,
   stickers,
@@ -56,6 +60,8 @@ const COEUR: Sticker = {
 
 afterEach(() => {
   setStickers([]);
+  setStickersConnus([]);
+  setThemes([]);
   setLangue("fr");
   vi.unstubAllGlobals();
 });
@@ -84,6 +90,84 @@ describe("le catalogue", () => {
 
   it("nomme le pack d'essai comme le moteur (sticker.rs::PACK_DE_TEST)", () => {
     expect(PACK_DE_TEST).toBe("test");
+  });
+});
+
+const ETOILE: Sticker = { ...COEUR, pack: "etoiles", id: "etoile", titre_fr: "Étoile", titre_en: "Star", licence: "PD", auteur: "Autre" };
+const PALMIER: Sticker = { ...COEUR, id: "palmier", titre_fr: "Palmier", titre_en: "Palm" };
+
+describe("le connu et le proposé sont deux listes", () => {
+  it("dessine tout ce que le moteur connaît, sans le proposer", () => {
+    // Le pack d'essai : connu du moteur (prévol, PDF), jamais proposé.
+    setStickers([]);
+    setStickersConnus([COEUR]);
+    expect(stickerDe("test", "coeur")).toBe(COEUR);
+    expect(stickers()).toEqual([]);
+  });
+
+  it("retombe sur les proposés quand la liste connue n'est pas arrivée", () => {
+    setStickers([COEUR]);
+    expect(stickerDe("test", "coeur")).toBe(COEUR);
+  });
+
+  it("prévient les planches quand le connu arrive", () => {
+    const vu = vi.fn();
+    const off = surStickers(vu);
+    setStickersConnus([COEUR]);
+    expect(vu).toHaveBeenCalledTimes(1);
+    off();
+  });
+});
+
+describe("groupes : le thème de l'album d'abord, puis le reste", () => {
+  const themes = [
+    { id: "vacances", nom_fr: "Vacances", nom_en: "Holidays", stickers: ["palmier", "inexistant", "coeur"] },
+    { id: "mariage", nom_fr: "Mariage", nom_en: "Wedding" },
+  ];
+
+  it("range les stickers du thème dans l'ordre du thème, sans doublon dans le reste", () => {
+    setStickers([COEUR, ETOILE, PALMIER]);
+    setThemes(themes);
+    const g = groupes("vacances");
+    expect(g.map((x) => x.cle)).toEqual(["theme", "tous"]);
+    expect(g[0].theme?.id).toBe("vacances");
+    expect(g[0].stickers.map((s) => s.id)).toEqual(["palmier", "coeur"]);
+    expect(g[1].stickers.map((s) => s.id)).toEqual(["etoile"]);
+  });
+
+  it("sans thème, ou thème sans sticker : un seul groupe, tous", () => {
+    setStickers([COEUR, ETOILE]);
+    setThemes(themes);
+    for (const id of [undefined, "mariage", "inconnu"]) {
+      const g = groupes(id);
+      expect(g.map((x) => x.cle)).toEqual(["tous"]);
+      expect(g[0].stickers).toHaveLength(2);
+    }
+  });
+
+  it("ne rend aucun groupe vide, et aucun groupe sans sticker", () => {
+    expect(groupes("vacances")).toEqual([]);
+    setStickers([COEUR]);
+    setThemes(themes);
+    // Le thème nomme des stickers que le pack n'a pas : pas de groupe titré vide.
+    expect(groupes("vacances").map((x) => x.cle)).toEqual(["theme"]);
+    setStickers([ETOILE]);
+    expect(groupes("vacances").map((x) => x.cle)).toEqual(["tous"]);
+  });
+});
+
+describe("attributions : lues des métadonnées des packs proposés", () => {
+  it("une ligne par pack, licences et auteurs sans doublon", () => {
+    setStickers([COEUR, PALMIER, ETOILE]);
+    const a = attributions();
+    expect(a).toEqual([
+      { pack: "test", licences: ["CC0-1.0"], auteurs: ["personne"] },
+      { pack: "etoiles", licences: ["PD"], auteurs: ["Autre"] },
+    ]);
+  });
+
+  it("n'invente rien quand rien n'est proposé", () => {
+    expect(attributions()).toEqual([]);
   });
 });
 

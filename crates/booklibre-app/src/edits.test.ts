@@ -24,6 +24,7 @@ import {
   addObjet,
   addOrnement,
   addPhoto,
+  addSticker,
   changeTemplate,
   daterLegendes,
   dedaterLegendes,
@@ -761,6 +762,70 @@ describe("addOrnement", () => {
       photo,
     ]).spreads[0].objets![0];
     expect(recouvre(seul, 0, photo, 0)).toBe(false);
+  });
+});
+
+describe("addSticker", () => {
+  it("naît comme un ornement, au tiers de la page, avec pack et identifiant", () => {
+    const a = addSticker(album(spread("duo", 2)), 0, PAGE, "vacances", "palmier", 100 / 88);
+    const o = a.spreads[0].objets![0];
+    if (o.type !== "sticker") throw new Error("attendu un sticker");
+    expect([o.pack, o.id]).toEqual(["vacances", "palmier"]);
+    expect(o.w).toBeCloseTo(PAGE.w / 3, 9);
+    expect(o.w / o.h).toBeCloseTo(100 / 88, 4);
+    expect(o.couleur).toBeUndefined();
+    expect(a.spreads[0].edited).toBe(true);
+  });
+
+  it("évite les photos", () => {
+    const photo = { x: PAGE.x, y: 80, w: PAGE.w, h: 60 };
+    const o = addSticker(album(spread("duo", 2)), 0, PAGE, "p", "i", 1, [photo]).spreads[0]
+      .objets![0];
+    expect(recouvre(o, 0, photo, 0)).toBe(false);
+  });
+});
+
+describe("dix stickers sur une planche, du début à la fin, sans cul-de-sac", () => {
+  const g = spreadGeometry(album());
+
+  it("pose, déplace au clavier, tourne, retaille, supprime", () => {
+    const base = album(spread("duo", 2));
+    let a = base;
+    const ids = ["coeur", "ballon", "palmier", "etoile", "ruban", "fleur", "soleil", "vague", "nuage", "lune"];
+    // Poser : chaque pose ajoute, rien ne refuse, et chaque pas est une édition.
+    ids.forEach((id, i) => {
+      const suivant = addSticker(a, 0, PAGE, "vacances", id, 1.1);
+      expect(suivant).not.toBe(a);
+      expect(suivant.spreads[0].objets).toHaveLength(i + 1);
+      a = suivant;
+    });
+    expect(a.spreads[0].objets!.every((o) => o.type === "sticker")).toBe(true);
+    expect(base.spreads[0].objets).toBeUndefined();
+
+    // Déplacer au clavier : un pas bouge, un pas contre le pli ne fait rien
+    // mais ne casse rien.
+    const avant = a.spreads[0].objets![3];
+    const poussé = nudgeObjet(a, 0, 3, 1, 0, g);
+    expect(poussé.spreads[0].objets![3].x).toBeCloseTo(avant.x + 1, 9);
+    expect(nudgeObjet(a, 0, 99, 1, 0, g)).toBe(a);
+
+    // Tourner et retailler : un seul chemin, `setObjet`, boîte et angle.
+    const o = a.spreads[0].objets![0];
+    a = setObjet(a, 0, 0, { ...o, angle: 30 });
+    expect(a.spreads[0].objets![0].angle).toBe(30);
+    const t = a.spreads[0].objets![0];
+    a = setObjet(a, 0, 0, { ...t, w: t.w * 1.5, h: t.h * 1.5 });
+    expect(a.spreads[0].objets![0].w / a.spreads[0].objets![0].h).toBeCloseTo(t.w / t.h, 9);
+
+    // Dupliquer et coller passent par le code des objets libres.
+    a = duplicateObjet(a, 0, 0, g);
+    expect(a.spreads[0].objets).toHaveLength(11);
+    a = pasteObjet(a, 0, { ...a.spreads[0].objets![1], de: 0 }, [], PAGE, g);
+    expect(a.spreads[0].objets).toHaveLength(12);
+
+    // Supprimer, jusqu'à la planche nue : l'album redevient celui d'avant.
+    while (a.spreads[0].objets?.length) a = removeObjet(a, 0, 0);
+    expect(a.spreads[0].objets).toBeUndefined();
   });
 });
 

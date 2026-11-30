@@ -46,3 +46,17 @@ describe("App et la règle des hooks", () => {
     expect(hooksApresRetour(fautif)).toEqual(["const limite = useLimitePages();"]);
   });
 });
+
+describe("les grilles ouvertes depuis le menu d'une page", () => {
+  it("se ferment quand l'album, la planche ou la vue change", () => {
+    // App n'est pas montable ici : on tient la dépendance de l'effet qui ferme
+    // les deux grilles. Sans l'identité de l'album, un autre album à même
+    // indice et même vue gardait la grille et le point de l'ancien.
+    const m = source.match(
+      /useEffect\(\(\) => \{\s*setOrnementAu\(null\);\s*setStickerAu\(null\);\s*\}, \[([^\]]*)\]\);/,
+    );
+    expect(m).not.toBeNull();
+    const deps = m![1].split(",").map((d) => d.trim());
+    expect(deps).toEqual(expect.arrayContaining(["index", "view", "opened?.dir"]));
+  });
+});

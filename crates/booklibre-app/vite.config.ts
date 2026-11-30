@@ -211,11 +211,35 @@ function albumDevServer(dir: string): Plugin {
         }
       });
       // Les stickers compilés (S-s1), tels que le moteur les lit.
+      // Ce que le sélecteur propose. `BOOKLIBRE_STICKERS_DE_TEST=1` y met le
+      // pack d'essai, pour voir le sélecteur plein en développement.
       server.middlewares.use("/__dev/stickers", (_req, res) => {
         try {
           res.setHeader("Content-Type", "application/json");
           res.end(
-            execFileSync(engineBinary, ["--dump-stickers"], {
+            execFileSync(
+              engineBinary,
+              process.env.BOOKLIBRE_STICKERS_DE_TEST
+                ? ["--dump-stickers", "--avec-stickers-de-test"]
+                : ["--dump-stickers"],
+              {
+                encoding: "utf8",
+                maxBuffer: 32 * 1024 * 1024,
+              },
+            ),
+          );
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(String(e));
+        }
+      });
+      // Tout ce que le moteur connaît, pack d'essai compris : l'écran dessine
+      // avec, comme le PDF (S-s2).
+      server.middlewares.use("/__dev/stickers-connus", (_req, res) => {
+        try {
+          res.setHeader("Content-Type", "application/json");
+          res.end(
+            execFileSync(engineBinary, ["--dump-stickers", "--avec-stickers-de-test"], {
               encoding: "utf8",
               maxBuffer: 32 * 1024 * 1024,
             }),

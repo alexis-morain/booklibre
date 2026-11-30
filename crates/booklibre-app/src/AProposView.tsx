@@ -13,6 +13,7 @@ import { aboutData, AboutData, ouvrirConfidentialite } from "./bridge";
 import { Dialogue } from "./Dialogue";
 import { Cle, t } from "./i18n";
 import { ornements } from "./ornement";
+import { attributions, useStickers } from "./sticker";
 
 /** The assets the engine embeds, each with the terms it travels under.
  *  Names and licences are proper nouns; descriptions translate, and so does
@@ -50,16 +51,25 @@ export const CONTACT = "hello@booklibre.app";
  *  whole job is to tell the truth about what travels inside. Its per-asset
  *  detail lives in `assets/ornements/LICENCES.md`, generated, and never
  *  restated by hand. */
-function actifs(): [string, () => string, Cle][] {
-  if (ornements().length === 0) return ACTIFS;
-  return [
-    ...ACTIFS,
-    [
+export function actifs(): [string, () => string, Cle][] {
+  const liste = ACTIFS.slice();
+  if (ornements().length > 0) {
+    liste.push([
       "Ornements typographiques",
       () => t("apropos.ornements.licence"),
       "apropos.ornements.quoi",
-    ],
-  ];
+    ]);
+  }
+  // Les stickers : une ligne par pack **proposé**, licence et auteur lus de
+  // ses métadonnées. Le pack d'essai n'est jamais proposé, donc jamais crédité.
+  for (const a of attributions()) {
+    liste.push([
+      t("apropos.stickers.nom", { pack: a.pack }),
+      () => `${a.licences.join(", ")}, ${a.auteurs.join(", ")}`,
+      "apropos.stickers.quoi",
+    ]);
+  }
+  return liste;
 }
 
 export function AProposView({
@@ -71,6 +81,8 @@ export function AProposView({
 }) {
   const [data, setData] = useState<AboutData | null>(null);
   const [notices, setNotices] = useState(false);
+  // Le pack arrive après le premier rendu : les crédits se refont avec lui.
+  useStickers();
 
   useEffect(() => {
     aboutData().then(setData, () => setData(null));

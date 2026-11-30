@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { DessinCarte, setCartes } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
-import { Sticker, setStickers } from "./sticker";
+import { Sticker, setStickers, setStickersConnus } from "./sticker";
 import { setThemes, themeDe, type Faces, type Theme } from "./theme";
 import { adresseDeFaceWeb, adresseDeFamilleWeb, facesWebDuTheme } from "./themeWeb";
 import { Album, Discard, Legendes, OpenedAlbum, Police, Spread } from "./album";
@@ -346,16 +346,19 @@ export async function chargeOrnements(): Promise<void> {
  * en porte un reste lisible, le sticker ne se dessine pas et son proxy le dit.
  */
 export async function chargeStickers(): Promise<void> {
-  try {
-    if (inTauri) {
-      setStickers(await invoke<Sticker[]>("stickers"));
-      return;
-    }
-    const res = await fetch("/__dev/stickers");
-    if (res.ok) setStickers((await res.json()) as Sticker[]);
-  } catch {
-    // Rien : le catalogue reste vide.
-  }
+  // Deux listes : ce que le sélecteur propose, et tout ce que le moteur connaît
+  // (le pack d'essai compris) pour dessiner. Chacune se publie dès que sa
+  // requête aboutit, et l'échec de l'une n'emporte pas l'autre : rien en cas
+  // d'échec, le catalogue reste vide et le sélecteur le dit.
+  const charger = (commande: string, route: string, poser: (s: Sticker[]) => void) =>
+    (inTauri
+      ? invoke<Sticker[]>(commande)
+      : fetch(route).then((r) => (r.ok ? (r.json() as Promise<Sticker[]>) : []))
+    ).then(poser, () => {});
+  await Promise.all([
+    charger("stickers", "/__dev/stickers", setStickers),
+    charger("stickers_connus", "/__dev/stickers-connus", setStickersConnus),
+  ]);
 }
 
 /**

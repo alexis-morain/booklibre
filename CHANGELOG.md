@@ -27,6 +27,15 @@ sur la page des releases.
   schema 5; the 1.3.0 reads an album that carries a sticker as « unreadable » (nothing is lost, the
   file is not rewritten). From this build on the schema version is read first, so a future schema
   is refused by name. An album without stickers writes the same PDF as before, byte for byte.
+- The sticker picker (S-s2): a "Sticker" button next to "Ornament" in the properties column and a
+  "Sticker" entry in a page's context menu, one picker apart from the ornaments'. Stickers are
+  grouped by theme: the album's theme first, in the order the theme names them, then all the
+  others. Each button is named for VoiceOver in the screen's language; with no sticker pack
+  shipped yet, the picker says so in one sentence. A sticker is placed outside the photo boxes,
+  and moved, turned, resized, copied, pasted and deleted like any free object (the object's
+  colour never applies). The screen now draws every sticker the engine knows, as the preflight and
+  the PDF do, instead of showing "Sticker absent" for one the picker does not offer. About credits
+  each offered sticker pack with the licence and author read from its metadata.
 - Themes in the app: a "Theme" choice on the new-album screen ("No theme" ticked first) and in the
   Typeface panel, each choice shown on your own photos (the cover and a spread, drawn by the same
   renderer as the editor). Changing theme is one undo step; what you set yourself stays. The theme

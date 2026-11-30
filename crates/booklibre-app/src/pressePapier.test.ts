@@ -37,6 +37,39 @@ const ornement: Objet = {
   id: "filet-simple",
 };
 
+const sticker: Objet = {
+  x: 50,
+  y: 60,
+  w: 30,
+  h: 26,
+  angle: 8,
+  type: "sticker",
+  pack: "vacances",
+  id: "palmier",
+};
+
+describe("un sticker voyage", () => {
+  it("fait l'aller-retour, pack et identifiant compris, sans couleur", () => {
+    const rendu = serialiser(sticker, 2);
+    expect(lire(donnees(rendu))).toEqual({ ...sticker, de: 2 });
+  });
+
+  it("refuse un pack ou un identifiant vide ou absent", () => {
+    for (const abime of [{ pack: "" }, { id: "" }, { pack: 3 }, { id: undefined }]) {
+      const v = JSON.stringify({ ...sticker, ...abime });
+      expect(lire(donnees({ [TYPE_OBJET]: v }))).toBeNull();
+    }
+  });
+
+  it("ne garde pas la couleur d'objet : un sticker ne se repeint pas", () => {
+    // Même une couleur que l'objet refuserait ne fait pas refuser le sticker.
+    for (const couleur of ["#00ff00", "rouge", 3]) {
+      const v = JSON.stringify({ ...sticker, couleur });
+      expect(lire(donnees({ [TYPE_OBJET]: v }))).toEqual(sticker);
+    }
+  });
+});
+
 /** Le JSON d'un objet, abîmé d'un champ. */
 const abime = (champs: Record<string, unknown>) =>
   donnees({ [TYPE_OBJET]: JSON.stringify({ ...bloc, ...champs }) });
