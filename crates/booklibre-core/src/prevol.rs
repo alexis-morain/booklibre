@@ -91,6 +91,8 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("objet_pli.glisser", &[]),
     ("carte_vide", &["n"]),
     ("carte_vide.supprimer", &[]),
+    ("sticker_inconnu", &["n", "pack", "id"]),
+    ("sticker_inconnu.supprimer", &[]),
     (
         "couverture_resolution",
         &["src", "ppi", "w_mm", "h_mm", "imprimeur", "min_ppi"],
@@ -166,6 +168,7 @@ pub const REGLES: &[&str] = &[
     "quatrieme_resolution",
     "quatrieme_zone_sure",
     "resolution",
+    "sticker_inconnu",
     "zone_sure",
 ];
 
@@ -1188,6 +1191,47 @@ pub fn check_mesure(
                     });
                 }
             }
+        }
+    }
+
+    // 6 quater. Un sticker que le catalogue ne porte pas (S-s1) : identifiant
+    // faux, pack faux, ou album écrit par un Booklibre plus récent qui en
+    // connaît d'autres. Le PDF ne dessine rien à sa place et ne casse pas,
+    // et **c'est précisément pour cela que le prévol doit le dire** : le livre
+    // imprimé n'aurait pas ce que l'écran annonce. Bloquant, contrairement à la
+    // carte vide : une carte sans voyage peut être voulue blanche, un sticker
+    // nommé ne l'est jamais.
+    for (si, spread) in album.spreads.iter().enumerate() {
+        for (index, objet) in spread.objets.iter().enumerate() {
+            let crate::model::Contenu::Sticker { pack, id } = &objet.contenu else {
+                continue;
+            };
+            if crate::sticker::par_id(pack, id).is_some() {
+                continue;
+            }
+            defauts.push(Defaut {
+                regle: "sticker_inconnu",
+                bloquant: true,
+                planche: Some(si + 1),
+                case_idx: None,
+                src: None,
+                cause: format!(
+                    "le sticker n° {} (« {pack} / {id} ») n'existe pas dans ce Booklibre : \
+                     il ne serait pas imprimé",
+                    index + 1
+                ),
+                remede: "supprimez le sticker, ou ouvrez cet album avec un Booklibre plus récent"
+                    .into(),
+                phrase: phrase(
+                    "sticker_inconnu",
+                    "sticker_inconnu.supprimer",
+                    vec![
+                        ("n", (index + 1).to_string()),
+                        ("pack", pack.clone()),
+                        ("id", id.clone()),
+                    ],
+                ),
+            });
         }
     }
 
@@ -2412,6 +2456,68 @@ mod tests {
             "le coin tourné passe le pli : {:?}",
             r.defauts
         );
+    }
+
+    /// Un sticker que le catalogue ne porte pas — identifiant faux, pack faux,
+    /// ou album écrit par un Booklibre plus récent — ne dessine rien dans le
+    /// PDF : le livre imprimé n'aurait pas ce que l'écran annonce. **Le prévol
+    /// le dit, et il bloque.** Un sticker connu ne dit rien.
+    #[test]
+    fn un_sticker_inconnu_bloque_et_se_nomme() {
+        use crate::model::{Contenu, Objet};
+
+        let sticker = |pack: &str, id: &str| Objet {
+            couleur: None,
+            police: None,
+            x: 40.0,
+            y: 60.0,
+            w: 30.0,
+            h: 30.0,
+            angle: 0.0,
+            contenu: Contenu::Sticker {
+                pack: pack.into(),
+                id: id.into(),
+            },
+        };
+        let mut a = album_de(24, 3.0);
+        let dims: HashMap<String, (u32, u32)> = (0..24)
+            .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
+            .collect();
+        let profil = PrinterProfile::par_id("generique").unwrap();
+
+        a.spreads[1].objets = vec![sticker("test", "coeur")];
+        let r = check(&a, profil, &dims, &FichiersPoses::default());
+        assert!(r.ok, "un sticker connu ne dit rien : {:?}", r.defauts);
+
+        for (pack, id) in [("test", "celui-la-n-existe-pas"), ("futur", "coeur")] {
+            a.spreads[1].objets = vec![sticker(pack, id)];
+            let r = check(&a, profil, &dims, &FichiersPoses::default());
+            let d: Vec<&Defaut> = r
+                .defauts
+                .iter()
+                .filter(|d| d.regle == "sticker_inconnu")
+                .collect();
+            assert_eq!(d.len(), 1, "{pack}/{id} : {:?}", r.defauts);
+            assert!(
+                d[0].bloquant,
+                "le livre n'aurait pas ce que l'écran annonce"
+            );
+            assert!(!r.ok);
+            assert_eq!(d[0].planche, Some(2), "il nomme la planche");
+            assert!(
+                d[0].cause.contains(pack) && d[0].cause.contains(id),
+                "il nomme pack et id : {}",
+                d[0].cause
+            );
+            assert!(
+                d[0].remede.contains("supprim") && d[0].remede.contains("plus récent"),
+                "{}",
+                d[0].remede
+            );
+            let ph = &d[0].phrase;
+            assert_eq!(ph.cause, "sticker_inconnu");
+            assert_eq!(ph.remede, "sticker_inconnu.supprimer");
+        }
     }
 
     /// Big originals, matching bleed, sane pagination: nothing stops the file,

@@ -949,6 +949,23 @@ textarea {
   overflow: visible;
 }
 
+/* Un sticker que le catalogue ne porte pas : une boîte de remplacement, au
+   trait pointillé, pour qu'on le voie, le choisisse et le supprime. Elle ne
+   dit rien de ce qui s'imprimera (rien) : c'est le prévol qui le dit. */
+.objet-sticker-absent {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 11px;
+  color: rgb(var(--ink-rgb) / 0.7);
+  background: rgb(var(--ink-rgb) / 0.04);
+  outline: 1.5px dashed rgb(var(--ink-rgb) / 0.55);
+  outline-offset: -1.5px;
+  overflow: hidden;
+}
+
 /* Une carte : le SVG des calques du moteur, à l'échelle de sa boîte et
    **découpé à elle**, comme le `W n` du flux PDF. Sa boîte garde le rapport de
    son dessin, donc rien de visible ne devrait la déborder ; un trait au bord

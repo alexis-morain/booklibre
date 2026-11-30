@@ -320,6 +320,17 @@ pub fn catalogue() -> &'static [Sticker] {
     })
 }
 
+/// Les stickers que l'utilisateur peut voir : le catalogue **moins le pack
+/// d'essai**. C'est cette liste, et elle seule, que la commande `stickers`
+/// de l'app et `--dump-stickers` rendent ; le moteur, lui, garde le pack
+/// d'essai pour ses tests ([`catalogue`], [`par_id`]).
+pub fn exposes() -> Vec<&'static Sticker> {
+    catalogue()
+        .iter()
+        .filter(|s| s.pack != PACK_DE_TEST)
+        .collect()
+}
+
 /// Un sticker par son pack **et** son identifiant, ou `None` : un `album.json`
 /// se répare à la main, donc un nom inconnu est un état atteignable, et il ne
 /// fait pas tomber un export.
@@ -604,6 +615,27 @@ source = "https://booklibre.app/"
         println!(
             "BANC {}",
             serde_json::to_string(&serde_json::Value::Object(sortie)).unwrap()
+        );
+    }
+
+    /// **Le pack d'essai ne sort jamais du moteur vers l'utilisateur** : la
+    /// liste que l'app reçoit (`exposes`) ne le contient pas, alors que le
+    /// moteur sait toujours le rendre (`catalogue`, `par_id`) pour ses tests.
+    #[test]
+    fn le_pack_d_essai_n_est_jamais_expose() {
+        assert!(catalogue().iter().any(|s| s.pack == PACK_DE_TEST));
+        assert!(par_id(PACK_DE_TEST, "coeur").is_some(), "le moteur le rend");
+        assert!(
+            exposes().iter().all(|s| s.pack != PACK_DE_TEST),
+            "la liste exposée contient le pack d'essai"
+        );
+        // Et ce qui est exposé est exactement le catalogue moins ce pack.
+        assert_eq!(
+            exposes().len(),
+            catalogue()
+                .iter()
+                .filter(|s| s.pack != PACK_DE_TEST)
+                .count()
         );
     }
 

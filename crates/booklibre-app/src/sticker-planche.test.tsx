@@ -89,7 +89,10 @@ const rendre = (objets: Objet[], choisi: number | null = null) => {
   );
 };
 
-beforeAll(() => setGeometrie(fixture as unknown as Dump));
+beforeAll(() => {
+  setGeometrie(fixture as unknown as Dump);
+  setLangue("fr");
+});
 afterEach(() => {
   setStickers([]);
   setLangue("fr");
@@ -118,11 +121,20 @@ describe("une planche qui porte un sticker", () => {
     expect(rendre([sticker({ angle: 12.5 })])).toContain("rotate(");
   });
 
-  it("ne jette pas devant un sticker que le catalogue ne porte pas", () => {
-    // Catalogue vide : l'album s'ouvre quand même, le sticker ne dessine rien.
-    const html = rendre([sticker()]);
-    expect(html).not.toContain("objet-sticker");
-    expect(rendre([sticker({ id: "inconnu" })])).not.toContain("objet-sticker");
+  it("montre une boîte de remplacement devant un sticker que le catalogue ne porte pas", () => {
+    // Catalogue vide, ou nom faux : l'album s'ouvre, et le sticker ne se
+    // volatilise pas — un cadre pointillé « Sticker absent » à sa place, qu'on
+    // peut voir, choisir et supprimer. Le PDF, lui, ne dessine rien, et c'est
+    // le prévol qui le dit (`sticker_inconnu`).
+    for (const o of [sticker(), sticker({ id: "inconnu" }), sticker({ pack: "futur" })]) {
+      const html = rendre([o]);
+      expect(html).not.toContain("<svg");
+      expect(html).toContain("objet-sticker-absent");
+      expect(html).toContain("Sticker absent");
+      expect(html).toContain("saisissable");
+    }
+    expect(rendre([sticker({ id: "inconnu", angle: 20 })])).toContain("rotate(");
+    expect(rendre([sticker({ id: "inconnu" })], 0)).toContain("choisi");
   });
 
   it("se choisit sans jeter, avec sa prise (calque de geste)", () => {

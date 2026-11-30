@@ -148,7 +148,7 @@ const BINARY = fileURLToPath(new URL("../../../target/release/booklibre", import
 
 describe.skipIf(!existsSync(BINARY))("le catalogue du moteur", () => {
   const catalogue: Sticker[] = JSON.parse(
-    execFileSync(BINARY, ["--dump-stickers"], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }),
+    execFileSync(BINARY, ["--dump-stickers", "--avec-stickers-de-test"], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }),
   );
 
   it("arrive dans la forme que ce module suppose", () => {
@@ -173,6 +173,14 @@ describe.skipIf(!existsSync(BINARY))("le catalogue du moteur", () => {
         expect(c.segments[0].op).toBe("vers");
       }
     }
+  });
+
+  it("ne donne jamais le pack d'essai sans le drapeau de test", () => {
+    const exposes: Sticker[] = JSON.parse(
+      execFileSync(BINARY, ["--dump-stickers"], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }),
+    );
+    expect(exposes.some((s) => s.pack === PACK_DE_TEST)).toBe(false);
+    expect(catalogue.some((s) => s.pack === PACK_DE_TEST)).toBe(true);
   });
 
   it("n'a pas deux fois la même identité", () => {

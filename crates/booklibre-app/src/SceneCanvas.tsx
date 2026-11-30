@@ -30,7 +30,8 @@ import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
 import { angleEcran, centre, encreDePage, fondA, Point, Scene } from "./scene";
 import { carteDe, peindreCarte } from "./carte";
 import { ornementDe, peindre as peindreOrnement } from "./ornement";
-import { peindre as peindreSticker, stickerDe } from "./sticker";
+import { t } from "./i18n";
+import { peindre as peindreSticker, peindreAbsent as peindreStickerAbsent, stickerDe } from "./sticker";
 import { imageDe, imageRegleeDe, surImage } from "./photos";
 import { filtreDe, reglagePose, surReglage } from "./reglages";
 import { GROSSISSEMENT, legendeSousSaCase } from "./texte-ecran";
@@ -298,7 +299,6 @@ export function peindre(
       // se dessine comme il a été dessiné. Un nom inconnu ne dessine rien.
       case "sticker": {
         const st = stickerDe(role.pack, role.id);
-        if (!st) break;
         ctx.save();
         if (o.angle !== 0) {
           const ctr = centre(o.rect);
@@ -306,7 +306,8 @@ export function peindre(
           ctx.rotate((angleEcran(o.angle) * Math.PI) / 180);
           ctx.translate(-ctr.x, -ctr.y);
         }
-        peindreSticker(ctx, st.dessin, o.rect);
+        if (st) peindreSticker(ctx, st.dessin, o.rect);
+        else peindreStickerAbsent(ctx, o.rect, t("sticker.absent"));
         ctx.restore();
         break;
       }

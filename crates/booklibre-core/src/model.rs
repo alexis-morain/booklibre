@@ -602,10 +602,14 @@ pub fn default_zoom() -> f64 {
 /// otherwise drop the map at the next save.
 ///
 /// 5 means **this file may carry a sticker** ([`Contenu::Sticker`]), the same
-/// kind of step again, and it buys something sharper than usual: a new variant
-/// of [`Contenu`] makes an older build fail to *deserialize* the file, which
-/// is an error nobody can read. With 5 the older build refuses it by name
-/// ([`crate::build::SchemaTropRecent`]) instead.
+/// kind of step again, with one catch: a new variant of [`Contenu`] makes an
+/// older build fail to *deserialize* the file, and the 1.3.0 reads everything
+/// before it reads `version`, so its error is « album.json illisible : unknown
+/// variant `sticker` », not a named refusal. Nothing is lost (the file is not
+/// rewritten); the message is just bad. From this build on, `version` is read
+/// first ([`crate::build::migrate_album_folder`]), so a future schema is
+/// refused by name ([`crate::build::SchemaTropRecent`]) even when it carries
+/// what this build cannot deserialize.
 pub const SCHEMA: u32 = 5;
 
 /// One schema-1 `focal`, converted into a schema-2 `focal`.

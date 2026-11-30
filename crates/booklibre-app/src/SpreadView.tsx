@@ -1215,9 +1215,44 @@ export function SpreadView({
             // de l'objet ne s'y applique jamais.
             case "sticker": {
               const st = stickerDe(role.pack, role.id);
-              if (!st) return null;
               const box = o.rect;
               const index = role.index;
+              // Un sticker que le catalogue ne porte pas ne disparaît pas : une
+              // boîte pointillée « Sticker absent » à sa place, pour qu'on le
+              // voie, le choisisse et le supprime. Le PDF n'en dessine rien, et
+              // c'est le prévol qui le dit (`sticker_inconnu`, bloquant).
+              if (!st) {
+                return (
+                  <div
+                    key={`sticker-${index}`}
+                    className={
+                      "objet-libre objet-sticker-absent" +
+                      (onObjetSelect ? " saisissable" : "") +
+                      (objet === index ? " choisi" : "")
+                    }
+                    aria-hidden="true"
+                    onClick={
+                      onObjetSelect &&
+                      ((e) => {
+                        e.stopPropagation();
+                        onObjetSelect(objet === index ? null : index);
+                      })
+                    }
+                    style={{
+                      left: `${box.x * mm}px`,
+                      top: `${box.y * mm}px`,
+                      width: `${box.w * mm}px`,
+                      height: `${box.h * mm}px`,
+                      transform:
+                        o.angle === 0
+                          ? undefined
+                          : `rotate(${angleEcran(o.angle)}deg)`,
+                    }}
+                  >
+                    {t("sticker.absent")}
+                  </div>
+                );
+              }
               return (
                 <svg
                   key={`sticker-${index}`}

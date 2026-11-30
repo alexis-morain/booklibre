@@ -1536,10 +1536,20 @@ ignorer. Plafonds de la note, refusés **à la fabrication du pack** : 16 Ko de 
 pour l'ornement et le sticker — l'ornement rend les mêmes octets qu'avant —, puis `sticker_chemins`
 écrit `r g b rg` quand la couleur change, jamais `g`. Un nom que le catalogue ne porte pas ne dessine
 rien et ne fait rien échouer. **Le pack livré n'existe pas encore** : `assets/stickers/test/` (trois
-dessins CC0, pack `"test"`, `sticker::PACK_DE_TEST`) donne de la matière aux tests ; il reste
-résoluble pour qu'un album qui en porte un s'ouvre, mais **le sélecteur de S-s2 ne doit jamais le
-proposer**. S-s3 apporte le vrai pack, ses thèmes et `LICENCES.md`. L'app lit le catalogue du moteur
-(`--dump-stickers`, commande `stickers`, `/__dev/stickers`, `sticker.ts`) comme les ornements.
+dessins CC0, pack `"test"`, `sticker::PACK_DE_TEST`) donne de la matière aux tests. **Il n'est
+jamais exposé** : `sticker::exposes()` (le catalogue moins lui) est la seule liste que rendent la
+commande Tauri `stickers`, `--dump-stickers` et `/__dev/stickers` ; seul `--dump-stickers
+--avec-stickers-de-test` le donne, pour les tests. Le moteur, lui, le résout toujours (`catalogue`,
+`par_id`, PDF, prévol). S-s3 apporte le vrai pack, ses thèmes et `LICENCES.md`. L'app lit la liste
+exposée comme celle des ornements (`sticker.ts`) ; `demo-enregistrer.py` enregistre la route.
+
+**Un sticker inconnu ne se tait pas.** Pack ou id absents du catalogue (faute de frappe, album d'un
+Booklibre plus récent) : le PDF ne dessine rien et n'échoue pas, **mais le prévol bloque**
+(`sticker_inconnu`, destination « planche », message FR/EN qui nomme planche, pack et id et dit de le
+supprimer ou d'ouvrir l'album avec un Booklibre plus récent), parce que le livre imprimé n'aurait pas
+ce que l'écran annonce. À l'écran (DOM et canvas) il se dessine en **boîte pointillée « Sticker
+absent »**, qu'on peut voir, choisir et supprimer. L'audit n'a pas de compteur pour lui : ses compteurs
+mesurent des défauts de composition, et le prévol, qui bloque l'envoi, est l'endroit naturel.
 
 **Le linter** : `sticker_sur_photo` (quinzième compteur), une ligne par sticker dont la boîte recouvre
 une case (`scene::recouvre`) ; **sans seuil** — il compte, détaille, ne décide pas, comme les trois
@@ -1704,7 +1714,7 @@ que parce qu'une main l'a posé.
 
 ### Le schéma, et sa migration étagée (6.4)
 
-**`SCHEMA` vaut 5** (3 : « ce fichier peut porter des objets libres » ; 4 : la carte, P-s5 ; 5 : le sticker, S-s1 — une variante de plus dans `Contenu` fait *échouer la désérialisation* d'un build ancien, et le 5 la remplace par le refus nommé `SchemaTropRecent`).
+**`SCHEMA` vaut 5** (3 : « ce fichier peut porter des objets libres » ; 4 : la carte, P-s5 ; 5 : le sticker, S-s1). **Ce que le 5 n'achète pas** : la 1.3.0 désérialise tout avant de lire `version`, donc devant un album à sticker son erreur est « album.json illisible : unknown variant `sticker` », pas `SchemaTropRecent` ; rien n'est perdu, le fichier n'est pas réécrit. **Depuis S-s1, `migrate_album_folder` lit `version` d'abord** : un schéma futur est refusé par son nom, variante inconnue comprise (test `un_schema_futur_a_variante_inconnue…`), à partir du schéma 6.
 **Le 3, qui est celui de cette section, veut dire « ce fichier peut porter des objets libres ».** Rien ne
 s'y lit autrement — `objets` et `police` sont additifs, un album de schéma 2 les lit
 déjà. La montée achète **une seule chose**, et elle la vaut : `migrate_album_folder`

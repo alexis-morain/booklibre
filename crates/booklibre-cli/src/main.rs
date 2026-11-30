@@ -112,6 +112,11 @@ struct Cli {
     #[arg(long)]
     dump_stickers: bool,
 
+    /// With --dump-stickers: include the test pack, which is otherwise never
+    /// handed out. For the tests of the engine and of the screen only.
+    #[arg(long, requires = "dump_stickers")]
+    avec_stickers_de_test: bool,
+
     /// Print the compiled themes as JSON and exit. The app reads them from
     /// here, never from a copy: a theme is a file in `assets/themes/`.
     #[arg(long)]
@@ -487,10 +492,12 @@ fn main() -> Result<()> {
     }
 
     if cli.dump_stickers {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(booklibre_core::sticker::catalogue())?
-        );
+        let liste: Vec<&booklibre_core::sticker::Sticker> = if cli.avec_stickers_de_test {
+            booklibre_core::sticker::catalogue().iter().collect()
+        } else {
+            booklibre_core::sticker::exposes()
+        };
+        println!("{}", serde_json::to_string_pretty(&liste)?);
         return Ok(());
     }
 

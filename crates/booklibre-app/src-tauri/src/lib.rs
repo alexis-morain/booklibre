@@ -601,12 +601,12 @@ fn ornements() -> &'static [booklibre_core::ornement::Ornement] {
     booklibre_core::ornement::pack()
 }
 
-/// The compiled stickers (S-s1), every pack, test pack included: an album
-/// that carries one must be drawn. The picker of S-s2 will skip
-/// `sticker::PACK_DE_TEST`. Like the ornaments, the screen keeps no list.
+/// The compiled stickers (S-s1) the user may see: **the test pack is never
+/// handed out** ([`booklibre_core::sticker::exposes`]), though the engine still
+/// renders it for its own tests. Like the ornaments, the screen keeps no list.
 #[tauri::command]
-fn stickers() -> &'static [booklibre_core::sticker::Sticker] {
-    booklibre_core::sticker::catalogue()
+fn stickers() -> Vec<&'static booklibre_core::sticker::Sticker> {
+    booklibre_core::sticker::exposes()
 }
 
 /// The compiled themes (T-s1). Like the ornament pack, the screen reads them

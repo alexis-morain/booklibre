@@ -3702,18 +3702,47 @@ mod tests {
     }
 
     /// Un sticker qu'aucun pack ne porte — identifiant faux, ou pack faux —
-    /// ne dessine rien et ne fait rien échouer.
+    /// ne dessine rien et **ne fait rien échouer** (un `album.json` se répare à
+    /// la main) : le rendu est vide. Mais ce silence-là ne doit pas atteindre
+    /// le papier : **le prévol le dit, et il bloque** (`sticker_inconnu`), pour
+    /// les deux formes de l'inconnu.
     #[test]
-    fn un_sticker_inconnu_ne_casse_pas_l_export() {
-        assert!(flux_avec_objet(sticker_libre("celui-la-n-existe-pas", 0.0))
-            .trim()
-            .is_empty());
-        let mut o = sticker_libre("coeur", 0.0);
-        o.contenu = crate::model::Contenu::Sticker {
-            pack: "un-autre-pack".into(),
-            id: "coeur".into(),
-        };
-        assert!(flux_avec_objet(o).trim().is_empty());
+    fn un_sticker_inconnu_ne_casse_pas_l_export_et_le_previol_le_dit() {
+        let inconnus = [
+            sticker_libre("celui-la-n-existe-pas", 0.0),
+            crate::model::Objet {
+                contenu: crate::model::Contenu::Sticker {
+                    pack: "un-autre-pack".into(),
+                    id: "coeur".into(),
+                },
+                ..sticker_libre("coeur", 0.0)
+            },
+        ];
+        for o in inconnus {
+            // Le rendu ne plante pas et n'écrit rien.
+            assert!(flux_avec_objet(o.clone()).trim().is_empty());
+
+            // Le prévol, lui, le signale, sur la planche où il est posé.
+            let mut album = Album::new("t", std::path::Path::new("."), Size { w: 210.0, h: 210.0 });
+            album.spreads.push(Spread {
+                objets: vec![o],
+                ..Spread::vide()
+            });
+            let r = crate::prevol::check(
+                &album,
+                crate::printer::PrinterProfile::par_id("generique").unwrap(),
+                &std::collections::HashMap::new(),
+                &crate::prevol::FichiersPoses::default(),
+            );
+            let d: Vec<_> = r
+                .defauts
+                .iter()
+                .filter(|d| d.regle == "sticker_inconnu")
+                .collect();
+            assert_eq!(d.len(), 1, "{:?}", r.defauts);
+            assert!(d[0].bloquant);
+            assert_eq!(d[0].planche, Some(1));
+        }
     }
 
     /// A free object reaches the page. Stated on its own because the byte

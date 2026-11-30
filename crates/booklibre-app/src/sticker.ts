@@ -34,9 +34,10 @@ export type Sticker = {
   dessin: Dessin;
 };
 
-/** Le pack d'essai de S-s1, miroir de `sticker.rs::PACK_DE_TEST`. Le
- *  sélecteur de S-s2 ne doit jamais proposer un sticker qui en vient ; il reste
- *  résoluble, parce qu'un album qui en porte un doit se dessiner. */
+/** Le pack d'essai de S-s1, miroir de `sticker.rs::PACK_DE_TEST`. **Il ne
+ *  voyage jamais jusqu'ici** : le moteur ne le met ni dans la commande
+ *  `stickers`, ni dans `--dump-stickers` sans drapeau de test. Le nom n'est
+ *  gardé que pour les tests, qui le lisent avec ce drapeau. */
 export const PACK_DE_TEST = "test";
 
 let catalogue: Sticker[] = [];
@@ -75,10 +76,6 @@ export function rapport(d: Dessin): number {
   return d.viewbox[2] / d.viewbox[3];
 }
 
-/** `attributD` d'un chemin peint, ré-exporté pour qu'un appelant de sticker
- *  n'ait pas à importer deux modules pour un seul tracé. */
-export const tracé = (c: CheminPeint): string => attributD(c);
-
 /** Peindre un sticker dans un rectangle du canvas, en millimètres et origine
  *  en haut à gauche — le repère de la scène. Chaque chemin dans sa couleur ;
  *  la rotation est posée par l'appelant. */
@@ -96,5 +93,28 @@ export function peindre(
     ctx.fillStyle = chemin.fill;
     ctx.fill(new Path2D(attributD(chemin)), chemin.evenodd ? "evenodd" : "nonzero");
   }
+  ctx.restore();
+}
+
+/** La boîte de remplacement d'un sticker que le catalogue ne porte pas : un
+ *  cadre pointillé et le libellé, dans la boîte de l'objet, pour qu'on le voie,
+ *  le choisisse et le supprime. Le PDF n'en dessine rien — c'est le prévol qui
+ *  le dit (`sticker_inconnu`). Même repère que [`peindre`], en millimètres. */
+export function peindreAbsent(
+  ctx: CanvasRenderingContext2D,
+  boite: { x: number; y: number; w: number; h: number },
+  libelle: string,
+): void {
+  ctx.save();
+  ctx.strokeStyle = "rgba(51, 48, 41, 0.55)";
+  ctx.fillStyle = "rgba(51, 48, 41, 0.7)";
+  ctx.lineWidth = 0.4;
+  ctx.setLineDash([1.5, 1]);
+  ctx.strokeRect(boite.x, boite.y, boite.w, boite.h);
+  ctx.setLineDash([]);
+  ctx.font = "3px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(libelle, boite.x + boite.w / 2, boite.y + boite.h / 2, boite.w);
   ctx.restore();
 }

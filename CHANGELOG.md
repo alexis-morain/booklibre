@@ -24,8 +24,9 @@ sur la page des releases.
   else; a pack is refused at build time above 16 KB compressed or 24 colours per sticker. The
   linter counts stickers lying on a photo (`sticker_sur_photo`) and warns without ever blocking;
   the preflight keeps refusing anything crossing the fold or the cut. `album.json` moves to
-  schema 5, so an older build refuses a file that carries a sticker by name instead of failing to
-  read it. An album without stickers writes the same PDF as before, byte for byte.
+  schema 5; the 1.3.0 reads an album that carries a sticker as « unreadable » (nothing is lost, the
+  file is not rewritten). From this build on the schema version is read first, so a future schema
+  is refused by name. An album without stickers writes the same PDF as before, byte for byte.
 - Themes in the app: a "Theme" choice on the new-album screen ("No theme" ticked first) and in the
   Typeface panel, each choice shown on your own photos (the cover and a spread, drawn by the same
   renderer as the editor). Changing theme is one undo step; what you set yourself stays. The theme
