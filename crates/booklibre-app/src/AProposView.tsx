@@ -19,6 +19,12 @@ import { ornements } from "./ornement";
  *  the one licence line that carries a sentence. */
 const ACTIFS: [string, () => string, Cle][] = [
   ["Source Sans 3", () => "SIL Open Font License 1.1, Adobe", "apropos.police.quoi"],
+  ["Cormorant Garamond", () => "SIL Open Font License 1.1, The Cormorant Project Authors", "apropos.policesthemes.quoi"],
+  ["EB Garamond", () => "SIL Open Font License 1.1, The EB Garamond Project Authors", "apropos.policesthemes.quoi"],
+  ["Fraunces", () => "SIL Open Font License 1.1, The Fraunces Project Authors", "apropos.policesthemes.quoi"],
+  ["Nunito", () => "SIL Open Font License 1.1, The Nunito Project Authors", "apropos.policesthemes.quoi"],
+  ["Caveat", () => "SIL Open Font License 1.1, The Caveat Project Authors", "apropos.policesthemes.quoi"],
+  ["Work Sans", () => "SIL Open Font License 1.1, The Work Sans Project Authors", "apropos.policesthemes.quoi"],
   ["sRGB2014.icc", () => t("apropos.icc.licence"), "apropos.icc.quoi"],
   [
     "GeoNames cities5000",

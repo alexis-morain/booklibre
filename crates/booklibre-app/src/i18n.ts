@@ -261,6 +261,8 @@ export const FR = {
   "apropos.actifs": "Ce qui voyage à l’intérieur",
   "apropos.police.quoi":
     "La police du livre et de l’interface. C’est elle que le PDF incorpore.",
+  "apropos.policesthemes.quoi":
+    "Une des six polices des thèmes de départ. Le PDF l’incorpore quand un album porte ce thème.",
   "apropos.icc.quoi": "Le profil couleur que le PDF embarque comme OutputIntent.",
   "apropos.geonames.quoi":
     "Les noms de villes qui titrent les chapitres, depuis le GPS des photos.",
@@ -1777,6 +1779,8 @@ export const EN: Record<Cle, string> = {
   "apropos.actifs": "What travels inside",
   "apropos.police.quoi":
     "The face of the book and of the interface. It is the one the PDF embeds.",
+  "apropos.policesthemes.quoi":
+    "One of the six faces of the starter themes. The PDF embeds it when an album wears that theme.",
   "apropos.icc.quoi": "The colour profile the PDF carries as its OutputIntent.",
   "apropos.geonames.quoi":
     "The town names that title the chapters, from the GPS your cameras wrote.",

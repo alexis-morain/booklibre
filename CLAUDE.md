@@ -1114,8 +1114,8 @@ fichier, `[a-z0-9-]+`. Champs, tous facultatifs sauf `nom.fr` et `nom.en` : `pol
 (1 à 6 `#rrggbb` minuscules) avec `pages.regle` (`uni`, `alterne`, `aucun`), `legendes`
 (`date`, `lieu`, `date-lieu`, `rien`), `densite`, `ornements` (validés contre le pack) et
 `stickers` (validés en forme seulement). **Marges et style de légende n'y sont pas** : l'album n'a
-pas de champ pour eux. Le dossier est vide : les cinq thèmes réels sont T-s3, les tests portent
-deux thèmes d'essai et douze fichiers mal formés.
+pas de champ pour eux. Les cinq thèmes réels sont dans le dossier (T-s3, section suivante) ; les tests portent
+en plus deux thèmes d'essai et douze fichiers mal formés.
 
 **`appliquer_theme(album, theme, faces)` et `retirer_theme(album, theme, faces)` sont pures**
 (`theme.ts` en est le miroir, tenu par `theme.fixture.json` que le moteur écrit :
@@ -1159,6 +1159,34 @@ s'enregistre et s'exporte dans un build qui ne connaît pas les thèmes.
 (`scene.ts`, `font.ts` mesurent et dessinent tout en `booklibre-album`) ; le compteur
 `caractere_absent` pour cette face ; la langue du réglage `legendes` pris par défaut ; la
 résolution des polices appelée depuis une commande Tauri.
+
+### Les thèmes de départ (T-s3)
+
+**Cinq thèmes, six faces dans le binaire.** `assets/themes/{mariage,anniversaire,vacances,naissance,famille}.toml`
+(inscrits dans `FICHIERS`, `stickers = []` : S-s3 les rattache). Palette de pages **très pâle**
+(luminance > 0,8, 4,5:1 contre `pdf::TEXT_INK`) et titre de couverture lisible
+(`encre_lisible`) : un test par thème. **Vacances reste en `equilibree`** : `dense` n'est pas
+offerte (`Densite::offertes`), le `.toml` le dit en commentaire.
+
+**`theme::FACES_EMBARQUEES`** : six instances statiques OFL 1.1 (`assets/polices-themes/`, licences et
+`LISEZMOI.md` à côté, `scripts/instancier-polices.py` pour les retirer à l'identique), `include_bytes!`,
+par **nom de famille** (celui que les `.toml` citent, écrit une fois). **`poser_polices` les cherche
+avant les faces installées**, sans filtre gras/italique (Cormorant SemiBold et Caveat Bold se disent
+grasses) ; le filtre reste pour les installées. Une machine sans aucune face résout les cinq thèmes
+(test) : c'est D5, le même album à thème rend le même PDF partout. `build::poser_police_depuis` et
+`poser_police_objet_depuis` (octets en mémoire) en sont le chemin. À l'écran, la propriété est la même
+dès que T-s2 appellera `poser_polices` ; l'app ne porte pas encore ces faces dans `public/fonts/`.
+
+**Empreintes figées** (`pdf::tests::EMPREINTES_THEMES`) : SHA-256 du PDF d'essai de chaque thème, **hors
+`/Info`, XMP et `/ID`** (heure, fuseau et version du producteur, seuls champs qui ne sont pas fonction de
+l'album) ; chaque objet, dictionnaire puis flux décompressé. Lancé par la CI sur les trois OS. Une
+empreinte qui bouge : relire, puis `BOOKLIBRE_AFFICHER=1 cargo test -p booklibre-core --lib
+les_themes_de_depart_rendent_le_meme_pdf_partout -- --nocapture`. Mutation tenue par un test (un point
+de bleu dans un fond, la face des titres, celle du texte changent l'empreinte). **PDF/A-2b** :
+`chaque_album_a_theme_passe_pdf_a_2b` lance veraPDF sur les cinq (sauté et annoncé sans veraPDF, comme
+`fond-de-page.py`). Poids : `docs/mesures/2026-11-29-les-themes.json` (`banc_poids_des_themes`) ; l'album
+sans thème reste à 214 821 o (banc `banc_octets_d_un_album_sans_objet_libre`). Le test des thèmes livrés
+nomme le `.toml` non inscrit et compare les fichiers en valeurs (CRLF de Windows).
 
 ### La quatrième (1.2-d)
 
