@@ -27,7 +27,7 @@ import {
 } from "./album";
 import { pile } from "./font";
 import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
-import { angleEcran, centre, encreDePage, fondA, Point, Scene } from "./scene";
+import { angleEcran, boiteExterne, centre, emprise, encreDePage, fondA, Point, Scene } from "./scene";
 import { carteDe, peindreCarte } from "./carte";
 import { ornementDe, peindre as peindreOrnement } from "./ornement";
 import { t } from "./i18n";
@@ -167,11 +167,29 @@ export function peindre(
     const role = o.role;
     switch (role.role) {
       case "photo": {
-        cases.set(role.cell, o.rect);
+        // La légende pend sous ce que la case prend sur la page : sa fenêtre
+        // si elle est droite, son enveloppe tournée bord compris (C-s1).
+        cases.set(role.cell, emprise(o.rect, o.angle, role.bordMm ?? 0));
+        // Une case carnet : tournée une fois autour du centre de sa fenêtre,
+        // son bord blanc d'abord, puis la photo rognée dans la rotation.
+        const penche = o.angle !== 0 || (role.bordMm ?? 0) > 0;
+        if (penche) {
+          const ctr = centre(o.rect);
+          ctx.save();
+          ctx.translate(ctr.x, ctr.y);
+          ctx.rotate((angleEcran(o.angle) * Math.PI) / 180);
+          ctx.translate(-ctr.x, -ctr.y);
+          if (role.bordMm) {
+            const b = boiteExterne(o.rect, role.bordMm);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(b.x, b.y, b.w, b.h);
+          }
+        }
         const img = imageDe(role.src);
         if (!img) {
           ctx.fillStyle = c.vide;
           ctx.fillRect(o.rect.x, o.rect.y, o.rect.w, o.rect.h);
+          if (penche) ctx.restore();
           break;
         }
         // The same cover-crop the print performs, read from the same
@@ -202,6 +220,7 @@ export function peindre(
         if (filtre) ctx.filter = filtreDe(role.src) ?? "none";
         ctx.drawImage(source, sx, sy, sw, sh, o.rect.x, o.rect.y, o.rect.w, o.rect.h);
         ctx.restore();
+        if (penche) ctx.restore();
         break;
       }
       // Same rule as the DOM: the larger screen type never climbs into the

@@ -83,13 +83,14 @@ import {
   Rect,
   Slot,
   slotsFor,
+  carnetsFor,
   Spread,
   spreadGeometry,
   templateCapacity,
   TITRE_MAX,
 } from "./album";
 import { adopterGeometrie } from "./geometrie";
-import { coteDe, gaucheCollee, horsMarge, pageDePose, recouvre, retournerBoite } from "./scene";
+import { coteDe, emprise, gaucheCollee, horsMarge, pageDePose, recouvre, retournerBoite } from "./scene";
 import { lire, serialiser } from "./pressePapier";
 import { poserReglages } from "./reglages";
 import { MiniThumb } from "./MiniThumb";
@@ -282,9 +283,12 @@ function gardesDePose(album: Album, spread: Spread, droite: boolean) {
   const g = spreadGeometry(album);
   const page = retournerBoite(boiteDePage(droite, g), g);
   const photos = spread.slots.length
-    ? slotsFor(spread.template, spread.slots.length, g).map((r) =>
-        retournerBoite(r, g),
-      )
+    ? slotsFor(spread.template, spread.slots.length, g).map((r, cell) => {
+        // Une case carnet prend sa boîte tournée, bord compris (C-s1) ;
+        // une case droite, sa fenêtre, comme avant.
+        const c = carnetsFor(spread.template, spread.slots.length, g)[cell];
+        return retournerBoite(c ? emprise(r, c.angle, c.bordMm) : r, g);
+      })
     : [];
   return { g, page, photos };
 }

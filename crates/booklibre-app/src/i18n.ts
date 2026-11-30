@@ -783,6 +783,8 @@ export const FR = {
     "Un objet posé à la main dépasse la coupe : rentrez-le dans la page, ou réduisez-le.",
   "envoi.simple.objet_pli":
     "Un objet posé à la main est à cheval sur le pli : glissez-le d’un seul côté.",
+  "envoi.simple.case_carnet":
+    "Une photo inclinée sort de sa page : rentrez-la, ou changez la disposition de la planche.",
   "envoi.simple.sticker_inconnu":
     "Un sticker n’existe pas dans ce Booklibre et ne serait pas imprimé. Supprimez-le, ou ouvrez cet album avec un Booklibre plus récent.",
   "envoi.simple.carte_vide":
@@ -2300,6 +2302,8 @@ export const EN: Record<Cle, string> = {
     "The first left page is pasted inside the cover and is not printed, and it holds something: move it, or tick the half-title below.",
   "envoi.simple.objet_coupe": "An object placed by hand runs past the trim: bring it inside the page, or make it smaller.",
   "envoi.simple.objet_pli": "An object placed by hand straddles the fold: slide it to one side.",
+  "envoi.simple.case_carnet":
+    "A tilted photo runs past its page: bring it back inside, or change the spread’s layout.",
   "envoi.simple.sticker_inconnu":
     "A sticker does not exist in this Booklibre and would not be printed. Delete it, or open this album with a newer Booklibre.",
   "envoi.simple.carte_vide":

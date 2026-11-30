@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import fixture from "./geometrie.fixture.json";
-import { Album, Spread, spreadGeometry } from "./album";
+import { Album, PHOTO_CAPTION_DROP_MM, Spread, spreadGeometry } from "./album";
 import { Dump, setGeometrie } from "./geometrie";
 import { enOrdreDeLecture, nomDObjet } from "./SceneProxies";
 import { setLangue } from "./i18n";
@@ -15,6 +15,7 @@ import { setStickers } from "./sticker";
 import {
   angleEcran,
   avecRecadrage,
+  boiteExterne,
   contains,
   corners,
   coteDe,
@@ -545,6 +546,57 @@ describe("what sits under a point, once boxes can turn", () => {
     // Le centre d'une boîte est dans la boîte quel que soit l'angle : c'est
     // le point fixe de la rotation.
     expect(hitTest(scene, c.x, c.y)).toBe(libre);
+  });
+});
+
+describe("une case carnet sur la scène (C-s1)", () => {
+  // Le dump porte trois carnets d'essai hors de tout sélecteur ; la parité
+  // compare la scène entière, ici on lit ce qu'elle dit d'une case penchée.
+  const carnet = "g_1x1q_1x1q_k4w5";
+
+  it("pose l'angle du moteur, non retourné, et le bord blanc sur le rôle", () => {
+    const photos = sceneOf(planche(carnet, 2), g, mesure).objects.filter(
+      (o) => o.role.role === "photo",
+    );
+    expect(photos.map((o) => o.angle)).toEqual([4, -4]);
+    for (const o of photos) {
+      expect(o.role.role === "photo" && o.role.bordMm).toBe(5);
+    }
+  });
+
+  it("garde le rectangle de la fenêtre, celui du dump : la case réelle", () => {
+    const dump = (fixture as unknown as Dump).templates[carnet];
+    const photos = sceneOf(planche(carnet, 2), g, mesure).objects;
+    expect(photos[0].rect.w).toBe(dump.slots[0][2]);
+    expect(photos[0].rect.h).toBe(dump.slots[0][3]);
+  });
+
+  it("n'ajoute ni angle ni bord à une case droite", () => {
+    for (const o of sceneOf(planche("duo", 2), g, mesure).objects) {
+      expect(o.angle).toBe(0);
+      expect(o.role.role === "photo" && "bordMm" in o.role).toBe(false);
+    }
+  });
+
+  it("accroche la légende sous l'enveloppe tournée, bord compris", () => {
+    const spread = planche(carnet, 2);
+    spread.slots[0].caption = "la plage";
+    const scene = sceneOf(spread, g, mesure);
+    const photo = scene.objects[0];
+    const legende = scene.objects.find((o) => o.role.role === "photo_caption");
+    if (legende?.role.role !== "photo_caption") throw new Error("pas de légende");
+    const bas = Math.max(...corners(boiteExterne(photo.rect, 5), photo.angle).map((p) => p.y));
+    expect(legende.role.at.y).toBeCloseTo(bas + PHOTO_CAPTION_DROP_MM, 9);
+    // Plus bas que le bas de la fenêtre : sinon elle s'imprimerait dans le bord.
+    expect(legende.role.at.y).toBeGreaterThan(photo.rect.y + photo.rect.h + 5);
+  });
+
+  it("mesure la coupe sur la boîte tournée avec son bord", () => {
+    const photo = sceneOf(planche(carnet, 2), g, mesure).objects[0];
+    const nue = distanceToTrim(photo.rect, photo.angle, g);
+    const avecBord = distanceToTrim(boiteExterne(photo.rect, 5), photo.angle, g);
+    expect(avecBord).toBeLessThan(nue);
+    expect(avecBord).toBeGreaterThan(0);
   });
 });
 

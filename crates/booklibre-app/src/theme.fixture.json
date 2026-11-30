@@ -59,7 +59,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "album": {
       "bleed_mm": 3.0,
@@ -93,7 +93,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "applique": {
       "bleed_mm": 3.0,
@@ -154,7 +154,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "faces": {
       "texte": {
@@ -201,7 +201,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "theme": {
       "couverture_fond": "#f3ead8",
@@ -288,7 +288,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "album": {
       "bleed_mm": 3.0,
@@ -322,7 +322,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "applique": {
       "bleed_mm": 3.0,
@@ -363,7 +363,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "faces": {
       "texte": null,
@@ -428,7 +428,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "theme": {
       "id": "essai-sobre",
@@ -490,7 +490,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "album": {
       "bleed_mm": 3.0,
@@ -542,7 +542,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "applique": {
       "bleed_mm": 3.0,
@@ -605,7 +605,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "faces": {
       "texte": {
@@ -670,7 +670,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "theme": {
       "couverture_fond": "#f3ead8",
@@ -758,7 +758,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "album": {
       "bleed_mm": 3.0,
@@ -792,7 +792,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "applique": {
       "bleed_mm": 3.0,
@@ -853,7 +853,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "faces": {
       "texte": {
@@ -912,7 +912,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "theme": {
       "couverture_fond": "#f3ead8",
@@ -984,7 +984,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "album": {
       "bleed_mm": 3.0,
@@ -1036,7 +1036,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "applique": {
       "bleed_mm": 3.0,
@@ -1082,7 +1082,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "faces": {
       "texte": null,
@@ -1131,7 +1131,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "theme": {
       "couverture_fond": "#222222",
@@ -1175,7 +1175,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "album": {
       "bleed_mm": 3.0,
@@ -1209,7 +1209,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "applique": {
       "bleed_mm": 3.0,
@@ -1244,7 +1244,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "faces": {
       "texte": null,
@@ -1283,7 +1283,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 5
+      "version": 6
     },
     "theme": {
       "id": "propose",

@@ -1623,6 +1623,40 @@ tournée, phare), sans le ralentir (1,14 s avant et après). **Poids** :
 `docs/mesures/2026-11-30-le-pack-de-stickers.json` (+165 Ko au binaire, rien au bundle web ; `--dump-stickers`
 pèse 1,1 Mo en JSON et part **deux fois** à l'ouverture, `stickers` et `stickers_connus`).
 
+### La case carnet (C-s1)
+
+**Une case carnet est ce qu'un gabarit produit, penché.** Elle ne se stocke pas : elle se lit dans le **nom**
+de la disposition, `g_<gauche>_<droite>[_b<mm>]_k<degrés>w<mm>` (`gabarit::Carnet`, `parse_carnet` : angle de 1 à
+15, bord de 0 à 20 mm, entiers, tout autre nom est refusé tel quel). `Spec::carnet`, `gabarit::cases` (angle, bord) ;
+**`slots`/`slots_for` rendent la fenêtre de la photo**, la case réelle, droite : c'est sur elle que se mesurent le ppi
+(prévol, `print`, `qualite`), le recadrage et `trahison`. Les angles alternent (+, −, +… dans l'ordre des cases).
+**Aucune liste ne le porte** (`catalogue`, `offerts`, `combinaisons`, `RETENUS` : un test) : seul un nom y mène,
+`gabarit::CARNETS_D_ESSAI` donne trois noms au dump et à la fixture. La famille de C-s2 les remplacera.
+
+**L'interdit tenu par construction, puis vérifié.** `fenetre_carnet` rend la plus grande fenêtre dont la boîte
+tournée, bord compris, tient dans sa cellule ; la cellule est ramenée à la boîte de contenu de sa page (une page
+pleine ne saigne pas pour un carnet). Ni fond perdu, ni pli, ni marge, quel que soit le nom du vocabulaire (test sur
+quatre mises en page). Le prévol le **revérifie** (`case_carnet`, bloquant, `scene::debord_de_page` : un
+`album.json` se répare à la main) sur les seules cases inclinées ou à bord ; les cases droites qui saignent ne sont pas
+son affaire. `Object::boite()` (fenêtre grandie du bord) est ce que `closest_to_trim` mesure ; `Role::Photo::bord_mm`
+est absent d'une case droite. **Légendes** : sous l'`emprise` (boîte droite qui enferme la boîte tournée), ancre de
+la légende de chapitre comprise (`Case::emprise`).
+
+**PDF** : `q`, la rotation autour du centre de la fenêtre (`poser_rotation`, la même que l'ornement), l'aplat
+`1 1 1 rg … re f` du bord, la photo rognée par le `re W n` d'une case droite *dans* la rotation, `Q`. Aucune ombre,
+aucune retouche : le bord est un aplat. Droite et sans bord, `draw_image` est appelée comme avant : le banc
+`banc_octets_d_un_album_sans_objet_libre` rend 214 821 o, `cmp` contre `main`. PASS PDF/A-2b
+(`un_album_a_cases_inclinees_passe_pdf_a_2b`). `scripts/carnet-encre.py` (dans `check.sh`) mesure au raster les quatre
+coins de deux cases et leur bord.
+
+**Schéma 6, et pourquoi.** Un build qui ne connaît pas la grammaire lit le nom comme un gabarit inconnu et retombe sur
+une seule case marginée : un livre faux en silence. Le 6 est une estampille (5 → 6 ne convertit rien) ; les builds qui
+lisent `version` d'abord (depuis S-s1) refusent le fichier par son nom, la 1.3.0 aussi (elle lit `version` après avoir
+désérialisé, et le nom passe pour une chaîne). **Éditeur** : `scene.ts` (`carnetsFor`, `emprise`, `boiteExterne`),
+dump `templates[nom].carnet = {angles, bord}`, rotation CSS/canvas autour du centre, bord en `box-shadow` / aplat blanc.
+**Recadrage** : le geste d'écran est ramené dans le repère de la case par la rotation inverse (`CropPhoto`), le cadre
+est droit dans la case ; non essayé à la souris dans la vraie fenêtre.
+
 ### L'ornement se pose (6.3 s2)
 
 **Le sélecteur n'est pas un sixième panneau.** Un second bouton dans la barre contextuelle,
@@ -1777,7 +1811,7 @@ que parce qu'une main l'a posé.
 
 ### Le schéma, et sa migration étagée (6.4)
 
-**`SCHEMA` vaut 5** (3 : « ce fichier peut porter des objets libres » ; 4 : la carte, P-s5 ; 5 : le sticker, S-s1). **Ce que le 5 n'achète pas** : la 1.3.0 désérialise tout avant de lire `version`, donc devant un album à sticker son erreur est « album.json illisible : unknown variant `sticker` », pas `SchemaTropRecent` ; rien n'est perdu, le fichier n'est pas réécrit. **Depuis S-s1, `migrate_album_folder` lit `version` d'abord** : un schéma futur est refusé par son nom, variante inconnue comprise (test `un_schema_futur_a_variante_inconnue…`), à partir du schéma 6.
+**`SCHEMA` vaut 6** (3 : « ce fichier peut porter des objets libres » ; 4 : la carte, P-s5 ; 5 : le sticker, S-s1 ; 6 : la case carnet, C-s1, voir « La case carnet »). **Ce que le 5 n'achète pas** : la 1.3.0 désérialise tout avant de lire `version`, donc devant un album à sticker son erreur est « album.json illisible : unknown variant `sticker` », pas `SchemaTropRecent` ; rien n'est perdu, le fichier n'est pas réécrit. **Depuis S-s1, `migrate_album_folder` lit `version` d'abord** : un schéma futur est refusé par son nom, variante inconnue comprise (test `un_schema_futur_a_variante_inconnue…`), à partir du schéma 6.
 **Le 3, qui est celui de cette section, veut dire « ce fichier peut porter des objets libres ».** Rien ne
 s'y lit autrement — `objets` et `police` sont additifs, un album de schéma 2 les lit
 déjà. La montée achète **une seule chose**, et elle la vaut : `migrate_album_folder`

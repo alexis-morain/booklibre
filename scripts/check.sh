@@ -183,6 +183,10 @@ if command -v sips >/dev/null && "$PY" -c "import PIL" 2>/dev/null; then
   # coupe et le prévol ne mesurent jamais que le rectangle ; pour un ornement
   # c'est un invariant, pas une approximation, et il se vérifie au raster.
   "$PY" scripts/ornement-encre.py
+  # Les quatre coins d'une case carnet inclinée (C-s1), et son bord blanc, lus
+  # sur le papier : une case qui ne se rogne jamais n'a que la géométrie pour
+  # garantir qu'elle est où le prévol la croit.
+  "$PY" -W ignore scripts/carnet-encre.py
   # L'encre de la feuille de couverture, pas seulement ses cotes : la
   # première encrée, la photo de quatrième dans son cadre, son texte sous
   # elle, le mors nu. Le mutant tourne sur le même raster (1.2-d).

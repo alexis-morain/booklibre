@@ -154,6 +154,7 @@ export type Destination = "planche" | "couverture" | "format" | "preparer" | "ic
  *  leur planche y mènent ; la table dit où va le reste. */
 export const DESTINATIONS: Record<string, Destination> = {
   carte_vide: "planche",
+  case_carnet: "planche",
   sticker_inconnu: "planche",
   conformite: "preparer",
   couverture_resolution: "couverture",

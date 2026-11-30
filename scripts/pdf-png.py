@@ -58,7 +58,13 @@ for fmt in FORMATS:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        offerts = {n for n, _ in geo["ordre"]}
         for name, spec in geo["templates"].items():
+            # Les carnets d'essai (C-s1) sont dans le dump, pas dans les
+            # gabarits offerts : `--sheets` n'en écrit aucune feuille, et ils
+            # ont leur sonde (`carnet-encre.py`).
+            if name not in offerts:
+                continue
             if not spec["slots"]:
                 continue  # gabarits sans case (vide, texte) : rien à rasteriser
             # Les gabarits générés (retenus par le banc) passent au raster sur

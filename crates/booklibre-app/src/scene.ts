@@ -44,6 +44,7 @@ import {
   Spread,
   SpreadGeometry,
   slotsFor,
+  carnetsFor,
   textAnchor,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
@@ -81,6 +82,9 @@ export type Role =
       src: string;
       focal: [number, number];
       zoom: number;
+      /** Le bord blanc d'une case carnet, en millimètres, tout autour de la
+       *  fenêtre. Absent d'une case droite, comme `bord_mm` côté moteur. */
+      bordMm?: number;
     }
   /** `at` is the baseline: a set line is placed by where it sits, and covers
    *  the ink it happens to cover; neither derives from the other. */
@@ -202,6 +206,33 @@ export function corners(r: Rect, angle: number): Point[] {
   if (angle === 0) return coins;
   const c = centre(r);
   return coins.map((p) => tourner(p, c, angle));
+}
+
+/** La fenêtre d'une case carnet **avec son bord blanc** : grandie de `bordMm`
+ *  de chaque côté, ou elle-même sans bord. Port de `scene.rs::boite_externe`. */
+export function boiteExterne(r: Rect, bordMm: number): Rect {
+  if (bordMm === 0) return r;
+  return { x: r.x - bordMm, y: r.y - bordMm, w: r.w + 2 * bordMm, h: r.h + 2 * bordMm };
+}
+
+/** La boîte droite qui enferme une case tournée, bord compris : ce qu'elle
+ *  prend sur la page. Port de `scene.rs::emprise`. */
+export function emprise(r: Rect, angle: number, bordMm: number): Rect {
+  const externe = boiteExterne(r, bordMm);
+  if (angle === 0) return externe;
+  const cs = corners(externe, angle);
+  const xs = cs.map((p) => p.x);
+  const ys = cs.map((p) => p.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
+/** La boîte qui se mesure contre la coupe, le pli et la marge : `rect`, et
+ *  pour une case carnet le même rectangle grandi de son bord blanc. Port de
+ *  `scene.rs::Object::boite`. */
+export function boiteDe(o: { rect: Rect; role: { role: string; bordMm?: number } }): Rect {
+  return o.role.role === "photo" && o.role.bordMm ? boiteExterne(o.rect, o.role.bordMm) : o.rect;
 }
 
 /** Whether two oriented rectangles overlap, corners included. Port of
@@ -582,14 +613,23 @@ export function sceneOf(
   familleTitres?: string,
 ): Scene {
   const rects = slotsFor(spread.template, spread.slots.length, g);
+  // L'angle et le bord de chaque case, vides pour un gabarit droit.
+  const carnets = carnetsFor(spread.template, spread.slots.length, g);
+  // Ce que chaque case prend sur la page, bord et angle compris : la fenêtre
+  // elle-même pour une case droite. C'est là que pendent les légendes.
+  const emprises = rects.map((r, cell) =>
+    emprise(r, carnets[cell]?.angle ?? 0, carnets[cell]?.bordMm ?? 0),
+  );
   const objects: SceneObject[] = [];
 
   spread.slots.forEach((slot, cell) => {
     const rect = rects[cell];
     if (!rect) return;
+    const carnet = carnets[cell];
     objects.push({
       rect,
-      angle: 0,
+      // L'angle du moteur, tel quel : un renderer le retourne une fois.
+      angle: carnet?.angle ?? 0,
       reading: cell,
       role: {
         role: "photo",
@@ -597,6 +637,7 @@ export function sceneOf(
         src: slot.src,
         focal: slot.focal,
         zoom: slot.zoom ?? 1,
+        ...(carnet && carnet.bordMm > 0 ? { bordMm: carnet.bordMm } : {}),
       },
     });
   });
@@ -607,7 +648,7 @@ export function sceneOf(
   let reading = spread.slots.length;
 
   spread.slots.forEach((slot, cell) => {
-    const rect = rects[cell];
+    const rect = emprises[cell];
     const text = rect && legendeImprimee(slot, rect, g);
     if (!rect || !text) return;
     const at = { x: rect.x, y: rect.y + rect.h + PHOTO_CAPTION_DROP_MM };

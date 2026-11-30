@@ -261,6 +261,72 @@
      "id": "ballon-rouge"
     }
    ]
+  },
+  {
+   "template": "g_1x1q_1x1q_k4w5",
+   "slots": [
+    {
+     "src": "c1.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "la plage"
+    },
+    {
+     "src": "c2.jpg",
+     "focal": [
+      0.3,
+      0.5
+     ]
+    }
+   ]
+  },
+  {
+   "template": "g_1x2l_2x1c_k8w6_b8",
+   "slots": [
+    {
+     "src": "c3.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c4.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c5.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    }
+   ],
+   "caption": "Corse, 2013"
+  },
+  {
+   "template": "g_p_1x1f_k3w0",
+   "slots": [
+    {
+     "src": "c6.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c7.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    }
+   ]
   }
  ]
 }

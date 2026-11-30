@@ -2915,11 +2915,13 @@ mod tests {
             (0, 0),
             "l'étape 4 → 5 ne convertit rien"
         );
-        album.version = 5;
+        // Depuis C-s1 la marche s'arrête au 6 : les étapes 4 → 5 et 5 → 6 sont
+        // deux estampilles, et rien d'autre que la version ne bouge.
+        album.version = model::SCHEMA;
         assert_eq!(
             fs::read_to_string(&json).unwrap(),
             serde_json::to_string_pretty(&album).unwrap(),
-            "l'étape 4 → 5 a touché autre chose que la version"
+            "les étapes 4 → 5 → 6 ont touché autre chose que la version"
         );
         assert!(
             migrate_album_folder(&out).unwrap().is_none(),
@@ -2938,7 +2940,7 @@ mod tests {
     #[test]
     fn un_album_qui_porte_un_sticker_est_estampille_5_et_se_relit() {
         let mut album = model::Album::new("t", Path::new("."), model::Size { w: 210.0, h: 210.0 });
-        assert_eq!(album.version, 5, "ce build écrit le schéma 5");
+        assert_eq!(album.version, 6, "ce build écrit le schéma 6");
         album.spreads.push(model::Spread {
             objets: vec![model::Objet {
                 couleur: None,
@@ -2977,6 +2979,33 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&ecrit).unwrap();
         let objet = v["spreads"][0]["objets"][0].clone();
         assert!(serde_json::from_value::<ContenuDAvant>(objet).is_err());
+    }
+
+    /// **Ce que le 6 achète (C-s1).** Une case carnet n'est pas stockée : elle
+    /// se lit dans le **nom** de sa disposition (`g_1x1c_1x1c_k4w5`). Un build
+    /// qui ne connaît pas la grammaire lit ce nom comme un gabarit inconnu et
+    /// retombe sur une seule case marginée, sans angle, sans bord et sans la
+    /// moitié des photos : un livre faux, en silence. Le 6 remplace cela par
+    /// le refus nommé des builds qui lisent `version` d'abord (S-s1 et après),
+    /// et un album de schéma 5 se migre en 6 en n'y changeant rien d'autre.
+    #[test]
+    fn un_album_de_schema_5_se_migre_en_6_sans_toucher_au_carnet() {
+        let (_photos, out) = dossier_test("migration-5-vers-6");
+        fs::create_dir_all(&out).unwrap();
+        let ecrit = r#"{"version":5,"title":"t","root":".","trim_mm":{"w":210.0,"h":210.0},
+               "bleed_mm":3.0,"spreads":[{"template":"g_1x1c_1x1c_k4w5","slots":[
+                 {"src":"a.jpg","focal":[0.2,0.8]},{"src":"b.jpg","focal":[0.5,0.5]}]}]}"#;
+        fs::write(out.join("album.json"), ecrit).unwrap();
+        let m = migrate_album_folder(&out)
+            .unwrap()
+            .expect("5 est sous 6 : il y avait à estampiller");
+        assert_eq!((m.depuis, m.slots, m.irresolus), (5, 0, 0));
+        let lu: model::Album =
+            serde_json::from_str(&fs::read_to_string(out.join("album.json")).unwrap()).unwrap();
+        assert_eq!(lu.version, 6);
+        assert_eq!(lu.spreads[0].template, "g_1x1c_1x1c_k4w5");
+        assert_eq!(lu.spreads[0].slots[0].focal, [0.2, 0.8], "focal intact");
+        assert!(migrate_album_folder(&out).unwrap().is_none());
     }
 
     /// **Un schéma futur est refusé par son nom, même quand il porte ce que ce
