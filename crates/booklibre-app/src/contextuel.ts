@@ -14,7 +14,7 @@ import { Cle } from "./i18n";
 /** Ce qu'il y avait sous le pointeur au clic droit. */
 export type Cible =
   | { type: "photo"; cell: number; src: string }
-  | { type: "page"; droite: boolean; point: { x: number; y: number } }
+  | { type: "page"; droite: boolean; point: { x: number; y: number }; clavier?: true }
   | { type: "objet"; index: number }
   /** `origine` : la planche a une version automatique, inconnu tant que le
    *  moteur n'a pas répondu ; `photos` : son gabarit porte des photos. */
@@ -28,8 +28,8 @@ export type EntreeId =
   | "informations"
   | "ajouter"
   | "bloc"
-  | "ornement"
-  | "sticker"
+  | "decor"
+  | "fond"
   | "couper"
   | "dupliquer"
   | "inserer-avant"
@@ -71,8 +71,8 @@ export function entreesPour(cible: Cible, options: { fiche: boolean }): Entree[]
       return [
         { id: "ajouter", cle: "ctx.ajouter.photo" },
         { id: "bloc", cle: "objet.ajouter" },
-        { id: "ornement", cle: "ornement.ajouter" },
-        { id: "sticker", cle: "sticker.ajouter" },
+        { id: "decor", cle: "decor.ajouter.menu" },
+        { id: "fond", cle: "ctx.fond", filet: true },
       ];
     case "objet":
       return [

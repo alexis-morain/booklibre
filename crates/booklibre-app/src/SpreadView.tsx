@@ -85,6 +85,7 @@ import {
   estLibre,
   hitTest,
   caseAuPoint,
+  depotSurLaPage,
   largeurCollee,
   retournerBoite,
   Point,
@@ -887,6 +888,47 @@ export function SpreadView({
           setDrop(null);
           onCollee?.();
         }}
+        // Le dépôt que la case n'a pas pris, rendu DOM : le bord blanc d'une case
+        // carnet inclinée est un `box-shadow`, que le pointeur ne touche pas, donc
+        // l'événement monte jusqu'ici. La scène dit quelle case est dessous, bord
+        // compris, comme le fait le canvas (`depotSurLaPage`). Une case qui a pris
+        // le dépôt l'a marqué `defaultPrevented` : on ne le prend pas deux fois.
+        onDragOver={
+          !modeCanvas && (onSwap || onPlace)
+            ? (e) => {
+                if (e.defaultPrevented) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                const cell = caseSous((e.clientX - r.left) / mm, (e.clientY - r.top) / mm);
+                setDrop(cell);
+                if (cell === null) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = effetDeDepot([...e.dataTransfer.types]);
+              }
+            : undefined
+        }
+        onDragLeave={!modeCanvas && (onSwap || onPlace) ? () => setDrop(null) : undefined}
+        onDrop={
+          !modeCanvas && (onSwap || onPlace)
+            ? (e) => {
+                setDrop(null);
+                if (e.defaultPrevented) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                const depot = depotSurLaPage(
+                  scene,
+                  (e.clientX - r.left) / mm,
+                  (e.clientY - r.top) / mm,
+                  {
+                    reserve: e.dataTransfer.getData(TYPE_PHOTO),
+                    glisse: e.dataTransfer.getData("text/booklibre-slot"),
+                  },
+                );
+                if (!depot) return;
+                e.preventDefault();
+                if (depot.type === "placer") onPlace?.(depot.cell, depot.photo);
+                else onSwap?.(depot.from, depot.cell);
+              }
+            : undefined
+        }
         onContextMenu={
           onMenu &&
           ((e) => {
@@ -1024,6 +1066,7 @@ export function SpreadView({
                   onSelect={
                     onSelect && (() => onSelect(selected === cell ? null : cell))
                   }
+                  survole={drop === cell}
                   onSwap={onSwap && ((from) => onSwap(from, cell))}
                   onPlace={onPlace && ((photo) => onPlace(cell, photo))}
                   onDraft={(focal, zoom) => setDraft({ slot: cell, focal, zoom })}
@@ -1897,6 +1940,7 @@ function CropPhoto({
   rect,
   angle,
   bordMm,
+  survole,
   mm,
   focal,
   zoom,
@@ -1916,6 +1960,8 @@ function CropPhoto({
    *  millimètres. Zéro et zéro pour une case droite. */
   angle: number;
   bordMm: number;
+  /** Un dépôt est au-dessus de la case par son bord blanc (le conteneur de la page le lit). */
+  survole?: boolean;
   mm: number;
   focal: [number, number];
   /** Shown: the gesture's draft while one is running, the album's otherwise. */
@@ -2120,7 +2166,7 @@ function CropPhoto({
         "slot" +
         (editable ? " editable" : "") +
         (selected ? " selected cropping" : "") +
-        (over ? " dropping" : "") +
+        (over || survole ? " dropping" : "") +
         (zoomPose > 1.001 ? " zoomed" : "")
       }
       style={style}

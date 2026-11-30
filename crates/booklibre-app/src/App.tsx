@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlbumPhotos,
   Etat as EtatPhotos,
@@ -143,12 +143,14 @@ import {
 } from "./edits";
 import { BilanView } from "./BilanView";
 import { SpreadView } from "./SpreadView";
-import { OrnementPanel } from "./OrnementPicker";
-import { StickerPanel } from "./StickerPicker";
+import { DecorPanel } from "./DecorPicker";
+import { FondAuPointeur } from "./FondAuPointeur";
+import { cotesOfferts } from "./fondPage";
+import { PanneauAuPointeur } from "./PanneauAuPointeur";
 import { rapport as rapportSticker } from "./sticker";
 import { PACK_INTERNE, rapport } from "./ornement";
 import { MenuContextuel } from "./MenuContextuel";
-import { Cible, EntreeId, entreesPour, placerMenu } from "./contextuel";
+import { Cible, EntreeId, entreesPour } from "./contextuel";
 import { ChoixReserve } from "./ChoixReserve";
 import {
   appliquerRemplissage,
@@ -200,9 +202,9 @@ import { LegendesView } from "./LegendesView";
 import { VoyageImport } from "./VoyageImport";
 import { RapportVoyage, reglerChiffres, voyageOffert } from "./voyage";
 import { avecMentions, bilanMentions, cleDe, poserMentions, TableMentions } from "./mentions";
-import { changerDeTheme, densiteChange, themeDe } from "./theme";
+import { carnetAVenir, changerDeTheme, densiteChange, themeDe, type Theme } from "./theme";
 import { ApercuThemeCreation } from "./ApercuTheme";
-import { nomDuTheme, ThemeChoix } from "./ThemeChoix";
+import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
 import { ApercuFidele } from "./pdfview";
 import { forgetPdfs } from "./raster";
@@ -348,13 +350,13 @@ export default function App() {
     point: { x: number; y: number };
   } | null>(null);
   const [reserve, setReserve] = useState<Reserve | null>(null);
-  /** La grille d'ornements ouverte depuis le menu d'une page. */
-  const [ornementAu, setOrnementAu] = useState<{
+  /** La grille du décor (stickers et ornements) ouverte depuis le menu d'une page. */
+  const [decorAu, setDecorAu] = useState<{
     cible: Extract<Cible, { type: "page" }>;
     point: { x: number; y: number };
   } | null>(null);
-  /** La grille de stickers ouverte depuis le menu d'une page. */
-  const [stickerAu, setStickerAu] = useState<{
+  /** La palette du fond de la page cliquée, ouverte depuis le menu d'une page. */
+  const [fondAu, setFondAu] = useState<{
     cible: Extract<Cible, { type: "page" }>;
     point: { x: number; y: number };
   } | null>(null);
@@ -390,8 +392,8 @@ export default function App() {
   // elle ne survit ni à un changement d'album (même indice et même vue, point de
   // l'ancien), ni de planche, ni de vue.
   useEffect(() => {
-    setOrnementAu(null);
-    setStickerAu(null);
+    setDecorAu(null);
+    setFondAu(null);
   }, [index, view, opened?.dir]);
   // La barre latérale : tant que personne n'a tranché (⌘\), elle suit la
   // largeur de la fenêtre et se replie d'elle-même sous le seuil, où la
@@ -1389,6 +1391,8 @@ export default function App() {
         if (densiteChange(avant, final)) {
           phrase += " " + t("theme.densite", { rythme: t(`theme.rythme.${final.densite ?? "equilibree"}`) });
         }
+        // Le carnet du thème vient à la composition : poser ne penche aucune photo.
+        if (carnetAVenir(avant, nouveau)) phrase += " " + t("theme.carnet.status");
         setStatus(phrase);
       } catch (e) {
         setError(fault(t("erreur.theme"), e));
@@ -2813,6 +2817,7 @@ export default function App() {
     apropos,
     prefs,
     legendesOuvert,
+    bascule,
     proposition,
   ]);
 
@@ -2834,6 +2839,19 @@ export default function App() {
 
   // Hook : avant tout return anticipé (règle des hooks, app-hooks.test.ts).
   const limitePages = useLimitePages();
+
+  // La touche Menu et Maj+F10 ouvrent le menu contextuel de la planche : sans
+  // elle, « Couleur du fond… », « Ajouter un décor… » et le reste n'existaient
+  // qu'à la souris. Le gestionnaire est posé plus bas, à chaque rendu, là où
+  // `surMenu` et la planche existent ; l'écouteur, lui, ne change jamais.
+  const menuAuClavier = useRef<(e: KeyboardEvent) => void>(() => {});
+  /** L'élément qui avait le focus à l'ouverture du menu contextuel. */
+  const origineMenu = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const surTouche = (e: KeyboardEvent) => menuAuClavier.current(e);
+    window.addEventListener("keydown", surTouche);
+    return () => window.removeEventListener("keydown", surTouche);
+  }, []);
 
   // La démo n'a pas d'écran d'accueil : le temps que l'album d'origine
   // arrive, une page calme plutôt que l'accueil de l'app, qui clignotait.
@@ -3020,9 +3038,11 @@ export default function App() {
   /** Le clic droit sur la planche : un objet se choisit d'abord, pour que ses
    *  entrées parlent de lui ; une photo ou le papier nu n'y touchent pas. */
   const surMenu = (cible: Cible, point: { x: number; y: number }) => {
+    // Le focus revient là d'où le menu l'a pris, pas sur son entrée démontée.
+    origineMenu.current = document.activeElement as HTMLElement | null;
     setChoix(null);
-    setOrnementAu(null);
-    setStickerAu(null);
+    setDecorAu(null);
+    setFondAu(null);
     if (cible.type === "objet") choisirObjet(cible.index);
     setMenu({ cible, point });
   };
@@ -3119,12 +3139,22 @@ export default function App() {
           poser((a, page, photos) => addObjet(a, index, page, photos, cible.point), cible.droite);
         }
         return;
-      case "ornement":
-        if (cible.type === "page") setOrnementAu({ cible, point });
+      case "decor":
+        if (cible.type === "page") setDecorAu({ cible, point });
         return;
-      case "sticker":
-        if (cible.type === "page") setStickerAu({ cible, point });
+      case "fond": {
+        if (cible.type !== "page") return;
+        // La page collée dans la couverture ne s'imprime pas : on le dit,
+        // comme pour tout ce qu'on voudrait y poser.
+        const cote = cible.droite ? "droite" : "gauche";
+        // Au clavier, la page n'est pas désignée par un pointeur : le panneau offre les deux.
+        if (!cible.clavier && !cotesOfferts(index, printers?.find((p) => p.id === profil)).includes(cote)) {
+          setStatus(t("planche.collee.refus"));
+          return;
+        }
+        setFondAu({ cible, point });
         return;
+      }
       case "voir-original":
         if (cible.type === "photo") {
           void revelerPhoto(cible.src).catch((e) =>
@@ -3153,6 +3183,33 @@ export default function App() {
         setGabaritAOuvrir(true);
         return;
     }
+  };
+
+  menuAuClavier.current = (e) => {
+    if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+    if (view !== "livre" || !spread || onCover || menu) return;
+    // Un champ garde le menu du système, un panneau tient le clavier.
+    const cibleDom = e.target as HTMLElement | null;
+    if (cibleDom && /^(INPUT|TEXTAREA|SELECT)$/.test(cibleDom.tagName)) return;
+    if (document.querySelector('[role="dialog"], .decor-panel')) return;
+    const boite = document.querySelector<HTMLElement>(".media-box");
+    if (!boite) return;
+    e.preventDefault();
+    // Le centre de la page de droite — celle où naît un objet sans cible —,
+    // en pixels pour le menu et en repère moteur (origine en bas) pour la pose.
+    const g = spreadGeometry(album);
+    const r = boite.getBoundingClientRect();
+    const point = { x: r.left + r.width * 0.75, y: r.top + r.height / 2 };
+    const objetChoisi = objet !== null ? spread.objets?.[objet] : undefined;
+    const photoChoisie = selected !== null ? spread.slots[selected] : undefined;
+    surMenu(
+      objetChoisi
+        ? { type: "objet", index: objet as number }
+        : photoChoisie
+          ? { type: "photo", cell: selected as number, src: photoChoisie.src }
+          : { type: "page", droite: true, clavier: true, point: { x: g.w * 0.75, y: g.h / 2 } },
+      point,
+    );
   };
 
   /** Un geste d'Envoi sur une photo trop petite. Le prévol lit le disque :
@@ -3270,6 +3327,8 @@ export default function App() {
           setStatus(t("etat.titre.modifie"));
         }}
         onRecompose={() => void ouvrirRecomposer()}
+        onTheme={inTauri || themesDuMoteur.length > 0 ? ouvrirPolice : undefined}
+        themes={themesDuMoteur}
         onExporter={() => gotoView("envoi")}
         onCommander={commanderOffert ? () => (import.meta.env.VITE_DEMO === "1" ? demoRefus("commande") : gotoView("envoi")) : undefined}
         limitePages={limitePages}
@@ -3644,38 +3703,29 @@ export default function App() {
           onFermer={() => setChoix(null)}
         />
       )}
-      {ornementAu && view === "livre" && (
-        <GrilleAuPointeur
-          point={ornementAu.point}
-          grille={(style, className) => (
-            <OrnementPanel
-              className={className}
+      {decorAu && view === "livre" && (
+        <PanneauAuPointeur
+          point={decorAu.point}
+          origine={origineMenu.current}
+          onFermer={() => setDecorAu(null)}
+        >
+          {(ref, style) => (
+            <DecorPanel
+              ref={ref}
               style={style}
-              onPick={(o) => {
-                const { cible } = ornementAu;
-                setOrnementAu(null);
+              themeId={album?.theme}
+              onPickOrnement={(o) => {
+                const { cible } = decorAu;
+                setDecorAu(null);
                 poser(
                   (a, page, photos) =>
                     addOrnement(a, index, page, PACK_INTERNE, o.id, rapport(o.dessin), photos, cible.point),
                   cible.droite,
                 );
               }}
-            />
-          )}
-          onFermer={() => setOrnementAu(null)}
-        />
-      )}
-      {stickerAu && view === "livre" && (
-        <GrilleAuPointeur
-          point={stickerAu.point}
-          grille={(style, className) => (
-            <StickerPanel
-              className={className}
-              style={style}
-              themeId={album?.theme}
-              onPick={(st) => {
-                const { cible } = stickerAu;
-                setStickerAu(null);
+              onPickSticker={(st) => {
+                const { cible } = decorAu;
+                setDecorAu(null);
                 poser(
                   (a, page, photos) =>
                     addSticker(a, index, page, st.pack, st.id, rapportSticker(st.dessin), photos, cible.point),
@@ -3684,7 +3734,24 @@ export default function App() {
               }}
             />
           )}
-          onFermer={() => setStickerAu(null)}
+        </PanneauAuPointeur>
+      )}
+      {fondAu && view === "livre" && spread && (
+        <FondAuPointeur
+          album={album}
+          spread={spread}
+          cote={fondAu.cible.droite ? "droite" : "gauche"}
+          cotes={
+            fondAu.cible.clavier
+              ? cotesOfferts(index, printers?.find((p) => p.id === profil)).filter(
+                  (c): c is "gauche" | "droite" => c !== "les-deux",
+                )
+              : undefined
+          }
+          point={fondAu.point}
+          origine={origineMenu.current}
+          onFond={(c, cote) => apply((a) => setFondDePage(a, index, cote, c))}
+          onFermer={() => setFondAu(null)}
         />
       )}
       {bascule === "recomposer" && hist && (() => {
@@ -3733,6 +3800,10 @@ export default function App() {
           album={hist.album}
           themes={themesDuMoteur}
           onTheme={(id) => void changerLeTheme(id)}
+          onRecomposer={() => {
+            setBascule(false);
+            void ouvrirRecomposer();
+          }}
           onClose={() => setBascule(false)}
         />
       )}
@@ -3920,6 +3991,8 @@ function Bar({
   onRedo,
   onRename,
   onRecompose,
+  onTheme,
+  themes,
   onExporter,
   onCommander,
   limitePages,
@@ -3937,6 +4010,9 @@ function Bar({
   onRedo: () => void;
   onRename: (titre: string) => void;
   onRecompose: () => void;
+  /** Ouvrir « Thème et police » : absent quand ni l'app ni un thème ne le permettent. */
+  onTheme?: () => void;
+  themes: Theme[];
   onExporter: () => void;
   /** Absent quand aucun relais n'est compilé : rien n'annonce la commande. */
   onCommander?: () => void;
@@ -3995,6 +4071,7 @@ function Bar({
         <IcoRetablir />
       </button>
       <span className="actions-sep" aria-hidden="true" />
+      {onTheme && <BoutonTheme themeId={album.theme} themes={themes} onClick={onTheme} />}
       <button className="link" onClick={onRecompose} title={t("bar.recomposer.titre")}>
         {t("bar.recomposer")}
       </button>
@@ -4022,51 +4099,6 @@ function Bar({
  * on a selection, the drawer's whereabouts on the cover). Fixed height, so
  * the planche above never moves.
  */
-/** La grille d'ornements ou de stickers au point du clic droit : la même que
- *  celle du bouton, rabattue dans la fenêtre, fermée à Échap et au clic
- *  dehors. `grille` rend le panneau, à qui l'on passe son style et sa classe. */
-function GrilleAuPointeur({
-  point,
-  grille,
-  onFermer,
-}: {
-  point: { x: number; y: number };
-  grille: (style: React.CSSProperties, className: string) => React.ReactNode;
-  onFermer: () => void;
-}) {
-  const root = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: point.x, top: point.y });
-  useLayoutEffect(() => {
-    const el = root.current?.firstElementChild;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    setPos(
-      placerMenu(point, { w: r.width, h: r.height }, { w: window.innerWidth, h: window.innerHeight }),
-    );
-  }, [point.x, point.y]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      onFermer();
-    };
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) onFermer();
-    };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("mousedown", onDown, true);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("mousedown", onDown, true);
-    };
-  }, [onFermer]);
-  return (
-    <div ref={root}>
-      {grille({ left: `${pos.left}px`, top: `${pos.top}px` }, "au-pointeur")}
-    </div>
-  );
-}
-
 function ContextLine({
   spread,
   onCover,

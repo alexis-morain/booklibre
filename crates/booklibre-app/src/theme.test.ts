@@ -12,6 +12,7 @@ import type { Album } from "./album";
 import fixture from "./theme.fixture.json";
 import {
   appliquerTheme,
+  carnetAVenir,
   changerDeTheme,
   densiteChange,
   fondDeLaPlanche,
@@ -198,5 +199,71 @@ describe("changer de thème", () => {
   it("dit si la densité change, pour que l'écran le dise", () => {
     expect(densiteChange(nu(), appliquerTheme(nu(), A, fa))).toBe(true);
     expect(densiteChange(nu(), appliquerTheme(nu(), B, fb))).toBe(false);
+  });
+});
+
+// « Si je reprends un ancien album je ne peux pas modifier le thème » : la cause
+// n'est pas dans ces fonctions (elles ne lisent jamais `album.theme` pour
+// refuser), elle est dans l'écran — le choix vivait dans un panneau nommé
+// « Police ». Ce test tient la moitié pure : un album d'avant les thèmes, sans
+// aucun des champs qu'ils posent, accepte un thème et un autre, sans déplacer
+// une photo ni changer une disposition.
+describe("un album d'avant les thèmes", () => {
+  const ancien = (): Album =>
+    ({
+      version: 4,
+      title: "Japon",
+      root: "/photos",
+      trim_mm: { w: 210, h: 210 },
+      bleed_mm: 3,
+      spreads: [
+        { template: "duo", slots: [{ src: "a.jpg", focal: [0.5, 0.5] }, { src: "b.jpg", focal: [0.4, 0.6] }], caption: "Kyoto" },
+        { template: "g_1x2l_2x1l_k3w5", slots: [{ src: "c.jpg", focal: [0.5, 0.5] }], edited: true },
+      ],
+      cover: { title: "Japon" },
+    }) as unknown as Album;
+  const V: Theme = {
+    id: "vacances",
+    nom_fr: "Vacances",
+    nom_en: "Holidays",
+    couverture_fond: "#fdf6e3",
+    pages_fonds: ["#fffdf7"],
+    legendes: "lieu",
+    carnet: "k5w6",
+  };
+  const M: Theme = { id: "mariage", nom_fr: "Mariage", nom_en: "Wedding", pages_fonds: ["#ffffff"] };
+
+  it("prend un thème, puis un autre, puis aucun, sans que l'ancien ait jamais existé", () => {
+    const a = ancien();
+    expect("theme" in a).toBe(false);
+    const sousV = changerDeTheme(a, null, { theme: V, faces: {} });
+    expect(sousV.theme).toBe("vacances");
+    expect(sousV.cover?.fond).toBe("#fdf6e3");
+    const sousM = changerDeTheme(sousV, { theme: V, faces: {} }, { theme: M, faces: {} });
+    expect(sousM.theme).toBe("mariage");
+    expect(sousM.cover?.fond).toBeUndefined();
+    expect(changerDeTheme(sousM, { theme: M, faces: {} }, null)).toEqual(a);
+  });
+
+  it("ne déplace jamais une photo et ne change aucune disposition", () => {
+    const a = ancien();
+    const b = changerDeTheme(a, null, { theme: V, faces: {} });
+    expect(b.spreads.map((s) => s.slots)).toEqual(a.spreads.map((s) => s.slots));
+    expect(b.spreads.map((s) => s.template)).toEqual(a.spreads.map((s) => s.template));
+    expect(b.spreads.length).toBe(a.spreads.length);
+    // La planche prise en main garde ses fonds.
+    expect(b.spreads[1].fond_gauche).toBeUndefined();
+    expect(b.spreads[0].fond_gauche).toBe("#fffdf7");
+  });
+
+  it("dit quand le carnet du thème ne viendra qu'à la prochaine composition", () => {
+    const a = ancien();
+    // Vacances demande le carnet, et l'album n'est pas déjà sous Vacances.
+    expect(carnetAVenir(a, V)).toBe(true);
+    // Mariage ne le demande pas ; ni « Sans thème ».
+    expect(carnetAVenir(a, M)).toBe(false);
+    expect(carnetAVenir(a, undefined)).toBe(false);
+    // Déjà sous Vacances : rien de neuf à annoncer.
+    expect(carnetAVenir({ ...a, theme: "vacances" }, V)).toBe(false);
   });
 });

@@ -16,6 +16,9 @@ sur la page des releases.
 
 ### Added
 
+- "Background colour…" in a page's context menu: the page-background palette for the page you
+  clicked (left or right), one undo step. The Menu key and Shift+F10 open the spread's context menu
+  from the keyboard, so every entry in it is reachable without a mouse.
 - The carnet layout family (C-s2): 70 layouts for two to four photos, each photo tilted a few
   degrees with a white border (two styles, `k3w5` soft and `k5w6` marked), measured at the layout
   bench before they entered `gabarit::RETENUS_CARNET`. The layout picker names them (« Carnet : une par
@@ -190,12 +193,32 @@ sur la page des releases.
 - The linter measures a chapter's opening on the chapter's first photo, and in a
   trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
   albums are counted as before.
+- **Decoration, one panel (feedback from the first try).** The "Ornament" and "Sticker" buttons and
+  menu entries are merged into one "Decoration" button and one "Add decoration…" entry in a page's
+  context menu, with one panel: the theme's stickers first, then the other stickers, then the
+  ornaments by family. Accessible names, the empty states and the hidden test pack are unchanged.
+- **The panel opens whole, at any window size.** The decoration panel (from its button and from the
+  right-click menu) and the page-colour palette now fit entirely in the window from 900 px wide to
+  full screen: below the button or flipped above it, below or above the pointer, scrolling inside
+  when the window is shorter than the panel. Before, a panel opened from the button at the bottom
+  of the properties column was cut to 142 px, and one opened near the right edge shrank. Sticker
+  thumbnails are 72 px instead of 64.
+- **"Theme and typeface".** The panel that picks the theme was called "Police" / "Typeface" and
+  sat in a sidebar that folds itself under 1180 px, so an album opened from before the themes
+  seemed to have no theme choice. It is now called "Theme and typeface" (sidebar, File menu, panel
+  title), and the top bar has a button that says the album's theme, or "Choose a theme" when it has
+  none, on any album at any window width. A theme with the scrapbook look says that the look comes
+  with the next composition, and offers "Recompose to get it…" (Recompose is not undone by ⌘Z).
 
 ### Fixed
 
 - After replacing a trip's thumbnails, the import summary no longer says "N photos too small
   are left in the reserve" for photos that now have their original: it counts the ones still
   too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
+- The keyboard went dead after closing the "Typeface", Recompose or Format panel: the key handler
+  kept "a panel is open" until something else changed. It now follows the panel.
+- In the DOM renderer, dropping a photo on the white border of a tilted scrapbook case did nothing
+  (the border is a shadow the pointer does not hit); the canvas renderer swapped. Both now do.
 
 ## [1.3.0] - 2026-11-29
 

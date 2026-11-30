@@ -25,12 +25,16 @@ describe("entreesPour", () => {
     expect(e.every((x) => x.desactive === undefined)).toBe(true);
   });
 
-  it("le papier nu : ajouter une photo, bloc, ornement", () => {
+  it("le papier nu : ajouter une photo, bloc, décor (stickers et ornements ensemble), puis la couleur du fond", () => {
     const e = entreesPour(
       { type: "page", droite: false, point: { x: 10, y: 10 } },
       { fiche: false },
     );
-    expect(e.map((x) => x.id)).toEqual(["ajouter", "bloc", "ornement", "sticker"]);
+    expect(e.map((x) => x.id)).toEqual(["ajouter", "bloc", "decor", "fond"]);
+    // Un seul groupe pour les stickers et les ornements ; le fond ouvre un autre groupe.
+    expect(e.find((x) => x.id === "fond")?.filet).toBe(true);
+    expect(e.find((x) => x.id === "fond")?.cle).toBe("ctx.fond");
+    expect(e.find((x) => x.id === "decor")?.cle).toBe("decor.ajouter.menu");
   });
 
   it("un objet libre : copier, couper, dupliquer, réglages, puis supprimer seul au bout", () => {

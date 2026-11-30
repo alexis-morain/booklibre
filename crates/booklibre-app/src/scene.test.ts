@@ -37,6 +37,7 @@ import {
   gaucheCollee,
   hitTest,
   caseAuPoint,
+  depotSurLaPage,
   horsMarge,
   pageDePose,
   recouvre,
@@ -1067,5 +1068,54 @@ describe("la face des titres (T-s2)", () => {
   it("sans face des titres, la scène est celle d'avant", () => {
     const p = { ...planche("duo", 2), caption: "Corse, 2013" };
     expect(sceneOf(p, g, large, undefined)).toEqual(sceneOf(p, g, large));
+  });
+});
+
+// Déposer sur le bord blanc d'une case carnet inclinée. Le canvas le fait
+// (`caseAuPoint` lit la boîte avec son bord) ; le DOM ne le faisait pas : le bord
+// est un `box-shadow`, que le pointeur ne touche pas, donc le dépôt tombait sur
+// la page et rien ne se passait. `depotSurLaPage` est la décision que les deux
+// rendus partagent désormais, lue sur la scène.
+describe("déposer sur une page : la décision des deux rendus", () => {
+  const nom = "g_1x1l_1x1l_k5w6";
+  const scene = () => sceneOf(planche(nom, 2), g, mesure);
+  /** Un point du bord blanc de la case : hors de sa fenêtre, dans sa boîte externe. */
+  const surLeBord = (cell: number) => {
+    const o = scene().objects.find((x) => x.role.role === "photo" && x.role.cell === cell)!;
+    const c = { x: o.rect.x + o.rect.w / 2, y: o.rect.y + o.rect.h / 2 };
+    const th = (-o.angle * Math.PI) / 180;
+    const dx = o.rect.w / 2 + 3;
+    return { x: c.x + dx * Math.cos(th), y: c.y - dx * Math.sin(th), o };
+  };
+  const photo = JSON.stringify({ src: "nouvelle.jpg", focal: [0.3, 0.6] });
+
+  it("échange avec la case dont on touche le bord blanc", () => {
+    const { x, y } = surLeBord(1);
+    expect(depotSurLaPage(scene(), x, y, { glisse: "0" })).toEqual({ type: "echanger", from: 0, cell: 1 });
+  });
+
+  it("place une photo de la réserve dans la case dont on touche le bord blanc", () => {
+    const { x, y } = surLeBord(0);
+    expect(depotSurLaPage(scene(), x, y, { reserve: photo })).toEqual({
+      type: "placer",
+      cell: 0,
+      photo: { src: "nouvelle.jpg", focal: [0.3, 0.6] },
+    });
+  });
+
+  it("donne au focal le défaut du dépôt quand la réserve n'en dit pas", () => {
+    const { x, y } = surLeBord(0);
+    const r = depotSurLaPage(scene(), x, y, { reserve: JSON.stringify({ src: "a.jpg" }) });
+    expect(r).toEqual({ type: "placer", cell: 0, photo: { src: "a.jpg", focal: [0.5, 0.42] } });
+  });
+
+  it("ne fait rien sur le papier nu, ni pour une case sur elle-même, ni pour un dépôt qu'on ne comprend pas", () => {
+    const { x, y } = surLeBord(1);
+    expect(depotSurLaPage(scene(), -5, -5, { glisse: "0" })).toBeNull();
+    expect(depotSurLaPage(scene(), x, y, { glisse: "1" })).toBeNull();
+    expect(depotSurLaPage(scene(), x, y, { glisse: "x" })).toBeNull();
+    expect(depotSurLaPage(scene(), x, y, { reserve: "pas du json" })).toBeNull();
+    expect(depotSurLaPage(scene(), x, y, { reserve: JSON.stringify({ focal: [0, 0] }) })).toBeNull();
+    expect(depotSurLaPage(scene(), x, y, {})).toBeNull();
   });
 });

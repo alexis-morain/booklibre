@@ -957,3 +957,47 @@ export function depthOfCell(scene: Scene, cell: number): number | null {
   );
   return at === -1 ? null : at;
 }
+
+/** Ce qu'un dépôt sur la page demande : poser une photo de la réserve dans une
+ *  case, ou échanger deux cases. */
+export type Depot =
+  | { type: "placer"; cell: number; photo: { src: string; focal: [number, number] } }
+  | { type: "echanger"; from: number; cell: number };
+
+/**
+ * Ce que fait un dépôt au point `(x, y)` (millimètres, repère de la scène) : la
+ * case dessous, par `caseAuPoint` — **bord blanc d'une case carnet compris** —,
+ * puis la photo de la réserve (`reserve`, le JSON de `TYPE_PHOTO`) ou la case
+ * qu'on glisse (`glisse`, son rang). `null` : le papier nu, une case sur
+ * elle-même, ou un dépôt qu'on ne comprend pas.
+ *
+ * Écrite une fois pour les deux rendus. Le canvas lit le point lui-même ; le DOM
+ * ne le pouvait pas depuis la case, dont le bord blanc est un `box-shadow` que
+ * le pointeur ne touche pas : le dépôt tombait sur la page, et rien ne se
+ * passait. Le conteneur de la page l'appelle donc pour ce que la case n'a pas pris.
+ */
+export function depotSurLaPage(
+  scene: Scene,
+  x: number,
+  y: number,
+  donnees: { reserve?: string; glisse?: string },
+): Depot | null {
+  const cell = caseAuPoint(scene, x, y);
+  if (cell === null) return null;
+  if (donnees.reserve) {
+    try {
+      const p = JSON.parse(donnees.reserve) as { src?: unknown; focal?: [number, number] };
+      if (typeof p.src === "string" && p.src) {
+        return { type: "placer", cell, photo: { src: p.src, focal: p.focal ?? [0.5, 0.42] } };
+      }
+    } catch {
+      /* pas à nous */
+    }
+    return null;
+  }
+  if (donnees.glisse !== undefined && donnees.glisse !== "") {
+    const from = Number(donnees.glisse);
+    if (Number.isInteger(from) && from !== cell) return { type: "echanger", from, cell };
+  }
+  return null;
+}

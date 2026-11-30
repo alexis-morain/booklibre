@@ -14,10 +14,9 @@ import { libelleGabarit } from "./gabarit";
 import { langue, t } from "./i18n";
 import { LockGlyph } from "./PlanchesView";
 import { MiniThumb } from "./MiniThumb";
-import { OrnementPicker } from "./OrnementPicker";
+import { DecorPicker } from "./DecorPicker";
 import { Ornement } from "./ornement";
 import { Sticker } from "./sticker";
-import { StickerPicker } from "./StickerPicker";
 import { FondDePage } from "./FondDePage";
 import type { CoteDuFond } from "./edits";
 import { Alerte, phraseDAlerte, detailDAlerte } from "./photos";
@@ -299,8 +298,13 @@ export function Proprietes({
                 {t("objet.ajouter")}
               </button>
             )}
-            {onAjouterOrnement && <OrnementPicker onPick={onAjouterOrnement} />}
-            {onAjouterSticker && <StickerPicker onPick={onAjouterSticker} themeId={album.theme} />}
+            {onAjouterOrnement && onAjouterSticker && (
+              <DecorPicker
+                onPickOrnement={onAjouterOrnement}
+                onPickSticker={onAjouterSticker}
+                themeId={album.theme}
+              />
+            )}
           </div>
         </>
       )}

@@ -89,8 +89,8 @@ describe("la barre latérale", () => {
 
   it("n'offre la police qu'à qui la passe, et Ouvrir qu'au harnais", () => {
     setLangue("fr");
-    expect(rendu()).not.toContain("Police");
-    expect(rendu({ onPolice: () => {} })).toContain("Police");
+    expect(rendu()).not.toContain("Thème et police");
+    expect(rendu({ onPolice: () => {} })).toContain("Thème et police");
     expect(rendu()).not.toContain("Ouvrir un album");
     expect(rendu({ onOuvrir: () => {} })).toContain("Ouvrir un album");
   });
