@@ -2455,7 +2455,14 @@ mod tests {
             let ligne = match obj {
                 Object::Stream(st) => {
                     let mut d = st.dict.clone();
-                    if d.get(b"Type").ok().and_then(|t| t.as_name().ok()) == Some(b"Metadata") {
+                    // Le XMP porte la date ; la table des renvois (`/XRef`)
+                    // recopie `/ID`, tiré de la date dans le fuseau local :
+                    // hachée, elle ferait dépendre l'empreinte du fuseau de
+                    // la machine (la CI en UTC, le Mac à Paris).
+                    if matches!(
+                        d.get(b"Type").ok().and_then(|t| t.as_name().ok()),
+                        Some(b"Metadata" | b"XRef")
+                    ) {
                         continue;
                     }
                     d.remove(b"Length");
@@ -2594,23 +2601,23 @@ mod tests {
     const EMPREINTES_THEMES: [(&str, &str); 5] = [
         (
             "anniversaire",
-            "b155931ea84aa5c68f4e7a804b678c895dc2051c6a18f3365c642658f979e3cd",
+            "f5c895e57a37d82f2a299209212113febebd776a42a44a472f3c0aab619cf7c3",
         ),
         (
             "famille",
-            "025006f8b92bce48da657e42509d8d466ed05ec08675add0b952744ed6249a30",
+            "0fbb8ae9116b01965e847545ae66a8568929ca5583718d696c0a0a6ac4eac9b4",
         ),
         (
             "mariage",
-            "8cc33ef4a87b65aa83b21722963ea6b1ee970584fb08565e16dfd171f39579b9",
+            "881503aca01ba93637901097572d2762421f7cd960440ddabaa8f8064357af6f",
         ),
         (
             "naissance",
-            "b0e5b543125b8bc47efee0c4c44257c6a41a207050d565e5bcb845ed9e51384d",
+            "d6e6892a5dbd275b2db90865f98c75e339556ce5b0bdb3385df7cb5799d13949",
         ),
         (
             "vacances",
-            "c123a46c6bd1594c2e7102ed6dc3553588f549a07a9577ba266a569d39a55802",
+            "9b33116f9c68e7ae39cfe8f4704e3f6e4f0d7ef5c43e7e0c6bc13a74c3a78c60",
         ),
     ];
 
