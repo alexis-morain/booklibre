@@ -112,6 +112,8 @@ export function peindre(
      *  millimètres. Une rotation par objet, jamais une par ligne — le flux
      *  PDF pose une matrice par objet lui aussi. */
     rotation?: { angle: number; centre: Point },
+    /** La face des titres, devant celle du livre (`font.ts::pile`). */
+    famille?: string,
   ) => {
     // Type is set in pixels, so the transform has to go for one call: a
     // millimetre-sized font would round to nothing at these scales.
@@ -124,7 +126,7 @@ export function peindre(
       ctx.rotate((angleEcran(rotation.angle) * Math.PI) / 180);
       ctx.translate(-rotation.centre.x * mm, -rotation.centre.y * mm);
     }
-    ctx.font = `${px}px ${c.police}`;
+    ctx.font = `${px}px ${famille ? pile(famille) : c.police}`;
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = couleur;
     ctx.fillText(s, x * mm, baseline * mm);
@@ -231,6 +233,8 @@ export function peindre(
           CAPTION_SIZE_MM,
           0,
           encreFond(role.at.x, ENCRE_LEGENDE, c.ink),
+          undefined,
+          role.famille,
         );
         break;
       case "text":

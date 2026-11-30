@@ -249,7 +249,9 @@ pub fn audit(dir: &Path) -> Result<AuditReport> {
     //
     // La face absente est le cas ordinaire et ne coûte rien : `face_album` rend
     // alors celle du projet, empruntée, qui est celle de `text_width_mm`.
-    let face = crate::font::face_album(dir, album.police.as_ref().map(|p| p.fichier.as_str()));
+    // Jugée contre la fiche, comme l'émetteur : un désaccord retombe sur la face
+    // du projet, et c'est le prévol qui le dit (`police_desaccord`).
+    let face = crate::font::face_album_fiche(dir, album.police.as_ref());
     let mesure = |s: &str, pt: f64| face.face.largeur_mm(s, pt);
     let absents = |s: &str| face.face.absents(s);
     // Les faces propres des blocs, lues une fois chacune, comme l'émetteur
@@ -260,13 +262,21 @@ pub fn audit(dir: &Path) -> Result<AuditReport> {
         let p = o.police_texte()?;
         faces_objet.get(&p.fichier).map(|f| &**f)
     };
-    let compteurs = compteurs_avec_face(
+    // La face des titres, résolue comme celle d'un bloc : absente du dossier,
+    // les titres sortent dans la face du livre et se comptent là.
+    let titres = album
+        .police_titres
+        .as_ref()
+        .map(|p| crate::font::face_objet(dir, p))
+        .filter(|c| c.defaut.is_none());
+    let compteurs = compteurs_avec_titres(
         &album,
         &infos,
         &pdf::geometry(&album),
         &mesure,
         &absents,
         &face_objet,
+        titres.as_ref().map(|c| &*c.face),
     );
     let ok = compteurs.all().iter().all(|c| c.passes());
 
@@ -481,6 +491,25 @@ pub(crate) fn compteurs_avec_face<'f>(
     absents: &dyn Fn(&str) -> Vec<char>,
     face_objet: &dyn Fn(&crate::model::Objet) -> Option<&'f crate::font::Embarquee>,
 ) -> Counters {
+    compteurs_avec_titres(album, infos, g, mesure, absents, face_objet, None)
+}
+
+/// [`compteurs_avec_face`] plus la face des titres (T-s2) : le titre de
+/// couverture et ceux de chapitre se dessinent dans `album.police_titres`, donc
+/// c'est elle qui dit quel glyphe leur manque, et elle qui mesure leur encre.
+/// `None` : la face du livre, et les compteurs sont ceux d'avant.
+pub(crate) fn compteurs_avec_titres<'f>(
+    album: &Album,
+    infos: &HashMap<String, PhotoInfo>,
+    g: &pdf::SpreadGeometry,
+    mesure: &dyn Fn(&str, f64) -> f64,
+    absents: &dyn Fn(&str) -> Vec<char>,
+    face_objet: &dyn Fn(&crate::model::Objet) -> Option<&'f crate::font::Embarquee>,
+    face_titres: Option<&crate::font::Embarquee>,
+) -> Counters {
+    let mesure_titres = |s: &str, pt: f64| face_titres.map_or(0.0, |f| f.largeur_mm(s, pt));
+    let mesure_titres: Option<&dyn Fn(&str, f64) -> f64> =
+        face_titres.map(|_| &mesure_titres as &dyn Fn(&str, f64) -> f64);
     // The cells the linter judges are the objects the emitter draws: one
     // derivation for both, so a counter can never grade a rectangle the PDF
     // does not contain. The scenes are kept rather than thrown away, the
@@ -489,7 +518,7 @@ pub(crate) fn compteurs_avec_face<'f>(
     let scenes: Vec<crate::scene::Scene> = album
         .spreads
         .iter()
-        .map(|s| crate::scene::Scene::of_avec(s, g, mesure, face_objet))
+        .map(|s| crate::scene::Scene::of_avec_titres(s, g, mesure, face_objet, mesure_titres))
         .collect();
     let rects_of: Vec<Vec<pdf::Rect>> = scenes
         .iter()
@@ -832,7 +861,7 @@ pub(crate) fn compteurs_avec_face<'f>(
             });
         };
     if let Some(cover) = &album.cover {
-        signale(0, "titre de couverture", &cover.title, None);
+        signale(0, "titre de couverture", &cover.title, face_titres);
         signale(0, "sous-titre de couverture", &cover.subtitle, None);
         // La quatrième peut avoir sa face (1.2-d), demandée à la même porte
         // que celle d'un bloc : par un bloc qui la porterait.
@@ -854,7 +883,7 @@ pub(crate) fn compteurs_avec_face<'f>(
         let propre = porteur.as_ref().and_then(face_objet);
         signale(0, "quatrième de couverture", &cover.back_text, propre);
     } else {
-        signale(0, "titre de couverture", &album.title, None);
+        signale(0, "titre de couverture", &album.title, face_titres);
     }
     for (si, scene) in scenes.iter().enumerate() {
         for objet in &scene.objects {
@@ -866,7 +895,7 @@ pub(crate) fn compteurs_avec_face<'f>(
                     None,
                 ),
                 crate::scene::Role::ChapterCaption { text, .. } => {
-                    signale(si + 1, "titre de chapitre", text, None)
+                    signale(si + 1, "titre de chapitre", text, face_titres)
                 }
                 crate::scene::Role::Text { lines, .. } => {
                     let tout: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
@@ -1358,6 +1387,65 @@ mod tests {
             "{:?}",
             c.caractere_absent.details
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// T-s2 : la face des titres (`police_titres`) est celle où le titre de
+    /// couverture et les légendes de chapitre se comptent. « ł » est absent de la
+    /// face de test et présent dans celle du livre : sans `police_titres` rien
+    /// n'est nommé, avec elle le titre l'est, et la face du livre n'est pas en cause.
+    #[test]
+    fn un_titre_se_compte_dans_la_face_des_titres() {
+        use crate::model::Police;
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-audit-titres-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let nom = "objet-BooklibreTitres-Regular.ttf";
+        fs::write(dir.join(nom), crate::font::tests::face_latin1()).unwrap();
+
+        let mut a =
+            crate::model::Album::new("Zażółć", &dir, crate::model::Size { w: 210.0, h: 210.0 });
+        a.spreads = vec![crate::model::Spread {
+            template: "texte".into(),
+            slots: Vec::new(),
+            caption: Some("Łódź".into()),
+            text: None,
+            edited: false,
+            locked: false,
+            fond_gauche: None,
+            fond_droite: None,
+            objets: Vec::new(),
+        }];
+        fs::write(dir.join("album.json"), serde_json::to_string(&a).unwrap()).unwrap();
+        fs::write(dir.join("thumbs.json"), "{}").unwrap();
+
+        let c = audit(&dir).unwrap().compteurs.caractere_absent;
+        assert_eq!(
+            c.count, 0,
+            "face du livre : tout se dessine ({:?})",
+            c.details
+        );
+
+        a.police_titres = Some(Police {
+            fichier: nom.into(),
+            postscript: "X".into(),
+            nom: "X".into(),
+        });
+        fs::write(dir.join("album.json"), serde_json::to_string(&a).unwrap()).unwrap();
+        let c = audit(&dir).unwrap().compteurs.caractere_absent;
+        assert_eq!(c.count, 2, "{:?}", c.details);
+        assert!(
+            c.details[0].info.starts_with("titre de couverture"),
+            "{}",
+            c.details[0].info
+        );
+        assert!(
+            c.details[1].info.starts_with("titre de chapitre"),
+            "{}",
+            c.details[1].info
+        );
+        assert!(c.details.iter().all(|d| d.info.contains("sa police")));
         let _ = fs::remove_dir_all(&dir);
     }
 

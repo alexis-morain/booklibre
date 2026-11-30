@@ -459,6 +459,162 @@ mod tests {
         assert_eq!(apres.theme.as_deref(), Some("essai"));
     }
 
+    fn fonds(a: &Album) -> Vec<(Option<String>, Option<String>)> {
+        a.spreads
+            .iter()
+            .map(|s| (s.fond_gauche.clone(), s.fond_droite.clone()))
+            .collect()
+    }
+
+    /// **T-s2, la condition de sortie** : une recomposition ne laisse pas un
+    /// album à thème aux pages blanches. Les planches qu'elle reconstruit
+    /// reprennent les fonds du thème (règle `alterne` de « vacances », au rang
+    /// de la planche dans le livre) ; les planches gardées gardent les leurs.
+    #[test]
+    fn la_recomposition_repose_les_fonds_du_theme_sur_les_planches_reconstruites() {
+        let (photos, dir) = dossier("theme-fonds");
+        voyage(&photos);
+        composer(&photos, &dir);
+        let verrouillees = verrouiller(&dir);
+        let mut album = lire(&dir);
+        album.theme = Some("vacances".into());
+        // Une planche gardée porte un fond de sa main : il ne bouge pas.
+        album.spreads[verrouillees[0]].fond_gauche = Some("#abcdef".into());
+        crate::build::write_album_json(&dir, &album).unwrap();
+        recomposer(
+            &dir,
+            Recomposition {
+                aujourdhui: Some(jour_fixe()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let apres = lire(&dir);
+        let t = crate::theme::par_id("vacances").unwrap();
+        let attendu = crate::theme::reposer_fonds(&apres, t);
+        let mut rebuites = 0;
+        for (i, s) in apres.spreads.iter().enumerate() {
+            if s.pinned() {
+                continue;
+            }
+            rebuites += 1;
+            assert_eq!(
+                s.fond_gauche, attendu.spreads[i].fond_gauche,
+                "planche {i} : le fond du thème"
+            );
+            assert!(s.fond_gauche.is_some() && s.fond_droite == s.fond_gauche);
+        }
+        assert!(rebuites > 2, "un jeu qui reconstruit des planches");
+        assert!(
+            apres
+                .spreads
+                .iter()
+                .any(|s| s.fond_gauche.as_deref() == Some("#abcdef")),
+            "la planche gardée a gardé son fond"
+        );
+        assert_eq!(apres.theme.as_deref(), Some("vacances"));
+    }
+
+    /// Un nom de thème que ce build ne connaît pas ne fait rien : l'album
+    /// s'ouvre et se recompose, sans fond. Et **un album sans thème recomposé
+    /// n'a aucun fond de plus** : le rendu ne lit jamais `album.theme`.
+    #[test]
+    fn un_theme_inconnu_ou_absent_ne_pose_aucun_fond() {
+        for (nom, theme) in [("sans-theme", None), ("theme-inconnu", Some("zzz-futur"))] {
+            let (photos, dir) = dossier(nom);
+            voyage(&photos);
+            composer(&photos, &dir);
+            let mut album = lire(&dir);
+            album.theme = theme.map(String::from);
+            crate::build::write_album_json(&dir, &album).unwrap();
+            recomposer(
+                &dir,
+                Recomposition {
+                    aujourdhui: Some(jour_fixe()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let apres = lire(&dir);
+            assert!(
+                fonds(&apres).iter().all(|f| *f == (None, None)),
+                "{nom} : aucun fond"
+            );
+            assert_eq!(apres.theme.as_deref(), theme);
+        }
+    }
+
+    /// **T-s2, la création** : le thème est posé *avant* la première composition,
+    /// comme l'app le fait (`build_album_from_folder`) : son rythme et ses mots
+    /// sous les photos comptent dès le premier album, ses faces sont à côté
+    /// d'`album.json`, la composition pose les fonds de page et celui de la
+    /// couverture qu'elle fabrique.
+    #[test]
+    fn la_creation_pose_le_theme_avant_la_composition() {
+        use crate::langue::Langue;
+        let (photos, dir) = dossier("creation-theme");
+        voyage(&photos);
+        let t = crate::theme::par_id("mariage").unwrap();
+        fs::create_dir_all(&dir).unwrap();
+        let faces = crate::theme::poser_polices(&dir, t, &[]).unwrap();
+        let c = crate::theme::pour_la_creation(t, None, Langue::En);
+        let album = build_album(
+            &photos,
+            &dir,
+            BuildOptions {
+                densite: c.densite.unwrap_or_default(),
+                legendes: c.legendes,
+                legendes_de_voyage_par_defaut: c.legendes_de_voyage_par_defaut,
+                police: faces.texte.clone(),
+                police_titres: faces.titres.clone(),
+                theme: Some(t.id.clone()),
+                langue: Langue::En,
+                aujourdhui: Some(jour_fixe()),
+                ..Default::default()
+            },
+        )
+        .expect("un album")
+        .album;
+
+        assert_eq!(album.densite, Densite::Aeree, "le rythme du thème");
+        let l = album.legendes.expect("les mots du thème");
+        assert_eq!(l.contenu, crate::model::Mention::Date);
+        assert_eq!(l.langue, Langue::En, "la langue de l'interface");
+        assert_eq!(album.theme.as_deref(), Some("mariage"));
+        assert_eq!(album.police_titres, faces.titres);
+        assert_eq!(album.police, faces.texte);
+        assert_eq!(
+            album.cover.as_ref().and_then(|c| c.fond.as_deref()),
+            t.couverture_fond.as_deref(),
+            "la couverture que la composition fabrique prend le fond du thème"
+        );
+        assert!(!album.spreads.is_empty());
+        assert!(
+            album
+                .spreads
+                .iter()
+                .all(|s| s.fond_gauche.as_deref() == Some("#fbf8f1")
+                    && s.fond_droite == s.fond_gauche),
+            "chaque planche porte le fond du thème dès la première composition"
+        );
+        // Et le sans-thème, dans les mêmes conditions, n'en a aucun.
+        let (photos2, dir2) = dossier("creation-sans-theme");
+        voyage(&photos2);
+        let nu = build_album(
+            &photos2,
+            &dir2,
+            BuildOptions {
+                aujourdhui: Some(jour_fixe()),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .album;
+        assert!(nu.theme.is_none() && nu.police_titres.is_none());
+        assert!(nu.cover.as_ref().is_some_and(|c| c.fond.is_none()));
+        assert!(fonds(&nu).iter().all(|f| *f == (None, None)));
+    }
+
     /// Le rythme donné remplace celui de l'album, et il est écrit.
     #[test]
     fn le_rythme_donne_remplace_celui_de_l_album() {

@@ -16,6 +16,13 @@ sur la page des releases.
 
 ### Added
 
+- Themes in the app: a "Theme" choice on the new-album screen ("No theme" ticked first) and in the
+  Typeface panel, each choice shown on your own photos (the cover and a spread, drawn by the same
+  renderer as the editor). Changing theme is one undo step; what you set yourself stays. The theme
+  is applied before the first composition, so its pace and captions count from the first album,
+  and a recomposition puts the theme's page backgrounds back on the spreads it rebuilds. Chapter
+  titles, the cover title and the spine are drawn in the theme's title typeface on screen, as in
+  the PDF, and the preflight counts missing glyphs in it.
 - Five starter themes (Wedding, Birthday, Holidays, Newborn, Family) and the six typefaces they
   use (Cormorant Garamond, EB Garamond, Fraunces, Nunito, Caveat, Work Sans, SIL OFL 1.1), compiled
   into the app and tried before the machine's own faces: the same themed album now writes the same

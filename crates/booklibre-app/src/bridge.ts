@@ -6,7 +6,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { DessinCarte, setCartes } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
-import { setThemes, type Theme } from "./theme";
+import { setThemes, themeDe, type Faces, type Theme } from "./theme";
+import { adresseDeFaceWeb, adresseDeFamilleWeb, facesWebDuTheme } from "./themeWeb";
 import { Album, Discard, Legendes, OpenedAlbum, Police, Spread } from "./album";
 import type { BilanComposition } from "./voyage";
 
@@ -188,6 +189,8 @@ export async function buildAlbum(
   densite: string,
   title: string | null,
   legendes: Legendes | null = null,
+  /** Le thème choisi à la création, `null` pour « Sans thème » (T-s2). */
+  theme: string | null = null,
 ): Promise<BuiltAlbum> {
   if (!inTauri) {
     const built = await devBuild();
@@ -204,6 +207,7 @@ export async function buildAlbum(
     densite,
     title,
     legendes,
+    theme,
   });
   await chargeGeometrie();
   return built;
@@ -438,6 +442,46 @@ export async function choisirPolice(rang: number): Promise<Police> {
   return invoke<Police>("choisir_police", { rang });
 }
 
+/**
+ * Les faces d'un thème pour l'album ouvert. Dans l'application, le moteur les
+ * **écrit** à côté d'`album.json` (`poser_polices`, l'unique effet de bord du
+ * thème) quand `ecrire`, et rend les fiches ; sans, il les décrit seulement :
+ * c'est le cas du thème qu'on retire. Dans un navigateur (dev, démo), il n'y a rien à
+ * écrire : les six faces embarquées sont servies par le site (`themeWeb.ts`).
+ */
+export async function themeFaces(id: string, ecrire: boolean): Promise<Faces> {
+  if (inTauri) return invoke<Faces>("theme_faces", { id, ecrire });
+  const theme = themeDe(id);
+  return theme ? facesWebDuTheme(theme, import.meta.env.BASE_URL) : {};
+}
+
+/** Remettre `police.ttf|otf` d'après sa copie quand la fiche et le fichier ne
+ *  s'accordent plus (⌘Z, ⌘⇧Z d'un thème). Vrai : le fichier a changé, relire les
+ *  octets. Sans moteur (navigateur), les faces sont servies par leur fiche :
+ *  rien à réparer. */
+export async function reparerPolice(police: Police | null): Promise<boolean> {
+  if (!inTauri) return false;
+  return invoke<boolean>("reparer_police", { police });
+}
+
+/** Les octets d'une face de thème pour un **aperçu** : rien n'est écrit à côté
+ *  de l'album (`theme_face_octets`). `null` quand le thème n'a pas cette face
+ *  ou que la face n'est pas embarquée : l'aperçu garde alors la face du livre. */
+export async function themeFaceOctets(
+  theme: Theme,
+  titres: boolean,
+): Promise<ArrayBuffer | null> {
+  const famille = titres ? theme.police_titres : theme.police_texte;
+  if (!famille) return null;
+  try {
+    if (inTauri) return await invoke<ArrayBuffer>("theme_face_octets", { id: theme.id, titres });
+    const adresse = adresseDeFamilleWeb(famille, import.meta.env.BASE_URL);
+    return adresse ? await (await fetch(adresse)).arrayBuffer() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Les faces d'une famille, avec leur rang dans la liste que tient le
  *  moteur : là où les boutons gras et italique d'un bloc cherchent la face
  *  qui le dit. Vide hors de l'application, comme la liste elle-même. */
@@ -458,6 +502,12 @@ export async function poserPoliceObjet(rang: number): Promise<Police> {
  *  comme au PDF. */
 export async function policeObjetOctets(fichier: string): Promise<ArrayBuffer> {
   if (inTauri) return invoke<ArrayBuffer>("police_objet_octets", { fichier });
+  const web = adresseDeFaceWeb(fichier);
+  if (web) {
+    const res = await fetch(web);
+    if (!res.ok) throw new Error("fichier_absent");
+    return res.arrayBuffer();
+  }
   const res = await fetch(`/__dev/police-objet?fichier=${encodeURIComponent(fichier)}`);
   if (!res.ok) throw new Error(await res.text());
   return res.arrayBuffer();
@@ -478,6 +528,8 @@ export async function policeEtat(fichier?: string): Promise<PoliceEtat> {
  *  this side, so screen and paper cannot answer differently. */
 export async function policeOctets(fichier?: string): Promise<ArrayBuffer> {
   if (inTauri) return invoke<ArrayBuffer>("police_octets", { fichier: fichier ?? null });
+  const web = fichier ? adresseDeFaceWeb(fichier) : undefined;
+  if (web) return (await fetch(web)).arrayBuffer();
   const res = await fetch(
     `/__dev/police${fichier ? `?fichier=${encodeURIComponent(fichier)}` : ""}`,
   );

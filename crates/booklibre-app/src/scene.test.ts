@@ -811,3 +811,28 @@ describe("la page collée dans la couverture", () => {
     expect(pageDePose(3, cp, false)).toBe(false);
   });
 });
+
+describe("la face des titres (T-s2)", () => {
+  // Même règle que `scene.rs::la_legende_de_chapitre_se_mesure_dans_la_face_des_titres` :
+  // une mesure double dans la face des titres, et seule l'encre de la légende
+  // de chapitre en est changée.
+  const large = (s: string, tailleMm: number, famille?: string) =>
+    mesure(s, tailleMm) * (famille ? 2 : 1);
+  const chapitre = (o: ReturnType<typeof sceneOf>) =>
+    o.objects.find((x) => x.role.role === "chapter_caption")!;
+
+  it("mesure la légende de chapitre dans la face des titres, et le dit au rendu", () => {
+    const p = { ...planche("duo", 2), caption: "Corse, 2013" };
+    const sans = sceneOf(p, g, large);
+    const avec = sceneOf(p, g, large, "booklibre-objet-Titres");
+    expect(chapitre(avec).rect.w).toBeCloseTo(2 * chapitre(sans).rect.w, 9);
+    expect(chapitre(avec).role).toMatchObject({ famille: "booklibre-objet-Titres" });
+    expect("famille" in chapitre(sans).role).toBe(false);
+    expect(avec.objects.length).toBe(sans.objects.length);
+  });
+
+  it("sans face des titres, la scène est celle d'avant", () => {
+    const p = { ...planche("duo", 2), caption: "Corse, 2013" };
+    expect(sceneOf(p, g, large, undefined)).toEqual(sceneOf(p, g, large));
+  });
+});

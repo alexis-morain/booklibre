@@ -155,6 +155,11 @@
       "imprimeur",
       "pas"
     ],
+    "police_desaccord": [
+      "annoncee",
+      "trouvee"
+    ],
+    "police_desaccord.rechoisir": [],
     "quatrieme_deborde": [
       "n"
     ],
@@ -209,6 +214,7 @@
     "objet_coupe",
     "objet_pli",
     "pagination",
+    "police_desaccord",
     "quatrieme_deborde",
     "quatrieme_resolution",
     "quatrieme_zone_sure",

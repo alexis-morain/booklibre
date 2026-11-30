@@ -213,6 +213,9 @@ fn open_album(path: String, state: State<'_, AppState>) -> Result<OpenedAlbum, S
 /// d'avant ces gestes-là.
 fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<OpenedAlbum, String> {
     let (dir, mut album, thumbs) = load_album(Path::new(&path))?;
+    // Un album rouvert dont la fiche et `police.ttf` ne s'accordent plus (un ⌘Z
+    // enregistré) se répare ici, avant tout rendu.
+    reparer_la_police(&dir, &album);
     // Sous le bac à sable, l'accès aux photos s'ouvre avant toute lecture, et
     // reste ouvert tant que l'album l'est. Ailleurs, `ouvrir` ne fait rien.
     let acces = signet::ouvrir(&dir);
@@ -653,7 +656,43 @@ fn thumb(src: String, state: State<'_, AppState>) -> Result<tauri::ipc::Response
 /// user's work, a crash mid-write must not cost it. `elaguer` is the closing
 /// of the session (⌘S, fermer, ouvrir un autre, quitter); the automatic
 /// write never prunes.
+/// Remettre en place la face que la fiche de l'album annonce, quand le fichier
+/// `police.ttf|otf` porte autre chose et qu'une copie du dossier convient
+/// (`font::reparer_la_face`) : après un ⌘Z ou un ⌘⇧Z de thème, avant toute
+/// écriture, tout rendu, toute ouverture. Un échec ne ferme rien : le prévol et le
+/// rendu disent le désaccord.
+fn reparer_la_police(dir: &Path, album: &Album) -> bool {
+    match booklibre_core::font::reparer_la_face(dir, album.police.as_ref()) {
+        Ok(fait) => {
+            if fait {
+                booklibre_core::log::line("police du livre remise d'après sa copie");
+            }
+            fait
+        }
+        Err(e) => {
+            booklibre_core::log::line(&format!("réparation de la police : {e}"));
+            false
+        }
+    }
+}
+
+/// La fiche de la face du livre que l'éditeur tient, rendue au dossier avant de
+/// la charger : vrai quand le fichier a été remis en place, et alors l'écran
+/// relit les octets.
+#[tauri::command]
+fn reparer_police(
+    police: Option<booklibre_core::model::Police>,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    let dir = dossier_ouvert(&state)?;
+    match booklibre_core::font::reparer_la_face(&dir, police.as_ref()) {
+        Ok(fait) => Ok(fait),
+        Err(e) => Err(format!("{e}")),
+    }
+}
+
 fn enregistrer(dir: &Path, album: &Album, elaguer: bool) -> Result<(), String> {
+    reparer_la_police(dir, album);
     booklibre_core::write_album_json(dir, album)
         .map(|_| ())
         .map_err(|e| format!("{e:#}"))?;
@@ -778,6 +817,85 @@ fn polices_de_famille(famille: String, state: State<'_, AppState>) -> Vec<Police
         .filter(|(_, i)| i.face.famille == famille)
         .map(|(rang, i)| PoliceOfferte::de(rang, i))
         .collect()
+}
+
+/// Les faces d'un thème, **posées** à côté de l'album de `dir` et rendues
+/// résolues (T-s2). L'unique effet de bord du thème : le moteur copie les
+/// fichiers (`poser_polices`), l'écran applique ou retire par `apply`, donc ⌘Z
+/// annule le choix et ⌘S le grave. Les faces que le binaire porte passent
+/// d'abord (même album, même PDF partout) ; les installées ne sont lues que si
+/// une famille du thème n'est pas embarquée.
+fn faces_du_theme(
+    dir: &Path,
+    theme: &booklibre_core::theme::Theme,
+) -> Result<booklibre_core::theme::Faces, String> {
+    let installees = if theme_porte_des_familles_installees(theme) {
+        polices_de_la_machine()
+    } else {
+        Vec::new()
+    };
+    booklibre_core::theme::poser_polices_atomique(dir, theme, &installees)
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// Les faces d'un thème pour l'album ouvert, rendues pour `appliquer_theme` et
+/// `retirer_theme` côté écran. `ecrire` : le moteur les **pose** à côté
+/// d'`album.json` (le thème qu'on applique). Sans : il se contente de les
+/// décrire, le disque intact (le thème qu'on retire, dont la face ne doit pas
+/// écraser `police.ttf`, peut-être choisie par la personne).
+#[tauri::command]
+fn theme_faces(
+    id: String,
+    ecrire: bool,
+    state: State<'_, AppState>,
+) -> Result<booklibre_core::theme::Faces, String> {
+    let theme =
+        booklibre_core::theme::par_id(&id).ok_or_else(|| format!("thème inconnu : {id}"))?;
+    if !ecrire {
+        let installees = if theme_porte_des_familles_installees(theme) {
+            polices_de_la_machine()
+        } else {
+            Vec::new()
+        };
+        return booklibre_core::theme::decrire_polices(theme, &installees)
+            .map_err(|e| format!("{e:#}"));
+    }
+    let dir = {
+        let guard = state.open.lock().unwrap();
+        guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
+    };
+    faces_du_theme(&dir, theme)
+}
+
+/// Le thème nomme-t-il une famille que le binaire ne porte pas ? Alors seulement
+/// la machine est parcourue.
+fn theme_porte_des_familles_installees(theme: &booklibre_core::theme::Theme) -> bool {
+    [&theme.police_texte, &theme.police_titres]
+        .into_iter()
+        .flatten()
+        .any(|n| booklibre_core::theme::face_embarquee(n).is_none())
+}
+
+/// Les octets d'une face embarquée d'un thème, **sans rien écrire** : c'est ce
+/// que l'aperçu d'un choix dessine avant que personne n'ait rien choisi
+/// (écrire `police.ttf` pour regarder écraserait la face du livre). `titres` :
+/// la face des titres, sinon celle du texte. Rejette quand le thème n'a pas
+/// cette face, ou qu'elle n'est pas embarquée : l'aperçu reste alors dans la
+/// face du livre.
+#[tauri::command]
+fn theme_face_octets(id: String, titres: bool) -> Result<tauri::ipc::Response, String> {
+    let theme =
+        booklibre_core::theme::par_id(&id).ok_or_else(|| format!("thème inconnu : {id}"))?;
+    let famille = if titres {
+        theme.police_titres.as_deref()
+    } else {
+        theme.police_texte.as_deref()
+    }
+    .ok_or("ce thème ne nomme pas cette face")?;
+    let octets = booklibre_core::theme::face_embarquee(famille)
+        .ok_or("face non embarquée")?
+        .to_vec();
+    Ok(tauri::ipc::Response::new(octets))
 }
 
 /// Copier une face à côté de l'album pour un bloc, et la décrire. Même règle
@@ -921,8 +1039,7 @@ fn police_absents(album: Album, state: State<'_, AppState>) -> Result<Vec<String
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let face =
-        booklibre_core::font::face_album(&dir, album.police.as_ref().map(|p| p.fichier.as_str()));
+    let face = booklibre_core::font::face_album_fiche(&dir, album.police.as_ref());
     let mut textes: Vec<(&str, Option<&booklibre_core::model::Police>)> =
         vec![(album.title.as_str(), None)];
     if let Some(c) = &album.cover {
@@ -1144,10 +1261,18 @@ async fn build_album_from_folder(
     title: Option<String>,
     langue: String,
     legendes: Option<booklibre_core::model::Legendes>,
+    // Le thème choisi à la création (T-s2), ou « Sans thème ».
+    theme: Option<String>,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<BuiltAlbum, String> {
     let langue = langue_de(&langue)?;
+    let theme = match theme {
+        None => None,
+        Some(id) => Some(
+            booklibre_core::theme::par_id(&id).ok_or_else(|| format!("thème inconnu : {id}"))?,
+        ),
+    };
     let trim = booklibre_core::format::parse(&format).map_err(|e| e.to_string())?;
     let densite = booklibre_core::layout::Densite::par_id(&densite)
         .ok_or_else(|| format!("densité inconnue : {densite}"))?;
@@ -1163,6 +1288,24 @@ async fn build_album_from_folder(
     state.cancel_build.store(false, Ordering::Relaxed);
     let flag = state.cancel_build.clone();
     let report = tauri::async_runtime::spawn_blocking(move || {
+        // Le thème est posé **avant** la première composition : son rythme et ses
+        // mots sous les photos comptent dès le premier album, ses faces sont déjà
+        // à côté d'`album.json`, et la composition pose ses fonds de page.
+        let mut densite = densite;
+        let mut legendes = legendes;
+        let mut legendes_de_voyage = true;
+        let (mut police, mut police_titres, mut nom_du_theme) = (None, None, None);
+        if let Some(t) = theme {
+            std::fs::create_dir_all(&build_out).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let faces = faces_du_theme(&build_out, t).map_err(|e| anyhow::anyhow!(e))?;
+            let c = booklibre_core::theme::pour_la_creation(t, legendes, langue);
+            densite = c.densite.unwrap_or(densite);
+            legendes = c.legendes;
+            legendes_de_voyage = c.legendes_de_voyage_par_defaut;
+            police = faces.texte;
+            police_titres = faces.titres;
+            nom_du_theme = Some(t.id.clone());
+        }
         booklibre_core::build_album(
             &photos,
             &build_out,
@@ -1170,6 +1313,10 @@ async fn build_album_from_folder(
                 title,
                 spreads: spreads.clamp(8, 200),
                 trim,
+                police,
+                police_titres,
+                theme: nom_du_theme,
+                legendes_de_voyage_par_defaut: legendes_de_voyage,
                 progress: Box::new(move |line| {
                     booklibre_core::log::line(line);
                     let _ = emitter.emit("build:progress", line);
@@ -3355,6 +3502,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             open_album,
+            theme_faces,
+            reparer_police,
+            theme_face_octets,
             thumb,
             save_album,
             ecrire_album,

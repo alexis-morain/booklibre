@@ -48,10 +48,21 @@ export type Theme = {
 export type Faces = { texte?: Police | null; titres?: Police | null };
 
 let themesPosees: Theme[] = [];
+const abonnes = new Set<() => void>();
 
 /** Poser les thèmes. Appelé une fois par `bridge.ts`, au démarrage. */
 export function setThemes(t: Theme[]): void {
   themesPosees = t;
+  abonnes.forEach((cb) => cb());
+}
+
+/** Être prévenu quand la liste arrive (`useSyncExternalStore`) : l'écran de
+ *  création peut s'afficher avant que le moteur ait répondu. */
+export function surLesThemes(cb: () => void): () => void {
+  abonnes.add(cb);
+  return () => {
+    abonnes.delete(cb);
+  };
 }
 
 export function themes(): Theme[] {
@@ -178,4 +189,42 @@ export function retirerTheme(album: Album, theme: Theme, faces: Faces = {}): Alb
   }
   a = coupe(a, "theme");
   return a;
+}
+
+/** Un thème avec ses faces résolues : ce que `changerDeTheme` lit de chaque côté. */
+export type ThemeEtFaces = { theme: Theme; faces: Faces };
+
+/**
+ * Passer d'un thème à un autre, ou à « Sans thème » (`null`), **en un seul
+ * album** : `retirerTheme(ancien)` puis `appliquerTheme(nouveau)`, donc un seul
+ * pas d'annulation pour l'appelant. Pure.
+ *
+ * Les règles sont celles de T-s1, sans en ajouter : retirer compare les valeurs
+ * (ce que l'utilisateur a changé reste), poser écrase les planches non
+ * épinglées. « Sans thème » ne fait que retirer.
+ *
+ * `langue` est celle de l'interface : des légendes que le thème fait naître,
+ * parce que l'album n'avait aucun réglage, parlent cette langue-là et non le
+ * français que le miroir du moteur prend par défaut. Un réglage que l'album
+ * avait déjà garde la sienne.
+ */
+export function changerDeTheme(
+  album: Album,
+  ancien: ThemeEtFaces | null,
+  nouveau: ThemeEtFaces | null,
+  langue?: Legendes["langue"],
+): Album {
+  const sans = ancien ? retirerTheme(album, ancien.theme, ancien.faces) : album;
+  if (!nouveau) return sans;
+  const avec = appliquerTheme(sans, nouveau.theme, nouveau.faces);
+  if (langue && avec.legendes && !sans.legendes) {
+    return { ...avec, legendes: { ...avec.legendes, langue } };
+  }
+  return avec;
+}
+
+/** La densité d'un album change-t-elle d'un état à l'autre ? Absente vaut
+ *  `equilibree`. Ce que la phrase « la prochaine recomposition… » conditionne. */
+export function densiteChange(avant: Album, apres: Album): boolean {
+  return (avant.densite ?? "equilibree") !== (apres.densite ?? "equilibree");
 }

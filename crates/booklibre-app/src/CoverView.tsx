@@ -9,7 +9,7 @@
 // arithmetic as `cover.rs`, and the parity check compares the two.
 
 import { useEffect, useRef, useState } from "react";
-import { afficher } from "./font";
+import { afficher, faceObjetManque, familleObjet, pile } from "./font";
 import {
   Album,
   Cover,
@@ -74,6 +74,11 @@ export function CoverView({
   onPolices?: () => void;
 }) {
   const cover: Cover = album.cover ?? { title: album.title };
+  // La face des titres (T-s2) : le titre de couverture et celui du dos s'y
+  // dessinent, comme au PDF ; le sous-titre reste dans la face du livre.
+  const titres = album.police_titres;
+  const faceDesTitres =
+    titres && !faceObjetManque(titres.fichier) ? pile(familleObjet(titres)) : undefined;
   // Text fields edit a local form and land on the undo stack at blur:
   // one ⌘Z per field touched, not one per keystroke.
   const [form, setForm] = useState<Cover>(cover);
@@ -183,7 +188,7 @@ export function CoverView({
             }
           >
             {spine >= SPINE_TEXT_MIN_MM && (
-              <span className="cover-spine-title">{afficher(form.title || album.title)}</span>
+              <span className="cover-spine-title" style={{ fontFamily: faceDesTitres }}>{afficher(form.title || album.title)}</span>
             )}
           </div>
         )}
@@ -203,6 +208,7 @@ export function CoverView({
           <div className="cover-titles" onClick={(e) => e.stopPropagation()}>
             <input
               className="cover-title-input"
+              style={{ fontFamily: faceDesTitres }}
               value={form.title}
               placeholder={album.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}

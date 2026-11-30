@@ -486,6 +486,19 @@ impl Scene {
         mesure: &dyn Fn(&str, f64) -> f64,
         face_objet: &dyn Fn(&crate::model::Objet) -> Option<&'f crate::font::Embarquee>,
     ) -> Self {
+        Self::of_avec_titres(spread, g, mesure, face_objet, None)
+    }
+
+    /// [`Scene::of_avec`] plus la face des titres (T-s2) : la légende de chapitre
+    /// se dessine dans `album.police_titres`, donc son encre se mesure dans
+    /// cette face. `None` : la face du livre, et la scène est celle d'avant.
+    pub fn of_avec_titres<'f>(
+        spread: &Spread,
+        g: &SpreadGeometry,
+        mesure: &dyn Fn(&str, f64) -> f64,
+        face_objet: &dyn Fn(&crate::model::Objet) -> Option<&'f crate::font::Embarquee>,
+        mesure_titres: Option<&dyn Fn(&str, f64) -> f64>,
+    ) -> Self {
         let rects = pdf::slots_for(&spread.template, spread.slots.len(), g);
 
         let mut objects = Vec::with_capacity(spread.slots.len() + 2);
@@ -543,7 +556,13 @@ impl Scene {
             let at = pdf::caption_anchor(&spread.template, &rects, g);
             objects.push(Object {
                 angle: 0.0,
-                rect: ink_box(at.x, at.y, text, pdf::SPREAD_CAPTION_SIZE_PT, mesure),
+                rect: ink_box(
+                    at.x,
+                    at.y,
+                    text,
+                    pdf::SPREAD_CAPTION_SIZE_PT,
+                    mesure_titres.unwrap_or(mesure),
+                ),
 
                 reading,
                 role: Role::ChapterCaption {
@@ -1412,6 +1431,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// T-s2 : la légende de chapitre se dessine dans la face des titres, donc son
+    /// encre se mesure dedans ; sans face des titres, la scène est celle d'avant.
+    #[test]
+    fn la_legende_de_chapitre_se_mesure_dans_la_face_des_titres() {
+        let g = geom();
+        let mut s = spread("duo", 2);
+        s.caption = Some("Corse, 2013".into());
+        let large = |t: &str, pt: f64| regle(t, pt) * 2.0;
+        let chapitre = |scene: &Scene| {
+            scene
+                .objects
+                .iter()
+                .find(|o| matches!(o.role, Role::ChapterCaption { .. }))
+                .map(|o| o.rect)
+                .unwrap()
+        };
+        let sans = Scene::of_avec(&s, &g, &regle, &sans_face_d_objet);
+        let delegue = Scene::of_avec_titres(&s, &g, &regle, &sans_face_d_objet, None);
+        assert_eq!(chapitre(&sans).w, chapitre(&delegue).w);
+        let avec = Scene::of_avec_titres(&s, &g, &regle, &sans_face_d_objet, Some(&large));
+        assert!((chapitre(&avec).w - 2.0 * chapitre(&sans).w).abs() < 1e-9);
+        // Le reste de la scène ne bouge pas.
+        assert_eq!(avec.objects.len(), sans.objects.len());
     }
 
     /// A free object is stored, so it is the one thing on the scene that no

@@ -766,6 +766,115 @@ pub fn face_album(dir: &Path, fichier: Option<&str>) -> FaceAlbum {
     }
 }
 
+/// Le code de refus d'une face dont les octets ne sont pas ceux que la fiche
+/// de l'album annonce (T-s2). Jamais silencieux : le prévol le bloque, le
+/// rendu refuse.
+pub const REFUS_DESACCORD: &str = "police_desaccord";
+
+/// Les deux noms que l'album annonce et que le dossier porte, quand ils
+/// diffèrent : `(annoncé, trouvé)`, en noms PostScript. `None` : ils
+/// s'accordent, ou la fiche n'en dit rien (un album d'avant), ou le fichier
+/// manque (c'est un autre défaut, `fichier_absent`).
+pub fn desaccord_de_la_face(
+    dir: &Path,
+    police: Option<&crate::model::Police>,
+) -> Option<(String, String)> {
+    let p = police?;
+    if p.postscript.is_empty() {
+        return None;
+    }
+    let choix = face_album(dir, Some(&p.fichier));
+    if choix.defaut.is_some() {
+        return None;
+    }
+    let trouve = choix.face.postscript();
+    (trouve != p.postscript).then(|| (p.postscript.clone(), trouve.to_string()))
+}
+
+/// [`face_album`], **jugée contre la fiche** : le fichier du dossier doit être
+/// la face que l'album annonce. Un désaccord (la fiche dit A, les octets sont B,
+/// après un ⌘Z qui a rendu la fiche sans rendre le fichier) n'est pas utilisé en
+/// silence : la face du projet sort avec [`REFUS_DESACCORD`], que l'émetteur
+/// refuse et que le prévol bloque.
+pub fn face_album_fiche(dir: &Path, police: Option<&crate::model::Police>) -> FaceAlbum {
+    let choix = face_album(dir, police.map(|p| p.fichier.as_str()));
+    if choix.defaut.is_none() && desaccord_de_la_face(dir, police).is_some() {
+        return FaceAlbum {
+            face: face_projet(),
+            defaut: Some(REFUS_DESACCORD),
+        };
+    }
+    choix
+}
+
+/// Le préfixe d'une copie de face du livre, nommée par son contenu
+/// (`police-<sha12>.ttf|otf`), gardée à côté d'`album.json` pour qu'un ⌘Z ou
+/// un ⌘⇧Z puisse remettre la face que la fiche annonce. Ne commence ni par
+/// `police.` ni par `objet-` : ni `face_album` ni l'élagage ne les voient.
+pub const PREFIXE_COPIE: &str = "police-";
+
+/// Le nom de la copie d'un contenu.
+pub fn nom_de_copie(octets: &[u8], fichier: &str) -> String {
+    let h = crate::export::empreinte(octets);
+    let hex: String = h[..6].iter().map(|b| format!("{b:02x}")).collect();
+    let ext = if fichier.ends_with(".otf") {
+        "otf"
+    } else {
+        "ttf"
+    };
+    format!("{PREFIXE_COPIE}{hex}.{ext}")
+}
+
+/// Garder une copie de ces octets, nommée par leur contenu, si elle n'y est pas.
+/// Écrite par fichier temporaire puis renommage, comme `album.json`.
+pub fn garder_une_copie(dir: &Path, octets: &[u8], fichier: &str) -> std::io::Result<()> {
+    let cible = dir.join(nom_de_copie(octets, fichier));
+    if cible.is_file() {
+        return Ok(());
+    }
+    let tmp = cible.with_extension("tmp");
+    std::fs::write(&tmp, octets)?;
+    std::fs::rename(&tmp, &cible)
+}
+
+/// **La réparation** : la fiche annonce une face, `police.ttf|otf` en porte une
+/// autre, et une copie du dossier porte la bonne : elle remet la copie en place.
+/// Rend vrai quand le fichier a changé. Rien à réparer (accord, fiche muette,
+/// fichier absent) ou pas de copie qui convienne : faux, et le désaccord reste
+/// à dire (prévol, rendu). C'est un effet de bord isolé : l'appelant le lance
+/// avant tout rendu (ouverture, écriture, changement de fiche).
+pub fn reparer_la_face(dir: &Path, police: Option<&crate::model::Police>) -> std::io::Result<bool> {
+    if desaccord_de_la_face(dir, police).is_none() {
+        return Ok(false);
+    }
+    let Some(p) = police else { return Ok(false) };
+    let ext = if p.fichier.ends_with(".otf") {
+        "otf"
+    } else {
+        "ttf"
+    };
+    for e in std::fs::read_dir(dir)?.filter_map(Result::ok) {
+        let nom = e.file_name().to_string_lossy().into_owned();
+        if !nom.starts_with(PREFIXE_COPIE) || !nom.ends_with(&format!(".{ext}")) {
+            continue;
+        }
+        let Ok(octets) = std::fs::read(e.path()) else {
+            continue;
+        };
+        let Ok(face) = Face::parse(&octets, 0) else {
+            continue;
+        };
+        if face.postscript != p.postscript {
+            continue;
+        }
+        let tmp = dir.join(format!("{}.tmp", p.fichier));
+        std::fs::write(&tmp, &octets)?;
+        std::fs::rename(&tmp, dir.join(&p.fichier))?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 /// The face this crate ships, ready to write with, and the one place that
 /// panics when it is not readable. That is a broken build artifact, not a
 /// user error: falling back to a non-embedded base-14 would be the silent
