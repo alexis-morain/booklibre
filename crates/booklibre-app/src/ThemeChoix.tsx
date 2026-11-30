@@ -5,7 +5,7 @@
 
 import type { ReactNode } from "react";
 import { langue, t } from "./i18n";
-import type { Theme } from "./theme";
+import { themeDe, type Theme } from "./theme";
 
 export function nomDuTheme(theme: Theme): string {
   return langue() === "en" ? theme.nom_en : theme.nom_fr;
@@ -54,6 +54,45 @@ export function ThemeChoix({
     <div className="theme-liste" role="radiogroup" aria-label={t("theme.groupe")}>
       {ligne(null)}
       {themes.map((th) => ligne(th))}
+    </div>
+  );
+}
+
+/**
+ * Le bouton de la barre du haut qui ouvre « Thème et police » : il dit le
+ * thème posé, ou propose d'en choisir un quand l'album n'en a pas — un album
+ * d'avant les thèmes, ou « Sans thème ». Un nom que ce build ne connaît pas
+ * (album d'un Booklibre plus récent) se lit comme « pas de thème » et ne
+ * s'affiche pas : on ne montre jamais un identifiant à qui ne l'a pas écrit.
+ * Sur tout album, pas seulement à la création.
+ */
+export function BoutonTheme({
+  themeId,
+  themes,
+  onClick,
+}: {
+  themeId: string | undefined;
+  themes: Theme[];
+  onClick: () => void;
+}) {
+  const theme = themeId ? themes.find((x) => x.id === themeId) ?? themeDe(themeId) : undefined;
+  return (
+    <button className="link bar-theme" onClick={onClick} title={t("theme.bouton.titre")}>
+      {theme ? t("theme.bouton", { nom: nomDuTheme(theme) }) : t("theme.bouton.aucun")}
+    </button>
+  );
+}
+
+/** La phrase du carnet sous la liste des thèmes : il vient à la composition, et
+ *  Recomposer est le geste explicite pour l'avoir tout de suite (son panneau
+ *  dit déjà que ⌘Z n'y revient pas). */
+export function NoteCarnet({ onRecomposer }: { onRecomposer: () => void }) {
+  return (
+    <div className="encart theme-carnet">
+      <p>{t("theme.carnet.note")}</p>
+      <button type="button" className="btn-second" onClick={onRecomposer}>
+        {t("theme.carnet.recomposer")}
+      </button>
     </div>
   );
 }

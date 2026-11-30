@@ -1,4 +1,5 @@
-// La police de l'album : une face pour tout le livre, copiée à côté
+// Thème et police de l'album. Le thème : un choix posé d'un coup, sur tout album,
+// ancien ou neuf (T-s2). La police : une face pour tout le livre, copiée à côté
 // d'`album.json` pour qu'il voyage.
 //
 // Elle partageait son panneau avec le format jusqu'à la session C3 ; le
@@ -19,7 +20,7 @@ import { useMemo } from "react";
 import { Album, Police } from "./album";
 import { ApercuTheme } from "./ApercuTheme";
 import { changerDeTheme, themeDe, type Theme } from "./theme";
-import { ThemeChoix } from "./ThemeChoix";
+import { NoteCarnet, ThemeChoix } from "./ThemeChoix";
 import { PoliceEtat, PoliceOfferte } from "./bridge";
 import { Dialogue } from "./Dialogue";
 import { t } from "./i18n";
@@ -38,6 +39,7 @@ export function PoliceView({
   album,
   themes,
   onTheme,
+  onRecomposer,
   onClose,
 }: {
   polices: PoliceOfferte[];
@@ -54,6 +56,8 @@ export function PoliceView({
   themes: Theme[];
   /** Un pas d'annulation : poser ce thème, ou « Sans thème » (`null`). */
   onTheme: (id: string | null) => void;
+  /** Ouvrir Recomposer : le geste explicite qui donne le carnet d'un thème tout de suite. */
+  onRecomposer: () => void;
   onClose: () => void;
 }) {
   // Chaque choix, sur l'album lui-même : le résultat exact de `changerDeTheme`,
@@ -82,6 +86,9 @@ export function PoliceView({
               {t("theme.titre")}
             </h3>
             <p className="bascule-intro">{t("theme.intro")}</p>
+            {/* Poser un thème ne recompose pas : son carnet vient à la prochaine
+                composition. Dit, avec le geste pour l'avoir maintenant. */}
+            {album.theme && themeDe(album.theme)?.carnet && <NoteCarnet onRecomposer={onRecomposer} />}
             <ThemeChoix
               nom="theme-album"
               themes={themes}

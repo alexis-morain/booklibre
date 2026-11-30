@@ -534,12 +534,12 @@ export const FR = {
   "bascule.faite": "Album basculé en {w} × {h} mm (⌘Z annule)",
   "bascule.geometrie":
     "la géométrie de ce format n’a pas pu être chargée, rien n’a été appliqué",
-  "bar.format": "Police",
-  "bar.format.titre": "La police de l’album",
+  "bar.format": "Thème et police",
+  "bar.format.titre": "Le thème et la police de l’album",
 
   "erreur.bascule": "Changement de format impossible",
 
-  // -- la police de l'album, dans le panneau Police
+  // -- la police de l'album, dans « Thème et police »
   "police.intro":
     "Une police pour tout le livre : légendes, titres de chapitre, page de garde, colophon, couverture et dos. La police choisie est copiée dans le dossier de l’album, donc l’album s’ouvre et s’imprime pareil sur une machine qui ne l’a pas. Rien n’est recomposé : seules les coupures de ligne suivent.",
   "police.projet": "La police de Booklibre",
@@ -574,7 +574,7 @@ export const FR = {
     "La police de cet album est introuvable dans son dossier. L’album s’affiche et s’exporte dans celle de Booklibre : rechoisissez-en une, ou remettez le fichier en place.",
   "erreur.police": "Police impossible à choisir",
 
-  // -- le thème de l'album (T-s2), à la création et dans le panneau Police
+  // -- le thème de l'album (T-s2), à la création et dans « Thème et police »
   "theme.titre": "Thème",
   "theme.intro":
     "Un thème pose d’un coup les polices, les fonds de page et de couverture, ce qui s’écrit sous les photos et le rythme. Chaque choix est montré sur vos photos. Ce que vous avez réglé vous-même reste : un thème ne reprend que ce qu’il a posé.",
@@ -593,8 +593,16 @@ export const FR = {
   "theme.rythme.equilibree": "équilibré",
   "theme.rythme.dense": "plus dense",
   "erreur.theme": "Thème impossible à poser",
+  "theme.bouton": "Thème : {nom}",
+  "theme.bouton.aucun": "Choisir un thème",
+  "theme.bouton.titre": "Changer le thème et la police de cet album",
+  "theme.carnet.note":
+    "Ce thème compose certaines planches en carnet (photos penchées, bord blanc). Les planches déjà composées ne bougent pas : le carnet vient à la prochaine composition.",
+  "theme.carnet.recomposer": "Recomposer pour l’avoir…",
+  "theme.carnet.status":
+    "Le carnet de ce thème viendra à la prochaine composition (Recomposer…).",
   "setup.theme": "Thème",
-  "setup.theme.note": "Polices, fonds de page et de couverture. Le thème se change ensuite dans le panneau Police.",
+  "setup.theme.note": "Polices, fonds de page et de couverture. Le thème se change ensuite, sur tout album, dans « Thème et police ».",
   "police.refus.illisible": "illisible",
   "police.refus.embarquement_interdit": "sa licence interdit de l’incorporer",
   "police.refus.bitmap_seulement": "pas de contours, seulement des images",
@@ -686,7 +694,7 @@ export const FR = {
   "menu.revenir": "Revenir à l’ouverture de la séance…",
   "menu.exporter": "Exporter…",
   "menu.recomposer": "Recomposer…",
-  "menu.police": "Police…",
+  "menu.police": "Thème et police…",
   "menu.stockage": "Stockage…",
   "menu.fermer.album": "Fermer l’album",
   "menu.edition": "Édition",
@@ -804,7 +812,7 @@ export const FR = {
   "envoi.simple.quatrieme_zone_sure":
     "Le texte de la quatrième frôle la coupe : il risque d’être rogné.",
   "envoi.simple.police_desaccord":
-    "La police de l’album n’est plus celle de son fichier : le livre sortirait dans une autre police que celle choisie. Rechoisissez la police ou le thème dans le panneau Police.",
+    "La police de l’album n’est plus celle de son fichier : le livre sortirait dans une autre police que celle choisie. Rechoisissez la police ou le thème dans « Thème et police ».",
   "envoi.simple.resolution":
     "Cette photo est trop petite pour sa case : elle risque d’imprimer floue. Mettez-la dans une case plus petite, remplacez-la, retirez-la, ou gardez-la.",
   "envoi.simple.zone_sure":
@@ -1229,6 +1237,9 @@ export const FR = {
   "ctx.inserer.apres": "Insérer une planche vide après",
   "ctx.recomposer.planche": "Recomposer cette planche",
   "ctx.mise.en.page": "Changer de mise en page…",
+  "ctx.fond": "Couleur du fond…",
+  "fond.au.pointeur.gauche": "Fond de la page de gauche",
+  "fond.au.pointeur.droite": "Fond de la page de droite",
   "ctx.planche.sans.origine": "Insérée à la main, elle n’a pas de version automatique",
   "ctx.planche.sans.photo": "Une planche sans photo n’a pas de mise en page à changer",
 
@@ -1303,19 +1314,20 @@ export const FR = {
   "objet.couleur.gris70": "Gris 70 %",
   "objet.couleur.terracotta": "Terracotta",
   "objet.couleur.autre": "Autre couleur",
-  "ornement.ajouter": "Ornement",
-  "ornement.ajouter.titre": "Poser un ornement sur cette planche",
+  "decor.ajouter": "Décor",
+  "decor.ajouter.titre": "Poser un sticker ou un ornement sur cette planche",
+  "decor.ajouter.menu": "Ajouter un décor…",
+  "decor.groupe.stickers": "Stickers",
+  "decor.groupe.autres": "Autres stickers",
+  "decor.groupe.ornements": "Ornements : {famille}",
   "ornement.vide":
     "Aucun ornement disponible. Le moteur installé est plus ancien que cette fenêtre.",
   "ornement.famille.fleuron": "Fleurons",
   "ornement.famille.filet": "Filets",
   "ornement.famille.separateur": "Séparateurs",
-  "sticker.ajouter": "Sticker",
-  "sticker.ajouter.titre": "Poser un sticker sur cette planche",
   "sticker.vide":
     "Aucun sticker disponible pour l’instant : le pack arrive avec une prochaine version.",
   "sticker.groupe.theme": "Thème : {nom}",
-  "sticker.groupe.tous": "Tous les stickers",
   "apropos.stickers.nom": "Stickers, pack {pack}",
   "apropos.stickers.quoi":
     "Les dessins en couleur que l’on pose sur une planche, y compris sur une photo. Chaque dessin garde ses couleurs.",
@@ -2079,12 +2091,12 @@ export const EN: Record<Cle, string> = {
   "bascule.faite": "Album switched to {w} × {h} mm (⌘Z undoes)",
   "bascule.geometrie":
     "this format’s geometry could not be loaded; nothing was applied",
-  "bar.format": "Typeface",
-  "bar.format.titre": "The album’s typeface",
+  "bar.format": "Theme and typeface",
+  "bar.format.titre": "The album’s theme and typeface",
 
   "erreur.bascule": "Cannot change format",
 
-  // -- the album's typeface, in the Typeface panel
+  // -- the album's typeface, in “Theme and typeface”
   "police.intro":
     "One typeface for the whole book: captions, chapter titles, half-title, colophon, cover and spine. The face you pick is copied into the album’s folder, so the album opens and prints the same on a machine that does not have it. Nothing is recomposed: only the line breaks follow.",
   "police.projet": "Booklibre’s own typeface",
@@ -2119,7 +2131,7 @@ export const EN: Record<Cle, string> = {
     "This album’s typeface is missing from its folder. The album shows and exports in Booklibre’s own: pick one again, or put the file back.",
   "erreur.police": "Cannot use that typeface",
 
-  // -- the album's theme (T-s2), at creation and in the Typeface panel
+  // -- the album's theme (T-s2), at creation and in “Theme and typeface”
   "theme.titre": "Theme",
   "theme.intro":
     "A theme sets the typefaces, the page and cover backgrounds, what is written under the photos and the pace in one go. Each choice is shown on your own photos. What you set yourself stays: a theme only takes back what it put there.",
@@ -2138,8 +2150,16 @@ export const EN: Record<Cle, string> = {
   "theme.rythme.equilibree": "balanced",
   "theme.rythme.dense": "denser",
   "erreur.theme": "Cannot apply that theme",
+  "theme.bouton": "Theme: {nom}",
+  "theme.bouton.aucun": "Choose a theme",
+  "theme.bouton.titre": "Change this album’s theme and typeface",
+  "theme.carnet.note":
+    "This theme lays some spreads out as scrapbook pages (tilted photos, white border). Spreads already composed do not move: the scrapbook look comes with the next composition.",
+  "theme.carnet.recomposer": "Recompose to get it…",
+  "theme.carnet.status":
+    "This theme’s scrapbook look will come with the next composition (Recompose…).",
   "setup.theme": "Theme",
-  "setup.theme.note": "Typefaces, page and cover backgrounds. The theme can be changed later in the Typeface panel.",
+  "setup.theme.note": "Typefaces, page and cover backgrounds. The theme can be changed later, on any album, in “Theme and typeface”.",
   "police.refus.illisible": "unreadable",
   "police.refus.embarquement_interdit": "its licence forbids embedding",
   "police.refus.bitmap_seulement": "no outlines, images only",
@@ -2214,7 +2234,7 @@ export const EN: Record<Cle, string> = {
   "menu.revenir": "Revert to the start of the session…",
   "menu.exporter": "Export…",
   "menu.recomposer": "Recompose…",
-  "menu.police": "Typeface…",
+  "menu.police": "Theme and typeface…",
   "menu.stockage": "Storage…",
   "menu.fermer.album": "Close the album",
   "menu.edition": "Edit",
@@ -2318,7 +2338,7 @@ export const EN: Record<Cle, string> = {
   "envoi.simple.pagination.decocher_garde":
     "The book has two pages too many for this printer: untick the half-title below.",
   "envoi.simple.police_desaccord":
-    "The album’s typeface is no longer the one in its file: the book would print in another typeface than the one chosen. Choose the typeface or the theme again in the Typeface panel.",
+    "The album’s typeface is no longer the one in its file: the book would print in another typeface than the one chosen. Choose the typeface or the theme again in “Theme and typeface”.",
   "envoi.simple.resolution":
     "This photo is too small for its cell: it may print blurry. Put it in a smaller cell, replace it, remove it, or keep it.",
   "envoi.simple.zone_sure": "A caption sits close to the trim: it may be cut off.",
@@ -2734,6 +2754,9 @@ export const EN: Record<Cle, string> = {
   "ctx.inserer.apres": "Insert an empty spread after",
   "ctx.recomposer.planche": "Recompose this spread",
   "ctx.mise.en.page": "Change layout…",
+  "ctx.fond": "Background colour…",
+  "fond.au.pointeur.gauche": "Left page background",
+  "fond.au.pointeur.droite": "Right page background",
   "ctx.planche.sans.origine": "Inserted by hand, it has no automatic version",
   "ctx.planche.sans.photo": "A spread without photos has no layout to change",
 
@@ -2808,19 +2831,20 @@ export const EN: Record<Cle, string> = {
   "objet.couleur.gris70": "70 % grey",
   "objet.couleur.terracotta": "Terracotta",
   "objet.couleur.autre": "Other colour",
-  "ornement.ajouter": "Ornament",
-  "ornement.ajouter.titre": "Place an ornament on this spread",
+  "decor.ajouter": "Decoration",
+  "decor.ajouter.titre": "Place a sticker or an ornament on this spread",
+  "decor.ajouter.menu": "Add decoration…",
+  "decor.groupe.stickers": "Stickers",
+  "decor.groupe.autres": "Other stickers",
+  "decor.groupe.ornements": "Ornaments: {famille}",
   "ornement.vide":
     "No ornament available. The engine installed is older than this window.",
   "ornement.famille.fleuron": "Fleurons",
   "ornement.famille.filet": "Rules",
   "ornement.famille.separateur": "Dividers",
-  "sticker.ajouter": "Sticker",
-  "sticker.ajouter.titre": "Place a sticker on this spread",
   "sticker.vide":
     "No sticker available yet: the pack comes with a later version.",
   "sticker.groupe.theme": "Theme: {nom}",
-  "sticker.groupe.tous": "All stickers",
   "apropos.stickers.nom": "Stickers, {pack} pack",
   "apropos.stickers.quoi":
     "The coloured drawings one places on a spread, photos included. Each drawing keeps its own colours.",

@@ -506,31 +506,55 @@ textarea {
   );
 }
 
-/* Le sélecteur d'ornements, sur le popover du sélecteur de gabarit : même
-   ancrage, même surface, même défilement. Ce qu'il montre est le dessin lui
-   même, donc une case n'a pas de libellé — le nom du pack est au survol et
-   dans l'arbre d'accessibilité. */
+/* Le panneau « Décor » (stickers puis ornements) : un panneau flottant dont la
+   position, la largeur et la hauteur maximale sont posées en ligne par
+   `placerPanneau` — tout entier dans la fenêtre, défilement interne. Ce qu'il
+   montre est le dessin lui-même, donc une case n'a pas de libellé : le nom du
+   pack est au survol et dans l'arbre d'accessibilité. */
 .orn {
   position: relative;
   display: inline-flex;
 }
 
-.orn-panel {
-  position: absolute;
-  z-index: 30;
-  bottom: calc(100% + 8px);
-  left: 0;
+.decor-panel {
+  position: fixed;
+  z-index: 40;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: max-content;
-  max-width: min(560px, 84vw);
-  max-height: min(62vh, 520px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
   padding: 10px;
   background: var(--ground);
   box-shadow: var(--shadow-float);
   border-radius: var(--r-panel);
+}
+
+/* Les ornements, sous les stickers : un filet les sépare, une fois. */
+.orn-groupe-premier {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.decor-panel > .orn-groupe-premier:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* La note du carnet, dans « Thème et police » : un encart pâle (jamais un bord
+   coloré), une phrase et le geste pour l'avoir tout de suite. */
+.theme-carnet {
+  margin: 10px 0 14px;
+  background: var(--table);
+}
+
+.theme-carnet p {
+  margin: 0 0 8px;
+}
+
+.fond-au-pointeur .fond-phrase {
+  margin: 8px 0 0;
 }
 
 .orn-vide {
@@ -565,8 +589,8 @@ textarea {
 .orn-option {
   display: grid;
   place-items: center;
-  width: 88px;
-  height: 56px;
+  width: 96px;
+  height: 60px;
   padding: 6px;
   border: 1px solid transparent;
   color: var(--ink);
@@ -577,10 +601,11 @@ textarea {
   border-color: var(--ink-muted);
 }
 
-/* Un sticker garde ses couleurs : sa case est un peu plus haute et carrée. */
+/* Un sticker garde ses couleurs : sa case est carrée, et assez grande pour
+   qu'on le reconnaisse (72 px : sept par ligne dans les 560 px du panneau). */
 .stk-option {
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
 }
 
 .orn-dessin {
@@ -5587,14 +5612,6 @@ button.envoi-defaut-ou:focus-visible {
   font-size: var(--fs-12);
 }
 
-/* La grille d'ornements ouverte depuis le menu : la même, posée au point du
-   clic plutôt qu'au-dessus de son bouton. */
-.orn-panel.au-pointeur {
-  position: fixed;
-  z-index: 40;
-  bottom: auto;
-}
-
 /* ---- Commander, par le relais (S-s3) -------------------------------------- */
 
 /* Commander sits under the prepared folder, the same weight as Préparer:
@@ -6592,8 +6609,7 @@ button.envoi-defaut-ou:focus-visible {
   text-overflow: ellipsis;
 }
 
-.props .tpl-panel,
-.props .orn-panel {
+.props .tpl-panel {
   top: calc(100% + 6px);
   bottom: auto;
   left: auto;

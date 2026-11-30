@@ -76,3 +76,59 @@ export function styleFixeAGauche(
 ): { position: "fixed"; bottom: "auto"; left: "auto"; top: number; right: number; maxHeight: number } {
   return { position: "fixed", bottom: "auto", left: "auto", ...placerAGauche(ancre, fenetre) };
 }
+
+/** La largeur et la hauteur qu'un panneau de choix (décor, fond de page)
+ *  demande au plus, et la hauteur sous laquelle il cesse d'être lisible : en
+ *  deçà, il prend la fenêtre entière plutôt que le reste d'un seul côté. */
+export const PANNEAU_LARGEUR_MAX = 560;
+export const PANNEAU_HAUTEUR_MAX = 560;
+export const PANNEAU_HAUTEUR_LISIBLE = 300;
+
+export type PlacementPanneau = { left: number; top: number; width: number; maxHeight: number };
+
+/**
+ * Où poser un panneau de choix, en pixels de la fenêtre, pour qu'il y tienne
+ * **tout entier** à toute taille : sous son ancre (un bouton, ou le point d'un
+ * clic droit), retourné au-dessus quand le dessous ne suffit pas, sur la
+ * hauteur de la fenêtre quand aucun des deux ne donne une taille lisible. Il
+ * défile en interne (`maxHeight`) au lieu de sortir.
+ *
+ * `voulu` est sa taille naturelle : sa largeur est rabattue sur celle de la
+ * fenêtre, sa hauteur plafonnée. Le défaut d'avant était de laisser le CSS
+ * trouver la place — sous un bouton posé en bas de la colonne il ne restait
+ * que 142 px, et près du bord droit un panneau en position fixe se rétrécissait
+ * à ce qui restait à sa droite.
+ */
+export function placerPanneau(
+  ancre: Boite,
+  voulu: { w: number; h: number },
+  fenetre: { w: number; h: number },
+  options: { aDroite?: boolean; bas?: number } = {},
+): PlacementPanneau {
+  const point = ancre.left === ancre.right && ancre.top === ancre.bottom;
+  const ecart = point ? 0 : 6;
+  const width = Math.min(voulu.w, PANNEAU_LARGEUR_MAX, fenetre.w - 2 * ECART);
+  const gauche = options.aDroite ? ancre.right - width : ancre.left;
+  const left = Math.max(ECART, Math.min(gauche, fenetre.w - ECART - width));
+
+  const bas = options.bas ?? fenetre.h;
+  const voulue = Math.min(voulu.h, PANNEAU_HAUTEUR_MAX, fenetre.h - 2 * ECART);
+  // Deux régions, chacune bornée par la fenêtre : sous l'ancre, au-dessus.
+  const dessousTop = Math.max(ECART, ancre.bottom + ecart);
+  const dessus = Math.min(ancre.top - ecart, fenetre.h - ECART) - ECART;
+  const dessousBas = bas - ECART;
+  const dessous = dessousBas - dessousTop;
+  const auDessus = (h: number) => Math.min(ancre.top - ecart, fenetre.h - ECART) - h;
+
+  if (dessous >= voulue) return { left, top: dessousTop, width, maxHeight: voulue };
+  if (dessus >= voulue) return { left, top: auDessus(voulue), width, maxHeight: voulue };
+  const lisible = Math.min(voulue, PANNEAU_HAUTEUR_LISIBLE);
+  const meilleur = Math.max(dessous, dessus);
+  if (meilleur >= lisible) {
+    return dessous >= dessus
+      ? { left, top: dessousTop, width, maxHeight: dessous }
+      : { left, top: auDessus(dessus), width, maxHeight: dessus };
+  }
+  const maxHeight = Math.min(voulue, fenetre.h - 2 * ECART);
+  return { left, top: Math.max(ECART, Math.min(ancre.top, fenetre.h - ECART - maxHeight)), width, maxHeight };
+}

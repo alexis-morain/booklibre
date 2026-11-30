@@ -1194,7 +1194,7 @@ nomme le `.toml` non inscrit et compare les fichiers en valeurs (CRLF de Windows
 **Un choix, deux endroits, un pas d'annulation.** `ThemeChoix.tsx` est un groupe de radios natifs
 (« Sans thème » d'abord, puis les cinq thèmes de `themes()`, noms FR/EN) : flèches, état et nom
 accessible viennent du navigateur. La création le pose avant « Dates et lieux » (`theme: null` par
-défaut) ; le panneau « Police » (`PoliceView`, intitulé `bar.format`) en tête, section « Thème ».
+défaut) ; le panneau **« Thème et police »** (`PoliceView`, intitulé `bar.format`) en tête, section « Thème » — **sur tout album, ancien ou neuf** (voir « Les retours d'Alexis, première passe »).
 `App::changerLeTheme` → `theme.ts::changerDeTheme(album, ancien, nouveau, langue)` (pure, testée :
 égale `retirerTheme` puis `appliquerTheme`, aller-retour A → B → A exact, valeurs de la main gardées,
 un `apply` donc un ⌘Z). Les mots sous les photos sont lus (`mentionsPhotos`) **avant** l'`apply`, pour
@@ -1248,7 +1248,7 @@ puis renomme. Test : `un_desaccord_de_face_est_signale_refuse_puis_repare_dans_l
 sort en X, ⌘⇧Z en Y ; l'accord ne change rien). Les copies inutilisées ne sont pas élaguées (de l'ordre de
 l'octet par face, 0,1 à 0,8 Mo chacune) : un élagage à la sauvegarde est une suite possible.
 La liste des caractères absents à l'écran (`police_absents`) ne lit toujours que la face du livre.
-Dans un navigateur le bouton « Police » de la barre latérale s'ouvre dès que des thèmes sont chargés (le
+Dans un navigateur le bouton « Thème et police » de la barre latérale et celui de la barre du haut s'ouvrent dès que des thèmes sont chargés (le
 panneau n'y sert que par eux) ; l'application, elle, l'ouvre toujours.
 
 ### La quatrième (1.2-d)
@@ -1573,19 +1573,17 @@ pour un nom que le moteur ignore aussi. Le sélecteur, lui, ne lit que les propo
 donner les connus. En développement, `BOOKLIBRE_STICKERS_DE_TEST=1` met le pack d'essai dans
 `/__dev/stickers` pour voir le sélecteur plein.
 
-**`StickerPicker.tsx`** est le popover d'`OrnementPicker` (mêmes classes `orn-*`, `stk-panel` en
-plus) : bouton « Sticker » à côté de « Ornement », entrée « Sticker » dans le menu d'une page (la
-grille au pointeur est `GrilleAuPointeur`, commune aux deux). **Groupes** (`sticker.ts::groupes`) :
-le thème de l'album (`album.theme`, champ `stickers` du `.toml`, un sticker désigné par son seul
-identifiant) dans l'ordre du thème, puis « Tous les stickers » sans doublon ; un identifiant que le
-pack n'a pas est passé, un groupe vide n'existe pas. Un bouton natif par sticker, nommé par
-`titre_fr`/`titre_en`. Aucun sticker proposé : une phrase (`sticker.vide`), pas de bouton mort.
+**`StickerPicker.tsx` a été fusionné avec le sélecteur d'ornements** dans `DecorPicker.tsx` (voir « Le panneau
+Décor »). Ce qui reste de S-s2 : les **groupes** (`sticker.ts::groupes`) — le thème de l'album (`album.theme`, champ
+`stickers` du `.toml`, un sticker désigné par son seul identifiant) dans l'ordre du thème, puis les autres sans
+doublon ; un identifiant que le pack n'a pas est passé, un groupe vide n'existe pas. Un bouton natif par sticker,
+nommé par `titre_fr`/`titre_en`. Aucun sticker proposé : une phrase (`sticker.vide`), pas de bouton mort.
 **Pose** : `addSticker` et `addOrnement` passent par `addDessin` (naissance hors des cases, tiers de
 page, rapport du dessin). **Presse-papier** : `lire` accepte un sticker de tout pack non vide, sans
 couleur ; un nom inconnu se colle et se dessine « Sticker absent ». **À propos** : une ligne par pack
 proposé, licence et auteur de ses métadonnées (`attributions`), rien tant que le pack est vide.
 **Le focus après la pose reste au corps de la page, exprès.** Un bouton qui le garderait (le
-déclencheur « Sticker » ou « Ornement ») ferait renvoyer les flèches par le gestionnaire global
+déclencheur « Décor ») ferait renvoyer les flèches par le gestionnaire global
 d'`App` (un `BUTTON` focalisé garde ses touches), et le proxy de l'objet posé les prendrait pour
 marcher d'une case à l'autre au lieu de pousser l'objet. Au corps, les flèches poussent l'objet
 (`nudgeObjet`). Les grilles ouvertes depuis le menu se ferment au changement d'album, de planche ou de vue.
@@ -1623,6 +1621,83 @@ passe PDF/A-2b (`un_sticker_de_chaque_theme_passe_pdf_a_2b`, veraPDF requis comm
 tournée, phare), sans le ralentir (1,14 s avant et après). **Poids** :
 `docs/mesures/2026-11-30-le-pack-de-stickers.json` (+165 Ko au binaire, rien au bundle web ; `--dump-stickers`
 pèse 1,1 Mo en JSON et part **deux fois** à l'ouverture, `stickers` et `stickers_connus`).
+
+### Les retours d'Alexis, première passe (UX1)
+
+Quatre retours après l'essai de l'app installée depuis `main` (`9c4e5ee`), une PR.
+
+**Le thème sur tout album (cause).** Rien dans le code ne refusait un album sans `album.theme` :
+`changerDeTheme(album, null, …)` pose sur un album d'avant les thèmes (test `un album d'avant les thèmes`),
+`ThemeChoix` coche « Sans thème » quand le nom manque, la commande n'a pas de garde. **Le défaut était
+d'écran** : le choix ne vivait que dans un panneau nommé **« Police »**, ouvert depuis le pied de la barre
+latérale ou Fichier → « Police… », et la barre latérale **se replie d'elle-même sous 1180 px**. Rien ne disait
+« thème » hors du panneau, et à 900 px l'entrée n'était même pas à l'écran. Désormais : le panneau s'appelle
+**« Thème et police »** (barre latérale, menu Fichier, titre du panneau, phrases des défauts), et **la barre du
+haut porte un bouton** (`ThemeChoix.tsx::BoutonTheme`, `.bar-theme`) qui dit « Thème : Vacances » ou, sur un album
+sans thème, **« Choisir un thème »** ; il est là à toute largeur, sur tout album. Un nom de thème que ce build ne
+connaît pas se lit « pas de thème » et ne s'affiche pas. Rien de neuf côté données : un thème posé, c'est
+`changerLeTheme`, un `apply`, un ⌘Z, aucune photo déplacée ni gabarit changé (testé et vu au navigateur sur une copie
+d'album à `version` ancienne). `police_desaccord` et la réparation des faces n'ont pas bougé.
+**Le carnet vient à la composition**, il n'est pas appliqué à l'album existant : `Theme.carnet` est une consigne de
+composition que le Composer lit par `album.theme`. L'écran le dit au lieu de le taire : `theme.ts::carnetAVenir`
+(le thème demande le carnet et l'album n'y était pas) ajoute une phrase à la ligne d'état, et le panneau montre
+`NoteCarnet` (« le carnet vient à la prochaine composition ») avec un bouton **« Recomposer pour l'avoir… »**, qui
+ouvre Recomposer. **Ce n'est pas annulable par ⌘Z** (une recomposition repart de zéro, Recomposer le dit) : le
+carnet n'est donc proposé que comme geste explicite, jamais appliqué en silence.
+
+**Un piège de clavier trouvé au passage** : l'effet du `keydown` d'`App` ne relisait pas `bascule`. Après avoir
+fermé un panneau Thème et police, Recomposer ou Format, le gestionnaire gardait « un panneau est ouvert » et
+**avalait toutes les touches** (flèches, ⌘Z au clavier hors coquille Tauri) jusqu'à ce qu'un autre état le
+rafraîchisse. `bascule` est dans les dépendances (`app-hooks.test.ts` le tient). Au harnais navigateur, un bouton
+focalisé garde ⌘Z pour l'édition de texte : la coquille Tauri le prend par son menu natif, le harnais non.
+
+### Le panneau Décor
+
+**Un seul bouton, une seule entrée de menu, un seul panneau** (`DecorPicker.tsx`) : « Décor » / « Decoration »
+dans la barre contextuelle à côté de « Bloc de texte », « Ajouter un décor… » dans le menu d'une page
+(`EntreeId` `decor`). Il remplace `StickerPicker.tsx` et `OrnementPicker.tsx` (supprimés), clés i18n
+`ornement.ajouter*` et `sticker.ajouter*` comprises. **Ordre** : les stickers du thème (« Thème : X »), puis les
+autres (« Autres stickers » ; « Stickers » sans thème), puis les ornements par famille (« Ornements : Fleurons »,
+filets, séparateurs). Le dessin en couleur avant le dessin à l'encre : un ornement prend la couleur qu'on lui règle
+après la pose. **Intact** : boutons natifs nommés par le titre du pack en FR et EN, pas de `listbox` (les flèches
+n'y naviguent pas), Échap referme et rend le focus au bouton, **les deux états vides** (`sticker-vide`,
+`ornement-vide`, chacun à sa place), le pack `test` caché (`sticker::exposes()`), la démo web (aucun appel Tauri),
+le focus au corps de la page après la pose (les flèches poussent l'objet).
+
+**Tout entier dans la fenêtre, à toute taille.** Le défaut (« petite et coupée ») avait deux causes. Sous le bouton
+de la colonne des propriétés, `placerAGauche` bornait la hauteur à ce qui restait **sous** le bouton : posé en bas
+de la colonne, il ne lui restait que **142 px** (mesuré à 1280 × 800). Et au clic droit, un panneau en position fixe
+au `left` du pointeur **se rétrécissait à ce qui restait à sa droite** avant d'être mesuré, puis rabattu : petit.
+`popover.ts::placerPanneau(ancre, voulu, fenêtre, {aDroite})` pose un panneau de choix : largeur
+`min(560, fenêtre − 16)`, sous l'ancre quand la hauteur voulue (au plus 560) y tient, **retourné au-dessus** sinon,
+du côté le plus grand s'il fait au moins 300 px, **sinon sur toute la hauteur de la fenêtre** ; il défile en interne
+(`maxHeight`). `panneauFixe.ts::usePanneauPlace` le mesure dans un effet de mise en page, à sa largeur et sans
+plafond (`scrollHeight`), avant la peinture (il naît `visibility: hidden`), et se replace au `resize`.
+`PanneauAuPointeur.tsx` (ex-`GrilleAuPointeur` d'`App`) en est l'enveloppe au point d'un clic droit : Échap et clic
+dehors ferment, **le premier bouton prend le focus une fois placé** (un élément caché ne le prend pas). Les
+vignettes de sticker passent de 64 à **72 px** (sept par ligne). Vérifié à 900 × 600, 1280 × 800 et 1920 × 1080,
+au bouton et au clic droit aux quatre bords (droite, bas, coin, milieu) : jamais sous 8 px d'un bord.
+
+### La couleur du fond au clic droit
+
+**« Couleur du fond… »** ferme le menu d'une page (`EntreeId` `fond`, après un filet) et ouvre `FondAuPointeur.tsx` :
+la palette du fond de page (`PalettePastilles`, celle de F-s2) **pour la page cliquée seulement** (gauche ou droite,
+jamais « les deux » : ce geste et « toutes les pages » restent dans le panneau de la planche). Un choix est
+`setFondDePage` en un `apply`, donc ⌘Z, et le panneau se ferme. La page de gauche de la première planche en pages
+simples, collée dans la couverture, refuse avec la phrase `planche.collee.refus` (`fondPage.ts::cotesOfferts`).
+**Au clavier** : la touche **Menu** et **Maj+F10** ouvrent le menu de la planche en vue Livre
+(`App::menuAuClavier`, écouteur posé une fois, gestionnaire réassigné à chaque rendu) : sur l'objet choisi, sinon sur
+la photo choisie, sinon sur la page de droite, au centre de la page ; jamais dans un champ ni sous un panneau
+(`[role="dialog"]`, `.decor-panel`). Le menu est déjà au clavier (flèches, Entrée), le panneau prend le focus.
+
+**Déposer sur le bord blanc d'une case carnet, rendu DOM.** Le bord blanc est un `box-shadow`, que le pointeur ne
+touche pas : le dépôt tombait sur `.media-box` et rien ne se passait, là où le canvas échangeait (`caseAuPoint` lit
+la boîte avec son bord). `scene.ts::depotSurLaPage(scene, x, y, {reserve, glisse})` est la décision commune (la case
+dessous, bord compris ; photo de la réserve ou case glissée ; `null` sur le papier nu, une case sur elle-même, un
+dépôt illisible), et `SpreadView` l'appelle depuis `onDragOver`/`onDrop` du conteneur de la page, **pour ce qu'une
+case n'a pas pris** (`defaultPrevented`), en rendu DOM seulement. La case visée par le bord se surligne
+(`survole`). Vu au navigateur sur une case `g_1x1l_1x1l_k5w6` : sans le correctif, pas d'échange ; avec, échange.
+Non fait : **commencer** un glisser depuis le bord blanc (la case n'est draggable que par sa fenêtre).
 
 ### La case carnet (C-s1)
 
@@ -1734,18 +1809,13 @@ perd une photo retombe sur un gabarit droit (et la main peut reprendre un carnet
 
 ### L'ornement se pose (6.3 s2)
 
-**Le sélecteur n'est pas un sixième panneau.** Un second bouton dans la barre contextuelle,
-juste à côté de « Bloc de texte », et le popover de `TemplatePicker` au motif près
-(`OrnementPicker.tsx`) : bouton `.link`, fermeture au clic dehors et à Échap. Pas d'entrée
-de menu, pas de raccourci — « Bloc de texte » n'en a pas non plus, et les cinq panneaux qui
-s'excluent restent cinq. **Il montre des dessins, pas des noms** : une entrée *est* le
-dessin, en SVG inline dans une case de hauteur fixe, le titre du pack la nommant pour
-VoiceOver et au survol. Les groupes sont `fleuron`, `filet`, `separateur`, et cet ordre vit
-dans `ornement.ts` et non dans le manifeste : une PR de données ne doit pas déplacer les
-groupes sous la main de quelqu'un. Un pack vide — moteur plus vieux que la fenêtre — rend
-**une phrase, jamais une grille vide**. Le nom du pack, lui, ne voyage pas dans le dump (un
-ornement y porte son identifiant, le dessin ne dépendant pas d'où il sort) :
-`ornement.ts::PACK_INTERNE` en est le miroir, et c'est la pose qui l'écrit.
+**Le sélecteur d'ornements n'existe plus à part** : depuis la première passe des retours d'Alexis, les
+ornements et les stickers sont **un seul panneau « Décor »** (`DecorPicker.tsx`, voir « Le panneau Décor »).
+Ce qui reste vrai : il **montre des dessins, pas des noms** (une entrée *est* le dessin, en SVG inline, le titre du
+pack la nomme pour VoiceOver et au survol), les familles sont `fleuron`, `filet`, `separateur` et cet ordre vit dans
+`ornement.ts` et non dans le manifeste (une PR de données ne déplace pas les groupes), un pack vide — moteur plus
+vieux que la fenêtre — rend **une phrase, jamais une grille vide**. Le nom du pack ne voyage pas dans le dump (un
+ornement y porte son identifiant) : `ornement.ts::PACK_INTERNE` en est le miroir, et c'est la pose qui l'écrit.
 
 **Un objet libre naît hors des cases photo, et les deux contenus passent par la même
 porte.** `addObjet` et le nouvel `addOrnement` prennent **en plus** les rectangles des
@@ -2019,14 +2089,14 @@ quelles » serait faux. ⌘Z repart de zéro après une recomposition, et le pan
 changeait jamais là, et un album passé en A4 sur le dump du carré est une fenêtre
 blanche. « Changer de format sans recomposer », lien du panneau, est le seul chemin vers
 `BasculeView` ; l'ancien « Format et police » est devenu **Police** (`PoliceView.tsx`),
-sans format, et la destination `format` d'Envoi mène à Recomposer.
+sans format (il s'appelle **Thème et police** depuis la première passe des retours d'Alexis), et la destination `format` d'Envoi mène à Recomposer.
 
 Menu natif (`menu.ts`), barre latérale et barre du haut (voir **DA**), couverture = cellule zéro de Planches,
 export uniquement par Envoi. **Toute commande passe par la table `raw` d'App et
 `menu.ts`** ; les cinq panneaux s'excluent. Recomposer, le changement de format sans
 recomposer et Police sont **une seule place** (l'état `bascule` d'App, une union de trois
 valeurs) : ils s'excluent par construction et le compte ne bouge pas. Fichier porte
-« Recomposer… » et « Police… ». **Aide puis Signaler** (`signaler.ts`) :
+« Recomposer… » et « Thème et police… ». **Aide puis Signaler** (`signaler.ts`) :
 rapport entier visible avant envoi, jamais un chemin ni une légende.
 
 **DA** : « La page calme » (`DESIGN.md`, plan `plans/2026-10-28-da-la-page-calme.md` côté gestion).

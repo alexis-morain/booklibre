@@ -231,3 +231,15 @@ export function changerDeTheme(
 export function densiteChange(avant: Album, apres: Album): boolean {
   return (avant.densite ?? "equilibree") !== (apres.densite ?? "equilibree");
 }
+
+/**
+ * Le thème qu'on pose demande-t-il le carnet, et l'album n'est-il pas déjà
+ * sous ce thème ? Alors le carnet **ne viendra qu'à la prochaine composition** :
+ * poser un thème copie des valeurs (police, fonds, rythme), il ne recompose
+ * pas, donc il ne penche aucune photo d'une planche déjà composée. L'écran le
+ * dit au lieu de le taire, et offre Recomposer. `Theme.carnet` est une
+ * consigne de composition lue par le Composer, jamais copiée dans l'album.
+ */
+export function carnetAVenir(album: Album, nouveau: Theme | undefined): boolean {
+  return !!nouveau?.carnet && album.theme !== nouveau.id;
+}

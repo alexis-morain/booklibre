@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Album, Slot, Spread, slotsFor, spreadGeometry } from "./album";
 import { setFondDePage, setFondDeToutesLesPages } from "./edits";
 import { FondDePage } from "./FondDePage";
+import { FondPanneau } from "./FondAuPointeur";
+import { FOND_CREME } from "./fond";
 import { cibleParDefaut, cotesOfferts, fondDeLaCible, photoDeLaPage } from "./fondPage";
 import fixture from "./geometrie.fixture.json";
 import { Dump, setGeometrie } from "./geometrie";
@@ -233,5 +235,52 @@ describe("la palette de la couverture est celle d'avant", () => {
     expect(h).toContain(`aria-label="${t("fond.titre")}"`);
     expect(h).toContain(t("fond.phrase"));
     expect(h).toMatch(/aria-pressed="true"[^>]*aria-label="noir"|aria-label="noir"[^>]*aria-pressed="true"/);
+  });
+});
+
+// « Couleur du fond… » au clic droit sur une page : la palette du fond de page,
+// pour la page cliquée seulement, dans un panneau posé au pointeur. Les gestes
+// (`setFondDePage`) sont ceux du panneau de la planche : un pas d'annulation.
+describe("le fond de la page cliquée (menu contextuel)", () => {
+  const a = album({ ...spread("duo", 2), fond_droite: FOND_CREME });
+
+  it("nomme la page cliquée, en FR et en EN", () => {
+    setLangue("fr");
+    const fr = renderToStaticMarkup(
+      <FondPanneau album={a} spread={a.spreads[0]} cote="droite" onFond={() => {}} />,
+    );
+    expect(fr).toContain("Fond de la page de droite");
+    const gauche = renderToStaticMarkup(
+      <FondPanneau album={a} spread={a.spreads[0]} cote="gauche" onFond={() => {}} />,
+    );
+    expect(gauche).toContain("Fond de la page de gauche");
+    setLangue("en");
+    const en = renderToStaticMarkup(
+      <FondPanneau album={a} spread={a.spreads[0]} cote="droite" onFond={() => {}} />,
+    );
+    expect(en).toContain("Right page background");
+  });
+
+  it("montre la couleur posée sur CETTE page comme choisie, pas celle de l'autre", () => {
+    const droite = renderToStaticMarkup(
+      <FondPanneau album={a} spread={a.spreads[0]} cote="droite" onFond={() => {}} />,
+    );
+    expect(droite).toContain(`aria-pressed="true" class="fond-pastille actif" style="background:${FOND_CREME}"`);
+    const gauche = renderToStaticMarkup(
+      <FondPanneau album={a} spread={a.spreads[0]} cote="gauche" onFond={() => {}} />,
+    );
+    // La page de gauche n'a pas de fond : c'est le blanc papier qui est pressé.
+    expect(gauche).not.toContain(`class="fond-pastille actif" style="background:${FOND_CREME}"`);
+    expect(gauche).toMatch(/fond-pastille actif papier/);
+  });
+
+  it("offre les mêmes gestes que le panneau de la planche, sans « toutes les pages »", () => {
+    const html = renderToStaticMarkup(
+      <FondPanneau album={a} spread={a.spreads[0]} cote="droite" onFond={() => {}} />,
+    );
+    expect(html).toContain("fond-autre");
+    expect(html).not.toContain("fond-toutes");
+    // Chaque pastille est un bouton natif, nommé.
+    expect(html).toContain('aria-label="');
   });
 });
