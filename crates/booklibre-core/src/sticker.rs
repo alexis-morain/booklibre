@@ -808,6 +808,10 @@ source = "https://booklibre.app/"
     fn le_refus_de_champ_voit_chaque_champ_manquant_du_pack_livre() {
         let (nom, manifeste, _, fichiers) = pack_livre();
         assert!(lire_pack(nom, manifeste, fichiers).is_ok());
+        // Sous Windows, git peut extraire le manifeste en CRLF : on le
+        // tord en LF pour que les retraits de ligne ci-dessous mordent.
+        let manifeste = &manifeste.replace("\r\n", "\n");
+        assert!(lire_pack(nom, manifeste, fichiers).is_ok());
         let premier = |c: &str| {
             manifeste
                 .lines()
