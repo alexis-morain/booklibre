@@ -11,6 +11,7 @@ import { Album, Spread, spreadGeometry } from "./album";
 import { Dump, setGeometrie } from "./geometrie";
 import { enOrdreDeLecture, nomDObjet } from "./SceneProxies";
 import { setLangue } from "./i18n";
+import { setStickers } from "./sticker";
 import {
   angleEcran,
   avecRecadrage,
@@ -31,6 +32,7 @@ import {
   replier,
   retenirAuPli,
   SceneObject,
+  estLibre,
   sceneOf,
   touche,
   traverseLePli,
@@ -742,6 +744,66 @@ describe("a block set in its own face", () => {
       (o) => (o.role as { couleur?: string }).couleur,
     );
     expect(couleurs).toEqual(["#b04a1f", "#333029", "#000000", "#999999"]);
+  });
+});
+
+// Le miroir de `scene.rs::un_sticker_est_un_objet_de_scene_qui_ne_porte_que_son_identite`
+// (S-s1) : une boîte, un angle, un index, une identité — pack compris — et
+// **aucune encre**, ni celle de l'objet ni celle que la page imposerait.
+describe("un sticker dans la scène", () => {
+  const sticker: Objet = {
+    x: 20,
+    y: 30,
+    w: 40,
+    h: 35,
+    angle: 12.5,
+    type: "sticker",
+    pack: "test",
+    id: "coeur",
+    couleur: "#00ff00",
+  };
+
+  it("ne porte que son identité, jamais une couleur", () => {
+    const p: Spread = { ...planche("duo", 2), objets: [sticker] };
+    const objs = sceneOf(p, g, mesure).objects;
+    const o = objs[objs.length - 1];
+    expect(o.role).toEqual({ role: "sticker", index: 0, pack: "test", id: "coeur" });
+    expect(o.angle).toBe(12.5);
+    expect(o.rect).toEqual({ x: 20, y: g.h - (30 + 35), w: 40, h: 35 });
+    expect(estLibre(o.role)).toBe(true);
+  });
+
+  it("ne change pas d'encre sur un fond noir : un sticker n'est pas repeint", () => {
+    const p: Spread = { ...planche("duo", 2), fond_gauche: "#000000", objets: [{ ...sticker, couleur: undefined, x: 10 }] };
+    const objs = sceneOf(p, g, mesure).objects;
+    const o = objs[objs.length - 1];
+    expect(o.role).toEqual({ role: "sticker", index: 0, pack: "test", id: "coeur" });
+  });
+
+  it("se nomme à voix haute, et dit un nom que le catalogue ne porte pas", () => {
+    const p: Spread = { ...planche("duo", 2), objets: [sticker] };
+    const scene = sceneOf(p, g, mesure);
+    const o = scene.objects[scene.objects.length - 1];
+    setLangue("fr");
+    // Catalogue vide : le sticker est inconnu, et il se dit quand même.
+    expect(nomDObjet(o, scene)).toBe("Sticker absent du pack");
+    setStickers([
+      {
+        pack: "test",
+        id: "coeur",
+        titre_fr: "Cœur",
+        titre_en: "Heart",
+        licence: "CC0-1.0",
+        auteur: "a",
+        source: "s",
+        dessin: { viewbox: [0, 0, 1, 1], chemins: [] },
+      },
+    ]);
+    expect(nomDObjet(o, scene)).toBe("Sticker : Cœur");
+    setLangue("en");
+    expect(nomDObjet(o, scene)).toBe("Sticker: Heart");
+    setLangue("fr");
+    setStickers([]);
   });
 });
 

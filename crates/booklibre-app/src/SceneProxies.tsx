@@ -29,6 +29,7 @@ import { Rect } from "./album";
 import { t } from "./i18n";
 import { carteDe } from "./carte";
 import { ornementDe, titre } from "./ornement";
+import { stickerDe, titre as titreSticker } from "./sticker";
 import { Alerte, nomDAlerte } from "./photos";
 import { angleEcran, Scene, SceneObject } from "./scene";
 
@@ -105,6 +106,12 @@ export function nomDObjet(
     case "ornement": {
       const o = ornementDe(role.id);
       return o ? t("scene.ornement", { titre: titre(o) }) : t("scene.ornement.inconnu");
+    }
+    // Un sticker se nomme comme un ornement, par son titre bilingue ; un nom
+    // qu'aucun pack ne porte se dit quand même.
+    case "sticker": {
+      const s = stickerDe(role.pack, role.id);
+      return s ? t("scene.sticker", { titre: titreSticker(s) }) : t("scene.sticker.inconnu");
     }
     // Une carte se nomme par ses étapes (« Carte des étapes 1 à 4 ») ; une
     // plage sans dessin se dit quand même : un objet muet est pire.

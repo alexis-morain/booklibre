@@ -294,6 +294,41 @@ pub(crate) fn coefficients_rotation(angle_deg: f64) -> String {
     format!("{cos:.5} {sin:.5} {msin:.5} {cos:.5}", msin = -sin)
 }
 
+/// Le début commun d'un dessin de pack, ornement ou sticker : `q`, la rotation
+/// autour du centre de la boîte, puis la matrice qui range le `viewBox` dans
+/// la boîte. **Écrit une fois** : une seconde copie serait une seconde façon
+/// de poser une boîte, et la parité scène/PDF ne tiendrait plus. Ce que
+/// l'appelant écrit ensuite (la couleur, les chemins, `Q`) n'est pas d'ici.
+fn poser_dessin(content: &mut String, viewbox: [f64; 4], rect: &Rect, angle_deg: f64) {
+    let [minx, miny, vw, vh] = viewbox;
+    let (x0, y0) = (rect.x * MM_TO_PT, rect.y * MM_TO_PT);
+    let (w, h) = (rect.w * MM_TO_PT, rect.h * MM_TO_PT);
+    let (sx, sy) = (w / vw, h / vh);
+
+    content.push_str("q\n");
+    // The turn first, the placement second: a content stream premultiplies,
+    // so the matrix written last is the one applied first to a point.
+    if angle_deg != 0.0 {
+        let c = crate::scene::centre(rect);
+        let (cx, cy) = (c.x * MM_TO_PT, c.y * MM_TO_PT);
+        let (sin, cos) = angle_deg.to_radians().sin_cos();
+        let (e, f) = (cx - cos * cx + sin * cy, cy - sin * cx - cos * cy);
+        content.push_str(&format!(
+            "{} {e:.2} {f:.2} cm\n",
+            coefficients_rotation(angle_deg)
+        ));
+    }
+    // The `viewBox` runs y downward and a page runs it upward, which is the
+    // whole of the `-sy`: one flip, in the placement matrix, so that not a
+    // single coordinate below has to know about it.
+    content.push_str(&format!(
+        "{sx:.5} 0 0 {msy:.5} {e:.3} {f:.3} cm\n",
+        msy = -sy,
+        e = x0 - minx * sx,
+        f = y0 + h + miny * sy,
+    ));
+}
+
 /// Draw one ornament: the pack's own paths, mapped from its `viewBox` into
 /// the box the reader drew, turned once around that box's centre.
 ///
@@ -316,35 +351,12 @@ pub(crate) fn ornement_op(
     rgb: [f64; 3],
 ) {
     use crate::ornement::Segment;
-    let [minx, miny, vw, vh] = dessin.viewbox;
-    let (x0, y0) = (rect.x * MM_TO_PT, rect.y * MM_TO_PT);
-    let (w, h) = (rect.w * MM_TO_PT, rect.h * MM_TO_PT);
-    let (sx, sy) = (w / vw, h / vh);
-
-    content.push_str("q\n");
-    // The turn first, the placement second: a content stream premultiplies,
-    // so the matrix written last is the one applied first to a point.
-    if angle_deg != 0.0 {
-        let c = crate::scene::centre(rect);
-        let (cx, cy) = (c.x * MM_TO_PT, c.y * MM_TO_PT);
-        let (sin, cos) = angle_deg.to_radians().sin_cos();
-        let (e, f) = (cx - cos * cx + sin * cy, cy - sin * cx - cos * cy);
-        content.push_str(&format!(
-            "{} {e:.2} {f:.2} cm\n",
-            coefficients_rotation(angle_deg)
-        ));
-    }
-    // The `viewBox` runs y downward and a page runs it upward, which is the
-    // whole of the `-sy`: one flip, in the placement matrix, so that not a
-    // single coordinate below has to know about it.
+    poser_dessin(content, dessin.viewbox, rect, angle_deg);
     content.push_str(&format!(
-        "{sx:.5} 0 0 {msy:.5} {e:.3} {f:.3} cm\n{r} {g} {b} rg\n",
-        msy = -sy,
-        e = x0 - minx * sx,
-        f = y0 + h + miny * sy,
+        "{r} {g} {b} rg\n",
         r = rgb[0],
         g = rgb[1],
-        b = rgb[2],
+        b = rgb[2]
     ));
     for chemin in &dessin.chemins {
         for seg in &chemin.segments {
@@ -391,6 +403,56 @@ fn chemin_op(content: &mut String, chemin: &crate::ornement::Chemin) {
             Segment::Ferme => content.push_str("h\n"),
         }
     }
+}
+
+/// Les chemins d'un sticker, chacun dans sa couleur : `r g b rg` quand la
+/// couleur change, les opérateurs de construction, `f` ou `f*`.
+///
+/// **`rg` et jamais `g`**, comme l'ornement : ce document déclare un espace de
+/// couleur et un OutputIntent, et un second espace (DeviceGray) mettrait un
+/// second sujet devant veraPDF. La couleur est celle du chemin, **jamais celle
+/// de l'objet** (S-s0, décision 5) : un sticker ne se repeint pas.
+///
+/// Écrit une fois, pour la page **et** pour le plafond d'octets du pack : le
+/// poids qu'on mesure est celui qu'on imprime.
+pub(crate) fn sticker_chemins(dessin: &crate::sticker::Dessin) -> String {
+    let mut content = String::new();
+    let mut courante: Option<&str> = None;
+    for peint in &dessin.chemins {
+        if courante != Some(peint.fill.as_str()) {
+            // Un `fill` du pack est `#rrggbb` (le lecteur le refuse sinon).
+            let [r, g, b] = crate::couleur::parse(&peint.fill).unwrap_or([0.0; 3]);
+            content.push_str(&format!("{r:.4} {g:.4} {b:.4} rg\n"));
+            courante = Some(peint.fill.as_str());
+        }
+        chemin_op(&mut content, &peint.chemin);
+        content.push_str(if peint.chemin.evenodd { "f*\n" } else { "f\n" });
+    }
+    content
+}
+
+/// Le poids d'un sticker une fois compressé comme le PDF le compresse : ce que
+/// le plafond de 16 Ko du pack mesure.
+pub(crate) fn octets_de_sticker(d: &crate::sticker::Dessin) -> usize {
+    let mut flux = lopdf::Stream::new(lopdf::Dictionary::new(), sticker_chemins(d).into_bytes());
+    // Un flux que la compression n'allège pas reste tel quel, et c'est alors
+    // sa taille brute qu'on lit : le plafond ne gagne rien à une illusion.
+    let _ = flux.compress();
+    flux.content.len()
+}
+
+/// Draw one sticker: the pack's coloured paths, mapped from the `viewBox` into
+/// the box the reader drew, turned once around its centre. The same placement
+/// as an ornament ([`poser_dessin`]), the paint being the only difference.
+pub(crate) fn sticker_op(
+    content: &mut String,
+    dessin: &crate::sticker::Dessin,
+    rect: &Rect,
+    angle_deg: f64,
+) {
+    poser_dessin(content, dessin.viewbox, rect, angle_deg);
+    content.push_str(&sticker_chemins(dessin));
+    content.push_str("Q\n");
 }
 
 /// Draw one map: the layers of a [`crate::carte::Dessin`], mapped from its
@@ -1827,6 +1889,15 @@ impl PdfWriter {
                             .and_then(|o| o.rgb())
                             .unwrap_or_else(|| fonds.encre(ORNEMENT_INK, milieu));
                         ornement_op(&mut content, &o.dessin, &object.rect, object.angle, rgb);
+                    }
+                }
+                // A sticker: the pack's coloured paths. Its own colours, never
+                // the object's, and no ink adapted to the page's ground — a
+                // sticker is what it was drawn as. An unknown name draws
+                // nothing and fails nothing, like an ornament.
+                Role::Sticker { pack, id, .. } => {
+                    if let Some(s) = crate::sticker::par_id(pack, id) {
+                        sticker_op(&mut content, &s.dessin, &object.rect, object.angle);
                     }
                 }
                 // A map: its layers, redrawn from the voyage next to the
@@ -3529,6 +3600,118 @@ mod tests {
         o.contenu = crate::model::Contenu::Ornement {
             pack: "colophon".into(),
             id: "celui-la-n-existe-pas".into(),
+        };
+        assert!(flux_avec_objet(o).trim().is_empty());
+    }
+
+    fn sticker_libre(id: &str, angle: f64) -> crate::model::Objet {
+        crate::model::Objet {
+            couleur: None,
+            police: None,
+            x: 40.0,
+            y: 60.0,
+            w: 50.0,
+            h: 60.0,
+            angle,
+            contenu: crate::model::Contenu::Sticker {
+                pack: crate::sticker::PACK_DE_TEST.into(),
+                id: id.into(),
+            },
+        }
+    }
+
+    /// **Un sticker peint chaque chemin dans sa couleur**, en `r g b rg`, et
+    /// ne ré-écrit la couleur que quand elle change. Le palmier : marron,
+    /// marron foncé, vert, marron foncé — quatre changements. Jamais `g` :
+    /// DeviceGray mettrait un second espace devant veraPDF.
+    #[test]
+    fn un_sticker_peint_chaque_chemin_dans_sa_couleur_en_rg() {
+        let flux = flux_avec_objet(sticker_libre("palmier", 0.0));
+        let rg: Vec<&str> = flux.lines().filter(|l| l.ends_with(" rg")).collect();
+        assert_eq!(
+            rg,
+            [
+                "0.6039 0.4196 0.2706 rg",
+                "0.4196 0.2902 0.1843 rg",
+                "0.3529 0.6431 0.4118 rg",
+                "0.4196 0.2902 0.1843 rg",
+            ],
+            "{flux}"
+        );
+        assert_eq!(
+            flux.matches("\nf\n").count(),
+            4,
+            "un remplissage par chemin"
+        );
+        assert!(
+            flux.lines().all(|l| !l.ends_with(" g")),
+            "jamais DeviceGray :\n{flux}"
+        );
+        assert!(flux.trim_end().ends_with('Q'), "q ... Q équilibrés");
+        assert_eq!(flux.matches("q\n").count(), flux.matches("Q\n").count());
+    }
+
+    /// **La couleur de l'objet ne s'applique jamais à un sticker** (S-s0,
+    /// décision 5) : un fichier qui en porte une, écrit à la main, rend le
+    /// même flux que sans. Un cœur rouge teinté en vert n'est plus un cœur.
+    #[test]
+    fn la_couleur_de_l_objet_ne_repeint_pas_un_sticker() {
+        let sans = flux_avec_objet(sticker_libre("coeur", 0.0));
+        let mut o = sticker_libre("coeur", 0.0);
+        o.couleur = Some("#00ff00".into());
+        let avec = flux_avec_objet(o);
+        assert_eq!(sans, avec);
+        assert!(!avec.contains("0 1 0 rg"));
+    }
+
+    /// Même rotation que le bloc et l'ornement (`coefficients_rotation`), et
+    /// à zéro degré **une seule** matrice, celle du placement.
+    #[test]
+    fn un_sticker_pose_la_meme_matrice_qu_un_ornement() {
+        const ANGLE: f64 = -46.0;
+        let coef = coefficients_rotation(ANGLE);
+        let tourne = flux_avec_objet(sticker_libre("coeur", ANGLE));
+        assert!(tourne.contains(&format!("{coef} ")), "{tourne}");
+        assert_eq!(tourne.matches(" cm").count(), 2);
+        let droit = flux_avec_objet(sticker_libre("coeur", 0.0));
+        assert_eq!(droit.matches(" cm").count(), 1, "{droit}");
+    }
+
+    /// **L'encre d'un sticker tombe dans sa boîte** : le `viewBox` s'étale
+    /// exactement, coin à coin, comme celui d'un ornement.
+    #[test]
+    fn l_encre_d_un_sticker_tient_dans_sa_boite() {
+        let flux = flux_avec_objet(sticker_libre("coeur", 0.0));
+        let dessin = &crate::sticker::par_id("test", "coeur").unwrap().dessin;
+        let [minx, miny, vw, vh] = dessin.viewbox;
+        let m: Vec<f64> = flux
+            .lines()
+            .find(|l| l.ends_with(" cm"))
+            .unwrap()
+            .split_whitespace()
+            .take(6)
+            .map(|n| n.parse().unwrap())
+            .collect();
+        let (bx, by, bw, bh) = (40.0, 60.0, 50.0, 60.0);
+        for (vx, vy) in [(minx, miny), (minx + vw, miny + vh)] {
+            let x = (m[0] * vx + m[2] * vy + m[4]) / MM_TO_PT;
+            let y = (m[1] * vx + m[3] * vy + m[5]) / MM_TO_PT;
+            assert!(x >= bx - 0.01 && x <= bx + bw + 0.01, "x = {x}");
+            assert!(y >= by - 0.01 && y <= by + bh + 0.01, "y = {y}");
+        }
+    }
+
+    /// Un sticker qu'aucun pack ne porte — identifiant faux, ou pack faux —
+    /// ne dessine rien et ne fait rien échouer.
+    #[test]
+    fn un_sticker_inconnu_ne_casse_pas_l_export() {
+        assert!(flux_avec_objet(sticker_libre("celui-la-n-existe-pas", 0.0))
+            .trim()
+            .is_empty());
+        let mut o = sticker_libre("coeur", 0.0);
+        o.contenu = crate::model::Contenu::Sticker {
+            pack: "un-autre-pack".into(),
+            id: "coeur".into(),
         };
         assert!(flux_avec_objet(o).trim().is_empty());
     }

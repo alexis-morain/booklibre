@@ -2837,7 +2837,7 @@ mod tests {
             (0, 0),
             "l'étape 3 → 4 ne convertit rien"
         );
-        album.version = 4;
+        album.version = model::SCHEMA;
         assert_eq!(
             fs::read_to_string(&json).unwrap(),
             serde_json::to_string_pretty(&album).unwrap(),
@@ -2861,6 +2861,110 @@ mod tests {
             migrate_album_folder(&out).unwrap().is_none(),
             "ne re-migre pas"
         );
+    }
+
+    /// 4 → 5, l'étape que S-s1 ajoute : **un stamp, et rien d'autre**. L'album
+    /// de schéma 4 porte une carte et un texte (un fichier valide d'avant les
+    /// stickers) ; il sort estampillé 5, objets intacts, sans reconversion des
+    /// `focal` (ce que la migration non étagée aurait fait). Et un album qui
+    /// porte un sticker se relit.
+    #[test]
+    fn un_album_de_schema_4_monte_en_5_sans_toucher_a_rien() {
+        let (_photos, out) = dossier_test("migration-4-vers-5");
+        fs::create_dir_all(&out).unwrap();
+        let mut album = model::Album::new("t", Path::new("."), model::Size { w: 210.0, h: 210.0 });
+        album.version = 4;
+        album.root = ".".into();
+        album.spreads.push(model::Spread {
+            template: "solo".into(),
+            slots: vec![model::Slot::new("a.jpg".into(), [0.2, 0.8])],
+            caption: None,
+            text: None,
+            edited: true,
+            locked: false,
+            fond_gauche: None,
+            fond_droite: None,
+            objets: vec![model::Objet {
+                couleur: None,
+                police: None,
+                x: 20.0,
+                y: 30.0,
+                w: 100.0,
+                h: 60.0,
+                angle: 0.0,
+                contenu: model::Contenu::Carte { debut: 2, fin: 9 },
+            }],
+        });
+        let json = out.join("album.json");
+        fs::write(&json, serde_json::to_string_pretty(&album).unwrap()).unwrap();
+
+        let m = migrate_album_folder(&out)
+            .unwrap()
+            .expect("il y avait à estampiller");
+        assert_eq!(m.depuis, 4);
+        assert_eq!(
+            (m.slots, m.irresolus),
+            (0, 0),
+            "l'étape 4 → 5 ne convertit rien"
+        );
+        album.version = 5;
+        assert_eq!(
+            fs::read_to_string(&json).unwrap(),
+            serde_json::to_string_pretty(&album).unwrap(),
+            "l'étape 4 → 5 a touché autre chose que la version"
+        );
+        assert!(
+            migrate_album_folder(&out).unwrap().is_none(),
+            "ne re-migre pas"
+        );
+    }
+
+    /// **La raison d'être du 5** : un build qui ne connaît pas `Sticker` échoue
+    /// à *désérialiser* l'album (une erreur illisible), alors qu'avec la
+    /// version il le refuse par son nom. On le prouve sur le build d'avant,
+    /// recréé : un `Contenu` sans la variante, que le même fichier fait échouer.
+    #[test]
+    fn un_album_qui_porte_un_sticker_est_estampille_5_et_se_relit() {
+        let mut album = model::Album::new("t", Path::new("."), model::Size { w: 210.0, h: 210.0 });
+        assert_eq!(album.version, 5, "ce build écrit le schéma 5");
+        album.spreads.push(model::Spread {
+            objets: vec![model::Objet {
+                couleur: None,
+                police: None,
+                x: 20.0,
+                y: 30.0,
+                w: 40.0,
+                h: 35.0,
+                angle: 12.5,
+                contenu: model::Contenu::Sticker {
+                    pack: "test".into(),
+                    id: "coeur".into(),
+                },
+            }],
+            ..model::Spread::vide()
+        });
+        let ecrit = serde_json::to_string_pretty(&album).unwrap();
+        assert!(
+            ecrit.contains(r#""type": "sticker""#),
+            "le tag est dans le fichier : {ecrit}"
+        );
+        let relu: model::Album = serde_json::from_str(&ecrit).unwrap();
+        assert_eq!(relu.spreads[0].objets, album.spreads[0].objets);
+
+        // Le build d'avant : même énumération, moins la variante. Le fichier
+        // le fait échouer à la lecture — c'est ce que le 5 remplace par un
+        // refus nommé, puisque `version` se lit avant le reste.
+        #[derive(serde::Deserialize)]
+        #[serde(tag = "type", rename_all = "snake_case")]
+        #[allow(dead_code)]
+        enum ContenuDAvant {
+            Texte {},
+            Ornement {},
+            Carte {},
+        }
+        let v: serde_json::Value = serde_json::from_str(&ecrit).unwrap();
+        let objet = v["spreads"][0]["objets"][0].clone();
+        assert!(serde_json::from_value::<ContenuDAvant>(objet).is_err());
     }
 
     /// Un album écrit par un build plus récent est refusé, au lieu d'être

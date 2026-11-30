@@ -520,10 +520,16 @@ function objetProblems(
       }
       break;
     }
-    // L'identité d'un ornement et d'une carte : la scène ne connaît pas leurs
+    // L'identité d'un ornement, d'un sticker et d'une carte : la scène ne connaît pas leurs
     // chemins, donc c'est ici, et seulement ici, que l'accord se lit — avec la
     // boîte et l'angle comparés plus haut pour tout objet.
     case "ornement": {
+      egal("index", want.role.index, got.role.index);
+      egal("pack", want.role.pack, got.role.pack);
+      egal("identifiant", want.role.id, got.role.id);
+      break;
+    }
+    case "sticker": {
       egal("index", want.role.index, got.role.index);
       egal("pack", want.role.pack, got.role.pack);
       egal("identifiant", want.role.id, got.role.id);

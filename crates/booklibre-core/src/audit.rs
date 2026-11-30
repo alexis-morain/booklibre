@@ -160,6 +160,12 @@ pub struct Counters {
     /// toujours un accident, d'autant que la naissance d'un objet l'évite
     /// désormais.
     pub ornement_sur_photo: Counter,
+    /// Un sticker dont la boîte recouvre une case photo (S-s1, D6). **Il
+    /// compte, détaille et ne décide pas** : contrairement à un fleuron, un
+    /// sticker a le droit d'être sur une photo, et c'est même ce qu'on en fait.
+    /// Le compteur sert à retrouver ceux qu'une main n'a pas voulus ; le seul
+    /// refus reste celui du prévol, sur la coupe et le pli.
+    pub sticker_sur_photo: Counter,
     /// Un texte du livre porte un caractère que la police du livre ne dessine
     /// pas : le moteur l'imprime « ? », et jusqu'ici rien ne le comptait —
     /// l'écran, retombant sur une autre police, était précisément l'endroit
@@ -170,7 +176,7 @@ pub struct Counters {
 }
 
 impl Counters {
-    pub(crate) fn all(&self) -> [&Counter; 14] {
+    pub(crate) fn all(&self) -> [&Counter; 15] {
         [
             &self.visage_coupe,
             &self.orientation_trahie,
@@ -185,6 +191,7 @@ impl Counters {
             &self.objet_hors_marge,
             &self.objet_deborde,
             &self.ornement_sur_photo,
+            &self.sticker_sur_photo,
             &self.caractere_absent,
         ]
     }
@@ -751,6 +758,7 @@ pub(crate) fn compteurs_avec_titres<'f>(
     let mut hors_marge = Vec::new();
     let mut deborde = Vec::new();
     let mut sur_photo = Vec::new();
+    let mut sticker_sur_photo = Vec::new();
     for (si, scene) in scenes.iter().enumerate() {
         // Les cases de la planche, celles-là mêmes que les compteurs de photo
         // mesurent plus haut : une seconde extraction en donnerait une seconde
@@ -773,6 +781,22 @@ pub(crate) fn compteurs_avec_titres<'f>(
                         case_idx: Some(cell),
                         src: None,
                         info: format!("l'ornement n° {} recouvre une photo", index + 1),
+                    });
+                }
+            }
+            if matches!(objet.role, crate::scene::Role::Sticker { .. }) {
+                // Une ligne par sticker, comme l'ornement : ce qui se répare
+                // est le sticker, pas chacune des cases qu'il mord.
+                if let Some((cell, _)) = cases
+                    .iter()
+                    .enumerate()
+                    .find(|(_, r)| crate::scene::recouvre(&objet.rect, objet.angle, r, 0.0))
+                {
+                    sticker_sur_photo.push(Finding {
+                        planche: si + 1,
+                        case_idx: Some(cell),
+                        src: None,
+                        info: format!("le sticker n° {} recouvre une photo", index + 1),
                     });
                 }
             }
@@ -940,6 +964,7 @@ pub(crate) fn compteurs_avec_titres<'f>(
         objet_hors_marge: Counter::avertit(hors_marge),
         objet_deborde: Counter::avertit(deborde),
         ornement_sur_photo: Counter::avertit(sur_photo),
+        sticker_sur_photo: Counter::avertit(sticker_sur_photo),
         caractere_absent: Counter::avertit(absents_trouves),
     }
 }
@@ -1788,6 +1813,103 @@ mod tests {
         };
         a.spreads = vec![planche(vec![au_pli])];
         assert_eq!(compteurs(&a, &infos, &g).ornement_sur_photo.count, 0);
+    }
+
+    /// Le quinzième compteur : un sticker posé sur une case photo. Contrairement
+    /// au fleuron, un sticker **a le droit** d'être sur une photo (c'est même ce
+    /// qu'on fait d'un sticker) : le compteur compte, détaille, et ne décide pas
+    /// — pas de seuil, `passes()` vrai, le champ absent du rapport. Un bloc de
+    /// texte ou un ornement au même endroit n'y entrent pas : chacun a le sien.
+    #[test]
+    fn un_sticker_sur_une_photo_se_compte_sans_jamais_decider() {
+        use crate::model::{Contenu, Objet, Slot};
+
+        let mut a = crate::model::Album::new(
+            "t",
+            std::path::Path::new("/p"),
+            crate::model::Size { w: 210.0, h: 210.0 },
+        );
+        let g = pdf::geometry(&a);
+        let planche = |objets: Vec<Objet>| crate::model::Spread {
+            template: "duo".into(),
+            slots: (0..2)
+                .map(|i| Slot::new(format!("{i}.jpg"), [0.5, 0.5]))
+                .collect(),
+            caption: None,
+            text: None,
+            edited: false,
+            locked: false,
+            fond_gauche: None,
+            fond_droite: None,
+            objets,
+        };
+        let case = crate::scene::Scene::of(&planche(Vec::new()), &g)
+            .objects
+            .iter()
+            .find(|o| matches!(o.role, crate::scene::Role::Photo { .. }))
+            .map(|o| o.rect.clone())
+            .expect("la planche porte deux photos");
+        let boite = |contenu: Contenu| Objet {
+            couleur: None,
+            police: None,
+            x: case.x + case.w / 2.0 - 10.0,
+            y: case.y + case.h / 2.0 - 10.0,
+            w: 20.0,
+            h: 20.0,
+            angle: 0.0,
+            contenu,
+        };
+        let infos: HashMap<String, PhotoInfo> = (0..2u64)
+            .map(|i| {
+                (
+                    format!("{i}.jpg"),
+                    PhotoInfo {
+                        w: 6000.0,
+                        h: 4000.0,
+                        dhash: i.wrapping_mul(0x9e37_79b9_7f4a_7c15),
+                        phash: i.wrapping_mul(0xc2b2_ae3d_27d4_eb4f) | 0xf0f0,
+                        colorsig: [(i * 40) as u8; 12],
+                        score: 1.0 + i as f64,
+                        faces: Vec::new(),
+                        orig: (6000, 4000),
+                        taken: None,
+                    },
+                )
+            })
+            .collect();
+        let sticker = || Contenu::Sticker {
+            pack: "test".into(),
+            id: "coeur".into(),
+        };
+
+        a.spreads = vec![planche(vec![boite(sticker()), boite(sticker())])];
+        let c = compteurs(&a, &infos, &g);
+        assert_eq!(
+            c.sticker_sur_photo.count, 2,
+            "une ligne par sticker : {:?}",
+            c.sticker_sur_photo.details
+        );
+        assert_eq!(c.sticker_sur_photo.details[0].planche, 1);
+        assert!(c.sticker_sur_photo.details[0].info.contains("sticker"));
+        assert_eq!(c.sticker_sur_photo.seuil, None, "il ne décide pas");
+        assert!(c.sticker_sur_photo.passes(), "il compte 2 et laisse passer");
+        assert_eq!(
+            c.ornement_sur_photo.count, 0,
+            "chacun son compteur : un sticker n'est pas un fleuron"
+        );
+        let json = serde_json::to_value(&c.sticker_sur_photo).unwrap();
+        assert!(json.get("seuil").is_none(), "absent du rapport : {json}");
+
+        // Au pli, il ne touche plus aucune case : c'est le recouvrement qui
+        // compte, pas la présence d'un sticker.
+        let au_pli = Objet {
+            x: g.media_w / 2.0 - 3.0,
+            w: 6.0,
+            h: 6.0,
+            ..boite(sticker())
+        };
+        a.spreads = vec![planche(vec![au_pli])];
+        assert_eq!(compteurs(&a, &infos, &g).sticker_sur_photo.count, 0);
     }
 
     #[test]

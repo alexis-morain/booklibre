@@ -224,7 +224,7 @@ fn deplacer(role: &mut Role, dx: f64) {
         | Role::ChapterCaption { at, .. }
         | Role::Text { at, .. }
         | Role::FreeText { at, .. } => at.x += dx,
-        Role::Photo { .. } | Role::Ornement { .. } | Role::Carte { .. } => {}
+        Role::Photo { .. } | Role::Ornement { .. } | Role::Sticker { .. } | Role::Carte { .. } => {}
     }
 }
 

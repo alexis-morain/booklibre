@@ -360,6 +360,13 @@ pub enum Contenu {
     /// `pack` travels beside `id` so a second pack can arrive one day without
     /// identifiers having to be unique across packs.
     Ornement { pack: String, id: String },
+    /// A sticker: a coloured drawing from a sticker pack (S-s1). Like the
+    /// ornament, **the content carries the identity and nothing else** — the
+    /// box keeps the `viewBox`'s aspect ratio, the angle is the object's. Unlike
+    /// the ornament, **its colours are its own**: [`Objet::couleur`] never
+    /// applies to it (S-s0, decision 5). A sticker may sit on a photograph,
+    /// never across the fold.
+    Sticker { pack: String, id: String },
     /// La carte d'un voyage (P-s5) : les étapes `debut..fin` du `voyage.json`
     /// qui est à côté des photos de l'album. **Le contenu ne porte que la
     /// plage** : jamais un chemin, jamais une projection. Le dessin se recalcule,
@@ -400,7 +407,7 @@ impl Objet {
     pub fn police_texte(&self) -> Option<&Police> {
         match self.contenu {
             Contenu::Texte { .. } => self.police.as_ref(),
-            Contenu::Ornement { .. } | Contenu::Carte { .. } => None,
+            Contenu::Ornement { .. } | Contenu::Sticker { .. } | Contenu::Carte { .. } => None,
         }
     }
 
@@ -417,7 +424,7 @@ impl Objet {
             // An ornament sets no line. Zero rather than an `Option`: every
             // caller of this asks "how far down is the next baseline", and an
             // ornament's answer is "there is no next baseline".
-            Contenu::Ornement { .. } | Contenu::Carte { .. } => 0.0,
+            Contenu::Ornement { .. } | Contenu::Sticker { .. } | Contenu::Carte { .. } => 0.0,
         }
     }
 }
@@ -593,7 +600,13 @@ pub fn default_zoom() -> f64 {
 /// same kind of step as 3: nothing is read differently, the 3 → 4 step is a
 /// stamp, and what the bump buys is the refusal by a build that would
 /// otherwise drop the map at the next save.
-pub const SCHEMA: u32 = 4;
+///
+/// 5 means **this file may carry a sticker** ([`Contenu::Sticker`]), the same
+/// kind of step again, and it buys something sharper than usual: a new variant
+/// of [`Contenu`] makes an older build fail to *deserialize* the file, which
+/// is an error nobody can read. With 5 the older build refuses it by name
+/// ([`crate::build::SchemaTropRecent`]) instead.
+pub const SCHEMA: u32 = 5;
 
 /// One schema-1 `focal`, converted into a schema-2 `focal`.
 ///
@@ -829,6 +842,26 @@ mod tests {
             None,
             "une couleur illisible retombe, elle ne casse rien"
         );
+
+        // Un sticker : l'identité et rien d'autre dans le fichier, le tag est
+        // `sticker`, et la couleur de l'objet n'y change rien de ce qu'il lit.
+        let sticker = Objet {
+            contenu: Contenu::Sticker {
+                pack: "test".into(),
+                id: "coeur".into(),
+            },
+            couleur: Some("#00ff00".into()),
+            ..ancien.clone()
+        };
+        let ecrit = serde_json::to_string(&sticker).unwrap();
+        assert!(
+            ecrit.contains(r#""type":"sticker","pack":"test","id":"coeur""#),
+            "{ecrit}"
+        );
+        let relu: Objet = serde_json::from_str(&ecrit).unwrap();
+        assert_eq!(relu, sticker);
+        assert_eq!(relu.police_texte(), None);
+        assert_eq!(relu.interligne(), 0.0);
 
         let ornement = Objet {
             contenu: Contenu::Ornement {

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 #[command(after_help = FORMAT_HELP.as_str())]
 struct Cli {
     /// Folder of photos to build the album from
-    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_themes", "dump_cartes", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "devis", "fiche", "releve_album", "survol", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
+    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "devis", "fiche", "releve_album", "survol", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
     photos: Option<PathBuf>,
 
     /// Output directory (album.json, album.pdf, thumbnail cache)
@@ -105,6 +105,12 @@ struct Cli {
     /// pack has one source and adding an ornament stays a data contribution.
     #[arg(long)]
     dump_ornements: bool,
+
+    /// Print the compiled stickers as JSON and exit: identity (pack and id),
+    /// provenance and normalised, coloured drawing of every sticker. Like the
+    /// ornaments, the editor draws from this and keeps no list of its own.
+    #[arg(long)]
+    dump_stickers: bool,
 
     /// Print the compiled themes as JSON and exit. The app reads them from
     /// here, never from a copy: a theme is a file in `assets/themes/`.
@@ -476,6 +482,14 @@ fn main() -> Result<()> {
         println!(
             "{}",
             serde_json::to_string_pretty(&booklibre_core::ornement::pack())?
+        );
+        return Ok(());
+    }
+
+    if cli.dump_stickers {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(booklibre_core::sticker::catalogue())?
         );
         return Ok(());
     }

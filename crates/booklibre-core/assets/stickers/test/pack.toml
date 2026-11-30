@@ -1,0 +1,38 @@
+# Le pack de TEST des stickers (S-s1) : trois dessins pour que le moteur, le PDF
+# et l'écran aient de la matière. Ce n'est PAS le pack livré : le vrai pack
+# entre en S-s3, avec ses thèmes, et le sélecteur de S-s2 ne montre jamais un
+# sticker de ce pack (`sticker::PACK_DE_TEST`).
+#
+# Dessinés pour le projet par l'agent (depot/stickers/ côté gestion), donnés
+# en CC0-1.0 : aucune source tierce.
+#
+# Même grammaire que `ornements/pack.toml` : `[[sticker]]`, des chaînes entre
+# guillemets doubles, rien d'autre. Toute ligne que le lecteur ne comprend pas
+# est un refus nommé.
+
+[[sticker]]
+id = "coeur"
+fichier = "coeur.svg"
+titre.fr = "Cœur"
+titre.en = "Heart"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "ballon-rouge"
+fichier = "ballon-rouge.svg"
+titre.fr = "Ballon rouge"
+titre.en = "Red balloon"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "palmier"
+fichier = "palmier.svg"
+titre.fr = "Palmier"
+titre.en = "Palm tree"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"

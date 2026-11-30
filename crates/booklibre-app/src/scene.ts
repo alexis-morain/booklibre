@@ -121,18 +121,31 @@ export type Role =
    *  identity — not on thousands of coordinates the two sides would each
    *  recompute. */
   | { role: "ornement"; index: number; pack: string; id: string; couleur: string }
+  /** A sticker the reader placed, indexed into `spread.objets` like an
+   *  ornament and for the same reason: **the scene does not know the paths**.
+   *  No `couleur` either — a sticker's colours are the drawing's own, never
+   *  the object's, and no ink follows the ground of the page. */
+  | { role: "sticker"; index: number; pack: string; id: string }
   /** The map of a voyage, indexed into `spread.objets` like an ornament, and
    *  for the same reason: **the scene does not know the paths**. It names the
    *  range of steps and stops; `carte.ts` holds the drawing the engine
    *  computed, and both renderers read it from there. */
   | { role: "carte"; index: number; debut: number; fin: number };
 
-/** What a hand placed on a spread: a block, an ornament, a map. One test for
- *  the three, so a fourth content cannot be left out of a selection by a
- *  condition someone forgot to widen. */
-export type RoleLibre = Extract<Role, { role: "free_text" | "ornement" | "carte" }>;
+/** What a hand placed on a spread: a block, an ornament, a sticker, a map.
+ *  One test for all of them, so a new content cannot be left out of a
+ *  selection by a condition someone forgot to widen. */
+export type RoleLibre = Extract<
+  Role,
+  { role: "free_text" | "ornement" | "sticker" | "carte" }
+>;
 export function estLibre(role: Role): role is RoleLibre {
-  return role.role === "free_text" || role.role === "ornement" || role.role === "carte";
+  return (
+    role.role === "free_text" ||
+    role.role === "ornement" ||
+    role.role === "sticker" ||
+    role.role === "carte"
+  );
 }
 
 /** One visible element: where it is, how it is turned, when it is read, and
@@ -738,6 +751,16 @@ function objetLibre(
         id: objet.id,
         couleur: couleurDe(objet),
       },
+    };
+  }
+  // Neither is a sticker: its box keeps the drawing's aspect ratio, and it
+  // carries no ink of its own to resolve.
+  if (objet.type === "sticker") {
+    return {
+      rect,
+      angle: objet.angle ?? 0,
+      reading,
+      role: { role: "sticker", index, pack: objet.pack, id: objet.id },
     };
   }
   // A map is laid out by nothing either: its box is its ink.

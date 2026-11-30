@@ -30,6 +30,7 @@ import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
 import { angleEcran, centre, encreDePage, fondA, Point, Scene } from "./scene";
 import { carteDe, peindreCarte } from "./carte";
 import { ornementDe, peindre as peindreOrnement } from "./ornement";
+import { peindre as peindreSticker, stickerDe } from "./sticker";
 import { imageDe, imageRegleeDe, surImage } from "./photos";
 import { filtreDe, reglagePose, surReglage } from "./reglages";
 import { GROSSISSEMENT, legendeSousSaCase } from "./texte-ecran";
@@ -289,6 +290,23 @@ export function peindre(
           ctx.translate(-ctr.x, -ctr.y);
         }
         peindreOrnement(ctx, orn.dessin, o.rect, role.couleur);
+        ctx.restore();
+        break;
+      }
+      // Un sticker : les chemins du pack, **chacun dans sa couleur**, à
+      // l'échelle de sa boîte. Aucune encre d'objet ni de page : un sticker
+      // se dessine comme il a été dessiné. Un nom inconnu ne dessine rien.
+      case "sticker": {
+        const st = stickerDe(role.pack, role.id);
+        if (!st) break;
+        ctx.save();
+        if (o.angle !== 0) {
+          const ctr = centre(o.rect);
+          ctx.translate(ctr.x, ctr.y);
+          ctx.rotate((angleEcran(o.angle) * Math.PI) / 180);
+          ctx.translate(-ctr.x, -ctr.y);
+        }
+        peindreSticker(ctx, st.dessin, o.rect);
         ctx.restore();
         break;
       }

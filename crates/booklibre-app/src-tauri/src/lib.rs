@@ -601,6 +601,14 @@ fn ornements() -> &'static [booklibre_core::ornement::Ornement] {
     booklibre_core::ornement::pack()
 }
 
+/// The compiled stickers (S-s1), every pack, test pack included: an album
+/// that carries one must be drawn. The picker of S-s2 will skip
+/// `sticker::PACK_DE_TEST`. Like the ornaments, the screen keeps no list.
+#[tauri::command]
+fn stickers() -> &'static [booklibre_core::sticker::Sticker] {
+    booklibre_core::sticker::catalogue()
+}
+
 /// The compiled themes (T-s1). Like the ornament pack, the screen reads them
 /// from the engine and keeps no list of its own.
 #[tauri::command]
@@ -3534,6 +3542,7 @@ pub fn run() {
             remplir_cases_vides,
             geometrie,
             ornements,
+            stickers,
             themes,
             cartes,
             geometrie_format,

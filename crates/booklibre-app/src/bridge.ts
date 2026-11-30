@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { DessinCarte, setCartes } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
+import { Sticker, setStickers } from "./sticker";
 import { setThemes, themeDe, type Faces, type Theme } from "./theme";
 import { adresseDeFaceWeb, adresseDeFamilleWeb, facesWebDuTheme } from "./themeWeb";
 import { Album, Discard, Legendes, OpenedAlbum, Police, Spread } from "./album";
@@ -336,6 +337,24 @@ export async function chargeOrnements(): Promise<void> {
     if (res.ok) setOrnements((await res.json()) as Ornement[]);
   } catch {
     // Rien : le pack reste vide, et le panneau des ornements le dira.
+  }
+}
+
+/**
+ * Charger les stickers compilés (S-s1), une fois pour la vie de la fenêtre.
+ * Comme le pack d'ornements, **ils ne bloquent rien** : sans eux un album qui
+ * en porte un reste lisible, le sticker ne se dessine pas et son proxy le dit.
+ */
+export async function chargeStickers(): Promise<void> {
+  try {
+    if (inTauri) {
+      setStickers(await invoke<Sticker[]>("stickers"));
+      return;
+    }
+    const res = await fetch("/__dev/stickers");
+    if (res.ok) setStickers((await res.json()) as Sticker[]);
+  } catch {
+    // Rien : le catalogue reste vide.
   }
 }
 
@@ -1141,6 +1160,7 @@ export async function reportData(): Promise<ReportData> {
         objet_hors_marge: avertit(0),
         objet_deborde: avertit(0),
         ornement_sur_photo: avertit(0),
+        sticker_sur_photo: avertit(0),
       },
     },
   };

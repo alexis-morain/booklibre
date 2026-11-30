@@ -333,6 +333,15 @@ pub enum Refus {
     AucunChemin,
     /// Un `<path>` sans `d`, ou dont le `d` ne pose aucun segment.
     CheminVide,
+    /// Un sticker dont un `<path>` n'a pas de `fill`. SVG peint alors en noir,
+    /// et c'est précisément ce qu'un lecteur ne doit pas deviner : le pack
+    /// l'écrit toujours (`sticker.rs`).
+    FillManquant,
+    /// Un `fill` qui n'est pas exactement `#rrggbb` : un nom, `#rgb`, `none`,
+    /// `url(#dégradé)`, `currentColor`, `rgb(…)`.
+    FillIllisible(String),
+    /// Un `fill-rule` qui n'est ni `evenodd` ni `nonzero`.
+    FillRuleIllisible(String),
 }
 
 impl fmt::Display for Refus {
@@ -362,6 +371,18 @@ impl fmt::Display for Refus {
             ),
             Refus::AucunChemin => write!(f, "aucun <path> dans le fichier"),
             Refus::CheminVide => write!(f, "un <path> qui ne dessine rien"),
+            Refus::FillManquant => write!(
+                f,
+                "un <path> sans fill : un sticker écrit la couleur de chaque chemin"
+            ),
+            Refus::FillIllisible(v) => write!(
+                f,
+                "fill « {v} » : seul #rrggbb est lu (ni nom, ni #rgb, ni none, \
+                 ni dégradé, ni currentColor)"
+            ),
+            Refus::FillRuleIllisible(v) => {
+                write!(f, "fill-rule « {v} » : evenodd ou nonzero seulement")
+            }
         }
     }
 }
@@ -505,18 +526,30 @@ pub fn lire_pack(manifeste: &str, fichiers: &[(&str, &str)]) -> Result<Vec<Ornem
 /// est un refus nommé. Un lecteur tolérant serait celui qui laisse passer une
 /// faute de frappe dans une licence.
 fn toml_ornements(src: &str) -> Result<Vec<std::collections::HashMap<String, String>>, RefusPack> {
+    toml_tables(src, "ornement").map_err(RefusPack::Manifeste)
+}
+
+/// Les tables `[[<nom>]]` d'un manifeste. Écrit une fois pour les deux packs,
+/// ornements et stickers : la grammaire est la même, et un second lecteur
+/// serait un second endroit où laisser passer une faute de frappe. Le refus
+/// rend la ligne fautive ; chaque pack la range dans son propre refus.
+pub(crate) fn toml_tables(
+    src: &str,
+    nom: &str,
+) -> Result<Vec<std::collections::HashMap<String, String>>, String> {
+    let entete = format!("[[{nom}]]");
     let mut tables: Vec<std::collections::HashMap<String, String>> = Vec::new();
     for ligne in src.lines() {
         let l = ligne.trim();
         if l.is_empty() || l.starts_with('#') {
             continue;
         }
-        if l == "[[ornement]]" {
+        if l == entete {
             tables.push(std::collections::HashMap::new());
             continue;
         }
         let Some((clef, valeur)) = l.split_once('=') else {
-            return Err(RefusPack::Manifeste(l.into()));
+            return Err(l.into());
         };
         let clef = clef.trim();
         let valeur = valeur.trim();
@@ -524,13 +557,13 @@ fn toml_ornements(src: &str) -> Result<Vec<std::collections::HashMap<String, Str
         // aucun champ de ce manifeste n'en a besoin, et accepter `\"` serait
         // accepter d'en discuter.
         let Some(valeur) = valeur.strip_prefix('"').and_then(|v| v.strip_suffix('"')) else {
-            return Err(RefusPack::Manifeste(l.into()));
+            return Err(l.into());
         };
         if valeur.contains('"') || clef.is_empty() {
-            return Err(RefusPack::Manifeste(l.into()));
+            return Err(l.into());
         }
         let Some(table) = tables.last_mut() else {
-            return Err(RefusPack::Manifeste(l.into()));
+            return Err(l.into());
         };
         table.insert(clef.into(), valeur.into());
     }
@@ -608,7 +641,7 @@ fn refuse_habillage(balise: &str, attributs: &[(String, String)]) -> Result<(), 
 /// Ce n'est pas un analyseur XML et ça n'a pas à l'être : le sous-ensemble a
 /// deux balises et aucun contenu textuel. La déclaration `<?xml?>`, les
 /// commentaires et le DOCTYPE se sautent ; les fermantes ne portent rien.
-fn balises(src: &str) -> Vec<(String, Vec<(String, String)>)> {
+pub(crate) fn balises(src: &str) -> Vec<(String, Vec<(String, String)>)> {
     let o: Vec<char> = src.chars().collect();
     let mut i = 0usize;
     let mut sortie = Vec::new();
@@ -698,7 +731,7 @@ fn balises(src: &str) -> Vec<(String, Vec<(String, String)>)> {
     sortie
 }
 
-fn lire_viewbox(v: &str) -> Result<[f64; 4], Refus> {
+pub(crate) fn lire_viewbox(v: &str) -> Result<[f64; 4], Refus> {
     let n: Vec<f64> = v
         .split(|c: char| c.is_whitespace() || c == ',')
         .filter(|s| !s.is_empty())

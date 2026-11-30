@@ -49,6 +49,7 @@ pub mod reprise;
 pub mod reserve;
 pub mod scan;
 pub mod scene;
+pub mod sticker;
 pub mod survol;
 pub mod tarifs;
 pub mod theme;

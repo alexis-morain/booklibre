@@ -312,7 +312,13 @@ export function ObjetBloc({
       ref={boite}
       className="objet-popover"
       role="group"
-      aria-label={t(bloc ? "objet.reglages" : "objet.reglages.ornement")}
+      aria-label={t(
+        bloc
+          ? "objet.reglages"
+          : objet.type === "sticker"
+            ? "objet.reglages.sticker"
+            : "objet.reglages.ornement",
+      )}
       style={{ left, top, visibility: taille.w ? undefined : "hidden" }}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
@@ -393,9 +399,9 @@ export function ObjetBloc({
         </>
       ) : (
         <div className="objet-popover-rangee">
-          {/* Une carte a ses encres, posées par le moteur : aucune couleur à
-              choisir, seulement l'angle. */}
-          {objet.type !== "carte" && couleur}
+          {/* Une carte a ses encres, posées par le moteur, et un sticker les
+              siennes : aucune couleur à choisir, seulement l'angle. */}
+          {objet.type !== "carte" && objet.type !== "sticker" && couleur}
           {nombre("angle", t("objet.angle"), -180, 180, 1)}
         </div>
       )}

@@ -16,6 +16,16 @@ sur la page des releases.
 
 ### Added
 
+- Stickers in the engine (S-s1, engine only: no picker yet, no sticker pack shipped, three test
+  drawings for the tests): a sticker is a free object like an ornament, named by its pack and its
+  identifier, drawn in colour from a compiled pack and kept in its box's aspect ratio. Its colours
+  are its own, one per path (`fill`, `#rrggbb`), written `r g b rg` in the PDF and never recoloured
+  by the object. The SVG reader accepts `fill` and `fill-rule` on a path and refuses everything
+  else; a pack is refused at build time above 16 KB compressed or 24 colours per sticker. The
+  linter counts stickers lying on a photo (`sticker_sur_photo`) and warns without ever blocking;
+  the preflight keeps refusing anything crossing the fold or the cut. `album.json` moves to
+  schema 5, so an older build refuses a file that carries a sticker by name instead of failing to
+  read it. An album without stickers writes the same PDF as before, byte for byte.
 - Themes in the app: a "Theme" choice on the new-album screen ("No theme" ticked first) and in the
   Typeface panel, each choice shown on your own photos (the cover and a spread, drawn by the same
   renderer as the editor). Changing theme is one undo step; what you set yourself stays. The theme

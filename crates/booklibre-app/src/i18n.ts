@@ -1200,6 +1200,7 @@ export const FR = {
   "objet.alignement": "Alignement",
   "objet.reglages": "Réglages du bloc de texte",
   "objet.reglages.ornement": "Réglages de l’ornement",
+  "objet.reglages.sticker": "Réglages du sticker",
   "objet.alignement.gauche": "À gauche",
   "objet.alignement.centre": "Centré",
   "objet.alignement.droite": "À droite",
@@ -1312,6 +1313,8 @@ export const FR = {
   "scene.texte.libre.vide": "Texte libre, vide",
   "scene.ornement": "Ornement : {titre}",
   "scene.ornement.inconnu": "Ornement absent du pack",
+  "scene.sticker": "Sticker : {titre}",
+  "scene.sticker.inconnu": "Sticker absent du pack",
   "scene.carte": "Carte des étapes {de} à {a}",
   "scene.carte.vide": "Carte vide, étapes {de} à {a} : le voyage est introuvable",
   "planche.recadrer":
@@ -2687,6 +2690,7 @@ export const EN: Record<Cle, string> = {
   "objet.alignement": "Alignment",
   "objet.reglages": "Text block settings",
   "objet.reglages.ornement": "Ornament settings",
+  "objet.reglages.sticker": "Sticker settings",
   "objet.alignement.gauche": "Left",
   "objet.alignement.centre": "Centred",
   "objet.alignement.droite": "Right",
@@ -2799,6 +2803,8 @@ export const EN: Record<Cle, string> = {
   "scene.texte.libre.vide": "Free text, empty",
   "scene.ornement": "Ornament: {titre}",
   "scene.ornement.inconnu": "Ornament missing from the pack",
+  "scene.sticker": "Sticker: {titre}",
+  "scene.sticker.inconnu": "Sticker missing from the pack",
   "scene.carte": "Map of steps {de} to {a}",
   "scene.carte.vide": "Empty map, steps {de} to {a}: the voyage cannot be found",
   "planche.recadrer":

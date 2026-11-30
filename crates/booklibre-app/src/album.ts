@@ -84,6 +84,12 @@ export type ObjetContenu =
    *  carries the size and the angle, the pack carries the paths. La couleur
    *  est celle de l'objet. Mirror of `model.rs::Contenu::Ornement`. */
   | { type: "ornement"; pack: string; id: string }
+  /** A sticker (S-s1): a coloured drawing named by its pack **and** its
+   *  identifier — never a path, never a drawing or a scale of its own. Like the
+   *  ornament, the box carries the size and the angle; unlike it, **the colours
+   *  are the drawing's own**, so `couleur` never applies. Mirror of
+   *  `model.rs::Contenu::Sticker`. */
+  | { type: "sticker"; pack: string; id: string }
   /** The map of a voyage (P-s5): the steps `debut..fin` of the `voyage.json`
    *  beside the photographs, `fin` excluded. **Only the range**: the drawing
    *  is recomputed by the engine, from the voyage and the embedded asset, and
