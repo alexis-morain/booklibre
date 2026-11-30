@@ -2434,6 +2434,276 @@ mod tests {
         );
     }
 
+    /// L'empreinte d'un PDF **hors métadonnées** : chaque objet, dans l'ordre
+    /// des numéros, dictionnaire puis flux décompressé (`/Length` écarté), sans
+    /// `/Info`, sans le paquet XMP ni `/ID`. Ce que ces trois-là portent est
+    /// l'heure, le fuseau et la version du producteur, c'est-à-dire tout sauf
+    /// l'album ; tout le reste (pages, ressources, `/BaseFont`, polices
+    /// embarquées, profils) y est.
+    fn empreinte_du_fichier(path: &std::path::Path) -> String {
+        let doc = Document::load(path).unwrap();
+        let info = doc
+            .trailer
+            .get(b"Info")
+            .ok()
+            .and_then(|o| o.as_reference().ok());
+        let mut h = crate::export::Sha256::new();
+        for (id, obj) in &doc.objects {
+            if Some(*id) == info {
+                continue;
+            }
+            let ligne = match obj {
+                Object::Stream(st) => {
+                    let mut d = st.dict.clone();
+                    if d.get(b"Type").ok().and_then(|t| t.as_name().ok()) == Some(b"Metadata") {
+                        continue;
+                    }
+                    d.remove(b"Length");
+                    let corps = st
+                        .decompressed_content()
+                        .unwrap_or_else(|_| st.content.clone());
+                    h.update(format!("{id:?}|{d:?}|{}|", corps.len()).as_bytes());
+                    h.update(&corps);
+                    continue;
+                }
+                autre => format!("{id:?}|{autre:?}"),
+            };
+            h.update(ligne.as_bytes());
+        }
+        h.finish().iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Le PDF d'essai d'un thème : l'album synthétique des tests de fond de
+    /// page, le thème posé avec ses faces **embarquées** (aucune face de la
+    /// machine consultée), écrit dans un dossier neuf.
+    fn pdf_du_theme(theme: &crate::theme::Theme) -> String {
+        ecrire_pdf_du_theme(Some(theme), None).0
+    }
+
+    /// Le même, sans thème possible : l'empreinte et la taille du fichier.
+    /// `garder` : un dossier où copier le PDF avant de défaire le dossier de travail.
+    fn ecrire_pdf_du_theme(
+        theme: Option<&crate::theme::Theme>,
+        garder: Option<&std::path::Path>,
+    ) -> (String, u64) {
+        use chrono::{Local, TimeZone};
+        let dir = std::env::temp_dir().join(format!(
+            "booklibre-pdf-theme-{}-{}-{:?}",
+            std::process::id(),
+            theme.map_or("sans", |t| t.id.as_str()),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut album = Album::new("Thème", &dir, Size { w: 210.0, h: 210.0 });
+        album.spreads = trois_planches(|_, _| {});
+        let album = match theme {
+            Some(t) => {
+                let faces = crate::theme::poser_polices(&dir, t, &[]).unwrap();
+                crate::theme::appliquer_theme(&album, t, &faces)
+            }
+            None => album,
+        };
+        let assets = vec![
+            solid_jpeg([200, 30, 40], 160, 120).unwrap(),
+            solid_jpeg([30, 120, 200], 160, 120).unwrap(),
+        ];
+        let stamp = Local.with_ymd_and_hms(2026, 11, 29, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, &dir, stamp);
+        for p in &album.spreads {
+            w.add_spread(p, &assets).unwrap();
+        }
+        let sortie = dir.join("essai.pdf");
+        w.save(&sortie).unwrap();
+        let e = empreinte_du_fichier(&sortie);
+        let taille = std::fs::metadata(&sortie).unwrap().len();
+        if let Some(g) = garder {
+            std::fs::copy(
+                &sortie,
+                g.join(format!("{}.pdf", theme.map_or("sans", |t| t.id.as_str()))),
+            )
+            .unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        (e, taille)
+    }
+
+    /// Le relevé de `docs/mesures/2026-11-29-les-themes.json` : par face, le
+    /// fichier, ce que le moteur en embarque et son SHA-256 ; par thème, le
+    /// poids que le thème ajoute au PDF d'essai par rapport à « sans thème ».
+    /// `cargo test -p booklibre-core --lib --release banc_poids_des_themes --
+    /// --ignored --nocapture`, la sortie dans `BOOKLIBRE_MESURES`.
+    #[test]
+    #[ignore]
+    fn banc_poids_des_themes() {
+        let sha = |o: &[u8]| {
+            let mut h = crate::export::Sha256::new();
+            h.update(o);
+            h.finish()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        };
+        let (_, sans) = ecrire_pdf_du_theme(None, None);
+        let fichiers = [
+            "Cormorant Garamond:CormorantGaramond-SemiBold.ttf",
+            "EB Garamond:EBGaramond-Regular.ttf",
+            "Fraunces:Fraunces-SemiBold.ttf",
+            "Nunito:Nunito-Regular.ttf",
+            "Caveat:Caveat-Bold.ttf",
+            "Work Sans:WorkSans-Regular.ttf",
+        ];
+        let mut faces = Vec::new();
+        for f in fichiers {
+            let (famille, nom) = f.split_once(':').unwrap();
+            let octets = crate::theme::face_embarquee(famille).unwrap();
+            let (_, gardes) = crate::font::extraire_pour_objet_depuis(octets, 0).unwrap();
+            faces.push(format!(
+                "    {{\"famille\": \"{famille}\", \"fichier\": \"{nom}\", \"octets_fichier\": {}, \"octets_embarques\": {}, \"sha256\": \"{}\"}}",
+                octets.len(),
+                gardes.len(),
+                sha(octets)
+            ));
+        }
+        let mut themes = Vec::new();
+        for t in crate::theme::themes() {
+            let (_, avec) = ecrire_pdf_du_theme(Some(t), None);
+            themes.push(format!(
+                "    {{\"id\": \"{}\", \"octets_pdf\": {avec}, \"octets_ajoutes\": {}}}",
+                t.id,
+                avec as i64 - sans as i64
+            ));
+        }
+        let json = format!(
+            "{{\n  \"date\": \"2026-11-29\",\n  \"album_d_essai\": \"trois planches (duo légendé, page de texte, bloc et ornement libres), 210x210, deux JPEG unis\",\n  \"note\": \"octets_ajoutes est net : sous un thème qui remplace la face du livre et celle des titres, la face par défaut (Source Sans 3, 430 Ko) n'est plus écrite dans ce PDF d'essai, d'où un solde négatif pour les faces légères. Les polices sont écrites entières, compressées par le flux.\",\n  \"octets_pdf_sans_theme\": {sans},\n  \"faces\": [\n{}\n  ],\n  \"themes\": [\n{}\n  ]\n}}\n",
+            faces.join(",\n"),
+            themes.join(",\n")
+        );
+        let out = std::env::var("BOOKLIBRE_MESURES")
+            .unwrap_or_else(|_| "/tmp/booklibre-mesures-themes.json".into());
+        std::fs::write(&out, json).unwrap();
+        println!("écrit dans {out}");
+    }
+
+    /// Les empreintes figées des cinq thèmes de départ : **le même PDF sous
+    /// macOS, Windows et Linux** (D5), parce que les faces sont dans le
+    /// binaire. Une empreinte qui bouge est un thème, une face ou le rendu qui
+    /// a changé : on le relit avant de la remplacer
+    /// (`BOOKLIBRE_AFFICHER=1 cargo test -p booklibre-core --lib
+    /// les_themes_de_depart_rendent_le_meme_pdf_partout -- --nocapture`).
+    const EMPREINTES_THEMES: [(&str, &str); 5] = [
+        (
+            "anniversaire",
+            "b155931ea84aa5c68f4e7a804b678c895dc2051c6a18f3365c642658f979e3cd",
+        ),
+        (
+            "famille",
+            "025006f8b92bce48da657e42509d8d466ed05ec08675add0b952744ed6249a30",
+        ),
+        (
+            "mariage",
+            "8cc33ef4a87b65aa83b21722963ea6b1ee970584fb08565e16dfd171f39579b9",
+        ),
+        (
+            "naissance",
+            "b0e5b543125b8bc47efee0c4c44257c6a41a207050d565e5bcb845ed9e51384d",
+        ),
+        (
+            "vacances",
+            "c123a46c6bd1594c2e7102ed6dc3553588f549a07a9577ba266a569d39a55802",
+        ),
+    ];
+
+    #[test]
+    fn les_themes_de_depart_rendent_le_meme_pdf_partout() {
+        let mut vus = Vec::new();
+        for (id, attendue) in EMPREINTES_THEMES {
+            let t = crate::theme::par_id(id).unwrap();
+            let e = pdf_du_theme(t);
+            // Même processus, même résultat : l'empreinte ne dépend ni du
+            // chemin du dossier ni de l'instant.
+            assert_eq!(e, pdf_du_theme(t), "{id} : deux écritures diffèrent");
+            vus.push((id, e.clone()));
+            if std::env::var_os("BOOKLIBRE_AFFICHER").is_some() {
+                println!("(\"{id}\", \"{e}\"),");
+            } else {
+                assert_eq!(e, attendue, "{id} : l'empreinte du PDF a changé");
+            }
+        }
+        // Cinq thèmes, cinq fichiers : la sonde distingue les thèmes.
+        let mut distincts: Vec<&String> = vus.iter().map(|(_, e)| e).collect();
+        distincts.sort();
+        distincts.dedup();
+        assert_eq!(distincts.len(), 5);
+    }
+
+    /// **Chaque album à thème passe PDF/A-2b** (veraPDF), là où veraPDF est
+    /// installé : le gate sur le Mac. Ailleurs le test le dit et passe son
+    /// tour, comme `scripts/fond-de-page.py` ; les cinq fichiers de l'essai
+    /// se valident en une seconde ou deux.
+    #[test]
+    fn chaque_album_a_theme_passe_pdf_a_2b() {
+        let Some(vera) = [
+            "verapdf",
+            "/opt/homebrew/bin/verapdf",
+            "/usr/local/bin/verapdf",
+        ]
+        .into_iter()
+        .find(|c| {
+            std::process::Command::new(c)
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        }) else {
+            eprintln!("saut : veraPDF absent, PDF/A-2b des thèmes non mesuré");
+            return;
+        };
+        let g = std::env::temp_dir().join(format!("booklibre-pdfa-themes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&g);
+        std::fs::create_dir_all(&g).unwrap();
+        for t in crate::theme::themes() {
+            ecrire_pdf_du_theme(Some(t), Some(&g));
+            let f = g.join(format!("{}.pdf", t.id));
+            let r = std::process::Command::new(vera)
+                .args(["-f", "2b", "--format", "text"])
+                .arg(&f)
+                .output()
+                .unwrap();
+            let sortie = String::from_utf8_lossy(&r.stdout);
+            assert!(sortie.starts_with("PASS"), "{} : {sortie}", t.id);
+        }
+        let _ = std::fs::remove_dir_all(&g);
+    }
+
+    /// La sonde mord : changer d'un point une couleur de fond, ou la face des
+    /// titres, change l'empreinte.
+    #[test]
+    fn l_empreinte_d_un_theme_voit_un_point_de_couleur_et_la_face_des_titres() {
+        let t = crate::theme::par_id("famille").unwrap().clone();
+        let base = pdf_du_theme(&t);
+        let mut fond = t.clone();
+        fond.pages_fonds[0] = "#faf5eb".into(); // un point de bleu
+        assert_ne!(
+            pdf_du_theme(&fond),
+            base,
+            "un point de couleur ne se voit pas"
+        );
+        let mut titres = t.clone();
+        titres.police_titres = Some("Cormorant Garamond".into());
+        assert_ne!(
+            pdf_du_theme(&titres),
+            base,
+            "la face des titres ne se voit pas"
+        );
+        let mut texte = t.clone();
+        texte.police_texte = Some("Nunito".into());
+        assert_ne!(
+            pdf_du_theme(&texte),
+            base,
+            "la face du texte ne se voit pas"
+        );
+    }
+
     /// Un aplat de tête de flux : `q r g b rg x 0 w h re f Q`.
     #[derive(Debug, Clone, PartialEq)]
     struct Aplat {
