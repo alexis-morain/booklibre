@@ -398,10 +398,10 @@ struct ThemePose {
     legendes_de_voyage: bool,
     /// Ce que le dossier tenait avant que le thème n'y pose ses faces : ses
     /// fichiers de face et son `album.json` (octets, ou absent). `None` sans
-    /// `--theme` : alors rien n'a été posé, et un échec ne touche à rien.
-    /// Si la composition échoue, `restaurer` remet les deux ensemble, pour que
-    /// l'album et ses faces restent d'accord même quand l'échec vient après
-    /// l'écriture d'`album.json`.
+    /// `--theme` : rien n'est alors restauré, et un échec après l'écriture
+    /// d'`album.json` laisse le nouvel album en place (l'ancien survit dans
+    /// `album.json.bak`). Avec le thème, si la composition échoue, `restaurer`
+    /// remet les deux ensemble, pour que l'album et ses faces restent d'accord.
     avant: Option<(Vec<(PathBuf, Option<Vec<u8>>)>, Option<Vec<u8>>)>,
 }
 
@@ -453,10 +453,23 @@ fn poser_le_theme(
         anyhow::anyhow!("thème inconnu : {id} ({})", ids.join(", "))
     })?;
     std::fs::create_dir_all(&cli.out)?;
-    let avant = (
-        booklibre_core::theme::instantane_des_polices(&cli.out),
-        std::fs::read(cli.out.join("album.json")).ok(),
-    );
+    let faces_avant = booklibre_core::theme::instantane_des_polices(&cli.out);
+    // Une face qu'on ne sait pas lire est une face qu'on ne saurait pas rendre :
+    // le thème ne la remplace pas.
+    if let Some((illisible, _)) = faces_avant.iter().find(|(_, o)| o.is_none()) {
+        anyhow::bail!(
+            "--theme : {} est illisible, le thème ne peut pas la remplacer sans pouvoir la rendre",
+            illisible.display()
+        );
+    }
+    // Seul « absent » est une absence : toute autre erreur de lecture arrête
+    // avant que le thème ne touche au dossier.
+    let album_avant = match std::fs::read(cli.out.join("album.json")) {
+        Ok(o) => Some(o),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => anyhow::bail!("--theme : album.json illisible ({e})"),
+    };
+    let avant = (faces_avant, album_avant);
     // Aucune face installée : les cinq thèmes ne nomment que des faces que le
     // binaire embarque (D5), le même album rend le même PDF partout.
     let faces = booklibre_core::theme::poser_polices_atomique(&cli.out, t, &[])?;
