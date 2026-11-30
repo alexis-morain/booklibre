@@ -1660,7 +1660,7 @@ coins de deux cases et leur bord.
 une seule case marginée : un livre faux en silence. Le 6 est une estampille (5 → 6 ne convertit rien) ; les builds qui
 lisent `version` d'abord (depuis S-s1) refusent le fichier par son nom, la 1.3.0 aussi (elle lit `version` après avoir
 désérialisé, et le nom passe pour une chaîne). **Éditeur** : `scene.ts` (`carnetsFor`, `emprise`, `boiteExterne`),
-dump `templates[nom].carnet = {angles, bord}`, rotation CSS/canvas autour du centre, bord en `box-shadow` / aplat blanc.
+dump `templates[nom].carnet = {angles, bords}`, rotation CSS/canvas autour du centre, bord en `box-shadow` / aplat blanc.
 **Recadrage** : le geste d'écran est ramené dans le repère de la case par la rotation inverse (`CropPhoto`), le cadre
 est droit dans la case ; non essayé à la souris dans la vraie fenêtre.
 
