@@ -62,11 +62,20 @@ export function usePanneauPlace(
     if (!ouvert || !el || !a) return setPlace(null);
     // Mesuré à sa largeur, sans plafond de hauteur : `scrollHeight` est la
     // hauteur que le contenu voudrait.
-    el.style.width = `${largeur}px`;
+    // La fenêtre se relit à chaque ouverture : `taille` n'est qu'un déclencheur
+    // de `resize`, et un panneau monté fermé n'en a rien vu.
+    const fenetre = { w: window.innerWidth, h: window.innerHeight };
+    const largeurNow = Math.min(largeurVoulue, fenetre.w - 16);
+    el.style.width = `${largeurNow}px`;
     el.style.maxHeight = "none";
-    setPlace(
-      placerPanneau(a, { w: largeurVoulue, h: el.scrollHeight }, taille, { aDroite: options.aDroite }),
-    );
+    const p = placerPanneau(a, { w: largeurVoulue, h: el.scrollHeight }, fenetre, {
+      aDroite: options.aDroite,
+    });
+    // Le plafond est remis à la main : React saute une propriété dont la valeur
+    // n'a pas changé entre deux rendus, et laisserait « none » en place.
+    el.style.width = `${p.width}px`;
+    el.style.maxHeight = `${p.maxHeight}px`;
+    setPlace(p);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ouvert, taille.w, taille.h, largeur, largeurVoulue, options.aDroite]);
 

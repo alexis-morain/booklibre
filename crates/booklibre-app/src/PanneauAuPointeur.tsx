@@ -16,12 +16,17 @@ export function PanneauAuPointeur({
   point,
   largeur,
   onFermer,
+  rendreLeFocus = false,
   children,
 }: {
   point: { x: number; y: number };
   /** La largeur voulue du panneau, plafonnée par la fenêtre. */
   largeur?: number;
   onFermer: () => void;
+  /** Rendre le focus d'où il venait quand le panneau disparaît, quel que soit
+   *  le motif (Échap, choix). Faux pour le décor : après la pose, le focus reste
+   *  au corps de la page pour que les flèches poussent l'objet. */
+  rendreLeFocus?: boolean;
   /** Le panneau : on lui passe sa référence et son style. */
   children: (ref: React.RefObject<HTMLDivElement | null>, style: React.CSSProperties) => React.ReactNode;
 }) {
@@ -38,6 +43,12 @@ export function PanneauAuPointeur({
   // pas le focus, il le reçoit donc une fois placé.
   const place = style.visibility !== "hidden";
   const origine = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
+  useEffect(
+    () => () => {
+      if (rendreLeFocus && origine.current?.isConnected) origine.current.focus();
+    },
+    [rendreLeFocus],
+  );
   useEffect(() => {
     if (place) panneau.current?.querySelector<HTMLElement>("button")?.focus();
   }, [place]);

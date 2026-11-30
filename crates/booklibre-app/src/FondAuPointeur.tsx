@@ -63,7 +63,7 @@ export function FondAuPointeur({
   onFermer: () => void;
 }) {
   return (
-    <PanneauAuPointeur point={point} largeur={LARGEUR} onFermer={onFermer}>
+    <PanneauAuPointeur point={point} largeur={LARGEUR} onFermer={onFermer} rendreLeFocus>
       {(ref, style) => (
         <FondPanneau
           ref={ref}
