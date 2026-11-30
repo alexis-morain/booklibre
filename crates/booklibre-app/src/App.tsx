@@ -2845,6 +2845,8 @@ export default function App() {
   // qu'à la souris. Le gestionnaire est posé plus bas, à chaque rendu, là où
   // `surMenu` et la planche existent ; l'écouteur, lui, ne change jamais.
   const menuAuClavier = useRef<(e: KeyboardEvent) => void>(() => {});
+  /** L'élément qui avait le focus à l'ouverture du menu contextuel. */
+  const origineMenu = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const surTouche = (e: KeyboardEvent) => menuAuClavier.current(e);
     window.addEventListener("keydown", surTouche);
@@ -3036,6 +3038,8 @@ export default function App() {
   /** Le clic droit sur la planche : un objet se choisit d'abord, pour que ses
    *  entrées parlent de lui ; une photo ou le papier nu n'y touchent pas. */
   const surMenu = (cible: Cible, point: { x: number; y: number }) => {
+    // Le focus revient là d'où le menu l'a pris, pas sur son entrée démontée.
+    origineMenu.current = document.activeElement as HTMLElement | null;
     setChoix(null);
     setDecorAu(null);
     setFondAu(null);
@@ -3143,7 +3147,8 @@ export default function App() {
         // La page collée dans la couverture ne s'imprime pas : on le dit,
         // comme pour tout ce qu'on voudrait y poser.
         const cote = cible.droite ? "droite" : "gauche";
-        if (!cotesOfferts(index, printers?.find((p) => p.id === profil)).includes(cote)) {
+        // Au clavier, la page n'est pas désignée par un pointeur : le panneau offre les deux.
+        if (!cible.clavier && !cotesOfferts(index, printers?.find((p) => p.id === profil)).includes(cote)) {
           setStatus(t("planche.collee.refus"));
           return;
         }
@@ -3202,7 +3207,7 @@ export default function App() {
         ? { type: "objet", index: objet as number }
         : photoChoisie
           ? { type: "photo", cell: selected as number, src: photoChoisie.src }
-          : { type: "page", droite: true, point: { x: g.w * 0.75, y: g.h / 2 } },
+          : { type: "page", droite: true, clavier: true, point: { x: g.w * 0.75, y: g.h / 2 } },
       point,
     );
   };
@@ -3699,7 +3704,11 @@ export default function App() {
         />
       )}
       {decorAu && view === "livre" && (
-        <PanneauAuPointeur point={decorAu.point} onFermer={() => setDecorAu(null)}>
+        <PanneauAuPointeur
+          point={decorAu.point}
+          origine={origineMenu.current}
+          onFermer={() => setDecorAu(null)}
+        >
           {(ref, style) => (
             <DecorPanel
               ref={ref}
@@ -3732,8 +3741,16 @@ export default function App() {
           album={album}
           spread={spread}
           cote={fondAu.cible.droite ? "droite" : "gauche"}
+          cotes={
+            fondAu.cible.clavier
+              ? cotesOfferts(index, printers?.find((p) => p.id === profil)).filter(
+                  (c): c is "gauche" | "droite" => c !== "les-deux",
+                )
+              : undefined
+          }
           point={fondAu.point}
-          onFond={(c) => apply((a) => setFondDePage(a, index, fondAu.cible.droite ? "droite" : "gauche", c))}
+          origine={origineMenu.current}
+          onFond={(c, cote) => apply((a) => setFondDePage(a, index, cote, c))}
           onFermer={() => setFondAu(null)}
         />
       )}

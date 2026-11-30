@@ -11,12 +11,14 @@
 
 import { useEffect, useRef } from "react";
 import { usePanneauPlace } from "./panneauFixe";
+import { rendreLeFocus as rendre } from "./retourFocus";
 
 export function PanneauAuPointeur({
   point,
   largeur,
   onFermer,
   rendreLeFocus = false,
+  origine,
   children,
 }: {
   point: { x: number; y: number };
@@ -27,6 +29,8 @@ export function PanneauAuPointeur({
    *  le motif (Échap, choix). Faux pour le décor : après la pose, le focus reste
    *  au corps de la page pour que les flèches poussent l'objet. */
   rendreLeFocus?: boolean;
+  /** L'élément qui avait le focus avant le menu qui a ouvert ce panneau. */
+  origine?: HTMLElement | null;
   /** Le panneau : on lui passe sa référence et son style. */
   children: (ref: React.RefObject<HTMLDivElement | null>, style: React.CSSProperties) => React.ReactNode;
 }) {
@@ -42,10 +46,10 @@ export function PanneauAuPointeur({
   // Le panneau naît caché, le temps d'être mesuré : un élément caché ne prend
   // pas le focus, il le reçoit donc une fois placé.
   const place = style.visibility !== "hidden";
-  const origine = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
+  const retour = useRef<HTMLElement | null>(origine ?? (document.activeElement as HTMLElement | null));
   useEffect(
     () => () => {
-      if (rendreLeFocus && origine.current?.isConnected) origine.current.focus();
+      if (rendreLeFocus) rendre(retour.current);
     },
     [rendreLeFocus],
   );
@@ -58,7 +62,7 @@ export function PanneauAuPointeur({
       if (e.key !== "Escape") return;
       e.stopPropagation();
       onFermer();
-      origine.current?.focus?.();
+      rendre(retour.current);
     };
     const onDown = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) onFermer();

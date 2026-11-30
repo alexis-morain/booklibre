@@ -284,3 +284,30 @@ describe("le fond de la page cliquée (menu contextuel)", () => {
     expect(html).toContain('aria-label="');
   });
 });
+
+describe("le fond au clavier : les deux pages s'offrent", () => {
+  const a2 = album({ ...spread("duo", 2), fond_gauche: FOND_CREME });
+  const rendre = (cotes?: ("gauche" | "droite")[], cote: "gauche" | "droite" = "droite") =>
+    renderToStaticMarkup(
+      <FondPanneau album={a2} spread={a2.spreads[0]} cote={cote} cotes={cotes} onFond={() => {}} />,
+    );
+
+  it("ouvert au clavier, propose page de gauche et page de droite, la page visée cochée", () => {
+    setLangue("fr");
+    const h = rendre(["gauche", "droite"]);
+    expect(h.match(/type="radio"/g)).toHaveLength(2);
+    expect(h).toContain("Page de gauche");
+    expect(h).toContain("Page de droite");
+    expect(h).toMatch(/checked=""[^>]*\/?>\s*Page de droite|Page de droite[^<]*<input[^>]*checked/);
+  });
+
+  it("à la souris, aucun sélecteur : la page cliquée est la page visée", () => {
+    expect(rendre()).not.toContain('type="radio"');
+    expect(rendre(["droite"])).not.toContain('type="radio"');
+  });
+
+  it("montre le fond de la page choisie, pas de l'autre", () => {
+    const g = rendre(["gauche", "droite"], "gauche");
+    expect(g).toContain(`aria-pressed="true" class="fond-pastille actif" style="background:${FOND_CREME}"`);
+  });
+});

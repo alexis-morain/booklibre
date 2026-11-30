@@ -14,7 +14,7 @@ import { Cle } from "./i18n";
 /** Ce qu'il y avait sous le pointeur au clic droit. */
 export type Cible =
   | { type: "photo"; cell: number; src: string }
-  | { type: "page"; droite: boolean; point: { x: number; y: number } }
+  | { type: "page"; droite: boolean; point: { x: number; y: number }; clavier?: true }
   | { type: "objet"; index: number }
   /** `origine` : la planche a une version automatique, inconnu tant que le
    *  moteur n'a pas répondu ; `photos` : son gabarit porte des photos. */

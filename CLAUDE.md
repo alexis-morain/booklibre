@@ -1688,7 +1688,12 @@ simples, collée dans la couverture, refuse avec la phrase `planche.collee.refus
 **Au clavier** : la touche **Menu** et **Maj+F10** ouvrent le menu de la planche en vue Livre
 (`App::menuAuClavier`, écouteur posé une fois, gestionnaire réassigné à chaque rendu) : sur l'objet choisi, sinon sur
 la photo choisie, sinon sur la page de droite, au centre de la page ; jamais dans un champ ni sous un panneau
-(`[role="dialog"]`, `.decor-panel`). Le menu est déjà au clavier (flèches, Entrée), le panneau prend le focus.
+(`[role="dialog"]`, `.decor-panel`). Le menu est déjà au clavier (flèches, Entrée), le panneau prend le focus. **Deux détails de clavier** : `App::surMenu` note
+`document.activeElement` à l'ouverture du **menu** (`origineMenu`) et la donne aux panneaux (`origine`), sinon
+`PanneauAuPointeur` mémorisait l'entrée de menu déjà démontée et le focus tombait au corps (`retourFocus.ts`) ; le fond
+rend le focus après un choix comme après Échap, le décor seulement après Échap. Et **ouvert au clavier**
+(`Cible.page.clavier`), « Couleur du fond… » n'a pas de pointeur pour désigner la page : `FondPanneau` propose les
+pages offertes (gauche et droite, la gauche seule absente de la première planche en pages simples).
 
 **Déposer sur le bord blanc d'une case carnet, rendu DOM.** Le bord blanc est un `box-shadow`, que le pointeur ne
 touche pas : le dépôt tombait sur `.media-box` et rien ne se passait, là où le canvas échangeait (`caseAuPoint` lit

@@ -9,13 +9,15 @@
 // clavier : touche Menu ou Maj+F10 sur la planche ouvre le menu, « Couleur du
 // fond… » ouvre ce panneau, dont le premier bouton prend le focus.
 
-import { forwardRef } from "react";
+import { forwardRef, useState } from "react";
 import { Album, Spread, spreadGeometry } from "./album";
 import type { CoteDuFond } from "./edits";
 import { fondDeLaCible, photoDeLaPage } from "./fondPage";
 import { t } from "./i18n";
 import { PalettePastilles } from "./PaletteFond";
 import { PanneauAuPointeur } from "./PanneauAuPointeur";
+
+type Cote = Exclude<CoteDuFond, "les-deux">;
 
 /** La largeur de ce panneau : huit pastilles et « Autre… » sur deux lignes. */
 const LARGEUR = 300;
@@ -26,20 +28,37 @@ export const FondPanneau = forwardRef<
   {
     album: Album;
     spread: Spread;
-    cote: Exclude<CoteDuFond, "les-deux">;
+    cote: Cote;
+    /** Les pages offertes au choix : ouvert au clavier, le menu n'a pas de
+     *  pointeur pour dire laquelle, donc le panneau les propose. Une seule ou
+     *  rien (à la souris) : pas de sélecteur. */
+    cotes?: Cote[];
     /** Un pas d'annulation ; `null` retire le fond (le blanc papier). */
-    onFond: (couleur: string | null) => void;
+    onFond: (couleur: string | null, cote: Cote) => void;
     style?: React.CSSProperties;
   }
->(function FondPanneau({ album, spread, cote, onFond, style }, ref) {
+>(function FondPanneau({ album, spread, cote: depart, cotes, onFond, style }, ref) {
+  const [choix, setChoix] = useState<Cote>(depart);
+  const choisir = cotes && cotes.length > 1;
+  const cote = choisir && cotes.includes(choix) ? choix : depart;
   const titre = t(cote === "droite" ? "fond.au.pointeur.droite" : "fond.au.pointeur.gauche");
   return (
     <div ref={ref} className="decor-panel fond-au-pointeur" role="group" aria-label={titre} style={style}>
       <h4 className="orn-groupe-nom">{titre}</h4>
+      {choisir && (
+        <div className="fond-cibles" role="radiogroup" aria-label={t("fond.cible.titre")}>
+          {cotes.map((c) => (
+            <label key={c} className={"fond-cible" + (c === cote ? " actif" : "")}>
+              <input type="radio" name="fond-au-pointeur-cote" checked={c === cote} onChange={() => setChoix(c)} />
+              {t(c === "droite" ? "fond.cible.droite" : "fond.cible.gauche")}
+            </label>
+          ))}
+        </div>
+      )}
       <PalettePastilles
         src={photoDeLaPage(spread, cote, spreadGeometry(album))}
         pose={fondDeLaCible(spread, cote)}
-        onFond={onFond}
+        onFond={(c) => onFond(c, cote)}
         titre={titre}
         phrase={t("fond.page.phrase")}
       />
@@ -51,28 +70,33 @@ export function FondAuPointeur({
   album,
   spread,
   cote,
+  cotes,
   point,
+  origine,
   onFond,
   onFermer,
 }: {
   album: Album;
   spread: Spread;
-  cote: Exclude<CoteDuFond, "les-deux">;
+  cote: Cote;
+  cotes?: Cote[];
   point: { x: number; y: number };
-  onFond: (couleur: string | null) => void;
+  origine?: HTMLElement | null;
+  onFond: (couleur: string | null, cote: Cote) => void;
   onFermer: () => void;
 }) {
   return (
-    <PanneauAuPointeur point={point} largeur={LARGEUR} onFermer={onFermer} rendreLeFocus>
+    <PanneauAuPointeur point={point} largeur={LARGEUR} onFermer={onFermer} rendreLeFocus origine={origine}>
       {(ref, style) => (
         <FondPanneau
           ref={ref}
           album={album}
           spread={spread}
           cote={cote}
+          cotes={cotes}
           style={style}
-          onFond={(c) => {
-            onFond(c);
+          onFond={(c, k) => {
+            onFond(c, k);
             onFermer();
           }}
         />
