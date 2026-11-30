@@ -90,6 +90,7 @@ import {
   Role,
   SceneObject,
   sceneOf,
+  versRepereCase,
 } from "./scene";
 import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
 import { Cible } from "./contextuel";
@@ -672,9 +673,9 @@ export function SpreadView({
     const fine = e.altKey ? 0.2 : 1;
     // Case carnet : le geste se ramène dans le repère de la case, comme au DOM.
     const angle = angleDeCase.get(g.cell) ?? 0;
-    const th = (angleEcran(angle) * Math.PI) / 180;
-    const dx = (angle === 0 ? dx0 : dx0 * Math.cos(th) + dy0 * Math.sin(th)) * fine;
-    const dy = (angle === 0 ? dy0 : -dx0 * Math.sin(th) + dy0 * Math.cos(th)) * fine;
+    const rep = versRepereCase(dx0, dy0, angle);
+    const dx = rep.dx * fine;
+    const dy = rep.dy * fine;
     if (roomX <= ROOM_EPSILON && roomY <= ROOM_EPSILON) {
       if (!g.signale) {
         g.signale = true;
@@ -2062,9 +2063,7 @@ function CropPhoto({
     // Angle nul : les deux nombres bruts, au bit.
     const brutX = (e.clientX - g.x) * fine;
     const brutY = (e.clientY - g.y) * fine;
-    const th = (angleEcran(angle) * Math.PI) / 180;
-    const dx = angle === 0 ? brutX : brutX * Math.cos(th) + brutY * Math.sin(th);
-    const dy = angle === 0 ? brutY : -brutX * Math.sin(th) + brutY * Math.cos(th);
+    const { dx, dy } = versRepereCase(brutX, brutY, angle);
     if (!g.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
     g.moved = true;
     // A drag that cannot move anything is the moment to say why, and to name

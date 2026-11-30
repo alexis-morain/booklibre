@@ -1340,6 +1340,27 @@ mod tests {
         assert!(d > 0.0, "et une case carnet ne la touche jamais");
     }
 
+    /// Quel que soit le nom, **rien d'une case carnet ne sort de sa page** : à
+    /// la scène, la boîte tournée bord compris tient dans la boîte de contenu,
+    /// même quand le bord demandé dépasse la cellule.
+    #[test]
+    fn une_case_carnet_extreme_reste_dans_sa_page_a_la_scene() {
+        let g = geom();
+        for nom in [
+            "g_9x9c_9x9c_k15w20",
+            "g_4x4e_4x4e_k15w20",
+            "g_p_1x1f_k15w20",
+        ] {
+            let scene = Scene::of(&spread(nom, 2), &g);
+            for o in &scene.objects {
+                if matches!(o.role, Role::Photo { .. }) {
+                    assert!(o.rect.w >= 1.0 - 1e-9 && o.rect.h >= 1.0 - 1e-9, "{nom}");
+                    assert!(debord_de_page(o, &g) <= 1e-9, "{nom} sort de sa page");
+                }
+            }
+        }
+    }
+
     /// A template nobody knows still renders one margined box, silently, the
     /// way it always has: `album.json` is repairable by hand, and a typo in a
     /// template name must not empty the page.

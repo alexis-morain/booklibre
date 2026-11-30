@@ -40,7 +40,7 @@ COULEURS = [(220, 20, 20), (20, 20, 220)]
 geo = json.loads(subprocess.check_output([BIN, "--dump-geometry", "--format", FORMAT]))
 media, trim, bleed = geo["media"], geo["trim_mm"], geo["bleed_mm"]
 t = geo["templates"][TEMPLATE]
-angles, bord = t["carnet"]["angles"], t["carnet"]["bord"]
+angles, bords = t["carnet"]["angles"], t["carnet"]["bords"]
 
 
 def coins(x, y, w, h, angle):
@@ -110,6 +110,7 @@ with tempfile.TemporaryDirectory() as td:
         return all(abs(u - v) <= tol for u, v in zip(a, b))
 
     for i, (rgb, angle) in enumerate(zip(COULEURS, angles)):
+        bord = bords[i]
         x, y, w, h = t["slots"][i]
         attendus = coins(x, y, w, h, angle)
         cx, cy = x + w / 2, y + h / 2

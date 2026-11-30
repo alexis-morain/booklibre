@@ -1161,7 +1161,12 @@ pub fn check_mesure(
     // ni la marge : le gabarit n'en produit aucune qui le fasse, et la mesure
     // est refaite ici sur ce que la scène porte.
     for (si, spread) in album.spreads.iter().enumerate() {
-        defauts.extend(defauts_de_cases(si, &scene::Scene::of(spread, &g), &g));
+        defauts.extend(defauts_de_cases(
+            si,
+            &spread.template,
+            &scene::Scene::of(spread, &g),
+            &g,
+        ));
     }
 
     // 6 ter. Une carte qui ne dessine rien (P-s5). Sa boîte est mesurée comme
@@ -1677,10 +1682,22 @@ pub fn check_mesure(
 /// tournée bord compris, contre la boîte de contenu de sa page. Les cases
 /// droites et sans bord, qui saignent à l'occasion, ne sont pas l'affaire de
 /// cette règle.
-/// En deçà, la fenêtre d'une case carnet n'est plus une photo.
-const FENETRE_MIN_MM: f64 = 1.0;
-
-fn defauts_de_cases(si: usize, scene: &scene::Scene, g: &pdf::SpreadGeometry) -> Vec<Defaut> {
+/// Les cases carnet (C-s1) d'une planche qui ne sont pas ce que leur nom
+/// demande ou qui sortent de leur page : une ligne par case, bloquante.
+///
+/// **Réduite** : quand le bord (ou l'angle) du nom ne laisse pas une fenêtre
+/// d'au moins [`crate::gabarit::FENETRE_MIN_MM`], le moteur l'amincit (voire
+/// redresse la case) au lieu d'imprimer hors de la page ; l'auteur doit le
+/// savoir. **Hors page** : la boîte tournée, bord compris, sort de la boîte de
+/// contenu de sa page. Les cases droites et sans bord, qui saignent à
+/// l'occasion, ne sont pas l'affaire de cette règle.
+fn defauts_de_cases(
+    si: usize,
+    template: &str,
+    scene: &scene::Scene,
+    g: &pdf::SpreadGeometry,
+) -> Vec<Defaut> {
+    let nominal = crate::gabarit::spec(template).and_then(|s| s.carnet);
     scene
         .objects
         .iter()
@@ -1688,10 +1705,12 @@ fn defauts_de_cases(si: usize, scene: &scene::Scene, g: &pdf::SpreadGeometry) ->
             let scene::Role::Photo { cell, bord_mm, .. } = o.role else {
                 return None;
             };
-            if o.angle == 0.0 && bord_mm == 0.0 {
+            if o.angle == 0.0 && bord_mm == 0.0 && nominal.is_none() {
                 return None;
             }
-            if o.rect.w < FENETRE_MIN_MM || o.rect.h < FENETRE_MIN_MM {
+            let reduite = nominal
+                .is_some_and(|c| bord_mm < c.bord_mm - 1e-9 || o.angle.abs() < c.angle_deg - 1e-9);
+            if reduite {
                 return Some(Defaut {
                     regle: "case_carnet",
                     bloquant: true,
@@ -1699,8 +1718,8 @@ fn defauts_de_cases(si: usize, scene: &scene::Scene, g: &pdf::SpreadGeometry) ->
                     case_idx: Some(cell),
                     src: None,
                     cause: format!(
-                        "la photo n° {} de cette planche n'a plus de place : son bord blanc \
-                         de {bord_mm:.0} mm remplit sa case",
+                        "la photo n° {} de cette planche n'a pas la place de son bord blanc : \
+                         il est réduit à {bord_mm:.1} mm pour lui laisser une fenêtre",
                         cell + 1
                     ),
                     remede:
@@ -1711,10 +1730,13 @@ fn defauts_de_cases(si: usize, scene: &scene::Scene, g: &pdf::SpreadGeometry) ->
                         "case_carnet.reduire",
                         vec![
                             ("n", (cell + 1).to_string()),
-                            ("bord_mm", format!("{bord_mm:.0}")),
+                            ("bord_mm", format!("{bord_mm:.1}")),
                         ],
                     ),
                 });
+            }
+            if o.angle == 0.0 && bord_mm == 0.0 {
+                return None;
             }
             let sort = scene::debord_de_page(o, g);
             if sort <= 1e-9 {
@@ -2577,7 +2599,7 @@ mod tests {
             .find(|o| matches!(o.role, scene::Role::Photo { .. }))
             .unwrap();
         photo.rect.x = g.media_w / 2.0 - photo.rect.w / 2.0;
-        let d = defauts_de_cases(1, &scene, &g);
+        let d = defauts_de_cases(1, &a.spreads[1].template, &scene, &g);
         assert_eq!(d.len(), 1, "{d:?}");
         assert_eq!(d[0].regle, "case_carnet");
         assert!(d[0].bloquant);
@@ -2585,19 +2607,23 @@ mod tests {
         assert_eq!(d[0].phrase.cause, "case_carnet");
         assert_eq!(d[0].phrase.remede, "case_carnet.rentrer");
 
-        // Un bord trop large pour sa cellule : la fenêtre s'annule. Le nom se
-        // lit (il est dans le vocabulaire), l'album se répare à la main, et une
-        // photo de zéro millimètre n'est pas un livre : bloquant, nommé.
+        // Un bord trop large pour sa cellule : il est réduit pour garder une
+        // fenêtre (le PDF ne sort jamais de la page), et le prévol le dit.
         a.spreads[1].template = "g_4x4l_4x4l_k15w20".into();
         let scene = scene::Scene::of(&a.spreads[1], &g);
-        let d = defauts_de_cases(1, &scene, &g);
-        assert!(!d.is_empty(), "une fenêtre vide passe sans un mot");
+        let d = defauts_de_cases(1, &a.spreads[1].template, &scene, &g);
+        assert!(!d.is_empty(), "un bord réduit passe sans un mot");
         assert!(d.iter().all(|d| d.bloquant && d.regle == "case_carnet"));
         assert_eq!(d[0].phrase.cause, "case_carnet.vide");
+        assert!(d[0].cause.contains("réduit"), "{}", d[0].cause);
+        // Et le carnet qui tient ne dit rien.
+        a.spreads[1].template = "g_1x1c_1x1c_k6w8".into();
+        let scene = scene::Scene::of(&a.spreads[1], &g);
+        assert!(defauts_de_cases(1, &a.spreads[1].template, &scene, &g).is_empty());
 
         // Une case droite, même au fond perdu, n'est pas l'affaire de cette règle.
         let pleine = scene::Scene::of(&album_de(24, 3.0).spreads[0], &g);
-        assert!(defauts_de_cases(0, &pleine, &g).is_empty());
+        assert!(defauts_de_cases(0, "solo", &pleine, &g).is_empty());
     }
 
     /// Le ppi d'une case carnet se mesure sur sa fenêtre, la case réelle : ni

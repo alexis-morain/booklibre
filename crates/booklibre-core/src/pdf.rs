@@ -749,9 +749,13 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
             });
             // Le carnet, et lui seul : les gabarits droits ne gagnent aucun
             // champ, donc le dump d'avant reste celui d'avant.
-            if let Some(c) = crate::gabarit::spec(name).and_then(|s| s.carnet) {
-                let angles: Vec<f64> = cases_for(name, *n, &g).iter().map(|c| c.angle).collect();
-                t["carnet"] = serde_json::json!({ "angles": angles, "bord": c.bord_mm });
+            if crate::gabarit::spec(name).is_some_and(|s| s.carnet.is_some()) {
+                // Par case : un bord trop large pour sa cellule est réduit, et
+                // l'éditeur dessine ce que le PDF imprime.
+                let cs = cases_for(name, *n, &g);
+                let angles: Vec<f64> = cs.iter().map(|c| c.angle).collect();
+                let bords: Vec<f64> = cs.iter().map(|c| c.bord_mm).collect();
+                t["carnet"] = serde_json::json!({ "angles": angles, "bords": bords });
             }
             (name.to_string(), t)
         })
@@ -2992,6 +2996,57 @@ mod tests {
         assert_eq!(carnet.matches(" Do").count(), 2);
         // Une planche droite n'écrit pas de bord.
         assert!(!flux[1].contains("1 1 1 rg"), "{}", flux[1]);
+    }
+
+    /// **L'export simple tient aussi pour un nom extrême** : l'aplat blanc d'une
+    /// case dont le bord demandé dépasse la cellule, une fois tourné, tient dans
+    /// la boîte de contenu de sa page. Lu dans le flux, pas dans la scène.
+    #[test]
+    fn le_bord_blanc_d_un_nom_extreme_ne_sort_pas_de_la_page_dans_le_pdf() {
+        use chrono::{Local, TimeZone};
+        let mut album = album_carnet(std::path::Path::new("."));
+        album.spreads[0].template = "g_9x9c_9x9c_k15w20".into();
+        let g = geometry(&album);
+        let stamp = Local.with_ymd_and_hms(2026, 11, 29, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
+        w.add_spread(&album.spreads[0], &deux_pastilles()).unwrap();
+        let (flux, _) = ecrit_et_relit(w);
+        let lignes: Vec<&str> = flux[0].lines().collect();
+        let mut vus = 0;
+        for (i, l) in lignes.iter().enumerate() {
+            let Some(r) = l.strip_prefix("1 1 1 rg ") else {
+                continue;
+            };
+            let n: Vec<f64> = r
+                .trim_end_matches(" re f")
+                .split(' ')
+                .map(|v| v.parse().unwrap())
+                .collect();
+            // La matrice de rotation écrite juste avant (`a b c d e f cm`).
+            let cm: Vec<f64> = lignes[i - 1]
+                .trim_end_matches(" cm")
+                .split(' ')
+                .map(|v| v.parse().unwrap())
+                .collect();
+            let (x, y, bw, bh) = (n[0], n[1], n[2], n[3]);
+            let page = page_box(x + bw / 2.0 > g.media_w * MM_TO_PT / 2.0, &g);
+            for (px, py) in [(x, y), (x + bw, y), (x + bw, y + bh), (x, y + bh)] {
+                let (qx, qy) = (
+                    cm[0] * px + cm[2] * py + cm[4],
+                    cm[1] * px + cm[3] * py + cm[5],
+                );
+                let (qx, qy) = (qx / MM_TO_PT, qy / MM_TO_PT);
+                assert!(
+                    qx >= page.x - 0.05
+                        && qx <= page.x + page.w + 0.05
+                        && qy >= page.y - 0.05
+                        && qy <= page.y + page.h + 0.05,
+                    "coin ({qx:.2}, {qy:.2}) hors de {page:?}"
+                );
+            }
+            vus += 1;
+        }
+        assert!(vus >= 1, "aucun aplat blanc lu : {}", flux[0]);
     }
 
     /// Un bord de zéro millimètre n'écrit pas d'aplat blanc : seul l'angle

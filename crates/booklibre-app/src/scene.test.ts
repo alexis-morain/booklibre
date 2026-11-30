@@ -7,7 +7,14 @@
 
 import { describe, expect, it } from "vitest";
 import fixture from "./geometrie.fixture.json";
-import { Album, PHOTO_CAPTION_DROP_MM, Spread, spreadGeometry } from "./album";
+import {
+  Album,
+  imageSpan,
+  PHOTO_CAPTION_DROP_MM,
+  slidingRoom,
+  Spread,
+  spreadGeometry,
+} from "./album";
 import { Dump, setGeometrie } from "./geometrie";
 import { enOrdreDeLecture, nomDObjet } from "./SceneProxies";
 import { setLangue } from "./i18n";
@@ -16,6 +23,7 @@ import {
   angleEcran,
   avecRecadrage,
   boiteExterne,
+  versRepereCase,
   contains,
   corners,
   coteDe,
@@ -597,6 +605,65 @@ describe("une case carnet sur la scène (C-s1)", () => {
     const avecBord = distanceToTrim(boiteExterne(photo.rect, 5), photo.angle, g);
     expect(avecBord).toBeLessThan(nue);
     expect(avecBord).toBeGreaterThan(0);
+  });
+});
+
+describe("le geste d'écran ramené dans le repère d'une case penchée", () => {
+  it("est l'identité à l'angle zéro, au bit", () => {
+    expect(versRepereCase(3.7, -2.1, 0)).toEqual({ dx: 3.7, dy: -2.1 });
+  });
+
+  it("revient à l'écran par la rotation de la case", () => {
+    for (const angle of [4, -4, 15, 37, -90, 123]) {
+      const { dx, dy } = versRepereCase(10, 4, angle);
+      // Ce que le navigateur fait de la case : rotate(angleEcran(angle)).
+      const th = (angleEcran(angle) * Math.PI) / 180;
+      const ex = dx * Math.cos(th) - dy * Math.sin(th);
+      const ey = dx * Math.sin(th) + dy * Math.cos(th);
+      expect(ex).toBeCloseTo(10, 9);
+      expect(ey).toBeCloseTo(4, 9);
+      expect(Math.hypot(dx, dy)).toBeCloseTo(Math.hypot(10, 4), 9);
+    }
+  });
+
+  it("à 90° (case couchée vers la gauche), un geste vers le bas pousse vers la droite de la case", () => {
+    // angle moteur +90 = antihoraire : à l'écran la case tourne de -90° CSS.
+    // Son axe x (droite de la case) pointe vers le haut de l'écran : un geste
+    // vers le bas de l'écran est un geste vers la gauche dans la case.
+    const { dx, dy } = versRepereCase(0, 10, 90);
+    expect(dx).toBeCloseTo(-10, 9);
+    expect(dy).toBeCloseTo(0, 9);
+  });
+});
+
+describe("une fenêtre minuscule ne fait sortir aucun NaN", () => {
+  it("de la scène, ni de la marge de glissement", () => {
+    const d = structuredClone(fixture) as unknown as Dump;
+    d.templates["g_1x1q_1x1q_k4w5"].slots = [
+      [10, 10, 1, 1],
+      [30, 10, 1, 1],
+    ];
+    d.templates["g_1x1q_1x1q_k4w5"].carnet = { angles: [4, -4], bords: [0.5, 0.5] };
+    setGeometrie(d);
+    try {
+      const sc = sceneOf(planche("g_1x1q_1x1q_k4w5", 2), g, mesure);
+      for (const o of sc.objects) {
+        for (const v of [o.rect.x, o.rect.y, o.rect.w, o.rect.h, o.angle]) {
+          expect(Number.isFinite(v)).toBe(true);
+        }
+      }
+      for (const cellule of [
+        { w: 1, h: 1 },
+        { w: 0, h: 0 },
+      ]) {
+        const room = slidingRoom(cellule, 4000, 3000, 1);
+        expect(Number.isFinite(room.x) && Number.isFinite(room.y)).toBe(true);
+        const span = imageSpan(cellule, 4000, 3000, 1);
+        expect(Number.isFinite(span.x) && Number.isFinite(span.y)).toBe(true);
+      }
+    } finally {
+      setGeometrie(fixture as unknown as Dump);
+    }
   });
 });
 

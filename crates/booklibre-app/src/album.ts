@@ -366,7 +366,7 @@ export function carnetsFor(
   if (!t?.carnet) return [];
   return t.carnet.angles
     .slice(0, Math.max(n, 1))
-    .map((angle) => ({ angle, bordMm: t.carnet!.bord }));
+    .map((angle, i) => ({ angle, bordMm: t.carnet!.bords[i] ?? 0 }));
 }
 
 /** Caption type size: 9 pt, in millimetres (hydrated). */

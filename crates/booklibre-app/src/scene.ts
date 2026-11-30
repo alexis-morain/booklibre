@@ -208,6 +208,24 @@ export function corners(r: Rect, angle: number): Point[] {
   return coins.map((p) => tourner(p, c, angle));
 }
 
+/**
+ * Un geste d'écran `(dx, dy)` ramené dans le repère d'une case tournée de
+ * `angle` (degrés moteur) : la rotation inverse de celle que le rendu pose. Le
+ * cadre de recadrage est droit **dans la case**, donc c'est ce déplacement-là
+ * qui lit la photo. À l'angle zéro, les deux nombres tels quels, au bit.
+ * Écrite une fois : le DOM et le canvas la partagent.
+ */
+export function versRepereCase(
+  dx: number,
+  dy: number,
+  angle: number,
+): { dx: number; dy: number } {
+  if (angle === 0) return { dx, dy };
+  const th = (angleEcran(angle) * Math.PI) / 180;
+  const [c, s] = [Math.cos(th), Math.sin(th)];
+  return { dx: dx * c + dy * s, dy: -dx * s + dy * c };
+}
+
 /** La fenêtre d'une case carnet **avec son bord blanc** : grandie de `bordMm`
  *  de chaque côté, ou elle-même sans bord. Port de `scene.rs::boite_externe`. */
 export function boiteExterne(r: Rect, bordMm: number): Rect {

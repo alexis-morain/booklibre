@@ -1642,6 +1642,13 @@ son affaire. `Object::boite()` (fenêtre grandie du bord) est ce que `closest_to
 est absent d'une case droite. **Légendes** : sous l'`emprise` (boîte droite qui enferme la boîte tournée), ancre de
 la légende de chapitre comprise (`Case::emprise`).
 
+**Un bord trop large est réduit, jamais imprimé hors de la page.** `fenetre_carnet` garde à la fenêtre au moins
+`FENETRE_MIN_MM` (1 mm) : le bord s'amincit, et si la cellule est minuscule la case redevient droite et sans bord. Le nom
+reste lisible ; le prévol dit la réduction (`case_carnet.vide`, bloquant, en comparant la scène au carnet du nom). Le
+dump porte `carnet.angles` et `carnet.bords` **par case**. Les noms n'ont pas d'alias : pas de zéro initial (`k04w5`
+refusé). Le repli silencieux d'un nom hors grammaire vers une case droite est antérieur et reste (parking-lot).
+Le geste d'écran se ramène dans la case par `scene.ts::versRepereCase`, partagée par le DOM et le canvas.
+
 **PDF** : `q`, la rotation autour du centre de la fenêtre (`poser_rotation`, la même que l'ornement), l'aplat
 `1 1 1 rg … re f` du bord, la photo rognée par le `re W n` d'une case droite *dans* la rotation, `Q`. Aucune ombre,
 aucune retouche : le bord est un aplat. Droite et sans bord, `draw_image` est appelée comme avant : le banc

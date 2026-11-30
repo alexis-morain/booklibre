@@ -508,7 +508,13 @@ pub fn parse_genere(nom: &str) -> Option<Spec> {
 /// refusé tel qu'il est écrit, jamais ramené dans la fourchette.
 fn parse_carnet(k: &str) -> Option<Carnet> {
     let (angle, bord) = k.strip_prefix('k')?.split_once('w')?;
-    let chiffres = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    // Pas de zéro initial : `k04w05` serait un second nom pour `k4w5`, et un
+    // nom a une seule écriture.
+    let chiffres = |s: &str| {
+        !s.is_empty()
+            && s.bytes().all(|b| b.is_ascii_digit())
+            && (s.len() == 1 || !s.starts_with('0'))
+    };
     if !chiffres(angle) || !chiffres(bord) {
         return None;
     }
@@ -922,14 +928,18 @@ pub fn cases(spec: &Spec, n: usize, g: &SpreadGeometry) -> Vec<Case> {
             } else {
                 -carnet.angle_deg
             };
+            let (rect, angle, bord_mm) = fenetre_carnet(cellule, angle, carnet.bord_mm);
             Case {
-                rect: fenetre_carnet(cellule, angle, carnet.bord_mm),
+                rect,
                 angle,
-                bord_mm: carnet.bord_mm,
+                bord_mm,
             }
         })
         .collect()
 }
+
+/// En deçà, la fenêtre d'une case carnet n'est plus une photo.
+pub const FENETRE_MIN_MM: f64 = 1.0;
 
 /// L'intersection de deux rectangles. Une cellule déjà dans la boîte en sort
 /// inchangée.
@@ -951,21 +961,48 @@ fn dans(r: Rect, boite: Rect) -> Rect {
 /// tient dans la cellule. Avec `c = |cos|`, `s = |sin|` et `r = w/h`, la boîte
 /// d'une fenêtre de hauteur `k` mesure `k(rc + s) + 2b(c + s)` de large et
 /// `k(rs + c) + 2b(c + s)` de haut : deux bornes sur `k`, la plus serrée gagne.
-fn fenetre_carnet(cellule: Rect, angle_deg: f64, bord_mm: f64) -> Rect {
+fn fenetre_carnet(cellule: Rect, angle_deg: f64, bord_mm: f64) -> (Rect, f64, f64) {
     let (s, c) = angle_deg.to_radians().sin_cos();
     let (s, c) = (s.abs(), c.abs());
     let r = cellule.w / cellule.h;
-    let bords = 2.0 * bord_mm * (c + s);
-    let k = ((cellule.w - bords) / (r * c + s))
-        .min((cellule.h - bords) / (r * s + c))
-        .max(0.0);
+    // La plus petite hauteur de fenêtre acceptée, pour que largeur et hauteur
+    // gardent au moins `FENETRE_MIN_MM`.
+    let k_min = FENETRE_MIN_MM.max(FENETRE_MIN_MM / r);
+    let (k_largeur, k_hauteur) = (r * c + s, r * s + c);
+    // Un bord qui ne laisse pas `k_min` à la fenêtre est **réduit** jusqu'à le
+    // faire : jamais une fenêtre de zéro, jamais un aplat blanc plus large que
+    // la cellule. Si même sans bord la cellule est trop petite pour pencher,
+    // la case redevient droite : elle reste dans sa cellule, le prévol le dit.
+    let bord_max =
+        ((cellule.w - k_min * k_largeur).min(cellule.h - k_min * k_hauteur)) / (2.0 * (c + s));
+    let bord = if bord_max >= bord_mm {
+        bord_mm
+    } else {
+        bord_max.max(0.0)
+    };
+    let hauteur = |bord: f64, s: f64, c: f64| {
+        ((cellule.w - 2.0 * bord * (c + s)) / (r * c + s))
+            .min((cellule.h - 2.0 * bord * (c + s)) / (r * s + c))
+    };
+    let (angle, bord, k) = {
+        let k = hauteur(bord, s, c);
+        if k >= k_min - 1e-9 {
+            (angle_deg, bord, k)
+        } else {
+            (0.0, 0.0, cellule.h.min(cellule.w / r))
+        }
+    };
     let (w, h) = (k * r, k);
-    Rect {
-        x: cellule.x + (cellule.w - w) / 2.0,
-        y: cellule.y + (cellule.h - h) / 2.0,
-        w,
-        h,
-    }
+    (
+        Rect {
+            x: cellule.x + (cellule.w - w) / 2.0,
+            y: cellule.y + (cellule.h - h) / 2.0,
+            w,
+            h,
+        },
+        angle,
+        bord,
+    )
 }
 
 /// Templates a spread can switch to right now, judged the way the linter
@@ -1134,6 +1171,10 @@ mod tests {
             "g_1x1c_1x1c_k4w5_x",
             "g_1x1c_1x1c_k4w5_k4w5",
             "g_1x1c_1x1c_k-4w5",
+            // Pas d'alias : k04w05 ne se lit pas comme k4w5.
+            "g_1x1c_1x1c_k04w5",
+            "g_1x1c_1x1c_k4w05",
+            "g_1x1c_1x1c_k4w00",
         ] {
             assert!(parse_genere(nom).is_none(), "{nom} aurait dû être refusé");
         }
@@ -1179,6 +1220,8 @@ mod tests {
                     format!("g_v_2x2l_k{angle}w{bord}"),
                     format!("g_1x2q_2x1c_k{angle}w{bord}"),
                     format!("g_p_1x1f_k{angle}w{bord}"),
+                    format!("g_9x9c_9x9c_k{angle}w{bord}"),
+                    format!("g_4x4e_4x4e_k{angle}w{bord}"),
                 ] {
                     let s = spec(&nom).unwrap_or_else(|| panic!("{nom} se lit"));
                     for c in cases(s, s.capacite, &g) {
@@ -1202,6 +1245,30 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// **Un bord trop large pour sa cellule est réduit, jamais imprimé hors de
+    /// la page** : la fenêtre garde au moins un millimètre, le bord s'amincit
+    /// pour la lui laisser, et si la cellule est minuscule la case redevient
+    /// droite et sans bord. Le nom reste lisible ; le prévol dit la réduction.
+    #[test]
+    fn un_bord_trop_large_est_reduit_pour_garder_une_fenetre() {
+        for g in geoms() {
+            let s = spec("g_9x9c_9x9c_k15w20").unwrap();
+            let cs = cases(s, 2, &g);
+            for c in &cs {
+                assert!(
+                    c.rect.w >= 1.0 - 1e-9 && c.rect.h >= 1.0 - 1e-9,
+                    "fenêtre {}×{}",
+                    c.rect.w,
+                    c.rect.h
+                );
+                assert!(c.bord_mm < 20.0, "le bord n'a pas été réduit");
+            }
+            // Un bord qui tient reste celui du nom, au bit.
+            let tient = cases(spec("g_1x1c_1x1c_k4w5").unwrap(), 2, &g);
+            assert!(tient.iter().all(|c| c.bord_mm == 5.0));
         }
     }
 
