@@ -1600,7 +1600,7 @@ depuis `registre.py` et `pack_*.py`) : **le dépôt ne garde pas le script de fa
 l'outil d'un contributeur, et le pack est des fichiers qu'on remplace. `cigogne.svg`, orphelin de
 `depot/stickers/svg/` (hors registre), n'est pas entré. `pack.toml` porte, par sticker, id, fichier,
 `titre.fr`, `titre.en` (les noms vocaux, **distincts** d'un sticker à l'autre : un test), licence, auteur
-(`Booklibre`), source ; les noms ont été écrits à la main depuis l'id. Les fichiers sont compilés par la
+(`Booklibre`), source ; les noms ont été écrits à la main depuis l'id, **en anglais américain** (Airplane, Ladybug, Stroller, Soccer ball, Life ring : public mondial). Les fichiers sont compilés par la
 macro `fichiers!` de `sticker.rs` : ajouter un sticker, c'est le `.svg`, son bloc `pack.toml`, sa ligne de
 `LICENCES.md` **et** son id dans `PACKS` (un test compare le dossier à la liste compilée).
 

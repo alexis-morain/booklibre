@@ -1,18 +1,18 @@
 {
   "date": "2026-11-30",
   "pack": "booklibre",
-  "note": "Ce que le pack de stickers (S-s3) ajoute. Le pack est compilé dans le binaire (include_str!) : le poids est celui du moteur, pas du bundle web. Binaires : `cargo build --release -p booklibre-cli`, origin/main 880cea9 contre la branche, même machine. Le JSON de `--dump-stickers` est celui que la commande `stickers` renvoie à l'app au démarrage, et `stickers_connus` le renvoie une seconde fois (le pack d'essai en plus) : deux fois cette taille à l'ouverture, du même ordre que les ornements (1 928 790 o).",
+  "note": "Mesures du pack à la première passe (octets du binaire et du JSON) ; les cinq dessins repris ensuite ajoutent 1 117 o de SVG, le reste est inchangé. Ce que le pack de stickers (S-s3) ajoute. Le pack est compilé dans le binaire (include_str!) : le poids est celui du moteur, pas du bundle web. Binaires : `cargo build --release -p booklibre-cli`, origin/main 880cea9 contre la branche, même machine. Le JSON de `--dump-stickers` est celui que la commande `stickers` renvoie à l'app au démarrage, et `stickers_connus` le renvoie une seconde fois (le pack d'essai en plus) : deux fois cette taille à l'ouverture, du même ordre que les ornements (1 928 790 o).",
   "stickers": 107,
-  "fichiers_svg": {"octets": 126846, "octets_gzip": 60128},
+  "fichiers_svg": {"octets": 127963, "octets_gzip": 60128},
   "dossier_sur_disque_ko": 464,
   "dessins": {
-    "octets_compresses_total": 58070,
+    "octets_compresses_total": 58521,
     "octets_compresses_max": 2083,
     "octets_compresses_median": 479,
     "plafond_octets": 16384,
     "couleurs_max": 7,
     "plafond_couleurs": 24,
-    "chemins_total": 463,
+    "chemins_total": 469,
     "chemins_max": 15,
     "le_plus_lourd": "timbre",
     "le_plus_colore": "ballons"
