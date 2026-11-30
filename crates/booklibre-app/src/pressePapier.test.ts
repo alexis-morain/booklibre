@@ -62,8 +62,11 @@ describe("un sticker voyage", () => {
   });
 
   it("ne garde pas la couleur d'objet : un sticker ne se repeint pas", () => {
-    const v = JSON.stringify({ ...sticker, couleur: "#00ff00" });
-    expect(lire(donnees({ [TYPE_OBJET]: v }))).toEqual(sticker);
+    // Même une couleur que l'objet refuserait ne fait pas refuser le sticker.
+    for (const couleur of ["#00ff00", "rouge", 3]) {
+      const v = JSON.stringify({ ...sticker, couleur });
+      expect(lire(donnees({ [TYPE_OBJET]: v }))).toEqual(sticker);
+    }
   });
 });
 

@@ -13,7 +13,7 @@ import { aboutData, AboutData, ouvrirConfidentialite } from "./bridge";
 import { Dialogue } from "./Dialogue";
 import { Cle, t } from "./i18n";
 import { ornements } from "./ornement";
-import { attributions } from "./sticker";
+import { attributions, useStickers } from "./sticker";
 
 /** The assets the engine embeds, each with the terms it travels under.
  *  Names and licences are proper nouns; descriptions translate, and so does
@@ -81,6 +81,8 @@ export function AProposView({
 }) {
   const [data, setData] = useState<AboutData | null>(null);
   const [notices, setNotices] = useState(false);
+  // Le pack arrive après le premier rendu : les crédits se refont avec lui.
+  useStickers();
 
   useEffect(() => {
     aboutData().then(setData, () => setData(null));

@@ -347,19 +347,18 @@ export async function chargeOrnements(): Promise<void> {
  */
 export async function chargeStickers(): Promise<void> {
   // Deux listes : ce que le sélecteur propose, et tout ce que le moteur connaît
-  // (le pack d'essai compris) pour dessiner. L'une peut manquer sans emporter
-  // l'autre.
-  const [proposes, connus] = await Promise.allSettled([
-    inTauri
-      ? invoke<Sticker[]>("stickers")
-      : fetch("/__dev/stickers").then((r) => (r.ok ? (r.json() as Promise<Sticker[]>) : [])),
-    inTauri
-      ? invoke<Sticker[]>("stickers_connus")
-      : fetch("/__dev/stickers-connus").then((r) => (r.ok ? (r.json() as Promise<Sticker[]>) : [])),
+  // (le pack d'essai compris) pour dessiner. Chacune se publie dès que sa
+  // requête aboutit, et l'échec de l'une n'emporte pas l'autre : rien en cas
+  // d'échec, le catalogue reste vide et le sélecteur le dit.
+  const charger = (commande: string, route: string, poser: (s: Sticker[]) => void) =>
+    (inTauri
+      ? invoke<Sticker[]>(commande)
+      : fetch(route).then((r) => (r.ok ? (r.json() as Promise<Sticker[]>) : []))
+    ).then(poser, () => {});
+  await Promise.all([
+    charger("stickers", "/__dev/stickers", setStickers),
+    charger("stickers_connus", "/__dev/stickers-connus", setStickersConnus),
   ]);
-  // Rien en cas d'échec : le catalogue reste vide, et le sélecteur le dit.
-  if (proposes.status === "fulfilled") setStickers(proposes.value);
-  if (connus.status === "fulfilled") setStickersConnus(connus.value);
 }
 
 /**

@@ -381,6 +381,13 @@ export default function App() {
   // said. Dies with the album it judged, like the verdict offer above.
   const [preparation, setPreparation] = useState<Preparation | null>(null);
   const [view, setView] = useState<View>("livre");
+
+  // Une grille ouverte depuis le menu vise une planche et un point : elle ne
+  // survit ni à un changement de planche ni à un changement de vue.
+  useEffect(() => {
+    setOrnementAu(null);
+    setStickerAu(null);
+  }, [index, view]);
   // La barre latérale : tant que personne n'a tranché (⌘\), elle suit la
   // largeur de la fenêtre et se replie d'elle-même sous le seuil, où la
   // planche n'aurait plus que la moitié de la place.

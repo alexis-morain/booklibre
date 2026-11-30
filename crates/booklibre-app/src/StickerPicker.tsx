@@ -10,7 +10,8 @@
 // **Il montre des dessins, pas des noms**, en couleur (un sticker garde les
 // siennes), et chaque bouton se nomme pour VoiceOver par le titre du pack, en
 // FR ou en EN. Tout est bouton natif : Tab, Espace et Entrée suffisent, et
-// Échap referme. Un pack vide rend une phrase, jamais une grille vide.
+// Échap referme et rend le focus au bouton. Un groupe de boutons, pas un
+// `listbox` : les flèches n'y naviguent pas, donc le rôle ne le promet pas. Un pack vide rend une phrase, jamais une grille vide.
 
 import { useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
@@ -38,7 +39,7 @@ export function StickerPanel({
   return (
     <div
       className={"orn-panel stk-panel" + (className ? ` ${className}` : "")}
-      role="listbox"
+      role="group"
       aria-label={t("sticker.ajouter")}
       style={style}
     >
@@ -57,8 +58,6 @@ export function StickerPanel({
                 {g.stickers.map((s) => (
                   <button
                     key={`${s.pack}/${s.id}`}
-                    role="option"
-                    aria-selected={false}
                     className="orn-option stk-option"
                     title={titre(s)}
                     aria-label={titre(s)}
@@ -99,6 +98,7 @@ export function StickerPicker({
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const declencheur = useRef<HTMLButtonElement>(null);
   const fixe = usePanneauFixe(root, open);
 
   useEffect(() => {
@@ -107,6 +107,9 @@ export function StickerPicker({
       if (e.key !== "Escape") return;
       e.stopPropagation();
       setOpen(false);
+      // Le bouton focalisé disparaît avec le panneau : le focus revient au
+      // déclencheur, pas au corps de la page. Pas pour un clic dehors.
+      declencheur.current?.focus();
     };
     const onDown = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
@@ -122,6 +125,7 @@ export function StickerPicker({
   return (
     <div className="orn" ref={root}>
       <button
+        ref={declencheur}
         className="link"
         onClick={() => setOpen((o) => !o)}
         title={t("sticker.ajouter.titre")}

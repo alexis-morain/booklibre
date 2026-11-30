@@ -76,8 +76,14 @@ export function lire(data: Pick<DataTransfer, "getData">): ObjetColle | null {
   if (!fini(x) || !fini(y) || !fini(w) || !fini(h)) return null;
   if (w <= 0 || h <= 0 || Math.max(w, h) < COTE_MIN) return null;
   if (angle !== undefined && !fini(angle)) return null;
+  // Un sticker n'a pas de couleur d'objet : celle qu'un collage porterait est
+  // écartée plus bas, et ne doit pas le faire refuser.
   const { couleur } = o;
-  if (couleur !== undefined && !(typeof couleur === "string" && couleurValide(couleur))) {
+  if (
+    o.type !== "sticker" &&
+    couleur !== undefined &&
+    !(typeof couleur === "string" && couleurValide(couleur))
+  ) {
     return null;
   }
   const boite = {

@@ -58,7 +58,7 @@ describe("le sélecteur ouvert", () => {
     expect(pos('aria-label="Cœur"')).toBeLessThan(pos("Tous les stickers"));
     expect(pos("Tous les stickers")).toBeLessThan(pos('aria-label="Étoile"'));
     // Aucun sticker n'apparaît deux fois.
-    expect(html.match(/role="option"/g)).toHaveLength(3);
+    expect(html.match(/<button/g)).toHaveLength(3);
   });
 
   it("nomme chaque sticker pour VoiceOver, dans la langue de l'écran", () => {
@@ -79,7 +79,9 @@ describe("le sélecteur ouvert", () => {
     const html = rendre();
     expect(html.match(/<button/g)).toHaveLength(3);
     expect(html).not.toContain("tabindex");
-    expect(html).toContain('role="listbox"');
+    // Pas de `listbox` : les flèches ne naviguent pas, le rôle ne le promet pas.
+    expect(html).not.toContain("listbox");
+    expect(html).not.toContain('role="option"');
   });
 
   it("dit une phrase, jamais une grille vide, quand rien n'est proposé", () => {
