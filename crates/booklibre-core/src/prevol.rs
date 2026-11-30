@@ -93,6 +93,8 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("carte_vide.supprimer", &[]),
     ("case_carnet", &["n", "sort_mm"]),
     ("case_carnet.rentrer", &[]),
+    ("case_carnet.vide", &["n", "bord_mm"]),
+    ("case_carnet.reduire", &[]),
     ("sticker_inconnu", &["n", "pack", "id"]),
     ("sticker_inconnu.supprimer", &[]),
     (
@@ -1675,6 +1677,9 @@ pub fn check_mesure(
 /// tournée bord compris, contre la boîte de contenu de sa page. Les cases
 /// droites et sans bord, qui saignent à l'occasion, ne sont pas l'affaire de
 /// cette règle.
+/// En deçà, la fenêtre d'une case carnet n'est plus une photo.
+const FENETRE_MIN_MM: f64 = 1.0;
+
 fn defauts_de_cases(si: usize, scene: &scene::Scene, g: &pdf::SpreadGeometry) -> Vec<Defaut> {
     scene
         .objects
@@ -1685,6 +1690,31 @@ fn defauts_de_cases(si: usize, scene: &scene::Scene, g: &pdf::SpreadGeometry) ->
             };
             if o.angle == 0.0 && bord_mm == 0.0 {
                 return None;
+            }
+            if o.rect.w < FENETRE_MIN_MM || o.rect.h < FENETRE_MIN_MM {
+                return Some(Defaut {
+                    regle: "case_carnet",
+                    bloquant: true,
+                    planche: Some(si + 1),
+                    case_idx: Some(cell),
+                    src: None,
+                    cause: format!(
+                        "la photo n° {} de cette planche n'a plus de place : son bord blanc \
+                         de {bord_mm:.0} mm remplit sa case",
+                        cell + 1
+                    ),
+                    remede:
+                        "réduisez le bord blanc, ou choisissez une disposition à moins de photos"
+                            .into(),
+                    phrase: phrase(
+                        "case_carnet.vide",
+                        "case_carnet.reduire",
+                        vec![
+                            ("n", (cell + 1).to_string()),
+                            ("bord_mm", format!("{bord_mm:.0}")),
+                        ],
+                    ),
+                });
             }
             let sort = scene::debord_de_page(o, g);
             if sort <= 1e-9 {
@@ -2554,6 +2584,16 @@ mod tests {
         assert_eq!(d[0].planche, Some(2));
         assert_eq!(d[0].phrase.cause, "case_carnet");
         assert_eq!(d[0].phrase.remede, "case_carnet.rentrer");
+
+        // Un bord trop large pour sa cellule : la fenêtre s'annule. Le nom se
+        // lit (il est dans le vocabulaire), l'album se répare à la main, et une
+        // photo de zéro millimètre n'est pas un livre : bloquant, nommé.
+        a.spreads[1].template = "g_4x4l_4x4l_k15w20".into();
+        let scene = scene::Scene::of(&a.spreads[1], &g);
+        let d = defauts_de_cases(1, &scene, &g);
+        assert!(!d.is_empty(), "une fenêtre vide passe sans un mot");
+        assert!(d.iter().all(|d| d.bloquant && d.regle == "case_carnet"));
+        assert_eq!(d[0].phrase.cause, "case_carnet.vide");
 
         // Une case droite, même au fond perdu, n'est pas l'affaire de cette règle.
         let pleine = scene::Scene::of(&album_de(24, 3.0).spreads[0], &g);

@@ -114,6 +114,10 @@ export const PHRASES_EN: Record<string, string> = {
   "carte_vide.supprimer": "delete the map, or put voyage.json back beside the photos",
   case_carnet:
     "photo no. {n} of this spread, tilted with its white border, runs {sort_mm} mm past its page: the cut or the binding would reach it",
+  "case_carnet.vide":
+    "photo no. {n} of this spread has no room left: its {bord_mm} mm white border fills its cell",
+  "case_carnet.reduire":
+    "reduce the white border, or choose a layout with fewer photos",
   "case_carnet.rentrer":
     "bring the photo back inside the page, or change the spread’s layout",
   sticker_inconnu:

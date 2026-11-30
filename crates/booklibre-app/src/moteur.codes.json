@@ -29,7 +29,12 @@
       "n",
       "sort_mm"
     ],
+    "case_carnet.reduire": [],
     "case_carnet.rentrer": [],
+    "case_carnet.vide": [
+      "n",
+      "bord_mm"
+    ],
     "conformite": [
       "imprimeur"
     ],
