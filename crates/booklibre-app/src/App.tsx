@@ -129,6 +129,7 @@ import {
   addBlocker,
   addObjet,
   addOrnement,
+  addSticker,
   addPhoto,
   setSpreadCaption,
   setSpreadText,
@@ -142,7 +143,9 @@ import {
 import { BilanView } from "./BilanView";
 import { SpreadView } from "./SpreadView";
 import { OrnementPanel } from "./OrnementPicker";
-import { Ornement, PACK_INTERNE, rapport } from "./ornement";
+import { StickerPanel } from "./StickerPicker";
+import { rapport as rapportSticker } from "./sticker";
+import { PACK_INTERNE, rapport } from "./ornement";
 import { MenuContextuel } from "./MenuContextuel";
 import { Cible, EntreeId, entreesPour, placerMenu } from "./contextuel";
 import { ChoixReserve } from "./ChoixReserve";
@@ -343,6 +346,11 @@ export default function App() {
   const [reserve, setReserve] = useState<Reserve | null>(null);
   /** La grille d'ornements ouverte depuis le menu d'une page. */
   const [ornementAu, setOrnementAu] = useState<{
+    cible: Extract<Cible, { type: "page" }>;
+    point: { x: number; y: number };
+  } | null>(null);
+  /** La grille de stickers ouverte depuis le menu d'une page. */
+  const [stickerAu, setStickerAu] = useState<{
     cible: Extract<Cible, { type: "page" }>;
     point: { x: number; y: number };
   } | null>(null);
@@ -2995,6 +3003,7 @@ export default function App() {
   const surMenu = (cible: Cible, point: { x: number; y: number }) => {
     setChoix(null);
     setOrnementAu(null);
+    setStickerAu(null);
     if (cible.type === "objet") choisirObjet(cible.index);
     setMenu({ cible, point });
   };
@@ -3093,6 +3102,9 @@ export default function App() {
         return;
       case "ornement":
         if (cible.type === "page") setOrnementAu({ cible, point });
+        return;
+      case "sticker":
+        if (cible.type === "page") setStickerAu({ cible, point });
         return;
       case "voir-original":
         if (cible.type === "photo") {
@@ -3489,6 +3501,14 @@ export default function App() {
                     )
                 : undefined
             }
+            onAjouterSticker={
+              spread && !onCover
+                ? (st) =>
+                    poser((a, page, photos) =>
+                      addSticker(a, index, page, st.pack, st.id, rapportSticker(st.dessin), photos),
+                    )
+                : undefined
+            }
             onSupprimer={spread && !onCover ? () => supprimerPlanche(index) : undefined}
             reliure={printers?.find((p) => p.id === profil) ?? null}
             onFondDePage={(cote, c) => apply((a) => setFondDePage(a, index, cote, c))}
@@ -3606,18 +3626,46 @@ export default function App() {
         />
       )}
       {ornementAu && view === "livre" && (
-        <OrnementAuPointeur
+        <GrilleAuPointeur
           point={ornementAu.point}
-          onPick={(o) => {
-            const { cible } = ornementAu;
-            setOrnementAu(null);
-            poser(
-              (a, page, photos) =>
-                addOrnement(a, index, page, PACK_INTERNE, o.id, rapport(o.dessin), photos, cible.point),
-              cible.droite,
-            );
-          }}
+          grille={(style, className) => (
+            <OrnementPanel
+              className={className}
+              style={style}
+              onPick={(o) => {
+                const { cible } = ornementAu;
+                setOrnementAu(null);
+                poser(
+                  (a, page, photos) =>
+                    addOrnement(a, index, page, PACK_INTERNE, o.id, rapport(o.dessin), photos, cible.point),
+                  cible.droite,
+                );
+              }}
+            />
+          )}
           onFermer={() => setOrnementAu(null)}
+        />
+      )}
+      {stickerAu && view === "livre" && (
+        <GrilleAuPointeur
+          point={stickerAu.point}
+          grille={(style, className) => (
+            <StickerPanel
+              className={className}
+              style={style}
+              themeId={album?.theme}
+              onPick={(st) => {
+                const { cible } = stickerAu;
+                setStickerAu(null);
+                poser(
+                  (a, page, photos) =>
+                    addSticker(a, index, page, st.pack, st.id, rapportSticker(st.dessin), photos, cible.point),
+                  cible.droite,
+                );
+              }}
+            />
+          )}
+          onFermer={() => setStickerAu(null)}
         />
       )}
       {bascule === "recomposer" && hist && (() => {
@@ -3955,15 +4003,16 @@ function Bar({
  * on a selection, the drawer's whereabouts on the cover). Fixed height, so
  * the planche above never moves.
  */
-/** La grille d'ornements au point du clic droit : la même que celle du
- *  bouton, rabattue dans la fenêtre, fermée à Échap et au clic dehors. */
-function OrnementAuPointeur({
+/** La grille d'ornements ou de stickers au point du clic droit : la même que
+ *  celle du bouton, rabattue dans la fenêtre, fermée à Échap et au clic
+ *  dehors. `grille` rend le panneau, à qui l'on passe son style et sa classe. */
+function GrilleAuPointeur({
   point,
-  onPick,
+  grille,
   onFermer,
 }: {
   point: { x: number; y: number };
-  onPick: (o: Ornement) => void;
+  grille: (style: React.CSSProperties, className: string) => React.ReactNode;
   onFermer: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -3994,11 +4043,7 @@ function OrnementAuPointeur({
   }, [onFermer]);
   return (
     <div ref={root}>
-      <OrnementPanel
-        className="au-pointeur"
-        style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
-        onPick={onPick}
-      />
+      {grille({ left: `${pos.left}px`, top: `${pos.top}px` }, "au-pointeur")}
     </div>
   );
 }

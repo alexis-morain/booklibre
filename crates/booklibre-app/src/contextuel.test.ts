@@ -30,7 +30,7 @@ describe("entreesPour", () => {
       { type: "page", droite: false, point: { x: 10, y: 10 } },
       { fiche: false },
     );
-    expect(e.map((x) => x.id)).toEqual(["ajouter", "bloc", "ornement"]);
+    expect(e.map((x) => x.id)).toEqual(["ajouter", "bloc", "ornement", "sticker"]);
   });
 
   it("un objet libre : copier, couper, dupliquer, réglages, puis supprimer seul au bout", () => {

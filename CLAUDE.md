@@ -1542,6 +1542,7 @@ commande Tauri `stickers`, `--dump-stickers` et `/__dev/stickers` ; seul `--dump
 --avec-stickers-de-test` le donne, pour les tests. Le moteur, lui, le résout toujours (`catalogue`,
 `par_id`, PDF, prévol). S-s3 apporte le vrai pack, ses thèmes et `LICENCES.md`. L'app lit la liste
 exposée comme celle des ornements (`sticker.ts`) ; `demo-enregistrer.py` enregistre la route.
+**Deux listes côté app depuis S-s2** : voir « Le sélecteur de stickers ».
 
 **Un sticker inconnu ne se tait pas.** Pack ou id absents du catalogue (faute de frappe, album d'un
 Booklibre plus récent) : le PDF ne dessine rien et n'échoue pas, **mais le prévol bloque**
@@ -1559,6 +1560,31 @@ compteurs de la main. Le prévol, lui, mord sur un sticker comme sur tout objet 
 papier », les teintes claires échappant au « < 128 » des ornements) ; mutation de 4 pt dans
 `sticker_op` : cœur et palmier rougissent, le ballon tourné non (une pose tournée mesure mal une
 erreur fine, comme `filet-flare`).
+
+### Le sélecteur de stickers (S-s2)
+
+**Deux listes, deux usages.** `sticker.ts` tient les stickers **proposés** (`setStickers`, commande
+`stickers` = `exposes()`) et ceux que **le moteur connaît** (`setStickersConnus`, commande
+`stickers_connus` = `catalogue()`, route `/__dev/stickers-connus`, pack d'essai compris). `stickerDe`
+cherche dans les connus, puis dans les proposés : l'écran dessine ce que le prévol et le PDF
+résolvent, la règle « connu » de `sticker_inconnu`, et « Sticker absent » ne s'affiche plus que
+pour un nom que le moteur ignore aussi. Le sélecteur, lui, ne lit que les proposés ; ne jamais lui
+donner les connus. En développement, `BOOKLIBRE_STICKERS_DE_TEST=1` met le pack d'essai dans
+`/__dev/stickers` pour voir le sélecteur plein.
+
+**`StickerPicker.tsx`** est le popover d'`OrnementPicker` (mêmes classes `orn-*`, `stk-panel` en
+plus) : bouton « Sticker » à côté de « Ornement », entrée « Sticker » dans le menu d'une page (la
+grille au pointeur est `GrilleAuPointeur`, commune aux deux). **Groupes** (`sticker.ts::groupes`) :
+le thème de l'album (`album.theme`, champ `stickers` du `.toml`, un sticker désigné par son seul
+identifiant) dans l'ordre du thème, puis « Tous les stickers » sans doublon ; un identifiant que le
+pack n'a pas est passé, un groupe vide n'existe pas. Un bouton natif par sticker, nommé par
+`titre_fr`/`titre_en`. Aucun sticker proposé : une phrase (`sticker.vide`), pas de bouton mort.
+**Pose** : `addSticker` et `addOrnement` passent par `addDessin` (naissance hors des cases, tiers de
+page, rapport du dessin). **Presse-papier** : `lire` accepte un sticker de tout pack non vide, sans
+couleur ; un nom inconnu se colle et se dessine « Sticker absent ». **À propos** : une ligne par pack
+proposé, licence et auteur de ses métadonnées (`attributions`), rien tant que le pack est vide.
+Non fait ici : le pack et ses thèmes (S-s3), le menu contextuel d'un sticker déjà posé (il n'a que
+les entrées des objets libres).
 
 ### L'ornement se pose (6.3 s2)
 

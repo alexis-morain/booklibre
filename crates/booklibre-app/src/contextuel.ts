@@ -29,6 +29,7 @@ export type EntreeId =
   | "ajouter"
   | "bloc"
   | "ornement"
+  | "sticker"
   | "couper"
   | "dupliquer"
   | "inserer-avant"
@@ -71,6 +72,7 @@ export function entreesPour(cible: Cible, options: { fiche: boolean }): Entree[]
         { id: "ajouter", cle: "ctx.ajouter.photo" },
         { id: "bloc", cle: "objet.ajouter" },
         { id: "ornement", cle: "ornement.ajouter" },
+        { id: "sticker", cle: "sticker.ajouter" },
       ];
     case "objet":
       return [

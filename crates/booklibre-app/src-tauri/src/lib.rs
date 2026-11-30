@@ -609,6 +609,15 @@ fn stickers() -> Vec<&'static booklibre_core::sticker::Sticker> {
     booklibre_core::sticker::exposes()
 }
 
+/// Every sticker the engine knows (S-s2), **test pack included**. The screen
+/// draws with this list so that it agrees with the preflight and the PDF, which
+/// resolve the same catalogue (`sticker_inconnu`); the picker offers only
+/// [`stickers`]. Never offer this list to the user.
+#[tauri::command]
+fn stickers_connus() -> &'static [booklibre_core::sticker::Sticker] {
+    booklibre_core::sticker::catalogue()
+}
+
 /// The compiled themes (T-s1). Like the ornament pack, the screen reads them
 /// from the engine and keeps no list of its own.
 #[tauri::command]
@@ -3543,6 +3552,7 @@ pub fn run() {
             geometrie,
             ornements,
             stickers,
+            stickers_connus,
             themes,
             cartes,
             geometrie_format,

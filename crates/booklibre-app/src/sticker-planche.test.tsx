@@ -10,7 +10,7 @@ import { Album, Objet, Spread } from "./album";
 import fixture from "./geometrie.fixture.json";
 import { Dump, setGeometrie } from "./geometrie";
 import { setLangue } from "./i18n";
-import { setStickers, Sticker } from "./sticker";
+import { setStickers, setStickersConnus, Sticker } from "./sticker";
 import { SpreadView } from "./SpreadView";
 
 const COEUR: Sticker = {
@@ -95,6 +95,7 @@ beforeAll(() => {
 });
 afterEach(() => {
   setStickers([]);
+  setStickersConnus([]);
   setLangue("fr");
 });
 
@@ -135,6 +136,14 @@ describe("une planche qui porte un sticker", () => {
     }
     expect(rendre([sticker({ id: "inconnu", angle: 20 })])).toContain("rotate(");
     expect(rendre([sticker({ id: "inconnu" })], 0)).toContain("choisi");
+  });
+
+  it("dessine un sticker connu du moteur mais jamais proposé (pack d'essai), comme le PDF", () => {
+    setStickers([]);
+    setStickersConnus([COEUR]);
+    const html = rendre([sticker()]);
+    expect(html).toContain('fill="#d9534f"');
+    expect(html).not.toContain("Sticker absent");
   });
 
   it("se choisit sans jeter, avec sa prise (calque de geste)", () => {

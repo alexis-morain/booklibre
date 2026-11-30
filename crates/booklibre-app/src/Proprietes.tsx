@@ -16,6 +16,8 @@ import { LockGlyph } from "./PlanchesView";
 import { MiniThumb } from "./MiniThumb";
 import { OrnementPicker } from "./OrnementPicker";
 import { Ornement } from "./ornement";
+import { Sticker } from "./sticker";
+import { StickerPicker } from "./StickerPicker";
 import { FondDePage } from "./FondDePage";
 import type { CoteDuFond } from "./edits";
 import { Alerte, phraseDAlerte, detailDAlerte } from "./photos";
@@ -81,6 +83,7 @@ export function Proprietes({
   onRetirer,
   onAjouterObjet,
   onAjouterOrnement,
+  onAjouterSticker,
   onSupprimer,
   reliure,
   onFondDePage,
@@ -101,6 +104,7 @@ export function Proprietes({
   onRetirer: (cell: number) => void;
   onAjouterObjet?: () => void;
   onAjouterOrnement?: (o: Ornement) => void;
+  onAjouterSticker?: (s: Sticker) => void;
   /** Supprimer la planche affichée, comme le menu et la vue Planches : un
    *  pas d'annulation, ⌘Z la ramène (retours du 30/10). */
   onSupprimer?: () => void;
@@ -285,7 +289,7 @@ export function Proprietes({
         <p className="props-aide">{t("props.photo.aucune")}</p>
       )}
 
-      {(onAjouterObjet || onAjouterOrnement) && (
+      {(onAjouterObjet || onAjouterOrnement || onAjouterSticker) && (
         <>
           <hr className="props-filet" />
           <h3 className="props-titre">{t("props.ajouter")}</h3>
@@ -296,6 +300,7 @@ export function Proprietes({
               </button>
             )}
             {onAjouterOrnement && <OrnementPicker onPick={onAjouterOrnement} />}
+            {onAjouterSticker && <StickerPicker onPick={onAjouterSticker} themeId={album.theme} />}
           </div>
         </>
       )}

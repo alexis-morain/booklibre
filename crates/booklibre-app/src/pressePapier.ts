@@ -115,5 +115,14 @@ export function lire(data: Pick<DataTransfer, "getData">): ObjetColle | null {
     if (pack !== PACK_INTERNE || typeof id !== "string" || id === "") return null;
     return { ...boite, type: "ornement", pack, id };
   }
+  if (o.type === "sticker") {
+    // Un sticker ne se repeint jamais : la couleur d'objet n'y voyage pas. Le
+    // pack n'est pas contraint à un nom : un pack futur, ou un nom inconnu,
+    // se colle et se dessine « Sticker absent », comme dans un album.
+    const { pack, id } = o;
+    if (typeof pack !== "string" || pack === "" || typeof id !== "string" || id === "") return null;
+    const { couleur: _couleur, ...sansCouleur } = boite;
+    return { ...sansCouleur, type: "sticker", pack, id };
+  }
   return null;
 }

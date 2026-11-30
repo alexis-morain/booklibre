@@ -589,6 +589,37 @@ export function addOrnement(
   /** Le point du clic droit, repère moteur, quand l'ornement naît du menu. */
   a?: { x: number; y: number },
 ): Album {
+  return addDessin(album, at, page, { type: "ornement", pack, id }, rapport, photos, a);
+}
+
+/** Poser un sticker d'un pack sur une planche : la naissance d'un ornement,
+ *  au tiers de la page, hors des cases photo, la boîte au rapport du dessin.
+ *  Il n'a pas de couleur : il garde les siennes. */
+export function addSticker(
+  album: Album,
+  at: number,
+  page: Rect,
+  pack: string,
+  id: string,
+  /** `sticker.ts::rapport`, largeur sur hauteur du `viewBox`. */
+  rapport: number,
+  photos?: Rect[],
+  a?: { x: number; y: number },
+): Album {
+  return addDessin(album, at, page, { type: "sticker", pack, id }, rapport, photos, a);
+}
+
+/** La naissance commune des deux objets-dessins : un seul code, donc une seule
+ *  règle de pose. */
+function addDessin(
+  album: Album,
+  at: number,
+  page: Rect,
+  contenu: { type: "ornement" | "sticker"; pack: string; id: string },
+  rapport: number,
+  photos?: Rect[],
+  a?: { x: number; y: number },
+): Album {
   const spread = album.spreads[at];
   if (!spread) return album;
   const objets = spread.objets ?? [];
@@ -602,9 +633,7 @@ export function addOrnement(
   }
   const objet: Objet = {
     ...naissance(page, w, h, objets.length, photos, a),
-    type: "ornement",
-    pack,
-    id,
+    ...contenu,
   };
   return withSpread(album, at, touched({ ...spread, objets: [...objets, objet] }));
 }

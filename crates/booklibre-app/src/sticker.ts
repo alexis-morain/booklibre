@@ -15,6 +15,7 @@
 import { useSyncExternalStore } from "react";
 import { langue } from "./i18n";
 import { attributD, Chemin } from "./ornement";
+import { Theme, themeDe } from "./theme";
 
 /** Un chemin et sa couleur. */
 export type CheminPeint = Chemin & { fill: string };
@@ -41,18 +42,34 @@ export type Sticker = {
  *  gardé que pour les tests, qui le lisent avec ce drapeau. */
 export const PACK_DE_TEST = "test";
 
+/** Ce que le sélecteur propose : `sticker::exposes()`, jamais le pack d'essai. */
 let catalogue: Sticker[] = [];
+/** Ce que le moteur connaît (`sticker::catalogue()`), pack d'essai compris :
+ *  c'est avec lui que l'écran dessine, parce que le prévol et le PDF le
+ *  résolvent aussi, et que l'écran et le PDF doivent être d'accord. */
+let connus: Sticker[] = [];
 let version = 0;
 const abonnes = new Set<() => void>();
 
-/** Poser le catalogue. Appelé une fois par `bridge.ts`, au démarrage, sans
- *  rien bloquer : les planches déjà à l'écran sont prévenues (`useStickers`) et
- *  se redessinent, au lieu de montrer « Sticker absent » jusqu'au prochain
- *  geste. */
-export function setStickers(s: Sticker[]): void {
-  catalogue = s;
+function prevenir(): void {
   version += 1;
   for (const cb of abonnes) cb();
+}
+
+/** Poser les stickers **proposés**. Appelé une fois par `bridge.ts`, au
+ *  démarrage, sans rien bloquer : les planches déjà à l'écran sont prévenues
+ *  (`useStickers`) et se redessinent, au lieu de montrer « Sticker absent »
+ *  jusqu'au prochain geste. */
+export function setStickers(s: Sticker[]): void {
+  catalogue = s;
+  prevenir();
+}
+
+/** Poser tout ce que le moteur connaît, de quoi dessiner. Absent, `stickerDe`
+ *  se contente des proposés. */
+export function setStickersConnus(s: Sticker[]): void {
+  connus = s;
+  prevenir();
 }
 
 /** S'abonner aux changements du catalogue, à la manière de
@@ -72,17 +89,66 @@ export function useStickers(): number {
   );
 }
 
+/** Les stickers que le sélecteur propose. */
 export function stickers(): Sticker[] {
   return catalogue;
 }
 
-/** Un sticker par son pack et son identifiant, ou `undefined`.
+/** Un sticker par son pack et son identifiant, ou `undefined`, parmi tout ce
+ *  que le moteur connaît : même règle que `sticker_inconnu` au prévol.
  *
  *  **Un nom inconnu n'est pas une erreur** : un `album.json` se répare à la
  *  main, donc cet état est atteignable. Le moteur ne dessine rien et n'échoue
  *  pas ; l'écran fait pareil. */
 export function stickerDe(pack: string, id: string): Sticker | undefined {
-  return catalogue.find((s) => s.pack === pack && s.id === id);
+  const egal = (s: Sticker) => s.pack === pack && s.id === id;
+  return connus.find(egal) ?? catalogue.find(egal);
+}
+
+export type GroupeSticker = {
+  cle: "theme" | "tous";
+  /** Le thème nommé par un groupe `theme`. */
+  theme?: Theme;
+  stickers: Sticker[];
+};
+
+/** Les stickers proposés, rangés : ceux du thème de l'album d'abord, dans
+ *  l'ordre où le thème les nomme, puis tous les autres. Un sticker n'apparaît
+ *  qu'une fois, un groupe vide n'existe pas, un identifiant que le pack n'a
+ *  pas est passé. Le thème désigne un sticker par son identifiant seul. */
+export function groupes(themeId: string | undefined): GroupeSticker[] {
+  const theme = themeId === undefined ? undefined : themeDe(themeId);
+  const out: GroupeSticker[] = [];
+  const pris = new Set<Sticker>();
+  if (theme?.stickers?.length) {
+    const dedans: Sticker[] = [];
+    for (const id of theme.stickers) {
+      const s = catalogue.find((c) => c.id === id && !pris.has(c));
+      if (s) {
+        dedans.push(s);
+        pris.add(s);
+      }
+    }
+    if (dedans.length > 0) out.push({ cle: "theme", theme, stickers: dedans });
+  }
+  const reste = catalogue.filter((s) => !pris.has(s));
+  if (reste.length > 0) out.push({ cle: "tous", stickers: reste });
+  return out;
+}
+
+export type Attribution = { pack: string; licences: string[]; auteurs: string[] };
+
+/** Une ligne par pack proposé, licences et auteurs lus de ses stickers :
+ *  ce que À propos écrit vient des métadonnées, jamais d'un texte en dur. */
+export function attributions(): Attribution[] {
+  const par = new Map<string, Attribution>();
+  for (const s of catalogue) {
+    let a = par.get(s.pack);
+    if (!a) par.set(s.pack, (a = { pack: s.pack, licences: [], auteurs: [] }));
+    if (!a.licences.includes(s.licence)) a.licences.push(s.licence);
+    if (!a.auteurs.includes(s.auteur)) a.auteurs.push(s.auteur);
+  }
+  return [...par.values()];
 }
 
 /** Le titre d'un sticker dans la langue de l'écran (il voyage dans le pack,
