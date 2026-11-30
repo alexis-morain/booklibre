@@ -573,6 +573,27 @@ export const FR = {
   "police.manquante":
     "La police de cet album est introuvable dans son dossier. L’album s’affiche et s’exporte dans celle de Booklibre : rechoisissez-en une, ou remettez le fichier en place.",
   "erreur.police": "Police impossible à choisir",
+
+  // -- le thème de l'album (T-s2), à la création et dans le panneau Police
+  "theme.titre": "Thème",
+  "theme.intro":
+    "Un thème pose d’un coup les polices, les fonds de page et de couverture, ce qui s’écrit sous les photos et le rythme. Chaque choix est montré sur vos photos. Ce que vous avez réglé vous-même reste : un thème ne reprend que ce qu’il a posé.",
+  "theme.aucun": "Sans thème",
+  "theme.aucun.note": "Les polices et les couleurs de Booklibre, rien de plus",
+  "theme.groupe": "Thème de l’album",
+  "theme.apercu.couverture": "Couverture avec ce thème",
+  "theme.apercu.planche": "Une planche de l’album avec ce thème",
+  "theme.apercu.attend": "Aperçu sur vos photos dès la première composition",
+  "theme.pose": "Thème « {nom} » posé (⌘Z annule)",
+  "theme.retire": "Thème retiré (⌘Z annule)",
+  "theme.densite":
+    "Ce thème préfère un rythme {rythme} : la prochaine recomposition le suivra, rien n’est recomposé maintenant.",
+  "theme.rythme.aeree": "plus aéré",
+  "theme.rythme.equilibree": "équilibré",
+  "theme.rythme.dense": "plus dense",
+  "erreur.theme": "Thème impossible à poser",
+  "setup.theme": "Thème",
+  "setup.theme.note": "Polices, fonds de page et de couverture. Le thème se change ensuite dans le panneau Police.",
   "police.refus.illisible": "illisible",
   "police.refus.embarquement_interdit": "sa licence interdit de l’incorporer",
   "police.refus.bitmap_seulement": "pas de contours, seulement des images",
@@ -2076,6 +2097,27 @@ export const EN: Record<Cle, string> = {
   "police.manquante":
     "This album’s typeface is missing from its folder. The album shows and exports in Booklibre’s own: pick one again, or put the file back.",
   "erreur.police": "Cannot use that typeface",
+
+  // -- the album's theme (T-s2), at creation and in the Typeface panel
+  "theme.titre": "Theme",
+  "theme.intro":
+    "A theme sets the typefaces, the page and cover backgrounds, what is written under the photos and the pace in one go. Each choice is shown on your own photos. What you set yourself stays: a theme only takes back what it put there.",
+  "theme.aucun": "No theme",
+  "theme.aucun.note": "Booklibre’s own typefaces and colours, nothing more",
+  "theme.groupe": "Album theme",
+  "theme.apercu.couverture": "Cover with this theme",
+  "theme.apercu.planche": "A spread of the album with this theme",
+  "theme.apercu.attend": "Preview on your photos from the first composition",
+  "theme.pose": "Theme “{nom}” applied (⌘Z undoes)",
+  "theme.retire": "Theme removed (⌘Z undoes)",
+  "theme.densite":
+    "This theme prefers a {rythme} pace: the next recomposition will follow it, nothing is recomposed now.",
+  "theme.rythme.aeree": "airier",
+  "theme.rythme.equilibree": "balanced",
+  "theme.rythme.dense": "denser",
+  "erreur.theme": "Cannot apply that theme",
+  "setup.theme": "Theme",
+  "setup.theme.note": "Typefaces, page and cover backgrounds. The theme can be changed later in the Typeface panel.",
   "police.refus.illisible": "unreadable",
   "police.refus.embarquement_interdit": "its licence forbids embedding",
   "police.refus.bitmap_seulement": "no outlines, images only",

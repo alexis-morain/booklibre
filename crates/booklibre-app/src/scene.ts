@@ -85,7 +85,10 @@ export type Role =
   /** `at` is the baseline: a set line is placed by where it sits, and covers
    *  the ink it happens to cover; neither derives from the other. */
   | { role: "photo_caption"; cell: number; text: string; at: Point }
-  | { role: "chapter_caption"; text: string; at: Point }
+  /** `famille` : la face des titres (`album.police_titres`, T-s2), quand
+   *  l'album en a une et que son fichier est chargé. Absente : la face du livre,
+   *  comme le PDF. */
+  | { role: "chapter_caption"; text: string; at: Point; famille?: string }
   /** The half-title, a text page, the colophon: one role, not three cases. */
   | { role: "text"; at: Point; lines: SceneLine[] }
   /** A block the reader placed and may have turned. `index` points into
@@ -561,6 +564,9 @@ export function sceneOf(
   spread: Spread,
   g: SpreadGeometry,
   measure: Measure,
+  /** La famille interne de la face des titres (`font.ts::familleObjet`), ou
+   *  rien : la légende de chapitre s'imprime dedans, donc se mesure dedans. */
+  familleTitres?: string,
 ): Scene {
   const rects = slotsFor(spread.template, spread.slots.length, g);
   const objects: SceneObject[] = [];
@@ -613,10 +619,21 @@ export function sceneOf(
     const anchor = captionAnchor(spread.template, spread.slots.length, g);
     const at = { x: anchor.x, y: anchor.y };
     objects.push({
-      rect: inkBox(at.x, at.y, spread.caption, CAPTION_SIZE_MM, measure),
+      rect: inkBox(
+        at.x,
+        at.y,
+        spread.caption,
+        CAPTION_SIZE_MM,
+        familleTitres ? (t, s) => measure(t, s, familleTitres) : measure,
+      ),
       angle: 0,
       reading,
-      role: { role: "chapter_caption", text: spread.caption, at },
+      role: {
+        role: "chapter_caption",
+        text: spread.caption,
+        at,
+        ...(familleTitres && spread.caption !== "" ? { famille: familleTitres } : {}),
+      },
     });
     reading += 1;
   }

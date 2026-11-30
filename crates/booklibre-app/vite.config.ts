@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { execFileSync } from "node:child_process";
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { Plugin, ViteDevServer } from "vite";
@@ -800,6 +800,44 @@ function apercuDev() {
 }
 
 /**
+ * Les six faces des thèmes de départ (T-s3), pour l'éditeur dans un navigateur :
+ * le serveur de dev les sert, le build de la démo les emporte. **Un lien de
+ * build, pas une copie** : les fichiers sont ceux du moteur
+ * (`booklibre-core/assets/polices-themes/`), le dépôt n'en porte qu'un
+ * exemplaire. L'application Tauri n'en emporte aucune : elle les reçoit du
+ * moteur, par la commande `theme_faces`.
+ */
+function facesDesThemes(emporter: boolean): Plugin {
+  const dossier = join(__dirname, "../booklibre-core/assets/polices-themes");
+  const fichiers = () => readdirSync(dossier).filter((f) => /^[A-Za-z0-9-]+\.ttf$/.test(f));
+  return {
+    name: "faces-des-themes",
+    configureServer(server) {
+      server.middlewares.use("/fonts/themes", (req, res) => {
+        const f = decodeURIComponent((req.url ?? "").split("?")[0].replace(/^\//, ""));
+        if (!fichiers().includes(f)) {
+          res.statusCode = 404;
+          res.end("face inconnue");
+          return;
+        }
+        res.setHeader("Content-Type", "font/ttf");
+        res.end(readFileSync(join(dossier, f)));
+      });
+    },
+    generateBundle() {
+      if (!emporter) return;
+      for (const f of fichiers()) {
+        this.emitFile({
+          type: "asset",
+          fileName: `fonts/themes/${f}`,
+          source: readFileSync(join(dossier, f)),
+        });
+      }
+    },
+  };
+}
+
+/**
  * L'icône de l'onglet, pour la démo seulement : la fenêtre Tauri n'en a pas
  * besoin, et le build normal ne doit rien porter de la démo. Le fichier est
  * l'icône 32 px de l'app (celle du site, à l'octet près), servi sous /demo/
@@ -843,6 +881,8 @@ export default defineConfig(async ({ mode }) => ({
     geometryParity(),
     ...(devAlbum ? [albumDevServer(devAlbum)] : []),
     ...(mode === "demo" ? [demoFavicon()] : []),
+    // Le serveur de dev les sert dans tous les modes ; seul le build démo les emporte.
+    facesDesThemes(mode === "demo"),
   ],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

@@ -15,7 +15,11 @@
 // La liste des polices vit dans `ListePolices.tsx`, partagée avec le popover
 // d'un bloc.
 
-import { Police } from "./album";
+import { useMemo } from "react";
+import { Album, Police } from "./album";
+import { ApercuTheme } from "./ApercuTheme";
+import { changerDeTheme, themeDe, type Theme } from "./theme";
+import { ThemeChoix } from "./ThemeChoix";
 import { PoliceEtat, PoliceOfferte } from "./bridge";
 import { Dialogue } from "./Dialogue";
 import { t } from "./i18n";
@@ -31,6 +35,9 @@ export function PoliceView({
   onFiltre,
   onPolice,
   onRendrePolice,
+  album,
+  themes,
+  onTheme,
   onClose,
 }: {
   polices: PoliceOfferte[];
@@ -42,10 +49,51 @@ export function PoliceView({
   onFiltre: (v: string) => void;
   onPolice: (p: PoliceOfferte) => void;
   onRendrePolice: () => void;
+  /** L'album tel que l'éditeur le tient : les aperçus de thème sont faits de lui. */
+  album: Album;
+  themes: Theme[];
+  /** Un pas d'annulation : poser ce thème, ou « Sans thème » (`null`). */
+  onTheme: (id: string | null) => void;
   onClose: () => void;
 }) {
+  // Chaque choix, sur l'album lui-même : le résultat exact de `changerDeTheme`,
+  // celui que le choix produirait. Calculé une fois par album et par liste.
+  const candidats = useMemo(() => {
+    const ancien = album.theme ? themeDe(album.theme) : undefined;
+    const de = new Map<string | null, Album>();
+    for (const th of [null, ...themes]) {
+      de.set(
+        th?.id ?? null,
+        changerDeTheme(
+          album,
+          ancien ? { theme: ancien, faces: {} } : null,
+          th ? { theme: th, faces: {} } : null,
+        ),
+      );
+    }
+    return de;
+  }, [album, themes]);
+
   return (
     <Dialogue titre={t("bar.format")} onClose={onClose} className="bascule" panelClassName="bascule-panel">
+        {themes.length > 0 && (
+          <section className="theme-section" aria-labelledby="theme-titre">
+            <h3 id="theme-titre" className="theme-titre">
+              {t("theme.titre")}
+            </h3>
+            <p className="bascule-intro">{t("theme.intro")}</p>
+            <ThemeChoix
+              nom="theme-album"
+              themes={themes}
+              choisi={album.theme && themeDe(album.theme) ? album.theme : null}
+              onChoisir={onTheme}
+              apercu={(th) => (
+                <ApercuTheme album={candidats.get(th?.id ?? null) ?? album} theme={th} />
+              )}
+            />
+          </section>
+        )}
+
         <p className="bascule-intro">{t("police.intro")}</p>
 
         {/* Ce dans quoi le livre sort, et ce qu'il pèse. Le poids est dit

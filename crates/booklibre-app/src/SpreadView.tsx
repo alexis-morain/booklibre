@@ -49,7 +49,16 @@ import {
 import { captionSuggestion, detectedFocal, PoliceOfferte } from "./bridge";
 import { auRognage, SceneProxies } from "./SceneProxies";
 import { SignesAlerte } from "./SignesAlerte";
-import { fontLoaded, measureMm, pile, substituer, surLaFace, tourDeFace } from "./font";
+import {
+  faceObjetManque,
+  familleObjet,
+  fontLoaded,
+  measureMm,
+  pile,
+  substituer,
+  surLaFace,
+  tourDeFace,
+} from "./font";
 import { blocQuiTient, GROSSISSEMENT, legendeSousSaCase } from "./texte-ecran";
 
 import {
@@ -266,7 +275,12 @@ export function SpreadView({
       : spread;
   // Texts as the book prints them: a character the face cannot draw is a
   // « ? » here as in the PDF, in both renderers and in the proxies' names.
-  const pose = substituer(sceneOf(dessinee, geom, measureMm));
+  // La face des titres (T-s2) : celle de l'album tant que son fichier est là,
+  // la face du livre sinon, comme le PDF.
+  const titres = album.police_titres;
+  const familleTitres =
+    titres && !faceObjetManque(titres.fichier) ? familleObjet(titres) : undefined;
+  const pose = substituer(sceneOf(dessinee, geom, measureMm, familleTitres));
   const scene = draft
     ? avecRecadrage(pose, draft.slot, draft.focal, draft.zoom)
     : pose;
@@ -376,7 +390,7 @@ export function SpreadView({
    * the geometry for. An album.json repaired by hand can also hold an empty
    * caption: it wears the ghost and shows nothing, exactly as before.
    */
-  const chapitre = (text: string | null, at: Point) => {
+  const chapitre = (text: string | null, at: Point, famille?: string) => {
     // L'invitation à nommer un chapitre tient la place d'un objet que la
     // planche ne porte pas : aucun proxy ne la nomme, donc elle est sa
     // propre porte d'entrée — à la souris comme avant, au clavier
@@ -432,6 +446,8 @@ export function SpreadView({
           top: `${at.y * mm}px`,
           fontSize: `${CAPTION_SIZE_MM * mm * 1.35}px`,
           color: encreFond(at.x, ENCRE_LEGENDE),
+          // La face des titres (T-s2), devant celle du livre.
+          fontFamily: famille ? pile(famille) : undefined,
         }}
         // Ce qu'un rendu peint est du décor : la couche de proxies nomme
         // déjà cet objet, et un nom donné deux fois est un nom lu deux
@@ -1039,7 +1055,7 @@ export function SpreadView({
             case "chapter_caption":
               return (
                 <Fragment key={`chapitre-${depth}`}>
-                  {chapitre(role.text, role.at)}
+                  {chapitre(role.text, role.at, role.famille)}
                 </Fragment>
               );
 

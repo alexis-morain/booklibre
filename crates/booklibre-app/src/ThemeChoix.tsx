@@ -1,0 +1,57 @@
+// Le choix d'un thème : « Sans thème » puis les thèmes du moteur, un groupe de
+// boutons radio. Natif exprès : les flèches, l'état annoncé et le nom
+// accessible viennent du navigateur, pas de nous. Le même composant sert la
+// création et le panneau Police ; ce qui change est l'aperçu de chaque choix.
+
+import type { ReactNode } from "react";
+import { langue, t } from "./i18n";
+import type { Theme } from "./theme";
+
+export function nomDuTheme(theme: Theme): string {
+  return langue() === "en" ? theme.nom_en : theme.nom_fr;
+}
+
+export function ThemeChoix({
+  nom,
+  themes,
+  choisi,
+  onChoisir,
+  apercu,
+}: {
+  /** Identifie le groupe : deux groupes sur un écran ne se partagent pas. */
+  nom: string;
+  themes: Theme[];
+  /** L'identifiant du thème posé, `null` sans thème. */
+  choisi: string | null;
+  onChoisir: (id: string | null) => void;
+  /** L'aperçu d'un choix (`null` : « Sans thème »). */
+  apercu?: (theme: Theme | null) => ReactNode;
+}) {
+  const ligne = (theme: Theme | null) => {
+    const id = theme?.id ?? null;
+    const actif = id === choisi;
+    const libelle = theme ? nomDuTheme(theme) : t("theme.aucun");
+    return (
+      <li key={id ?? "aucun"}>
+        <label className={"theme-choix" + (actif ? " actif" : "")}>
+          <input
+            type="radio"
+            name={nom}
+            checked={actif}
+            onChange={() => onChoisir(id)}
+            aria-label={libelle}
+          />
+          <span className="theme-choix-nom">{libelle}</span>
+          {!theme && <span className="theme-choix-note">{t("theme.aucun.note")}</span>}
+          {apercu && <span className="theme-choix-apercu">{apercu(theme)}</span>}
+        </label>
+      </li>
+    );
+  };
+  return (
+    <ul className="theme-liste" role="radiogroup" aria-label={t("theme.groupe")}>
+      {ligne(null)}
+      {themes.map((th) => ligne(th))}
+    </ul>
+  );
+}

@@ -53,6 +53,7 @@ import {
   basculeAlbum,
   BasculeBilan,
   choisirPolice,
+  themeFaces,
   policeEtat,
   PoliceEtat,
   policeObjetOctets,
@@ -193,6 +194,10 @@ import { LegendesView } from "./LegendesView";
 import { VoyageImport } from "./VoyageImport";
 import { RapportVoyage, reglerChiffres, voyageOffert } from "./voyage";
 import { avecMentions, bilanMentions, cleDe, poserMentions, TableMentions } from "./mentions";
+import { changerDeTheme, densiteChange, themeDe } from "./theme";
+import { ApercuThemeCreation } from "./ApercuTheme";
+import { nomDuTheme, ThemeChoix } from "./ThemeChoix";
+import { useThemes } from "./useThemes";
 import { ApercuFidele } from "./pdfview";
 import { forgetPdfs } from "./raster";
 import { Tourneur } from "./Feuilletage";
@@ -414,6 +419,7 @@ export default function App() {
   // Le changement de format ne détient rien : le moteur rend un album et un
   // bilan, l'aperçu se lit, et l'appliquer passe par `apply` — donc par
   // l'historique, donc par ⌘Z, et l'écriture automatique l'emporte ensuite.
+  const themesDuMoteur = useThemes();
   const [bascule, setBascule] = useState<"recomposer" | "format" | "police" | false>(false);
   // Les formats que Booklibre fait imprimer, pour Recomposer : la liste de
   // l'écran de création, lue une fois.
@@ -633,7 +639,9 @@ export default function App() {
     .flatMap((s) => s.objets ?? [])
     .flatMap((o) => (o.type === "texte" && o.police ? [o.police.fichier] : []))
     // La quatrième peut porter la sienne (1.2-d), de la même grammaire.
-    .concat(album?.cover?.back_police ? [album.cover.back_police.fichier] : []);
+    .concat(album?.cover?.back_police ? [album.cover.back_police.fichier] : [])
+    // La face des titres (T-s2) : un fichier `objet-*` comme celui d'un bloc.
+    .concat(album?.police_titres ? [album.police_titres.fichier] : []);
   const fichiersCle = [...new Set(fichiersObjet)].sort().join("|");
   useEffect(() => {
     if (!opened || fichiersCle === "") return;
@@ -1129,6 +1137,7 @@ export default function App() {
     densite: string,
     title: string | null,
     legendes: boolean = false,
+    theme: string | null = null,
   ) => {
     // A folder already composed once has an album somewhere, maybe edited
     // for hours. The engine never writes over it any more (a second album
@@ -1153,7 +1162,7 @@ export default function App() {
       const reglage: Legendes | null = legendes
         ? { contenu: "date_lieu", date: "jour", langue: langue() }
         : null;
-      const result = await buildAlbum(dir, format, spreads, densite, title, reglage);
+      const result = await buildAlbum(dir, format, spreads, densite, title, reglage, theme);
       adopt(result.opened);
       setCuration(await fetchCuration().catch(() => []));
       setBilan(result.bilan);
@@ -1280,6 +1289,73 @@ export default function App() {
     setStatus(t("police.rendue"));
   }, [apply]);
 
+
+  /**
+   * Changer de thème, ou le retirer (`null`) : **un seul pas d'annulation**.
+   * `changerDeTheme` retire l'ancien puis pose le nouveau (T-s1 : une valeur que
+   * la personne a changée reste). Le moteur pose les faces du nouveau à côté de
+   * l'album ; celles de l'ancien ne sont que décrites, parce que les écrire
+   * écraserait `police.ttf`. Si le thème fait naître des mots sous les photos,
+   * leur table est lue **avant** l'`apply`, pour que tout tienne en un pas.
+   * Rien n'est recomposé : une densité nouvelle est dite, la prochaine
+   * recomposition la lira.
+   */
+  const changerLeTheme = useCallback(
+    async (id: string | null) => {
+      const courant = histRef.current?.album;
+      if (!courant || (courant.theme ?? null) === id) return;
+      const ancien = courant.theme ? themeDe(courant.theme) : undefined;
+      const nouveau = id ? themeDe(id) : undefined;
+      if (id && !nouveau) return;
+      try {
+        const fa = ancien ? await themeFaces(ancien.id, false) : {};
+        const fn = nouveau ? await themeFaces(nouveau.id, true) : {};
+        const avant = histRef.current?.album;
+        if (!avant) return;
+        let apres = changerDeTheme(
+          avant,
+          ancien ? { theme: ancien, faces: fa } : null,
+          nouveau ? { theme: nouveau, faces: fn } : null,
+          langue(),
+        );
+        // Un nom de thème que ce build ne connaît pas ne survit pas à « Sans thème ».
+        if (!nouveau && apres.theme) {
+          const { theme: _, ...sans } = apres;
+          apres = sans as Album;
+        }
+        // Les mots sous les photos suivent le réglage que le thème a posé ou retiré.
+        const l = apres.legendes;
+        const avaitL = avant.legendes ? cleDe(avant.legendes) : null;
+        if (l && cleDe(l) !== avaitL) {
+          try {
+            const table = {
+              cle: cleDe(l),
+              textes: await mentionsPhotos(apres, l, srcsConnues(apres)),
+            };
+            tableMentions.current = table;
+            apres = poserMentions(apres, l, table);
+          } catch {
+            // Hors du moteur (navigateur) : la table se lira à la prochaine occasion.
+          }
+        } else if (!l && avaitL) {
+          apres = poserMentions(apres, null, null);
+        }
+        const final = apres;
+        apply(() => final);
+        let phrase = nouveau
+          ? t("theme.pose", { nom: nomDuTheme(nouveau) })
+          : t("theme.retire");
+        if (densiteChange(avant, final)) {
+          phrase += " " + t("theme.densite", { rythme: t(`theme.rythme.${final.densite ?? "equilibree"}`) });
+        }
+        setStatus(phrase);
+      } catch (e) {
+        setError(fault(t("erreur.theme"), e));
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [apply],
+  );
 
   /** Demander au moteur ce que ce format donnerait. Il n'écrit rien.
    *
@@ -1818,7 +1894,7 @@ export default function App() {
       void ouvrirRecomposer();
     },
     police: () => {
-      if (!album || !inTauri) return;
+      if (!album || (!inTauri && themesDuMoteur.length === 0)) return;
       ouvrirPolice();
     },
     "supprimer-planche": () => {
@@ -3117,7 +3193,9 @@ export default function App() {
           onChapitre={allerAuChapitre}
           chapitres={listeChapitres}
           courant={chapitreCourant}
-          onPolice={inTauri ? ouvrirPolice : undefined}
+          // Dans un navigateur (dev, démo) le panneau ne sert que par ses thèmes :
+          // la liste des polices de la machine n'y existe pas.
+          onPolice={inTauri || themesDuMoteur.length > 0 ? ouvrirPolice : undefined}
           onNouveau={() => void closeAlbum()}
           onOuvrir={inTauri ? undefined : openAlbum}
           virgule={langue() === "fr"}
@@ -3564,6 +3642,9 @@ export default function App() {
           onFiltre={setPoliceFiltre}
           onPolice={(p) => void choisirLaPolice(p)}
           onRendrePolice={rendreLaPolice}
+          album={hist.album}
+          themes={themesDuMoteur}
+          onTheme={(id) => void changerLeTheme(id)}
           onClose={() => setBascule(false)}
         />
       )}
@@ -4196,6 +4277,7 @@ function Empty({
     densite: string,
     title: string | null,
     legendes: boolean,
+    theme: string | null,
   ) => void;
   building: string[] | null;
   busyTitle: string | null;
@@ -4215,6 +4297,9 @@ function Empty({
   // Décochée par défaut (1.2-b) : rien n'est écrit sous les photos sans
   // qu'on l'ait demandé.
   const [legendes, setLegendes] = useState(false);
+  // « Sans thème » d'abord (T-s2) : un thème est un choix, jamais un défaut.
+  const [theme, setTheme] = useState<string | null>(null);
+  const themesDispo = useThemes();
   const [format, setFormat] = useState("carre-21");
   const [spreads, setSpreads] = useState(48);
 
@@ -4251,6 +4336,7 @@ function Empty({
     };
   }, [dir]);
 
+  const lu = survol !== null && survol !== "echec" ? survol : null;
   const folderName = dir?.split("/").pop() ?? "";
   const chosen = formats.find((f) => f.name === format);
   const titreVu = title.trim() || folderName;
@@ -4288,7 +4374,7 @@ function Empty({
   const voyageImporte = (r: RapportVoyage) => {
     setVoyageOuvert(false);
     onVoyageImporte(r);
-    onCreate(r.dossier, "carre-21", 48, RYTHME_DE_CREATION, r.titre, false);
+    onCreate(r.dossier, "carre-21", 48, RYTHME_DE_CREATION, r.titre, false, null);
   };
 
   const ouvrirPhotos = async () => {
@@ -4504,7 +4590,15 @@ function Empty({
                 className="setup"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  onCreate(dir, format, spreads, RYTHME_DE_CREATION, title.trim() || null, legendes);
+                  onCreate(
+                    dir,
+                    format,
+                    spreads,
+                    RYTHME_DE_CREATION,
+                    title.trim() || null,
+                    legendes,
+                    theme && themeDe(theme) ? theme : null,
+                  );
                 }}
               >
                 <h1 className="setup-heading">{t("setup.nouvel")}</h1>
@@ -4557,6 +4651,27 @@ function Empty({
                     ))}
                   </div>
                 </div>
+
+                {themesDispo.length > 0 && (
+                  <fieldset className="setup-field setup-theme">
+                    <legend className="setup-label">{t("setup.theme")}</legend>
+                    <p className="setup-hint">{t("setup.theme.note")}</p>
+                    <ThemeChoix
+                      nom="theme-creation"
+                      themes={themesDispo}
+                      choisi={theme}
+                      onChoisir={setTheme}
+                      apercu={(th) => (
+                        <ApercuThemeCreation
+                          theme={th}
+                          photos={(lu?.miniatures ?? []).map((m) => ({ url: m.url, ratio: m.w / m.h }))}
+                          titre={titreVu || t("compo.album.defaut")}
+                          ratio={chosen ? chosen.w / chosen.h : 1}
+                        />
+                      )}
+                    />
+                  </fieldset>
+                )}
 
                 <label className="setup-case">
                   <input
