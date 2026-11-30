@@ -448,15 +448,20 @@ pub fn poser_polices(
 /// `.otf`) avec leurs octets : ce qu'il faut garder avant qu'un thème en pose
 /// d'autres, pour pouvoir remettre le dossier tel qu'il était si la composition
 /// qui suit échoue (la CLI, `--theme`). Ni `album.json` ni une photo.
-pub fn instantane_des_polices(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+pub fn instantane_des_polices(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
     let Ok(lecture) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut out: Vec<(std::path::PathBuf, Vec<u8>)> = lecture
+    // Un fichier illisible est consigné sans octets : la restauration ne le
+    // retire pas et ne l'écrase pas.
+    let mut out: Vec<(std::path::PathBuf, Option<Vec<u8>>)> = lecture
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| est_un_fichier_de_face(p))
-        .filter_map(|p| std::fs::read(&p).ok().map(|o| (p, o)))
+        .map(|p| {
+            let octets = std::fs::read(&p).ok();
+            (p, octets)
+        })
         .collect();
     out.sort();
     out
@@ -465,7 +470,10 @@ pub fn instantane_des_polices(dir: &std::path::Path) -> Vec<(std::path::PathBuf,
 /// Remet les fichiers de face du dossier tels que `avant` les décrit : retire
 /// ceux qui n'y étaient pas, réécrit ceux qui y étaient. Au mieux : une erreur
 /// d'écriture n'en cache pas une autre, l'appelant a déjà son échec à dire.
-pub fn restaurer_les_polices(dir: &std::path::Path, avant: &[(std::path::PathBuf, Vec<u8>)]) {
+pub fn restaurer_les_polices(
+    dir: &std::path::Path,
+    avant: &[(std::path::PathBuf, Option<Vec<u8>>)],
+) {
     if let Ok(lecture) = std::fs::read_dir(dir) {
         for p in lecture.filter_map(Result::ok).map(|e| e.path()) {
             if est_un_fichier_de_face(&p) && !avant.iter().any(|(q, _)| *q == p) {
@@ -474,7 +482,9 @@ pub fn restaurer_les_polices(dir: &std::path::Path, avant: &[(std::path::PathBuf
         }
     }
     for (p, octets) in avant {
-        let _ = std::fs::write(p, octets);
+        if let Some(octets) = octets {
+            let _ = std::fs::write(p, octets);
+        }
     }
 }
 

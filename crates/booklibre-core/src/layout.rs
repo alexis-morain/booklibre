@@ -10,8 +10,9 @@
 
 use crate::analyze;
 use crate::audit::{
-    ASPECT_BETRAYAL, DUP_HAMMING, DUP_PHASH, FACE_MARGIN, FACE_MIN_SHARE, MIN_EFFECTIVE_PPI,
-    OPENING_MIN_PHOTOS, SCENE_SPREAD_COLOR, SCENE_SPREAD_SECONDS,
+    ASPECT_BETRAYAL, CARNET_MAX_PHOTOS, CARNET_MIN_PHOTOS, DUP_HAMMING, DUP_PHASH, FACE_MARGIN,
+    FACE_MIN_SHARE, MIN_EFFECTIVE_PPI, OPENING_MIN_PHOTOS, SCENE_SPREAD_COLOR,
+    SCENE_SPREAD_SECONDS,
 };
 use crate::gabarit;
 use crate::model::{Album, Slot, Spread};
@@ -38,12 +39,6 @@ const FULL_SEARCH_WINDOW: usize = 4;
 const GROUP_WINDOW: usize = 8;
 /// Never a fourth spread of the same template family in a row.
 const REPEAT_LIMIT: usize = 3;
-/// Les planches que la famille carnet peut prendre : de deux à quatre photos
-/// (le banc n'en retient aucune de six, et huit cases penchées ne se lisent
-/// plus). Une photo seule reste droite : un panorama ou un grand format s'y
-/// prête mieux, et un carnet d'une photo n'est pas une disposition.
-const CARNET_MIN: usize = 2;
-const CARNET_MAX: usize = 4;
 
 /// How much of the album the composer puts on a spread.
 ///
@@ -414,7 +409,9 @@ impl Composer {
                 // de deux à quatre photos sur deux essaie d'abord la famille ;
                 // si aucun carnet ne tient ces photos, le choix droit d'hier
                 // reste, à l'octet.
-                let carnet = (take >= CARNET_MIN && take <= CARNET_MAX && !self.dernier_carnet)
+                let carnet = (take >= CARNET_MIN_PHOTOS
+                    && take <= CARNET_MAX_PHOTOS
+                    && !self.dernier_carnet)
                     .then(|| self.pick_carnet(&photos[i..i + take]))
                     .flatten();
                 match carnet.or_else(|| self.pick(&photos[i..i + take])) {
@@ -452,7 +449,7 @@ impl Composer {
 
             // Seules les planches que la famille peut prendre comptent pour
             // l'alternance : une photo seule, six ou huit photos n'y touchent pas.
-            if self.carnet.is_some() && (CARNET_MIN..=CARNET_MAX).contains(&take) {
+            if self.carnet.is_some() && (CARNET_MIN_PHOTOS..=CARNET_MAX_PHOTOS).contains(&take) {
                 self.dernier_carnet = gabarit::spec(&name).is_some_and(|sp| sp.carnet.is_some());
             }
             let family = name.trim_end_matches("_verso").to_string();
@@ -687,7 +684,7 @@ impl Composer {
         self.beat += 1;
         // Une ouverture de deux à quatre photos est une planche droite que
         // l'alternance du carnet compte : la suivante peut prendre son tour.
-        if self.carnet.is_some() && (CARNET_MIN..=CARNET_MAX).contains(&n) {
+        if self.carnet.is_some() && (CARNET_MIN_PHOTOS..=CARNET_MAX_PHOTOS).contains(&n) {
             self.dernier_carnet = false;
         }
         Some(spread)
@@ -1522,7 +1519,7 @@ mod tests {
             )
             .expect("douze photos 4:3 s'ouvrent sur une page de texte");
         assert!(
-            (CARNET_MIN..=CARNET_MAX).contains(&spread.slots.len()),
+            (CARNET_MIN_PHOTOS..=CARNET_MAX_PHOTOS).contains(&spread.slots.len()),
             "{}",
             spread.slots.len()
         );

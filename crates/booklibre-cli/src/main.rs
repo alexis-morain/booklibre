@@ -396,15 +396,29 @@ struct ThemePose {
     police_titres: Option<booklibre_core::model::Police>,
     theme: Option<String>,
     legendes_de_voyage: bool,
-    /// Les faces du dossier avant que le thème n'en pose : si la composition
-    /// échoue, `restaurer` remet le dossier tel qu'il était (album.json, lui,
-    /// n'est écrit qu'à la réussite).
-    faces_d_avant: Vec<(PathBuf, Vec<u8>)>,
+    /// Ce que le dossier tenait avant que le thème n'y pose ses faces : ses
+    /// fichiers de face et son `album.json` (octets, ou absent). `None` sans
+    /// `--theme` : alors rien n'a été posé, et un échec ne touche à rien.
+    /// Si la composition échoue, `restaurer` remet les deux ensemble, pour que
+    /// l'album et ses faces restent d'accord même quand l'échec vient après
+    /// l'écriture d'`album.json`.
+    avant: Option<(Vec<(PathBuf, Option<Vec<u8>>)>, Option<Vec<u8>>)>,
 }
 
 impl ThemePose {
     fn restaurer(&self, out: &std::path::Path) {
-        booklibre_core::theme::restaurer_les_polices(out, &self.faces_d_avant);
+        let Some((faces, album)) = &self.avant else {
+            return;
+        };
+        booklibre_core::theme::restaurer_les_polices(out, faces);
+        match album {
+            Some(octets) => {
+                let _ = std::fs::write(out.join("album.json"), octets);
+            }
+            None => {
+                let _ = std::fs::remove_file(out.join("album.json"));
+            }
+        }
     }
 }
 
@@ -428,7 +442,7 @@ fn poser_le_theme(
             police_titres: None,
             theme: None,
             legendes_de_voyage: true,
-            faces_d_avant: Vec::new(),
+            avant: None,
         });
     };
     let t = booklibre_core::theme::par_id(id).ok_or_else(|| {
@@ -439,7 +453,10 @@ fn poser_le_theme(
         anyhow::anyhow!("thème inconnu : {id} ({})", ids.join(", "))
     })?;
     std::fs::create_dir_all(&cli.out)?;
-    let faces_d_avant = booklibre_core::theme::instantane_des_polices(&cli.out);
+    let avant = (
+        booklibre_core::theme::instantane_des_polices(&cli.out),
+        std::fs::read(cli.out.join("album.json")).ok(),
+    );
     // Aucune face installée : les cinq thèmes ne nomment que des faces que le
     // binaire embarque (D5), le même album rend le même PDF partout.
     let faces = booklibre_core::theme::poser_polices_atomique(&cli.out, t, &[])?;
@@ -451,7 +468,7 @@ fn poser_le_theme(
         police_titres: faces.titres,
         theme: Some(t.id.clone()),
         legendes_de_voyage: c.legendes_de_voyage_par_defaut,
-        faces_d_avant,
+        avant: Some(avant),
     })
 }
 

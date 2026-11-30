@@ -1709,7 +1709,7 @@ remplace un gabarit que par un carnet si c'était un carnet, et cherche alors d'
 compose comme l'écran de création (faces embarquées, rythme, mots sous les photos, fonds) ; `poser_le_theme` ne s'exécute que
 sur les deux chemins qui composent (jamais `--dump-fiches`), après ce qui peut échouer sans rien écrire (le relevé lu, l'id
 du thème), et **si la composition échoue le dossier retrouve ses faces d'avant** (`theme::instantane_des_polices` /
-`restaurer_les_polices`, que les fichiers `police*` et `objet-*` : ni `album.json` ni une photo).
+`restaurer_les_polices`, que les fichiers `police*` et `objet-*`, un illisible étant protégé ; la CLI garde aussi `album.json` et le remet : l'échec peut venir après son écriture) ; sans `--theme`, un échec ne touche à rien. Les bornes 2 à 4 photos du carnet sont `audit::CARNET_MIN_PHOTOS`/`CARNET_MAX_PHOTOS` (constantes partagées).
 
 **Le sélecteur la nomme, sur n'importe quel album.** `gabarit.ts` lit le suffixe `_k<°>w<mm>` : `Forme.carnet`, la clé de
 disposition gagne `|carnet` (« une par page » droite et en carnet sont deux choix), le libellé est « **Carnet : …** » en

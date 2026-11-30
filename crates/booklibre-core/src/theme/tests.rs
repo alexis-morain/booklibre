@@ -1334,8 +1334,11 @@ fn les_faces_d_un_dossier_se_restaurent_telles_qu_avant() {
     std::fs::write(dir.join("police.ttf"), b"avant").unwrap();
     std::fs::write(dir.join("objet-X.ttf"), b"x").unwrap();
     std::fs::write(dir.join("album.json"), b"{}").unwrap();
+    // Un fichier de face illisible (un dossier du même nom) est protégé : ni
+    // retiré, ni écrasé.
+    std::fs::create_dir_all(dir.join("police-illisible.ttf")).unwrap();
     let avant = instantane_des_polices(&dir);
-    assert_eq!(avant.len(), 2, "ni album.json ni une photo");
+    assert_eq!(avant.len(), 3, "ni album.json ni une photo");
 
     // Le thème a écrasé la face du texte, posé une autre, retiré une troisième.
     std::fs::write(dir.join("police.ttf"), b"apres").unwrap();
@@ -1347,6 +1350,10 @@ fn les_faces_d_un_dossier_se_restaurent_telles_qu_avant() {
     assert_eq!(std::fs::read(dir.join("police.ttf")).unwrap(), b"avant");
     assert_eq!(std::fs::read(dir.join("objet-X.ttf")).unwrap(), b"x");
     assert!(!dir.join("objet-Y.ttf").exists());
+    assert!(
+        dir.join("police-illisible.ttf").exists(),
+        "l'illisible reste"
+    );
     // Le reste du dossier n'est pas son affaire.
     assert_eq!(
         std::fs::read(dir.join("album.json")).unwrap(),
