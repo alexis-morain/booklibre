@@ -1203,6 +1203,7 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         // Une photo du livre, le titre de l'album, les dates de la page de
         // garde ; une main la change dans Couverture, et la recomposition
         // porte ensuite la sienne (`opts.cover`).
+        let couverture_neuve = album.cover.is_none();
         if album.cover.is_none() {
             let par_src: std::collections::HashMap<String, &Photo> = base
                 .iter()
@@ -1258,6 +1259,21 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
                         ..Default::default()
                     }
                 });
+        }
+
+        // Le thème que l'album nomme et que ce build connaît (T-s2) : les planches
+        // que cette composition vient de construire reprennent ses fonds de page,
+        // les planches gardées gardent les leurs, et une couverture faite ici
+        // prend celui du thème (celle qu'une main a réglée est reportée, intacte).
+        // Un nom que ce build ne connaît pas ne fait rien. Le rendu, lui, ne lit
+        // jamais `album.theme`.
+        if let Some(t) = opts.theme.as_deref().and_then(crate::theme::par_id) {
+            album = crate::theme::reposer_fonds(&album, t);
+            if let (true, Some(c), Some(f)) =
+                (couverture_neuve, album.cover.as_mut(), &t.couverture_fond)
+            {
+                c.fond = Some(f.clone());
+            }
         }
 
         // Les dates et les lieux sous les photos, sur les planches de cette
@@ -1700,6 +1716,36 @@ pub fn poser_police_depuis(dir: &Path, data: &[u8], index: u32) -> Result<model:
 
     Ok(model::Police {
         fichier: nom_fichier.to_string(),
+        postscript: face.postscript,
+        nom: face.nom,
+    })
+}
+
+/// La fiche que [`poser_police_depuis`] rendrait, **sans rien écrire** : le nom
+/// de fichier, le nom PostScript et le nom lisible. Ce que l'écran compare pour
+/// retirer un thème sans toucher au disque.
+pub fn decrire_police_depuis(data: &[u8], index: u32) -> Result<model::Police> {
+    let face = crate::font::Face::parse(data, index)
+        .map_err(|c| anyhow::anyhow!("police illisible : {c}"))?;
+    let (nom_fichier, _) = crate::font::extraire_pour_album(data, index)
+        .map_err(|c| anyhow::anyhow!("police refusée : {c}"))?;
+    Ok(model::Police {
+        fichier: nom_fichier.to_string(),
+        postscript: face.postscript,
+        nom: face.nom,
+    })
+}
+
+/// [`decrire_police_depuis`] pour la face d'un bloc ou des titres
+/// ([`poser_police_objet_depuis`] sans l'écriture).
+pub fn decrire_police_objet(
+    extrait: std::result::Result<(String, Vec<u8>), &'static str>,
+) -> Result<model::Police> {
+    let (nom_fichier, octets) = extrait.map_err(|c| anyhow::anyhow!("police refusée : {c}"))?;
+    let face = crate::font::Face::parse(&octets, 0)
+        .map_err(|c| anyhow::anyhow!("police illisible : {c}"))?;
+    Ok(model::Police {
+        fichier: nom_fichier,
         postscript: face.postscript,
         nom: face.nom,
     })

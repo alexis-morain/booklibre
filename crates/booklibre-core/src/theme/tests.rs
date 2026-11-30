@@ -652,6 +652,39 @@ fn poser_polices_copie_les_faces_nommees_a_cote_de_l_album() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **Décrire n'écrit rien et dit la même chose que poser** : c'est ce qui permet
+/// de retirer un thème sans poser sa face à côté de l'album (T-s2), où elle
+/// écraserait `police.ttf`, la face que la personne a peut-être choisie. Les
+/// cinq thèmes livrés, sans aucune face installée.
+#[test]
+fn decrire_les_polices_est_poser_les_polices_sans_ecrire() {
+    for t in themes() {
+        let dir = std::env::temp_dir().join(format!(
+            "booklibre-theme-decrire-{}-{}",
+            t.id,
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let vues = decrire_polices(t, &[]).unwrap();
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            0,
+            "{} : décrire n'écrit rien",
+            t.id
+        );
+        let posees = poser_polices(&dir, t, &[]).unwrap();
+        assert_eq!(vues, posees, "{}", t.id);
+        assert!(vues.texte.is_some() || t.police_texte.is_none(), "{}", t.id);
+        assert!(
+            vues.titres.is_some() || t.police_titres.is_none(),
+            "{}",
+            t.id
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // La parité avec l'écran
 // ---------------------------------------------------------------------------
@@ -967,4 +1000,100 @@ fn les_six_faces_sont_dans_la_table_avec_leur_licence() {
     ] {
         assert!(dossier.join(format!("{lic}.OFL.txt")).is_file(), "{lic}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Reposer les fonds (T-s2) : ce qu'une recomposition rend à l'album à thème
+// ---------------------------------------------------------------------------
+
+/// **Mêmes règles que `appliquer_theme`, sur les fonds seuls** : `alterne` donne
+/// la couleur `i % n` à la planche `i`, les planches prises en main ou
+/// verrouillées gardent les leurs, et rien d'autre ne bouge.
+#[test]
+fn reposer_les_fonds_suit_la_regle_et_epargne_les_planches_gardees() {
+    let mut a = album();
+    a.spreads[3].fond_gauche = Some("#123456".into());
+    let r = reposer_fonds(&a, &clair());
+    for (i, c) in ["#f3ead8", "#e8efe6", "#1a1a1a"].iter().enumerate() {
+        assert_eq!(r.spreads[i].fond_gauche.as_deref(), Some(*c));
+        assert_eq!(r.spreads[i].fond_droite.as_deref(), Some(*c));
+    }
+    assert_eq!(
+        r.spreads[3].fond_gauche.as_deref(),
+        Some("#123456"),
+        "éditée"
+    );
+    assert_eq!(r.spreads[3].fond_droite, None);
+    assert_eq!(r.spreads[4].fond_gauche, None, "verrouillée");
+    // Rien d'autre que les fonds : ni police, ni couverture, ni nom de thème.
+    let mut sans = r.clone();
+    for s in sans.spreads.iter_mut() {
+        s.fond_gauche = None;
+        s.fond_droite = None;
+    }
+    sans.spreads[3].fond_gauche = Some("#123456".into());
+    assert_eq!(json(&sans), json(&a));
+    // Et c'est exactement ce que `appliquer_theme` pose sur les planches.
+    let pose = appliquer_theme(&a, &clair(), &Faces::default());
+    assert_eq!(
+        json(&r)["spreads"],
+        json(&pose)["spreads"],
+        "les fonds reposés sont ceux de la pose"
+    );
+}
+
+/// `uni` pose la première couleur partout, `aucun` n'en pose aucune.
+#[test]
+fn reposer_les_fonds_uni_et_aucun() {
+    let a = album();
+    let r = reposer_fonds(&a, &sobre());
+    assert!(r.spreads[..3]
+        .iter()
+        .all(|s| s.fond_gauche.as_deref() == Some("#222222")));
+    let sans_palette = theme(
+        "vide.toml",
+        "nom.fr = \"V\"\nnom.en = \"V\"\npolice.texte = \"X\"\n",
+    );
+    assert_eq!(json(&reposer_fonds(&a, &sans_palette)), json(&a));
+}
+
+/// La création lit le thème **avant** la première composition : rythme et
+/// mots sous les photos, dans la langue de l'interface sauf réglage demandé.
+#[test]
+fn la_creation_lit_la_densite_et_les_legendes_du_theme() {
+    use crate::langue::Langue;
+    let c = pour_la_creation(&clair(), None, Langue::En);
+    assert_eq!(c.densite, Some(Densite::Aeree));
+    let l = c.legendes.expect("le thème demande « lieu »");
+    assert_eq!(
+        (l.contenu, l.langue, l.meteo),
+        (Mention::Lieu, Langue::En, false)
+    );
+    assert!(c.legendes_de_voyage_par_defaut);
+
+    // Une case déjà cochée garde sa forme de date et sa langue : seul le contenu change.
+    let deja = Legendes {
+        contenu: Mention::Date,
+        date: FormatDate::Court,
+        langue: Langue::Fr,
+        meteo: true,
+    };
+    let l = pour_la_creation(&clair(), Some(deja), Langue::En)
+        .legendes
+        .unwrap();
+    assert_eq!(
+        (l.contenu, l.date, l.langue, l.meteo),
+        (Mention::Lieu, FormatDate::Court, Langue::Fr, true)
+    );
+
+    // Un thème sans réglage de légendes laisse celui de l'écran.
+    let s = pour_la_creation(&sobre(), Some(deja), Langue::En);
+    assert_eq!((s.densite, s.legendes), (None, Some(deja)));
+
+    let rien = theme(
+        "rien.toml",
+        "nom.fr = \"R\"\nnom.en = \"R\"\nlegendes = \"rien\"\n",
+    );
+    let r = pour_la_creation(&rien, Some(deja), Langue::Fr);
+    assert!(r.legendes.is_none() && !r.legendes_de_voyage_par_defaut);
 }

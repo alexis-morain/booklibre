@@ -1664,12 +1664,26 @@ impl PdfWriter {
         for objet in &spread.objets {
             self.ecrivain.ressource(objet.police_texte());
         }
+        // La légende de chapitre s'imprime dans la face des titres (T-s1) : sa
+        // face se résout ici, comme celle d'un bloc, pour que la scène la mesure
+        // là où `dessiner` la posera. Le même ordre de résolution qu'au dessin.
+        let titres = if spread.caption.as_deref().is_some_and(|c| !c.is_empty()) {
+            self.police_titres.clone()
+        } else {
+            None
+        };
+        if let Some(p) = &titres {
+            self.ecrivain.ressource(Some(p));
+        }
         let ecrivain = &self.ecrivain;
-        crate::scene::Scene::of_avec(
+        let face_titres = ecrivain.face_propre(titres.as_ref());
+        let mesure_titres = |s: &str, pt: f64| face_titres.map_or(0.0, |f| f.largeur_mm(s, pt));
+        crate::scene::Scene::of_avec_titres(
             spread,
             &self.geom,
             &|s, pt| ecrivain.largeur_mm(s, pt),
             &|o| ecrivain.face_propre(o.police_texte()),
+            face_titres.map(|_| &mesure_titres as &dyn Fn(&str, f64) -> f64),
         )
     }
 

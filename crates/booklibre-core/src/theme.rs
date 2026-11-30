@@ -297,6 +297,69 @@ pub fn appliquer_theme(album: &Album, theme: &Theme, faces: &Faces) -> Album {
     a
 }
 
+/// Reposer les **fonds de page** du thème sur un album, et rien d'autre (T-s2).
+///
+/// C'est ce que la recomposition rend à un album à thème : elle reconstruit les
+/// planches non épinglées, qui perdent leurs fonds. Mêmes règles que
+/// [`appliquer_theme`] pour les fonds (`uni`, `alterne`, `aucun`, rang de la
+/// planche dans le livre), mêmes planches épargnées (`edited` ou `locked`).
+/// Pure : l'album d'entrée n'est pas touché. Le rendu ne lit jamais
+/// `album.theme` : seule la composition en passe par là.
+pub fn reposer_fonds(album: &Album, theme: &Theme) -> Album {
+    let mut a = album.clone();
+    for (i, s) in a.spreads.iter_mut().enumerate() {
+        if s.pinned() {
+            continue;
+        }
+        if let Some(c) = theme.fond_de_la_planche(i) {
+            s.fond_gauche = Some(c.to_string());
+            s.fond_droite = Some(c.to_string());
+        }
+    }
+    a
+}
+
+/// Ce que la création règle **avant** la première composition (T-s2), pour que
+/// la densité et les mots sous les photos comptent dès le premier album : le
+/// rythme du thème, et le réglage « sous les photos » que le thème demande.
+///
+/// `demandees` est ce que l'écran de création a déjà choisi (la case « Dates et
+/// lieux ») : seul le *contenu* est du thème, la forme de la date, la langue et
+/// la météo restent les siens, et la langue est celle de l'interface quand rien
+/// n'a été réglé. `Rien` est un choix : plus de réglage, et la composition d'un
+/// voyage ne remet pas le sien (troisième valeur).
+pub struct Creation {
+    pub densite: Option<Densite>,
+    pub legendes: Option<Legendes>,
+    pub legendes_de_voyage_par_defaut: bool,
+}
+
+pub fn pour_la_creation(
+    theme: &Theme,
+    demandees: Option<Legendes>,
+    langue: crate::langue::Langue,
+) -> Creation {
+    let (legendes, voyage) = match theme.legendes {
+        None => (demandees, true),
+        Some(LegendesTheme::Rien) => (None, false),
+        Some(l) => {
+            let contenu = l.mention().expect("hors rien");
+            let base = demandees.unwrap_or(Legendes {
+                contenu,
+                date: Default::default(),
+                langue,
+                meteo: false,
+            });
+            (Some(Legendes { contenu, ..base }), true)
+        }
+    };
+    Creation {
+        densite: theme.densite,
+        legendes,
+        legendes_de_voyage_par_defaut: voyage,
+    }
+}
+
 /// Retirer `theme` de `album` : chaque champ que le thème pose et qui vaut
 /// encore ce qu'il poserait retourne à son absence ; une valeur différente est
 /// à l'utilisateur et reste. Voir la doc du module : une seule règle, la
@@ -371,6 +434,24 @@ pub fn poser_polices(
     theme: &Theme,
     installees: &[crate::font::Installee],
 ) -> anyhow::Result<Faces> {
+    resoudre_polices(Some(dir), theme, installees)
+}
+
+/// [`poser_polices`] **sans rien écrire** : les mêmes fiches, le disque intact.
+/// C'est ce qui permet de retirer un thème (comparer les valeurs) sans poser sa
+/// face à côté de l'album, où elle écraserait celle que la personne a choisie.
+pub fn decrire_polices(
+    theme: &Theme,
+    installees: &[crate::font::Installee],
+) -> anyhow::Result<Faces> {
+    resoudre_polices(None, theme, installees)
+}
+
+fn resoudre_polices(
+    dir: Option<&std::path::Path>,
+    theme: &Theme,
+    installees: &[crate::font::Installee],
+) -> anyhow::Result<Faces> {
     let trouve = |nom: &str| {
         installees.iter().find(|i| {
             i.face.famille.eq_ignore_ascii_case(nom)
@@ -382,16 +463,33 @@ pub fn poser_polices(
     let mut faces = Faces::default();
     if let Some(nom) = theme.police_texte.as_deref() {
         if let Some(d) = face_embarquee(nom) {
-            faces.texte = Some(crate::build::poser_police_depuis(dir, d, 0)?);
+            faces.texte = Some(match dir {
+                Some(dir) => crate::build::poser_police_depuis(dir, d, 0)?,
+                None => crate::build::decrire_police_depuis(d, 0)?,
+            });
         } else if let Some(i) = trouve(nom) {
-            faces.texte = Some(crate::build::poser_police(dir, &i.chemin, i.face.index)?);
+            faces.texte = Some(match dir {
+                Some(dir) => crate::build::poser_police(dir, &i.chemin, i.face.index)?,
+                None => {
+                    let data = std::fs::read(&i.chemin)?;
+                    crate::build::decrire_police_depuis(&data, i.face.index)?
+                }
+            });
         }
     }
     if let Some(nom) = theme.police_titres.as_deref() {
         if let Some(d) = face_embarquee(nom) {
-            faces.titres = Some(crate::build::poser_police_objet_depuis(dir, d, 0)?);
+            faces.titres = Some(match dir {
+                Some(dir) => crate::build::poser_police_objet_depuis(dir, d, 0)?,
+                None => crate::build::decrire_police_objet(
+                    crate::font::extraire_pour_objet_depuis(d, 0),
+                )?,
+            });
         } else if let Some(i) = trouve(nom) {
-            faces.titres = Some(crate::build::poser_police_objet(dir, i)?);
+            faces.titres = Some(match dir {
+                Some(dir) => crate::build::poser_police_objet(dir, i)?,
+                None => crate::build::decrire_police_objet(crate::font::extraire_pour_objet(i))?,
+            });
         }
     }
     Ok(faces)
