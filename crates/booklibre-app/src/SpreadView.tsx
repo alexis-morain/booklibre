@@ -98,6 +98,7 @@ import {
   attributViewBox as viewBoxSticker,
   rapport as rapportSticker,
   stickerDe,
+  useStickers,
 } from "./sticker";
 import { cachedThumb, loadThumb } from "./thumbs";
 import { ObjetLibreCalque, PoseObjet } from "./ObjetLibreCalque";
@@ -193,6 +194,9 @@ export function SpreadView({
   /** Un dépôt lâché sur la page collée : refusé, et App le dit. */
   onCollee?: () => void;
 }) {
+  // Le catalogue des stickers arrive après le premier rendu : la planche se
+  // refait quand il est là.
+  useStickers();
   const paper = useRef<HTMLDivElement>(null);
   const [mm, setMm] = useState(1);
   const [draft, setDraft] = useState<CropDraft | null>(null);

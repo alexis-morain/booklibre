@@ -732,14 +732,16 @@ pub(crate) fn balises(src: &str) -> Vec<(String, Vec<(String, String)>)> {
 }
 
 pub(crate) fn lire_viewbox(v: &str) -> Result<[f64; 4], Refus> {
-    let n: Vec<f64> = v
+    // Un jeton qui n'est pas un nombre refuse le tout : le jeter faisait lire
+    // `0 0 junk 100 100` comme `0 0 100 100`.
+    let n: Option<Vec<f64>> = v
         .split(|c: char| c.is_whitespace() || c == ',')
         .filter(|s| !s.is_empty())
-        .filter_map(|s| s.parse::<f64>().ok())
+        .map(|s| s.parse::<f64>().ok())
         .collect();
-    if n.len() != 4 || n[2] <= 0.0 || n[3] <= 0.0 {
+    let Some(n) = n.filter(|n| n.len() == 4 && n[2] > 0.0 && n[3] > 0.0) else {
         return Err(Refus::ViewBoxIllisible(v.into()));
-    }
+    };
     Ok([n[0], n[1], n[2], n[3]])
 }
 

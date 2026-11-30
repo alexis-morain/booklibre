@@ -200,7 +200,7 @@ export function ObjetBloc({
     const surChange = () => colorerRef.current(el.value.toLowerCase());
     el.addEventListener("change", surChange);
     return () => el.removeEventListener("change", surChange);
-  }, [encre]);
+  }, [encre, objet.type]);
 
   const valider = (cle: Cle3, min: number, max: number) => {
     const brut = saisi[cle];

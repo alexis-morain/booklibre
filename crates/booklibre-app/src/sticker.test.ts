@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setLangue } from "./i18n";
 import {
   attributViewBox,
@@ -17,6 +17,7 @@ import {
   Sticker,
   stickerDe,
   stickers,
+  surStickers,
   titre,
 } from "./sticker";
 
@@ -86,6 +87,18 @@ describe("le catalogue", () => {
   });
 });
 
+describe("le catalogue prévient ceux qui le lisent", () => {
+  it("notifie à chaque pose, et plus après le désabonnement", () => {
+    const vu = vi.fn();
+    const off = surStickers(vu);
+    setStickers([COEUR]);
+    expect(vu).toHaveBeenCalledTimes(1);
+    off();
+    setStickers([]);
+    expect(vu).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("rapport et viewBox", () => {
   it("le rapport est celui du viewBox, que la boîte garde", () => {
     expect(rapport(COEUR.dessin)).toBe(100 / 88);
@@ -147,9 +160,17 @@ describe("peindre", () => {
 const BINARY = fileURLToPath(new URL("../../../target/release/booklibre", import.meta.url));
 
 describe.skipIf(!existsSync(BINARY))("le catalogue du moteur", () => {
-  const catalogue: Sticker[] = JSON.parse(
-    execFileSync(BINARY, ["--dump-stickers", "--avec-stickers-de-test"], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }),
-  );
+  // Lu dans `beforeAll` : les `describe` se déroulent à la collecte, même
+  // sautés, et le binaire absent y ferait lever `execFileSync`.
+  let catalogue: Sticker[] = [];
+  beforeAll(() => {
+    catalogue = JSON.parse(
+      execFileSync(BINARY, ["--dump-stickers", "--avec-stickers-de-test"], {
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+      }),
+    );
+  });
 
   it("arrive dans la forme que ce module suppose", () => {
     expect(catalogue.length).toBeGreaterThan(0);

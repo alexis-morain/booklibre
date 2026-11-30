@@ -170,6 +170,11 @@ pub fn lire_svg(src: &str) -> Result<Dessin, Refus> {
     for (balise, attributs) in balises(src) {
         match balise.as_str() {
             "svg" => {
+                // Un seul `<svg>` : un second remplacerait le `viewBox` en
+                // gardant les chemins des deux dans le même repère.
+                if viewbox.is_some() {
+                    return Err(Refus::Balise("svg".into()));
+                }
                 tout_est_permis(&balise, &attributs, &["viewBox"])?;
                 let v = attributs
                     .iter()
@@ -420,6 +425,33 @@ mod tests {
             matches!(r, Refus::Attribut { ref balise, .. } if balise == "svg"),
             "{r:?}"
         );
+    }
+
+    /// Deux `<svg>` dans un fichier : le second remplacerait le `viewBox` du
+    /// premier en gardant les chemins de l'un et de l'autre dans le même repère.
+    /// Refusé, jamais ignoré.
+    #[test]
+    fn un_svg_imbrique_est_refuse() {
+        let svg = r##"<svg viewBox="0 0 10 10"><path fill="#000000" d="M0 0L10 0L10 10Z"/><svg viewBox="0 0 100 100"><path fill="#000000" d="M0 0L100 0L100 100Z"/></svg></svg>"##;
+        assert_eq!(refus(svg), Refus::Balise("svg".into()));
+    }
+
+    /// Un jeton de `viewBox` qui n'est pas un nombre ne se jette pas : `0 0 junk
+    /// 100 100` ne devient pas `0 0 100 100`.
+    #[test]
+    fn un_viewbox_a_jeton_illisible_est_refuse() {
+        for v in [
+            "0 0 junk 100 100",
+            "0 0 10 x",
+            "a 0 10 10",
+            "0 0 10 10 10",
+            "0 0 10",
+        ] {
+            let svg = format!(
+                r##"<svg viewBox="{v}"><path fill="#000000" d="M0 0L10 0L10 10Z"/></svg>"##
+            );
+            assert_eq!(refus(&svg), Refus::ViewBoxIllisible(v.into()), "{v}");
+        }
     }
 
     #[test]

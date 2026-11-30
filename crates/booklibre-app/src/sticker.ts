@@ -12,6 +12,7 @@
 // `#rrggbb`), et elle n'est **jamais** celle de l'objet. Un sticker ne se
 // repeint pas, et aucune encre ne suit le fond de la page.
 
+import { useSyncExternalStore } from "react";
 import { langue } from "./i18n";
 import { attributD, Chemin } from "./ornement";
 
@@ -41,10 +42,34 @@ export type Sticker = {
 export const PACK_DE_TEST = "test";
 
 let catalogue: Sticker[] = [];
+let version = 0;
+const abonnes = new Set<() => void>();
 
-/** Poser le catalogue. Appelé une fois par `bridge.ts`, au démarrage. */
+/** Poser le catalogue. Appelé une fois par `bridge.ts`, au démarrage, sans
+ *  rien bloquer : les planches déjà à l'écran sont prévenues (`useStickers`) et
+ *  se redessinent, au lieu de montrer « Sticker absent » jusqu'au prochain
+ *  geste. */
 export function setStickers(s: Sticker[]): void {
   catalogue = s;
+  version += 1;
+  for (const cb of abonnes) cb();
+}
+
+/** S'abonner aux changements du catalogue, à la manière de
+ *  `useSyncExternalStore`. */
+export function surStickers(cb: () => void): () => void {
+  abonnes.add(cb);
+  return () => abonnes.delete(cb);
+}
+
+/** Un composant qui dessine un sticker lit ceci : il se refait quand le
+ *  catalogue arrive. */
+export function useStickers(): number {
+  return useSyncExternalStore(
+    surStickers,
+    () => version,
+    () => version,
+  );
 }
 
 export function stickers(): Sticker[] {
