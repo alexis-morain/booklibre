@@ -1,0 +1,25 @@
+{
+  "date": "2026-11-30",
+  "pack": "booklibre",
+  "note": "Ce que le pack de stickers (S-s3) ajoute. Le pack est compilé dans le binaire (include_str!) : le poids est celui du moteur, pas du bundle web. Binaires : `cargo build --release -p booklibre-cli`, origin/main 880cea9 contre la branche, même machine. Le JSON de `--dump-stickers` est celui que la commande `stickers` renvoie à l'app au démarrage, et `stickers_connus` le renvoie une seconde fois (le pack d'essai en plus) : deux fois cette taille à l'ouverture, du même ordre que les ornements (1 928 790 o).",
+  "stickers": 107,
+  "fichiers_svg": {"octets": 126846, "octets_gzip": 60128},
+  "dossier_sur_disque_ko": 464,
+  "dessins": {
+    "octets_compresses_total": 58070,
+    "octets_compresses_max": 2083,
+    "octets_compresses_median": 479,
+    "plafond_octets": 16384,
+    "couleurs_max": 7,
+    "plafond_couleurs": 24,
+    "chemins_total": 463,
+    "chemins_max": 15,
+    "le_plus_lourd": "timbre",
+    "le_plus_colore": "ballons"
+  },
+  "binaire_cli_release": {"sans_pack": 20070064, "avec_pack": 20235200, "octets_ajoutes": 165136},
+  "dump_stickers_json": {"octets": 1118418, "octets_gzip": 71677, "avant_le_pack": 3},
+  "bundle_web": {"js_ajoute": 0, "dist_demo_ko": 6300, "note": "le pack ne passe pas par le bundle : il vient du moteur à l'exécution ; la démo en ligne l'enregistre (stickers.json et stickers-connus.json, environ 1,1 Mo chacun avant compression)"},
+  "pdf_sans_objet_libre": {"octets": 214821, "identique_a_main": true, "note": "banc_octets_d_un_album_sans_objet_libre, cmp contre origin/main"},
+  "sonde_au_raster": {"poses": 11, "dont_stickers_du_vrai_pack": 5, "secondes_avant": 1.14, "secondes_apres": 1.14}
+}

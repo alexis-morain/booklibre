@@ -49,27 +49,46 @@ pub const PACK_DE_TEST: &str = "test";
 pub const PLAFOND_OCTETS: usize = 16 * 1024;
 pub const PLAFOND_COULEURS: usize = 24;
 
-/// Les packs compilés, comme `ornement::SVG` : `include_str!` veut un chemin
-/// littéral, et le test du pack refuse un manifeste qui nomme un fichier absent
-/// de cette liste.
-const PACKS: [(&str, &str, &[(&str, &str)]); 1] = [(
-    PACK_DE_TEST,
-    include_str!("../assets/stickers/test/pack.toml"),
-    &[
-        (
-            "coeur.svg",
-            include_str!("../assets/stickers/test/coeur.svg"),
-        ),
-        (
-            "ballon-rouge.svg",
-            include_str!("../assets/stickers/test/ballon-rouge.svg"),
-        ),
-        (
-            "palmier.svg",
-            include_str!("../assets/stickers/test/palmier.svg"),
-        ),
-    ],
-)];
+/// Le pack livré (S-s3) : 107 dessins CC0 dessinés pour Booklibre. **C'est le
+/// seul pack que le sélecteur propose.**
+pub const PACK_LIVRE: &str = "booklibre";
+
+/// Les fichiers d'un pack, compilés : `include_str!` veut un chemin littéral, donc
+/// la liste des identifiants est écrite une fois ici, et un test la compare au
+/// dossier (un `.svg` posé sans être listé ici n'est pas compilé, et le test le dit).
+macro_rules! fichiers {
+    ($dossier:literal: $($id:literal),+ $(,)?) => {
+        &[$((
+            concat!($id, ".svg"),
+            include_str!(concat!("../assets/stickers/", $dossier, "/", $id, ".svg")),
+        )),+]
+    };
+}
+
+/// Un pack compilé : son nom, son manifeste, `LICENCES.md`, ses fichiers.
+pub(crate) type PackCompile = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+/// Les packs compilés, comme `ornement::SVG`. Le test du pack refuse un manifeste
+/// qui nomme un fichier absent de cette liste.
+pub(crate) const PACKS: [PackCompile; 2] = [
+    (
+        PACK_DE_TEST,
+        include_str!("../assets/stickers/test/pack.toml"),
+        "",
+        fichiers!("test": "coeur", "ballon-rouge", "palmier"),
+    ),
+    (
+        PACK_LIVRE,
+        include_str!("../assets/stickers/booklibre/pack.toml"),
+        include_str!("../assets/stickers/booklibre/LICENCES.md"),
+        fichiers!("booklibre": "coeur", "coeurs-deux", "etoile", "etoiles-trois", "soleil", "lune", "nuage", "arc-en-ciel", "fleur", "tulipe", "branche", "appareil-photo", "cadeau", "noeud", "ballon-rouge", "ballon-bleu", "ballon-jaune", "ballons", "gateau", "part-de-gateau", "cupcake", "bougie", "chapeau-de-fete", "fanions", "confettis", "serpentin", "mirliton", "sucette", "glace", "couronne", "maison", "arbre", "sapin", "chien", "chat", "velo", "cerf-volant", "tasse", "livre", "ballon-de-foot", "pomme", "oiseau", "papillon", "coccinelle", "champignon", "feuille-d-automne", "cadre", "panier", "crayon", "alliances", "bague", "gateau-de-mariage", "colombe", "colombes", "coupes", "champagne", "bouquet", "cloches", "enveloppe", "noeud-papillon", "rose", "couronne-de-fleurs", "coeur-fleche", "bougies-mariage", "petales", "biberon", "tetine", "hochet", "nounours", "poussette", "pieds", "main", "body", "chaussons", "canard", "lapin", "cubes", "epingle", "mobile", "berceau", "palmier", "ile", "valise", "avion", "voilier", "vague", "coquillage", "etoile-de-mer", "poisson", "parasol", "lunettes-de-soleil", "tongs", "montagnes", "tente", "boussole", "repere", "voiture", "ancre", "bouee", "crabe", "billet", "sac-a-dos", "mouettes", "phare", "ananas", "pasteque", "timbre"),
+    ),
+];
 
 /// Un chemin et sa couleur. `fill` est `#rrggbb` en minuscules, la forme que le
 /// lecteur impose ; l'écran le passe tel quel à son canvas.
@@ -318,7 +337,7 @@ pub fn catalogue() -> &'static [Sticker] {
     CATALOGUE.get_or_init(|| {
         PACKS
             .iter()
-            .flat_map(|(nom, manifeste, fichiers)| {
+            .flat_map(|(nom, manifeste, _, fichiers)| {
                 lire_pack(nom, manifeste, fichiers).expect("le pack livré est conforme")
             })
             .collect()
@@ -671,21 +690,245 @@ source = "https://booklibre.app/"
         );
     }
 
+    // ---- Le pack livré (S-s3) : licence, champ, sous-ensemble -------------------
+
+    fn pack_livre() -> PackCompile {
+        *PACKS.iter().find(|p| p.0 == PACK_LIVRE).unwrap()
+    }
+
+    /// Le refus *licence* : chaque `.svg` du pack a une ligne de `LICENCES.md`,
+    /// chaque ligne a son `.svg`, et la ligne dit ce que le manifeste dit.
+    /// Séparé du pack livré pour qu'un cas fabriqué le fasse rougir.
+    fn verifier_licences(
+        manifeste: &str,
+        licences_md: &str,
+        fichiers: &[(&str, &str)],
+    ) -> Result<(), String> {
+        let entrees = crate::ornement::toml_tables(manifeste, "sticker")?;
+        let lignes: Vec<Vec<&str>> = licences_md
+            .lines()
+            .filter(|l| l.starts_with("| `"))
+            .map(|l| l.trim_matches('|').split('|').map(str::trim).collect())
+            .collect();
+        for (nom, _) in fichiers {
+            let id = nom.trim_end_matches(".svg");
+            let Some(_) = entrees
+                .iter()
+                .find(|e| e.get("fichier").map(String::as_str) == Some(*nom))
+            else {
+                return Err(format!("{nom} : un .svg que le manifeste ne nomme pas"));
+            };
+            let n = lignes.iter().filter(|l| l[0] == format!("`{id}`")).count();
+            if n != 1 {
+                return Err(format!(
+                    "{nom} : {n} ligne(s) dans LICENCES.md, il en faut une"
+                ));
+            }
+        }
+        for l in &lignes {
+            let id = l[0].trim_matches('`');
+            let nom = format!("{id}.svg");
+            if !fichiers.iter().any(|(n, _)| *n == nom) {
+                return Err(format!("LICENCES.md nomme « {id} », qui n'a pas de .svg"));
+            }
+            let e = entrees
+                .iter()
+                .find(|e| e.get("fichier") == Some(&nom))
+                .ok_or_else(|| format!("{nom} : pas dans le manifeste"))?;
+            if e.get("licence").map(String::as_str) != Some(l[1])
+                || e.get("auteur").map(String::as_str) != Some(l[2])
+            {
+                return Err(format!(
+                    "{id} : LICENCES.md et le manifeste se contredisent"
+                ));
+            }
+        }
+        Ok(())
+    }
+
     #[test]
-    fn le_pack_livre_est_conforme_et_sous_les_plafonds() {
-        let c = catalogue();
-        assert_eq!(c.len(), 3);
-        for s in c {
-            assert_eq!(s.pack, PACK_DE_TEST);
-            assert!(crate::ornement::LICENCES.contains(&s.licence.as_str()));
-            assert!(s.dessin.couleurs() <= PLAFOND_COULEURS, "{}", s.id);
+    fn le_pack_livre_a_une_ligne_de_licence_par_fichier() {
+        let (_, manifeste, md, fichiers) = pack_livre();
+        verifier_licences(manifeste, md, fichiers).unwrap();
+        assert_eq!(fichiers.len(), 107);
+    }
+
+    #[test]
+    fn le_refus_de_licence_voit_un_svg_sans_ligne_et_une_ligne_sans_svg() {
+        let (_, manifeste, md, fichiers) = pack_livre();
+        // Une ligne retirée : le .svg n'a plus de licence.
+        let sans = md
+            .lines()
+            .filter(|l| !l.starts_with("| `coeur` "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let e = verifier_licences(manifeste, &sans, fichiers).unwrap_err();
+        assert!(e.contains("coeur.svg") && e.contains("0 ligne"), "{e}");
+        // Une ligne de trop : pas de .svg derrière.
+        let en_trop = format!("{md}| `licorne` | CC0-1.0 | Booklibre | dessiné pour Booklibre |\n");
+        let e = verifier_licences(manifeste, &en_trop, fichiers).unwrap_err();
+        assert!(e.contains("licorne"), "{e}");
+        // Une ligne en double.
+        let double = format!("{md}| `coeur` | CC0-1.0 | Booklibre | dessiné pour Booklibre |\n");
+        assert!(verifier_licences(manifeste, &double, fichiers).is_err());
+        // Un .svg que le manifeste ne nomme pas.
+        let mut plus = fichiers.to_vec();
+        plus.push(("orphelin.svg", ""));
+        let e = verifier_licences(manifeste, md, &plus).unwrap_err();
+        assert!(e.contains("orphelin.svg"), "{e}");
+        // Une ligne qui contredit le manifeste.
+        let autre = md.replace("| `coeur` | CC0-1.0 |", "| `coeur` | CC-BY-4.0 |");
+        let e = verifier_licences(manifeste, &autre, fichiers).unwrap_err();
+        assert!(e.contains("se contredisent"), "{e}");
+    }
+
+    /// Ce que l'`include_str!` compile est ce que le dossier contient : un `.svg`
+    /// posé sans être inscrit dans [`PACKS`] ne serait ni compilé ni refusé.
+    #[test]
+    fn les_packs_compiles_sont_exactement_leur_dossier() {
+        for (nom, _, _, fichiers) in PACKS {
+            let dossier = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("assets/stickers")
+                .join(nom);
+            let mut sur_disque: Vec<String> = std::fs::read_dir(&dossier)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|n| n.ends_with(".svg"))
+                .collect();
+            sur_disque.sort();
+            let mut compiles: Vec<String> = fichiers.iter().map(|(n, _)| n.to_string()).collect();
+            compiles.sort();
+            assert_eq!(sur_disque, compiles, "{nom}");
+        }
+    }
+
+    /// Le refus *champ* : id, fichier, titre FR, titre EN, licence, auteur,
+    /// source, un à un, sur le manifeste livré.
+    #[test]
+    fn le_refus_de_champ_voit_chaque_champ_manquant_du_pack_livre() {
+        let (nom, manifeste, _, fichiers) = pack_livre();
+        assert!(lire_pack(nom, manifeste, fichiers).is_ok());
+        let premier = |c: &str| {
+            manifeste
+                .lines()
+                .find(|l| l.starts_with(&format!("{c} = ")))
+                .unwrap()
+                .to_string()
+        };
+        for champ in [
+            "titre.fr", "titre.en", "licence", "auteur", "source", "fichier", "id",
+        ] {
+            let ligne = premier(champ);
+            let tordu = manifeste.replacen(&format!("{ligne}\n"), "", 1);
+            let r = lire_pack(nom, &tordu, fichiers);
             assert!(
-                crate::pdf::octets_de_sticker(&s.dessin) <= PLAFOND_OCTETS,
-                "{}",
-                s.id
+                matches!(&r, Err(RefusPack::Champ { champ: c, .. }) if *c == champ),
+                "{champ} : {r:?}"
             );
         }
-        assert!(par_id("test", "palmier").unwrap().dessin.couleurs() >= 3);
+        // Un champ vide vaut un champ absent.
+        let vide = manifeste.replacen("titre.en = \"Heart\"", "titre.en = \"\"", 1);
+        assert!(matches!(
+            lire_pack(nom, &vide, fichiers),
+            Err(RefusPack::Champ {
+                champ: "titre.en",
+                ..
+            })
+        ));
+    }
+
+    /// Les noms vocaux : aucun n'est le miroir de l'identifiant, deux stickers
+    /// ne portent pas le même nom (un lecteur d'écran lit le nom, pas la forme).
+    #[test]
+    fn les_noms_vocaux_du_pack_livre_sont_distincts() {
+        let tous = exposes();
+        assert_eq!(tous.len(), 107);
+        for langue in [0, 1] {
+            let mut noms: Vec<&str> = tous
+                .iter()
+                .map(|s| {
+                    if langue == 0 {
+                        &s.titre_fr
+                    } else {
+                        &s.titre_en
+                    }
+                })
+                .map(String::as_str)
+                .collect();
+            noms.sort_unstable();
+            let n = noms.len();
+            noms.dedup();
+            assert_eq!(
+                noms.len(),
+                n,
+                "deux stickers portent le même nom ({langue})"
+            );
+        }
+        assert!(tous
+            .iter()
+            .all(|s| s.auteur == "Booklibre" && s.licence == "CC0-1.0"));
+    }
+
+    /// Le refus *sous-ensemble*, sur tout le pack : le lecteur du moteur lit
+    /// chaque fichier, sous 16 Ko compressés et 24 couleurs.
+    #[test]
+    fn le_pack_livre_tient_dans_le_sous_ensemble_et_sous_les_plafonds() {
+        let (_, _, _, fichiers) = pack_livre();
+        for (nom, svg) in fichiers {
+            let d = lire_svg(svg).unwrap_or_else(|r| panic!("{nom} : {r}"));
+            assert!(d.couleurs() <= PLAFOND_COULEURS, "{nom}");
+            assert!(crate::pdf::octets_de_sticker(&d) <= PLAFOND_OCTETS, "{nom}");
+            assert!(
+                !d.chemins.is_empty() && d.rapport().is_finite() && d.rapport() > 0.0,
+                "{nom}"
+            );
+        }
+    }
+
+    #[test]
+    fn le_refus_de_sous_ensemble_voit_un_fichier_tordu_du_pack_livre() {
+        let (nom, manifeste, _, fichiers) = pack_livre();
+        let tordre = |de: &str, par: &str| -> Result<Vec<Sticker>, RefusPack> {
+            let (_, coeur) = fichiers.iter().find(|(n, _)| *n == "coeur.svg").unwrap();
+            let tordu = coeur.replacen(de, par, 1);
+            let mut f = fichiers.to_vec();
+            f.iter_mut().find(|(n, _)| *n == "coeur.svg").unwrap().1 = &tordu;
+            lire_pack(nom, manifeste, &f)
+        };
+        assert!(matches!(
+            tordre("<path ", "<path stroke=\"#000000\" "),
+            Err(RefusPack::Svg {
+                refus: Refus::Attribut { .. },
+                ..
+            })
+        ));
+        assert!(matches!(
+            tordre("fill=\"#d9534f\"", "fill=\"red\""),
+            Err(RefusPack::Svg {
+                refus: Refus::FillIllisible(_),
+                ..
+            })
+        ));
+        assert!(matches!(
+            tordre("</svg>", "<circle fill=\"#000000\"/></svg>"),
+            Err(RefusPack::Svg {
+                refus: Refus::Balise(_),
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn le_catalogue_porte_le_pack_d_essai_et_le_pack_livre() {
+        let c = catalogue();
+        assert_eq!(c.iter().filter(|s| s.pack == PACK_DE_TEST).count(), 3);
+        assert_eq!(c.iter().filter(|s| s.pack == PACK_LIVRE).count(), 107);
+        assert_eq!(c.len(), 110);
+        for s in c {
+            assert!(crate::ornement::LICENCES.contains(&s.licence.as_str()));
+        }
+        assert!(par_id(PACK_DE_TEST, "palmier").unwrap().dessin.couleurs() >= 3);
+        assert!(par_id(PACK_LIVRE, "palmier").is_some());
         assert!(par_id("test", "inconnu").is_none());
         assert!(
             par_id("autre", "coeur").is_none(),

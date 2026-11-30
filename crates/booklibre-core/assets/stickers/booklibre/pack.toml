@@ -1,0 +1,971 @@
+# Le pack LIVRÉ des stickers (S-s3) : « booklibre ». 107 dessins vectoriels en
+# couleur, un `fill` par chemin, dessinés pour le projet par l'agent à la
+# demande d'Alexis Morain et donnés en CC0-1.0 : aucune source tierce.
+#
+# Même grammaire que `test/pack.toml` : `[[sticker]]`, des chaînes entre
+# guillemets doubles, rien d'autre. `LICENCES.md` en tient une ligne par
+# fichier, et un test refuse un `.svg` sans ligne et une ligne sans `.svg`.
+
+
+[[sticker]]
+id = "coeur"
+fichier = "coeur.svg"
+titre.fr = "Cœur"
+titre.en = "Heart"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "coeurs-deux"
+fichier = "coeurs-deux.svg"
+titre.fr = "Deux cœurs"
+titre.en = "Two hearts"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "etoile"
+fichier = "etoile.svg"
+titre.fr = "Étoile"
+titre.en = "Star"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "etoiles-trois"
+fichier = "etoiles-trois.svg"
+titre.fr = "Trois étoiles"
+titre.en = "Three stars"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "soleil"
+fichier = "soleil.svg"
+titre.fr = "Soleil"
+titre.en = "Sun"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "lune"
+fichier = "lune.svg"
+titre.fr = "Lune"
+titre.en = "Moon"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "nuage"
+fichier = "nuage.svg"
+titre.fr = "Nuage"
+titre.en = "Cloud"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "arc-en-ciel"
+fichier = "arc-en-ciel.svg"
+titre.fr = "Arc-en-ciel"
+titre.en = "Rainbow"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "fleur"
+fichier = "fleur.svg"
+titre.fr = "Fleur"
+titre.en = "Flower"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "tulipe"
+fichier = "tulipe.svg"
+titre.fr = "Tulipe"
+titre.en = "Tulip"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "branche"
+fichier = "branche.svg"
+titre.fr = "Branche"
+titre.en = "Branch"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "appareil-photo"
+fichier = "appareil-photo.svg"
+titre.fr = "Appareil photo"
+titre.en = "Camera"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "cadeau"
+fichier = "cadeau.svg"
+titre.fr = "Cadeau"
+titre.en = "Gift"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "noeud"
+fichier = "noeud.svg"
+titre.fr = "Nœud"
+titre.en = "Bow"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "ballon-rouge"
+fichier = "ballon-rouge.svg"
+titre.fr = "Ballon rouge"
+titre.en = "Red balloon"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "ballon-bleu"
+fichier = "ballon-bleu.svg"
+titre.fr = "Ballon bleu"
+titre.en = "Blue balloon"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "ballon-jaune"
+fichier = "ballon-jaune.svg"
+titre.fr = "Ballon jaune"
+titre.en = "Yellow balloon"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "ballons"
+fichier = "ballons.svg"
+titre.fr = "Bouquet de ballons"
+titre.en = "Balloons"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "gateau"
+fichier = "gateau.svg"
+titre.fr = "Gâteau"
+titre.en = "Cake"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "part-de-gateau"
+fichier = "part-de-gateau.svg"
+titre.fr = "Part de gâteau"
+titre.en = "Slice of cake"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "cupcake"
+fichier = "cupcake.svg"
+titre.fr = "Cupcake"
+titre.en = "Cupcake"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "bougie"
+fichier = "bougie.svg"
+titre.fr = "Bougie"
+titre.en = "Candle"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "chapeau-de-fete"
+fichier = "chapeau-de-fete.svg"
+titre.fr = "Chapeau de fête"
+titre.en = "Party hat"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "fanions"
+fichier = "fanions.svg"
+titre.fr = "Guirlande de fanions"
+titre.en = "Bunting"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "confettis"
+fichier = "confettis.svg"
+titre.fr = "Confettis"
+titre.en = "Confetti"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "serpentin"
+fichier = "serpentin.svg"
+titre.fr = "Serpentin"
+titre.en = "Streamer"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "mirliton"
+fichier = "mirliton.svg"
+titre.fr = "Mirliton"
+titre.en = "Party horn"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "sucette"
+fichier = "sucette.svg"
+titre.fr = "Sucette"
+titre.en = "Lollipop"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "glace"
+fichier = "glace.svg"
+titre.fr = "Glace"
+titre.en = "Ice cream"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "couronne"
+fichier = "couronne.svg"
+titre.fr = "Couronne"
+titre.en = "Crown"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "maison"
+fichier = "maison.svg"
+titre.fr = "Maison"
+titre.en = "House"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "arbre"
+fichier = "arbre.svg"
+titre.fr = "Arbre"
+titre.en = "Tree"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "sapin"
+fichier = "sapin.svg"
+titre.fr = "Sapin"
+titre.en = "Fir tree"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "chien"
+fichier = "chien.svg"
+titre.fr = "Chien"
+titre.en = "Dog"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "chat"
+fichier = "chat.svg"
+titre.fr = "Chat"
+titre.en = "Cat"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "velo"
+fichier = "velo.svg"
+titre.fr = "Vélo"
+titre.en = "Bicycle"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "cerf-volant"
+fichier = "cerf-volant.svg"
+titre.fr = "Cerf-volant"
+titre.en = "Kite"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "tasse"
+fichier = "tasse.svg"
+titre.fr = "Tasse"
+titre.en = "Cup"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "livre"
+fichier = "livre.svg"
+titre.fr = "Livre"
+titre.en = "Book"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "ballon-de-foot"
+fichier = "ballon-de-foot.svg"
+titre.fr = "Ballon de foot"
+titre.en = "Football"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "pomme"
+fichier = "pomme.svg"
+titre.fr = "Pomme"
+titre.en = "Apple"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "oiseau"
+fichier = "oiseau.svg"
+titre.fr = "Oiseau"
+titre.en = "Bird"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "papillon"
+fichier = "papillon.svg"
+titre.fr = "Papillon"
+titre.en = "Butterfly"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "coccinelle"
+fichier = "coccinelle.svg"
+titre.fr = "Coccinelle"
+titre.en = "Ladybird"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "champignon"
+fichier = "champignon.svg"
+titre.fr = "Champignon"
+titre.en = "Mushroom"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "feuille-d-automne"
+fichier = "feuille-d-automne.svg"
+titre.fr = "Feuille d'automne"
+titre.en = "Autumn leaf"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "cadre"
+fichier = "cadre.svg"
+titre.fr = "Cadre photo"
+titre.en = "Photo frame"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "panier"
+fichier = "panier.svg"
+titre.fr = "Panier"
+titre.en = "Basket"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "crayon"
+fichier = "crayon.svg"
+titre.fr = "Crayon"
+titre.en = "Pencil"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "alliances"
+fichier = "alliances.svg"
+titre.fr = "Alliances"
+titre.en = "Wedding rings"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "bague"
+fichier = "bague.svg"
+titre.fr = "Bague"
+titre.en = "Ring"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "gateau-de-mariage"
+fichier = "gateau-de-mariage.svg"
+titre.fr = "Pièce montée"
+titre.en = "Wedding cake"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "colombe"
+fichier = "colombe.svg"
+titre.fr = "Colombe"
+titre.en = "Dove"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "colombes"
+fichier = "colombes.svg"
+titre.fr = "Deux colombes"
+titre.en = "Two doves"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "coupes"
+fichier = "coupes.svg"
+titre.fr = "Coupes"
+titre.en = "Glasses"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "champagne"
+fichier = "champagne.svg"
+titre.fr = "Champagne"
+titre.en = "Champagne"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "bouquet"
+fichier = "bouquet.svg"
+titre.fr = "Bouquet"
+titre.en = "Bouquet"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "cloches"
+fichier = "cloches.svg"
+titre.fr = "Cloches"
+titre.en = "Bells"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "enveloppe"
+fichier = "enveloppe.svg"
+titre.fr = "Enveloppe"
+titre.en = "Envelope"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "noeud-papillon"
+fichier = "noeud-papillon.svg"
+titre.fr = "Nœud papillon"
+titre.en = "Bow tie"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "rose"
+fichier = "rose.svg"
+titre.fr = "Rose"
+titre.en = "Rose"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "couronne-de-fleurs"
+fichier = "couronne-de-fleurs.svg"
+titre.fr = "Couronne de fleurs"
+titre.en = "Flower crown"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "coeur-fleche"
+fichier = "coeur-fleche.svg"
+titre.fr = "Cœur percé d'une flèche"
+titre.en = "Heart and arrow"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "bougies-mariage"
+fichier = "bougies-mariage.svg"
+titre.fr = "Bougies"
+titre.en = "Candles"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "petales"
+fichier = "petales.svg"
+titre.fr = "Pétales"
+titre.en = "Petals"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "biberon"
+fichier = "biberon.svg"
+titre.fr = "Biberon"
+titre.en = "Baby bottle"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "tetine"
+fichier = "tetine.svg"
+titre.fr = "Tétine"
+titre.en = "Pacifier"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "hochet"
+fichier = "hochet.svg"
+titre.fr = "Hochet"
+titre.en = "Rattle"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "nounours"
+fichier = "nounours.svg"
+titre.fr = "Nounours"
+titre.en = "Teddy bear"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "poussette"
+fichier = "poussette.svg"
+titre.fr = "Poussette"
+titre.en = "Pram"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "pieds"
+fichier = "pieds.svg"
+titre.fr = "Petits pieds"
+titre.en = "Baby feet"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "main"
+fichier = "main.svg"
+titre.fr = "Petite main"
+titre.en = "Little hand"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "body"
+fichier = "body.svg"
+titre.fr = "Body"
+titre.en = "Bodysuit"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "chaussons"
+fichier = "chaussons.svg"
+titre.fr = "Chaussons"
+titre.en = "Booties"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "canard"
+fichier = "canard.svg"
+titre.fr = "Canard"
+titre.en = "Duck"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "lapin"
+fichier = "lapin.svg"
+titre.fr = "Lapin"
+titre.en = "Rabbit"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "cubes"
+fichier = "cubes.svg"
+titre.fr = "Cubes"
+titre.en = "Building blocks"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "epingle"
+fichier = "epingle.svg"
+titre.fr = "Épingle à nourrice"
+titre.en = "Safety pin"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "mobile"
+fichier = "mobile.svg"
+titre.fr = "Mobile de lit"
+titre.en = "Crib mobile"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "berceau"
+fichier = "berceau.svg"
+titre.fr = "Berceau"
+titre.en = "Cradle"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "palmier"
+fichier = "palmier.svg"
+titre.fr = "Palmier"
+titre.en = "Palm tree"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "ile"
+fichier = "ile.svg"
+titre.fr = "Île"
+titre.en = "Island"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "valise"
+fichier = "valise.svg"
+titre.fr = "Valise"
+titre.en = "Suitcase"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "avion"
+fichier = "avion.svg"
+titre.fr = "Avion"
+titre.en = "Aeroplane"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "voilier"
+fichier = "voilier.svg"
+titre.fr = "Voilier"
+titre.en = "Sailboat"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "vague"
+fichier = "vague.svg"
+titre.fr = "Vague"
+titre.en = "Wave"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "coquillage"
+fichier = "coquillage.svg"
+titre.fr = "Coquillage"
+titre.en = "Shell"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "etoile-de-mer"
+fichier = "etoile-de-mer.svg"
+titre.fr = "Étoile de mer"
+titre.en = "Starfish"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "poisson"
+fichier = "poisson.svg"
+titre.fr = "Poisson"
+titre.en = "Fish"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "parasol"
+fichier = "parasol.svg"
+titre.fr = "Parasol"
+titre.en = "Beach umbrella"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "lunettes-de-soleil"
+fichier = "lunettes-de-soleil.svg"
+titre.fr = "Lunettes de soleil"
+titre.en = "Sunglasses"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "tongs"
+fichier = "tongs.svg"
+titre.fr = "Tongs"
+titre.en = "Flip-flops"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "montagnes"
+fichier = "montagnes.svg"
+titre.fr = "Montagnes"
+titre.en = "Mountains"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "tente"
+fichier = "tente.svg"
+titre.fr = "Tente"
+titre.en = "Tent"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "boussole"
+fichier = "boussole.svg"
+titre.fr = "Boussole"
+titre.en = "Compass"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "repere"
+fichier = "repere.svg"
+titre.fr = "Repère de carte"
+titre.en = "Map pin"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "voiture"
+fichier = "voiture.svg"
+titre.fr = "Voiture"
+titre.en = "Car"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "ancre"
+fichier = "ancre.svg"
+titre.fr = "Ancre"
+titre.en = "Anchor"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "bouee"
+fichier = "bouee.svg"
+titre.fr = "Bouée"
+titre.en = "Lifebuoy"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "crabe"
+fichier = "crabe.svg"
+titre.fr = "Crabe"
+titre.en = "Crab"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "billet"
+fichier = "billet.svg"
+titre.fr = "Billet"
+titre.en = "Ticket"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "sac-a-dos"
+fichier = "sac-a-dos.svg"
+titre.fr = "Sac à dos"
+titre.en = "Backpack"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "mouettes"
+fichier = "mouettes.svg"
+titre.fr = "Mouettes"
+titre.en = "Seagulls"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "phare"
+fichier = "phare.svg"
+titre.fr = "Phare"
+titre.en = "Lighthouse"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "ananas"
+fichier = "ananas.svg"
+titre.fr = "Ananas"
+titre.en = "Pineapple"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "pasteque"
+fichier = "pasteque.svg"
+titre.fr = "Pastèque"
+titre.en = "Watermelon"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "timbre"
+fichier = "timbre.svg"
+titre.fr = "Timbre"
+titre.en = "Stamp"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"

@@ -9,4 +9,4 @@ pages.regle = "uni"
 legendes = "date"
 densite = "aeree"
 ornements = ["fleuron-brin", "filet-effile", "filet-olive", "fleuron-bouquet"]
-stickers = []
+stickers = ["biberon", "berceau", "tetine", "hochet", "nounours", "poussette", "pieds", "main", "body", "chaussons", "canard", "lapin", "cubes", "mobile", "epingle", "lune", "etoile", "nuage", "arc-en-ciel", "coeur", "cadeau", "ballon-bleu", "ballon-rouge", "couronne", "oiseau", "papillon", "coccinelle", "tulipe", "fleur", "couronne-de-fleurs", "noeud", "etoiles-trois", "cadre", "poisson"]

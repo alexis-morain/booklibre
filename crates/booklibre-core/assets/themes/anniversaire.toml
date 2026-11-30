@@ -9,4 +9,4 @@ pages.regle = "alterne"
 legendes = "date"
 densite = "equilibree"
 ornements = ["fleuron-trophee", "separateur-boucles", "filet-fleurettes", "fleuron-grappe", "separateur-spirales"]
-stickers = []
+stickers = ["gateau", "ballons", "cadeau", "part-de-gateau", "bougie", "chapeau-de-fete", "cupcake", "ballon-rouge", "ballon-bleu", "ballon-jaune", "confettis", "serpentin", "mirliton", "fanions", "couronne", "sucette", "glace", "coupes", "champagne", "etoile", "etoiles-trois", "coeur", "noeud", "nounours", "velo", "appareil-photo", "cadre", "enveloppe", "fleur"]

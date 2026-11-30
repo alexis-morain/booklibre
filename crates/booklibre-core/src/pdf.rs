@@ -2784,6 +2784,82 @@ mod tests {
         let _ = std::fs::remove_dir_all(&g);
     }
 
+    /// **Un sticker de chaque thème, dans un même PDF, passe PDF/A-2b** : le
+    /// premier que chaque thème propose, posé sur la première planche. Là où
+    /// veraPDF est installé, comme `chaque_album_a_theme_passe_pdf_a_2b` ; et
+    /// partout, chaque sticker écrit bien de la couleur (`rg`, jamais `g`).
+    #[test]
+    fn un_sticker_de_chaque_theme_passe_pdf_a_2b() {
+        use crate::model::{Contenu, Objet};
+        let objet = |id: &str, i: usize| Objet {
+            couleur: None,
+            police: None,
+            x: 20.0 + 35.0 * i as f64,
+            y: 120.0,
+            w: 30.0,
+            h: 30.0,
+            angle: if i % 2 == 0 { 0.0 } else { 12.0 },
+            contenu: Contenu::Sticker {
+                pack: crate::sticker::PACK_LIVRE.into(),
+                id: id.into(),
+            },
+        };
+        let objets: Vec<Objet> = crate::theme::themes()
+            .iter()
+            .enumerate()
+            .map(|(i, t)| objet(&t.stickers[0], i))
+            .collect();
+        assert_eq!(objets.len(), 5);
+        for o in &objets {
+            let flux = flux_avec_objet(o.clone());
+            assert!(flux.lines().any(|l| l.ends_with(" rg")), "{o:?} : {flux}");
+            assert!(!flux.lines().any(|l| l.ends_with(" g")), "{o:?} : gris");
+        }
+
+        let Some(vera) = [
+            "verapdf",
+            "/opt/homebrew/bin/verapdf",
+            "/usr/local/bin/verapdf",
+        ]
+        .into_iter()
+        .find(|c| {
+            std::process::Command::new(c)
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        }) else {
+            eprintln!("saut : veraPDF absent, PDF/A-2b des stickers non mesuré");
+            return;
+        };
+        use chrono::{Local, TimeZone};
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-pdfa-stickers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut album = Album::new("Stickers", &dir, Size { w: 210.0, h: 210.0 });
+        album.spreads = trois_planches(|_, _| {});
+        album.spreads[0].objets = objets;
+        let assets = vec![
+            solid_jpeg([200, 30, 40], 160, 120).unwrap(),
+            solid_jpeg([30, 120, 200], 160, 120).unwrap(),
+        ];
+        let stamp = Local.with_ymd_and_hms(2026, 11, 29, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, &dir, stamp);
+        for p in &album.spreads {
+            w.add_spread(p, &assets).unwrap();
+        }
+        let f = dir.join("stickers.pdf");
+        w.save(&f).unwrap();
+        let r = std::process::Command::new(vera)
+            .args(["-f", "2b", "--format", "text"])
+            .arg(&f)
+            .output()
+            .unwrap();
+        let sortie = String::from_utf8_lossy(&r.stdout);
+        assert!(sortie.starts_with("PASS"), "{sortie}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// La sonde mord : changer d'un point une couleur de fond, ou la face des
     /// titres, change l'empreinte.
     #[test]
