@@ -455,6 +455,15 @@ export async function themeFaces(id: string, ecrire: boolean): Promise<Faces> {
   return theme ? facesWebDuTheme(theme, import.meta.env.BASE_URL) : {};
 }
 
+/** Remettre `police.ttf|otf` d'après sa copie quand la fiche et le fichier ne
+ *  s'accordent plus (⌘Z, ⌘⇧Z d'un thème). Vrai : le fichier a changé, relire les
+ *  octets. Sans moteur (navigateur), les faces sont servies par leur fiche :
+ *  rien à réparer. */
+export async function reparerPolice(police: Police | null): Promise<boolean> {
+  if (!inTauri) return false;
+  return invoke<boolean>("reparer_police", { police });
+}
+
 /** Les octets d'une face de thème pour un **aperçu** : rien n'est écrit à côté
  *  de l'album (`theme_face_octets`). `null` quand le thème n'a pas cette face
  *  ou que la face n'est pas embarquée : l'aperçu garde alors la face du livre. */

@@ -1582,7 +1582,9 @@ impl PdfWriter {
         let font_id = doc.new_object_id();
         // An album that chose no face touches no disk here: `police` absent
         // means the face this crate ships, and it is read once per process.
-        let choix = font::face_album(dir, album.police.as_ref().map(|p| p.fichier.as_str()));
+        // Jugée contre la fiche : un fichier qui n'est plus la face annoncée ne
+        // s'embarque pas en silence (`verifier_la_face`).
+        let choix = font::face_album_fiche(dir, album.police.as_ref());
         Self {
             doc,
             page_ids: Vec::new(),
@@ -1638,6 +1640,7 @@ impl PdfWriter {
     /// decision, not a property of the spread, and the scene is deliberately
     /// silent about it.
     pub fn add_spread(&mut self, spread: &Spread, assets: &[JpegAsset]) -> Result<()> {
+        self.verifier_la_face()?;
         let scene = self.scene_de(spread);
         let fonds = Fonds::planche(spread, &self.geom);
         let (content, xobjects) = self.dessiner(&scene.objects, assets, &spread.objets, &fonds);
@@ -1987,7 +1990,21 @@ impl PdfWriter {
         self.page_ids.push(Object::Reference(page_id));
     }
 
+    /// Refuser d'écrire un livre dans une autre face que celle que l'album
+    /// annonce (T-s2) : `police.ttf` ne porte plus la face de la fiche, et le PDF
+    /// sortirait dans une police que personne n'a choisie. Un fichier absent reste
+    /// le repli dit à l'écran (`police_defaut`) ; un désaccord, lui, s'arrête.
+    fn verifier_la_face(&self) -> Result<()> {
+        anyhow::ensure!(
+            self.police_defaut != Some(font::REFUS_DESACCORD),
+            "la police de l'album ne correspond plus à son fichier (police_desaccord) : \
+             rechoisissez la police, ou le thème, dans le panneau Police"
+        );
+        Ok(())
+    }
+
     pub fn save(mut self, out: &Path) -> Result<()> {
+        self.verifier_la_face()?;
         let count = self.page_ids.len() as i64;
         self.doc.objects.insert(
             self.pages_id,

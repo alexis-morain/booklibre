@@ -1097,3 +1097,136 @@ fn la_creation_lit_la_densite_et_les_legendes_du_theme() {
     let r = pour_la_creation(&rien, Some(deja), Langue::Fr);
     assert!(r.legendes.is_none() && !r.legendes_de_voyage_par_defaut);
 }
+
+// ---------------------------------------------------------------------------
+// ⌘Z d'un changement de thème : la fiche revient, le fichier doit suivre (T-s2)
+// ---------------------------------------------------------------------------
+
+/// Écrit le livre d'un album (une planche vide) et rend les octets du PDF.
+fn pdf_du_livre(dir: &std::path::Path, a: &Album) -> anyhow::Result<Vec<u8>> {
+    let mut w = crate::pdf::PdfWriter::new(a, dir);
+    w.add_spread(&a.spreads[0], &[])?;
+    let out = dir.join("essai.pdf");
+    w.save(&out)?;
+    Ok(std::fs::read(out)?)
+}
+
+fn contient(octets: &[u8], mot: &str) -> bool {
+    octets.windows(mot.len()).any(|w| w == mot.as_bytes())
+}
+
+/// **Thème X → thème Y → ⌘Z → l'export sort en X ; ⌘⇧Z → en Y.** Sans la
+/// réparation, la fiche A et les octets B : le prévol bloque (`police_desaccord`),
+/// le rendu refuse, rien ne sort dans une autre face que celle annoncée. Avec
+/// elle, la copie nommée par son contenu remet le fichier, et le PDF est celui
+/// du thème que la fiche annonce. Un accord ne change rien.
+#[test]
+fn un_desaccord_de_face_est_signale_refuse_puis_repare_dans_les_deux_sens() {
+    let dir =
+        std::env::temp_dir().join(format!("booklibre-theme-desaccord-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let x = par_id("mariage").unwrap();
+    let y = par_id("vacances").unwrap();
+    let fx = poser_polices(&dir, x, &[]).unwrap().texte.unwrap();
+    let fy = poser_polices(&dir, y, &[]).unwrap().texte.unwrap();
+    assert_ne!(fx.postscript, fy.postscript);
+
+    let mut a = Album::new(
+        "Essai",
+        std::path::Path::new("."),
+        Size { w: 210.0, h: 210.0 },
+    );
+    a.spreads.push(Spread::vide());
+    crate::build::write_album_json(&dir, &a).unwrap();
+    let profil = crate::printer::PrinterProfile::par_id("cloudprinter").unwrap();
+    let regles = |a: &Album| -> Vec<(&'static str, bool)> {
+        crate::build::write_album_json(&dir, a).unwrap();
+        crate::prevol::prevol_album(&dir, profil)
+            .unwrap()
+            .defauts
+            .iter()
+            .filter(|d| d.regle == "police_desaccord")
+            .map(|d| (d.regle, d.bloquant))
+            .collect()
+    };
+
+    // Le fichier porte Y, la fiche dit Y : accord, rien ne change.
+    a.police = Some(fy.clone());
+    assert!(regles(&a).is_empty());
+    assert_eq!(
+        crate::font::reparer_la_face(&dir, a.police.as_ref()).unwrap(),
+        false
+    );
+    assert!(contient(&pdf_du_livre(&dir, &a).unwrap(), &fy.postscript));
+
+    // ⌘Z : la fiche dit X, les octets sont Y.
+    a.police = Some(fx.clone());
+    assert_eq!(
+        regles(&a),
+        vec![("police_desaccord", true)],
+        "le prévol bloque"
+    );
+    let refus = pdf_du_livre(&dir, &a).expect_err("le rendu refuse");
+    assert!(format!("{refus}").contains("police_desaccord"), "{refus}");
+    // Réparation : la copie de X remet le fichier ; le PDF sort en X.
+    assert!(crate::font::reparer_la_face(&dir, a.police.as_ref()).unwrap());
+    assert!(regles(&a).is_empty());
+    let pdf = pdf_du_livre(&dir, &a).unwrap();
+    assert!(contient(&pdf, &fx.postscript) && !contient(&pdf, &fy.postscript));
+
+    // ⌘⇧Z : la fiche dit Y, les octets sont X ; la copie de Y le remet.
+    a.police = Some(fy.clone());
+    assert_eq!(regles(&a), vec![("police_desaccord", true)]);
+    assert!(crate::font::reparer_la_face(&dir, a.police.as_ref()).unwrap());
+    let pdf = pdf_du_livre(&dir, &a).unwrap();
+    assert!(contient(&pdf, &fy.postscript) && !contient(&pdf, &fx.postscript));
+
+    // Une fiche dont aucune copie ne porte la face : rien n'est inventé.
+    let mut inconnue = fx.clone();
+    inconnue.postscript = "Inconnue-Regular".into();
+    a.police = Some(inconnue);
+    assert!(!crate::font::reparer_la_face(&dir, a.police.as_ref()).unwrap());
+    assert_eq!(regles(&a), vec![("police_desaccord", true)]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Poser un thème est tout ou rien : une seconde face qui échoue ne laisse pas la
+/// première posée (`police.ttf` écrasé sans pas d'annulation qui le dise).
+#[test]
+fn poser_un_theme_est_tout_ou_rien() {
+    let dir = std::env::temp_dir().join(format!("booklibre-theme-atomique-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("source.ttf");
+    std::fs::write(&source, crate::font::tests::face_latin1()).unwrap();
+    let bonne = installee(source.clone(), "Essai Texte");
+    // Une face « installée » dont le fichier a disparu : la lecture échoue.
+    let disparue = dir.join("disparue.ttf");
+    std::fs::write(&disparue, crate::font::tests::face_latin1()).unwrap();
+    let perdue = installee(disparue.clone(), "Essai Titres");
+    std::fs::remove_file(&disparue).unwrap();
+    let t = theme(
+        "deux.toml",
+        "nom.fr = \"D\"\nnom.en = \"D\"\npolice.texte = \"Essai Texte\"\npolice.titres = \"Essai Titres\"\n",
+    );
+    assert!(poser_polices_atomique(&dir, &t, &[bonne.clone(), perdue]).is_err());
+    let restes: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        restes,
+        vec!["source.ttf".to_string()],
+        "le disque est intact : {restes:?}"
+    );
+    // Et quand tout va bien, tout est posé.
+    let t_texte = theme(
+        "un.toml",
+        "nom.fr = \"U\"\nnom.en = \"U\"\npolice.texte = \"Essai Texte\"\n",
+    );
+    let f = poser_polices_atomique(&dir, &t_texte, &[bonne]).unwrap();
+    assert!(dir.join(&f.texte.unwrap().fichier).is_file());
+    assert!(!dir.join(".theme-0.tmp").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

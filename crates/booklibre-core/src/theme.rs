@@ -437,6 +437,42 @@ pub fn poser_polices(
     resoudre_polices(Some(dir), theme, installees)
 }
 
+/// [`poser_polices`] **tout ou rien** : les deux faces s'écrivent d'abord dans un
+/// dossier temporaire à côté de l'album, puis se renomment à leur place. Une
+/// erreur (face illisible, disque plein) laisse le disque tel qu'il était, sans
+/// pas d'annulation qui le dirait : c'est ce que l'écran appelle pour *poser* un
+/// thème (T-s2).
+pub fn poser_polices_atomique(
+    dir: &std::path::Path,
+    theme: &Theme,
+    installees: &[crate::font::Installee],
+) -> anyhow::Result<Faces> {
+    let stage = dir.join(format!(".theme-{}.tmp", std::process::id()));
+    let _ = std::fs::remove_dir_all(&stage);
+    std::fs::create_dir_all(&stage)?;
+    let faire = || -> anyhow::Result<Faces> {
+        let faces = resoudre_polices(Some(&stage), theme, installees)?;
+        // Tout est écrit : il ne reste que des renommages.
+        for e in std::fs::read_dir(&stage)? {
+            let e = e?;
+            std::fs::rename(e.path(), dir.join(e.file_name()))?;
+        }
+        // La face du texte a deux noms possibles : l'autre n'a plus lieu d'être.
+        if let Some(t) = &faces.texte {
+            let autre = if t.fichier == crate::font::POLICE_TTF {
+                crate::font::POLICE_OTF
+            } else {
+                crate::font::POLICE_TTF
+            };
+            let _ = std::fs::remove_file(dir.join(autre));
+        }
+        Ok(faces)
+    };
+    let r = faire();
+    let _ = std::fs::remove_dir_all(&stage);
+    r
+}
+
 /// [`poser_polices`] **sans rien écrire** : les mêmes fiches, le disque intact.
 /// C'est ce qui permet de retirer un thème (comparer les valeurs) sans poser sa
 /// face à côté de l'album, où elle écraserait celle que la personne a choisie.

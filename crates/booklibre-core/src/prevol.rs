@@ -99,6 +99,8 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("couverture_vide.titre", &[]),
     ("couverture_vide.dossier", &[]),
     ("couverture_vide.choisir", &[]),
+    ("police_desaccord", &["annoncee", "trouvee"]),
+    ("police_desaccord.rechoisir", &[]),
     ("quatrieme_deborde", &["n"]),
     ("quatrieme_deborde.raccourcir", &[]),
     ("quatrieme_zone_sure", &["imprimeur", "sure_mm"]),
@@ -159,6 +161,7 @@ pub const REGLES: &[&str] = &[
     "objet_coupe",
     "objet_pli",
     "pagination",
+    "police_desaccord",
     "quatrieme_deborde",
     "quatrieme_resolution",
     "quatrieme_zone_sure",
@@ -447,12 +450,9 @@ pub fn prevol_album(dir: &Path, profil: &'static PrinterProfile) -> Result<Prevo
     let (album, dims) = lire_album(dir)?;
     let face = face_de_la_quatrieme(dir, &album);
     let mesure = |s: &str, pt: f64| face.largeur_mm(s, pt);
-    Ok(check_mesure(
-        &album,
-        profil,
-        &dims,
-        &FichiersPoses::default(),
-        &mesure,
+    Ok(avec_police(
+        check_mesure(&album, profil, &dims, &FichiersPoses::default(), &mesure),
+        defaut_de_police(dir, &album),
     ))
 }
 
@@ -484,12 +484,15 @@ pub fn prevol_dossier(
     let (album, dims) = lire_album(dir)?;
     let face = face_de_la_quatrieme(dir, &album);
     let mesure = |s: &str, pt: f64| face.largeur_mm(s, pt);
-    Ok(check_mesure(
-        &album,
-        profil,
-        &dims,
-        &FichiersPoses::lire(fichiers),
-        &mesure,
+    Ok(avec_police(
+        check_mesure(
+            &album,
+            profil,
+            &dims,
+            &FichiersPoses::lire(fichiers),
+            &mesure,
+        ),
+        defaut_de_police(dir, &album),
     ))
 }
 
@@ -506,7 +509,43 @@ fn face_de_la_quatrieme(
             return propre.face;
         }
     }
-    crate::font::face_album(dir, album.police.as_ref().map(|p| p.fichier.as_str())).face
+    crate::font::face_album_fiche(dir, album.police.as_ref()).face
+}
+
+/// Le défaut **bloquant** d'une face qui n'est plus celle que l'album annonce
+/// (T-s2), ou rien. Le prévol d'un dossier le pose en plus de `check_mesure`, qui
+/// est pur et ne lit pas le disque.
+fn defaut_de_police(dir: &Path, album: &Album) -> Option<Defaut> {
+    let (annoncee, trouvee) = crate::font::desaccord_de_la_face(dir, album.police.as_ref())?;
+    Some(Defaut {
+        regle: "police_desaccord",
+        bloquant: true,
+        planche: None,
+        case_idx: None,
+        src: None,
+        cause: format!(
+            "la police annoncée par l'album (« {annoncee} ») n'est pas celle que le dossier \
+             porte (« {trouvee} ») : le livre sortirait dans une autre police que celle choisie"
+        ),
+        remede: "rechoisissez la police, ou le thème, dans le panneau Police : le fichier \
+                 est reposé"
+            .into(),
+        phrase: phrase(
+            "police_desaccord",
+            "police_desaccord.rechoisir",
+            vec![("annoncee", annoncee), ("trouvee", trouvee)],
+        ),
+    })
+}
+
+/// Ajouter le défaut de police au rapport, bloquant.
+fn avec_police(mut r: PrevolReport, d: Option<Defaut>) -> PrevolReport {
+    if let Some(d) = d {
+        r.defauts.insert(0, d);
+        r.bloquants += 1;
+        r.ok = false;
+    }
+    r
 }
 
 /// The page the machine writes that the album could do without, named as the

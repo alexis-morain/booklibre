@@ -1227,9 +1227,25 @@ l'encre de la légende de chapitre, rien d'autre ne bouge) : `scene.rs` et `scen
 couverture fabriquée là ; un nom inconnu ne fait rien, le rendu ne lit toujours jamais `album.theme`.
 La création passe par `theme::pour_la_creation` (densité, légendes dans la langue de l'interface, `rien`
 = plus de réglage et pas de défaut de voyage) puis `BuildOptions` : tout est posé **avant** la
-première composition. **Limite connue** : le fichier `police.ttf` est unique, donc un ⌘Z qui revient à
-un thème de texte différent rend la fiche d'avant mais pas ses octets ; re-choisir le thème répare.
-Il faudrait nommer la face du texte par son contenu (grammaire du moteur) : hors de cette session.
+première composition.
+**⌘Z d'un changement de thème, sans PDF faux** (deux couches, la grammaire de `police.fichier` n'a pas
+bougé : un album à thème s'exporte toujours dans un build d'avant). Le fichier du texte est unique
+(`police.ttf`), la fiche revient par l'historique et le fichier non : **1. le filet** : `font::face_album_fiche`
+juge `police.ttf|otf` contre le `postscript` de la fiche (rendu `PdfWriter`, audit, `police_absents`, quatrième
+du prévol) ; un désaccord ne s'utilise pas en silence, la face du projet sort avec `REFUS_DESACCORD`, le rendu
+**refuse** (`verifier_la_face`, dans `add_spread` et `save`) et le prévol d'un dossier pose un défaut
+**bloquant** `police_desaccord` (phrases FR/EN, destination `ici`). Une fiche muette (`postscript` vide) ou un
+fichier absent (`fichier_absent`, repli dit à l'écran) ne sont pas un désaccord. **2. la réparation** :
+`poser_police_depuis` garde, avant d'écraser, une copie de l'ancien fichier **et** de la nouvelle face, nommée par
+son contenu (`police-<sha12>.ttf|otf`, `font::garder_une_copie` ; ni `face_album` ni l'élagage des `objet-*` ne les
+voient, elles restent) ; `font::reparer_la_face` remet la copie qui porte la face de la fiche (tmp + renommage).
+Elle tourne dans `enregistrer` (autosave, donc avant tout export), à l'ouverture (`ouvrir`) et par la commande
+`reparer_police`, appelée par l'effet d'`App` qui recharge la face avant de lire ses octets (⌘Z, ⌘⇧Z). Re-choisir
+le thème courant repose ses faces quand la fiche annonce encore la sienne (jamais par-dessus une police choisie
+depuis). Poser un thème est **tout ou rien** : `theme::poser_polices_atomique` écrit dans un dossier temporaire
+puis renomme. Test : `un_desaccord_de_face_est_signale_refuse_puis_repare_dans_les_deux_sens` (thème X → Y → ⌘Z
+sort en X, ⌘⇧Z en Y ; l'accord ne change rien). Les copies inutilisées ne sont pas élaguées (de l'ordre de
+l'octet par face, 0,1 à 0,8 Mo chacune) : un élagage à la sauvegarde est une suite possible.
 La liste des caractères absents à l'écran (`police_absents`) ne lit toujours que la face du livre.
 Dans un navigateur le bouton « Police » de la barre latérale s'ouvre dès que des thèmes sont chargés (le
 panneau n'y sert que par eux) ; l'application, elle, l'ouvre toujours.

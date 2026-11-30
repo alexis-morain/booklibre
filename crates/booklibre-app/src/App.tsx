@@ -54,6 +54,7 @@ import {
   BasculeBilan,
   choisirPolice,
   themeFaces,
+  reparerPolice,
   policeEtat,
   PoliceEtat,
   policeObjetOctets,
@@ -604,6 +605,10 @@ export default function App() {
     let vivant = true;
     void (async () => {
       try {
+        // La fiche vient peut-être de revenir (⌘Z, ⌘⇧Z d'un thème) sans que le
+        // fichier ait suivi : le moteur le remet d'après sa copie, **avant** de
+        // lire les octets.
+        await reparerPolice(histRef.current?.album.police ?? null).catch(() => false);
         const [octets, etat] = await Promise.all([
           policeOctets(policeFichier),
           policeEtat(policeFichier),
@@ -1303,11 +1308,25 @@ export default function App() {
   const changerLeTheme = useCallback(
     async (id: string | null) => {
       const courant = histRef.current?.album;
-      if (!courant || (courant.theme ?? null) === id) return;
+      if (!courant) return;
       const ancien = courant.theme ? themeDe(courant.theme) : undefined;
       const nouveau = id ? themeDe(id) : undefined;
       if (id && !nouveau) return;
       try {
+        // Re-choisir le thème courant ne change pas l'album, mais repose ses
+        // faces quand le fichier ne les porte plus (un autre choix de police, un
+        // dossier abîmé) : seulement si la fiche annonce encore celle du thème,
+        // sans quoi on écraserait la police qu'une personne a choisie depuis.
+        if ((courant.theme ?? null) === id) {
+          if (!nouveau) return;
+          const vues = await themeFaces(nouveau.id, false);
+          if (vues.texte && courant.police?.postscript === vues.texte.postscript) {
+            await themeFaces(nouveau.id, true);
+            await chargerFace(await policeOctets(courant.police.fichier));
+            setStatus(t("theme.refait", { nom: nomDuTheme(nouveau) }));
+          }
+          return;
+        }
         const fa = ancien ? await themeFaces(ancien.id, false) : {};
         const fn = nouveau ? await themeFaces(nouveau.id, true) : {};
         const avant = histRef.current?.album;

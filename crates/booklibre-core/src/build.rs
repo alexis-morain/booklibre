@@ -1701,6 +1701,14 @@ pub fn poser_police_depuis(dir: &Path, data: &[u8], index: u32) -> Result<model:
         .map_err(|c| anyhow::anyhow!("police refusée : {c}"))?;
 
     let target = dir.join(nom_fichier);
+    // Avant d'écraser : la face d'avant et la nouvelle gardent chacune une copie
+    // nommée par son contenu (`police-<sha12>`). C'est ce qui rend un ⌘Z ou un
+    // ⌘⇧Z réparable : la fiche revient, le fichier se remet depuis la copie
+    // (`font::reparer_la_face`).
+    if let Ok(avant) = fs::read(&target) {
+        let _ = crate::font::garder_une_copie(dir, &avant, nom_fichier);
+    }
+    let _ = crate::font::garder_une_copie(dir, &octets, nom_fichier);
     let tmp = dir.join(format!("{nom_fichier}.tmp"));
     fs::write(&tmp, &octets).with_context(|| format!("write {}", tmp.display()))?;
     fs::rename(&tmp, &target).with_context(|| format!("rename onto {}", target.display()))?;

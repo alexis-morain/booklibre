@@ -213,6 +213,9 @@ fn open_album(path: String, state: State<'_, AppState>) -> Result<OpenedAlbum, S
 /// d'avant ces gestes-là.
 fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<OpenedAlbum, String> {
     let (dir, mut album, thumbs) = load_album(Path::new(&path))?;
+    // Un album rouvert dont la fiche et `police.ttf` ne s'accordent plus (un ⌘Z
+    // enregistré) se répare ici, avant tout rendu.
+    reparer_la_police(&dir, &album);
     // Sous le bac à sable, l'accès aux photos s'ouvre avant toute lecture, et
     // reste ouvert tant que l'album l'est. Ailleurs, `ouvrir` ne fait rien.
     let acces = signet::ouvrir(&dir);
@@ -653,7 +656,43 @@ fn thumb(src: String, state: State<'_, AppState>) -> Result<tauri::ipc::Response
 /// user's work, a crash mid-write must not cost it. `elaguer` is the closing
 /// of the session (⌘S, fermer, ouvrir un autre, quitter); the automatic
 /// write never prunes.
+/// Remettre en place la face que la fiche de l'album annonce, quand le fichier
+/// `police.ttf|otf` porte autre chose et qu'une copie du dossier convient
+/// (`font::reparer_la_face`) : après un ⌘Z ou un ⌘⇧Z de thème, avant toute
+/// écriture, tout rendu, toute ouverture. Un échec ne ferme rien : le prévol et le
+/// rendu disent le désaccord.
+fn reparer_la_police(dir: &Path, album: &Album) -> bool {
+    match booklibre_core::font::reparer_la_face(dir, album.police.as_ref()) {
+        Ok(fait) => {
+            if fait {
+                booklibre_core::log::line("police du livre remise d'après sa copie");
+            }
+            fait
+        }
+        Err(e) => {
+            booklibre_core::log::line(&format!("réparation de la police : {e}"));
+            false
+        }
+    }
+}
+
+/// La fiche de la face du livre que l'éditeur tient, rendue au dossier avant de
+/// la charger : vrai quand le fichier a été remis en place, et alors l'écran
+/// relit les octets.
+#[tauri::command]
+fn reparer_police(
+    police: Option<booklibre_core::model::Police>,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    let dir = dossier_ouvert(&state)?;
+    match booklibre_core::font::reparer_la_face(&dir, police.as_ref()) {
+        Ok(fait) => Ok(fait),
+        Err(e) => Err(format!("{e}")),
+    }
+}
+
 fn enregistrer(dir: &Path, album: &Album, elaguer: bool) -> Result<(), String> {
+    reparer_la_police(dir, album);
     booklibre_core::write_album_json(dir, album)
         .map(|_| ())
         .map_err(|e| format!("{e:#}"))?;
@@ -795,7 +834,8 @@ fn faces_du_theme(
     } else {
         Vec::new()
     };
-    booklibre_core::theme::poser_polices(dir, theme, &installees).map_err(|e| format!("{e:#}"))
+    booklibre_core::theme::poser_polices_atomique(dir, theme, &installees)
+        .map_err(|e| format!("{e:#}"))
 }
 
 /// Les faces d'un thème pour l'album ouvert, rendues pour `appliquer_theme` et
@@ -999,8 +1039,7 @@ fn police_absents(album: Album, state: State<'_, AppState>) -> Result<Vec<String
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let face =
-        booklibre_core::font::face_album(&dir, album.police.as_ref().map(|p| p.fichier.as_str()));
+    let face = booklibre_core::font::face_album_fiche(&dir, album.police.as_ref());
     let mut textes: Vec<(&str, Option<&booklibre_core::model::Police>)> =
         vec![(album.title.as_str(), None)];
     if let Some(c) = &album.cover {
@@ -3464,6 +3503,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_album,
             theme_faces,
+            reparer_police,
             theme_face_octets,
             thumb,
             save_album,

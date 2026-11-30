@@ -32,7 +32,7 @@ export function ThemeChoix({
     const actif = id === choisi;
     const libelle = theme ? nomDuTheme(theme) : t("theme.aucun");
     return (
-      <li key={id ?? "aucun"}>
+      <div key={id ?? "aucun"} className="theme-ligne">
         <label className={"theme-choix" + (actif ? " actif" : "")}>
           <input
             type="radio"
@@ -45,13 +45,15 @@ export function ThemeChoix({
           {!theme && <span className="theme-choix-note">{t("theme.aucun.note")}</span>}
           {apercu && <span className="theme-choix-apercu">{apercu(theme)}</span>}
         </label>
-      </li>
+      </div>
     );
   };
   return (
-    <ul className="theme-liste" role="radiogroup" aria-label={t("theme.groupe")}>
+    // Un conteneur neutre, pas une liste : `role="radiogroup"` sur un `<ul>` casse
+    // la sémantique de liste, et les radios natifs portent déjà leur groupe.
+    <div className="theme-liste" role="radiogroup" aria-label={t("theme.groupe")}>
       {ligne(null)}
       {themes.map((th) => ligne(th))}
-    </ul>
+    </div>
   );
 }

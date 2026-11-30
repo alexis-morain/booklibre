@@ -171,6 +171,7 @@ export const DESTINATIONS: Record<string, Destination> = {
   objet_coupe: "planche",
   objet_pli: "planche",
   pagination: "format",
+  police_desaccord: "ici",
   quatrieme_deborde: "couverture",
   quatrieme_resolution: "couverture",
   quatrieme_zone_sure: "couverture",

@@ -586,6 +586,7 @@ export const FR = {
   "theme.apercu.attend": "Aperçu sur vos photos dès la première composition",
   "theme.pose": "Thème « {nom} » posé (⌘Z annule)",
   "theme.retire": "Thème retiré (⌘Z annule)",
+  "theme.refait": "Faces du thème « {nom} » reposées",
   "theme.densite":
     "Ce thème préfère un rythme {rythme} : la prochaine recomposition le suivra, rien n’est recomposé maintenant.",
   "theme.rythme.aeree": "plus aéré",
@@ -798,6 +799,8 @@ export const FR = {
     "La photo de la quatrième est trop petite pour son cadre : choisissez-en une autre, ou un cadre plus petit.",
   "envoi.simple.quatrieme_zone_sure":
     "Le texte de la quatrième frôle la coupe : il risque d’être rogné.",
+  "envoi.simple.police_desaccord":
+    "La police de l’album n’est plus celle de son fichier : le livre sortirait dans une autre police que celle choisie. Rechoisissez la police ou le thème dans le panneau Police.",
   "envoi.simple.resolution":
     "Cette photo est trop petite pour sa case : elle risque d’imprimer floue. Mettez-la dans une case plus petite, remplacez-la, retirez-la, ou gardez-la.",
   "envoi.simple.zone_sure":
@@ -2110,6 +2113,7 @@ export const EN: Record<Cle, string> = {
   "theme.apercu.attend": "Preview on your photos from the first composition",
   "theme.pose": "Theme “{nom}” applied (⌘Z undoes)",
   "theme.retire": "Theme removed (⌘Z undoes)",
+  "theme.refait": "Faces of theme “{nom}” put back",
   "theme.densite":
     "This theme prefers a {rythme} pace: the next recomposition will follow it, nothing is recomposed now.",
   "theme.rythme.aeree": "airier",
@@ -2291,6 +2295,8 @@ export const EN: Record<Cle, string> = {
     "The book has two pages too many for this printer: untick the colophon page below.",
   "envoi.simple.pagination.decocher_garde":
     "The book has two pages too many for this printer: untick the half-title below.",
+  "envoi.simple.police_desaccord":
+    "The album’s typeface is no longer the one in its file: the book would print in another typeface than the one chosen. Choose the typeface or the theme again in the Typeface panel.",
   "envoi.simple.resolution":
     "This photo is too small for its cell: it may print blurry. Put it in a smaller cell, replace it, remove it, or keep it.",
   "envoi.simple.zone_sure": "A caption sits close to the trim: it may be cut off.",

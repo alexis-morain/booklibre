@@ -249,7 +249,9 @@ pub fn audit(dir: &Path) -> Result<AuditReport> {
     //
     // La face absente est le cas ordinaire et ne coûte rien : `face_album` rend
     // alors celle du projet, empruntée, qui est celle de `text_width_mm`.
-    let face = crate::font::face_album(dir, album.police.as_ref().map(|p| p.fichier.as_str()));
+    // Jugée contre la fiche, comme l'émetteur : un désaccord retombe sur la face
+    // du projet, et c'est le prévol qui le dit (`police_desaccord`).
+    let face = crate::font::face_album_fiche(dir, album.police.as_ref());
     let mesure = |s: &str, pt: f64| face.face.largeur_mm(s, pt);
     let absents = |s: &str| face.face.absents(s);
     // Les faces propres des blocs, lues une fois chacune, comme l'émetteur

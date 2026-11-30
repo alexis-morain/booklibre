@@ -105,6 +105,10 @@ export const PHRASES_EN: Record<string, string> = {
   objet_pli: "free object no. {n} straddles the fold: the binding will cut it in two",
   "objet_pli.glisser":
     "slide the object to one side of the fold: the editor stops it there on its own",
+  police_desaccord:
+    "the album says its typeface is “{annoncee}”, but the folder holds “{trouvee}”: the book would print in a typeface nobody chose",
+  "police_desaccord.rechoisir":
+    "choose the typeface again, or the theme, in the Typeface panel: the file is put back",
   carte_vide:
     "map no. {n} draws nothing: the voyage cannot be found, or no longer has these steps",
   "carte_vide.supprimer": "delete the map, or put voyage.json back beside the photos",
