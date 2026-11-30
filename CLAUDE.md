@@ -1583,6 +1583,11 @@ pack n'a pas est passé, un groupe vide n'existe pas. Un bouton natif par sticke
 page, rapport du dessin). **Presse-papier** : `lire` accepte un sticker de tout pack non vide, sans
 couleur ; un nom inconnu se colle et se dessine « Sticker absent ». **À propos** : une ligne par pack
 proposé, licence et auteur de ses métadonnées (`attributions`), rien tant que le pack est vide.
+**Le focus après la pose reste au corps de la page, exprès.** Un bouton qui le garderait (le
+déclencheur « Sticker » ou « Ornement ») ferait renvoyer les flèches par le gestionnaire global
+d'`App` (un `BUTTON` focalisé garde ses touches), et le proxy de l'objet posé les prendrait pour
+marcher d'une case à l'autre au lieu de pousser l'objet. Au corps, les flèches poussent l'objet
+(`nudgeObjet`). Les grilles ouvertes depuis le menu se ferment au changement d'album, de planche ou de vue.
 Non fait ici : le pack et ses thèmes (S-s3), le menu contextuel d'un sticker déjà posé (il n'a que
 les entrées des objets libres).
 

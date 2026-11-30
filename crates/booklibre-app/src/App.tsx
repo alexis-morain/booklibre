@@ -382,12 +382,13 @@ export default function App() {
   const [preparation, setPreparation] = useState<Preparation | null>(null);
   const [view, setView] = useState<View>("livre");
 
-  // Une grille ouverte depuis le menu vise une planche et un point : elle ne
-  // survit ni à un changement de planche ni à un changement de vue.
+  // Une grille ouverte depuis le menu vise un album, une planche et un point :
+  // elle ne survit ni à un changement d'album (même indice et même vue, point de
+  // l'ancien), ni de planche, ni de vue.
   useEffect(() => {
     setOrnementAu(null);
     setStickerAu(null);
-  }, [index, view]);
+  }, [index, view, opened?.dir]);
   // La barre latérale : tant que personne n'a tranché (⌘\), elle suit la
   // largeur de la fenêtre et se replie d'elle-même sous le seuil, où la
   // planche n'aurait plus que la moitié de la place.
