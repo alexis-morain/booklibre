@@ -97,7 +97,7 @@ pub struct Carnet {
 /// noms qui servent aux tests et à la parité (le dump les décrit à l'éditeur,
 /// la fixture de scène les pose). Aucun n'est offert, aucun n'est retenu ; la
 /// famille carnet de C-s2 les remplacera par des noms mesurés au banc.
-pub const CARNETS_D_ESSAI: &[&str] = &["g_1x1q_1x1q_k4w5", "g_1x2l_2x1c_k8w6_b8", "g_p_1x1f_k3w0"];
+pub const CARNETS_D_ESSAI: &[&str] = &["g_1x1q_1x1q_k4w5", "g_1x2l_2x1c_b8_k8w6", "g_p_1x1f_k3w0"];
 
 /// Plus loin qu'ici une case n'est plus « un peu de travers ».
 pub const CARNET_ANGLE_MAX: f64 = 15.0;
@@ -1202,6 +1202,16 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Chaque carnet d'essai se lit : un nom que le parseur refuserait serait
+    /// écarté du dump en silence (`filter_map`), et la parité ne le verrait pas.
+    #[test]
+    fn les_carnets_d_essai_se_lisent_tous() {
+        for nom in CARNETS_D_ESSAI {
+            let s = spec(nom).unwrap_or_else(|| panic!("{nom} ne se lit pas"));
+            assert!(s.carnet.is_some(), "{nom}");
         }
     }
 

@@ -304,10 +304,12 @@ export function SpreadView({
   // c'est sous elle que pend la légende. `cellRects` reste les fenêtres, dont
   // se mesurent les ppi.
   const empriseDeCase = new Map<number, Rect>();
+  const angleDeCase = new Map<number, number>();
   scene.objects.forEach((o) => {
     if (o.role.role === "photo") {
       cellRects.set(o.role.cell, o.rect);
       empriseDeCase.set(o.role.cell, emprise(o.rect, o.angle, o.role.bordMm ?? 0));
+      angleDeCase.set(o.role.cell, o.angle);
     }
   });
 
@@ -338,7 +340,9 @@ export function SpreadView({
     const problems: string[] = [];
     for (const o of scene.objects) {
       if (o.role.role !== "photo_caption") continue;
-      const cell = cellRects.get(o.role.cell);
+      // Sous ce que la case prend sur la page (enveloppe tournée d'une case
+      // carnet, sa fenêtre sinon) : la même largeur que le rendu de la légende.
+      const cell = empriseDeCase.get(o.role.cell);
       if (!cell) continue;
       // Below the trimmed page (full-bleed slots): the caption would print
       // in the bleed and be cut off entirely. Its baseline says so.
@@ -666,8 +670,11 @@ export function SpreadView({
     );
     // ⌥ affine : the same fifth of a pixel per pixel as the DOM renderer.
     const fine = e.altKey ? 0.2 : 1;
-    const dx = dx0 * fine;
-    const dy = dy0 * fine;
+    // Case carnet : le geste se ramène dans le repère de la case, comme au DOM.
+    const angle = angleDeCase.get(g.cell) ?? 0;
+    const th = (angleEcran(angle) * Math.PI) / 180;
+    const dx = (angle === 0 ? dx0 : dx0 * Math.cos(th) + dy0 * Math.sin(th)) * fine;
+    const dy = (angle === 0 ? dy0 : -dx0 * Math.sin(th) + dy0 * Math.cos(th)) * fine;
     if (roomX <= ROOM_EPSILON && roomY <= ROOM_EPSILON) {
       if (!g.signale) {
         g.signale = true;
