@@ -610,7 +610,16 @@ pub fn default_zoom() -> f64 {
 /// first ([`crate::build::migrate_album_folder`]), so a future schema is
 /// refused by name ([`crate::build::SchemaTropRecent`]) even when it carries
 /// what this build cannot deserialize.
-pub const SCHEMA: u32 = 5;
+///
+/// 6 means **this file may carry a carnet case** (C-s1): a layout whose name
+/// ends in `_k<degrés>w<mm>` (see [`crate::gabarit::Carnet`]). Nothing is
+/// stored and nothing is converted — the tilt and the white border are read
+/// from the layout name, like every generated layout — so the 5 → 6 step is
+/// a stamp. What the bump buys is that a build which does not know the
+/// grammar reads that name as an unknown template and falls back to one
+/// margined box, a wrong book in silence; from the S-s1 build on, it refuses
+/// the file by name instead.
+pub const SCHEMA: u32 = 6;
 
 /// One schema-1 `focal`, converted into a schema-2 `focal`.
 ///

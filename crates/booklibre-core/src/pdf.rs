@@ -294,6 +294,23 @@ pub(crate) fn coefficients_rotation(angle_deg: f64) -> String {
     format!("{cos:.5} {sin:.5} {msin:.5} {cos:.5}", msin = -sin)
 }
 
+/// La rotation d'un objet autour du centre de sa boîte, en `cm`, ou rien à
+/// l'angle zéro. **Écrite une fois** pour l'ornement, le sticker et la case
+/// carnet : une case penchée tourne comme tout ce qui tourne.
+fn poser_rotation(content: &mut String, rect: &Rect, angle_deg: f64) {
+    if angle_deg == 0.0 {
+        return;
+    }
+    let c = crate::scene::centre(rect);
+    let (cx, cy) = (c.x * MM_TO_PT, c.y * MM_TO_PT);
+    let (sin, cos) = angle_deg.to_radians().sin_cos();
+    let (e, f) = (cx - cos * cx + sin * cy, cy - sin * cx - cos * cy);
+    content.push_str(&format!(
+        "{} {e:.2} {f:.2} cm\n",
+        coefficients_rotation(angle_deg)
+    ));
+}
+
 /// Le début commun d'un dessin de pack, ornement ou sticker : `q`, la rotation
 /// autour du centre de la boîte, puis la matrice qui range le `viewBox` dans
 /// la boîte. **Écrit une fois** : une seconde copie serait une seconde façon
@@ -308,16 +325,7 @@ fn poser_dessin(content: &mut String, viewbox: [f64; 4], rect: &Rect, angle_deg:
     content.push_str("q\n");
     // The turn first, the placement second: a content stream premultiplies,
     // so the matrix written last is the one applied first to a point.
-    if angle_deg != 0.0 {
-        let c = crate::scene::centre(rect);
-        let (cx, cy) = (c.x * MM_TO_PT, c.y * MM_TO_PT);
-        let (sin, cos) = angle_deg.to_radians().sin_cos();
-        let (e, f) = (cx - cos * cx + sin * cy, cy - sin * cx - cos * cy);
-        content.push_str(&format!(
-            "{} {e:.2} {f:.2} cm\n",
-            coefficients_rotation(angle_deg)
-        ));
-    }
+    poser_rotation(content, rect, angle_deg);
     // The `viewBox` runs y downward and a page runs it upward, which is the
     // whole of the `-sy`: one flip, in the placement matrix, so that not a
     // single coordinate below has to know about it.
@@ -702,31 +710,54 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         .iter()
         .map(|s| (s.nom, s.capacite))
         .collect();
+    // Les carnets d'essai (C-s1) parlent aussi, hors de `ordre` : ils ne sont
+    // dans aucun sélecteur, mais l'éditeur doit savoir les dessiner, et la
+    // parité les compare.
+    let carnets: Vec<(&'static str, usize)> = crate::gabarit::CARNETS_D_ESSAI
+        .iter()
+        .filter_map(|nom| crate::gabarit::spec(nom).map(|s| (s.nom, s.capacite)))
+        .collect();
     let templates: serde_json::Map<String, serde_json::Value> = offerts
         .iter()
+        .chain(carnets.iter())
         .map(|(name, n)| {
             let rects = slots_for(name, *n, &g);
-            let at = caption_anchor(name, &rects, &g);
+            // Ce que chaque case prend sur la page : la fenêtre pour une case
+            // droite, l'enveloppe tournée bord compris pour une case carnet.
+            let emprises = |k: usize| -> Vec<Rect> {
+                cases_for(name, k, &g)
+                    .iter()
+                    .map(crate::gabarit::Case::emprise)
+                    .collect()
+            };
+            let at = caption_anchor(name, &emprises(*n), &g);
             let slots: Vec<[f64; 4]> = rects.iter().map(|r| [r.x, r.y, r.w, r.h]).collect();
             // The caption anchor moves with the rectangles, and a spread may
             // hold fewer photos than its template's capacity: one anchor per
             // count, index = photo count (0 falls back like slots_for does).
             let captions: Vec<[f64; 2]> = (0..=*n)
                 .map(|k| {
-                    let r = slots_for(name, k, &g);
-                    let a = caption_anchor(name, &r, &g);
+                    let a = caption_anchor(name, &emprises(k), &g);
                     [a.x, a.y]
                 })
                 .collect();
-            (
-                name.to_string(),
-                serde_json::json!({
-                    "slots": slots,
-                    "caption": [at.x, at.y],
-                    "captions": captions,
-                    "legende": crate::gabarit::spec(name).map_or(0.0, |s| s.legende),
-                }),
-            )
+            let mut t = serde_json::json!({
+                "slots": slots,
+                "caption": [at.x, at.y],
+                "captions": captions,
+                "legende": crate::gabarit::spec(name).map_or(0.0, |s| s.legende),
+            });
+            // Le carnet, et lui seul : les gabarits droits ne gagnent aucun
+            // champ, donc le dump d'avant reste celui d'avant.
+            if crate::gabarit::spec(name).is_some_and(|s| s.carnet.is_some()) {
+                // Par case : un bord trop large pour sa cellule est réduit, et
+                // l'éditeur dessine ce que le PDF imprime.
+                let cs = cases_for(name, *n, &g);
+                let angles: Vec<f64> = cs.iter().map(|c| c.angle).collect();
+                let bords: Vec<f64> = cs.iter().map(|c| c.bord_mm).collect();
+                t["carnet"] = serde_json::json!({ "angles": angles, "bords": bords });
+            }
+            (name.to_string(), t)
         })
         .collect();
 
@@ -1368,6 +1399,23 @@ pub fn slots_for(template: &str, n: usize, g: &SpreadGeometry) -> Vec<Rect> {
     }
 }
 
+/// Les cases d'un gabarit, angle et bord compris : `slots_for` pour un carnet.
+/// Pour tout autre gabarit, ou un nom que le catalogue ne connaît pas, ce sont
+/// les rectangles de `slots_for`, droits et sans bord.
+pub fn cases_for(template: &str, n: usize, g: &SpreadGeometry) -> Vec<crate::gabarit::Case> {
+    match crate::gabarit::spec(template) {
+        Some(spec) => crate::gabarit::cases(spec, n, g),
+        None => slots_for(template, n, g)
+            .into_iter()
+            .map(|rect| crate::gabarit::Case {
+                rect,
+                angle: 0.0,
+                bord_mm: 0.0,
+            })
+            .collect(),
+    }
+}
+
 /// Slot colors of the template sheets, shared with scripts/pdf-png.py:
 /// the raster check knows which color belongs in which cell.
 pub const SHEET_PALETTE: [[u8; 3]; 8] = [
@@ -1780,13 +1828,35 @@ impl PdfWriter {
             // pli, et c'est elle qui dit sur quel fond son encre se pose.
             let milieu = object.rect.x + object.rect.w / 2.0;
             match &object.role {
-                Role::Photo { cell, .. } => {
+                Role::Photo { cell, bord_mm, .. } => {
                     // A spread whose thumbnails went missing is refused by the
                     // caller, never drawn short: this only guards the index.
                     let Some(asset) = assets.get(*cell) else {
                         continue;
                     };
-                    self.draw_image(&mut content, &mut xobjects, *cell, asset, &object.rect);
+                    if object.angle == 0.0 && *bord_mm == 0.0 {
+                        self.draw_image(&mut content, &mut xobjects, *cell, asset, &object.rect);
+                    } else {
+                        // Une case carnet (C-s1) : tournée une fois autour du
+                        // centre de sa fenêtre, son bord blanc peint d'abord,
+                        // puis la photo, rognée **dans** la rotation par le
+                        // même `re W n` qu'une case droite. Rien ne la rogne
+                        // à la coupe : elle n'y va jamais.
+                        content.push_str("q\n");
+                        poser_rotation(&mut content, &object.rect, object.angle);
+                        if *bord_mm > 0.0 {
+                            let b = crate::scene::boite_externe(&object.rect, *bord_mm);
+                            content.push_str(&format!(
+                                "1 1 1 rg {:.2} {:.2} {:.2} {:.2} re f\n",
+                                b.x * MM_TO_PT,
+                                b.y * MM_TO_PT,
+                                b.w * MM_TO_PT,
+                                b.h * MM_TO_PT
+                            ));
+                        }
+                        self.draw_image(&mut content, &mut xobjects, *cell, asset, &object.rect);
+                        content.push_str("Q\n");
+                    }
                 }
                 // Photo captions: 7 pt under the slot's bottom edge,
                 // left-aligned on the slot. Printed as typed, never
@@ -2849,6 +2919,183 @@ mod tests {
             w.add_spread(p, &assets).unwrap();
         }
         let f = dir.join("stickers.pdf");
+        w.save(&f).unwrap();
+        let r = std::process::Command::new(vera)
+            .args(["-f", "2b", "--format", "text"])
+            .arg(&f)
+            .output()
+            .unwrap();
+        let sortie = String::from_utf8_lossy(&r.stdout);
+        assert!(sortie.starts_with("PASS"), "{sortie}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Un album dont une planche est un carnet : deux cases penchées, bord
+    /// blanc de 5 mm, une légende, un fond de page, et la planche droite
+    /// d'à côté.
+    fn album_carnet(dir: &std::path::Path) -> Album {
+        let mut album = Album::new("Carnet", dir, Size { w: 210.0, h: 210.0 });
+        album.spreads = trois_planches(|_, _| {});
+        album.spreads[0] = Spread {
+            template: "g_1x1c_1x1c_k4w5".into(),
+            slots: vec![
+                Slot {
+                    caption: Some("la plage".into()),
+                    ..Slot::new("a.jpg".into(), [0.5, 0.5])
+                },
+                Slot::new("b.jpg".into(), [0.5, 0.5]),
+            ],
+            fond_gauche: Some("#f1e9d8".into()),
+            ..Spread::vide()
+        };
+        album
+    }
+
+    fn deux_pastilles() -> Vec<JpegAsset> {
+        vec![
+            solid_jpeg([200, 30, 40], 160, 120).unwrap(),
+            solid_jpeg([30, 120, 200], 160, 120).unwrap(),
+        ]
+    }
+
+    /// C-s1 : une case carnet s'écrit **tournée une fois autour de son centre**
+    /// (`cm`), son bord blanc d'abord et sa photo rognée par un clip tourné
+    /// ensuite ; une case droite n'écrit ni l'un ni l'autre.
+    #[test]
+    fn une_case_carnet_s_ecrit_tournee_avec_son_bord_blanc() {
+        use chrono::{Local, TimeZone};
+        let album = album_carnet(std::path::Path::new("."));
+        let stamp = Local.with_ymd_and_hms(2026, 11, 29, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
+        for p in &album.spreads {
+            w.add_spread(p, &deux_pastilles()).unwrap();
+        }
+        let (flux, _) = ecrit_et_relit(w);
+        let carnet = &flux[0];
+        // Un tour dans chaque sens, écrit par la même fonction que le texte et
+        // l'ornement.
+        for angle in [4.0, -4.0] {
+            let rot = coefficients_rotation(angle);
+            assert!(
+                carnet
+                    .lines()
+                    .any(|l| l.starts_with(&rot) && l.ends_with(" cm")),
+                "pas de rotation à {angle}° dans : {carnet}"
+            );
+        }
+        let blancs = carnet
+            .lines()
+            .filter(|l| l.starts_with("1 1 1 rg "))
+            .count();
+        assert_eq!(blancs, 2, "un bord blanc par case : {carnet}");
+        // Le bord se peint avant la photo, et la photo est rognée à l'intérieur
+        // de la rotation.
+        let ordre = |motif: &str| carnet.find(motif).unwrap_or_else(|| panic!("{motif}"));
+        assert!(ordre("1 1 1 rg") < ordre("re W n"));
+        assert!(ordre("re W n") < ordre("/Im0 Do"));
+        assert_eq!(carnet.matches(" Do").count(), 2);
+        // Une planche droite n'écrit pas de bord.
+        assert!(!flux[1].contains("1 1 1 rg"), "{}", flux[1]);
+    }
+
+    /// **L'export simple tient aussi pour un nom extrême** : l'aplat blanc d'une
+    /// case dont le bord demandé dépasse la cellule, une fois tourné, tient dans
+    /// la boîte de contenu de sa page. Lu dans le flux, pas dans la scène.
+    #[test]
+    fn le_bord_blanc_d_un_nom_extreme_ne_sort_pas_de_la_page_dans_le_pdf() {
+        use chrono::{Local, TimeZone};
+        let mut album = album_carnet(std::path::Path::new("."));
+        album.spreads[0].template = "g_9x9c_9x9c_k15w20".into();
+        let g = geometry(&album);
+        let stamp = Local.with_ymd_and_hms(2026, 11, 29, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
+        w.add_spread(&album.spreads[0], &deux_pastilles()).unwrap();
+        let (flux, _) = ecrit_et_relit(w);
+        let lignes: Vec<&str> = flux[0].lines().collect();
+        let mut vus = 0;
+        for (i, l) in lignes.iter().enumerate() {
+            let Some(r) = l.strip_prefix("1 1 1 rg ") else {
+                continue;
+            };
+            let n: Vec<f64> = r
+                .trim_end_matches(" re f")
+                .split(' ')
+                .map(|v| v.parse().unwrap())
+                .collect();
+            // La matrice de rotation écrite juste avant (`a b c d e f cm`).
+            let cm: Vec<f64> = lignes[i - 1]
+                .trim_end_matches(" cm")
+                .split(' ')
+                .map(|v| v.parse().unwrap())
+                .collect();
+            let (x, y, bw, bh) = (n[0], n[1], n[2], n[3]);
+            let page = page_box(x + bw / 2.0 > g.media_w * MM_TO_PT / 2.0, &g);
+            for (px, py) in [(x, y), (x + bw, y), (x + bw, y + bh), (x, y + bh)] {
+                let (qx, qy) = (
+                    cm[0] * px + cm[2] * py + cm[4],
+                    cm[1] * px + cm[3] * py + cm[5],
+                );
+                let (qx, qy) = (qx / MM_TO_PT, qy / MM_TO_PT);
+                assert!(
+                    qx >= page.x - 0.05
+                        && qx <= page.x + page.w + 0.05
+                        && qy >= page.y - 0.05
+                        && qy <= page.y + page.h + 0.05,
+                    "coin ({qx:.2}, {qy:.2}) hors de {page:?}"
+                );
+            }
+            vus += 1;
+        }
+        assert!(vus >= 1, "aucun aplat blanc lu : {}", flux[0]);
+    }
+
+    /// Un bord de zéro millimètre n'écrit pas d'aplat blanc : seul l'angle
+    /// reste.
+    #[test]
+    fn un_carnet_sans_bord_n_ecrit_pas_d_aplat_blanc() {
+        use chrono::{Local, TimeZone};
+        let mut album = album_carnet(std::path::Path::new("."));
+        album.spreads[0].template = "g_1x1c_1x1c_k4w0".into();
+        let stamp = Local.with_ymd_and_hms(2026, 11, 29, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
+        w.add_spread(&album.spreads[0], &deux_pastilles()).unwrap();
+        let (flux, _) = ecrit_et_relit(w);
+        assert!(!flux[0].contains("1 1 1 rg"), "{}", flux[0]);
+        assert!(flux[0].contains(&coefficients_rotation(4.0)));
+    }
+
+    /// **Une case inclinée passe PDF/A-2b** (veraPDF), là où veraPDF est
+    /// installé : le gate sur le Mac. Le blanc s'écrit `1 1 1 rg`, dans
+    /// l'espace que le document déclare, jamais en gris.
+    #[test]
+    fn un_album_a_cases_inclinees_passe_pdf_a_2b() {
+        use chrono::{Local, TimeZone};
+        let Some(vera) = [
+            "verapdf",
+            "/opt/homebrew/bin/verapdf",
+            "/usr/local/bin/verapdf",
+        ]
+        .into_iter()
+        .find(|c| {
+            std::process::Command::new(c)
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        }) else {
+            eprintln!("saut : veraPDF absent, PDF/A-2b du carnet non mesuré");
+            return;
+        };
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-pdfa-carnet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let album = album_carnet(&dir);
+        let stamp = Local.with_ymd_and_hms(2026, 11, 29, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, &dir, stamp);
+        for p in &album.spreads {
+            w.add_spread(p, &deux_pastilles()).unwrap();
+        }
+        let f = dir.join("carnet.pdf");
         w.save(&f).unwrap();
         let r = std::process::Command::new(vera)
             .args(["-f", "2b", "--format", "text"])

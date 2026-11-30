@@ -25,6 +25,16 @@
       "n"
     ],
     "carte_vide.supprimer": [],
+    "case_carnet": [
+      "n",
+      "sort_mm"
+    ],
+    "case_carnet.reduire": [],
+    "case_carnet.rentrer": [],
+    "case_carnet.vide": [
+      "n",
+      "bord_mm"
+    ],
     "conformite": [
       "imprimeur"
     ],
@@ -202,6 +212,7 @@
     "resserree"
   ],
   "regles": [
+    "case_carnet",
     "conformite",
     "carte_vide",
     "couverture_resolution",

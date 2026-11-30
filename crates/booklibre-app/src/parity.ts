@@ -449,6 +449,9 @@ function objetProblems(
       egal("source", want.role.src, got.role.src);
       egal("point focal", want.role.focal, got.role.focal);
       egal("zoom", want.role.zoom, got.role.zoom);
+      // Le bord blanc d'une case carnet : absent côté moteur quand il vaut
+      // zéro, absent côté port de même.
+      egal("bord", want.role.bord_mm ?? 0, got.role.bordMm ?? 0);
       break;
     }
     case "photo_caption":

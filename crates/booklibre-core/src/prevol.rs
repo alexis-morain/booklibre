@@ -91,6 +91,10 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("objet_pli.glisser", &[]),
     ("carte_vide", &["n"]),
     ("carte_vide.supprimer", &[]),
+    ("case_carnet", &["n", "sort_mm"]),
+    ("case_carnet.rentrer", &[]),
+    ("case_carnet.vide", &["n", "bord_mm"]),
+    ("case_carnet.reduire", &[]),
     ("sticker_inconnu", &["n", "pack", "id"]),
     ("sticker_inconnu.supprimer", &[]),
     (
@@ -145,6 +149,7 @@ pub const PHRASES: &[(&str, &[&str])] = &[
 /// pas, et `codes::codes_json` la donne à l'app, dont un test exige une
 /// destination à l'écran par règle (`envoi.ts::DESTINATIONS`).
 pub const REGLES: &[&str] = &[
+    "case_carnet",
     "conformite",
     "carte_vide",
     "couverture_resolution",
@@ -1152,6 +1157,18 @@ pub fn check_mesure(
         }
     }
 
+    // 6 carnet. Une case inclinée (C-s1) ne touche jamais le fond perdu, le pli
+    // ni la marge : le gabarit n'en produit aucune qui le fasse, et la mesure
+    // est refaite ici sur ce que la scène porte.
+    for (si, spread) in album.spreads.iter().enumerate() {
+        defauts.extend(defauts_de_cases(
+            si,
+            &spread.template,
+            &scene::Scene::of(spread, &g),
+            &g,
+        ));
+    }
+
     // 6 ter. Une carte qui ne dessine rien (P-s5). Sa boîte est mesurée comme
     // celle de n'importe quel objet libre au-dessus (la coupe, le pli) ; ce
     // qui reste à dire est qu'elle est vide : `voyage.json` a disparu ou ne se
@@ -1657,6 +1674,98 @@ pub fn check_mesure(
         defauts,
         acquittement: pages_sous_seuil(sous_seuil, profil.min_ppi),
     }
+}
+
+/// Les cases carnet (C-s1) d'une planche qui sortent de leur page : une ligne
+/// par case, bloquante. Une case **inclinée ou à bord blanc** ne saigne jamais
+/// et ne traverse jamais le pli ; ce que la scène porte est mesuré, boîte
+/// tournée bord compris, contre la boîte de contenu de sa page. Les cases
+/// droites et sans bord, qui saignent à l'occasion, ne sont pas l'affaire de
+/// cette règle.
+/// Les cases carnet (C-s1) d'une planche qui ne sont pas ce que leur nom
+/// demande ou qui sortent de leur page : une ligne par case, bloquante.
+///
+/// **Réduite** : quand le bord (ou l'angle) du nom ne laisse pas une fenêtre
+/// d'au moins [`crate::gabarit::FENETRE_MIN_MM`], le moteur l'amincit (voire
+/// redresse la case) au lieu d'imprimer hors de la page ; l'auteur doit le
+/// savoir. **Hors page** : la boîte tournée, bord compris, sort de la boîte de
+/// contenu de sa page. Les cases droites et sans bord, qui saignent à
+/// l'occasion, ne sont pas l'affaire de cette règle.
+fn defauts_de_cases(
+    si: usize,
+    template: &str,
+    scene: &scene::Scene,
+    g: &pdf::SpreadGeometry,
+) -> Vec<Defaut> {
+    let nominal = crate::gabarit::spec(template).and_then(|s| s.carnet);
+    scene
+        .objects
+        .iter()
+        .filter_map(|o| {
+            let scene::Role::Photo { cell, bord_mm, .. } = o.role else {
+                return None;
+            };
+            if o.angle == 0.0 && bord_mm == 0.0 && nominal.is_none() {
+                return None;
+            }
+            let reduite = nominal
+                .is_some_and(|c| bord_mm < c.bord_mm - 1e-9 || o.angle.abs() < c.angle_deg - 1e-9);
+            if reduite {
+                return Some(Defaut {
+                    regle: "case_carnet",
+                    bloquant: true,
+                    planche: Some(si + 1),
+                    case_idx: Some(cell),
+                    src: None,
+                    cause: format!(
+                        "la photo n° {} de cette planche n'a pas la place de son bord blanc : \
+                         il est réduit à {bord_mm:.1} mm pour lui laisser une fenêtre",
+                        cell + 1
+                    ),
+                    remede:
+                        "réduisez le bord blanc, ou choisissez une disposition à moins de photos"
+                            .into(),
+                    phrase: phrase(
+                        "case_carnet.vide",
+                        "case_carnet.reduire",
+                        vec![
+                            ("n", (cell + 1).to_string()),
+                            ("bord_mm", format!("{bord_mm:.1}")),
+                        ],
+                    ),
+                });
+            }
+            if o.angle == 0.0 && bord_mm == 0.0 {
+                return None;
+            }
+            let sort = scene::debord_de_page(o, g);
+            if sort <= 1e-9 {
+                return None;
+            }
+            Some(Defaut {
+                regle: "case_carnet",
+                bloquant: true,
+                planche: Some(si + 1),
+                case_idx: Some(cell),
+                src: None,
+                cause: format!(
+                    "la photo n° {} de cette planche, inclinée avec son bord blanc, sort de sa \
+                     page de {sort:.1} mm : la coupe ou la reliure l'atteindrait",
+                    cell + 1
+                ),
+                remede: "rentrez la photo dans la page, ou changez la disposition de la planche"
+                    .into(),
+                phrase: phrase(
+                    "case_carnet",
+                    "case_carnet.rentrer",
+                    vec![
+                        ("n", (cell + 1).to_string()),
+                        ("sort_mm", format!("{sort:.1}")),
+                    ],
+                ),
+            })
+        })
+        .collect()
 }
 
 /// Shortest distance from a point on the spread to the trimmed edge, in
@@ -2455,6 +2564,110 @@ mod tests {
             r.defauts.iter().any(|d| d.regle == "objet_pli"),
             "le coin tourné passe le pli : {:?}",
             r.defauts
+        );
+    }
+
+    /// C-s1 : **une case carnet ne touche jamais le fond perdu, le pli ni la
+    /// marge** — par construction le gabarit n'en produit aucune qui y touche,
+    /// et le prévol le vérifie quand même, sur la boîte tournée bord compris :
+    /// un `album.json` se répare à la main. Un carnet bien fait ne dit rien ;
+    /// une case que l'on pousse hors de sa page bloque, nommée.
+    #[test]
+    fn une_case_carnet_hors_de_sa_page_bloque_et_se_nomme() {
+        let mut a = album_de(24, 3.0);
+        a.spreads[1].template = "g_1x1c_1x1c_k6w8".into();
+        let g = pdf::geometry(&a);
+        let dims: HashMap<String, (u32, u32)> = (0..24)
+            .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
+            .collect();
+        let profil = PrinterProfile::par_id("generique").unwrap();
+
+        // Un carnet bien fait : rien à dire, ni sur la case ni sur le reste.
+        let r = check(&a, profil, &dims, &FichiersPoses::default());
+        assert!(
+            r.defauts.iter().all(|d| d.regle != "case_carnet"),
+            "{:?}",
+            r.defauts
+        );
+        assert!(r.ok, "{:?}", r.defauts);
+
+        // La même scène dont une case a glissé sur le pli : bloquant, nommé.
+        let mut scene = scene::Scene::of(&a.spreads[1], &g);
+        let photo = scene
+            .objects
+            .iter_mut()
+            .find(|o| matches!(o.role, scene::Role::Photo { .. }))
+            .unwrap();
+        photo.rect.x = g.media_w / 2.0 - photo.rect.w / 2.0;
+        let d = defauts_de_cases(1, &a.spreads[1].template, &scene, &g);
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert_eq!(d[0].regle, "case_carnet");
+        assert!(d[0].bloquant);
+        assert_eq!(d[0].planche, Some(2));
+        assert_eq!(d[0].phrase.cause, "case_carnet");
+        assert_eq!(d[0].phrase.remede, "case_carnet.rentrer");
+
+        // Un bord trop large pour sa cellule : il est réduit pour garder une
+        // fenêtre (le PDF ne sort jamais de la page), et le prévol le dit.
+        a.spreads[1].template = "g_4x4l_4x4l_k15w20".into();
+        let scene = scene::Scene::of(&a.spreads[1], &g);
+        let d = defauts_de_cases(1, &a.spreads[1].template, &scene, &g);
+        assert!(!d.is_empty(), "un bord réduit passe sans un mot");
+        assert!(d.iter().all(|d| d.bloquant && d.regle == "case_carnet"));
+        assert_eq!(d[0].phrase.cause, "case_carnet.vide");
+        assert!(d[0].cause.contains("réduit"), "{}", d[0].cause);
+        // Et le carnet qui tient ne dit rien.
+        a.spreads[1].template = "g_1x1c_1x1c_k6w8".into();
+        let scene = scene::Scene::of(&a.spreads[1], &g);
+        assert!(defauts_de_cases(1, &a.spreads[1].template, &scene, &g).is_empty());
+
+        // Une case droite, même au fond perdu, n'est pas l'affaire de cette règle.
+        let pleine = scene::Scene::of(&album_de(24, 3.0).spreads[0], &g);
+        assert!(defauts_de_cases(0, "solo", &pleine, &g).is_empty());
+    }
+
+    /// Le ppi d'une case carnet se mesure sur sa fenêtre, la case réelle : ni
+    /// sur l'enveloppe tournée, ni sur le bord blanc. Même photo, même
+    /// recadrage : la boîte de ppi est `rect`.
+    #[test]
+    fn le_ppi_d_une_case_carnet_se_mesure_sur_sa_fenetre() {
+        let mut a = album_de(24, 3.0);
+        a.spreads[1].template = "g_1x1c_1x1c_k6w8".into();
+        let g = pdf::geometry(&a);
+        let scene = scene::Scene::of(&a.spreads[1], &g);
+        let photo = scene
+            .objects
+            .iter()
+            .find(|o| matches!(o.role, scene::Role::Photo { .. }))
+            .unwrap();
+        let fenetre = pdf::slots_for(&a.spreads[1].template, 2, &g)[0];
+        assert_eq!(photo.rect.w.to_bits(), fenetre.w.to_bits());
+        // La photo la plus petite que le plancher laisse passer à la fenêtre :
+        // elle est sous le plancher à la fenêtre, elle le serait à fortiori
+        // à l'enveloppe, mais l'inverse est ce que la règle ne doit pas dire.
+        let dims: HashMap<String, (u32, u32)> =
+            [(a.spreads[1].slots[0].src.clone(), (1200u32, 1200u32))].into();
+        let profil = PrinterProfile::par_id("generique").unwrap();
+        let r = check(&a, profil, &dims, &FichiersPoses::default());
+        let res: Vec<_> = r
+            .defauts
+            .iter()
+            .filter(|d| d.regle == "resolution" && d.planche == Some(2))
+            .collect();
+        assert_eq!(res.len(), 1, "{:?}", r.defauts);
+        let cause = &res[0].cause;
+        let attendu = print::PRINT_DPI / print::print_scale(&fenetre, 1200, 1200);
+        assert!(
+            cause.contains(&format!("{attendu:.0} ppi")),
+            "{cause} (attendu {attendu:.0})"
+        );
+        let enveloppe =
+            crate::gabarit::cases(crate::gabarit::spec(&a.spreads[1].template).unwrap(), 2, &g)[0]
+                .emprise();
+        let a_l_enveloppe = print::PRINT_DPI / print::print_scale(&enveloppe, 1200, 1200);
+        assert!(
+            (attendu - a_l_enveloppe).abs() > 1.0,
+            "la sonde ne distingue pas fenêtre et enveloppe"
         );
     }
 

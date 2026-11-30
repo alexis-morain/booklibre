@@ -354,6 +354,21 @@ export function slotsFor(template: string, n: number, g: SpreadGeometry): Rect[]
   }));
 }
 
+/** L'angle et le bord blanc de chaque case d'un gabarit : ceux du dump, que le
+ *  moteur écrit une fois (`gabarit::cases`). Un gabarit droit, ou qu'aucun dump
+ *  ne porte, n'en a aucun : le tableau est vide et les cases sont droites. */
+export function carnetsFor(
+  template: string,
+  n: number,
+  g: SpreadGeometry,
+): { angle: number; bordMm: number }[] {
+  const t = geometrie(trimOf(g), g.bleed).templates[template];
+  if (!t?.carnet) return [];
+  return t.carnet.angles
+    .slice(0, Math.max(n, 1))
+    .map((angle, i) => ({ angle, bordMm: t.carnet!.bords[i] ?? 0 }));
+}
+
 /** Caption type size: 9 pt, in millimetres (hydrated). */
 export let CAPTION_SIZE_MM = 9 * 0.352778;
 

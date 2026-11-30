@@ -19,6 +19,10 @@ export type DumpTemplate = {
    *  an overlay on the photo, zero the free-spot hunt. The anchors above
    *  already account for it; the sign travels for the picker and badges. */
   legende: number;
+  /** Le carnet (C-s1), et lui seul : l'angle de chaque case dans l'ordre des
+   *  cases (degrés, repère moteur, antihoraire) et le bord blanc de chaque
+   *  photo, en millimètres (réduit quand la cellule ne le tient pas). Absent d'un gabarit droit. `slots` reste les fenêtres. */
+  carnet?: { angles: number[]; bords: number[] };
 };
 
 export type Dump = {

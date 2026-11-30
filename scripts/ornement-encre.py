@@ -112,11 +112,11 @@ trim = geo["trim_mm"]
 bleed = geo["bleed_mm"]
 
 album = {
-    # `version` est le champ de schéma, et 5 est celui qui porte les stickers
-    # (3 : les objets libres, 4 : la carte). Un album refusé ici est un album que le moteur refuserait à
+    # `version` est le champ de schéma, et 6 est celui qui porte la case carnet
+    # (3 : les objets libres, 4 : la carte, 5 : le sticker). Un album refusé ici est un album que le moteur refuserait à
     # quelqu'un : l'erreur remonte telle quelle, plus bas, plutôt que d'être
     # avalée.
-    "version": 5,
+    "version": 6,
     "title": "ornement",
     "root": ".",
     "trim_mm": {"w": trim["w"], "h": trim["h"]},

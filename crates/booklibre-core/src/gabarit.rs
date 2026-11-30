@@ -74,6 +74,53 @@ pub struct Spec {
     /// under the frame: a text block heads the left page and the cells hang
     /// beneath it. Named `_t<mm>` where the bottom band is `_b<mm>`.
     pub en_tete: bool,
+    /// Le carnet (C-s1) : chaque case penche et porte un bord blanc. Nommé
+    /// `_k<degrés>w<mm>`. Aucune disposition du catalogue ni des `RETENUS` n'en
+    /// porte : le Composer ne la choisit jamais, et seul un nom écrit à la main
+    /// (ou la famille de C-s2) y mène.
+    pub carnet: Option<Carnet>,
+}
+
+/// Ce qui fait d'une disposition un carnet : l'angle de ses cases (alternés,
+/// une sur deux dans l'autre sens, dans l'ordre des cases) et le bord blanc
+/// qui entoure chaque photo.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Carnet {
+    /// Degrés, sens antihoraire, autour du centre de la case. De 1 à
+    /// [`CARNET_ANGLE_MAX`] : quelques degrés, jamais une case couchée.
+    pub angle_deg: f64,
+    /// Largeur du bord blanc, en millimètres, de tous les côtés de la photo.
+    pub bord_mm: f64,
+}
+
+/// Les carnets que le moteur sait dessiner **hors de tout sélecteur** : trois
+/// noms qui servent aux tests et à la parité (le dump les décrit à l'éditeur,
+/// la fixture de scène les pose). Aucun n'est offert, aucun n'est retenu ; la
+/// famille carnet de C-s2 les remplacera par des noms mesurés au banc.
+pub const CARNETS_D_ESSAI: &[&str] = &["g_1x1q_1x1q_k4w5", "g_1x2l_2x1c_b8_k8w6", "g_p_1x1f_k3w0"];
+
+/// Plus loin qu'ici une case n'est plus « un peu de travers ».
+pub const CARNET_ANGLE_MAX: f64 = 15.0;
+/// Un bord de deux centimètres est déjà un cadre ; au-delà, le nom est refusé.
+pub const CARNET_BORD_MAX_MM: f64 = 20.0;
+
+/// Une case telle qu'une disposition la produit : la fenêtre de la photo (la
+/// « case réelle », celle dont le ppi se mesure), son angle autour de son
+/// centre, et le bord blanc qui l'entoure. Droite et sans bord, c'est le
+/// rectangle que `slots` a toujours rendu, au bit.
+#[derive(Debug, Clone, Copy)]
+pub struct Case {
+    pub rect: Rect,
+    pub angle: f64,
+    pub bord_mm: f64,
+}
+
+impl Case {
+    /// La boîte qui entoure la case une fois tournée, bord compris : la
+    /// place que la case prend sur la page, celle que les légendes évitent.
+    pub fn emprise(&self) -> Rect {
+        crate::scene::emprise(&self.rect, self.angle, self.bord_mm)
+    }
 }
 
 impl Spec {
@@ -102,6 +149,7 @@ fn familles() -> Vec<Spec> {
         ordre,
         legende: 0.0,
         en_tete: false,
+        carnet: None,
     };
     use Ordre::*;
     use Page::*;
@@ -277,6 +325,7 @@ pub fn catalogue() -> &'static [Spec] {
                 ordre: f.ordre,
                 legende: f.legende,
                 en_tete: f.en_tete,
+                carnet: f.carnet,
             });
             out.push(f);
             out.extend(miroir);
@@ -410,12 +459,20 @@ pub fn parse_genere(nom: &str) -> Option<Spec> {
     }
     let gauche = parse_page(parts.next()?)?;
     let droite = parse_page(parts.next()?)?;
-    let (legende, en_tete) = match parts.next() {
-        None => (0.0, false),
-        Some(b) => match b.strip_prefix('b') {
-            Some(mm) => (f64::from(mm.parse::<u32>().ok()?), false),
-            None => (f64::from(b.strip_prefix('t')?.parse::<u32>().ok()?), true),
-        },
+    let mut suite = parts.next();
+    let (legende, en_tete) = match suite {
+        Some(b) if !b.starts_with('k') => {
+            suite = parts.next();
+            match b.strip_prefix('b') {
+                Some(mm) => (f64::from(mm.parse::<u32>().ok()?), false),
+                None => (f64::from(b.strip_prefix('t')?.parse::<u32>().ok()?), true),
+            }
+        }
+        _ => (0.0, false),
+    };
+    let carnet = match suite {
+        None => None,
+        Some(k) => Some(parse_carnet(k)?),
     };
     if parts.next().is_some() {
         return None;
@@ -442,6 +499,32 @@ pub fn parse_genere(nom: &str) -> Option<Spec> {
         ordre: Ordre::ParPage,
         legende,
         en_tete,
+        carnet,
+    })
+}
+
+/// `k<degrés>w<mm>`, deux entiers sans signe : de 1 à [`CARNET_ANGLE_MAX`]
+/// degrés, de 0 à [`CARNET_BORD_MAX_MM`] millimètres. Hors de là, le nom est
+/// refusé tel qu'il est écrit, jamais ramené dans la fourchette.
+fn parse_carnet(k: &str) -> Option<Carnet> {
+    let (angle, bord) = k.strip_prefix('k')?.split_once('w')?;
+    // Pas de zéro initial : `k04w05` serait un second nom pour `k4w5`, et un
+    // nom a une seule écriture.
+    let chiffres = |s: &str| {
+        !s.is_empty()
+            && s.bytes().all(|b| b.is_ascii_digit())
+            && (s.len() == 1 || !s.starts_with('0'))
+    };
+    if !chiffres(angle) || !chiffres(bord) {
+        return None;
+    }
+    let (angle, bord) = (angle.parse::<u32>().ok()?, bord.parse::<u32>().ok()?);
+    if !(1..=CARNET_ANGLE_MAX as u32).contains(&angle) || bord > CARNET_BORD_MAX_MM as u32 {
+        return None;
+    }
+    Some(Carnet {
+        angle_deg: f64::from(angle),
+        bord_mm: f64::from(bord),
     })
 }
 
@@ -485,6 +568,7 @@ pub fn combinaisons() -> &'static [Spec] {
                         ordre: Ordre::ParPage,
                         legende,
                         en_tete: false,
+                        carnet: None,
                     });
                 }
             }
@@ -710,6 +794,7 @@ pub fn offerts() -> &'static [Spec] {
                 ordre: spec.ordre,
                 legende: spec.legende,
                 en_tete: spec.en_tete,
+                carnet: spec.carnet,
             });
             out.push(spec);
             out.extend(miroir);
@@ -732,7 +817,19 @@ fn spec_generee(nom: &str) -> Option<&'static Spec> {
 
 /// The one interpreter: parameters in, rectangles out, origin bottom-left
 /// like the PDF. `n` truncates a partially filled spread.
+///
+/// Pour un carnet, ce sont les **fenêtres** des photos (la case réelle : son
+/// ppi, son recadrage), droites ; l'angle et le bord sont dans [`cases`].
 pub fn slots(spec: &Spec, n: usize, g: &SpreadGeometry) -> Vec<Rect> {
+    if spec.carnet.is_some() {
+        return cases(spec, n, g).into_iter().map(|c| c.rect).collect();
+    }
+    cellules(spec, n, g)
+}
+
+/// Les cellules de la grille, avant tout carnet : celles d'une disposition
+/// droite.
+fn cellules(spec: &Spec, n: usize, g: &SpreadGeometry) -> Vec<Rect> {
     if spec.capacite == 0 {
         return Vec::new();
     }
@@ -793,6 +890,119 @@ pub fn slots(spec: &Spec, n: usize, g: &SpreadGeometry) -> Vec<Rect> {
     };
     v.truncate(n.max(1));
     v
+}
+
+/// Les cases d'une disposition, angle et bord compris. Pour tout ce qui n'est
+/// pas un carnet, ce sont les rectangles de [`slots`], droits et sans bord.
+///
+/// **Une case carnet est la plus grande photo qui tienne dans sa cellule une
+/// fois bord et angle posés** : la cellule de la grille est celle d'une
+/// disposition droite, déjà dans la boîte de contenu de sa page, et la
+/// fenêtre est calculée pour que la boîte tournée, bord compris, y tienne
+/// entière. C'est ce qui interdit le fond perdu, le pli et la marge **à la
+/// construction** : aucun nom, de n'importe quel angle ou bord du vocabulaire,
+/// ne produit une case qui en sorte. Le prévol le vérifie quand même
+/// (`case_carnet`), parce qu'un `album.json` se répare à la main.
+pub fn cases(spec: &Spec, n: usize, g: &SpreadGeometry) -> Vec<Case> {
+    let Some(carnet) = spec.carnet else {
+        return cellules(spec, n, g)
+            .into_iter()
+            .map(|rect| Case {
+                rect,
+                angle: 0.0,
+                bord_mm: 0.0,
+            })
+            .collect();
+    };
+    cellules(spec, n, g)
+        .into_iter()
+        .enumerate()
+        .map(|(i, cellule)| {
+            // Une page pleine saigne : sa « cellule » va jusqu'au bord du
+            // papier. Un carnet ne saigne jamais, il se pose dans la boîte de
+            // contenu de la page où tombe le centre de la cellule.
+            let boite = page_box(cellule.x + cellule.w / 2.0 > g.media_w / 2.0, g);
+            let cellule = dans(cellule, boite);
+            let angle = if i % 2 == 0 {
+                carnet.angle_deg
+            } else {
+                -carnet.angle_deg
+            };
+            let (rect, angle, bord_mm) = fenetre_carnet(cellule, angle, carnet.bord_mm);
+            Case {
+                rect,
+                angle,
+                bord_mm,
+            }
+        })
+        .collect()
+}
+
+/// En deçà, la fenêtre d'une case carnet n'est plus une photo.
+pub const FENETRE_MIN_MM: f64 = 1.0;
+
+/// L'intersection de deux rectangles. Une cellule déjà dans la boîte en sort
+/// inchangée.
+fn dans(r: Rect, boite: Rect) -> Rect {
+    let x0 = r.x.max(boite.x);
+    let y0 = r.y.max(boite.y);
+    let x1 = (r.x + r.w).min(boite.x + boite.w);
+    let y1 = (r.y + r.h).min(boite.y + boite.h);
+    Rect {
+        x: x0,
+        y: y0,
+        w: (x1 - x0).max(0.0),
+        h: (y1 - y0).max(0.0),
+    }
+}
+
+/// La fenêtre de la photo dans sa cellule : même rapport que la cellule,
+/// centrée, la plus grande dont la boîte tournée à `angle`, bord compris,
+/// tient dans la cellule. Avec `c = |cos|`, `s = |sin|` et `r = w/h`, la boîte
+/// d'une fenêtre de hauteur `k` mesure `k(rc + s) + 2b(c + s)` de large et
+/// `k(rs + c) + 2b(c + s)` de haut : deux bornes sur `k`, la plus serrée gagne.
+fn fenetre_carnet(cellule: Rect, angle_deg: f64, bord_mm: f64) -> (Rect, f64, f64) {
+    let (s, c) = angle_deg.to_radians().sin_cos();
+    let (s, c) = (s.abs(), c.abs());
+    let r = cellule.w / cellule.h;
+    // La plus petite hauteur de fenêtre acceptée, pour que largeur et hauteur
+    // gardent au moins `FENETRE_MIN_MM`.
+    let k_min = FENETRE_MIN_MM.max(FENETRE_MIN_MM / r);
+    let (k_largeur, k_hauteur) = (r * c + s, r * s + c);
+    // Un bord qui ne laisse pas `k_min` à la fenêtre est **réduit** jusqu'à le
+    // faire : jamais une fenêtre de zéro, jamais un aplat blanc plus large que
+    // la cellule. Si même sans bord la cellule est trop petite pour pencher,
+    // la case redevient droite : elle reste dans sa cellule, le prévol le dit.
+    let bord_max =
+        ((cellule.w - k_min * k_largeur).min(cellule.h - k_min * k_hauteur)) / (2.0 * (c + s));
+    let bord = if bord_max >= bord_mm {
+        bord_mm
+    } else {
+        bord_max.max(0.0)
+    };
+    let hauteur = |bord: f64, s: f64, c: f64| {
+        ((cellule.w - 2.0 * bord * (c + s)) / (r * c + s))
+            .min((cellule.h - 2.0 * bord * (c + s)) / (r * s + c))
+    };
+    let (angle, bord, k) = {
+        let k = hauteur(bord, s, c);
+        if k >= k_min - 1e-9 {
+            (angle_deg, bord, k)
+        } else {
+            (0.0, 0.0, cellule.h.min(cellule.w / r))
+        }
+    };
+    let (w, h) = (k * r, k);
+    (
+        Rect {
+            x: cellule.x + (cellule.w - w) / 2.0,
+            y: cellule.y + (cellule.h - h) / 2.0,
+            w,
+            h,
+        },
+        angle,
+        bord,
+    )
 }
 
 /// Templates a spread can switch to right now, judged the way the linter
@@ -898,6 +1108,188 @@ mod tests {
             gutter: 7.0,
             bleed: 3.0,
         }
+    }
+
+    /// Les mises en page d'essai des tests du carnet : formats de poche à
+    /// grand album, marges et gouttières différentes.
+    fn geoms() -> Vec<SpreadGeometry> {
+        [
+            (426.0, 216.0, 14.0, 7.0, 3.0),
+            (406.0, 256.0, 12.0, 6.0, 3.0),
+            (300.0, 156.0, 10.0, 5.0, 3.0),
+            (606.0, 306.0, 20.0, 10.0, 5.0),
+        ]
+        .into_iter()
+        .map(|(media_w, media_h, margin, gutter, bleed)| SpreadGeometry {
+            media_w,
+            media_h,
+            margin,
+            gutter,
+            bleed,
+        })
+        .collect()
+    }
+
+    /// Un nom `_k<degrés>w<mm>` se lit : l'angle et le bord sont ceux du nom,
+    /// et les cases penchent à tour de rôle, la première vers la gauche.
+    #[test]
+    fn un_nom_carnet_se_lit_et_les_cases_penchent_a_tour_de_role() {
+        let s = spec("g_1x1c_1x2c_k4w5").expect("le nom se lit");
+        assert_eq!(
+            s.carnet,
+            Some(Carnet {
+                angle_deg: 4.0,
+                bord_mm: 5.0
+            })
+        );
+        let cs = cases(s, 3, &geom());
+        assert_eq!(cs.len(), 3);
+        assert_eq!(
+            cs.iter().map(|c| c.angle).collect::<Vec<_>>(),
+            vec![4.0, -4.0, 4.0]
+        );
+        assert!(cs.iter().all(|c| c.bord_mm == 5.0));
+        // Le verso d'un carnet est un carnet.
+        let v = spec("g_1x1c_1x2c_k4w5_verso").expect("le verso se lit");
+        assert_eq!(v.carnet, s.carnet);
+        // Et avec une bande de légende.
+        let b = spec("g_1x1c_1x2c_b8_k4w5").expect("la bande et le carnet se lisent");
+        assert_eq!((b.legende, b.carnet), (8.0, s.carnet));
+    }
+
+    /// Le carnet est un nom que le moteur refuse tel qu'il est écrit : un
+    /// angle nul ou couché, un bord démesuré, un reste de nom, un chiffre
+    /// manquant. Refuser, jamais arrondir.
+    #[test]
+    fn un_nom_carnet_hors_vocabulaire_est_refuse() {
+        for nom in [
+            "g_1x1c_1x1c_k0w5",
+            "g_1x1c_1x1c_k16w5",
+            "g_1x1c_1x1c_k4w21",
+            "g_1x1c_1x1c_k4",
+            "g_1x1c_1x1c_kw5",
+            "g_1x1c_1x1c_k4w5_x",
+            "g_1x1c_1x1c_k4w5_k4w5",
+            "g_1x1c_1x1c_k-4w5",
+            // Pas d'alias : k04w05 ne se lit pas comme k4w5.
+            "g_1x1c_1x1c_k04w5",
+            "g_1x1c_1x1c_k4w05",
+            "g_1x1c_1x1c_k4w00",
+        ] {
+            assert!(parse_genere(nom).is_none(), "{nom} aurait dû être refusé");
+        }
+    }
+
+    /// Sans carnet, `cases` rend les rectangles de `slots` à l'identique :
+    /// aucun angle, aucun bord, et le bit près.
+    #[test]
+    fn sans_carnet_les_cases_sont_les_rectangles_d_hier() {
+        for g in geoms() {
+            for s in offerts() {
+                let rs = slots(s, s.capacite, &g);
+                let cs = cases(s, s.capacite, &g);
+                assert_eq!(rs.len(), cs.len(), "{}", s.nom);
+                for (r, c) in rs.iter().zip(&cs) {
+                    assert_eq!(
+                        [r.x, r.y, r.w, r.h].map(f64::to_bits),
+                        [c.rect.x, c.rect.y, c.rect.w, c.rect.h].map(f64::to_bits),
+                        "{}",
+                        s.nom
+                    );
+                    assert_eq!((c.angle, c.bord_mm), (0.0, 0.0), "{}", s.nom);
+                    let e = c.emprise();
+                    assert_eq!(
+                        [e.x, e.y, e.w, e.h].map(f64::to_bits),
+                        [r.x, r.y, r.w, r.h].map(f64::to_bits)
+                    );
+                }
+            }
+        }
+    }
+
+    /// **L'interdit tenu par construction** : la boîte tournée d'une case
+    /// carnet, bord compris, tient dans la boîte de contenu de sa page — donc
+    /// ni fond perdu, ni pli, ni marge. Mesuré sur quatre mises en page et sur
+    /// les angles et les bords extrêmes du vocabulaire.
+    #[test]
+    fn la_boite_tournee_d_une_case_carnet_reste_dans_sa_page() {
+        for g in geoms() {
+            for (angle, bord) in [(1, 0), (4, 5), (8, 12), (15, 20), (15, 0)] {
+                for nom in [
+                    format!("g_1x1c_1x1c_k{angle}w{bord}"),
+                    format!("g_v_2x2l_k{angle}w{bord}"),
+                    format!("g_1x2q_2x1c_k{angle}w{bord}"),
+                    format!("g_p_1x1f_k{angle}w{bord}"),
+                    format!("g_9x9c_9x9c_k{angle}w{bord}"),
+                    format!("g_4x4e_4x4e_k{angle}w{bord}"),
+                ] {
+                    let s = spec(&nom).unwrap_or_else(|| panic!("{nom} se lit"));
+                    for c in cases(s, s.capacite, &g) {
+                        assert!(c.rect.w > 0.0 && c.rect.h > 0.0, "{nom} : case vide");
+                        let boite =
+                            crate::pdf::page_box(c.rect.x + c.rect.w / 2.0 > g.media_w / 2.0, &g);
+                        for p in crate::scene::corners(
+                            &crate::scene::boite_externe(&c.rect, c.bord_mm),
+                            c.angle,
+                        ) {
+                            assert!(
+                                p.x >= boite.x - 1e-9
+                                    && p.x <= boite.x + boite.w + 1e-9
+                                    && p.y >= boite.y - 1e-9
+                                    && p.y <= boite.y + boite.h + 1e-9,
+                                "{nom} : le coin ({:.2}, {:.2}) sort de la page {boite:?}",
+                                p.x,
+                                p.y
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Un bord trop large pour sa cellule est réduit, jamais imprimé hors de
+    /// la page** : la fenêtre garde au moins un millimètre, le bord s'amincit
+    /// pour la lui laisser, et si la cellule est minuscule la case redevient
+    /// droite et sans bord. Le nom reste lisible ; le prévol dit la réduction.
+    #[test]
+    fn un_bord_trop_large_est_reduit_pour_garder_une_fenetre() {
+        for g in geoms() {
+            let s = spec("g_9x9c_9x9c_k15w20").unwrap();
+            let cs = cases(s, 2, &g);
+            for c in &cs {
+                assert!(
+                    c.rect.w >= 1.0 - 1e-9 && c.rect.h >= 1.0 - 1e-9,
+                    "fenêtre {}×{}",
+                    c.rect.w,
+                    c.rect.h
+                );
+                assert!(c.bord_mm < 20.0, "le bord n'a pas été réduit");
+            }
+            // Un bord qui tient reste celui du nom, au bit.
+            let tient = cases(spec("g_1x1c_1x1c_k4w5").unwrap(), 2, &g);
+            assert!(tient.iter().all(|c| c.bord_mm == 5.0));
+        }
+    }
+
+    /// Chaque carnet d'essai se lit : un nom que le parseur refuserait serait
+    /// écarté du dump en silence (`filter_map`), et la parité ne le verrait pas.
+    #[test]
+    fn les_carnets_d_essai_se_lisent_tous() {
+        for nom in CARNETS_D_ESSAI {
+            let s = spec(nom).unwrap_or_else(|| panic!("{nom} ne se lit pas"));
+            assert!(s.carnet.is_some(), "{nom}");
+        }
+    }
+
+    /// Le carnet n'entre dans aucune liste : ni le catalogue historique que le
+    /// Composer parcourt, ni les dispositions proposées. Seul un nom le
+    /// désigne.
+    #[test]
+    fn le_carnet_n_est_dans_aucune_liste() {
+        assert!(catalogue().iter().all(|s| s.carnet.is_none()));
+        assert!(offerts().iter().all(|s| s.carnet.is_none()));
+        assert!(combinaisons().iter().all(|s| s.carnet.is_none()));
     }
 
     /// The historic catalogue declares no band and no overlay: its geometry

@@ -85,6 +85,17 @@ fn est_nul(v: &f64) -> bool {
 }
 
 impl Object {
+    /// La boîte qui se mesure contre la coupe, le pli et la marge : `rect`, et
+    /// pour une case carnet **le même rectangle grandi de son bord blanc**,
+    /// parce que le blanc est de l'encre au regard de la guillotine. Sans bord,
+    /// `rect` lui-même.
+    pub fn boite(&self) -> Rect {
+        match self.role {
+            Role::Photo { bord_mm, .. } => boite_externe(&self.rect, bord_mm),
+            _ => self.rect,
+        }
+    }
+
     /// The four corners of the object, rotation included: bottom-left,
     /// bottom-right, top-right, top-left before the angle is applied.
     pub fn corners(&self) -> [Point; 4] {
@@ -114,6 +125,46 @@ pub fn corners(r: &Rect, angle_deg: f64) -> [Point; 4] {
         y: r.y + r.h / 2.0,
     };
     coins.map(|(x, y)| tourner(Point { x, y }, centre, angle_deg))
+}
+
+/// Le rectangle d'une case carnet **avec son bord blanc** : la fenêtre de la
+/// photo grandie de `bord_mm` de chaque côté. Sans bord, c'est la fenêtre
+/// elle-même, rendue telle quelle : une case droite mesure ce qu'elle mesurait
+/// avant que le bord existe.
+pub fn boite_externe(r: &Rect, bord_mm: f64) -> Rect {
+    if bord_mm == 0.0 {
+        return *r;
+    }
+    Rect {
+        x: r.x - bord_mm,
+        y: r.y - bord_mm,
+        w: r.w + 2.0 * bord_mm,
+        h: r.h + 2.0 * bord_mm,
+    }
+}
+
+/// La boîte droite qui enferme une case tournée, bord compris : ce qu'elle
+/// prend sur la page. À l'angle zéro et sans bord, la fenêtre elle-même.
+pub fn emprise(r: &Rect, angle_deg: f64, bord_mm: f64) -> Rect {
+    let externe = boite_externe(r, bord_mm);
+    if angle_deg == 0.0 {
+        return externe;
+    }
+    let cs = corners(&externe, angle_deg);
+    let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
+    let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for p in cs {
+        x0 = x0.min(p.x);
+        y0 = y0.min(p.y);
+        x1 = x1.max(p.x);
+        y1 = y1.max(p.y);
+    }
+    Rect {
+        x: x0,
+        y: y0,
+        w: x1 - x0,
+        h: y1 - y0,
+    }
 }
 
 /// One point turned around another, counter-clockwise, in the engine's frame.
@@ -166,6 +217,25 @@ pub fn traverse_le_pli(r: &Rect, angle_deg: f64, g: &SpreadGeometry) -> bool {
 /// is one language too few for a rule the linter now reads too.
 pub fn hors_marge(r: &Rect, angle_deg: f64, g: &SpreadGeometry) -> bool {
     distance_to_trim(r, angle_deg, g) < pdf::CAPTION_SAFE * g.margin
+}
+
+/// De combien une case carnet sort de **la boîte de contenu de sa page**, en
+/// millimètres, et zéro quand elle y tient entière. Ce qui se mesure est la
+/// boîte tournée **bord compris** (`Object::boite`), contre `page_box` de la
+/// page où tombe son centre : ni fond perdu, ni pli, ni marge, parce qu'une
+/// case carnet ne se rogne jamais et n'a donc aucune échappatoire à la coupe.
+pub fn debord_de_page(o: &Object, g: &SpreadGeometry) -> f64 {
+    let c = centre(&o.rect);
+    let page = pdf::page_box(c.x > g.media_w / 2.0, g);
+    corners(&o.boite(), o.angle)
+        .iter()
+        .map(|p| {
+            (page.x - p.x)
+                .max(p.x - (page.x + page.w))
+                .max(page.y - p.y)
+                .max(p.y - (page.y + page.h))
+        })
+        .fold(0.0, f64::max)
 }
 
 /// Whether two oriented rectangles overlap, corners included.
@@ -235,6 +305,11 @@ pub enum Role {
         src: String,
         focal: [f64; 2],
         zoom: f64,
+        /// Le bord blanc d'une case carnet (C-s1), en millimètres, tout autour
+        /// de la fenêtre. Absent d'une case droite : la scène d'avant reste
+        /// celle d'avant, fixture comprise.
+        #[serde(default, skip_serializing_if = "est_nul")]
+        bord_mm: f64,
     },
     /// The caption printed under one photo. `at` is the baseline: a set line
     /// is placed by where it sits, not by the box its ink happens to cover,
@@ -509,20 +584,24 @@ impl Scene {
         face_objet: &dyn Fn(&crate::model::Objet) -> Option<&'f crate::font::Embarquee>,
         mesure_titres: Option<&dyn Fn(&str, f64) -> f64>,
     ) -> Self {
-        let rects = pdf::slots_for(&spread.template, spread.slots.len(), g);
+        let cases = pdf::cases_for(&spread.template, spread.slots.len(), g);
+        // Ce que chaque case prend sur la page, bord et angle compris. Pour une
+        // case droite et sans bord, c'est sa fenêtre, au bit.
+        let emprises: Vec<Rect> = cases.iter().map(gabarit::Case::emprise).collect();
 
         let mut objects = Vec::with_capacity(spread.slots.len() + 2);
 
-        for (cell, (slot, rect)) in spread.slots.iter().zip(rects.iter()).enumerate() {
+        for (cell, (slot, case)) in spread.slots.iter().zip(cases.iter()).enumerate() {
             objects.push(Object {
-                angle: 0.0,
-                rect: *rect,
+                angle: case.angle,
+                rect: case.rect,
                 reading: cell,
                 role: Role::Photo {
                     cell,
                     src: slot.src.clone(),
                     focal: slot.focal,
                     zoom: slot.zoom,
+                    bord_mm: case.bord_mm,
                 },
             });
         }
@@ -531,7 +610,7 @@ impl Scene {
         // the whole spread comes last.
         let mut reading = spread.slots.len();
 
-        for (cell, (slot, rect)) in spread.slots.iter().zip(rects.iter()).enumerate() {
+        for (cell, (slot, rect)) in spread.slots.iter().zip(emprises.iter()).enumerate() {
             let Some(text) = legende_imprimee(slot, rect, g) else {
                 continue;
             };
@@ -563,7 +642,7 @@ impl Scene {
         }
 
         if let Some(text) = &spread.caption {
-            let at = pdf::caption_anchor(&spread.template, &rects, g);
+            let at = pdf::caption_anchor(&spread.template, &emprises, g);
             objects.push(Object {
                 angle: 0.0,
                 rect: ink_box(
@@ -622,7 +701,7 @@ impl Scene {
         self.objects
             .iter()
             .enumerate()
-            .map(|(i, o)| (i, distance_to_trim(&o.rect, o.angle, g)))
+            .map(|(i, o)| (i, distance_to_trim(&o.boite(), o.angle, g)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 }
@@ -1173,6 +1252,113 @@ mod tests {
             l(&long) < g.margin * 3.5,
             "l'encre vaut le proxy, pas le texte"
         );
+    }
+
+    /// C-s1 : une case carnet entre dans la scène avec son angle et son bord,
+    /// et son rectangle reste la fenêtre de la photo, celle dont se mesure le
+    /// ppi. Une case droite n'a ni l'un ni l'autre, et sa scène se sérialise
+    /// sans le champ : les fixtures d'avant restent celles d'avant.
+    #[test]
+    fn une_case_carnet_porte_son_angle_et_son_bord() {
+        let g = geom();
+        let s = spread("g_1x1c_1x1c_k4w5", 2);
+        let scene = Scene::of(&s, &g);
+        let fenetres = pdf::slots_for(&s.template, 2, &g);
+        let photos: Vec<_> = scene
+            .objects
+            .iter()
+            .filter(|o| matches!(o.role, Role::Photo { .. }))
+            .collect();
+        assert_eq!(photos.len(), 2);
+        assert_eq!(
+            photos.iter().map(|o| o.angle).collect::<Vec<_>>(),
+            vec![4.0, -4.0]
+        );
+        for (o, f) in photos.iter().zip(&fenetres) {
+            assert_eq!(o.rect.w.to_bits(), f.w.to_bits());
+            assert!(matches!(o.role, Role::Photo { bord_mm, .. } if bord_mm == 5.0));
+        }
+        let droit = Scene::of(&spread("duo", 2), &g);
+        let json = serde_json::to_string(&droit.objects[0]).unwrap();
+        assert!(!json.contains("bord_mm"), "{json}");
+        assert!(!json.contains("\"angle\""), "{json}");
+    }
+
+    /// La légende d'une case carnet pend sous la boîte tournée, bord compris,
+    /// et non sous la fenêtre : sinon elle s'imprimerait dans le bord blanc ou
+    /// sur la photo de la case voisine.
+    #[test]
+    fn la_legende_d_une_case_carnet_pend_sous_son_emprise() {
+        let g = geom();
+        let mut s = spread("g_1x1c_1x1c_k8w6", 2);
+        s.slots[0].caption = Some("la plage".into());
+        let scene = Scene::of(&s, &g);
+        let case = &gabarit::cases(gabarit::spec(&s.template).unwrap(), 2, &g)[0];
+        let emprise = case.emprise();
+        let at = scene
+            .objects
+            .iter()
+            .find_map(|o| match &o.role {
+                Role::PhotoCaption { at, .. } => Some(*at),
+                _ => None,
+            })
+            .expect("la légende est dans la scène");
+        assert_eq!(at.x.to_bits(), emprise.x.to_bits());
+        assert_eq!(
+            at.y.to_bits(),
+            (emprise.y - pdf::PHOTO_CAPTION_DROP_MM).to_bits()
+        );
+        assert!(at.y < case.rect.y - case.bord_mm, "plus bas que le bord");
+    }
+
+    /// Ce qui se mesure contre la coupe, c'est la boîte tournée **avec son
+    /// bord** : la fenêtre seule promettrait une marge que le papier blanc
+    /// n'a pas.
+    #[test]
+    fn la_distance_au_rognage_d_une_case_carnet_compte_son_bord() {
+        let g = geom();
+        let s = spread("g_1x1c_1x1c_k8w6", 2);
+        let scene = Scene::of(&s, &g);
+        let (_, d) = scene.closest_to_trim(&g).unwrap();
+        let attendue = scene
+            .objects
+            .iter()
+            .map(|o| {
+                let Role::Photo { bord_mm, .. } = o.role else {
+                    unreachable!()
+                };
+                distance_to_trim(&boite_externe(&o.rect, bord_mm), o.angle, &g)
+            })
+            .fold(f64::INFINITY, f64::min);
+        assert_eq!(d.to_bits(), attendue.to_bits());
+        let nue = scene
+            .objects
+            .iter()
+            .map(|o| distance_to_trim(&o.rect, o.angle, &g))
+            .fold(f64::INFINITY, f64::min);
+        assert!(d < nue, "le bord rapproche la case de la coupe");
+        assert!(d > 0.0, "et une case carnet ne la touche jamais");
+    }
+
+    /// Quel que soit le nom, **rien d'une case carnet ne sort de sa page** : à
+    /// la scène, la boîte tournée bord compris tient dans la boîte de contenu,
+    /// même quand le bord demandé dépasse la cellule.
+    #[test]
+    fn une_case_carnet_extreme_reste_dans_sa_page_a_la_scene() {
+        let g = geom();
+        for nom in [
+            "g_9x9c_9x9c_k15w20",
+            "g_4x4e_4x4e_k15w20",
+            "g_p_1x1f_k15w20",
+        ] {
+            let scene = Scene::of(&spread(nom, 2), &g);
+            for o in &scene.objects {
+                if matches!(o.role, Role::Photo { .. }) {
+                    assert!(o.rect.w >= 1.0 - 1e-9 && o.rect.h >= 1.0 - 1e-9, "{nom}");
+                    assert!(debord_de_page(o, &g) <= 1e-9, "{nom} sort de sa page");
+                }
+            }
+        }
     }
 
     /// A template nobody knows still renders one margined box, silently, the

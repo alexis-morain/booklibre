@@ -16,6 +16,14 @@ sur la page des releases.
 
 ### Added
 
+- Tilted photo cases in the engine (C-s1, engine and editor drawing only: no carnet family yet, no
+  layout offers one, the Composer never picks one). A layout whose name ends in `_k<degrees>w<mm>`
+  (for example `g_1x1c_1x1c_k4w5`) gives each photo a few degrees of tilt, alternating, and a white
+  border. A tilted case never bleeds and never crosses the fold: its turned box, border included,
+  is fitted inside its page's content box, and the preflight blocks it (`case_carnet`) if it ever
+  leaves. Print resolution is measured on the photo window, not on the turned box. Layouts without
+  it render the same PDF as before, byte for byte. Album schema 6: a build that does not know the
+  name would draw one margined box instead, so the older build refuses the file by name.
 - Stickers in the engine (S-s1, engine only: no picker yet, no sticker pack shipped, three test
   drawings for the tests): a sticker is a free object like an ornament, named by its pack and its
   identifier, drawn in colour from a compiled pack and kept in its box's aspect ratio. Its colours

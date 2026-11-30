@@ -78,6 +78,7 @@ import {
   angleEcran,
   avecRecadrage,
   corners,
+  emprise,
   encreDePage,
   fondA,
   gaucheCollee,
@@ -89,6 +90,7 @@ import {
   Role,
   SceneObject,
   sceneOf,
+  versRepereCase,
 } from "./scene";
 import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
 import { Cible } from "./contextuel";
@@ -299,8 +301,17 @@ export function SpreadView({
   const encreFond = (x: number, parDefaut: string): string | undefined =>
     fondA(scene, x, geom) === undefined ? undefined : encreDePage(scene, x, geom, parDefaut);
   const cellRects = new Map<number, Rect>();
+  // Ce que chaque case prend sur la page (sa fenêtre si elle est droite) :
+  // c'est sous elle que pend la légende. `cellRects` reste les fenêtres, dont
+  // se mesurent les ppi.
+  const empriseDeCase = new Map<number, Rect>();
+  const angleDeCase = new Map<number, number>();
   scene.objects.forEach((o) => {
-    if (o.role.role === "photo") cellRects.set(o.role.cell, o.rect);
+    if (o.role.role === "photo") {
+      cellRects.set(o.role.cell, o.rect);
+      empriseDeCase.set(o.role.cell, emprise(o.rect, o.angle, o.role.bordMm ?? 0));
+      angleDeCase.set(o.role.cell, o.angle);
+    }
   });
 
   // The alerts of every case, once, for both renderers and for the names
@@ -330,7 +341,9 @@ export function SpreadView({
     const problems: string[] = [];
     for (const o of scene.objects) {
       if (o.role.role !== "photo_caption") continue;
-      const cell = cellRects.get(o.role.cell);
+      // Sous ce que la case prend sur la page (enveloppe tournée d'une case
+      // carnet, sa fenêtre sinon) : la même largeur que le rendu de la légende.
+      const cell = empriseDeCase.get(o.role.cell);
       if (!cell) continue;
       // Below the trimmed page (full-bleed slots): the caption would print
       // in the bleed and be cut off entirely. Its baseline says so.
@@ -658,8 +671,11 @@ export function SpreadView({
     );
     // ⌥ affine : the same fifth of a pixel per pixel as the DOM renderer.
     const fine = e.altKey ? 0.2 : 1;
-    const dx = dx0 * fine;
-    const dy = dy0 * fine;
+    // Case carnet : le geste se ramène dans le repère de la case, comme au DOM.
+    const angle = angleDeCase.get(g.cell) ?? 0;
+    const rep = versRepereCase(dx0, dy0, angle);
+    const dx = rep.dx * fine;
+    const dy = rep.dy * fine;
     if (roomX <= ROOM_EPSILON && roomY <= ROOM_EPSILON) {
       if (!g.signale) {
         g.signale = true;
@@ -1004,6 +1020,8 @@ export function SpreadView({
                   key={`${role.src}-${cell}`}
                   src={role.src}
                   rect={o.rect}
+                  angle={o.angle}
+                  bordMm={role.bordMm ?? 0}
                   mm={mm}
                   focal={role.focal}
                   zoom={role.zoom}
@@ -1033,7 +1051,7 @@ export function SpreadView({
             // The ink the scene measured is what says whether the line runs
             // past its case.
             case "photo_caption": {
-              const cell = cellRects.get(role.cell);
+              const cell = empriseDeCase.get(role.cell);
               const over = cell !== undefined && o.rect.w > cell.w;
               const corpsPx = Math.max(PHOTO_CAPTION_SIZE_MM * mm * GROSSISSEMENT, 9);
               const { lignePx } = legendeSousSaCase({
@@ -1883,6 +1901,8 @@ function TextBlock({
 function CropPhoto({
   src,
   rect,
+  angle,
+  bordMm,
   mm,
   focal,
   zoom,
@@ -1898,6 +1918,10 @@ function CropPhoto({
 }: {
   src: string;
   rect: Rect;
+  /** Case carnet (C-s1) : l'angle du moteur, non retourné, et le bord blanc en
+   *  millimètres. Zéro et zéro pour une case droite. */
+  angle: number;
+  bordMm: number;
   mm: number;
   focal: [number, number];
   /** Shown: the gesture's draft while one is running, the album's otherwise. */
@@ -2033,8 +2057,13 @@ function CropPhoto({
       zoom,
     );
     const fine = e.altKey ? 0.2 : 1;
-    const dx = (e.clientX - g.x) * fine;
-    const dy = (e.clientY - g.y) * fine;
+    // Le cadre de recadrage est droit **dans le repère de la case** : la
+    // photo penche avec sa case, donc le geste de l'écran se ramène par la
+    // rotation inverse avant de se lire comme un déplacement de l'image.
+    // Angle nul : les deux nombres bruts, au bit.
+    const brutX = (e.clientX - g.x) * fine;
+    const brutY = (e.clientY - g.y) * fine;
+    const { dx, dy } = versRepereCase(brutX, brutY, angle);
     if (!g.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
     g.moved = true;
     // A drag that cannot move anything is the moment to say why, and to name
@@ -2084,6 +2113,10 @@ function CropPhoto({
     top: `${rect.y * mm}px`,
     width: `${rect.w * mm}px`,
     height: `${rect.h * mm}px`,
+    // Une case carnet tourne autour de son centre, son bord blanc dessiné
+    // sous la photo, dans la boîte tournée ; elle ne se rogne pas à la coupe.
+    ...(angle !== 0 ? { transform: `rotate(${angleEcran(angle)}deg)` } : {}),
+    ...(bordMm > 0 ? { boxShadow: `0 0 0 ${bordMm * mm}px #fff` } : {}),
   };
 
   return (
