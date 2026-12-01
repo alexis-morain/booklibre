@@ -9,88 +9,12 @@ sur la page des releases.
 
 ## [Non publié]
 
-> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 included**:
+> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 and 1.4.0 included**:
 > photos from a trip's public link stop at 960 × 1280, too small for a printed album. The entries
 > below describe code that ships but cannot be reached from the app until the import is turned
 > back on (`VITE_COLOPHON_VOYAGE=1` at build time). Albums already imported open as before.
 
 ### Added
-
-- "Background colour…" in a page's context menu: the page-background palette for the page you
-  clicked (left or right), one undo step. The Menu key and Shift+F10 open the spread's context menu
-  from the keyboard, so every entry in it is reachable without a mouse.
-- The carnet layout family (C-s2): 70 layouts for two to four photos, each photo tilted a few
-  degrees with a white border (two styles, `k3w5` soft and `k5w6` marked), measured at the layout
-  bench before they entered `gabarit::RETENUS_CARNET`. The layout picker names them (« Carnet : une par
-  page » / "Scrapbook: one per page") next to the straight layouts, on any album, and a carnet photo
-  is cropped, swapped and drawn on screen as it prints. A theme can ask for the family: Holidays,
-  Birthday (marked) and Family (soft) do, and the Composer then gives about every other spread of
-  two to four photos a carnet layout, where the photos fit one; Wedding and Newborn keep their calm
-  rhythm. An album with no theme, or with a theme that does not ask, composes exactly as before, and
-  every PDF without a carnet layout is byte for byte the same. CLI: `--theme <id>` composes under a
-  theme, as the creation screen does. `scripts/banc-gabarits.sh` composes from the versioned fiches
-  when the photos are not on the machine.
-- Tilted photo cases in the engine (C-s1, engine and editor drawing only: no carnet family yet, no
-  layout offers one, the Composer never picks one). A layout whose name ends in `_k<degrees>w<mm>`
-  (for example `g_1x1c_1x1c_k4w5`) gives each photo a few degrees of tilt, alternating, and a white
-  border. A tilted case never bleeds and never crosses the fold: its turned box, border included,
-  is fitted inside its page's content box, and the preflight blocks it (`case_carnet`) if it ever
-  leaves. Print resolution is measured on the photo window, not on the turned box. Layouts without
-  it render the same PDF as before, byte for byte. Album schema 6: a build that does not know the
-  name would draw one margined box instead, so the older build refuses the file by name.
-- Stickers in the engine (S-s1, engine only: no picker yet, no sticker pack shipped, three test
-  drawings for the tests): a sticker is a free object like an ornament, named by its pack and its
-  identifier, drawn in colour from a compiled pack and kept in its box's aspect ratio. Its colours
-  are its own, one per path (`fill`, `#rrggbb`), written `r g b rg` in the PDF and never recoloured
-  by the object. The SVG reader accepts `fill` and `fill-rule` on a path and refuses everything
-  else; a pack is refused at build time above 16 KB compressed or 24 colours per sticker. The
-  linter counts stickers lying on a photo (`sticker_sur_photo`) and warns without ever blocking;
-  the preflight keeps refusing anything crossing the fold or the cut. `album.json` moves to
-  schema 5; the 1.3.0 reads an album that carries a sticker as « unreadable » (nothing is lost, the
-  file is not rewritten). From this build on the schema version is read first, so a future schema
-  is refused by name. An album without stickers writes the same PDF as before, byte for byte.
-- The sticker pack (S-s3): 107 colour stickers drawn for Booklibre and given under CC0-1.0
-  (weddings, birthdays, holidays, newborns, family, from rings and cakes to palm trees and prams),
-  with a French and an English name each for screen readers. The picker now shows them, and each
-  theme offers its own first, the most obvious ones at the top. The pack adds about 165 KB to the
-  app. An album without stickers writes the same PDF as before, byte for byte.
-- The sticker picker (S-s2): a "Sticker" button next to "Ornament" in the properties column and a
-  "Sticker" entry in a page's context menu, one picker apart from the ornaments'. Stickers are
-  grouped by theme: the album's theme first, in the order the theme names them, then all the
-  others. Each button is named for VoiceOver in the screen's language; with no sticker pack
-  shipped yet, the picker says so in one sentence. A sticker is placed outside the photo boxes,
-  and moved, turned, resized, copied, pasted and deleted like any free object (the object's
-  colour never applies). The screen now draws every sticker the engine knows, as the preflight and
-  the PDF do, instead of showing "Sticker absent" for one the picker does not offer. About credits
-  each offered sticker pack with the licence and author read from its metadata.
-- Themes in the app: a "Theme" choice on the new-album screen ("No theme" ticked first) and in the
-  Typeface panel, each choice shown on your own photos (the cover and a spread, drawn by the same
-  renderer as the editor). Changing theme is one undo step; what you set yourself stays. The theme
-  is applied before the first composition, so its pace and captions count from the first album,
-  and a recomposition puts the theme's page backgrounds back on the spreads it rebuilds. Chapter
-  titles, the cover title and the spine are drawn in the theme's title typeface on screen, as in
-  the PDF, and the preflight counts missing glyphs in it.
-- Five starter themes (Wedding, Birthday, Holidays, Newborn, Family) and the six typefaces they
-  use (Cormorant Garamond, EB Garamond, Fraunces, Nunito, Caveat, Work Sans, SIL OFL 1.1), compiled
-  into the app and tried before the machine's own faces: the same themed album now writes the same
-  PDF on macOS, Windows and Linux. Engine only, the theme screen comes next.
-- A theme is now data (engine only for now, no screen yet, no theme shipped): a file in
-  `assets/themes/` naming a typeface, a cover colour, page colours, the caption setting, the
-  rhythm and the ornaments offered first. Applying one copies its values into the fields an album
-  already has and keeps only its name in `album.json`; removing it takes back what it set and
-  leaves what you changed. Titles (chapter captions, cover title, spine) can be set in their own
-  typeface (`police_titres`); without one the file printed is the one it always was.
-- A page can carry a background colour (engine only for now, no screen to pick it yet). Each
-  page of a spread takes its own plain colour in `album.json` (`fond_gauche`, `fond_droite`),
-  printed under everything else, bleed included, and stopping at the fold. Captions and text
-  blocks left in their default ink switch to whichever of the book's ink and the paper white
-  reads on it; a colour you chose is never changed. The preflight warns about a text that is
-  hard to read on its page. An album without a background prints the file it always did.
-
-- Pick a page background in the editor. The panel of a spread has a "Page background" control:
-  the cover's colour choices (paper white, cream, black, tones taken from the page's photo,
-  any other colour), for the left page, the right page or both, plus "Apply to all pages" and
-  "Remove from all pages". Every choice is a single undo step, and the web demo has it too.
 
 - Replace a trip's thumbnails with your original photos. A trip imported from its link
   only has 960 px thumbnails, almost all too small to print sharp. In the import summary,
@@ -193,6 +117,94 @@ sur la page des releases.
 - The linter measures a chapter's opening on the chapter's first photo, and in a
   trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
   albums are counted as before.
+
+### Fixed
+
+- After replacing a trip's thumbnails, the import summary no longer says "N photos too small
+  are left in the reserve" for photos that now have their original: it counts the ones still
+  too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
+
+## [1.4.0] - 2026-12-01
+
+### Added
+
+- "Background colour…" in a page's context menu: the page-background palette for the page you
+  clicked (left or right), one undo step. The Menu key and Shift+F10 open the spread's context menu
+  from the keyboard, so every entry in it is reachable without a mouse.
+- The carnet layout family (C-s2): 70 layouts for two to four photos, each photo tilted a few
+  degrees with a white border (two styles, `k3w5` soft and `k5w6` marked), measured at the layout
+  bench before they entered `gabarit::RETENUS_CARNET`. The layout picker names them (« Carnet : une par
+  page » / "Scrapbook: one per page") next to the straight layouts, on any album, and a carnet photo
+  is cropped, swapped and drawn on screen as it prints. A theme can ask for the family: Holidays,
+  Birthday (marked) and Family (soft) do, and the Composer then gives about every other spread of
+  two to four photos a carnet layout, where the photos fit one; Wedding and Newborn keep their calm
+  rhythm. An album with no theme, or with a theme that does not ask, composes exactly as before, and
+  every PDF without a carnet layout is byte for byte the same. CLI: `--theme <id>` composes under a
+  theme, as the creation screen does. `scripts/banc-gabarits.sh` composes from the versioned fiches
+  when the photos are not on the machine.
+- Tilted photo cases in the engine (C-s1, engine and editor drawing only: no carnet family yet, no
+  layout offers one, the Composer never picks one). A layout whose name ends in `_k<degrees>w<mm>`
+  (for example `g_1x1c_1x1c_k4w5`) gives each photo a few degrees of tilt, alternating, and a white
+  border. A tilted case never bleeds and never crosses the fold: its turned box, border included,
+  is fitted inside its page's content box, and the preflight blocks it (`case_carnet`) if it ever
+  leaves. Print resolution is measured on the photo window, not on the turned box. Layouts without
+  it render the same PDF as before, byte for byte. Album schema 6: a build that does not know the
+  name would draw one margined box instead, so the older build refuses the file by name.
+- Stickers in the engine (S-s1, engine only: no picker yet, no sticker pack shipped, three test
+  drawings for the tests): a sticker is a free object like an ornament, named by its pack and its
+  identifier, drawn in colour from a compiled pack and kept in its box's aspect ratio. Its colours
+  are its own, one per path (`fill`, `#rrggbb`), written `r g b rg` in the PDF and never recoloured
+  by the object. The SVG reader accepts `fill` and `fill-rule` on a path and refuses everything
+  else; a pack is refused at build time above 16 KB compressed or 24 colours per sticker. The
+  linter counts stickers lying on a photo (`sticker_sur_photo`) and warns without ever blocking;
+  the preflight keeps refusing anything crossing the fold or the cut. `album.json` moves to
+  schema 5; the 1.3.0 reads an album that carries a sticker as « unreadable » (nothing is lost, the
+  file is not rewritten). From this build on the schema version is read first, so a future schema
+  is refused by name. An album without stickers writes the same PDF as before, byte for byte.
+- The sticker pack (S-s3): 107 colour stickers drawn for Booklibre and given under CC0-1.0
+  (weddings, birthdays, holidays, newborns, family, from rings and cakes to palm trees and prams),
+  with a French and an English name each for screen readers. The picker now shows them, and each
+  theme offers its own first, the most obvious ones at the top. The pack adds about 165 KB to the
+  app. An album without stickers writes the same PDF as before, byte for byte.
+- The sticker picker (S-s2): a "Sticker" button next to "Ornament" in the properties column and a
+  "Sticker" entry in a page's context menu, one picker apart from the ornaments'. Stickers are
+  grouped by theme: the album's theme first, in the order the theme names them, then all the
+  others. Each button is named for VoiceOver in the screen's language; with no sticker pack
+  shipped yet, the picker says so in one sentence. A sticker is placed outside the photo boxes,
+  and moved, turned, resized, copied, pasted and deleted like any free object (the object's
+  colour never applies). The screen now draws every sticker the engine knows, as the preflight and
+  the PDF do, instead of showing "Sticker absent" for one the picker does not offer. About credits
+  each offered sticker pack with the licence and author read from its metadata.
+- Themes in the app: a "Theme" choice on the new-album screen ("No theme" ticked first) and in the
+  Typeface panel, each choice shown on your own photos (the cover and a spread, drawn by the same
+  renderer as the editor). Changing theme is one undo step; what you set yourself stays. The theme
+  is applied before the first composition, so its pace and captions count from the first album,
+  and a recomposition puts the theme's page backgrounds back on the spreads it rebuilds. Chapter
+  titles, the cover title and the spine are drawn in the theme's title typeface on screen, as in
+  the PDF, and the preflight counts missing glyphs in it.
+- Five starter themes (Wedding, Birthday, Holidays, Newborn, Family) and the six typefaces they
+  use (Cormorant Garamond, EB Garamond, Fraunces, Nunito, Caveat, Work Sans, SIL OFL 1.1), compiled
+  into the app and tried before the machine's own faces: the same themed album now writes the same
+  PDF on macOS, Windows and Linux. Engine only, the theme screen comes next.
+- A theme is now data (engine only for now, no screen yet, no theme shipped): a file in
+  `assets/themes/` naming a typeface, a cover colour, page colours, the caption setting, the
+  rhythm and the ornaments offered first. Applying one copies its values into the fields an album
+  already has and keeps only its name in `album.json`; removing it takes back what it set and
+  leaves what you changed. Titles (chapter captions, cover title, spine) can be set in their own
+  typeface (`police_titres`); without one the file printed is the one it always was.
+- A page can carry a background colour (engine only for now, no screen to pick it yet). Each
+  page of a spread takes its own plain colour in `album.json` (`fond_gauche`, `fond_droite`),
+  printed under everything else, bleed included, and stopping at the fold. Captions and text
+  blocks left in their default ink switch to whichever of the book's ink and the paper white
+  reads on it; a colour you chose is never changed. The preflight warns about a text that is
+  hard to read on its page. An album without a background prints the file it always did.
+- Pick a page background in the editor. The panel of a spread has a "Page background" control:
+  the cover's colour choices (paper white, cream, black, tones taken from the page's photo,
+  any other colour), for the left page, the right page or both, plus "Apply to all pages" and
+  "Remove from all pages". Every choice is a single undo step, and the web demo has it too.
+
+### Changed
+
 - **Decoration, one panel (feedback from the first try).** The "Ornament" and "Sticker" buttons and
   menu entries are merged into one "Decoration" button and one "Add decoration…" entry in a page's
   context menu, with one panel: the theme's stickers first, then the other stickers, then the
@@ -212,9 +224,6 @@ sur la page des releases.
 
 ### Fixed
 
-- After replacing a trip's thumbnails, the import summary no longer says "N photos too small
-  are left in the reserve" for photos that now have their original: it counts the ones still
-  too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
 - The keyboard went dead after closing the "Typeface", Recompose or Format panel: the key handler
   kept "a panel is open" until something else changed. It now follows the panel.
 - In the DOM renderer, dropping a photo on the white border of a tilted scrapbook case did nothing

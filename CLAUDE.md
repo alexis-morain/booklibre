@@ -10,7 +10,7 @@ Le glossaire du domaine est `CONTEXT.md`. Un synonyme dans un diff est un rappor
 qui attend.
 
 Logiciel libre d'albums photo : un dossier en entrée, composition automatique, tout
-modifiable, PDF prêt à imprimer. Tauri 2 (Rust + React), GPL-3.0, version 1.3.0 : `release.yml` refuse un tag
+modifiable, PDF prêt à imprimer. Tauri 2 (Rust + React), GPL-3.0, version 1.4.0 : `release.yml` refuse un tag
 si les quatre fichiers de version ou la section `## [X.Y.Z]` du CHANGELOG manquent. Depuis la
 1.1, la release compile le relais réel et les tarifs (variables du dépôt
 `BOOKLIBRE_RELAIS_REEL` et `BOOKLIBRE_TARIFS_REEL`), depuis la 1.3 l'API de l'aperçu
