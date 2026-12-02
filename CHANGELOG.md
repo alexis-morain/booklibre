@@ -16,6 +16,12 @@ sur la page des releases.
 
 ### Added
 
+- A waiting list for countries outside France: under the country choice in Order (and on its own
+  when France is the only country), "Not in France? Leave your address and we will write when
+  delivery opens in your country." opens a country list, an email field and a Send button. The
+  address goes to the relay (`POST /v1/waitlist`, `source: "app"`), is used only to tell you once
+  when delivery opens in your country, then deleted (after 24 months at the latest). Absent from
+  the Mac App Store edition and from any build without a relay.
 - Replace a trip's thumbnails with your original photos. A trip imported from its link
   only has 960 px thumbnails, almost all too small to print sharp. In the import summary,
   and in Page, Dates and places, "Photos d'origine" lets you pick the folder of your

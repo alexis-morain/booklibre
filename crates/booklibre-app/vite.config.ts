@@ -692,6 +692,14 @@ function relaisDev() {
     // Le Worker des tarifs (1.1-f) : une table fixe, sur la règle du
     // sandbox du 20/10 à peu près, sans réseau. `{"absent": true}` le retire
     // aussi, comme un build sans relais.
+    // La liste d'attente : un e-mail sans « @ » est refusé comme le relais
+    // (400 `email`), le reste réussit ; rien n'est gardé.
+    attente: (b) => {
+      if (relaisAbsent) throw new Error("reseau");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.email ?? ""))) throw new Error("email");
+      if (b.pays === "FR") throw new Error("pays_ouvert");
+      return null;
+    },
     "tarifs-offerts": () => !relaisAbsent,
     tarifs: () => {
       if (relaisAbsent) return null;

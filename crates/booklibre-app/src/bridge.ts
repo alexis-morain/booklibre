@@ -1605,6 +1605,12 @@ function relaisAppel<T>(commande: string, action: string, args: Record<string, u
  *  relais : Commander ne s'affiche alors pas. */
 export const relaisPays = () => relaisAppel<Pays[] | null>("relais_pays", "pays");
 
+/** Inscrit une adresse et un pays à la liste d'attente hors de France. Le
+ *  refus est un mot du moteur (`relais::code_d_attente`), lu par
+ *  `commande.ts::motAttente`. */
+export const relaisAttente = (email: string, pays: string, langue: string) =>
+  relaisAppel<void>("relais_attente", "attente", { email, pays, langue });
+
 /** Une ligne de la table des tarifs : le prix TTC en centimes de `de` pages
  *  à 200, de `pas` en `pas` ; null quand aucune livraison ne tient. */
 export type LigneTarifs = { de: number; pas: number; ttc_centimes: (number | null)[] };

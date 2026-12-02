@@ -9,6 +9,13 @@ import {
   Offre,
   Parcours,
   Pays,
+  Attente,
+  attentePrete,
+  avancerAttente,
+  emailPlausible,
+  motAttente,
+  paysEnAttente,
+  phraseAttente,
   aRelire,
   abandonnable,
   annulable,
@@ -754,5 +761,79 @@ describe("le prix « à partir de », la livraison et la référence", () => {
   it("raccourcit la référence à huit signes", () => {
     expect(referenceCourte("zNRsXsjGDfnOhog10i579Q")).toBe("zNRsXsjG");
     expect(referenceCourte("abc")).toBe("abc");
+  });
+});
+
+describe("la liste d'attente hors de France", () => {
+  afterEach(() => setLangue("en"));
+  const FR_SEUL: Pays[] = [{ code: "FR", nom: "France", require_state: false }];
+
+  it("offre les pays sans la France ni ceux que le relais ouvre, triés dans la langue", () => {
+    setLangue("fr");
+    const l = paysEnAttente([...FR_SEUL, { code: "BE", nom: "Belgique", require_state: false }], "fr");
+    const codes = l.map((p) => p.code);
+    expect(paysEnAttente(FR_SEUL, "fr")).toHaveLength(248); // ISO 3166-1 : 249 codes moins la France
+    expect(codes).not.toContain("FR");
+    expect(codes).not.toContain("BE");
+    expect(codes).toContain("DE");
+    expect(l.find((p) => p.code === "DE")?.nom).toBe("Allemagne");
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(l.map((p) => p.nom)).toEqual([...l.map((p) => p.nom)].sort((a, b) => a.localeCompare(b, "fr")));
+    expect(paysEnAttente(FR_SEUL, "en").find((p) => p.code === "DE")?.nom).toBe("Germany");
+  });
+
+  it("juge l'adresse comme le relais : une forme simple, 254 signes", () => {
+    expect(emailPlausible(" a@b.fr ")).toBe(true);
+    expect(emailPlausible("prenom.nom+x@sous.domaine.org")).toBe(true);
+    for (const mauvais of ["", "a", "a@b", "a@b.", "a b@c.fr", "@c.fr", "a@@c.fr", `${"a".repeat(250)}@b.fr`]) {
+      expect(emailPlausible(mauvais), mauvais).toBe(false);
+    }
+  });
+
+  it("n'envoie qu'avec un pays et une adresse, une fois, puis dit fait", () => {
+    let a: Attente = { etat: "ferme" };
+    a = avancerAttente(a, { type: "envoyer" });
+    expect(a).toEqual({ etat: "ferme" });
+    a = avancerAttente(a, { type: "ouvrir" });
+    expect(a).toEqual({ etat: "saisie", pays: "", email: "" });
+    a = avancerAttente(a, { type: "email", email: " a@b.fr " });
+    expect(attentePrete(a)).toBe(false);
+    expect(avancerAttente(a, { type: "envoyer" })).toBe(a);
+    a = avancerAttente(a, { type: "pays", code: "DE" });
+    expect(attentePrete(a)).toBe(true);
+    a = avancerAttente(a, { type: "envoyer" });
+    expect(a).toEqual({ etat: "envoi", pays: "DE", email: "a@b.fr" });
+    // un second clic pendant l'envoi ne fait rien
+    expect(avancerAttente(a, { type: "envoyer" })).toBe(a);
+    expect(avancerAttente(a, { type: "reussi" })).toEqual({ etat: "fait" });
+  });
+
+  it("rend la saisie intacte après un échec, et efface le mot dès qu'on corrige", () => {
+    let a: Attente = { etat: "envoi", pays: "DE", email: "a@b.fr" };
+    a = avancerAttente(a, { type: "echec", mot: "plus_tard" });
+    expect(a).toEqual({ etat: "saisie", pays: "DE", email: "a@b.fr", refus: "plus_tard" });
+    a = avancerAttente(a, { type: "email", email: "a@c.fr" });
+    expect(a).toEqual({ etat: "saisie", pays: "DE", email: "a@c.fr" });
+    expect(avancerAttente(a, { type: "fermer" })).toEqual({ etat: "ferme" });
+    expect(avancerAttente({ etat: "fait" }, { type: "ouvrir" })).toEqual({ etat: "fait" });
+  });
+
+  it("lit le mot du moteur sous toutes ses formes, et ignore le reste", () => {
+    expect(motAttente("plus_tard")).toBe("plus_tard");
+    expect(motAttente(new Error("pays_ouvert"))).toBe("pays_ouvert");
+    expect(motAttente("email")).toBe("email");
+    expect(motAttente("langue")).toBe("reseau");
+    expect(motAttente(undefined)).toBe("reseau");
+  });
+
+  it("dit chaque refus dans les deux langues", () => {
+    for (const l of ["fr", "en"] as const) {
+      setLangue(l);
+      for (const m of ["email", "pays", "pays_ouvert", "plus_tard", "reseau"] as const) {
+        expect(phraseAttente(m)).not.toMatch(/^attente\./);
+      }
+    }
+    setLangue("en");
+    expect(phraseAttente("plus_tard")).toContain("try again later");
   });
 });

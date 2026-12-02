@@ -488,6 +488,31 @@ impl Erreur {
     }
 }
 
+/// Le refus d'une inscription à la liste d'attente, en un mot que l'écran
+/// traduit : les cinq champs du relais (`email`, `pays`, `langue`, `source`,
+/// `corps`), `pays_ouvert` (on peut déjà y commander), `plus_tard` (limiteur
+/// 429, plafond du jour 503) et `reseau` pour tout le reste.
+pub fn code_d_attente(e: &Erreur) -> &'static str {
+    match e {
+        Erreur::Relais {
+            statut: 400,
+            erreur,
+        } => {
+            match ["email", "pays", "langue", "source", "corps", "pays_ouvert"]
+                .into_iter()
+                .find(|c| c == erreur)
+            {
+                Some(c) => c,
+                None => "reseau",
+            }
+        }
+        Erreur::Relais {
+            statut: 429 | 503, ..
+        } => "plus_tard",
+        _ => "reseau",
+    }
+}
+
 impl fmt::Display for Erreur {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -884,6 +909,20 @@ impl Relais<'_> {
         }
         let texte = self.post(&format!("/v1/orders/{id}/cancel"), Some(secret), &json!({}))?;
         Ok(lire::<R>(&texte, Some(secret))?.etat)
+    }
+
+    /// `POST /v1/waitlist` : une adresse et un pays hors des pays ouverts,
+    /// pour qu'on écrive une fois quand la livraison y ouvre. Aucun secret,
+    /// aucune intention : `source` vaut toujours `app`. Un 2xx suffit (le
+    /// relais rend 201 aussi pour un couple déjà inscrit, sans le dire).
+    pub fn liste_attente(&self, email: &str, pays: &str, langue: &str) -> Result<(), Erreur> {
+        let corps = json!({
+            "email": email,
+            "country": pays,
+            "lang": langue,
+            "source": "app",
+        });
+        self.post("/v1/waitlist", None, &corps).map(|_| ())
     }
 
     /// `POST /v1/orders/{id}/abandon` : le relais expire chez Stripe
@@ -1494,6 +1533,59 @@ mod tests {
             (r[0].0.as_str(), r[0].1.as_str(), r[0].2.as_deref()),
             ("GET", "https://relais.exemple/v1/countries", None)
         );
+    }
+
+    #[test]
+    fn la_liste_d_attente_poste_les_quatre_champs_du_contrat_sans_bearer() {
+        let t = Faux::new(&[(201, r#"{"ok": true}"#)]);
+        Relais {
+            base: BASE,
+            transport: &t,
+        }
+        .liste_attente("a@b.fr", "DE", "fr")
+        .unwrap();
+        let r = t.recu.borrow();
+        assert_eq!(
+            (r[0].0.as_str(), r[0].1.as_str(), r[0].2.as_deref()),
+            ("POST", "https://relais.exemple/v1/waitlist", None)
+        );
+        assert_eq!(
+            r[0].3,
+            json!({"email": "a@b.fr", "country": "DE", "lang": "fr", "source": "app"})
+        );
+    }
+
+    #[test]
+    fn les_refus_de_la_liste_d_attente_deviennent_un_mot_pour_l_ecran() {
+        let cas: [(u16, &str, &str); 9] = [
+            (400, r#"{"erreur": "email"}"#, "email"),
+            (400, r#"{"erreur": "pays"}"#, "pays"),
+            (400, r#"{"erreur": "pays_ouvert"}"#, "pays_ouvert"),
+            (400, r#"{"erreur": "corps"}"#, "corps"),
+            (400, r#"{"erreur": "inconnu"}"#, "reseau"),
+            (429, "", "plus_tard"),
+            (503, r#"{"erreur": "complet"}"#, "plus_tard"),
+            (500, "<html>", "reseau"),
+            (404, r#"{"erreur": "introuvable"}"#, "reseau"),
+        ];
+        for (statut, corps, attendu) in cas {
+            let t = Faux::new(&[(statut, corps)]);
+            let e = Relais {
+                base: BASE,
+                transport: &t,
+            }
+            .liste_attente("a@b.fr", "DE", "en")
+            .unwrap_err();
+            assert_eq!(code_d_attente(&e), attendu, "{statut} {corps}");
+        }
+        let e = Relais {
+            base: BASE,
+            transport: &Coupe,
+        }
+        .liste_attente("a@b.fr", "DE", "en")
+        .unwrap_err();
+        assert!(matches!(e, Erreur::Reseau(_)));
+        assert_eq!(code_d_attente(&e), "reseau");
     }
 
     #[test]
