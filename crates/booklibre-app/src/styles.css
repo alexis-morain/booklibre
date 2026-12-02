@@ -7073,3 +7073,55 @@ button.envoi-defaut-ou:focus-visible {
 .apercu-theme-planche .spread-canvas {
   position: static;
 }
+
+.attente-invite {
+  margin: 12px 0 0;
+  font-size: var(--fs-13);
+}
+
+.attente {
+  margin: 12px 0 0;
+  max-width: 460px;
+}
+
+.attente-champs {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
+  font-size: var(--fs-13);
+}
+
+.attente-champs select,
+.attente-champs input {
+  font: inherit;
+  font-size: var(--fs-13);
+  color: var(--ink);
+  background: var(--ground);
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+  padding: 4px 6px;
+  min-width: 0;
+}
+
+.attente-champs select:focus-visible,
+.attente-champs input:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+
+.attente-champs button {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.attente-refus {
+  margin: 8px 0 0;
+  font-size: var(--fs-13);
+  color: var(--ink);
+}
+
+.attente-fait {
+  margin: 12px 0 0;
+  font-size: var(--fs-13);
+}

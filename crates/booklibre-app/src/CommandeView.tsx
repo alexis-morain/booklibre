@@ -39,6 +39,7 @@ import {
   relaisEnvoyer,
   relaisNiveau,
   relaisOublier,
+  relaisAttente,
   relaisPays,
   relaisRelire,
 } from "./bridge";
@@ -49,6 +50,13 @@ import {
   Niveau,
   Parcours,
   Relais,
+  Pays,
+  Attente,
+  attentePrete,
+  avancerAttente,
+  motAttente,
+  paysEnAttente,
+  phraseAttente,
   aRelire,
   abandonnable,
   dejaPayee,
@@ -568,6 +576,10 @@ export function CommandeView({
             </div>
           )}
 
+          {(parcours.etape === "pays" || parcours.etape === "grille") && (
+            <ListeAttente ouverts={parcours.etape === "pays" ? parcours.pays : (parcours.livraison?.pays ?? [])} />
+          )}
+
           {parcours.etape === "envoi" && (
             <div className="commande-envoi">
               <p className="commande-explique" role="status">
@@ -845,5 +857,101 @@ export function Rassurance({ enFrance }: { enFrance: boolean }) {
         {enFrance && <li>{t("commande.rassure.france")}</li>}
       </ul>
     </aside>
+  );
+}
+
+
+/** « Pas en France ? » : une adresse et un pays que le relais n'ouvre pas
+ *  encore, pour qu'on écrive une fois quand la livraison y ouvre. Discrète
+ *  sous le choix du pays (et seule quand la France est le seul pays), elle
+ *  s'ouvre en trois champs ; la logique est `commande.ts::avancerAttente`. */
+function ListeAttente({ ouverts }: { ouverts: Pays[] }) {
+  const langue = useLangue();
+  const [a, envoyer] = useReducer(avancerAttente, { etat: "ferme" } as Attente);
+  const vivant = useRef(true);
+  useEffect(() => {
+    vivant.current = true;
+    return () => {
+      vivant.current = false;
+    };
+  }, []);
+  const pays = paysEnAttente(ouverts, langue);
+
+  const envoi = () => {
+    if (!attentePrete(a) || a.etat !== "saisie") return;
+    const { pays: code, email } = a;
+    envoyer({ type: "envoyer" });
+    relaisAttente(email.trim(), code, langue).then(
+      () => vivant.current && envoyer({ type: "reussi" }),
+      (e) => vivant.current && envoyer({ type: "echec", mot: motAttente(e) }),
+    );
+  };
+
+  if (a.etat === "ferme") {
+    return (
+      <p className="attente-invite">
+        <button type="button" className="link" onClick={() => envoyer({ type: "ouvrir" })}>
+          {t("attente.invite")}
+        </button>
+      </p>
+    );
+  }
+  if (a.etat === "fait") {
+    return (
+      <p className="attente-fait" role="status">
+        {t("attente.fait")}
+      </p>
+    );
+  }
+  const occupe = a.etat === "envoi";
+  return (
+    <form
+      className="attente"
+      aria-label={t("attente.groupe")}
+      onSubmit={(e) => {
+        e.preventDefault();
+        envoi();
+      }}
+    >
+      <div className="attente-champs">
+        <label htmlFor="attente-pays" className="attente-etiquette">
+          {t("attente.pays")}
+        </label>
+        <select
+          id="attente-pays"
+          value={a.pays}
+          disabled={occupe}
+          onChange={(e) => envoyer({ type: "pays", code: e.target.value })}
+        >
+          <option value="">{t("attente.pays.choisir")}</option>
+          {pays.map((p) => (
+            <option key={p.code} value={p.code}>
+              {p.nom}
+            </option>
+          ))}
+        </select>
+        <label htmlFor="attente-email" className="attente-etiquette">
+          {t("attente.email")}
+        </label>
+        <input
+          id="attente-email"
+          type="email"
+          autoComplete="email"
+          value={a.email}
+          disabled={occupe}
+          aria-invalid={a.etat === "saisie" && a.refus === "email" ? true : undefined}
+          onChange={(e) => envoyer({ type: "email", email: e.target.value })}
+        />
+        <button type="submit" className="envoi-exporter" disabled={occupe || !attentePrete(a)}>
+          {occupe ? t("attente.envoi") : t("attente.envoyer")}
+        </button>
+      </div>
+      {a.etat === "saisie" && a.refus && (
+        <p className="attente-refus" role="alert">
+          {phraseAttente(a.refus)}
+        </p>
+      )}
+      <p className="envoi-sub">{t("attente.usage")}</p>
+    </form>
   );
 }

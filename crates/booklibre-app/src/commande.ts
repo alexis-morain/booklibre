@@ -588,3 +588,109 @@ export function livreEnFrance(pays: Pays[]): boolean {
 export function referenceCourte(id: string): string {
   return id.slice(0, 8);
 }
+
+// ---- la liste d'attente hors de France --------------------------------------
+//
+// « Pas en France ? » : une adresse et un pays que le relais n'ouvre pas
+// encore (`POST /v1/waitlist`, par le moteur). Le moteur rend un mot de refus
+// (`relais::code_d_attente`), l'écran le traduit ; rien ici ne touche le
+// réseau.
+
+/** Les pays que la liste d'attente accepte : ISO 3166-1 alpha-2, sans la
+ *  France. Statique ; les pays que le relais ouvre déjà en sortent à
+ *  l'affichage (`paysEnAttente`). */
+const CODES_ATTENTE = (
+  "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
+  "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO " +
+  "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM " +
+  "JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP " +
+  "MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY " +
+  "QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN " +
+  "TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW"
+).split(" ");
+
+/** Les pays à offrir : la liste statique sans ceux que le relais ouvre déjà
+ *  (on y commande, pas besoin d'attendre), noms dans la langue de l'écran,
+ *  triés selon elle. */
+export function paysEnAttente(ouverts: Pays[], langue: Lang): { code: string; nom: string }[] {
+  const exclus = new Set(ouverts.map((p) => p.code.toUpperCase()));
+  let noms: Intl.DisplayNames | null = null;
+  try {
+    noms = new Intl.DisplayNames([langue], { type: "region" });
+  } catch {
+    /* un moteur sans DisplayNames laisse les codes */
+  }
+  const lieux = CODES_ATTENTE.filter((c) => c !== "FR" && !exclus.has(c)).map((code) => ({
+    code,
+    nom: noms?.of(code) ?? code,
+  }));
+  return lieux.sort((a, b) => a.nom.localeCompare(b.nom, langue));
+}
+
+/** Une forme simple, comme celle du relais : `local@domaine.tld`, sans
+ *  espace, 254 signes au plus. Le relais reste juge. */
+export function emailPlausible(email: string): boolean {
+  const e = email.trim();
+  return e.length <= 254 && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(e);
+}
+
+export type MotAttente = "email" | "pays" | "pays_ouvert" | "plus_tard" | "reseau";
+
+const MOTS_ATTENTE: MotAttente[] = ["email", "pays", "pays_ouvert", "plus_tard", "reseau"];
+
+/** Le mot de refus du moteur, quelle que soit la forme de l'échec (chaîne de
+ *  `invoke`, `Error` du harnais). Tout ce qu'on ne connaît pas est `reseau`,
+ *  y compris `langue`, `source` et `corps`, que l'app ne provoque jamais. */
+export function motAttente(e: unknown): MotAttente {
+  const s = (e instanceof Error ? e.message : String(e)).trim();
+  return MOTS_ATTENTE.find((m) => m === s) ?? "reseau";
+}
+
+export type Attente =
+  | { etat: "ferme" }
+  | { etat: "saisie"; pays: string; email: string; refus?: MotAttente }
+  | { etat: "envoi"; pays: string; email: string }
+  | { etat: "fait" };
+
+export type EvenementAttente =
+  | { type: "ouvrir" }
+  | { type: "fermer" }
+  | { type: "pays"; code: string }
+  | { type: "email"; email: string }
+  | { type: "envoyer" }
+  | { type: "reussi" }
+  | { type: "echec"; mot: MotAttente };
+
+/** L'envoi est-il permis ? Un pays choisi et une adresse plausible. */
+export function attentePrete(a: Attente): boolean {
+  return a.etat === "saisie" && a.pays !== "" && emailPlausible(a.email);
+}
+
+/** La machine de la ligne : fermée, saisie, envoi, fait. Un événement hors
+ *  de son état ne change rien. Un échec rend la saisie intacte, avec son
+ *  mot ; modifier un champ efface le mot. */
+export function avancerAttente(a: Attente, ev: EvenementAttente): Attente {
+  switch (ev.type) {
+    case "ouvrir":
+      return a.etat === "ferme" ? { etat: "saisie", pays: "", email: "" } : a;
+    case "fermer":
+      return a.etat === "saisie" ? { etat: "ferme" } : a;
+    case "pays":
+      return a.etat === "saisie" ? { etat: "saisie", pays: ev.code, email: a.email } : a;
+    case "email":
+      return a.etat === "saisie" ? { etat: "saisie", pays: a.pays, email: ev.email } : a;
+    case "envoyer":
+      return attentePrete(a) && a.etat === "saisie"
+        ? { etat: "envoi", pays: a.pays, email: a.email.trim() }
+        : a;
+    case "reussi":
+      return a.etat === "envoi" ? { etat: "fait" } : a;
+    case "echec":
+      return a.etat === "envoi" ? { etat: "saisie", pays: a.pays, email: a.email, refus: ev.mot } : a;
+  }
+}
+
+/** La phrase d'un refus. */
+export function phraseAttente(mot: MotAttente): string {
+  return t(`attente.erreur.${mot}` as Cle);
+}
