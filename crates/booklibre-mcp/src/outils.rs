@@ -64,6 +64,26 @@ fn erreur(e: anyhow::Error) -> String {
     format!("{e:#}")
 }
 
+/// Le rapport de prévol tel que le moteur le rend, plus un `slot` compté à
+/// partir de 1 à côté de chaque `case` (que le moteur compte à partir de 0) :
+/// c'est ce que `set_caption` attend. `planche` y compte déjà à partir de 1.
+fn prevol_json(rapport: &booklibre_core::prevol::PrevolReport) -> Value {
+    let mut v = serde_json::to_value(rapport).unwrap_or(Value::Null);
+    if let Some(defauts) = v.get_mut("defauts").and_then(Value::as_array_mut) {
+        for d in defauts {
+            if let Some(c) = d.get("case").and_then(Value::as_u64) {
+                d["slot"] = json!(c + 1);
+            }
+        }
+    }
+    v
+}
+
+const NOTE_PREVOL: &str = "`planche` is the spread number from 1, as in these tools; `case` is \
+                           the engine's slot index from 0, and `slot` the same slot from 1, \
+                           as set_caption takes it. `bloquant` issues stop the printer; the \
+                           others are warnings, or (resolution) the author's call.";
+
 // ---------------------------------------------------------------------------
 // Lecture
 // ---------------------------------------------------------------------------
@@ -189,7 +209,7 @@ pub fn preflight(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     let p = profil(profile)?;
     // Comme la fenêtre : l'album seul, sans juger les PDF posés à côté.
     let rapport = booklibre_core::prevol::prevol_album(&dir, p).map_err(erreur)?;
-    ok(json!({"profile": p.id, "report": rapport}))
+    ok(json!({"profile": p.id, "report": prevol_json(&rapport), "note": NOTE_PREVOL}))
 }
 
 pub fn list_reserve(racines: &Racines, album: &str, spread: Option<usize>) -> R {
@@ -643,7 +663,12 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     }
     // Le prévol relu sur les fichiers qui viennent d'être écrits.
     let rapport = booklibre_core::prevol::prevol(&dir, p).map_err(erreur)?;
-    ok(json!({"files": fichiers, "profile": p.id, "preflight": rapport}))
+    ok(json!({
+        "files": fichiers,
+        "profile": p.id,
+        "preflight": prevol_json(&rapport),
+        "note": NOTE_PREVOL,
+    }))
 }
 
 pub fn undo(racines: &Racines, album: &str) -> R {

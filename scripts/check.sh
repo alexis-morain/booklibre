@@ -27,6 +27,8 @@ fi
 "$PY" scripts/asc-envoi.py --test
 
 cargo build --release
+# Le serveur MCP compris : `crates/booklibre-mcp/tests/serveur.rs` lance le
+# binaire et lui parle en stdio, outil par outil, refus compris.
 cargo test --workspace
 
 # L'actif de carte (P-s4) se recompile à l'octet près à partir de Natural Earth.

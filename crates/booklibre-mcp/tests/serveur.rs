@@ -302,6 +302,11 @@ fn les_outils_de_lecture() {
     let prevol = c.json("preflight", json!({"album": chemin(&album)}));
     assert_eq!(prevol["profile"], booklibre_core::printer::PROFIL_DEFAUT);
     assert!(prevol["report"]["ok"].is_boolean(), "{prevol}");
+    for d in prevol["report"]["defauts"].as_array().unwrap() {
+        if let Some(c) = d["case"].as_u64() {
+            assert_eq!(d["slot"], json!(c + 1), "{d}");
+        }
+    }
     let lulu = c.json(
         "preflight",
         json!({"album": chemin(&album), "profile": "lulu"}),
