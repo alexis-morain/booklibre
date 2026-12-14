@@ -26,3 +26,8 @@ jiff.workspace = true
 # du Mac App Store. Déjà dans le Cargo.lock : aucune licence neuve.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# Le marqueur d'un album ouvert (`ouvert`) demande si un processus vit. Déjà
+# dans le Cargo.lock par d'autres crates : aucune licence neuve.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }

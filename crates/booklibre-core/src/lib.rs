@@ -33,6 +33,7 @@ pub mod maison;
 pub mod meta;
 pub mod model;
 pub mod ornement;
+pub mod ouvert;
 pub mod pdf;
 pub mod pdfx;
 pub mod pipeline;

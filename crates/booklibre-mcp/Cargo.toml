@@ -1,0 +1,22 @@
+[package]
+name = "booklibre-mcp"
+description = "Booklibre MCP server: lets an AI assistant read, edit and export an album over stdio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "booklibre-mcp"
+path = "src/main.rs"
+
+[dependencies]
+booklibre-core = { path = "../booklibre-core" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Le SDK officiel de Model Context Protocol (Apache-2.0), et tokio qu'il
+# demande. Licences auditées avant la première ligne, arbre compris (PR).
+rmcp = { version = "3.13", features = ["server", "transport-io", "macros"] }
+tokio = { version = "1", features = ["rt", "macros", "io-std"] }
+base64 = "0.22"

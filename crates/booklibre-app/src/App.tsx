@@ -67,6 +67,7 @@ import {
   renderPdf,
   revoirDossier,
   saveAlbum,
+  fermerAlbum,
   ecrireAlbum,
   albumOuverture,
   datesFiables,
@@ -1471,6 +1472,9 @@ export default function App() {
       return;
     }
     if (!(await save(false))) return;
+    // Le marqueur d'album ouvert quitte le dossier : un échec ne retient pas
+    // la fermeture, le marqueur d'un processus qui quitte ne bloque rien.
+    await fermerAlbum().catch(() => {});
     setHist(null);
     setOpened(null);
     setSavedAlbum(null);

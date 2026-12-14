@@ -58,6 +58,33 @@ struct AppState {
     /// qu'il a reçues. Hors de l'édition App Store, qui n'a pas d'aperçu.
     #[cfg(not(feature = "mas"))]
     apercu: Mutex<Option<apercu::EnCours>>,
+    /// Le dossier où cette fenêtre a posé `.booklibre-ouvert` : l'album
+    /// ouvert, que le serveur MCP n'écrit pas tant qu'il porte le marqueur.
+    marque: Mutex<Option<PathBuf>>,
+}
+
+/// Passer le marqueur d'album ouvert de l'album tenu à `nouveau` : celui
+/// d'avant le perd (sauf si c'est le même), le nouveau le reçoit ; `None`
+/// le retire seulement (fermer, quitter). Un échec d'écriture ne ferme rien,
+/// il se dit au journal : l'album s'ouvre quand même.
+fn changer_de_marqueur(tenu: &mut Option<PathBuf>, nouveau: Option<&Path>) {
+    if let Some(ancien) = tenu.take() {
+        if Some(ancien.as_path()) != nouveau {
+            booklibre_core::ouvert::retirer(&ancien);
+        }
+    }
+    if let Some(dir) = nouveau {
+        if let Err(e) = booklibre_core::ouvert::poser(dir) {
+            booklibre_core::log::line(&format!("marqueur d'album ouvert : {e}"));
+        }
+        *tenu = Some(dir.to_path_buf());
+    }
+}
+
+/// La fenêtre est revenue à l'écran de création : l'album n'est plus ouvert.
+#[tauri::command]
+fn fermer_album(state: State<'_, AppState>) {
+    changer_de_marqueur(&mut state.marque.lock().unwrap(), None);
 }
 
 /// Le dossier préparé, et ce que la commande en lit.
@@ -240,6 +267,7 @@ fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<Open
     let dossier_a_revoir =
         cfg!(all(target_os = "macos", feature = "mas")) && !signet::lisible(root);
     *state.acces.lock().unwrap() = acces;
+    changer_de_marqueur(&mut state.marque.lock().unwrap(), Some(&dir));
     let thumb_srcs = thumbs.keys().cloned().collect();
     *state.open.lock().unwrap() = Some(Opened {
         dir: dir.clone(),
@@ -3549,6 +3577,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             open_album,
+            fermer_album,
             theme_faces,
             reparer_police,
             theme_face_octets,
@@ -3654,8 +3683,17 @@ pub fn run() {
             voyage_importer,
             reveal_data_dir
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        // Quitter retire le marqueur de l'album ouvert. Un plantage le laisse,
+        // et son PID mort le rend sans effet.
+        .run(|app, evenement| {
+            if let tauri::RunEvent::Exit = evenement {
+                if let Some(state) = app.try_state::<AppState>() {
+                    changer_de_marqueur(&mut state.marque.lock().unwrap(), None);
+                }
+            }
+        });
 }
 
 #[cfg(test)]
@@ -3670,6 +3708,38 @@ mod tests {
             .canonicalize()
             .ok()?;
         dir.join("album.json").is_file().then_some(dir)
+    }
+
+    /// Le marqueur d'album ouvert suit l'album : posé à l'ouverture, passé
+    /// au suivant, retiré à la fermeture. Le serveur MCP le lit par la même
+    /// fonction du moteur (`ouvert::ouvert_ailleurs`).
+    #[test]
+    fn le_marqueur_suit_l_album_ouvert() {
+        let base = std::env::temp_dir().join(format!("booklibre-marque-{}", std::process::id()));
+        let (a, b) = (base.join("a"), base.join("b"));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let ouvert = |d: &Path| booklibre_core::ouvert::ouvert_ailleurs(d).is_some();
+        let mut tenu = None;
+        changer_de_marqueur(&mut tenu, Some(&a));
+        assert!(ouvert(&a) && !ouvert(&b));
+        assert_eq!(
+            booklibre_core::ouvert::lire(&a).unwrap().pid,
+            std::process::id()
+        );
+        // Rouvrir le même album le garde marqué.
+        changer_de_marqueur(&mut tenu, Some(&a));
+        assert!(ouvert(&a));
+        // En ouvrir un autre déplace le marqueur.
+        changer_de_marqueur(&mut tenu, Some(&b));
+        assert!(!ouvert(&a) && ouvert(&b));
+        // Fermer, ou quitter, le retire.
+        changer_de_marqueur(&mut tenu, None);
+        assert!(!ouvert(&a) && !ouvert(&b));
+        assert!(!b.join(booklibre_core::ouvert::MARQUEUR).exists());
+        assert!(tenu.is_none());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// L'écriture automatique n'écrit que l'album : les propositions et les
@@ -4292,6 +4362,9 @@ mod tests {
         assert_eq!(conf["productName"], "Booklibre");
         assert_eq!(conf["app"]["windows"][0]["title"], "Booklibre");
         assert_eq!(conf["identifier"], "fr.morain.colophon");
+        // Le serveur MCP trouve les albums de l'app par cette constante du
+        // moteur : elle doit nommer le même dossier que Tauri.
+        assert_eq!(conf["identifier"], booklibre_core::maison::IDENTIFIANT_APP);
         assert_eq!(
             conf["bundle"]["windows"]["wix"]["upgradeCode"],
             "cb2663c5-3aee-5fd5-af7a-926975a728b8"

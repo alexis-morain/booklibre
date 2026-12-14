@@ -967,6 +967,13 @@ export async function ecrireAlbum(album: Album): Promise<void> {
   return posterAlbum(album);
 }
 
+/** L'album n'est plus ouvert dans la fenêtre : le marqueur
+ *  `.booklibre-ouvert` quitte son dossier, et le serveur MCP peut y écrire.
+ *  Le harnais n'en pose aucun. */
+export async function fermerAlbum(): Promise<void> {
+  if (inTauri) return invoke("fermer_album");
+}
+
 /** The album as it opened, for « Revenir à l'ouverture de la séance ». The
  *  harness keeps no copy. */
 export async function albumOuverture(): Promise<Album> {
