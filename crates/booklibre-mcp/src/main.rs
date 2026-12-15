@@ -12,6 +12,7 @@ mod maquette;
 mod ops;
 mod outils;
 mod racines;
+mod rendu;
 mod repere;
 
 use base64::Engine;
@@ -107,6 +108,32 @@ struct UnePlanche {
     album: String,
     /// Spread number, from 1.
     spread: usize,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Regarder {
+    /// The album: its folder name as list_albums gives it, or an absolute path.
+    album: String,
+    /// Spread number, from 1.
+    spread: usize,
+    /// "pdf" (default): the real page, rasterised from the PDF the engine writes.
+    /// "mockup": a fast sketch with no fonts.
+    mode: Option<String>,
+    /// A region to inspect in detail (real render only): x, y, w, h in mm from the
+    /// TOP-LEFT of the spread sheet, bleed included, as in read_spread.
+    zoom: Option<Zone>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Zone {
+    /// Left edge, mm.
+    x: f64,
+    /// Top edge, mm.
+    y: f64,
+    /// Width, mm.
+    w: f64,
+    /// Height, mm.
+    h: f64,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -254,14 +281,41 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "A PNG mockup of one spread (about 1600 px wide): photos at their crop from the thumbnails, texts as numbered colour blocks. Not the print: the PDF is the reference. Reads only."
+        description = "A PNG of one spread (1600 px wide): by default the REAL page, rasterised from the PDF the engine writes (fonts, backgrounds, stickers, crops, adjustments), the first time in a few seconds and then from a cache until the album changes. Pass zoom {x, y, w, h} in mm to inspect a detail at high resolution, or mode \"mockup\" for a fast sketch with no fonts. The answer says which one you got. Writes only a cache in the album's .booklibre-mcp folder."
     )]
     async fn view_spread(
         &self,
-        Parameters(p): Parameters<UnePlanche>,
+        Parameters(p): Parameters<Regarder>,
     ) -> Result<CallToolResult, ErrorData> {
         executer(&self.racines, move |r| {
-            outils::view_spread(r, &p.album, p.spread)
+            let zoom = p.zoom.map(|z| rendu::Region {
+                x: z.x,
+                y: z.y,
+                w: z.w,
+                h: z.h,
+            });
+            outils::view_spread(
+                r,
+                &p.album,
+                p.spread,
+                outils::Regard {
+                    mode: p.mode.as_deref(),
+                    zoom,
+                },
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "A PNG of the whole cover sheet, flat (back cover, spine, front), as the printer would receive it: the real render, with the ink measured (cover_ink_percent) and a warning cover_nearly_blank under 5 %. Printer profile cloudprinter by default. Writes only a cache in the album's .booklibre-mcp folder."
+    )]
+    async fn view_cover(
+        &self,
+        Parameters(p): Parameters<Prevol>,
+    ) -> Result<CallToolResult, ErrorData> {
+        executer(&self.racines, move |r| {
+            outils::view_cover(r, &p.album, p.profile.as_deref())
         })
         .await
     }
@@ -828,7 +882,7 @@ impl Booklibre {
                  booklibre tools.\n\n\
                  1. compose_album (photos: {photos}). Note the `folder` it returns: it names the \
                     album in every other tool.\n\
-                 2. read_album for the overview, then for EVERY spread: view_spread to look at it, \
+                 2. read_album for the overview, then for EVERY spread: view_spread to look at it (view_cover for the cover), \
                     and read_spread when you need exact numbers. Judge as a designer would: photos \
                     cropped on a face or a horizon, a cramped or empty layout, a caption in the \
                     wrong place, a spread that repeats its neighbour.\n\
@@ -848,7 +902,7 @@ impl Booklibre {
     }
 }
 
-const INSTRUCTIONS: &str = "Booklibre turns a folder of photos into a print-ready photo album, and this server edits it as the app's editor does. Name an album by its folder name (list_albums gives it) or its absolute path; two albums with the same name are refused until you give the path. Spreads, slots and free objects are numbered from 1. Lengths are millimetres, origin at the TOP-LEFT of the spread sheet (bleed included), x to the right, y downwards, the same frame as the view_spread image; a box is its top-left corner plus w and h, an angle is counter-clockwise degrees around the centre; the fold is x = sheet width / 2. Every write rewrites album.json after saving a snapshot: undo, redo and history walk through the last twenty; apply_edits runs several edits all-or-nothing as one step. Writes refuse an album open in the Booklibre app. Errors carry a stable code and say which tool or argument to fix. view_spread is a mockup: the PDF (export_pdf) is the reference. A good loop: compose_album, then read_album and view_spread on each spread, fix with the edit tools, preflight, export_pdf. Nothing goes over the network: ordering, quotes and sharing stay with the person.";
+const INSTRUCTIONS: &str = "Booklibre turns a folder of photos into a print-ready photo album, and this server edits it as the app's editor does. Name an album by its folder name (list_albums gives it) or its absolute path; two albums with the same name are refused until you give the path. Spreads, slots and free objects are numbered from 1. Lengths are millimetres, origin at the TOP-LEFT of the spread sheet (bleed included), x to the right, y downwards, the same frame as the view_spread image; a box is its top-left corner plus w and h, an angle is counter-clockwise degrees around the centre; the fold is x = sheet width / 2. Every write rewrites album.json after saving a snapshot: undo, redo and history walk through the last twenty; apply_edits runs several edits all-or-nothing as one step. Writes refuse an album open in the Booklibre app. Errors carry a stable code and say which tool or argument to fix. view_spread and view_cover show the real page (the PDF the engine writes); mode \"mockup\" is a fast sketch. A good loop: compose_album, then read_album and view_spread on each spread, fix with the edit tools, preflight, export_pdf. Nothing goes over the network: ordering, quotes and sharing stay with the person.";
 
 const DOC_CONVENTIONS: &str = include_str!("../../../docs/mcp.md");
 const URI_CONVENTIONS: &str = "booklibre://docs/conventions";

@@ -327,17 +327,82 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
     }))
 }
 
-pub fn view_spread(racines: &Racines, album: &str, spread: usize) -> R {
+/// Les arguments de `view_spread` au-delà de l'album et de la planche.
+pub struct Regard<'a> {
+    /// `pdf` (le vrai rendu, par défaut) ou `mockup`.
+    pub mode: Option<&'a str>,
+    /// Une région à inspecter, en mm, repère des outils.
+    pub zoom: Option<crate::rendu::Region>,
+}
+
+fn mode_vrai(mode: Option<&str>, zoom: bool) -> Result<bool, Erreur> {
+    match mode {
+        None | Some("pdf") => Ok(true),
+        Some("mockup") if zoom => Err(Erreur::argument(
+            "zoom",
+            "needs the real render: drop `zoom`, or use mode \"pdf\" (the default). The mockup has no detail to inspect.",
+        )),
+        Some("mockup") => Ok(false),
+        Some(_) => Err(Erreur::argument(
+            "mode",
+            "is not known: \"pdf\" (the real page, default) or \"mockup\" (fast, no fonts).",
+        )),
+    }
+}
+
+fn reel(e: String) -> Erreur {
+    Erreur::new(
+        "render_error",
+        format!("{e}. Try mode \"mockup\" for a rough look, or fix the album (missing photos?)."),
+    )
+}
+
+pub fn view_spread(racines: &Racines, album: &str, spread: usize, regard: Regard<'_>) -> R {
     let dir = racines.album(album)?;
     let a = ecriture::lire(&dir)?;
     let i = indice("spread", spread, a.spreads.len())?;
+    if let Some(z) = &regard.zoom {
+        if ![z.x, z.y, z.w, z.h].iter().all(|v| v.is_finite()) || z.w <= 0.0 || z.h <= 0.0 {
+            return Err(Erreur::argument(
+                "zoom",
+                "needs finite x, y and a positive w, h, in mm from the TOP-LEFT of the spread sheet.",
+            ));
+        }
+    }
+    if mode_vrai(regard.mode, regard.zoom.is_some())? {
+        let v = crate::rendu::planche(&dir, &a, i, regard.zoom).map_err(reel)?;
+        let zone = &v.region;
+        let texte = format!(
+            "REAL RENDER: this is the page the printer would get, rasterised from the PDF the \
+             engine writes (fonts, colours and crops as in the export; photos at {} dpi). \
+             Spread {spread}, {}×{} px, one pixel is {:.4} mm. Region shown: x {:.1}, y {:.1}, \
+             {:.1} × {:.1} mm of the {:.1} × {:.1} mm sheet (bleed included; the trim is inside it). \
+             Coordinates are mm from the top-left of the sheet, as in read_spread. Ink: {:.1} % \
+             of the pixels are not white. {} in {:.1} s. Pass `zoom` {{x, y, w, h}} (mm) to inspect \
+             a detail, `mode: \"mockup\"` for the quick sketch.",
+            if regard.zoom.is_some() { 300 } else { 150 },
+            v.largeur,
+            v.hauteur,
+            v.mm_par_px,
+            zone.x,
+            zone.y,
+            zone.w,
+            zone.h,
+            v.feuille.0,
+            v.feuille.1,
+            v.encre,
+            if v.depuis_le_cache { "From the cache" } else { "Rendered" },
+            v.duree_s,
+        );
+        return Ok(Reponse::Image { png: v.png, texte });
+    }
     let m = crate::maquette::rendre(&dir, &a, i).map_err(|e| Erreur::new("render_error", e))?;
     let texte = format!(
-        "This is a mockup of spread {spread}, not the printed page: the PDF is the reference \
-         (export_pdf). Photos are their thumbnails at their crop, without colour adjustments; \
-         texts and free objects are numbered colour blocks, with no font rendering; the dotted \
-         frame is the trim, the dotted vertical line the fold. {}×{} px, so one pixel is \
-         {:.4} mm; coordinates in the block list below follow the image ({}).\nBlocks: {}",
+        "MOCKUP, not the printed page (view_spread without `mode` gives the real render): \
+         photos are their thumbnails at their crop, without colour adjustments; texts and free \
+         objects are numbered colour blocks, with no font rendering; the dotted frame is the trim, \
+         the dotted vertical line the fold. {}×{} px, so one pixel is {:.4} mm; coordinates in the \
+         block list below follow the image ({}).\nBlocks: {}",
         m.largeur,
         m.hauteur,
         booklibre_core::pdf::geometry(&a).media_w / f64::from(m.largeur),
@@ -345,6 +410,56 @@ pub fn view_spread(racines: &Racines, album: &str, spread: usize) -> R {
         serde_json::to_string(&m.legende).unwrap_or_default()
     );
     Ok(Reponse::Image { png: m.png, texte })
+}
+
+/// Le message d'une couverture presque blanche (la planche partie blanche du
+/// 21/09 : 0,12 % d'encre, et personne ne l'avait vu).
+fn avertir_couverture(encre: f64) -> Option<Value> {
+    (encre < crate::rendu::SEUIL_COUVERTURE).then(|| {
+        json!({
+            "code": "cover_nearly_blank",
+            "message": format!(
+                "Only {encre:.1} % of the cover is not white (under {} %): a cover with no photo, \
+                 no background colour and little text prints almost blank. Check set_cover \
+                 (title, photo) and set_background with target \"cover\", then view_cover.",
+                crate::rendu::SEUIL_COUVERTURE
+            ),
+        })
+    })
+}
+
+pub fn view_cover(racines: &Racines, album: &str, profile: Option<&str>) -> R {
+    let dir = racines.album(album)?;
+    let p = profil(profile)?;
+    let a = ecriture::lire(&dir)?;
+    let v = crate::rendu::couverture(&dir, &a, p).map_err(reel)?;
+    let avert = avertir_couverture(v.encre);
+    let texte = format!(
+        "REAL RENDER of the whole cover sheet for {}: back cover, spine and front, flat, as the \
+         printer would receive it. {}×{} px, one pixel is {:.4} mm; the sheet is {:.1} × {:.1} mm, \
+         coordinates from its top-left. cover_ink_percent: {:.1}.{} {} in {:.1} s.",
+        p.id,
+        v.largeur,
+        v.hauteur,
+        v.mm_par_px,
+        v.feuille.0,
+        v.feuille.1,
+        v.encre,
+        avert
+            .as_ref()
+            .map(|w| format!(
+                " WARNING cover_nearly_blank: {}",
+                w["message"].as_str().unwrap_or("")
+            ))
+            .unwrap_or_default(),
+        if v.depuis_le_cache {
+            "From the cache"
+        } else {
+            "Rendered"
+        },
+        v.duree_s,
+    );
+    Ok(Reponse::Image { png: v.png, texte })
 }
 
 pub fn preflight(racines: &Racines, album: &str, profile: Option<&str>) -> R {
@@ -775,6 +890,17 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
         export::noter(&dir, &a, export::LIVRAISON_COUVERTURE, p.id).map_err(Erreur::moteur)?;
         ecrits.push((couverture, export::LIVRAISON_COUVERTURE));
     }
+    // L'encre de la couverture : le fichier qu'on vient d'écrire quand
+    // l'imprimeur en prend un, sinon le rendu de la feuille à plat.
+    let encre = match ecrits
+        .iter()
+        .find(|(_, n)| *n == export::LIVRAISON_COUVERTURE)
+    {
+        Some((chemin_, _)) => crate::rendu::encre_du_fichier(chemin_),
+        None => crate::rendu::couverture(&dir, &a, p).map(|v| v.encre),
+    }
+    .map_err(reel)?;
+    let avertissements: Vec<Value> = avertir_couverture(encre).into_iter().collect();
     // Le prévol relu sur les fichiers qui viennent d'être écrits.
     let rapport = booklibre_core::prevol::prevol(&dir, p).map_err(Erreur::moteur)?;
     let poses = booklibre_core::prevol::FichiersPoses::lire(&dir);
@@ -797,6 +923,8 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
         "files": fichiers,
         "profile": p.id,
         "duration_s": repere::arrondi(debut.elapsed().as_secs_f64()),
+        "cover_ink_percent": repere::arrondi(encre),
+        "warnings": avertissements,
         "preflight": en::prevol(&rapport),
         "note": en::NOTE_PREVOL,
     }))

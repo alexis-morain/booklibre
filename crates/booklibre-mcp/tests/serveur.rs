@@ -14,11 +14,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::OnceLock;
 
-const OUTILS: [&str; 49] = [
+const OUTILS: [&str; 50] = [
     "list_albums",
     "read_album",
     "read_spread",
     "view_spread",
+    "view_cover",
     "preflight",
     "list_reserve",
     "list_layouts",
@@ -1847,4 +1848,257 @@ fn le_prompt_de_composition_et_la_ressource_des_conventions() {
     assert!(t.contains("top-left") && t.contains("apply_edits"), "{doc}");
     let inconnue = c.requete("resources/read", json!({"uri": "booklibre://autre"}));
     assert!(inconnue.get("error").is_some(), "{inconnue}");
+}
+
+// ---------------------------------------------------------------------------
+// V2-s4 : le vrai rendu
+// ---------------------------------------------------------------------------
+
+/// Le PNG d'un appel de `view_spread` ou `view_cover`, décodé, et son texte.
+fn image_de(contenu: &[Value]) -> (booklibre_core::image::RgbImage, String) {
+    let b64 = contenu
+        .iter()
+        .find(|b| b["type"] == "image")
+        .expect("un bloc image")["data"]
+        .as_str()
+        .unwrap();
+    let octets = base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .unwrap();
+    let img = booklibre_core::image::load_from_memory(&octets)
+        .expect("un PNG")
+        .to_rgb8();
+    let texte = contenu
+        .iter()
+        .find_map(|b| b["text"].as_str())
+        .unwrap_or("")
+        .to_string();
+    (img, texte)
+}
+
+/// La part de pixels non blancs d'une image, en pour cent.
+fn encre(img: &booklibre_core::image::RgbImage) -> f64 {
+    let n = img
+        .pixels()
+        .filter(|p| p.0.iter().any(|c| *c < 250))
+        .count();
+    100.0 * n as f64 / (img.width() * img.height()) as f64
+}
+
+/// Un album composé de photos fabriquées, avec une page de texte en planche 1.
+fn album_a_rendre(nom: &str) -> (PathBuf, PathBuf) {
+    let racine = temp(nom);
+    let photos = temp(&format!("{nom}-photos"));
+    fabriquer_photos(&photos, 12);
+    let mut c = Client::lancer(&[&racine]);
+    let r = c.json(
+        "compose_album",
+        json!({"photos": chemin(&photos), "title": "Motifs", "spreads": 3}),
+    );
+    let album = PathBuf::from(r["album"].as_str().unwrap());
+    (racine, album)
+}
+
+#[test]
+fn le_vrai_rendu_d_une_planche_porte_les_photos_le_texte_et_le_zoom() {
+    let (racine, album) = album_a_rendre("rendu-reel");
+    let mut c = Client::lancer(&[&racine]);
+    let a = lire_album(&album);
+    let photos = planche_a_photos(&a);
+
+    // Une page de texte en tête, avec un texte connu, à la planche 1.
+    c.json(
+        "insert_spread",
+        avec(&album, json!({"after": 0, "kind": "text"})),
+    );
+    c.json(
+        "set_page_text",
+        avec(&album, json!({"spread": 1, "text": "HELLO WORLD"})),
+    );
+    let lue = c.json("read_spread", avec(&album, json!({"spread": 1})));
+    let feuille = &lue["sheet"];
+    let (fw, fh) = (
+        feuille["w"].as_f64().unwrap(),
+        feuille["h"].as_f64().unwrap(),
+    );
+
+    // Planche entière : 1600 px de large, le bon rapport, de l'encre, annoncée réelle.
+    let vue = c
+        .outil("view_spread", avec(&album, json!({"spread": 1})))
+        .unwrap();
+    let (img, texte) = image_de(&vue);
+    assert_eq!(img.width(), 1600);
+    assert_eq!(img.height(), (1600.0 * fh / fw).round() as u32);
+    assert!(texte.starts_with("REAL RENDER"), "{texte}");
+    assert!(texte.contains("Rendered"), "{texte}");
+    assert!(encre(&img) > 0.01, "la page de texte porte du texte");
+
+    // Le texte connu : de l'encre dans la page de droite (le texte s'y pose),
+    // aucune dans un coin de fond perdu.
+    let droite = &feuille["right_page_content"];
+    let mut zone = |x: f64, y: f64, w: f64, h: f64| {
+        let v = c
+            .outil(
+                "view_spread",
+                avec(
+                    &album,
+                    json!({"spread": 1, "zoom": {"x": x, "y": y, "w": w, "h": h}}),
+                ),
+            )
+            .unwrap();
+        image_de(&v)
+    };
+    let (dx, dy, dw, dh) = (
+        droite["x"].as_f64().unwrap(),
+        droite["y"].as_f64().unwrap(),
+        droite["w"].as_f64().unwrap(),
+        droite["h"].as_f64().unwrap(),
+    );
+    let (page, t_page) = zone(dx, dy, dw, dh);
+    assert!(
+        encre(&page) > 0.05,
+        "le texte se lit dans la page : {}",
+        encre(&page)
+    );
+    assert_eq!(page.width().max(page.height()), 2000, "{t_page}");
+    assert!(t_page.contains("300 dpi"), "{t_page}");
+    let (coin, _) = zone(0.0, 0.0, 8.0, 8.0);
+    assert_eq!(encre(&coin), 0.0, "le coin de la feuille est blanc");
+    // Hors feuille : un refus qui dit la feuille.
+    let e = c
+        .outil(
+            "view_spread",
+            avec(
+                &album,
+                json!({"spread": 1, "zoom": {"x": fw + 50.0, "y": 0, "w": 10, "h": 10}}),
+            ),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("render_error") && e.contains("outside the sheet"),
+        "{e}"
+    );
+    let e = c
+        .outil(
+            "view_spread",
+            avec(
+                &album,
+                json!({"spread": 1, "zoom": {"x": 0, "y": 0, "w": -1, "h": 10}}),
+            ),
+        )
+        .unwrap_err();
+    assert!(e.contains("invalid_argument") && e.contains("zoom"), "{e}");
+
+    // Une planche de photos : beaucoup plus d'encre qu'une page de texte, et
+    // la maquette reste disponible, dite maquette.
+    let p = photos + 1; // la planche de photos a glissé d'un rang
+    let (img_p, _) = image_de(
+        &c.outil("view_spread", avec(&album, json!({"spread": p})))
+            .unwrap(),
+    );
+    assert!(encre(&img_p) > 30.0, "{}", encre(&img_p));
+    let maq = c
+        .outil(
+            "view_spread",
+            avec(&album, json!({"spread": p, "mode": "mockup"})),
+        )
+        .unwrap();
+    let (img_m, t_m) = image_de(&maq);
+    assert!(t_m.starts_with("MOCKUP"), "{t_m}");
+    assert!(encre(&img_m) > 1.0);
+    let e = c
+        .outil(
+            "view_spread",
+            avec(
+                &album,
+                json!({"spread": p, "mode": "mockup", "zoom": {"x": 0, "y": 0, "w": 50, "h": 50}}),
+            ),
+        )
+        .unwrap_err();
+    assert!(e.contains("zoom") && e.contains("real render"), "{e}");
+    let e = c
+        .outil(
+            "view_spread",
+            avec(&album, json!({"spread": p, "mode": "x"})),
+        )
+        .unwrap_err();
+    assert!(e.contains("mode"), "{e}");
+}
+
+#[test]
+fn le_rendu_se_garde_par_empreinte_et_se_refait_apres_une_edition() {
+    let (racine, album) = album_a_rendre("rendu-cache");
+    let mut c = Client::lancer(&[&racine]);
+    let p = planche_a_photos(&lire_album(&album));
+    let texte = |c: &mut Client| {
+        image_de(
+            &c.outil("view_spread", avec(&album, json!({"spread": p})))
+                .unwrap(),
+        )
+        .1
+    };
+    assert!(texte(&mut c).contains("Rendered"));
+    assert!(texte(&mut c).contains("From the cache"));
+    let cache = album.join(".booklibre-mcp").join("cache");
+    assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
+    // Une édition change l'empreinte : on refait, et l'ancien PDF est purgé.
+    c.json(
+        "set_chapter_title",
+        avec(&album, json!({"spread": p, "text": "Calvi"})),
+    );
+    assert!(texte(&mut c).contains("Rendered"));
+    assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
+    // Une planche voisine : un second PDF sous la même empreinte.
+    c.outil(
+        "view_spread",
+        avec(
+            &album,
+            json!({"spread": p, "zoom": {"x": 0, "y": 0, "w": 40, "h": 40}}),
+        ),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 2);
+}
+
+#[test]
+fn la_couverture_se_regarde_et_son_encre_se_mesure() {
+    let (racine, album) = album_a_rendre("rendu-couv");
+    let mut c = Client::lancer(&[&racine]);
+
+    // Une couverture à photo : de l'encre, pas d'avertissement.
+    let (img, texte) = image_de(
+        &c.outil("view_cover", json!({"album": chemin(&album)}))
+            .unwrap(),
+    );
+    assert_eq!(img.width(), 1600);
+    assert!(
+        img.width() > img.height(),
+        "la feuille est à plat, plus large que haute"
+    );
+    assert!(texte.starts_with("REAL RENDER"), "{texte}");
+    assert!(!texte.contains("cover_nearly_blank"), "{texte}");
+    assert!(encre(&img) > 5.0, "{}", encre(&img));
+    let ex = c.json("export_pdf", json!({"album": chemin(&album)}));
+    assert!(ex["cover_ink_percent"].as_f64().unwrap() > 5.0, "{ex}");
+    assert_eq!(ex["warnings"], json!([]), "{ex}");
+
+    // Une couverture vidée : ni photo, ni fond, ni titre.
+    let mut a = lire_album(&album);
+    let cov = a.cover.get_or_insert_with(Default::default);
+    cov.photo = None;
+    cov.fond = None;
+    cov.title = String::new();
+    cov.subtitle = String::new();
+    cov.back_text = String::new();
+    a.title = String::new();
+    std::fs::write(album.join("album.json"), serde_json::to_string(&a).unwrap()).unwrap();
+    let (img, texte) = image_de(
+        &c.outil("view_cover", json!({"album": chemin(&album)}))
+            .unwrap(),
+    );
+    assert!(encre(&img) < 1.0, "{}", encre(&img));
+    assert!(texte.contains("cover_nearly_blank"), "{texte}");
+    let ex = c.json("export_pdf", json!({"album": chemin(&album)}));
+    assert!(ex["cover_ink_percent"].as_f64().unwrap() < 1.0, "{ex}");
+    assert_eq!(ex["warnings"][0]["code"], "cover_nearly_blank", "{ex}");
 }

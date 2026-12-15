@@ -1,0 +1,246 @@
+//! Le vrai rendu (décision 5) : le PDF d'une planche, ou de la couverture,
+//! rendu par les fonctions du noyau puis rastérisé en Rust pur par `hayro`
+//! (Apache-2.0 OR MIT, polices embarquées lues dans le PDF). C'est la page que
+//! l'imprimeur recevra, pas une maquette.
+//!
+//! **Économie.** Un appel ne rend jamais l'album : une planche, à 150 dpi (300
+//! quand on zoome), dans `.booklibre-mcp/cache/`. Le PDF et le PNG y sont
+//! gardés sous l'empreinte de l'album (`export::empreinte_album`, qui ne voit
+//! ni `version` ni `root`) : une édition invalide tout, un second regard sur
+//! la même planche ne coûte qu'une lecture de fichier.
+
+use crate::ecriture::HISTORIQUE;
+use booklibre_core::model::Album;
+use booklibre_core::printer::PrinterProfile;
+use hayro::hayro_interpret::util::TransformExt;
+use hayro::hayro_interpret::InterpreterSettings;
+use hayro::hayro_syntax::Pdf;
+use hayro::kurbo::Affine;
+use hayro::vello_cpu::color::palette::css::WHITE;
+use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
+use hayro::{render_into, RenderCache, RenderSettings};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+/// La largeur d'une planche entière, fond perdu compris.
+pub const LARGEUR: u32 = 1600;
+/// Le plus long côté d'un zoom.
+pub const COTE_ZOOM: u32 = 2000;
+/// Résolution des photos dans le PDF qu'on regarde, et dans celui qu'on zoome.
+const DPI_VUE: f64 = 150.0;
+const DPI_ZOOM: f64 = 300.0;
+/// Sous cette part d'encre, une couverture est dite presque vide.
+pub const SEUIL_COUVERTURE: f64 = 5.0;
+const PT_PAR_MM: f64 = 72.0 / 25.4;
+
+/// Une région de la planche, en mm, repère des outils (haut gauche).
+#[derive(Debug, Clone, Copy)]
+pub struct Region {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// Ce que rend un regard.
+pub struct Vue {
+    pub png: Vec<u8>,
+    pub largeur: u32,
+    pub hauteur: u32,
+    /// Millimètres de planche par pixel de l'image.
+    pub mm_par_px: f64,
+    /// La région montrée, en mm (la planche entière sans zoom), bornée à la feuille.
+    pub region: Region,
+    /// Part de pixels non blancs, en pour cent.
+    pub encre: f64,
+    pub depuis_le_cache: bool,
+    pub duree_s: f64,
+    /// Les cotes de la feuille, en mm.
+    pub feuille: (f64, f64),
+}
+
+fn dossier_cache(dir: &Path) -> PathBuf {
+    dir.join(HISTORIQUE).join("cache")
+}
+
+/// Efface le cache d'un album dont l'empreinte a changé : un seul état à la
+/// fois, le dossier ne grossit jamais.
+fn purger(cache: &Path, empreinte: &str) {
+    if let Ok(entrees) = std::fs::read_dir(cache) {
+        for e in entrees.flatten() {
+            if !e.file_name().to_string_lossy().starts_with(empreinte) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+}
+
+/// Le PDF rendu, relu du cache ou fait (`faire` écrit à `out`).
+fn pdf_en_cache(
+    cache: &Path,
+    empreinte: &str,
+    nom: &str,
+    faire: impl FnOnce(&Path) -> anyhow::Result<PathBuf>,
+) -> Result<(Vec<u8>, bool), String> {
+    std::fs::create_dir_all(cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+    purger(cache, empreinte);
+    let chemin = cache.join(format!("{empreinte}-{nom}.pdf"));
+    if let Ok(octets) = std::fs::read(&chemin) {
+        return Ok((octets, true));
+    }
+    faire(&chemin).map_err(|e| format!("{e:#}"))?;
+    let octets = std::fs::read(&chemin).map_err(|e| format!("{}: {e}", chemin.display()))?;
+    Ok((octets, false))
+}
+
+/// Rastérise la première page de `pdf`. `region` en mm, haut gauche de la
+/// feuille (toute la feuille si absente) ; la sortie fait `largeur` pixels,
+/// ou, pour une région, au plus [`COTE_ZOOM`] sur son long côté.
+pub fn rasteriser(
+    pdf: &[u8],
+    region: Option<Region>,
+    largeur: u32,
+) -> Result<(Pixmap, Region, (f64, f64)), String> {
+    let doc = Pdf::new(pdf.to_vec()).map_err(|e| format!("rendered PDF unreadable: {e:?}"))?;
+    let pages = doc.pages();
+    let page = pages.first().ok_or("rendered PDF has no page")?;
+    let (w_pt, h_pt) = page.base_dimensions();
+    let feuille = (f64::from(w_pt) / PT_PAR_MM, f64::from(h_pt) / PT_PAR_MM);
+    let zone = match region {
+        None => Region {
+            x: 0.0,
+            y: 0.0,
+            w: feuille.0,
+            h: feuille.1,
+        },
+        Some(r) => {
+            let x0 = r.x.max(0.0);
+            let y0 = r.y.max(0.0);
+            let x1 = (r.x + r.w).min(feuille.0);
+            let y1 = (r.y + r.h).min(feuille.1);
+            if x1 - x0 < 0.5 || y1 - y0 < 0.5 {
+                return Err(format!(
+                    "zoom region is outside the sheet ({:.1} × {:.1} mm, origin top-left) or smaller than 0.5 mm",
+                    feuille.0, feuille.1
+                ));
+            }
+            Region {
+                x: x0,
+                y: y0,
+                w: x1 - x0,
+                h: y1 - y0,
+            }
+        }
+    };
+    let echelle = if region.is_none() {
+        f64::from(largeur) / (zone.w * PT_PAR_MM)
+    } else {
+        f64::from(COTE_ZOOM) / (zone.w.max(zone.h) * PT_PAR_MM)
+    };
+    let px_w = (zone.w * PT_PAR_MM * echelle).round().clamp(1.0, 4000.0) as u16;
+    let px_h = (zone.h * PT_PAR_MM * echelle).round().clamp(1.0, 4000.0) as u16;
+    let mut ctx = RenderContext::new(px_w, px_h);
+    // Points de la page, origine en haut à gauche (initial_transform(true)),
+    // puis le coin de la région à l'origine, puis l'échelle.
+    let transform = Affine::scale(echelle)
+        * Affine::translate((-zone.x * PT_PAR_MM, -zone.y * PT_PAR_MM))
+        * page.initial_transform(true).to_kurbo();
+    let cache = RenderCache::new();
+    render_into(
+        page,
+        &cache,
+        &InterpreterSettings::default(),
+        &RenderSettings::default(),
+        &mut ctx,
+        transform,
+    );
+    ctx.flush();
+    let mut pixmap = Pixmap::new(ctx.width(), ctx.height());
+    ctx.render_with(
+        &mut pixmap,
+        &mut Resources::default(),
+        RasterizerSettings {
+            target_init: TargetInit::Clear(WHITE),
+            ..Default::default()
+        },
+    );
+    Ok((pixmap, zone, feuille))
+}
+
+/// La part de pixels qui ne sont pas du blanc de papier, en pour cent.
+pub fn encre(p: &Pixmap) -> f64 {
+    let o = p.data_as_u8_slice();
+    let total = o.len() / 4;
+    if total == 0 {
+        return 0.0;
+    }
+    let non_blancs = o
+        .chunks_exact(4)
+        .filter(|px| px[0] < 250 || px[1] < 250 || px[2] < 250)
+        .count();
+    100.0 * non_blancs as f64 / total as f64
+}
+
+fn vue_depuis(
+    pdf: &[u8],
+    region: Option<Region>,
+    largeur: u32,
+    depuis_le_cache: bool,
+    debut: Instant,
+) -> Result<Vue, String> {
+    let (pixmap, zone, feuille) = rasteriser(pdf, region, largeur)?;
+    let encre = encre(&pixmap);
+    let (w, h) = (u32::from(pixmap.width()), u32::from(pixmap.height()));
+    let png = pixmap.into_png().map_err(|e| format!("PNG: {e}"))?;
+    Ok(Vue {
+        png,
+        largeur: w,
+        hauteur: h,
+        mm_par_px: zone.w / f64::from(w),
+        region: zone,
+        encre,
+        depuis_le_cache,
+        duree_s: debut.elapsed().as_secs_f64(),
+        feuille,
+    })
+}
+
+/// Le vrai rendu d'une planche (de 0), PNG de 1600 px de large ou zoom sur
+/// `region`.
+pub fn planche(dir: &Path, album: &Album, i: usize, region: Option<Region>) -> Result<Vue, String> {
+    let debut = Instant::now();
+    let empreinte = booklibre_core::export::empreinte_album(album);
+    let dpi = if region.is_some() { DPI_ZOOM } else { DPI_VUE };
+    let (pdf, en_cache) = pdf_en_cache(
+        &dossier_cache(dir),
+        &empreinte,
+        &format!("s{}-{}dpi", i + 1, dpi as u32),
+        |out| booklibre_core::print::render_spread_pdf(dir, album, i, dpi, out),
+    )?;
+    vue_depuis(&pdf, region, LARGEUR, en_cache, debut)
+}
+
+/// Le vrai rendu de la couverture, à plat, dos compris, pour ce profil.
+pub fn couverture(
+    dir: &Path,
+    album: &Album,
+    profil: &'static PrinterProfile,
+) -> Result<Vue, String> {
+    let debut = Instant::now();
+    let empreinte = booklibre_core::export::empreinte_album(album);
+    let (pdf, en_cache) = pdf_en_cache(
+        &dossier_cache(dir),
+        &empreinte,
+        &format!("couverture-{}", profil.id),
+        |out| booklibre_core::cover::render_cover_pdf(dir, profil, out),
+    )?;
+    vue_depuis(&pdf, None, LARGEUR, en_cache, debut)
+}
+
+/// L'encre d'un PDF de couverture déjà écrit (celui de l'export), mesurée à
+/// 800 px : de quoi compter, pas de quoi regarder.
+pub fn encre_du_fichier(pdf: &Path) -> Result<f64, String> {
+    let octets = std::fs::read(pdf).map_err(|e| format!("{}: {e}", pdf.display()))?;
+    let (pixmap, _, _) = rasteriser(&octets, None, 800)?;
+    Ok(encre(&pixmap))
+}
