@@ -419,14 +419,14 @@ restants sont ceux du moteur, antérieurs à V2). `check.sh` n'en lance toujours
 ## L'audit de licence de `hayro` (avant la première ligne)
 
 `hayro 0.10.0` (Apache-2.0 OR MIT, `rust-version` 1.92 ; la chaîne du Mac est la 1.97.1, le dépôt ne
-déclare aucun `rust-version`). `cargo add` ajoute **34 crates** à `Cargo.lock` : `hayro`, `hayro-syntax`,
+déclare aucun `rust-version`). `cargo add` ajoute **34 crates (36 versions)** à `Cargo.lock` : `hayro`, `hayro-syntax`,
 `hayro-interpret`, `hayro-font`, `hayro-cmap`, `hayro-ccitt`, `hayro-jbig2`, `hayro-jpeg2000`,
 `hayro-postscript`, `vello_cpu`, `vello_common`, `peniko`, `kurbo`, `color`, `fearless_simd`(+macros),
 `glifo`, `skrifa` 0.49 et 0.50, `read-fonts` 0.46 et 0.47, `font-types`, `polycool`, `pic-scale`, `pxfm`,
-`brotli`(+decompressor), `euclid`, `guillotiere`, `ab_glyph_rasterizer`, `arrayvec`, `bytemuck_derive`,
+`brotli`(+decompressor, `alloc-no-stdlib`, `alloc-stdlib`), `euclid`, `guillotiere`, `ab_glyph_rasterizer`, `arrayvec`, `bytemuck_derive`,
 `zlib-rs`, `linebender_resource_handle`. Licences lues dans `cargo metadata` : MIT, Apache-2.0,
-`MIT OR Apache-2.0`, `Zlib`, `Zlib OR Apache-2.0 OR MIT`, `BSD-3-Clause OR Apache-2.0` : **rien de
-copyleft**, tout est dans `accepted` d'`about.toml`. `cargo about generate --fail -m
+`MIT OR Apache-2.0`, `Zlib`, `Zlib OR Apache-2.0 OR MIT`, `BSD-3-Clause OR Apache-2.0`,
+`BSD-3-Clause` et `BSD-3-Clause AND MIT` (brotli) : **rien de copyleft**, tout est dans `accepted` d'`about.toml`. `cargo about generate --fail -m
 crates/booklibre-mcp/Cargo.toml -c about.toml about.hbs` sort 0. (`cargo add` a aussi monté `syn` de
 3.0.3 à 3.0.10 dans `Cargo.lock`, sans conséquence.) **Pas de repli** (`sips`, maquette seule) : hayro
 rend correctement (voir plus bas).

@@ -2077,7 +2077,7 @@ rend la feuille de couverture à plat (`cover::render_cover_pdf`) ; `export_pdf`
 l'ancienne maquette (`maquette.rs` : vignettes au recadrage, textes et objets en blocs numérotés sans
 police) ; sans mode ni zoom, un rendu réel impossible (album de fiches, photos absentes) retombe sur elle
 en le disant. **Audit de licence de `hayro` (15/12)** : `cargo about generate --fail -m
-crates/booklibre-mcp/Cargo.toml` passe, 34 crates neufs, tous MIT, Apache-2.0, Zlib ou BSD-3-Clause ;
+crates/booklibre-mcp/Cargo.toml` passe, 34 crates neufs (36 versions), tous MIT, Apache-2.0, Zlib ou BSD-3-Clause ;
 `NOTICES.md` n'est pas régénéré, **comme pour `rmcp`** : le serveur ne part dans aucun binaire distribué
 (décision de la V1).
 
