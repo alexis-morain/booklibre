@@ -3,7 +3,7 @@
 // plates-formes. La vue ne lit rien d'elle-même : tout lui est passé.
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { IaPage } from "./IaView";
 import { CLIENTS_IA } from "./ia-clients";
 import { Lang, setLangue } from "./i18n";
@@ -160,5 +160,18 @@ describe("l'IA connectée", () => {
     expect(t).toContain("Dernier geste : Légende de la planche 4");
     expect(texte(rendu("en", { geste: { outil: "x", libelle: "" } }))).toContain("Your AI is connected");
     expect(texte(rendu("en", { geste: { outil: "x", libelle: "" } }))).not.toContain("Last gesture");
+  });
+});
+
+describe("la version App Store", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("dit quels dossiers l'IA peut lire, dans les deux langues", () => {
+    expect(texte(rendu("fr"))).not.toContain("version App Store");
+    vi.stubEnv("VITE_BOOKLIBRE_MAS", "1");
+    expect(texte(rendu("fr"))).toContain(
+      "ne lit que les dossiers de photos déjà ouverts dans Booklibre",
+    );
+    expect(texte(rendu("en"))).toContain("only read photo folders you have already opened in Booklibre");
   });
 });

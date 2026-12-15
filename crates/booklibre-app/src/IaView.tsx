@@ -20,6 +20,7 @@ import {
   type Serveur,
 } from "./ia";
 import { t, useLangue } from "./i18n";
+import { saveurMas } from "./saveur";
 
 /** L'identifiant du bouton Copier de la demande d'exemple. */
 const INVITE = "invite";
@@ -87,6 +88,7 @@ export function IaPage({
               <li>{t("ia.pas.apercu")}</li>
             </ul>
             <p className="ia-note">{t("ia.pas.reseau")}</p>
+            {saveurMas() && <p className="ia-note ia-mas">{t("ia.mas")}</p>}
           </section>
         </div>
         <p className="ia-ouvert">{t("ia.ouvert", { annuler })}</p>

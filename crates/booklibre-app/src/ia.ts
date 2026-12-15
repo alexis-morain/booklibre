@@ -14,12 +14,11 @@ import { useSyncExternalStore } from "react";
 import { inTauri } from "./bridge";
 import { langue, t } from "./i18n";
 import type { ClientIa, Plateforme } from "./ia-clients";
-import { saveurMas } from "./saveur";
 
-/** L'onglet IA n'existe ni dans la version App Store (le serveur n'y est pas
- *  embarqué, I-s4 tranchera), ni dans la démo en ligne (pas de serveur). */
+/** L'onglet IA existe partout sauf dans la démo en ligne (pas de serveur).
+ *  La version App Store l'offre aussi (I-s4) : l'app y sert le MCP sous son
+ *  propre bac à sable. */
 export function iaOfferte(): boolean {
-  if (saveurMas()) return false;
   if (import.meta.env.VITE_DEMO === "1") return false;
   return true;
 }
