@@ -1429,6 +1429,53 @@ mod tests {
         assert_eq!(lines, vec!["Pour Marie.", "", "Et pour la suite."]);
     }
 
+    /// La photo de couverture et celle de quatrième passent par le même
+    /// confinement que les planches : un `src` qui sort du dossier arrête le
+    /// rendu, en le nommant.
+    #[test]
+    fn une_photo_de_couverture_hors_du_dossier_est_refusee() {
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-cover-evasion-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let photos = dir.join("photos");
+        fs::create_dir_all(&photos).unwrap();
+        let img = image::RgbImage::from_pixel(2400, 1600, image::Rgb([200, 10, 10]));
+        image::DynamicImage::ImageRgb8(img)
+            .save_with_format(dir.join("secret.jpg"), image::ImageFormat::Jpeg)
+            .unwrap();
+        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        for quatrieme in [false, true] {
+            let mut album = album_de(48);
+            album.root = photos.to_string_lossy().to_string();
+            let slot = crate::model::Slot::new("../secret.jpg".into(), [0.5, 0.42]);
+            album.cover = Some(Cover {
+                title: "Corse".into(),
+                photo: (!quatrieme).then(|| slot.clone()),
+                back_photo: quatrieme.then(|| crate::model::PhotoQuatrieme {
+                    photo: slot.clone(),
+                    position: Default::default(),
+                    taille: Default::default(),
+                }),
+                ..Default::default()
+            });
+            fs::write(
+                dir.join("album.json"),
+                serde_json::to_string(&album).unwrap(),
+            )
+            .unwrap();
+            let out = dir.join("album-cover.pdf");
+            let err = render_cover_pdf(&dir, cp, &out).expect_err("couverture rendue");
+            assert!(format!("{err:#}").contains("refusé"), "{err:#}");
+            if !quatrieme {
+                let mut w = crate::pdf::PdfWriter::new(&album, &dir);
+                let err =
+                    add_cover_page(&mut w, &album, cp, Face::Premiere).expect_err("feuillet rendu");
+                assert!(format!("{err:#}").contains("refusé"), "{err:#}");
+            }
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     /// The sheet the printer receives is measured in the file it receives,
     /// not in the arithmetic above. Renders a real cover and reads its boxes
     /// back out: the definition of done for this part of the session.

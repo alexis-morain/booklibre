@@ -12,6 +12,7 @@ pub mod carte;
 pub mod codes;
 pub mod colophon;
 pub mod commande;
+pub mod confinement;
 pub mod couleur;
 pub mod cover;
 pub mod depot;

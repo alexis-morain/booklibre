@@ -2827,6 +2827,37 @@ pub(crate) mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// Le bon nom, mais un lien qui sort du dossier de l'album : la face
+    /// n'est pas lue (un dossier reçu d'un autre peut porter ce lien), et
+    /// l'album sort dans la face du projet en le disant. Même règle pour la
+    /// face d'un bloc.
+    #[cfg(unix)]
+    #[test]
+    fn une_police_qui_est_un_lien_sortant_n_est_pas_lue() {
+        let base = dossier("lien-sortant");
+        let dir = base.join("album");
+        let dehors = base.join("dehors");
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&dehors).unwrap();
+        let (_, octets) = extraire_pour_album(&fichier(&[Fonte::neuve()]), 0).expect("extraction");
+        fs::write(dehors.join("face.ttf"), &octets).unwrap();
+        std::os::unix::fs::symlink(dehors.join("face.ttf"), dir.join(POLICE_TTF)).unwrap();
+        let r = face_album(&dir, Some(POLICE_TTF));
+        assert_eq!(r.defaut, Some(REFUS_FICHIER_ABSENT));
+        assert_eq!(r.face.postscript(), FONT_NAME);
+
+        let objet = fichier_objet("BooklibreTest-Regular", Genre::Glyf);
+        std::os::unix::fs::symlink(dehors.join("face.ttf"), dir.join(&objet)).unwrap();
+        let police = crate::model::Police {
+            fichier: objet,
+            postscript: "BooklibreTest-Regular".into(),
+            nom: "Booklibre Test".into(),
+        };
+        let r = face_objet(&dir, &police);
+        assert_eq!(r.defaut, Some(REFUS_FICHIER_ABSENT));
+        let _ = fs::remove_dir_all(&base);
+    }
+
     /// A face refused at reading is refused at extraction too, so nothing
     /// unusable is ever copied beside an album. The screen names the same
     /// reason whichever side it asked from.

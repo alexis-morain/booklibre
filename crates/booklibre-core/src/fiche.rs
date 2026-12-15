@@ -186,17 +186,18 @@ mod tests {
         dir
     }
 
-    /// The same rule as `thumb::chemin`: a name is a name, or it is nothing.
+    /// The one rule of `confinement`: a path under the photos folder, never
+    /// absolute, never climbing out. A photo of a subfolder (a Takeout, a
+    /// folder of days) is a photo of the album, and its sheet opens.
     #[test]
-    fn un_src_qui_n_est_pas_un_nom_est_refuse() {
+    fn un_src_qui_sort_du_dossier_est_refuse() {
         let root = Path::new("/tmp/photos");
         for mauvais in [
             "",
             ".",
             "..",
-            "a/b.jpg",
-            "a\\b.jpg",
             "../x.jpg",
+            "a/../../x.jpg",
             "/etc/passwd",
             "a\0b",
         ] {
@@ -205,6 +206,10 @@ mod tests {
         assert_eq!(
             original(root, "IMG_2193.jpg").unwrap(),
             root.join("IMG_2193.jpg")
+        );
+        assert_eq!(
+            original(root, "Jour 1/IMG_2193.jpg").unwrap(),
+            root.join("Jour 1/IMG_2193.jpg")
         );
     }
 
@@ -223,7 +228,10 @@ mod tests {
         fs::write(root.join("vraie.jpg"), b"x").unwrap();
         std::os::unix::fs::symlink(dehors.join("secret.jpg"), root.join("lien.jpg")).unwrap();
 
-        assert!(original(&root, "lien.jpg").is_ok(), "un lien est un nom");
+        assert!(
+            original(&root, "lien.jpg").is_err(),
+            "un lien qui sort ne se lit pas non plus"
+        );
         assert!(
             a_reveler(&root, "lien.jpg").is_err(),
             "le lien sort du dossier"

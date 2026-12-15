@@ -297,6 +297,39 @@ mod tests {
         NaiveDate::from_ymd_opt(2013, 10, d).unwrap()
     }
 
+    /// Une date se lit sous le dossier des photos et nulle part ailleurs :
+    /// un `src` absolu ou qui remonte ne fait lire aucun en-tête.
+    #[test]
+    fn une_date_ne_se_lit_pas_hors_du_dossier() {
+        use crate::meta::fixture::{jpeg_avec_exif, Ifd, Val};
+        let base =
+            std::env::temp_dir().join(format!("booklibre-legende-evasion-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("photos");
+        std::fs::create_dir_all(&root).unwrap();
+        let exif = jpeg_avec_exif(&[(Ifd::Exif, 0x9003, Val::Ascii("2013:10:27 10:00:00".into()))]);
+        std::fs::write(base.join("dehors.jpg"), &exif).unwrap();
+        std::fs::write(root.join("dedans.jpg"), &exif).unwrap();
+        let absolu = base.join("dehors.jpg").to_string_lossy().to_string();
+        assert!(date_de(&root, "dedans.jpg", Langue::Fr).is_some());
+        assert_eq!(date_de(&root, "../dehors.jpg", Langue::Fr), None);
+        assert_eq!(date_de(&root, &absolu, Langue::Fr), None);
+        let mut album = Album::new("t", &root, crate::model::Size { w: 210.0, h: 210.0 });
+        album.spreads.push(crate::model::Spread {
+            template: "solo".into(),
+            slots: vec![crate::model::Slot::new(absolu.clone(), [0.5, 0.5])],
+            caption: None,
+            text: None,
+            edited: false,
+            locked: false,
+            fond_gauche: None,
+            fond_droite: None,
+            objets: Vec::new(),
+        });
+        assert!(dates_fiables(&album, Langue::Fr).is_empty());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn se_tait_quand_la_planche_dit_comme_son_chapitre() {
         // Même ville, chapitre d'un seul jour : rien à ajouter.

@@ -589,6 +589,60 @@ mod tests {
         fs::remove_dir_all(&dir).ok();
     }
 
+    /// Un `src` d'`album.json` qui sort du dossier des photos (chemin absolu,
+    /// `..`, lien qui sort) n'entre jamais dans le PDF : l'export s'arrête et
+    /// nomme le chemin, au lieu d'embarquer un fichier que l'album n'a pas.
+    #[test]
+    fn un_src_qui_sort_du_dossier_n_entre_pas_dans_le_pdf() {
+        let dir = std::env::temp_dir().join(format!("booklibre-evasion-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let src_dir = dir.join("photos");
+        fs::create_dir_all(&src_dir).unwrap();
+        let img = image::RgbImage::from_pixel(320, 240, image::Rgb([200, 10, 10]));
+        let secret = dir.join("secret.jpg");
+        image::DynamicImage::ImageRgb8(img)
+            .save_with_format(&secret, image::ImageFormat::Jpeg)
+            .unwrap();
+        let mut srcs = vec![
+            "../secret.jpg".to_string(),
+            secret.to_string_lossy().to_string(),
+        ];
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&secret, src_dir.join("lien.jpg")).unwrap();
+            srcs.push("lien.jpg".into());
+        }
+        let profil = PrinterProfile::par_id("cloudprinter").unwrap();
+        for src in srcs {
+            let mut album = Album::new("t", &src_dir, crate::model::Size { w: 210.0, h: 210.0 });
+            album.spreads.push(crate::model::Spread {
+                template: "solo".into(),
+                slots: vec![crate::model::Slot::new(src.clone(), [0.5, 0.5])],
+                caption: None,
+                text: None,
+                edited: false,
+                locked: false,
+                fond_gauche: None,
+                fond_droite: None,
+                objets: Vec::new(),
+            });
+            fs::write(
+                dir.join("album.json"),
+                serde_json::to_string(&album).unwrap(),
+            )
+            .unwrap();
+            let out = dir.join("out.pdf");
+            let err = render_print_pdf(&dir, profil, &out, &|_| {}, &|| false)
+                .expect_err(&format!("{src} a été exporté"));
+            assert!(format!("{err:#}").contains("refusé"), "{src} : {err:#}");
+            assert!(!out.exists(), "{src} : un PDF a été écrit");
+            let err = render_spread_pdf(&dir, &album, 0, 72.0, &dir.join("planche.pdf"))
+                .expect_err(&format!("{src} a été rendu"));
+            assert!(format!("{err:#}").contains("refusé"), "{src} : {err:#}");
+        }
+        fs::remove_dir_all(&dir).ok();
+    }
+
     /// A cancelled export writes nothing: no destination file, no leftover
     /// .part. The DoD's « annuler un export en cours sans corruption ».
     #[test]

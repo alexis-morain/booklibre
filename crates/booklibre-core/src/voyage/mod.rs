@@ -380,6 +380,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Le nom d'une photo du voyage est un nom de fichier, jamais un chemin :
+    /// le remplacement par les originaux renomme et écrit sous ce nom.
+    #[test]
+    fn un_nom_de_photo_qui_est_un_chemin_refuse_le_voyage() {
+        let d = dossier("chemin");
+        for menteur in ["../ailleurs.jpg", "/etc/passwd", "sous/p.jpg", "..", ""] {
+            let mut v: serde_json::Value = serde_json::to_value(exemple()).unwrap();
+            v["etapes"][0]["photos"][0]["fichier"] = menteur.into();
+            std::fs::write(d.join(FICHIER), v.to_string()).unwrap();
+            assert!(
+                matches!(lire(&d), Err(ErreurFichier::Illisible(_))),
+                "{menteur:?} a passé"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn un_fichier_illisible_ou_absent_se_dit() {
         let d = dossier("illisible");
