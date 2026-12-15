@@ -102,6 +102,22 @@ describe("le chemin du serveur", () => {
     }
   });
 
+  it("absent sur Mac : si l'app vient du disque ou de Téléchargements, la glisser dans Applications et la relancer", () => {
+    const fr = texte(rendu("fr", { serveur: null, plateforme: "mac" }));
+    expect(fr).toContain("Serveur introuvable");
+    expect(fr).toContain("Si vous avez lancé Booklibre depuis le disque d’installation ou Téléchargements");
+    expect(fr).toContain("glissez Booklibre dans le dossier Applications, puis relancez-la");
+    const en = texte(rendu("en", { serveur: null, plateforme: "mac" }));
+    expect(en).toContain("If you opened Booklibre from the install disk or Downloads");
+    expect(en).toContain("drag Booklibre into the Applications folder, then open it again");
+  });
+
+  it("absent sous Windows : pas de dossier Applications", () => {
+    const t = texte(rendu("fr", { serveur: null, plateforme: "windows" }));
+    expect(t).toContain("Serveur introuvable");
+    expect(t).not.toContain("Applications");
+  });
+
   it("pendant la recherche : ni configuration, ni « introuvable »", () => {
     const t = texte(rendu("fr", { serveur: undefined }));
     expect(t).toContain("Recherche du serveur");
