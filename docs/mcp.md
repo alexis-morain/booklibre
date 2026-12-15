@@ -67,6 +67,8 @@ means for your AI:
   never asks for access itself; only you give it, in the app.
 - `export_pdf` writes inside the album folder, in the container. To save a PDF elsewhere, use
   Send in the app.
+- With the album open in the app, edits go through the app as in the other editions (you see
+  them happen, ⌘Z undoes them): both run in the same container, which holds the local socket.
 - The server never starts the app, and nothing goes over the network.
 
 ## Claude Code

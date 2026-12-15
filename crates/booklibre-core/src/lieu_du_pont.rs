@@ -87,10 +87,26 @@ pub fn adresse_dans(dossier: &Path, adresse: &Path) -> bool {
             .is_some_and(|n| !n.to_string_lossy().starts_with('.'))
 }
 
-/// [`adresse_dans`] le dossier des sockets de ce processus.
+/// Une adresse lue dans un marqueur, vue de ce processus : un socket de notre
+/// dossier. **Sous bac à sable, le chemin entier** : le système y force
+/// `TMPDIR` sur le conteneur, donc l'app et le serveur nomment le même
+/// dossier, et un dossier `p` d'ailleurs ne vaut pas le nôtre. **Hors bac à
+/// sable, le nom du dossier** (`booklibre-pont-<uid>`), comme I-s2 : le client
+/// IA qui lance le serveur peut lui donner un autre `TMPDIR` que celui de
+/// l'app. Dans les deux cas, `pont::connecter` vérifie ensuite que le dossier
+/// est à nous, en `0700`, et que le pair est de notre uid.
 #[cfg(unix)]
 pub fn adresse_permise(adresse: &Path) -> bool {
-    adresse_dans(&dossier(), adresse)
+    adresse_permise_pour(sous_bac_a_sable(), &dossier(), adresse)
+}
+
+/// [`adresse_permise`], décidée sans rien lire du système.
+pub fn adresse_permise_pour(sous_bac: bool, dossier: &Path, adresse: &Path) -> bool {
+    if sous_bac {
+        return adresse_dans(dossier, adresse);
+    }
+    adresse.parent().and_then(|p| p.file_name()) == dossier.file_name()
+        && adresse_dans(adresse.parent().unwrap_or(dossier), adresse)
 }
 
 /// Le dossier des sockets de ce processus.
@@ -193,5 +209,30 @@ mod tests {
         assert!(!adresse_dans(d, &d.join("sous/x.sock")));
         assert!(!adresse_dans(d, &d.join("x.txt")));
         assert!(!adresse_dans(d, &d.join("../p/x.sock")));
+    }
+
+    #[test]
+    fn hors_bac_a_sable_le_nom_du_dossier_suffit_comme_avant() {
+        let d = Path::new("/var/folders/x/T/booklibre-pont-501");
+        let autre_tmp = Path::new("/tmp/claude/booklibre-pont-501/42-0123456789abcdef.sock");
+        assert!(adresse_permise_pour(false, d, autre_tmp));
+        assert!(!adresse_permise_pour(
+            false,
+            d,
+            Path::new("/tmp/booklibre-pont-502/x.sock")
+        ));
+        assert!(!adresse_permise_pour(false, d, &d.join("x.txt")));
+        // Sous bac à sable, un autre dossier `p` ne passe pas.
+        let p = Path::new("/c/Data/tmp/p");
+        assert!(adresse_permise_pour(
+            true,
+            p,
+            &p.join("0123456789abcdef.sock")
+        ));
+        assert!(!adresse_permise_pour(
+            true,
+            p,
+            Path::new("/tmp/p/0123456789abcdef.sock")
+        ));
     }
 }

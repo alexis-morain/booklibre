@@ -174,4 +174,12 @@ describe("la version App Store", () => {
     );
     expect(texte(rendu("en"))).toContain("only read photo folders you have already opened in Booklibre");
   });
+
+  it("ne conseille pas le dossier Applications, que l'App Store garantit", () => {
+    expect(texte(rendu("fr", { serveur: null }))).toContain("dossier Applications");
+    vi.stubEnv("VITE_BOOKLIBRE_MAS", "1");
+    const t = texte(rendu("fr", { serveur: null }));
+    expect(t).not.toContain("dossier Applications");
+    expect(t).toContain("Serveur introuvable");
+  });
 });

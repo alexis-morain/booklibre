@@ -2118,7 +2118,8 @@ les pas de l'IA (`last_change_by_hand`), `history` montre ceux des deux, `export
 `enregistrer` d'abord, `recompose_album` est refusé app ouverte. Les lectures passent par l'app,
 le disque en repli (`app::lire_courant`). Délais courts (le serveur quitte dès que son entrée se ferme) : 6 s côté fenêtre, 8 s côté serveur
 (`BOOKLIBRE_MCP_DELAI_APP_MS` pour les tests), puis `app_not_responding`. Une app sans pont
-(ancienne, ou édition `mas`, qui n'ouvre pas de pont) garde le refus `album_open_in_app`.
+(ancienne) garde le refus `album_open_in_app` ; l'édition `mas` ouvre le même pont depuis I-s4,
+socket nommé par `core::lieu_du_pont` (test `booklibre-core/tests/pont_sous_bac.rs`).
 Protocole : `src/pont.fixture.json`, rejoué par `pontIA.test.ts`, parlé par la fausse app de
 `booklibre-mcp/tests/pont.rs` (parité de chaque outil d'écriture, app ouverte contre fermée),
 que `check.sh` rejoue aussi sur `booklibre-app --mcp` (`BOOKLIBRE_MCP_APP`). `mcp-geste` porte
