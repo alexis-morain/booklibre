@@ -11,6 +11,7 @@
 //! par l'app (`app`, le pont).
 
 mod app;
+mod bac;
 mod ecriture;
 mod en;
 mod en_phrases;
@@ -1090,21 +1091,43 @@ fn lire_arguments(args: Vec<String>) -> Result<Option<Vec<PathBuf>>, String> {
     Ok(Some(racines))
 }
 
+pub use bac::BacASable;
+
 /// Sert MCP sur stdin et stdout jusqu'à la fermeture de stdin. `args` sont
 /// les arguments du serveur, sans le nom du programme (`--racine`, `--help`,
 /// `--version`). Rend le code de sortie : 0 à la fermeture de stdin, 1 sur
 /// une erreur du transport, 2 sur des arguments refusés.
 pub fn servir_stdio(args: Vec<String>) -> std::process::ExitCode {
+    servir_stdio_avec(args, None)
+}
+
+/// [`servir_stdio`], sous le bac à sable que l'app décrit (édition Mac App
+/// Store) : les dossiers de photos s'ouvrent par les marque-pages de l'app, et
+/// ce qu'elle n'a jamais ouvert se refuse en clair.
+pub fn servir_stdio_avec(
+    args: Vec<String>,
+    bac: Option<Arc<dyn BacASable>>,
+) -> std::process::ExitCode {
     use std::process::ExitCode;
+    let sous_bac = bac.is_some();
     let racines = match lire_arguments(args).and_then(|r| match r {
         None => Ok(None),
         Some(r) if r.is_empty() => Ok(Some(Racines::par_defaut())),
         Some(r) => Racines::donnees(&r).map(Some),
     }) {
-        Ok(Some(r)) => r,
+        Ok(Some(r)) => match bac {
+            Some(b) => r.avec_bac(b),
+            None => r,
+        },
         Ok(None) => return ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e}");
+            if sous_bac {
+                eprintln!(
+                    "{e} (the App Store edition reaches only the albums in its own folder: start it with --mcp alone)"
+                );
+            } else {
+                eprintln!("{e}");
+            }
             return ExitCode::from(2);
         }
     };

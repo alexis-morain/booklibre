@@ -234,11 +234,6 @@ mod plateforme {
         io::Error::new(io::ErrorKind::PermissionDenied, quoi.to_string())
     }
 
-    /// Le nom du dossier des sockets, sans son parent.
-    fn nom_du_dossier() -> String {
-        format!("booklibre-pont-{}", uid())
-    }
-
     /// Un dossier à nous seuls : un vrai dossier (pas un lien), à notre uid,
     /// fermé au groupe et aux autres.
     fn verifier_prive(d: &Path) -> io::Result<()> {
@@ -250,7 +245,9 @@ mod plateforme {
     }
 
     fn dossier() -> io::Result<PathBuf> {
-        let d = std::env::temp_dir().join(nom_du_dossier());
+        // Où vit le socket : le dossier temporaire de la personne, ou celui du
+        // conteneur sous le bac à sable du Store (`lieu_du_pont`, I-s4).
+        let d = crate::lieu_du_pont::dossier();
         match std::fs::DirBuilder::new().mode(0o700).create(&d) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
@@ -299,11 +296,12 @@ mod plateforme {
     impl Ecoute {
         pub fn ouvrir() -> io::Result<Ecoute> {
             let d = dossier()?;
-            let chemin = d.join(format!(
-                "{}-{}.sock",
+            let lieu = &crate::lieu_du_pont::nom_du_socket(
+                crate::lieu_du_pont::sous_bac_a_sable(),
                 std::process::id(),
-                &super::jeton()?[..16]
-            ));
+                &super::jeton()?[..16],
+            );
+            let chemin = crate::lieu_du_pont::chemin_du_socket(&d, lieu)?;
             let ecoute = UnixListener::bind(&chemin)?;
             std::fs::set_permissions(&chemin, std::fs::Permissions::from_mode(0o600))?;
             Ok(Ecoute { ecoute, chemin })
@@ -341,9 +339,7 @@ mod plateforme {
     pub fn connecter(adresse: &str, _pid: u32) -> io::Result<Flux> {
         let p = Path::new(adresse);
         let parent = p.parent().ok_or_else(|| refus("adresse sans dossier"))?;
-        if parent.file_name().and_then(|n| n.to_str()) != Some(nom_du_dossier().as_str())
-            || p.extension().and_then(|e| e.to_str()) != Some("sock")
-        {
+        if !crate::lieu_du_pont::adresse_permise(p) {
             return Err(refus("adresse hors du dossier du pont"));
         }
         verifier_prive(parent)?;

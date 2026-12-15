@@ -4,7 +4,7 @@
 fn main() -> std::process::ExitCode {
     // `--mcp` : le serveur MCP sur stdio, et rien de Tauri (I-s1).
     if let Some(args) = booklibre_app_lib::serveur_mcp::arguments_mcp(std::env::args().skip(1)) {
-        return booklibre_mcp::servir_stdio(args);
+        return booklibre_mcp::servir_stdio_avec(args, booklibre_app_lib::serveur_mcp::bac());
     }
     booklibre_app_lib::run();
     std::process::ExitCode::SUCCESS

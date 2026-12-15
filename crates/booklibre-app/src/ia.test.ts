@@ -250,10 +250,10 @@ describe("les gestes de l'IA", () => {
 });
 
 describe("où l'onglet existe", () => {
-  it("partout sauf dans la version App Store et dans la démo", () => {
+  it("partout, version App Store comprise, sauf dans la démo", () => {
     expect(iaOfferte()).toBe(true);
     vi.stubEnv("VITE_BOOKLIBRE_MAS", "1");
-    expect(iaOfferte()).toBe(false);
+    expect(iaOfferte()).toBe(true);
     vi.unstubAllEnvs();
     vi.stubEnv("VITE_DEMO", "1");
     expect(iaOfferte()).toBe(false);

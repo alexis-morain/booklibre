@@ -2032,10 +2032,30 @@ logique, `servir_stdio(args) -> ExitCode`) plus un petit binaire (`main.rs`, un 
 updater, sans marqueur `.booklibre-ouvert` ; elle part dès que stdin se ferme (runtime coupé à
 50 ms, Claude Code tue à 300 ms sous Windows). **Aucun second binaire dans le bundle** (un
 sidecar ajoutait 16 Mo au DMG, mesure d'I-s0) ; ses dépendances (`rmcp`, `hayro`, `tokio`)
-entrent dans le binaire de l'app et dans `NOTICES.md`. Compilé aussi dans la saveur `mas`
-(I-s4 fera le relais), où la commande **`mcp_chemin_serveur`** rend `None` ; ailleurs elle rend
+entrent dans le binaire de l'app et dans `NOTICES.md`. La commande **`mcp_chemin_serveur`** rend
 `{ commande, args }` = l'exécutable courant et `["--mcp"]`, `None` pour une app transloquée par
-macOS (chemin temporaire). L'app ne se lance jamais elle-même en serveur.
+macOS (chemin temporaire), **dans toutes les saveurs** depuis I-s4. L'app ne se lance jamais
+elle-même en serveur.
+
+**Sous le bac à sable du Store (I-s4)**, l'instance `--mcp` est le même exécutable signé, donc le
+même conteneur et les mêmes droits que la fenêtre : **aucun droit de plus, aucun app group**.
+Mesuré le 15/12 (sonde signée sous `fr.morain.colophon`, lancée d'un shell avec `HOME` et `TMPDIR`
+faux) : le système force `HOME` et `TMPDIR` sur le conteneur, `/Users/Shared` et `~/Documents`
+sont refusés, `~/Pictures` passe (droit `assets.pictures`), `kill(pid, 0)` rend EPERM pour un
+processus vivant d'un autre et ESRCH pour un mort (`ouvert::pid_vivant` tient). L'app prête au
+serveur `booklibre_mcp::BacASable` (`serveur_mcp::bac()`, `main.rs` → `servir_stdio_avec`) :
+désigner un album ouvre une fois son `root.bookmark` (`signet::ouvrir`, accès gardé jusqu'à la
+fin du processus) ; `export_pdf` et `recompose_album` refusent `photos_unreachable` si le dossier
+ne se lit toujours pas ; `compose_album` ne lit qu'un dossier lisible (`~/Pictures`) ou le
+`root` d'un album des racines, dont il ouvre le marque-page, sinon `folder_not_opened` (« faites
+d'abord un album de ce dossier dans Booklibre ») — le serveur ne demande jamais d'accès, et
+pose le marque-page du nouvel album (`signet::poser`). `export_pdf` écrit dans le dossier de
+l'album (conteneur). Hors `mas`, `bac()` vaut `None` et rien ne change. **Le socket du pont**
+se nomme par `core::lieu_du_pont` : hors bac à sable le lieu d'I-s2 (`booklibre-pont-<uid>`
+du dossier temporaire) ; dedans, `<conteneur>/Data/tmp/p/<16 hex>.sock`, 87 octets pour
+`alex-pack`, parce que le nom d'I-s2 y ferait 110 octets et que `sun_path` en tient 103 (un
+compte de plus de 25 caractères : erreur claire, le pont se passe, le fichier s'écrit app
+fermée).
 `scripts/serveur-mcp-sonde.py --outils 52 -- <exe> --mcp` parle à l'exécutable comme une IA
 (`initialize`, `tools/list`, fermeture de stdin, sortie à 0 sous `--sortie-max` ms) : le gate le
 lance sur `target/release/booklibre-app` des trois OS (sous Windows, le sous-système
@@ -2098,7 +2118,8 @@ les pas de l'IA (`last_change_by_hand`), `history` montre ceux des deux, `export
 `enregistrer` d'abord, `recompose_album` est refusé app ouverte. Les lectures passent par l'app,
 le disque en repli (`app::lire_courant`). Délais courts (le serveur quitte dès que son entrée se ferme) : 6 s côté fenêtre, 8 s côté serveur
 (`BOOKLIBRE_MCP_DELAI_APP_MS` pour les tests), puis `app_not_responding`. Une app sans pont
-(ancienne, ou édition `mas`, qui n'ouvre pas de pont) garde le refus `album_open_in_app`.
+(ancienne) garde le refus `album_open_in_app` ; l'édition `mas` ouvre le même pont depuis I-s4,
+socket nommé par `core::lieu_du_pont` (test `booklibre-core/tests/pont_sous_bac.rs`).
 Protocole : `src/pont.fixture.json`, rejoué par `pontIA.test.ts`, parlé par la fausse app de
 `booklibre-mcp/tests/pont.rs` (parité de chaque outil d'écriture, app ouverte contre fermée),
 que `check.sh` rejoue aussi sur `booklibre-app --mcp` (`BOOKLIBRE_MCP_APP`). `mcp-geste` porte

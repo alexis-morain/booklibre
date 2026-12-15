@@ -56,15 +56,61 @@ fn commande_pour(exe: &Path) -> Option<CommandeServeur> {
     })
 }
 
-/// La commande qui lance l'app installée en serveur MCP, ou rien : variante
-/// App Store (I-s4 tranchera), app lancée depuis une copie temporaire de
-/// macOS.
+/// La commande qui lance l'app installée en serveur MCP, ou rien : app
+/// lancée depuis une copie temporaire de macOS. L'édition App Store l'offre
+/// aussi (I-s4) : lancé par l'IA, le même exécutable signé tourne sous le même
+/// bac à sable, dans le même conteneur que la fenêtre (voir [`bac`]).
 #[tauri::command]
 pub fn mcp_chemin_serveur() -> Option<CommandeServeur> {
-    if cfg!(feature = "mas") {
-        return None;
-    }
     commande_pour(&std::env::current_exe().ok()?)
+}
+
+/// Ce que le serveur doit savoir du bac à sable : rien hors de l'édition App
+/// Store ; dedans, les marque-pages de l'app (`signet`).
+pub fn bac() -> Option<std::sync::Arc<dyn booklibre_mcp::BacASable>> {
+    #[cfg(all(target_os = "macos", feature = "mas"))]
+    {
+        Some(std::sync::Arc::new(sous_bac::Marques::default()))
+    }
+    #[cfg(not(all(target_os = "macos", feature = "mas")))]
+    {
+        None
+    }
+}
+
+/// Le bac à sable du Store, vu du serveur : il relit les marque-pages que la
+/// fenêtre a posés (`root.bookmark`, portée app). Même exécutable, même
+/// identité, donc ils se résolvent ; rien d'autre ne s'ouvre. Les accès
+/// restent ouverts jusqu'à la fin du processus, que l'IA arrête en fermant
+/// stdin.
+#[cfg(all(target_os = "macos", feature = "mas"))]
+mod sous_bac {
+    use crate::signet;
+    use std::path::Path;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    pub struct Marques {
+        ouverts: Mutex<Vec<signet::Acces>>,
+    }
+
+    impl booklibre_mcp::BacASable for Marques {
+        fn ouvrir_photos(&self, album: &Path) -> bool {
+            match signet::ouvrir(album) {
+                Some(a) => {
+                    if let Ok(mut o) = self.ouverts.lock() {
+                        o.push(a);
+                    }
+                    true
+                }
+                None => false,
+            }
+        }
+
+        fn marquer(&self, album: &Path, photos: &Path) -> Result<(), String> {
+            signet::poser(album, photos)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -141,8 +187,29 @@ mod tests {
 
     #[cfg(feature = "mas")]
     #[test]
-    fn la_variante_app_store_ne_l_offre_pas() {
-        assert_eq!(mcp_chemin_serveur(), None);
+    fn la_variante_app_store_l_offre_aussi() {
+        let c = mcp_chemin_serveur().expect("une commande");
+        assert_eq!(PathBuf::from(&c.commande), std::env::current_exe().unwrap());
+        assert_eq!(c.args, v(&["--mcp"]));
+    }
+
+    #[test]
+    fn le_bac_a_sable_n_existe_que_dans_l_edition_app_store() {
+        assert_eq!(
+            bac().is_some(),
+            cfg!(all(target_os = "macos", feature = "mas"))
+        );
+    }
+
+    /// Le serveur sous bac à sable n'a pas un droit de plus que la fenêtre :
+    /// c'est le même exécutable, signé une fois, avec ces droits-là. Aucun app
+    /// group : le socket du pont vit dans le dossier temporaire du conteneur,
+    /// commun aux deux instances (`booklibre_core::lieu_du_pont`).
+    #[test]
+    fn aucun_app_group_dans_les_droits_du_store() {
+        let texte = fs::read_to_string(src_tauri().join("entitlements.mas.plist")).unwrap();
+        assert!(!texte.contains("application-groups"));
+        assert!(!texte.contains("inherit"));
     }
 
     fn src_tauri() -> PathBuf {

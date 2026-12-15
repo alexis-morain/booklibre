@@ -7,9 +7,9 @@
 //! de l'éditeur (`usePontIA.ts`) et rend sa réponse par `mcp_repondre`. Une
 //! demande à la fois (`TOUR`) : la file unique des gestes de l'IA.
 //!
-//! Pas de pont dans l'édition Mac App Store : le serveur n'y est pas livré, et
-//! le marqueur y reste celui d'avant (I-s4 en décidera).
-#![cfg_attr(feature = "mas", allow(dead_code))]
+//! L'édition Mac App Store ouvre le même pont (I-s4) : l'instance `--mcp` y
+//! tourne sous le même bac à sable, dans le même conteneur, et le socket vit
+//! dans son dossier temporaire (`booklibre_core::lieu_du_pont`).
 
 use booklibre_core::{ouvert, pont};
 use serde_json::{json, Value};
@@ -61,7 +61,6 @@ pub fn installer(app: AppHandle) {
 /// comme avant le pont, et le journal le dit.
 pub fn poser(dir: &Path) -> std::io::Result<()> {
     fermer();
-    #[cfg(not(feature = "mas"))]
     match ouvrir() {
         Ok(acces) => match ouvrir_pour(dir, acces) {
             Ok(()) => return Ok(()),
@@ -81,7 +80,6 @@ pub fn retirer(dir: &Path) {
     fermer();
 }
 
-#[cfg(not(feature = "mas"))]
 fn ouvrir_pour(dir: &Path, acces: (Arc<pont::Ecoute>, String)) -> std::io::Result<()> {
     let (ecoute, jeton) = acces;
     let arret = Arc::new(AtomicBool::new(false));
@@ -113,7 +111,6 @@ fn ouvrir_pour(dir: &Path, acces: (Arc<pont::Ecoute>, String)) -> std::io::Resul
     ouvert::poser_avec(dir, Some(&marque))
 }
 
-#[cfg(not(feature = "mas"))]
 fn ouvrir() -> std::io::Result<(Arc<pont::Ecoute>, String)> {
     Ok((Arc::new(pont::Ecoute::ouvrir()?), pont::jeton()?))
 }
@@ -290,7 +287,6 @@ mod tests {
 
     /// Le marqueur d'un album ouvert porte le pont, et le pont répond (sans
     /// fenêtre : « pas d'album ») ; fermer l'album ferme le pont.
-    #[cfg(not(feature = "mas"))]
     #[test]
     fn le_pont_suit_le_marqueur() {
         let _v = VERROU_DE_TEST.lock().unwrap_or_else(|e| e.into_inner());
