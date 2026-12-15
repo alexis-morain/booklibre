@@ -635,6 +635,22 @@ fn est_page_de_texte(s: &booklibre_core::model::Spread) -> bool {
         || !s.text.as_deref().unwrap_or("").is_empty()
 }
 
+/// Une photo ne se pose pas sur une page de texte, même vide : la page
+/// deviendrait une planche de photos et perdrait son statut.
+fn refuser_page_de_texte(album: &Album, i: usize, nom: &str) -> Result<(), Erreur> {
+    if est_page_de_texte(&album.spreads[i]) {
+        return Err(Erreur::new(
+            "text_page",
+            format!(
+                "{nom} {} is a text page: a photo there would swallow it. Choose a photo \
+                 spread, or insert_spread a blank one first.",
+                i + 1
+            ),
+        ));
+    }
+    Ok(())
+}
+
 fn couleur(c: &str) -> Result<Option<String>, Erreur> {
     if c.eq_ignore_ascii_case("none") || c.is_empty() {
         return Ok(None);
@@ -964,6 +980,7 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
         }
         Op::AddPhoto(a) => {
             let i = planche_d(album, "spread", a.spread)?;
+            refuser_page_de_texte(album, i, "spread")?;
             let slot = photo_de_reserve(ctx, album, &a.src)?;
             *album = edition::add_photo(album, i, &slot)?;
             Ok(json!({"added": a.src, "spread": a.spread, "layout": album.spreads[i].template}))
@@ -972,6 +989,7 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
             let from = planche_d(album, "from_spread", a.from_spread)?;
             let to = planche_d(album, "to_spread", a.to_spread)?;
             let c = case_d(album, from, a.slot)?;
+            refuser_page_de_texte(album, to, "to_spread")?;
             if from == to {
                 return Err(Erreur::argument(
                     "to_spread",

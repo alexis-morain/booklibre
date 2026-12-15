@@ -21,7 +21,15 @@ use outils::{Reponse, R};
 use racines::Racines;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock};
-use rmcp::{schemars, tool, tool_handler, tool_router, ErrorData, ServerHandler, ServiceExt};
+use rmcp::model::{
+    ListResourcesResult, PaginatedRequestParams, PromptMessage, ReadResourceRequestParams,
+    ReadResourceResult, Resource, ResourceContents, Role,
+};
+use rmcp::service::RequestContext;
+use rmcp::{
+    prompt, prompt_handler, prompt_router, schemars, tool, tool_handler, tool_router, ErrorData,
+    RoleServer, ServerHandler, ServiceExt,
+};
 use serde::Deserialize;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -791,11 +799,111 @@ impl Booklibre {
     }
 }
 
-#[tool_handler(
-    name = "booklibre",
-    instructions = "Booklibre turns a folder of photos into a print-ready photo album, and this server edits it as the app's editor does. Name an album by its folder name (list_albums gives it) or its absolute path; two albums with the same name are refused until you give the path. Spreads, slots and free objects are numbered from 1. Lengths are millimetres, origin at the TOP-LEFT of the spread sheet (bleed included), x to the right, y downwards, the same frame as the view_spread image; a box is its top-left corner plus w and h, an angle is counter-clockwise degrees around the centre; the fold is x = sheet width / 2. Every write rewrites album.json after saving a snapshot: undo, redo and history walk through the last twenty; apply_edits runs several edits all-or-nothing as one step. Writes refuse an album open in the Booklibre app. Errors carry a stable code and say which tool or argument to fix. view_spread is a mockup: the PDF (export_pdf) is the reference. A good loop: compose_album, then read_album and view_spread on each spread, fix with the edit tools, preflight, export_pdf. Nothing goes over the network: ordering, quotes and sharing stay with the person."
-)]
-impl ServerHandler for Booklibre {}
+#[derive(Deserialize, schemars::JsonSchema)]
+struct ComposeEtRevoir {
+    /// Folder of photos to compose from.
+    photos: String,
+    /// Album title.
+    title: Option<String>,
+}
+
+#[prompt_router]
+impl Booklibre {
+    #[prompt(
+        name = "compose_and_review",
+        description = "Compose an album from a folder of photos, look at every spread, fix what is wrong, check the preflight and export the PDF."
+    )]
+    async fn compose_and_review(
+        &self,
+        Parameters(a): Parameters<ComposeEtRevoir>,
+    ) -> Result<Vec<PromptMessage>, ErrorData> {
+        let titre = a
+            .title
+            .map(|t| format!(" with the title {t:?}"))
+            .unwrap_or_default();
+        Ok(vec![PromptMessage::new_text(
+            Role::User,
+            format!(
+                "Make a print-ready photo album from the folder {photos}{titre} with the \
+                 booklibre tools.\n\n\
+                 1. compose_album (photos: {photos}). Note the `folder` it returns: it names the \
+                    album in every other tool.\n\
+                 2. read_album for the overview, then for EVERY spread: view_spread to look at it, \
+                    and read_spread when you need exact numbers. Judge as a designer would: photos \
+                    cropped on a face or a horizon, a cramped or empty layout, a caption in the \
+                    wrong place, a spread that repeats its neighbour.\n\
+                 3. Fix with the edit tools, in small steps, or several at once with apply_edits \
+                    (all or nothing, one undo). change_layout picks from list_layouts; set_crop \
+                    reframes; swap_photos, move_photo and remove_photo reorder; list_reserve and \
+                    add_photo or rescue_photo bring a left-out photo back; set_photo_caption, \
+                    set_chapter_title and set_cover write the words. Coordinates are mm from the \
+                    TOP-LEFT of the spread sheet, as in the image. Look again after each fix.\n\
+                 4. A good fix goes wrong sometimes: undo and redo are there, history lists them.\n\
+                 5. preflight: every `blocking` defect must go; read the warnings and decide.\n\
+                 6. export_pdf, and report the files, their pages and sizes, and anything left for \
+                    the person to decide. Do not order or share anything: that stays with them.",
+                photos = a.photos
+            ),
+        )])
+    }
+}
+
+const INSTRUCTIONS: &str = "Booklibre turns a folder of photos into a print-ready photo album, and this server edits it as the app's editor does. Name an album by its folder name (list_albums gives it) or its absolute path; two albums with the same name are refused until you give the path. Spreads, slots and free objects are numbered from 1. Lengths are millimetres, origin at the TOP-LEFT of the spread sheet (bleed included), x to the right, y downwards, the same frame as the view_spread image; a box is its top-left corner plus w and h, an angle is counter-clockwise degrees around the centre; the fold is x = sheet width / 2. Every write rewrites album.json after saving a snapshot: undo, redo and history walk through the last twenty; apply_edits runs several edits all-or-nothing as one step. Writes refuse an album open in the Booklibre app. Errors carry a stable code and say which tool or argument to fix. view_spread is a mockup: the PDF (export_pdf) is the reference. A good loop: compose_album, then read_album and view_spread on each spread, fix with the edit tools, preflight, export_pdf. Nothing goes over the network: ordering, quotes and sharing stay with the person.";
+
+const DOC_CONVENTIONS: &str = include_str!("../../../docs/mcp.md");
+const URI_CONVENTIONS: &str = "booklibre://docs/conventions";
+
+#[prompt_handler]
+#[tool_handler(name = "booklibre")]
+impl ServerHandler for Booklibre {
+    fn get_info(&self) -> rmcp::model::ServerConfig {
+        rmcp::model::ServerConfig::new(
+            rmcp::model::ServerCapabilities::builder()
+                .enable_tools()
+                .enable_prompts()
+                .enable_resources()
+                .build(),
+        )
+        .with_server_info(rmcp::model::Implementation::new(
+            "booklibre",
+            env!("CARGO_PKG_VERSION"),
+        ))
+        .with_instructions(INSTRUCTIONS.to_string())
+    }
+
+    async fn list_resources(
+        &self,
+        _: Option<PaginatedRequestParams>,
+        _: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        Ok(ListResourcesResult::with_all_items(vec![Resource::new(
+            URI_CONVENTIONS,
+            "conventions",
+        )
+        .with_title("Booklibre MCP: tools, conventions, examples")
+        .with_description("Numbering, coordinates, errors, history and the full list of tools.")
+        .with_mime_type("text/markdown")]))
+    }
+
+    async fn read_resource(
+        &self,
+        r: ReadResourceRequestParams,
+        _: RequestContext<RoleServer>,
+    ) -> Result<rmcp::model::ReadResourceResponse, ErrorData> {
+        if r.uri != URI_CONVENTIONS {
+            return Err(ErrorData::invalid_params(
+                format!("unknown resource {}: only {URI_CONVENTIONS}", r.uri),
+                None,
+            ));
+        }
+        Ok(ReadResourceResult::new(vec![ResourceContents::text(
+            DOC_CONVENTIONS,
+            URI_CONVENTIONS,
+        )
+        .with_mime_type("text/markdown")])
+        .into())
+    }
+}
 
 fn lire_arguments() -> Result<Vec<PathBuf>, String> {
     let mut racines = Vec::new();

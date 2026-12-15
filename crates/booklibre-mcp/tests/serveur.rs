@@ -14,23 +14,56 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::OnceLock;
 
-const OUTILS: [&str; 16] = [
+const OUTILS: [&str; 49] = [
     "list_albums",
     "read_album",
     "read_spread",
     "view_spread",
     "preflight",
     "list_reserve",
-    "compatible_layouts",
+    "list_layouts",
+    "list_decor",
+    "history",
     "compose_album",
     "recompose_album",
-    "fill_empty_slots",
-    "set_title",
-    "set_caption",
     "set_theme",
-    "set_page_background",
+    "apply_edits",
     "export_pdf",
     "undo",
+    "redo",
+    "remove_photo",
+    "add_photo",
+    "move_photo",
+    "swap_photos",
+    "place_photo",
+    "rescue_photo",
+    "change_layout",
+    "set_crop",
+    "set_adjustments",
+    "set_photo_caption",
+    "set_chapter_title",
+    "set_page_text",
+    "date_captions",
+    "move_spread",
+    "duplicate_spread",
+    "insert_spread",
+    "remove_spread",
+    "lock_spread",
+    "restore_spread",
+    "set_cover",
+    "set_background",
+    "set_half_title",
+    "set_colophon",
+    "rename_album",
+    "fill_empty_slots",
+    "add_text_block",
+    "add_ornament",
+    "add_sticker",
+    "update_object",
+    "nudge_object",
+    "duplicate_object",
+    "copy_object_to_spread",
+    "remove_object",
 ];
 
 // ---------------------------------------------------------------------------
@@ -244,6 +277,10 @@ fn les_outils_de_lecture() {
     let albums = liste["albums"].as_array().unwrap();
     assert_eq!(albums.len(), 1, "{liste}");
     assert_eq!(albums[0]["title"], "Corse");
+    assert_eq!(albums[0]["folder"], "corse");
+    assert_eq!(albums[0]["path"], chemin(&album));
+    assert_eq!(albums[0]["first_photo_date"], "2013-10-27");
+    assert_eq!(albums[0]["last_photo_date"], "2013-10-29");
     assert_eq!(albums[0]["format"], "carre-21");
     assert!(albums[0]["spreads"].as_u64().unwrap() > 0);
     assert!(albums[0]["modified"].is_string());
@@ -268,7 +305,7 @@ fn les_outils_de_lecture() {
         objets.iter().any(|o| o["role"]["role"] == "photo"),
         "{planche}"
     );
-    assert_eq!(planche["template"], json!(a.spreads[p - 1].template));
+    assert_eq!(planche["layout"], json!(a.spreads[p - 1].template));
     assert!(c
         .outil(
             "read_spread",
@@ -302,10 +339,32 @@ fn les_outils_de_lecture() {
     let prevol = c.json("preflight", json!({"album": chemin(&album)}));
     assert_eq!(prevol["profile"], booklibre_core::printer::PROFIL_DEFAUT);
     assert!(prevol["report"]["ok"].is_boolean(), "{prevol}");
-    for d in prevol["report"]["defauts"].as_array().unwrap() {
-        if let Some(c) = d["case"].as_u64() {
-            assert_eq!(d["slot"], json!(c + 1), "{d}");
-        }
+    // Toutes les clés en anglais : aucune clé française du noyau ne survit.
+    let rapport = &prevol["report"];
+    for cle in [
+        "profile",
+        "blocking_count",
+        "warning_count",
+        "summary",
+        "defects",
+    ] {
+        assert!(rapport.get(cle).is_some(), "{cle} manque : {rapport}");
+    }
+    for cle in ["profil", "bloquants", "avertissements", "fiche", "defauts"] {
+        assert!(rapport.get(cle).is_none(), "{cle} reste : {rapport}");
+    }
+    for cle in [
+        "printer",
+        "page_size_mm",
+        "interior_pages",
+        "bleed_mm",
+        "paper_gsm",
+    ] {
+        assert!(rapport["summary"].get(cle).is_some(), "{cle} manque");
+    }
+    for d in rapport["defects"].as_array().unwrap() {
+        assert!(d.get("case").is_none() && d.get("regle").is_none(), "{d}");
+        assert!(d["rule"].is_string() && d["blocking"].is_boolean(), "{d}");
     }
     let lulu = c.json(
         "preflight",
@@ -322,7 +381,7 @@ fn les_outils_de_lecture() {
 
     let reserve = c.json("list_reserve", json!({"album": chemin(&album)}));
     assert!(
-        !reserve["discarded"].as_array().unwrap().is_empty(),
+        !reserve["photos"].as_array().unwrap().is_empty(),
         "{reserve}"
     );
     let classee = c.json(
@@ -332,14 +391,13 @@ fn les_outils_de_lecture() {
     assert!(classee["candidates"].is_array(), "{classee}");
 
     // Composé depuis les fiches, l'album n'a pas de vignettes : la forme des
-    // photos ne se lit pas, et le refus le dit (le cas réel est plus bas).
-    let e = c
-        .outil(
-            "compatible_layouts",
-            json!({"album": chemin(&album), "spread": p}),
-        )
-        .unwrap_err();
-    assert!(e.contains("thumbnails"), "{e}");
+    // photos ne se lit pas, la liste vient sans note de fidélité.
+    let gabarits = c.json(
+        "list_layouts",
+        json!({"album": chemin(&album), "spread": p}),
+    );
+    assert_eq!(gabarits["current_layout"], json!(a.spreads[p - 1].template));
+    assert!(gabarits["layouts"][0]["betrayal"].is_null(), "{gabarits}");
 
     // Lire n'écrit rien.
     assert!(!album.join(".booklibre-mcp").exists());
@@ -359,18 +417,19 @@ fn les_ecritures_et_undo() {
         v
     };
 
-    // undo sans historique : refusé.
+    // undo sans historique : refusé, avec un code.
     let e = c.outil("undo", arg(json!({}))).unwrap_err();
-    assert!(e.contains("history") || e.contains("historique"), "{e}");
+    assert!(e.contains("nothing_to_undo"), "{e}");
 
-    c.json("set_title", arg(json!({"title": "Corse, l'été"})));
+    c.json("rename_album", arg(json!({"title": "Corse, l'été"})));
     let a = lire_album(&album);
     assert_eq!(a.title, "Corse, l'été");
-    let historique = album.join(".booklibre-mcp");
-    assert_eq!(std::fs::read_dir(&historique).unwrap().count(), 1);
+    let h = c.json("history", arg(json!({})));
+    assert_eq!(h["undo"].as_array().unwrap().len(), 1, "{h}");
+    assert_eq!(h["undo"][0]["tool"], "rename_album");
 
     c.json(
-        "set_caption",
+        "set_photo_caption",
         arg(json!({"spread": p, "slot": 1, "text": "  Le port  "})),
     );
     let a = lire_album(&album);
@@ -380,25 +439,29 @@ fn les_ecritures_et_undo() {
     );
     assert!(a.spreads[p - 1].edited);
 
-    c.json("set_caption", arg(json!({"spread": p, "text": "Bastia"})));
+    c.json(
+        "set_chapter_title",
+        arg(json!({"spread": p, "text": "Bastia"})),
+    );
     assert_eq!(
         lire_album(&album).spreads[p - 1].caption.as_deref(),
         Some("Bastia")
     );
 
     c.json(
-        "set_page_background",
-        arg(json!({"spread": p, "side": "left", "color": "#1A2B3C"})),
+        "set_background",
+        arg(json!({"target": "page", "spread": p, "side": "left", "color": "#1A2B3C"})),
     );
     let a = lire_album(&album);
     assert_eq!(a.spreads[p - 1].fond_gauche.as_deref(), Some("#1a2b3c"));
     assert_eq!(a.spreads[p - 1].fond_droite, a0.spreads[p - 1].fond_droite);
-    assert!(c
+    let e = c
         .outil(
-            "set_page_background",
-            arg(json!({"spread": p, "side": "left", "color": "rouge"}))
+            "set_background",
+            arg(json!({"target": "page", "spread": p, "side": "left", "color": "rouge"})),
         )
-        .is_err());
+        .unwrap_err();
+    assert!(e.contains("invalid_color"), "{e}");
 
     c.json("set_theme", arg(json!({"theme": "mariage"})));
     let a = lire_album(&album);
@@ -426,11 +489,18 @@ fn les_ecritures_et_undo() {
     );
     assert!(c.outil("undo", arg(json!({}))).is_err());
 
-    // Vingt copies au plus.
+    // Vingt instantanés au plus, ni plus de fichiers sur le disque.
     for i in 0..23 {
-        c.json("set_title", arg(json!({"title": format!("Titre {i}")})));
+        c.json("rename_album", arg(json!({"title": format!("Titre {i}")})));
     }
-    assert_eq!(std::fs::read_dir(&historique).unwrap().count(), 20);
+    let h = c.json("history", arg(json!({})));
+    assert_eq!(h["undo"].as_array().unwrap().len(), 20);
+    let snapshots = std::fs::read_dir(album.join(".booklibre-mcp"))
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("s-"))
+        .count();
+    assert_eq!(snapshots, 20);
 }
 
 #[test]
@@ -444,7 +514,7 @@ fn les_refus() {
     let ailleurs = chemin(&dehors.join("corse"));
     assert!(c.outil("read_album", json!({"album": ailleurs})).is_err());
     assert!(c
-        .outil("set_title", json!({"album": ailleurs, "title": "x"}))
+        .outil("rename_album", json!({"album": ailleurs, "title": "x"}))
         .is_err());
     let e = c
         .outil(
@@ -466,7 +536,7 @@ fn les_refus() {
         let e = c
             .outil("read_album", json!({"album": chemin(&racine.join("lien"))}))
             .unwrap_err();
-        assert!(e.contains("root") || e.contains("racine"), "{e}");
+        assert!(e.contains("outside_roots"), "{e}");
         assert!(c.outil("read_album", json!({"album": "lien"})).is_err());
     }
     // L'export ne sort pas non plus : rien n'a été écrit dehors.
@@ -480,9 +550,15 @@ fn les_refus() {
     )
     .unwrap();
     let e = c
-        .outil("set_title", json!({"album": chemin(&album), "title": "x"}))
+        .outil(
+            "rename_album",
+            json!({"album": chemin(&album), "title": "x"}),
+        )
         .unwrap_err();
-    assert!(e.contains("open in Booklibre"), "{e}");
+    assert!(
+        e.contains("album_open_in_app") && e.contains("open in Booklibre"),
+        "{e}"
+    );
     assert_ne!(lire_album(&album).title, "x");
     // La lecture reste permise.
     c.json("read_album", json!({"album": chemin(&album)}));
@@ -497,7 +573,10 @@ fn les_refus() {
     let pid = mort.id();
     mort.wait().unwrap();
     std::fs::write(&marque, json!({"pid": pid, "depuis": ""}).to_string()).unwrap();
-    c.json("set_title", json!({"album": chemin(&album), "title": "x"}));
+    c.json(
+        "rename_album",
+        json!({"album": chemin(&album), "title": "x"}),
+    );
     assert_eq!(lire_album(&album).title, "x");
 
     // compose_album n'écrit pas hors des racines, ni par-dessus un album.
@@ -578,16 +657,18 @@ fn composer_remplir_recomposer_exporter() {
     assert!(vue.iter().any(|b| b["type"] == "image"));
 
     let gabarits = c.json(
-        "compatible_layouts",
+        "list_layouts",
         json!({"album": chemin(&album), "spread": p}),
     );
     let liste = gabarits["layouts"].as_array().unwrap();
     assert!(
         liste
             .iter()
-            .any(|g| g["name"] == json!(a.spreads[p - 1].template)),
+            .any(|g| g["layout"] == json!(a.spreads[p - 1].template)),
         "{gabarits}"
     );
+    // Avec de vraies vignettes, chaque gabarit porte sa note de fidélité.
+    assert!(liste[0]["betrayal"].is_number(), "{gabarits}");
 
     // Une planche vide au milieu du livre (un album.json réparé à la main en
     // porte) : le remplissage y pose une photo de la réserve.
@@ -613,8 +694,1157 @@ fn composer_remplir_recomposer_exporter() {
     assert!(album.join(".booklibre-mcp").read_dir().unwrap().count() >= 1);
 
     let ex = c.json("export_pdf", json!({"album": chemin(&album)}));
-    let pdf = PathBuf::from(ex["files"][0].as_str().unwrap());
+    let f0 = &ex["files"][0];
+    let pdf = PathBuf::from(f0["path"].as_str().unwrap());
     assert!(pdf.is_file() && pdf.starts_with(&album), "{ex}");
-    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+    let octets = std::fs::read(&pdf).unwrap();
+    assert!(octets.starts_with(b"%PDF"));
+    assert_eq!(f0["bytes"], json!(octets.len()));
+    assert_eq!(f0["sha256"].as_str().unwrap().len(), 64, "{ex}");
+    assert!(f0["pages"].as_u64().unwrap() > 0, "{ex}");
+    assert!(ex["duration_s"].is_number(), "{ex}");
     assert!(ex["preflight"]["ok"].is_boolean(), "{ex}");
+}
+
+// ---------------------------------------------------------------------------
+// V2 : un outil par geste
+// ---------------------------------------------------------------------------
+
+/// Un `thumbs.json` qui nomme toutes les photos de l'album et de la curation :
+/// la réserve voit alors aussi les photos retirées à la main, comme dans un
+/// album composé depuis de vraies photos.
+fn avec_vignettes(dir: &Path) {
+    let a = lire_album(dir);
+    let mut m = serde_json::Map::new();
+    for s in a.spreads.iter().flat_map(|s| &s.slots) {
+        m.insert(s.src.clone(), json!("absente.jpg"));
+    }
+    let cur: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("curation.json")).unwrap()).unwrap();
+    for d in cur {
+        m.insert(d["src"].as_str().unwrap().to_string(), json!("absente.jpg"));
+    }
+    std::fs::write(dir.join("thumbs.json"), Value::Object(m).to_string()).unwrap();
+}
+
+/// La première planche (numéro à partir de 1) qui porte exactement `n` photos
+/// et pas de texte.
+fn planche_a(a: &Album, n: usize) -> usize {
+    a.spreads
+        .iter()
+        .position(|s| s.slots.len() == n && s.text.is_none())
+        .unwrap_or_else(|| panic!("aucune planche à {n} photos"))
+        + 1
+}
+
+fn avec(album: &Path, extra: Value) -> Value {
+    let mut v = json!({"album": chemin(album)});
+    v.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    v
+}
+
+fn srcs(a: &Album, planche: usize) -> Vec<String> {
+    a.spreads[planche - 1]
+        .slots
+        .iter()
+        .map(|s| s.src.clone())
+        .collect()
+}
+
+#[test]
+fn les_gestes_sur_les_photos_et_les_gabarits() {
+    let (racine, album) = racine_avec_album("photos");
+    avec_vignettes(&album);
+    let mut c = Client::lancer(&[&racine]);
+    let a0 = lire_album(&album);
+    let duo = planche_a(&a0, 2);
+    let quad = planche_a(&a0, 4);
+
+    // swap_photos
+    let avant = srcs(&a0, duo);
+    c.json(
+        "swap_photos",
+        avec(&album, json!({"spread": duo, "slot_a": 1, "slot_b": 2})),
+    );
+    let a = lire_album(&album);
+    assert_eq!(srcs(&a, duo), vec![avant[1].clone(), avant[0].clone()]);
+    let e = c
+        .outil(
+            "swap_photos",
+            avec(&album, json!({"spread": duo, "slot_a": 1, "slot_b": 9})),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("slot_out_of_range") && e.contains("slots 1 to 2"),
+        "{e}"
+    );
+
+    // set_crop : les bornes se refusent, elles ne se rognent pas en silence.
+    c.json(
+        "set_crop",
+        avec(
+            &album,
+            json!({"spread": duo, "slot": 1, "focal_x": 0.2, "zoom": 2}),
+        ),
+    );
+    let s = &lire_album(&album).spreads[duo - 1].slots[0];
+    assert_eq!((s.focal[0], s.zoom), (0.2, 2.0));
+    let e = c
+        .outil(
+            "set_crop",
+            avec(&album, json!({"spread": duo, "slot": 1, "zoom": 9})),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("invalid_argument") && e.contains("1 to 4"),
+        "{e}"
+    );
+
+    // set_adjustments, par case puis par src ; le neutre l'efface.
+    let src = lire_album(&album).spreads[duo - 1].slots[0].src.clone();
+    c.json(
+        "set_adjustments",
+        avec(
+            &album,
+            json!({"spread": duo, "slot": 1, "exposure": 0.5, "black_and_white": true}),
+        ),
+    );
+    let r = lire_album(&album).reglages[&src];
+    assert!((r.expo, r.nb) == (0.5, true));
+    c.json(
+        "set_adjustments",
+        avec(
+            &album,
+            json!({"src": src, "exposure": 0, "black_and_white": false}),
+        ),
+    );
+    assert!(!lire_album(&album).reglages.contains_key(&src));
+    let e = c
+        .outil(
+            "set_adjustments",
+            avec(&album, json!({"src": "nulle.jpg", "exposure": 1})),
+        )
+        .unwrap_err();
+    assert!(e.contains("unknown_photo"), "{e}");
+
+    // change_layout : un gabarit de list_layouts passe, ceux qui effacent non.
+    let liste = c.json("list_layouts", avec(&album, json!({"spread": duo})));
+    let autre = liste["layouts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["layout"].as_str().unwrap().to_string())
+        .find(|n| *n != lire_album(&album).spreads[duo - 1].template)
+        .expect("un autre gabarit à deux cases");
+    let r = c.json(
+        "change_layout",
+        avec(&album, json!({"spread": duo, "layout": autre})),
+    );
+    assert_eq!(r["layout"], json!(autre));
+    assert_eq!(lire_album(&album).spreads[duo - 1].template, autre);
+    for refuse in ["vide", "texte", "garde", "colophon"] {
+        let e = c
+            .outil(
+                "change_layout",
+                avec(&album, json!({"spread": duo, "layout": refuse})),
+            )
+            .unwrap_err();
+        assert!(e.contains("layout_not_allowed"), "{refuse} : {e}");
+    }
+    assert_eq!(
+        srcs(&lire_album(&album), duo).len(),
+        2,
+        "aucune photo effacée"
+    );
+    let e = c
+        .outil(
+            "change_layout",
+            avec(&album, json!({"spread": duo, "layout": "nulle_part"})),
+        )
+        .unwrap_err();
+    assert!(e.contains("unknown_layout"), "{e}");
+    // Un gabarit plus petit : permis, et les photos lâchées sont dites.
+    let petit = c.json(
+        "list_layouts",
+        avec(
+            &album,
+            json!({"spread": quad, "include_smaller": true, "limit": 500}),
+        ),
+    );
+    let trio = petit["layouts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["cells"] == json!(3))
+        .map(|l| l["layout"].as_str().unwrap().to_string())
+        .expect("un gabarit à trois cases");
+    let r = c.json(
+        "change_layout",
+        avec(&album, json!({"spread": quad, "layout": trio})),
+    );
+    assert_eq!(r["dropped_photos"].as_array().unwrap().len(), 1, "{r}");
+    c.json("undo", avec(&album, json!({})));
+
+    // remove_photo : la photo retirée rejoint la réserve, add_photo la rend.
+    let a = lire_album(&album);
+    let retiree = a.spreads[quad - 1].slots[3].src.clone();
+    let r = c.json(
+        "remove_photo",
+        avec(&album, json!({"spread": quad, "slot": 4})),
+    );
+    assert_eq!(r["removed"], json!(retiree));
+    assert_eq!(lire_album(&album).spreads[quad - 1].slots.len(), 3);
+    let reserve = c.json("list_reserve", avec(&album, json!({})));
+    assert!(
+        reserve["photos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["src"] == json!(retiree) && p["reason"] == "removed_by_hand"),
+        "{reserve}"
+    );
+    c.json(
+        "add_photo",
+        avec(&album, json!({"spread": quad, "src": retiree})),
+    );
+    assert_eq!(lire_album(&album).spreads[quad - 1].slots.len(), 4);
+    let e = c
+        .outil(
+            "add_photo",
+            avec(&album, json!({"spread": duo, "src": retiree})),
+        )
+        .unwrap_err();
+    assert!(e.contains("photo_already_in_album"), "{e}");
+
+    // move_photo
+    let a = lire_album(&album);
+    let (de, vers) = (planche_a(&a, 2), planche_a(&a, 1));
+    let src = a.spreads[de - 1].slots[1].src.clone();
+    let r = c.json(
+        "move_photo",
+        avec(
+            &album,
+            json!({"from_spread": de, "slot": 2, "to_spread": vers}),
+        ),
+    );
+    assert_eq!(r["moved"], json!(src));
+    let a = lire_album(&album);
+    assert!(srcs(&a, r["now_on_spread"].as_u64().unwrap() as usize).contains(&src));
+    let e = c
+        .outil(
+            "move_photo",
+            avec(
+                &album,
+                json!({"from_spread": 1, "slot": 1, "to_spread": 99}),
+            ),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("spread_out_of_range") && e.contains("1 to"),
+        "{e}"
+    );
+
+    // place_photo : l'ancienne photo retourne à la réserve.
+    let a = lire_album(&album);
+    let p = planche_a(&a, 2);
+    let ancienne = a.spreads[p - 1].slots[0].src.clone();
+    let cur: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(album.join("curation.json")).unwrap())
+            .unwrap();
+    let neuve = cur[0]["src"].as_str().unwrap().to_string();
+    let r = c.json(
+        "place_photo",
+        avec(&album, json!({"spread": p, "slot": 1, "src": neuve})),
+    );
+    assert_eq!(r["replaced"], json!(ancienne));
+    assert_eq!(lire_album(&album).spreads[p - 1].slots[0].src, neuve);
+
+    // rescue_photo : jamais sur une page de texte.
+    c.json(
+        "insert_spread",
+        avec(&album, json!({"after": 2, "kind": "text"})),
+    );
+    let texte = 3;
+    let autre = cur[1]["src"].as_str().unwrap().to_string();
+    let e = c
+        .outil(
+            "rescue_photo",
+            avec(&album, json!({"src": autre, "near_spread": texte})),
+        )
+        .unwrap_err();
+    assert!(e.contains("text_page"), "{e}");
+    let r = c.json(
+        "rescue_photo",
+        avec(&album, json!({"src": autre, "near_spread": 2})),
+    );
+    let atterri = r["landed_on_spread"].as_u64().unwrap() as usize;
+    assert_ne!(atterri, texte, "{r}");
+    assert!(srcs(&lire_album(&album), atterri).contains(&autre));
+    // Même quand la planche voisine est une page de texte : elle est sautée.
+    let encore = cur[2]["src"].as_str().unwrap().to_string();
+    let r = c.json(
+        "rescue_photo",
+        avec(&album, json!({"src": encore, "near_spread": 2})),
+    );
+    assert_ne!(r["landed_on_spread"], json!(texte), "{r}");
+}
+
+#[test]
+fn les_gestes_sur_les_planches_la_couverture_et_les_pages_de_garde() {
+    let (racine, album) = racine_avec_album("planches");
+    let mut c = Client::lancer(&[&racine]);
+    let a0 = lire_album(&album);
+    let n0 = a0.spreads.len();
+    let p = planche_a(&a0, 2);
+
+    // insert_spread, set_page_text, et son refus ailleurs.
+    let r = c.json(
+        "insert_spread",
+        avec(&album, json!({"after": 0, "kind": "text"})),
+    );
+    assert_eq!(r["inserted_spread"], 1);
+    c.json(
+        "set_page_text",
+        avec(
+            &album,
+            json!({"spread": 1, "text": "Pour Marie.\nÉté 2013"}),
+        ),
+    );
+    assert_eq!(
+        lire_album(&album).spreads[0].text.as_deref(),
+        Some("Pour Marie.\nÉté 2013")
+    );
+    let e = c
+        .outil(
+            "set_page_text",
+            avec(&album, json!({"spread": p + 1, "text": "x"})),
+        )
+        .unwrap_err();
+    assert!(e.contains("not_a_text_page"), "{e}");
+    // Par défaut, l'insertion tombe avant le colophon.
+    let r = c.json("insert_spread", avec(&album, json!({})));
+    let a = lire_album(&album);
+    assert_eq!(a.spreads.last().unwrap().template, "colophon");
+    assert_eq!(r["inserted_spread"], json!(a.spreads.len() - 1));
+    assert_eq!(a.spreads.len(), n0 + 2);
+
+    // move, duplicate, lock (idempotent), restore, remove.
+    let p = p + 1; // la page de texte a décalé les planches
+    c.json(
+        "move_spread",
+        avec(&album, json!({"from_spread": p, "to_position": p + 1})),
+    );
+    let p = p + 1;
+    let r = c.json("duplicate_spread", avec(&album, json!({"spread": p})));
+    assert_eq!(r["copy_is_spread"], json!(p + 1));
+    c.json(
+        "lock_spread",
+        avec(&album, json!({"spread": p, "locked": true})),
+    );
+    let r = c.json(
+        "lock_spread",
+        avec(&album, json!({"spread": p, "locked": true})),
+    );
+    assert_eq!(r["changed"], false, "{r}");
+    assert!(lire_album(&album).spreads[p - 1].locked);
+    assert!(
+        !lire_album(&album).spreads[p].locked,
+        "la copie n'est pas figée"
+    );
+    let origine = lire_album(&album).spreads[p].template.clone();
+    let liste = c.json("list_layouts", avec(&album, json!({"spread": p + 1})));
+    let autre = liste["layouts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["layout"].as_str().unwrap().to_string())
+        .find(|n| *n != origine)
+        .unwrap();
+    c.json(
+        "change_layout",
+        avec(&album, json!({"spread": p + 1, "layout": autre})),
+    );
+    assert!(lire_album(&album).spreads[p].edited);
+    let r = c.json("remove_spread", avec(&album, json!({"spread": p + 1})));
+    assert_eq!(r["removed_spread"], json!(p + 1));
+
+    // restore_spread : une planche de la composition retrouve son gabarit.
+    let q = planche_a(&lire_album(&album), 4);
+    let gabarit = lire_album(&album).spreads[q - 1].template.clone();
+    let liste = c.json(
+        "list_layouts",
+        avec(
+            &album,
+            json!({"spread": q, "include_smaller": true, "limit": 500}),
+        ),
+    );
+    let trio = liste["layouts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["cells"] == json!(3))
+        .map(|l| l["layout"].as_str().unwrap().to_string())
+        .unwrap();
+    c.json(
+        "change_layout",
+        avec(&album, json!({"spread": q, "layout": trio})),
+    );
+    assert_ne!(lire_album(&album).spreads[q - 1].template, gabarit);
+    c.json("restore_spread", avec(&album, json!({"spread": q})));
+    let a = lire_album(&album);
+    assert_eq!(a.spreads[q - 1].template, gabarit);
+    assert_eq!(a.spreads[q - 1].slots.len(), 4);
+    assert!(!a.spreads[q - 1].edited);
+    // Sans album.origin.json, il n'y a rien à rendre : le refus dit quoi faire.
+    std::fs::rename(album.join("album.origin.json"), album.join("origine.json")).unwrap();
+    let e = c
+        .outil("restore_spread", avec(&album, json!({"spread": q})))
+        .unwrap_err();
+    assert!(
+        e.contains("no_reference") && e.contains("recompose_album"),
+        "{e}"
+    );
+    std::fs::rename(album.join("origine.json"), album.join("album.origin.json")).unwrap();
+
+    // date_captions : sans photos d'origine, aucune date fiable, et il le dit.
+    let r = c.json("date_captions", avec(&album, json!({"enabled": true})));
+    assert_eq!(r["dated"], 0, "{r}");
+    assert_eq!(r["warnings"][0]["code"], "no_trusted_dates");
+    let r = c.json(
+        "date_captions",
+        avec(&album, json!({"enabled": false, "spreads": [q]})),
+    );
+    assert_eq!(r["undated"], 0);
+
+    // La couverture, les fonds.
+    let r = c.json(
+        "set_cover",
+        avec(
+            &album,
+            json!({"title": "Corse", "subtitle": "Été 2013", "back_text": "Merci"}),
+        ),
+    );
+    assert_eq!(r["cover"]["subtitle"], "Été 2013");
+    let cover = lire_album(&album).cover.unwrap();
+    assert_eq!(
+        (cover.subtitle.as_str(), cover.back_text.as_str()),
+        ("Été 2013", "Merci")
+    );
+    let e = c.outil("set_cover", avec(&album, json!({}))).unwrap_err();
+    assert!(e.contains("nothing_to_change"), "{e}");
+    let e = c
+        .outil("set_cover", avec(&album, json!({"photo": "nulle.jpg"})))
+        .unwrap_err();
+    assert!(e.contains("unknown_photo"), "{e}");
+    let photo = lire_album(&album).spreads[q - 1].slots[0].src.clone();
+    c.json(
+        "set_cover",
+        avec(&album, json!({"photo": photo, "zoom": 2, "focal_x": 0.3})),
+    );
+    let p = lire_album(&album).cover.unwrap().photo.unwrap();
+    assert_eq!((p.src, p.zoom, p.focal[0]), (photo, 2.0, 0.3));
+    c.json("set_cover", avec(&album, json!({"photo": "none"})));
+    assert!(lire_album(&album).cover.unwrap().photo.is_none());
+    c.json(
+        "set_background",
+        avec(&album, json!({"target": "cover", "color": "#223344"})),
+    );
+    assert_eq!(
+        lire_album(&album).cover.unwrap().fond.as_deref(),
+        Some("#223344")
+    );
+    c.json(
+        "set_background",
+        avec(&album, json!({"target": "all_pages", "color": "#fafaf0"})),
+    );
+    assert!(lire_album(&album)
+        .spreads
+        .iter()
+        .all(|s| s.fond_gauche.as_deref() == Some("#fafaf0")
+            && s.fond_droite.as_deref() == Some("#fafaf0")));
+    c.json(
+        "set_background",
+        avec(&album, json!({"target": "all_pages", "color": "none"})),
+    );
+    assert!(lire_album(&album)
+        .spreads
+        .iter()
+        .all(|s| s.fond_gauche.is_none()));
+    let e = c
+        .outil(
+            "set_background",
+            avec(&album, json!({"target": "page", "color": "#ffffff"})),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("invalid_argument") && e.contains("spread"),
+        "{e}"
+    );
+
+    // Garde et colophon.
+    assert!(!lire_album(&album)
+        .spreads
+        .iter()
+        .any(|s| s.template == "garde"));
+    c.json("set_half_title", avec(&album, json!({"enabled": true})));
+    assert_eq!(lire_album(&album).spreads[0].template, "garde");
+    c.json("set_half_title", avec(&album, json!({"enabled": false})));
+    assert!(!lire_album(&album)
+        .spreads
+        .iter()
+        .any(|s| s.template == "garde"));
+    c.json("set_colophon", avec(&album, json!({"enabled": false})));
+    assert!(!lire_album(&album)
+        .spreads
+        .iter()
+        .any(|s| s.template == "colophon"));
+    c.json(
+        "set_colophon",
+        avec(&album, json!({"enabled": true, "language": "en"})),
+    );
+    assert_eq!(
+        lire_album(&album).spreads.last().unwrap().template,
+        "colophon"
+    );
+    let r = c.json("set_colophon", avec(&album, json!({"enabled": true})));
+    assert_eq!(r["changed"], false);
+
+    // Le titre.
+    c.json(
+        "rename_album",
+        avec(&album, json!({"title": "  Corse 2013  "})),
+    );
+    assert_eq!(lire_album(&album).title, "Corse 2013");
+    let e = c
+        .outil("rename_album", avec(&album, json!({"title": "  "})))
+        .unwrap_err();
+    assert!(e.contains("empty_title"), "{e}");
+}
+
+/// Le bloc `n` (à partir de 1) d'une planche, tel que `read_spread` le rend.
+fn objet_lu(c: &mut Client, album: &Path, planche: usize, n: usize) -> Value {
+    let r = c.json("read_spread", avec(album, json!({"spread": planche})));
+    r["free_objects"][n - 1].clone()
+}
+
+#[test]
+fn les_objets_libres_et_le_repere_haut_gauche() {
+    let (racine, album) = racine_avec_album("objets");
+    let mut c = Client::lancer(&[&racine]);
+    let a0 = lire_album(&album);
+    let p = planche_a(&a0, 2);
+    let lu = c.json("read_spread", avec(&album, json!({"spread": p})));
+    let sheet_h = lu["sheet"]["h"].as_f64().unwrap();
+    let sheet_w = lu["sheet"]["w"].as_f64().unwrap();
+    assert!(lu["units"].as_str().unwrap().contains("TOP-LEFT"));
+    assert_eq!(
+        lu["sheet"]["fold_x"].as_f64().unwrap(),
+        (sheet_w / 2.0 * 100.0).round() / 100.0
+    );
+
+    // Un bloc posé exactement : l'aller-retour rend les mêmes nombres, et le
+    // disque porte le repère du moteur (origine en bas).
+    let r = c.json(
+        "add_text_block",
+        avec(
+            &album,
+            json!({
+                "spread": p, "text": "Bonjour la Corse", "size_pt": 14,
+                "x": 20.0, "y": 30.0, "w": 60.0, "h": 25.0, "align": "center", "color": "#112233"
+            }),
+        ),
+    );
+    assert_eq!(r["object"], 1);
+    assert_eq!(
+        r["box"],
+        json!({"x": 20.0, "y": 30.0, "w": 60.0, "h": 25.0}),
+        "{r}"
+    );
+    let o = objet_lu(&mut c, &album, p, 1);
+    assert_eq!(
+        o["box"],
+        json!({"x": 20.0, "y": 30.0, "w": 60.0, "h": 25.0})
+    );
+    assert_eq!(
+        (o["kind"].as_str().unwrap(), o["text"].as_str().unwrap()),
+        ("text", "Bonjour la Corse")
+    );
+    assert_eq!(
+        (o["size_pt"].as_f64().unwrap(), o["align"].as_str().unwrap()),
+        (14.0, "center")
+    );
+    let disque = &lire_album(&album).spreads[p - 1].objets[0];
+    assert!(
+        (disque.y - (sheet_h - 30.0 - 25.0)).abs() < 0.01,
+        "y moteur : {}",
+        disque.y
+    );
+    assert_eq!(disque.x, 20.0);
+
+    // La scène elle-même est dans le repère haut gauche : le bloc y est où on l'a posé.
+    let lu = c.json("read_spread", avec(&album, json!({"spread": p})));
+    let objets = lu["scene"]["objects"].as_array().unwrap();
+    let libre = objets
+        .iter()
+        .find(|o| o["role"]["role"] == "free_text")
+        .unwrap();
+    assert_eq!(libre["rect"]["y"].as_f64().unwrap(), 30.0, "{libre}");
+    // Les cases photo aussi : une case du haut de la planche a un y petit.
+    assert!(
+        lu["slots"][0]["box"]["y"].as_f64().unwrap() < sheet_h / 2.0,
+        "{lu}"
+    );
+
+    // update_object : la taille doit être positive ; le pli avertit sans refuser.
+    let e = c
+        .outil(
+            "update_object",
+            avec(&album, json!({"spread": p, "object": 1, "w": 0})),
+        )
+        .unwrap_err();
+    assert!(e.contains("invalid_size"), "{e}");
+    let e = c
+        .outil(
+            "update_object",
+            avec(&album, json!({"spread": p, "object": 1, "h": -3})),
+        )
+        .unwrap_err();
+    assert!(e.contains("invalid_size"), "{e}");
+    let r = c.json(
+        "update_object",
+        avec(
+            &album,
+            json!({"spread": p, "object": 1, "x": sheet_w / 2.0 - 20.0, "w": 40.0}),
+        ),
+    );
+    let codes: Vec<&str> = r["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["code"].as_str().unwrap())
+        .collect();
+    assert!(codes.contains(&"crosses_fold"), "{r}");
+    c.json(
+        "update_object",
+        avec(
+            &album,
+            json!({"spread": p, "object": 1, "x": 5.0, "y": 5.0}),
+        ),
+    );
+    let r = c.json(
+        "update_object",
+        avec(&album, json!({"spread": p, "object": 1, "x": 0.5})),
+    );
+    assert!(
+        r["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "outside_margin"),
+        "{r}"
+    );
+    // Un texte trop long pour sa boîte le dit.
+    let r = c.json(
+        "update_object",
+        avec(&album, json!({"spread": p, "object": 1, "x": 20.0, "y": 30.0, "w": 40.0, "h": 6.0,
+            "text": "Un texte beaucoup trop long pour tenir dans une boîte si petite, sur plusieurs lignes"})),
+    );
+    assert!(
+        r["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "text_overflow"),
+        "{r}"
+    );
+    c.json(
+        "update_object",
+        avec(
+            &album,
+            json!({"spread": p, "object": 1, "angle": 30, "h": 25.0}),
+        ),
+    );
+    assert_eq!(lire_album(&album).spreads[p - 1].objets[0].angle, 30.0);
+    c.json("update_object", avec(&album, json!({"spread": p, "object": 1, "angle": 0, "x": 20.0, "y": 30.0, "w": 60.0, "h": 25.0})));
+
+    // nudge_object : dy positif descend ; le pli bute.
+    let avant = objet_lu(&mut c, &album, p, 1)["box"].clone();
+    let r = c.json(
+        "nudge_object",
+        avec(
+            &album,
+            json!({"spread": p, "object": 1, "dx": 3.0, "dy": 5.0}),
+        ),
+    );
+    assert_eq!(
+        r["box"]["x"].as_f64().unwrap(),
+        avant["x"].as_f64().unwrap() + 3.0
+    );
+    assert_eq!(
+        r["box"]["y"].as_f64().unwrap(),
+        avant["y"].as_f64().unwrap() + 5.0
+    );
+    let r = c.json(
+        "nudge_object",
+        avec(
+            &album,
+            json!({"spread": p, "object": 1, "dx": 400.0, "dy": 0}),
+        ),
+    );
+    assert!(
+        r["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "stopped_at_fold"),
+        "{r}"
+    );
+    assert!(
+        r["box"]["x"].as_f64().unwrap() + 60.0 <= sheet_w / 2.0 + 0.01,
+        "{r}"
+    );
+
+    // Ornements et stickers par leur identifiant.
+    let d = c.json("list_decor", json!({}));
+    let ornement = d["ornaments"][0]["ornament"].as_str().unwrap().to_string();
+    let sticker = d["stickers"][0]["sticker"].as_str().unwrap().to_string();
+    assert!(d["stickers"].as_array().unwrap().len() > 50);
+    let par_theme = c.json(
+        "list_decor",
+        json!({"kind": "stickers", "theme": "mariage"}),
+    );
+    assert!(
+        par_theme["stickers"].as_array().unwrap().len() < d["stickers"].as_array().unwrap().len()
+    );
+    assert!(par_theme["ornaments"].as_array().unwrap().is_empty());
+    let r = c.json(
+        "add_ornament",
+        avec(
+            &album,
+            json!({"spread": p, "ornament": ornement, "width": 30.0, "x": 100.0, "y": 150.0}),
+        ),
+    );
+    assert_eq!(r["object"], 2);
+    assert_eq!(r["box"]["w"], 30.0);
+    assert_eq!(
+        (
+            r["box"]["x"].as_f64().unwrap(),
+            r["box"]["y"].as_f64().unwrap()
+        ),
+        (100.0, 150.0)
+    );
+    let r = c.json(
+        "add_sticker",
+        avec(
+            &album,
+            json!({"spread": p, "sticker": sticker, "width": 25.0}),
+        ),
+    );
+    assert_eq!(r["object"], 3);
+    assert_eq!(r["box"]["w"], 25.0);
+    let o = objet_lu(&mut c, &album, p, 3);
+    assert_eq!(o["kind"], "sticker");
+    assert_eq!(o["id"], json!(sticker));
+    let e = c
+        .outil(
+            "add_sticker",
+            avec(&album, json!({"spread": p, "sticker": "licorne_geante"})),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("unknown_sticker") && e.contains("list_decor"),
+        "{e}"
+    );
+    let e = c
+        .outil(
+            "add_ornament",
+            avec(&album, json!({"spread": p, "ornament": "nulle"})),
+        )
+        .unwrap_err();
+    assert!(e.contains("unknown_ornament"), "{e}");
+    let e = c
+        .outil(
+            "update_object",
+            avec(&album, json!({"spread": p, "object": 3, "text": "x"})),
+        )
+        .unwrap_err();
+    assert!(e.contains("not_a_text_block"), "{e}");
+
+    // duplicate, copy, remove.
+    let r = c.json(
+        "duplicate_object",
+        avec(&album, json!({"spread": p, "object": 1})),
+    );
+    assert_eq!(r["object"], 4);
+    let ailleurs = planche_a(&lire_album(&album), 1);
+    let r = c.json(
+        "copy_object_to_spread",
+        avec(
+            &album,
+            json!({"from_spread": p, "object": 1, "to_spread": ailleurs}),
+        ),
+    );
+    assert_eq!(r["spread"], json!(ailleurs));
+    assert_eq!(lire_album(&album).spreads[ailleurs - 1].objets.len(), 1);
+    let r = c.json(
+        "remove_object",
+        avec(&album, json!({"spread": p, "object": 4})),
+    );
+    assert_eq!(r["removed_object"], 4);
+    let e = c
+        .outil(
+            "remove_object",
+            avec(&album, json!({"spread": p, "object": 9})),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("object_out_of_range") && e.contains("1 to 3"),
+        "{e}"
+    );
+
+    // La page de gauche de la planche 1 est collée dans la couverture chez
+    // Cloudprinter (le profil du prévol), pas chez Lulu.
+    let e = c
+        .outil(
+            "add_text_block",
+            avec(&album, json!({"spread": 1, "page": "left"})),
+        )
+        .unwrap_err();
+    assert!(e.contains("glued_page"), "{e}");
+    c.json(
+        "add_text_block",
+        avec(
+            &album,
+            json!({"spread": 1, "page": "left", "printer": "lulu"}),
+        ),
+    );
+    let e = c
+        .outil(
+            "add_text_block",
+            avec(&album, json!({"spread": 1, "printer": "inconnue"})),
+        )
+        .unwrap_err();
+    assert!(e.contains("unknown_printer_profile"), "{e}");
+}
+
+#[test]
+fn apply_edits_est_tout_ou_rien_avec_un_seul_instantane() {
+    let (racine, album) = racine_avec_album("lot");
+    let mut c = Client::lancer(&[&racine]);
+    let a0 = lire_album(&album);
+    let p = planche_a(&a0, 2);
+    let q = planche_a(&a0, 1);
+
+    let r = c.json(
+        "apply_edits",
+        avec(&album, json!({"operations": [
+            {"op": "rename_album", "title": "Lot"},
+            {"op": "swap_photos", "spread": p, "slot_a": 1, "slot_b": 2},
+            {"op": "set_chapter_title", "spread": q, "text": "Le matin"},
+            {"op": "add_text_block", "spread": p, "text": "Légende", "x": 10, "y": 10, "w": 50, "h": 20},
+        ]})),
+    );
+    assert_eq!(r["applied"], 4);
+    assert_eq!(r["operations"].as_array().unwrap().len(), 4);
+    assert_eq!(r["operations"][3]["object"], 1);
+    assert_eq!(r["operations"][0]["op"], "rename_album");
+    let a = lire_album(&album);
+    assert_eq!(
+        (a.title.as_str(), a.spreads[q - 1].caption.as_deref()),
+        ("Lot", Some("Le matin"))
+    );
+    let h = c.json("history", avec(&album, json!({})));
+    assert_eq!(
+        h["undo"].as_array().unwrap().len(),
+        1,
+        "un seul instantané : {h}"
+    );
+    assert_eq!(h["undo"][0]["tool"], "apply_edits");
+
+    // Une opération fausse au milieu : rien ne change sur le disque.
+    let avant = std::fs::read(album.join("album.json")).unwrap();
+    let e = c
+        .outil(
+            "apply_edits",
+            avec(
+                &album,
+                json!({"operations": [
+                    {"op": "rename_album", "title": "Jamais"},
+                    {"op": "swap_photos", "spread": p, "slot_a": 1, "slot_b": 99},
+                    {"op": "set_chapter_title", "spread": q, "text": "Jamais non plus"},
+                ]}),
+            ),
+        )
+        .unwrap_err();
+    assert!(e.contains("slot_out_of_range"), "{e}");
+    assert!(
+        e.contains("\"operation\": 2") && e.contains("\"op\": \"swap_photos\""),
+        "{e}"
+    );
+    assert_eq!(std::fs::read(album.join("album.json")).unwrap(), avant);
+    let h = c.json("history", avec(&album, json!({})));
+    assert_eq!(
+        h["undo"].as_array().unwrap().len(),
+        1,
+        "aucun instantané de plus"
+    );
+
+    // Les numéros sont ceux du moment : après une insertion, la planche suivante a bougé.
+    c.json(
+        "apply_edits",
+        avec(
+            &album,
+            json!({"operations": [
+                {"op": "insert_spread", "after": 0, "kind": "text"},
+                {"op": "set_page_text", "spread": 1, "text": "Dédicace"},
+            ]}),
+        ),
+    );
+    assert_eq!(
+        lire_album(&album).spreads[0].text.as_deref(),
+        Some("Dédicace")
+    );
+
+    // Un nom d'opération inconnu, un champ inconnu, une liste vide : refusés avant d'écrire.
+    for mauvais in [
+        json!([{"op": "fait_le_cafe"}]),
+        json!([{"op": "rename_album", "title": "x", "titel": "y"}]),
+        json!([]),
+    ] {
+        assert!(c
+            .outil("apply_edits", avec(&album, json!({"operations": mauvais})))
+            .is_err());
+    }
+
+    // Un seul undo défait tout le lot.
+    c.json("undo", avec(&album, json!({})));
+    assert!(lire_album(&album).spreads[0].text.is_none());
+    c.json("undo", avec(&album, json!({})));
+    assert_eq!(
+        serde_json::to_value(lire_album(&album)).unwrap(),
+        serde_json::to_value(&a0).unwrap()
+    );
+}
+
+#[test]
+fn undo_redo_et_history() {
+    let (racine, album) = racine_avec_album("histoire");
+    let mut c = Client::lancer(&[&racine]);
+    let a0 = lire_album(&album);
+
+    assert!(c
+        .outil("redo", avec(&album, json!({})))
+        .unwrap_err()
+        .contains("nothing_to_redo"));
+    c.json("rename_album", avec(&album, json!({"title": "Un"})));
+    c.json("rename_album", avec(&album, json!({"title": "Deux"})));
+    let h = c.json("history", avec(&album, json!({})));
+    let pile = h["undo"].as_array().unwrap();
+    assert_eq!(pile.len(), 2);
+    assert!(
+        pile[0]["id"].as_u64() > pile[1]["id"].as_u64(),
+        "le plus récent d'abord"
+    );
+    assert!(
+        pile[0]["at"].as_str().unwrap().contains('T'),
+        "horodaté : {h}"
+    );
+    assert_eq!(pile[0]["tool"], "rename_album");
+    assert!(pile[0]["summary"].as_str().unwrap().contains("Deux"));
+    assert!(h["redo"].as_array().unwrap().is_empty());
+
+    let r = c.json("undo", avec(&album, json!({})));
+    assert_eq!(r["undone"]["tool"], "rename_album");
+    assert_eq!(lire_album(&album).title, "Un");
+    assert_eq!(
+        (r["can_undo"].as_u64(), r["can_redo"].as_u64()),
+        (Some(1), Some(1))
+    );
+    c.json("redo", avec(&album, json!({})));
+    assert_eq!(lire_album(&album).title, "Deux");
+    c.json("undo", avec(&album, json!({})));
+    c.json("undo", avec(&album, json!({})));
+    assert_eq!(lire_album(&album).title, a0.title);
+    let h = c.json("history", avec(&album, json!({})));
+    assert_eq!(h["redo"].as_array().unwrap().len(), 2);
+    c.json("redo", avec(&album, json!({})));
+    c.json("redo", avec(&album, json!({})));
+    assert_eq!(lire_album(&album).title, "Deux");
+
+    // Une écriture neuve invalide le redo.
+    c.json("undo", avec(&album, json!({})));
+    c.json("rename_album", avec(&album, json!({"title": "Trois"})));
+    let h = c.json("history", avec(&album, json!({})));
+    assert!(h["redo"].as_array().unwrap().is_empty(), "{h}");
+    assert!(c
+        .outil("redo", avec(&album, json!({})))
+        .unwrap_err()
+        .contains("nothing_to_redo"));
+    assert_eq!(lire_album(&album).title, "Trois");
+}
+
+#[test]
+fn un_album_se_designe_par_son_nom_de_dossier_et_l_ambiguite_se_refuse() {
+    let r1 = temp("amb-1");
+    let r2 = temp("amb-2");
+    copier(modele(), &r1.join("corse"));
+    copier(modele(), &r2.join("corse"));
+    copier(modele(), &r2.join("autre"));
+    let mut c = Client::lancer(&[&r1, &r2]);
+
+    // Un nom sans ambiguïté suffit.
+    let lu = c.json("read_album", json!({"album": "autre"}));
+    assert_eq!(lu["folder"], "autre");
+    assert_eq!(lu["path"], chemin(&r2.join("autre")));
+    // Deux albums du même nom : refus explicite, avec les chemins.
+    let e = c
+        .outil("read_album", json!({"album": "corse"}))
+        .unwrap_err();
+    assert!(e.contains("album_ambiguous"), "{e}");
+    assert!(
+        e.contains(&chemin(&r1.join("corse"))) && e.contains(&chemin(&r2.join("corse"))),
+        "{e}"
+    );
+    let e = c
+        .outil("rename_album", json!({"album": "corse", "title": "x"}))
+        .unwrap_err();
+    assert!(e.contains("album_ambiguous"), "{e}");
+    assert_ne!(lire_album(&r1.join("corse")).title, "x");
+    // Le chemin lève le doute.
+    c.json(
+        "rename_album",
+        json!({"album": chemin(&r2.join("corse")), "title": "x"}),
+    );
+    assert_eq!(lire_album(&r2.join("corse")).title, "x");
+    // Absent : un code et un chemin vers la solution.
+    let e = c
+        .outil("read_album", json!({"album": "nulle"}))
+        .unwrap_err();
+    assert!(
+        e.contains("album_not_found") && e.contains("list_albums"),
+        "{e}"
+    );
+    // La liste les donne tous.
+    let liste = c.json("list_albums", json!({}));
+    assert_eq!(liste["albums"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn les_erreurs_ont_un_code_stable_et_disent_quoi_corriger() {
+    let (racine, album) = racine_avec_album("erreurs");
+    let mut c = Client::lancer(&[&racine]);
+    let e = c
+        .outil(
+            "remove_photo",
+            avec(&album, json!({"spread": 0, "slot": 1})),
+        )
+        .unwrap_err();
+    let v: Value = serde_json::from_str(&e).expect("l'erreur est du JSON");
+    assert_eq!(v["error"]["code"], "spread_out_of_range");
+    assert!(
+        v["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("read_album"),
+        "{e}"
+    );
+    let e = c
+        .outil(
+            "set_background",
+            avec(&album, json!({"target": "mur", "color": "none"})),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("invalid_argument") && e.contains("page, all_pages or cover"),
+        "{e}"
+    );
+    let e = c
+        .outil("preflight", avec(&album, json!({"profile": "lulu2"})))
+        .unwrap_err();
+    assert!(
+        e.contains("unknown_printer_profile") && e.contains("cloudprinter"),
+        "{e}"
+    );
+    // Un argument inconnu ou manquant est refusé par le protocole, avec son nom.
+    let e = c
+        .outil(
+            "remove_photo",
+            avec(&album, json!({"spread": 2, "slott": 1})),
+        )
+        .unwrap_err();
+    assert!(e.contains("slott") || e.contains("slot"), "{e}");
+}
+
+#[test]
+fn le_schema_de_chaque_outil_est_un_objet_et_les_descriptions_sont_courtes() {
+    let racine = temp("schema");
+    let mut c = Client::lancer(&[&racine]);
+    let r = c.requete("tools/list", json!({}));
+    let outils = r["result"]["tools"].as_array().unwrap();
+    assert_eq!(outils.len(), OUTILS.len());
+    let mut taille = 0usize;
+    for t in outils {
+        let nom = t["name"].as_str().unwrap();
+        assert_eq!(t["inputSchema"]["type"], "object", "{nom}");
+        let d = t["description"].as_str().unwrap();
+        assert!(
+            d.len() < 600,
+            "{nom} : description trop longue ({} octets)",
+            d.len()
+        );
+        taille += t.to_string().len();
+        // Les outils à album le demandent.
+        if !["list_albums", "list_decor", "compose_album"].contains(&nom) {
+            assert!(
+                t["inputSchema"]["properties"]["album"].is_object(),
+                "{nom} : {t}"
+            );
+        }
+    }
+    eprintln!("tools/list : {taille} octets pour {} outils", outils.len());
+}
+
+#[test]
+fn le_prompt_de_composition_et_la_ressource_des_conventions() {
+    let racine = temp("prompt");
+    let mut c = Client::lancer(&[&racine]);
+    let liste = c.requete("prompts/list", json!({}));
+    let noms: Vec<&str> = liste["result"]["prompts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(noms, vec!["compose_and_review"], "{liste}");
+    let p = c.requete(
+        "prompts/get",
+        json!({"name": "compose_and_review", "arguments": {"photos": "/tmp/vacances", "title": "Été"}}),
+    );
+    let texte = p["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .unwrap();
+    assert!(
+        texte.contains("/tmp/vacances") && texte.contains("view_spread"),
+        "{p}"
+    );
+    assert!(
+        texte.contains("apply_edits") && texte.contains("preflight"),
+        "{p}"
+    );
+
+    let res = c.requete("resources/list", json!({}));
+    assert_eq!(
+        res["result"]["resources"][0]["uri"], "booklibre://docs/conventions",
+        "{res}"
+    );
+    let doc = c.requete(
+        "resources/read",
+        json!({"uri": "booklibre://docs/conventions"}),
+    );
+    let t = doc["result"]["contents"][0]["text"].as_str().unwrap();
+    assert!(t.contains("top-left") && t.contains("apply_edits"), "{doc}");
+    let inconnue = c.requete("resources/read", json!({"uri": "booklibre://autre"}));
+    assert!(inconnue.get("error").is_some(), "{inconnue}");
 }

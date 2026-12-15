@@ -101,10 +101,11 @@ des entrées comme des sorties. **Rien d'autre n'est masqué** : ni un champ abs
 6. **`setSpreadText` accepte n'importe quelle planche**, y compris une planche de photos, et
    `setReglage` n'importe quelle `src` (même absente de l'album) : reproduits. L'outil MCP
    devra valider (`texte` seul ; `src` présente).
-7. **Titre du livre rogné.** `titreDuLivre` (`album.ts`) rend le titre de couverture
-   **rogné** ; `cover::titre_du_livre` (moteur, utilisé pour le PDF) le rend **tel quel**.
-   `edition` suit le TypeScript : un titre de couverture « ␠Un été␠ » écrit « Un été » sur la
-   première ligne du faux-titre. Écart déjà présent entre l'app et le moteur, non corrigé ici.
+7. **Titre du livre rogné.** *Levé en V2-s3* : `titreDuLivre` (`album.ts`) et `titre_du_livre`
+   (`edition`) rendent maintenant le titre de couverture **tel quel**, comme
+   `cover::titre_du_livre` (moteur) ; seul un titre blanc cède la place à celui de l'album.
+   Un titre « ␠Un été␠ » s'écrit donc avec ses blancs sur la première ligne du faux-titre,
+   comme sur la couverture (vecteur `set_cover-4` refait).
 8. **Les blancs rognés sont ceux de JavaScript** (`trim_js`) : U+FEFF en est un, U+0085 n'en
    est pas un (l'inverse de `str::trim` de Rust). Vecteurs `set_slot_caption-3` et `-4`.
 9. **`insert_spread` prend `at: isize`** : `splice(at + 1, 0, …)` du TypeScript, donc `-1`
@@ -216,8 +217,8 @@ Linux. Les autres gestes restent comparés au bit.
 
 ## Écarts au TypeScript, et cas non couverts (V2-s2)
 
-15. **La rotation est jugée à l'envers pour le recouvrement des photos, dans l'app, et
-    `edition` fait pareil.** `scene.ts::corners` tourne dans le repère de l'écran (`-angle`),
+15. **(Corrigé en V2-s3, voir plus bas.)** ~~La rotation est jugée à l'envers pour le
+    recouvrement des photos, dans l'app, et `edition` fait pareil.~~ Texte d'origine : `scene.ts::corners` tourne dans le repère de l'écran (`-angle`),
     et `edits.ts` lui passe des boîtes en repère moteur : un bloc de +30° est testé contre les
     photos comme un bloc de −30°. Seul `horsDesPhotos` est touché (naissance et collage d'un
     objet tourné près d'une photo) : `retenirAuPli` et `coteDe` ne lisent que des `x`, que la
@@ -280,3 +281,117 @@ la V1 : `outils.rs:118` `sort_by`, `outils.rs:515` emprunts inutiles, `racines.r
 `clone` d'une tranche, `tests/serveur.rs:325` `len() > 0`). Rien de V2-s1 ni de V2-s2 ne
 reste, à un `#[allow(clippy::too_many_arguments)]` près sur `add_ornement` et `add_sticker`,
 dont la signature à huit arguments est celle d'`edits.ts`.
+
+
+---
+
+# V2-s3 : les outils MCP, l'historique, le repère
+
+Ce que la session a fait : tout `crates/booklibre-mcp` (49 outils, `apply_edits`, historique
+`undo`/`redo`/`history`, repère haut gauche, erreurs à code, prévol en anglais, un prompt et une
+ressource), deux correctifs qui touchent l'app (rotation, titre du livre), les quatre avertissements
+clippy de la V1. `docs/mcp.md` est la documentation de référence (conventions, outils, exemples).
+
+## Le nombre d'outils, et pourquoi à plat
+
+**49 outils**, un par geste, plus `apply_edits`. Au-dessus des 40 envisagés, **j'ai gardé le plat**
+et tranché ainsi :
+
+- *Pour* : un modèle trouve `swap_photos` ou `lock_spread` par son nom ; chaque outil a ses
+  arguments, son schéma, ses refus ; `apply_edits` reprend **exactement les mêmes noms** (`op`),
+  donc un seul vocabulaire à apprendre. Regrouper (`edit_photo` avec un `action`, `edit_object`…)
+  met des arguments de formes différentes derrière un champ qui les choisit : c'est là que les
+  modèles se trompent (arguments d'une autre action, champs ignorés en silence).
+- *Contre* : `tools/list` pèse environ 60 Ko, dont 22 Ko pour le schéma de `apply_edits`, qui
+  recopie celui de chaque opération. Les clients qui chargent les outils à la demande (Claude Code)
+  ne paient pas ce prix à chaque tour ; un client qui les charge tous le paie une fois par session.
+  **Si ça gêne**, le remède est de resserrer le schéma de `apply_edits` (champ `op` seul et les
+  arguments décrits dans les outils), pas de regrouper les outils.
+- Les seules fusions faites, parce qu'elles sont naturelles et sans argument de travers :
+  `lock_spread` (verrouiller *ou* déverrouiller, idempotent, au lieu du basculement du TypeScript),
+  `date_captions` (`enabled: true|false`), `set_background` (`target: page|all_pages|cover`),
+  `set_half_title` / `set_colophon` (`enabled`), `update_object` qui porte aussi le texte
+  (`set_objet_texte` n'a pas d'outil à part).
+
+Renommés par rapport à la V1 : `set_title` devient `rename_album`, `set_caption` se scinde en
+`set_photo_caption` et `set_chapter_title`, `set_page_background` devient `set_background`,
+`compatible_layouts` devient `list_layouts` (même note de fidélité, plus la liste des gabarits
+acceptés, 30 par défaut). Les noms V1 n'existent plus : la V1 n'a jamais été publiée.
+
+## Les garde-fous décidés, et où ils vivent
+
+| Garde-fou | Où | Code |
+| --- | --- | --- |
+| `change_layout` n'accepte que `template_choices` ; `vide`, `texte`, `garde`, `colophon` refusés (ils effacent les photos) ; un gabarit plus petit lâche les photos de queue et les nomme | serveur (`ops.rs`) | `layout_not_allowed`, `unknown_layout` |
+| `rescue_photo` refuse une page de texte comme `near_spread`, saute les pages de texte voisines, jamais la planche 1 | **serveur seulement** | `text_page` |
+| `add_photo` et `move_photo` refusent aussi une page de texte, **même vide** (le noyau ne refuse que celles qui portent du texte) | serveur | `text_page` |
+| `update_object` : taille finie et > 0 ; pli et marge n'avertissent que | serveur | `invalid_size`, avertissements |
+| `set_crop`, `set_adjustments`, `set_cover` : valeurs hors bornes refusées, pas rognées | serveur | `invalid_argument` |
+| `set_page_text` : seulement le gabarit `texte` | serveur | `not_a_text_page` |
+| `pages_simples` lu du profil d'imprimeur (`printer`, Cloudprinter par défaut) | serveur | `glued_page` |
+
+## Le correctif de rotation (commit « Rotation : un bloc tourné… »)
+
+`horsDesPhotos` (`edits.ts`) et le test de « planche encombrée » d'`App.tsx` passaient un angle
+moteur à `scene.ts::recouvre`, qui tourne dans le repère de l'écran. **Un seul changement de signe**
+des deux côtés : `recouvre(r, -angle, p, 0)` en TypeScript, `recouvre(r, angle, p, 0.0)` en Rust.
+Seuls les vecteurs `paste_objet-14` et `-15` ont changé (leurs notes inversent leur verdict : la
+photo du dessus ne déplace plus un bloc de +30°, celle du dessous le déplace). Le test Rust
+`un_bloc_tourne_est_juge_contre_la_bonne_zone` prouve les deux cas contre `scene::recouvre`, la
+vérité du moteur ; vitest, `npm run parite`, `tsc` verts.
+**Effet pour l'utilisateur de l'app** : un bloc tourné collé près d'une photo se place désormais
+là où le recouvrement est vrai ; l'ancien comportement déplaçait un bloc qui ne touchait rien et
+laissait un bloc qui en recouvrait une. Pas de migration : seules des positions futures changent.
+
+## Écarts nouveaux (suite de la numérotation)
+
+24. **`rescue_photo` n'a pas le même garde-fou dans l'app.** Le serveur refuse une page de texte ;
+    le TypeScript (`rescuePhoto`) l'accepte toujours et le noyau `edition::rescue_photo` aussi, pour
+    que la parité ne bouge pas. Le serveur refait la boucle des trois planches candidates avec
+    `edition::add_photo`, qui rend les mêmes planches en dehors des pages de texte. À trancher :
+    porter le refus dans `edits.ts`, le noyau et les vecteurs (un commit), ou le laisser au serveur.
+25. **`add_photo` et `move_photo` refusent une page de texte vide**, ce que l'app laisse faire (la
+    page devient une planche de photos, son `text` vide restant dans le fichier). Même remarque.
+26. **Le prévol garde ses phrases en français.** Les clés sont anglaises, `cause` et `remedy` sont
+    les phrases de référence du moteur ; `message_codes` donne les mêmes en codes et valeurs, et
+    l'anglais complet vit dans `moteur.ts` de l'app. Porter la table anglaise en Rust (une cinquantaine
+    de codes) est le remède ; non fait.
+27. **`list_reserve` sans `spread` lit `thumbs.json`** pour voir les photos retirées à la main
+    (`removed_by_hand`), comme la vue de tri de l'app ; un album composé depuis des fiches (sans
+    vignettes) ne voit que la curation. `add_photo`, `place_photo` et `rescue_photo` prennent
+    leur point focal dans cette même liste : une photo que ni la curation ni les vignettes ne
+    nomment est `unknown_photo`.
+28. **Les mentions sous les photos** (`legende::poser_mentions`) sont recalculées en fin de lot
+    quand une opération a changé les photos (`add_photo`, `move_photo`, `place_photo`,
+    `rescue_photo`, `fill_empty_slots`) et que l'album a un réglage de légendes et ses originaux.
+    L'app le fait par la commande `mentions_photos` ; ici c'est la même fonction du noyau.
+29. **`apply_edits` exclut `set_theme`** (il copie des polices à côté de l'album : un lot tout ou
+    rien ne peut pas défaire un fichier), `recompose_album`, `compose_album`, `export_pdf`, `undo`,
+    `redo`. `restore_spread`, `date_captions` et `fill_empty_slots` y sont : ils lisent le disque
+    (`album.origin.json`, les originaux, les vignettes) sans y écrire.
+30. **`restore_spread` apparie par position**, comme `reprise::spread_origine` (le même code que
+    « Rendre à l'automatique » de l'app) : une planche insérée à la main peut être appariée à une
+    planche de la composition qui avait disparu à son rang, et reçoit sa version. Le refus
+    `inserted_by_hand` n'existe que quand aucune planche d'origine ne correspond.
+31. **`set_cover` ne règle ni la photo de quatrième, ni sa taille, ni la police du dos**
+    (`back_photo`, `back_police`, `back_taille_pt` du modèle) : à ajouter si une IA en a besoin.
+    Une police propre à un bloc (`Objet::police`) n'a pas d'outil non plus.
+32. **Le fond de couverture passe par `set_background`** (`target: cover`), pas par `set_cover` ;
+    `set_cover` remplace le titre, le sous-titre, le texte de quatrième et la photo.
+33. **L'historique n'est plus compatible avec celui de la V1** : l'index (`index.json`) et les
+    instantanés (`s-<id>.json`) remplacent les `avant-<horodatage>.json`. Les anciens instantanés
+    sont repris dans la pile d'annulation à la première lecture (outil `earlier version`), mais un
+    serveur V1 ne lira pas l'historique d'un serveur V2.
+34. **`apply_edits` plafonne à 100 opérations** (le schéma n'a pas de plafond, le serveur oui).
+35. **Les entiers du schéma ont `minimum: 0`** (le type Rust est `usize`), pas 1 : `0` est refusé
+    avec un message qui dit « à partir de 1 », pas par le schéma.
+36. **`view_spread` rend `box` (repère des outils) à la place de `rect_mm`** dans sa légende : même
+    information, même repère que `read_spread`. La V1 était en repère moteur sans le dire.
+37. **Le serveur ne vérifie pas la cohérence d'un sticker ou d'un ornement posé par `update_object`**
+    (largeur et hauteur libres, comme l'app : l'écart 17 tient). Un rapport déformé s'imprime
+    déformé ; `add_ornament` et `add_sticker` gardent le rapport du dessin.
+
+## Le gate, V2-s3
+
+`cargo clippy -p booklibre-mcp --all-targets` n'avertit plus sur le crate MCP (les avertissements
+restants sont ceux du moteur, antérieurs à V2). `check.sh` n'en lance toujours aucun.
