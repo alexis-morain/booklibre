@@ -33,6 +33,16 @@ pub fn remove_photo(album: &Album, at: usize, slot: usize) -> Result<Album, Erre
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 
+/// Une page de texte : le faux-titre, le colophon, une page écrite à la main.
+/// Une photo qui y tombe en ferait une planche de photos et l'avalerait, **vide
+/// ou non** : la page est de texte par son gabarit, pas seulement par ce
+/// qu'elle porte. La page blanche (`vide`) n'en est pas une : en faire un solo,
+/// c'est à quoi sert d'y poser une photo. Miroir d'`estPageDeTexte`.
+pub fn est_page_de_texte(s: &crate::model::Spread) -> bool {
+    matches!(s.template.as_str(), "texte" | "garde" | "colophon")
+        || !s.text.as_deref().unwrap_or("").is_empty()
+}
+
 /// Pourquoi une photo ne peut pas être ajoutée à une planche, ou `None`
 /// quand elle le peut. Une page de texte perdrait son texte, une planche
 /// pleine n'a pas de gabarit exact plus grand, et une photo déjà là ferait une
@@ -41,7 +51,7 @@ pub fn add_blocker(album: &Album, at: usize, src: &str) -> Option<Blocage> {
     let Some(dst) = album.spreads.get(at) else {
         return Some(Blocage::NoTarget);
     };
-    if !dst.text.as_deref().unwrap_or("").is_empty() {
+    if est_page_de_texte(dst) {
         return Some(Blocage::TargetText);
     }
     if dst.slots.iter().any(|s| s.src == src) {
@@ -79,7 +89,7 @@ pub fn move_blocker(album: &Album, from: usize, slot: usize, to: usize) -> Optio
     // Une page qui porte du texte deviendrait une planche de photos et le
     // perdrait sans le dire : la garde, le colophon, une page écrite à la
     // main. La page blanche n'a rien à perdre.
-    if !dst.text.as_deref().unwrap_or("").is_empty() {
+    if est_page_de_texte(dst) {
         return Some(Blocage::TargetText);
     }
     if super::gabarits::grow_template(&dst.template, dst.slots.len()).is_none() {
@@ -222,6 +232,10 @@ pub fn rescue_photo(
         let Some(spread) = album.spreads.get(at) else {
             continue;
         };
+        // Une page de texte, vide ou non, avalerait la photo : la voisine.
+        if est_page_de_texte(spread) {
+            continue;
+        }
         let Some(grandie) = grown_with(spread, slot.clone()) else {
             continue;
         };

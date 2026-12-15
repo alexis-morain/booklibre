@@ -629,16 +629,13 @@ fn photo_de_reserve(ctx: &Ctx, album: &Album, src: &str) -> Result<Slot, Erreur>
     ))
 }
 
-/// Une page de texte : la garde, le colophon, une page écrite à la main.
-fn est_page_de_texte(s: &booklibre_core::model::Spread) -> bool {
-    matches!(s.template.as_str(), "texte" | "garde" | "colophon")
-        || !s.text.as_deref().unwrap_or("").is_empty()
-}
-
 /// Une photo ne se pose pas sur une page de texte, même vide : la page
-/// deviendrait une planche de photos et perdrait son statut.
+/// deviendrait une planche de photos et perdrait son statut. La règle est celle
+/// du noyau et de l'app (`edition::est_page_de_texte`, `estPageDeTexte`) ; le
+/// serveur la dit avec son propre code, `text_page`, avant le `target_text` du
+/// noyau.
 fn refuser_page_de_texte(album: &Album, i: usize, nom: &str) -> Result<(), Erreur> {
-    if est_page_de_texte(&album.spreads[i]) {
+    if edition::est_page_de_texte(&album.spreads[i]) {
         return Err(Erreur::new(
             "text_page",
             format!(
@@ -1284,7 +1281,7 @@ fn rescue(ctx: &Ctx, album: &mut Album, a: &RescuePhoto) -> Result<Value, Erreur
     let ancre = match a.near_spread {
         Some(n) => {
             let i = planche_d(album, "near_spread", n)?;
-            if est_page_de_texte(&album.spreads[i]) {
+            if edition::est_page_de_texte(&album.spreads[i]) {
                 return Err(Erreur::new(
                     "text_page",
                     format!(
@@ -1302,24 +1299,20 @@ fn rescue(ctx: &Ctx, album: &mut Album, a: &RescuePhoto) -> Result<Value, Erreur
             .and_then(|k| edition::spread_of(album, k))
             .unwrap_or(1),
     };
-    // Le moteur essaie la planche d'ancrage, la suivante, la précédente (jamais
-    // la première). Les pages de texte sont sautées : une photo les avalerait.
-    let depuis = ancre.max(1);
-    let candidats = [Some(depuis), Some(depuis + 1), depuis.checked_sub(1)];
-    for at in candidats.into_iter().flatten() {
-        if at == 0 || at >= album.spreads.len() || est_page_de_texte(&album.spreads[at]) {
-            continue;
-        }
-        if let Ok(suite) = edition::add_photo(album, at, &slot) {
+    // Le noyau essaie la planche d'ancrage, la suivante, la précédente (jamais
+    // la première) et saute les pages de texte : le même geste que l'app.
+    match edition::rescue_photo(album, &slot, ancre) {
+        Ok((suite, at)) => {
             *album = suite;
-            return Ok(json!({"rescued": a.src, "landed_on_spread": at + 1}));
+            Ok(json!({"rescued": a.src, "landed_on_spread": at + 1}))
         }
+        Err(edition::ErreurEdition::AucunePlace) => Err(Erreur::new(
+            "no_room",
+            "no photo spread near the anchor can take one more photo. insert_spread first, then \
+             add_photo.",
+        )),
+        Err(e) => Err(e.into()),
     }
-    Err(Erreur::new(
-        "no_room",
-        "no photo spread near the anchor can take one more photo. insert_spread first, then \
-         add_photo.",
-    ))
 }
 
 fn changer_de_gabarit(album: &mut Album, a: &ChangeLayout) -> Result<Value, Erreur> {

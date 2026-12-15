@@ -13,5 +13,6 @@
   {"id":"move_photo-12","album":"atelier","args":{"from":3,"slot":0,"to":3},"erreur":"no_target"},
   {"id":"move_photo-13","album":"atelier","args":{"from":3,"slot":9,"to":4},"erreur":"slot_out_of_range"},
   {"id":"move_photo-14","album":"atelier","args":{"from":3,"slot":0,"to":99},"erreur":"spread_out_of_range"},
-  {"id":"move_photo-15","album":"atelier","args":{"from":99,"slot":0,"to":3},"erreur":"spread_out_of_range"}
+  {"id":"move_photo-15","album":"atelier","args":{"from":99,"slot":0,"to":3},"erreur":"spread_out_of_range"},
+  {"id":"move_photo-16","entree":{"version":6,"title":"Atelier","root":"/photos/atelier","trim_mm":{"w":210,"h":210},"bleed_mm":3,"spreads":[{"template":"duo","slots":[{"src":"p21.jpg","focal":[0.5,0.5]},{"src":"p22.jpg","focal":[0.5,0.5]}],"edited":true},{"template":"texte","slots":[],"text":""}]},"args":{"from":0,"slot":0,"to":1},"note":"vers une page de texte vide (écarts 24-25)","erreur":"target_text"}
 ]}

@@ -9,5 +9,7 @@
   {"id":"add_photo-8","album":"atelier","args":{"at":3,"photo":{"src":"neuve.jpg","focal":[0.5,0.42]}},"erreur":"target_full"},
   {"id":"add_photo-9","album":"atelier","args":{"at":3,"photo":{"src":"p15.jpg","focal":[0.5,0.42]}},"erreur":"duplicate"},
   {"id":"add_photo-10","album":"mauritanie","args":{"at":5,"photo":{"src":"neuve.jpg","focal":[0.5,0.42]}},"erreur":"target_text"},
-  {"id":"add_photo-11","album":"atelier","args":{"at":99,"photo":{"src":"neuve.jpg","focal":[0.5,0.42]}},"erreur":"no_target"}
+  {"id":"add_photo-11","album":"atelier","args":{"at":99,"photo":{"src":"neuve.jpg","focal":[0.5,0.42]}},"erreur":"no_target"},
+  {"id":"add_photo-12","entree":{"version":6,"title":"Atelier","root":"/photos/atelier","trim_mm":{"w":210,"h":210},"bleed_mm":3,"spreads":[{"template":"trio","slots":[{"src":"p18.jpg","focal":[0.5,0.5]},{"src":"p19.jpg","focal":[0.5,0.5]},{"src":"p20.jpg","focal":[0.5,0.5]}]},{"template":"texte","slots":[],"text":""}]},"args":{"at":1,"photo":{"src":"neuve.jpg","focal":[0.5,0.42]}},"note":"une page de texte vide reste une page de texte (écarts 24-25)","erreur":"target_text"},
+  {"id":"add_photo-13","entree":{"version":6,"title":"Atelier","root":"/photos/atelier","trim_mm":{"w":210,"h":210},"bleed_mm":3,"spreads":[{"template":"trio","slots":[{"src":"p18.jpg","focal":[0.5,0.5]},{"src":"p19.jpg","focal":[0.5,0.5]},{"src":"p20.jpg","focal":[0.5,0.5]}]},{"template":"garde","slots":[],"text":""}]},"args":{"at":1,"photo":{"src":"neuve.jpg","focal":[0.5,0.42]}},"note":"une garde vide aussi","erreur":"target_text"}
 ]}

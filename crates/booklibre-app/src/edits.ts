@@ -115,6 +115,22 @@ function grownWith(spread: Spread, slot: Slot): Spread | null {
 }
 
 /**
+ * Is this spread a text page: the half-title, the colophon, a page somebody
+ * wrote? A photo landing there would turn it into a photo spread and swallow
+ * it, **empty or not** — the page is a text page by its template, not only by
+ * the words it holds. The blank breathing page (`vide`) is not one: turning it
+ * into a solo is what dropping a photo on it is for.
+ */
+export function estPageDeTexte(spread: Spread): boolean {
+  return (
+    spread.template === "texte" ||
+    spread.template === "garde" ||
+    spread.template === "colophon" ||
+    (spread.text ?? "") !== ""
+  );
+}
+
+/**
  * Why a photo cannot be added to a spread, or null when it can. A text page
  * would lose its text; a full spread has no larger exact template; a photo
  * already on the spread would make a duplicate pair, which the linter counts
@@ -127,7 +143,7 @@ export function addBlocker(
 ): "no_target" | "target_full" | "target_text" | "duplicate" | null {
   const dst = album.spreads[at];
   if (!dst) return "no_target";
-  if ((dst.text ?? "") !== "") return "target_text";
+  if (estPageDeTexte(dst)) return "target_text";
   if (dst.slots.some((s) => s.src === src)) return "duplicate";
   if (!growTemplate(dst.template, dst.slots.length)) return "target_full";
   return null;
@@ -164,7 +180,7 @@ export function moveBlocker(
   // saying so: the half-title, the colophon, and a text page somebody wrote.
   // The breathing page has nothing to lose, and turning it into a solo is
   // what dropping a photo on it is for.
-  if ((dst.text ?? "") !== "") return "target_text";
+  if (estPageDeTexte(dst)) return "target_text";
   if (!growTemplate(dst.template, dst.slots.length)) return "target_full";
   const rest = src.slots.length - 1;
   if (rest > 0) {
@@ -245,7 +261,8 @@ export function rescuePhoto(
   const candidates = [depuis, depuis + 1, depuis - 1];
   for (const at of candidates) {
     const spread = album.spreads[at];
-    if (!spread || at === 0) continue;
+    // Une page de texte, vide ou non, avalerait la photo : on passe à la voisine.
+    if (!spread || at === 0 || estPageDeTexte(spread)) continue;
     const grown = grownWith(spread, slot);
     if (!grown) continue;
     return { album: withSpread(album, at, grown), at };

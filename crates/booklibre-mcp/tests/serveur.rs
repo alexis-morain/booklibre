@@ -335,7 +335,12 @@ fn les_outils_de_lecture() {
     let premier = *png.get_pixel(0, 0);
     assert!(png.pixels().any(|px| *px != premier), "image uniforme");
     let texte: String = vue.iter().filter_map(|b| b["text"].as_str()).collect();
-    assert!(texte.contains("mockup") && texte.contains("PDF"), "{texte}");
+    // Album de fiches, sans photos sur le disque : le rendu réel est impossible,
+    // la réponse retombe sur la maquette et le dit.
+    assert!(
+        texte.contains("MOCKUP") && texte.contains("real render is not possible"),
+        "{texte}"
+    );
 
     let prevol = c.json("preflight", json!({"album": chemin(&album)}));
     assert_eq!(prevol["profile"], booklibre_core::printer::PROFIL_DEFAUT);

@@ -177,6 +177,8 @@ const photo = (src: string, focal: [number, number] = [0.5, 0.42]): Slot => ({ s
 const A = ALBUMS.atelier;
 const C = ALBUMS.corse;
 const M = ALBUMS.mauritanie;
+const TEXTE_VIDE = { ...A.spreads[0], template: "texte", slots: [], text: "" } as typeof A.spreads[0];
+const GARDE_VIDE = { ...A.spreads[0], template: "garde", slots: [], text: "" } as typeof A.spreads[0];
 
 /** L'atelier, dont la planche `at` n'a gardé que `n` photos : une planche à
  *  cases vides, que le moteur ne produit pas mais qu'un album réparé à la main
@@ -258,6 +260,7 @@ geste("add_blocker", "addBlocker", (a, g) => ({ v: addBlocker(a, g.at, g.src) })
   { album: "atelier", args: { at: 3, src: "p14.jpg" }, note: "le doublon passe avant la planche pleine" },
   { album: "atelier", args: { at: 1, src: "neuve.jpg" } },
   { album: "atelier", args: { at: 99, src: "neuve.jpg" } },
+  { entree: { ...A, spreads: [TEXTE_VIDE] }, args: { at: 0, src: "neuve.jpg" }, note: "une page de texte vide refuse (écarts 24-25)" },
   { album: "mauritanie", args: { at: 5, src: "neuve.jpg" }, note: "une page de texte" },
   { album: "mauritanie", args: { at: 0, src: "neuve.jpg" }, note: "le faux-titre porte du texte" },
   { album: "corse", args: { at: 9, src: "neuve.jpg" }, note: "le colophon porte du texte" },
@@ -276,6 +279,18 @@ geste("add_photo", "addPhoto", (a, g) => alb(a, addPhoto(a, g.at, g.photo)), [
   { album: "atelier", args: { at: 3, photo: photo("p15.jpg") }, erreur: "duplicate" },
   { album: "mauritanie", args: { at: 5, photo: photo("neuve.jpg") }, erreur: "target_text" },
   { album: "atelier", args: { at: 99, photo: photo("neuve.jpg") }, erreur: "no_target" },
+  {
+    entree: { ...A, spreads: [A.spreads[4], TEXTE_VIDE] },
+    args: { at: 1, photo: photo("neuve.jpg") },
+    erreur: "target_text",
+    note: "une page de texte vide reste une page de texte (écarts 24-25)",
+  },
+  {
+    entree: { ...A, spreads: [A.spreads[4], GARDE_VIDE] },
+    args: { at: 1, photo: photo("neuve.jpg") },
+    erreur: "target_text",
+    note: "une garde vide aussi",
+  },
 ]);
 
 geste("move_blocker", "moveBlocker", (a, g) => ({ v: moveBlocker(a, g.from, g.slot, g.to) }), [
@@ -292,6 +307,11 @@ geste("move_blocker", "moveBlocker", (a, g) => ({ v: moveBlocker(a, g.from, g.sl
   { album: "mauritanie", args: { from: 4, slot: 0, to: 5 }, note: "vers une page de texte" },
   { album: "mauritanie", args: { from: 4, slot: 0, to: 1 }, note: "la page blanche peut recevoir" },
   { album: "corse", args: { from: 5, slot: 3, to: 2 } },
+  {
+    entree: { ...A, spreads: [A.spreads[5], TEXTE_VIDE] },
+    args: { from: 0, slot: 0, to: 1 },
+    note: "une page de texte vide refuse aussi",
+  },
 ]);
 
 geste("move_photo", "movePhoto", (a, g) => alb(a, movePhoto(a, g.from, g.slot, g.to)), [
@@ -310,6 +330,12 @@ geste("move_photo", "movePhoto", (a, g) => alb(a, movePhoto(a, g.from, g.slot, g
   { album: "atelier", args: { from: 3, slot: 9, to: 4 }, erreur: "slot_out_of_range" },
   { album: "atelier", args: { from: 3, slot: 0, to: 99 }, erreur: "spread_out_of_range" },
   { album: "atelier", args: { from: 99, slot: 0, to: 3 }, erreur: "spread_out_of_range" },
+  {
+    entree: { ...A, spreads: [A.spreads[5], TEXTE_VIDE] },
+    args: { from: 0, slot: 0, to: 1 },
+    erreur: "target_text",
+    note: "vers une page de texte vide (écarts 24-25)",
+  },
 ]);
 
 const CURATION = [
@@ -359,6 +385,17 @@ geste(
       args: { photo: photo("neuve.jpg"), anchor: 1 },
       erreur: "no_room",
       note: "tout le voisinage est plein",
+    },
+    {
+      entree: { ...A, spreads: [A.spreads[4], TEXTE_VIDE, A.spreads[4]] },
+      args: { photo: photo("neuve.jpg"), anchor: 1 },
+      note: "l'ancre est une page de texte vide : la suivante (écarts 24-25)",
+    },
+    {
+      entree: { ...A, spreads: [A.spreads[4], TEXTE_VIDE, GARDE_VIDE] },
+      args: { photo: photo("neuve.jpg"), anchor: 1 },
+      erreur: "no_room",
+      note: "toutes les voisines sont des pages de texte",
     },
   ],
 );
