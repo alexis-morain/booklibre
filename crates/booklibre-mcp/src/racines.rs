@@ -223,7 +223,7 @@ mod tests {
         let r = temp("trouve");
         std::fs::create_dir_all(r.join("a")).unwrap();
         std::fs::write(r.join("a/album.json"), "{}").unwrap();
-        let racines = Racines::donnees(&[r.clone()]).unwrap();
+        let racines = Racines::donnees(std::slice::from_ref(&r)).unwrap();
         assert_eq!(racines.album("a").unwrap(), r.join("a"));
         assert_eq!(
             racines.album(r.join("a").to_str().unwrap()).unwrap(),
@@ -243,7 +243,7 @@ mod tests {
     #[test]
     fn un_nouvel_album_ne_s_ecrit_ni_dehors_ni_par_dessus() {
         let r = temp("nouveau");
-        let racines = Racines::donnees(&[r.clone()]).unwrap();
+        let racines = Racines::donnees(std::slice::from_ref(&r)).unwrap();
         assert_eq!(
             racines.nouveau(None, "Corse 2013").unwrap(),
             r.join("Corse 2013")

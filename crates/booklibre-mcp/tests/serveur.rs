@@ -322,7 +322,7 @@ fn les_outils_de_lecture() {
 
     let reserve = c.json("list_reserve", json!({"album": chemin(&album)}));
     assert!(
-        reserve["discarded"].as_array().unwrap().len() > 0,
+        !reserve["discarded"].as_array().unwrap().is_empty(),
         "{reserve}"
     );
     let classee = c.json(

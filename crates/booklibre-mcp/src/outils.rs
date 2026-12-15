@@ -115,7 +115,7 @@ pub fn list_albums(racines: &Racines) -> R {
             (modif, v)
         })
         .collect();
-    albums.sort_by(|a, b| b.0.cmp(&a.0));
+    albums.sort_by_key(|b| std::cmp::Reverse(b.0));
     ok(json!({
         "roots": racines.liste().iter().map(|r| chemin(r)).collect::<Vec<_>>(),
         "albums": albums.into_iter().map(|(_, v)| v).collect::<Vec<_>>(),
@@ -511,8 +511,8 @@ pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: 
         {
             lg.langue = l;
         }
-        let legendes_changent =
-            serde_json::to_value(&avec.legendes).ok() != serde_json::to_value(&a.legendes).ok();
+        let legendes_changent = serde_json::to_value(avec.legendes.as_ref()).ok()
+            != serde_json::to_value(a.legendes.as_ref()).ok();
         if legendes_changent && Path::new(&avec.root).is_dir() {
             booklibre_core::legende::poser_mentions(&mut avec);
         }
