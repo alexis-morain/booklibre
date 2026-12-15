@@ -219,6 +219,164 @@ pub fn hors_marge(r: &Rect, angle_deg: f64, g: &SpreadGeometry) -> bool {
     distance_to_trim(r, angle_deg, g) < pdf::CAPTION_SAFE * g.margin
 }
 
+/// De quel côté du pli un objet se tient. Pris au *début* d'un geste et gardé
+/// jusqu'à sa fin, pour qu'un glissement ne fasse jamais sauter un objet d'une
+/// page à l'autre. Port de `scene.ts::Cote` (`-1` gauche, `1` droite).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cote {
+    Gauche,
+    Droite,
+}
+
+/// Le côté où se tient le centre d'une boîte. Port de `scene.ts::coteDe` : le
+/// centre exactement sur le pli est à droite.
+pub fn cote_de(r: &Rect, g: &SpreadGeometry) -> Cote {
+    if r.x + r.w / 2.0 < g.media_w / 2.0 {
+        Cote::Gauche
+    } else {
+        Cote::Droite
+    }
+}
+
+/// Ramener une boîte du bon côté du pli, en la translatant. Port de
+/// `scene.ts::retenirAuPli`.
+///
+/// **Le pli est dur** : aucune image ne l'a jamais traversé, et un objet libre
+/// ne commence pas. La butée est une translation et pas un refus, pour que le
+/// geste suive la main au lieu de se figer. Elle travaille sur les coins, donc
+/// sur l'objet tourné : une boîte qui dégagerait le pli droite peut le franchir
+/// d'un coin une fois tournée. Rien à déplacer, la boîte est rendue telle quelle.
+pub fn retenir_au_pli(r: &Rect, angle_deg: f64, g: &SpreadGeometry, cote: Cote) -> Rect {
+    let xs = corners(r, angle_deg).map(|p| p.x);
+    let min = xs.iter().copied().fold(f64::INFINITY, f64::min);
+    let max = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let pli = g.media_w / 2.0;
+    let dx = match cote {
+        Cote::Gauche => 0f64.min(pli - max),
+        Cote::Droite => 0f64.max(pli - min),
+    };
+    if dx == 0.0 {
+        *r
+    } else {
+        Rect { x: r.x + dx, ..*r }
+    }
+}
+
+/// Une boîte du repère de l'écran (origine en haut) vers celui du moteur, ou
+/// l'inverse : le retournement est son propre inverse **en mathématiques**, pas
+/// en flottant, donc le TypeScript qui passe deux fois par l'écran n'écrit pas
+/// toujours le nombre du moteur. Port de `scene.ts::retournerBoite`.
+pub fn retourner_boite(r: &Rect, g: &SpreadGeometry) -> Rect {
+    Rect {
+        y: g.media_h - (r.y + r.h),
+        ..*r
+    }
+}
+
+/// La boîte et l'angle qu'un geste de redimensionnement est en train de rendre.
+#[derive(Debug, Clone, Copy)]
+pub struct Pose {
+    pub rect: Rect,
+    pub angle: f64,
+}
+
+/// Plus petit que ça, une boîte ne se prend plus à la souris : la butée du
+/// redimensionnement, sur le grand côté d'un objet à rapport imposé.
+pub const COTE_MIN_MM: f64 = 4.0;
+
+/// Redimensionner par un coin, dans le repère propre de la boîte. Port de
+/// `ObjetLibreCalque.tsx::tailler`, **qui travaille dans le repère de l'écran**
+/// (origine en haut à gauche) : `coin` compte `0` en haut à gauche, `1` en haut
+/// à droite, `2` en bas à droite, `3` en bas à gauche, comme les poignées, et
+/// `dy` est positif vers le bas. Un appelant en repère moteur convertit la boîte
+/// avec [`retourner_boite`] à l'aller et au retour, et nie l'angle de la même
+/// façon que l'écran (`angle_ecran`).
+///
+/// Le coin opposé reste fixe. Avec `rapport`, la boîte **couvre** ce que la main
+/// demande dans les deux axes et garde sa forme ; sans, chaque côté suit sa
+/// propre demande. Les deux butent à [`COTE_MIN_MM`]. `None` si `coin` n'est pas
+/// un des quatre.
+pub fn tailler(pose: &Pose, coin: usize, dx: f64, dy: f64, rapport: Option<f64>) -> Option<Pose> {
+    const FIXE: [usize; 4] = [2, 3, 0, 1];
+    let fixe_idx = *FIXE.get(coin)?;
+    let Pose { rect, angle } = *pose;
+    let c = centre(&rect);
+    let sommets = [
+        Point {
+            x: rect.x,
+            y: rect.y,
+        },
+        Point {
+            x: rect.x + rect.w,
+            y: rect.y,
+        },
+        Point {
+            x: rect.x + rect.w,
+            y: rect.y + rect.h,
+        },
+        Point {
+            x: rect.x,
+            y: rect.y + rect.h,
+        },
+    ];
+    // Le repère de l'écran retourne le signe de la rotation : `scene.ts::tourner`
+    // est `tourner(.., -angle)` ici.
+    let ecran = |p: Point, autour: Point, a: f64| {
+        if a == 0.0 {
+            p
+        } else {
+            tourner(p, autour, -a)
+        }
+    };
+    let fixe = ecran(sommets[fixe_idx], c, angle);
+    let monde = ecran(sommets[coin], c, angle);
+    let p = Point {
+        x: monde.x + dx,
+        y: monde.y + dy,
+    };
+    let origine = Point { x: 0.0, y: 0.0 };
+    let v = Point {
+        x: p.x - fixe.x,
+        y: p.y - fixe.y,
+    };
+    let local = ecran(v, origine, -angle);
+    let (w, h) = match rapport {
+        None => (
+            local.x.abs().max(COTE_MIN_MM),
+            local.y.abs().max(COTE_MIN_MM),
+        ),
+        Some(r) => {
+            let l = local
+                .x
+                .abs()
+                .max(local.y.abs() * r)
+                .max(COTE_MIN_MM)
+                .max(COTE_MIN_MM * r);
+            (l, l / r)
+        }
+    };
+    // `Math.sign(x) || 1` : zéro, et donc -0, compte pour un.
+    let signe = |v: f64| if v < 0.0 { -1.0 } else { 1.0 };
+    let demi = Point {
+        x: signe(local.x) * (w / 2.0),
+        y: signe(local.y) * (h / 2.0),
+    };
+    let vers_centre = ecran(demi, origine, angle);
+    let nc = Point {
+        x: fixe.x + vers_centre.x,
+        y: fixe.y + vers_centre.y,
+    };
+    Some(Pose {
+        rect: Rect {
+            x: nc.x - w / 2.0,
+            y: nc.y - h / 2.0,
+            w,
+            h,
+        },
+        angle,
+    })
+}
+
 /// De combien une case carnet sort de **la boîte de contenu de sa page**, en
 /// millimètres, et zéro quand elle y tient entière. Ce qui se mesure est la
 /// boîte tournée **bord compris** (`Object::boite`), contre `page_box` de la
