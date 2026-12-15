@@ -369,8 +369,24 @@ pub fn view_spread(racines: &Racines, album: &str, spread: usize, regard: Regard
             ));
         }
     }
-    if mode_vrai(regard.mode, regard.zoom.is_some())? {
-        let v = crate::rendu::planche(&dir, &a, i, regard.zoom).map_err(reel)?;
+    // Sans mode demandé ni zoom, un rendu réel impossible (les originaux ne
+    // sont pas là : album composé depuis des fiches, disque absent) retombe sur
+    // la maquette, en le disant. Un mode ou un zoom demandé explicitement refuse.
+    let explicite = regard.mode.is_some() || regard.zoom.is_some();
+    let mut repli: Option<String> = None;
+    let vrai = if mode_vrai(regard.mode, regard.zoom.is_some())? {
+        match crate::rendu::planche(&dir, &a, i, regard.zoom) {
+            Ok(v) => Some(v),
+            Err(e) if explicite => return Err(reel(e)),
+            Err(e) => {
+                repli = Some(e);
+                None
+            }
+        }
+    } else {
+        None
+    };
+    if let Some(v) = vrai {
         let zone = &v.region;
         let texte = format!(
             "REAL RENDER: this is the page the printer would get, rasterised from the PDF the \
@@ -397,9 +413,12 @@ pub fn view_spread(racines: &Racines, album: &str, spread: usize, regard: Regard
         return Ok(Reponse::Image { png: v.png, texte });
     }
     let m = crate::maquette::rendre(&dir, &a, i).map_err(|e| Erreur::new("render_error", e))?;
+    let pourquoi = repli
+        .map(|e| format!("The real render is not possible here ({e}), so this is the mockup. "))
+        .unwrap_or_default();
     let texte = format!(
-        "MOCKUP, not the printed page (view_spread without `mode` gives the real render): \
-         photos are their thumbnails at their crop, without colour adjustments; texts and free \
+        "{pourquoi}MOCKUP, not the printed page (view_spread without `mode` gives the real render \
+         when the original photos are on disk): photos are their thumbnails at their crop, without colour adjustments; texts and free \
          objects are numbered colour blocks, with no font rendering; the dotted frame is the trim, \
          the dotted vertical line the fold. {}×{} px, so one pixel is {:.4} mm; coordinates in the \
          block list below follow the image ({}).\nBlocks: {}",

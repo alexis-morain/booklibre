@@ -88,7 +88,13 @@ fn pdf_en_cache(
     if let Ok(octets) = std::fs::read(&chemin) {
         return Ok((octets, true));
     }
-    faire(&chemin).map_err(|e| format!("{e:#}"))?;
+    if let Err(e) = faire(&chemin) {
+        // Un rendu impossible ne laisse rien derrière lui : `remove_dir` ne
+        // retire que des dossiers vides, jamais l'historique.
+        let _ = std::fs::remove_dir(cache);
+        let _ = cache.parent().map(std::fs::remove_dir);
+        return Err(format!("{e:#}"));
+    }
     let octets = std::fs::read(&chemin).map_err(|e| format!("{}: {e}", chemin.display()))?;
     Ok((octets, false))
 }
