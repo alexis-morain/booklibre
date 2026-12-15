@@ -164,6 +164,13 @@ export const IcoEnvoi = () => (
     <path d="M14 3v5h5M9 13l2.5 2.5L16 11" />
   </Trait>
 );
+/** Une étincelle : l'IA, sans visage ni robot. */
+export const IcoIa = () => (
+  <Trait>
+    <path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9z" />
+    <path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" />
+  </Trait>
+);
 export const IcoPolice = () => (
   <Trait>
     <path d="M4 7h16M4 12h16M4 17h10" />

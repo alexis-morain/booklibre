@@ -190,6 +190,8 @@ import { SignalerView } from "./SignalerView";
 import { SignalKind } from "./signaler";
 import { Chevron, CoverGlyph, IcoAnnuler, IcoPanneau, IcoRetablir, MarqueBooklibre } from "./icons";
 import { Lateral } from "./Lateral";
+import { IaView } from "./IaView";
+import { demarrerEcouteIa, iaOfferte } from "./ia";
 import { Proprietes } from "./Proprietes";
 import { Chapitre, chapitreDe, chapitres } from "./chapitres";
 import { useRelais } from "./CommandeView";
@@ -260,7 +262,7 @@ function FaultBlock({
   );
 }
 
-type View = "livre" | "tri" | "planches" | "envoi";
+type View = "livre" | "tri" | "planches" | "envoi" | "ia";
 
 /** In the book view, index -1 is the cover. */
 const COVER = -1;
@@ -366,6 +368,8 @@ export default function App() {
   // said. Dies with the album it judged, like the verdict offer above.
   const [preparation, setPreparation] = useState<Preparation | null>(null);
   const [view, setView] = useState<View>("livre");
+  // Les gestes de l'IA s'écoutent toute la séance, onglet IA ouvert ou non.
+  useEffect(demarrerEcouteIa, []);
 
   // Une grille ouverte depuis le menu vise un album, une planche et un point :
   // elle ne survit ni à un changement d'album (même indice et même vue, point de
@@ -2558,7 +2562,7 @@ export default function App() {
       }
       // The destination screen has no spread under the cursor: it keeps the
       // global shortcuts and nothing else.
-      if (view === "envoi") return;
+      if (view === "envoi" || view === "ia") return;
       // The sorting view keeps the global shortcuts, plus Enter to start
       // the keyboard review; nothing spread-bound.
       if (view === "tri") {
@@ -3290,6 +3294,7 @@ export default function App() {
           onNouveau={() => void closeAlbum()}
           onOuvrir={inTauri ? undefined : openAlbum}
           virgule={langue() === "fr"}
+          ia={iaOfferte()}
         />
       )}
       <div className="app-main">
@@ -3331,6 +3336,8 @@ export default function App() {
             setRevue(Math.max(0, at));
           }}
         />
+      ) : view === "ia" ? (
+        <IaView titre={album.title} />
       ) : view === "envoi" ? (
         <EnvoiView
           album={album}
@@ -3626,7 +3633,7 @@ export default function App() {
           onRemove={() => supprimerPlanche(Math.max(index, 0))}
           onRemplir={() => void remplirTout()}
         />
-      ) : view === "envoi" ? (
+      ) : view === "envoi" || view === "ia" ? (
         <footer className="foot envoi-foot">
           <span className="status" role="status">{statut}</span>
         </footer>
