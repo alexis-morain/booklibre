@@ -7125,3 +7125,149 @@ button.envoi-defaut-ou:focus-visible {
   margin: 12px 0 0;
   font-size: var(--fs-13);
 }
+
+/* ---- l'onglet IA ------------------------------------------------------------
+   Une page qui se lit de haut en bas, une colonne de lecture, aucun bouton
+   noir (celui de la barre du haut reste le seul). Le code à copier sur le
+   fond pâle, en police à chasse fixe ; « connectée » est l'étiquette verte,
+   ce qui est vérifié. */
+.ia {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 26px 28px 40px;
+}
+
+.ia-colonne {
+  max-width: 68ch;
+}
+
+.ia h2 {
+  margin: 0;
+  font-size: var(--fs-22);
+  font-weight: 600;
+  line-height: var(--lh-title);
+  letter-spacing: -0.005em;
+}
+
+.ia h3 {
+  margin: 0 0 6px;
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.ia h4 {
+  margin: 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.ia-intro {
+  margin: 8px 0 0;
+  font-size: var(--fs-14);
+}
+
+.ia-etat {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: var(--fs-13);
+}
+
+.ia-attente,
+.ia-dernier,
+.ia-note {
+  color: var(--ink-muted);
+  font-size: var(--fs-13);
+}
+
+.ia-listes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px 32px;
+  margin-top: 24px;
+}
+
+.ia-listes ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-13);
+}
+
+.ia-listes li + li {
+  margin-top: 3px;
+}
+
+.ia-listes .ia-note {
+  margin: 8px 0 0;
+}
+
+.ia-ouvert {
+  margin: 20px 0 0;
+  font-size: var(--fs-13);
+}
+
+.ia-brancher,
+.ia-invite {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.ia-brancher > .ia-note {
+  margin: 0 0 4px;
+}
+
+.ia-chemin {
+  overflow-wrap: anywhere;
+}
+
+.ia-introuvable {
+  background: var(--wash);
+}
+
+.ia-client {
+  margin-top: 18px;
+}
+
+.ia-client header,
+.ia-invite header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ia-invite h3 {
+  margin: 0;
+}
+
+.ia-client p {
+  margin: 4px 0 0;
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+
+.ia-copier {
+  min-width: 72px;
+}
+
+.ia-code {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--r-ctl);
+  background: var(--wash);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.ia-code-texte {
+  font-family: var(--font-ui);
+  font-size: var(--fs-13);
+}

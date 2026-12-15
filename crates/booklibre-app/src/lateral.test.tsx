@@ -20,7 +20,7 @@ const album = {
 function rendu(
   over: Partial<Parameters<typeof Lateral>[0]> = {},
   index = 2,
-  view: "livre" | "tri" | "planches" | "envoi" = "livre",
+  view: "livre" | "tri" | "planches" | "envoi" | "ia" = "livre",
 ): string {
   const liste = chapitres(album);
   return renderToStaticMarkup(
@@ -93,6 +93,26 @@ describe("la barre latérale", () => {
     expect(rendu({ onPolice: () => {} })).toContain("Thème et police");
     expect(rendu()).not.toContain("Ouvrir un album");
     expect(rendu({ onOuvrir: () => {} })).toContain("Ouvrir un album");
+  });
+});
+
+describe("l'onglet IA", () => {
+  it("n'existe que si on le passe, et se nomme dans les deux langues", () => {
+    setLangue("fr");
+    expect(rendu()).not.toContain(">IA<");
+    expect(rendu({ ia: true })).toContain(">IA<");
+    setLangue("en");
+    expect(rendu({ ia: true })).toContain(">AI<");
+  });
+
+  it("est la vue courante quand on y est, sans chapitre courant ni raccourci inventé", () => {
+    setLangue("fr");
+    const h = rendu({ ia: true }, 3, "ia");
+    expect(h.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(h).toMatch(/aria-current="page"[^>]*>(?:(?!<\/button>).)*>IA</);
+    expect(h).not.toContain('aria-current="location"');
+    expect(h).not.toContain("⌘5");
+    expect(rendu({ ia: true }, -1, "ia")).not.toContain('aria-current="location"');
   });
 });
 

@@ -9,6 +9,7 @@ import { Chapitre } from "./chapitres";
 import { t } from "./i18n";
 import {
   IcoEnvoi,
+  IcoIa,
   IcoLivre,
   IcoOuvrir,
   IcoPlanches,
@@ -18,7 +19,7 @@ import {
 } from "./icons";
 import { MiniCouverture } from "./PlanchesView";
 
-type Vue = "livre" | "tri" | "planches" | "envoi";
+type Vue = "livre" | "tri" | "planches" | "envoi" | "ia";
 
 /** « 21 × 21 cm », le format tel qu'Envoi le dit. */
 export function formatCm(trim: { w: number; h: number }, virgule: boolean): string {
@@ -43,6 +44,7 @@ export function Lateral({
   onNouveau,
   onOuvrir,
   virgule,
+  ia = false,
 }: {
   album: Album;
   view: Vue;
@@ -60,19 +62,24 @@ export function Lateral({
   /** Au harnais navigateur seulement : le shell passe par le menu. */
   onOuvrir?: () => void;
   virgule: boolean;
+  /** L'onglet IA est offert (ni App Store, ni démo). */
+  ia?: boolean;
 }) {
   const n = album.spreads.length;
   const sousTitre = t(n === 1 ? "lateral.format.une" : "lateral.format", {
     format: formatCm(album.trim_mm, virgule),
     n,
   });
-  const vues: { v: Vue; nom: string; icone: React.ReactNode; compte?: number; touche: string; titre?: string }[] = [
+  const vues: { v: Vue; nom: string; icone: React.ReactNode; compte?: number; touche?: string; titre?: string }[] = [
     { v: "livre", nom: t("bar.livre"), icone: <IcoLivre />, touche: "⌘1" },
     { v: "tri", nom: t("bar.tri"), icone: <IcoTri />, compte: triCount, touche: "⌘2" },
     { v: "planches", nom: t("bar.planches"), icone: <IcoPlanches />, compte: n, touche: "⌘3" },
     { v: "envoi", nom: t("bar.envoi"), icone: <IcoEnvoi />, touche: "⌘4", titre: t("bar.envoi.titre") },
+    ...(ia ? [{ v: "ia" as const, nom: t("bar.ia"), icone: <IcoIa />, titre: t("lateral.ia.titre") }] : []),
   ];
-  const surCouverture = view !== "tri" && view !== "envoi" && index === -1;
+  // Tri, Envoi et IA ne montrent aucune planche : ni couverture ni chapitre courant.
+  const surPlanche = view === "livre" || view === "planches";
+  const surCouverture = surPlanche && index === -1;
   return (
     <aside className="lateral" aria-label={t("lateral.aria")}>
       <div className="lateral-haut" />
@@ -92,16 +99,18 @@ export function Lateral({
             key={v}
             className={"lateral-item" + (view === v ? " actif" : "")}
             aria-current={view === v ? "page" : undefined}
-            aria-keyshortcuts={`Meta+${touche.slice(1)}`}
+            aria-keyshortcuts={touche ? `Meta+${touche.slice(1)}` : undefined}
             title={titre ?? touche}
             onClick={() => onView(v)}
           >
             {icone}
             <span className="lateral-nom">{nom}</span>
             {compte !== undefined && <span className="lateral-n typed">{compte}</span>}
-            <span className="lateral-touche" aria-hidden="true">
-              {touche}
-            </span>
+            {touche && (
+              <span className="lateral-touche" aria-hidden="true">
+                {touche}
+              </span>
+            )}
           </button>
         ))}
       </nav>
@@ -116,7 +125,7 @@ export function Lateral({
           <span className="lateral-nom">{t("table.couverture")}</span>
         </button>
         {chapitres.map((c) => {
-          const ici = courant?.debut === c.debut && index >= 0 && view !== "tri" && view !== "envoi";
+          const ici = courant?.debut === c.debut && index >= 0 && surPlanche;
           return (
             <button
               key={c.debut}
