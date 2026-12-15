@@ -14,6 +14,10 @@ import {
   Slot,
   Spread,
   SpreadGeometry,
+  boiteDePage,
+  carnetsFor,
+  slotsFor,
+  spreadGeometry,
   templates,
   ZOOM_MAX,
   ZOOM_MIN,
@@ -25,7 +29,7 @@ import {
 import { couleurValide } from "./couleur";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
 import { ObjetColle } from "./pressePapier";
-import { Cote, coteDe, recouvre, retenirAuPli } from "./scene";
+import { Cote, coteDe, emprise, recouvre, retenirAuPli, retournerBoite } from "./scene";
 
 function withSpread(album: Album, at: number, spread: Spread | null): Album {
   const spreads = album.spreads.slice();
@@ -709,6 +713,27 @@ function horsDesPhotos(
   const loin = (r: Rect) => (r.x - depart.x) ** 2 + (r.y - depart.y) ** 2;
   candidats.sort((a, b) => loin(a) - loin(b));
   return candidats.find(libre) ?? depart;
+}
+
+/**
+ * Ce qu'une pose doit éviter et où elle doit tenir, en repère moteur : les
+ * cases photo de la planche, et la boîte de contenu d'une de ses pages. Une
+ * planche sans photo n'en a aucune à éviter, et il faut le dire : `slotsFor`
+ * rend toujours au moins une case, donc une page de garde repousserait un
+ * objet loin d'une photo qui n'existe pas.
+ */
+export function gardesDePose(album: Album, spread: Spread, droite: boolean) {
+  const g = spreadGeometry(album);
+  const page = retournerBoite(boiteDePage(droite, g), g);
+  const photos = spread.slots.length
+    ? slotsFor(spread.template, spread.slots.length, g).map((r, cell) => {
+        // Une case carnet prend sa boîte tournée, bord compris (C-s1) ;
+        // une case droite, sa fenêtre, comme avant.
+        const c = carnetsFor(spread.template, spread.slots.length, g)[cell];
+        return retournerBoite(c ? emprise(r, c.angle, c.bordMm) : r, g);
+      })
+    : [];
+  return { g, page, photos };
 }
 
 /** Le décalage d'une copie posée sur la planche de son original : vers le
