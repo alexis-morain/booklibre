@@ -20,7 +20,6 @@ serde_json.workspace = true
 rmcp = { version = "3.13", features = ["server", "transport-io", "macros"] }
 tokio = { version = "1", features = ["rt", "macros", "io-std"] }
 base64 = "0.22"
-hayro = "0.10.0"
 # Le vrai rendu (V2-s4) : hayro rastérise en Rust pur le PDF que le noyau écrit.
 # Apache-2.0 OR MIT, rust-version 1.92. Audit du 15/12 avant la première ligne :
 # `cargo about generate --fail -m crates/booklibre-mcp/Cargo.toml` passe, les 34
