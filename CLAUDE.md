@@ -2598,6 +2598,13 @@ tourne aussi en local avec un certificat Apple Development.
 seulement, jamais par la CI ni le DMG. Elle n'enregistre pas l'updater et ne charge pas
 `capabilities/maj.json` (`build.rs`), `tauri.appstore.conf.json` retire `plugins.updater`
 par fusion (`null`), et `mas.sh` le **prouve sur le binaire** (ni `latest.json` ni la clé).
+**Elle commande (C-s1)** : `mas.sh build` compile le relais réel de la release
+(`BOOKLIBRE_RELAIS_REEL` de l'environnement, du `.env` de gestion ou de la variable du dépôt)
+et refuse de signer pour le Store sans lui ; `BOOKLIBRE_RELAIS_SANDBOX=1 mas.sh build --essai`
+branche le sandbox, jamais avec une signature App Store ; le binaire est prouvé porter l'hôte
+attendu et pas l'autre. Tarifs et aperçu restent dehors. `src-tauri/src/store.rs` tient que
+les commandes de Commander et `relais_attente` n'ont aucun `cfg` de saveur, et que
+`PrivacyInfo.xcprivacy` déclare les six types collectés de l'étiquette.
 Sous bac à sable, `$HOME` est le conteneur : tout dossier de la personne passe par
 `core::maison::vrai_dossier_personnel` (getpwuid), et `~/Library/Fonts` n'est pas listé
 (`font::installed_avec`). `album.root` se rouvre par un **marque-page de sécurité**,

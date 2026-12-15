@@ -35,10 +35,18 @@
 # ne sert qu'au Store. Pour l'essai à l'écran, `build --essai` signe ad hoc
 # même quand le .env porte les identités.
 #
+# Commander (C-s1, D8) : la version Store commande, comme le DMG. `build`
+# compile le relais réel de la release (`BOOKLIBRE_RELAIS_REEL`, lu dans
+# l'environnement, le .env de gestion ou la variable du dépôt GitHub) et refuse
+# de signer pour le Store sans lui. `BOOKLIBRE_RELAIS_SANDBOX=1 mas.sh build
+# --essai` branche le sandbox, pour rejouer le parcours sans payer ; jamais
+# avec une signature App Store. Les tarifs et l'aperçu partageable restent
+# hors du Store, quel que soit le shell.
+#
 # Ce que `build` prouve sur ce qu'il vient de produire, au lieu de le supposer :
 # le binaire ne porte ni le flux des versions ni la clé publique de l'updater,
-# le bundle web ne porte pas le plugin updater, et la signature porte le bac à
-# sable à vrai.
+# le bundle web ne porte pas le plugin updater, la signature porte le bac à
+# sable à vrai, et le binaire porte le relais attendu et pas l'autre.
 #
 # Le DMG et la CI publique ne passent jamais par ici.
 set -euo pipefail
@@ -64,6 +72,26 @@ lire() {
     val="${val%\"}"; val="${val#\"}"
   fi
   printf '%s' "$val"
+}
+
+# L'adresse du relais réel, celle que la release DMG compile : l'environnement,
+# puis le .env de gestion, puis la variable du dépôt GitHub (publique, posée
+# pour `release.yml`). Vide si aucune des trois ne la porte.
+relais_reel() {
+  local val
+  val="$(lire BOOKLIBRE_RELAIS_REEL)"
+  if [ -z "$val" ] && command -v gh >/dev/null; then
+    val="$(gh variable get BOOKLIBRE_RELAIS_REEL 2>/dev/null || true)"
+  fi
+  printf '%s' "$val"
+}
+
+# L'hôte d'une adresse `https://hôte`, seul.
+hote_de() { local h="${1#https://}"; printf '%s' "${h%%/*}"; }
+
+# L'hôte du relais sandbox, lu dans le moteur : écrit une seule fois.
+hote_sandbox() {
+  hote_de "$(sed -nE 's/^const SANDBOX: &str = "([^"]+)";/\1/p' crates/booklibre-core/src/relais.rs)"
 }
 
 pas_de_construction_en_cours() {
@@ -132,14 +160,40 @@ PY
   [[ "$numero" =~ ^[0-9]+$ ]] || echouer "numéro de build invalide : $numero (un entier)"
   echo "mas : numéro de build $numero"
 
+  # Commander (C-s1, D8) : le relais de la release DMG. Une app qui part chez
+  # Apple porte le relais réel et lui seul ; le sandbox n'est permis qu'à
+  # l'essai local (`BOOKLIBRE_RELAIS_SANDBOX=1`, ad hoc), pour rejouer le
+  # parcours sans rien payer. Ni tarifs ni aperçu, dans aucun cas.
+  local relais="" sandbox=""
+  if [ "${BOOKLIBRE_RELAIS_SANDBOX:-}" = "1" ]; then
+    [ "$identite" = "-" ] || echouer "BOOKLIBRE_RELAIS_SANDBOX=1 : jamais dans une app signée pour le Store, seulement avec --essai"
+    sandbox=1
+    echo "mas : relais SANDBOX, essai local seulement"
+  elif [ -n "${BOOKLIBRE_RELAIS_SANDBOX:-}" ]; then
+    echouer "BOOKLIBRE_RELAIS_SANDBOX : 1, ou ne pas la poser"
+  else
+    relais="$(relais_reel)"
+    if [ -n "$relais" ]; then
+      echo "mas : relais réel, Commander compris"
+    elif [ "$identite" = "-" ]; then
+      echo "mas : AUCUN relais (BOOKLIBRE_RELAIS_REEL introuvable) : pas de Commander dans cet essai"
+    else
+      echouer "BOOKLIBRE_RELAIS_REEL introuvable : une version Store sans Commander ne part pas"
+    fi
+  fi
+
+  local branche=()
+  [ -n "$relais" ] && branche+=("BOOKLIBRE_RELAIS_REEL=$relais")
+  [ -n "$sandbox" ] && branche+=("BOOKLIBRE_RELAIS_SANDBOX=1")
+
   # Aucune notarisation ici : le Store ne la demande pas, et Tauri la tente
-  # dès que ces variables existent. Ni relais ni tarifs non plus : la version
-  # du Store n'a pas Commander (1.1), quel que soit le shell qui la construit.
+  # dès que ces variables existent.
   (
     cd "$APP_DIR"
     env -u APPLE_ID -u APPLE_PASSWORD -u APPLE_TEAM_ID -u APPLE_API_KEY -u APPLE_API_ISSUER \
       -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD \
       -u BOOKLIBRE_RELAIS_REEL -u BOOKLIBRE_RELAIS_SANDBOX -u BOOKLIBRE_TARIFS_REEL -u BOOKLIBRE_APERCU_REEL \
+      ${branche[@]+"${branche[@]}"} \
       APPLE_SIGNING_IDENTITY="$identite" VITE_BOOKLIBRE_MAS=1 \
       npm run tauri build -- --target "$CIBLE" --bundles app \
       --config "$OLDPWD/$conf" \
@@ -150,14 +204,15 @@ PY
 
   # L'attribut de quarantaine est refusé par le Store depuis le 18/02/2025.
   xattr -cr "$BUNDLE"
-  prouver "$identite" "$numero"
+  prouver "$identite" "$numero" "$relais" "$sandbox"
   ditto "$BUNDLE" "$SORTIE/Booklibre.app"
   echo "mas : $SORTIE/Booklibre.app"
 }
 
 # Les preuves, sur les fichiers produits.
 prouver() {
-  local identite="$1" numero="$2" binaire="$BUNDLE/Contents/MacOS/booklibre-app"
+  local identite="$1" numero="$2" relais="${3:-}" sandbox="${4:-}"
+  local binaire="$BUNDLE/Contents/MacOS/booklibre-app"
   local lu
   lu="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$BUNDLE/Contents/Info.plist")"
   [ "$lu" = "$numero" ] || echouer "CFBundleVersion vaut $lu, attendu $numero"
@@ -170,7 +225,7 @@ prouver() {
   if grep -aqF "${cle:0:40}" "$binaire"; then echouer "le binaire porte encore la clé de l'updater"; fi
   if grep -rqF "plugin:updater" "$APP_DIR/dist"; then echouer "le bundle web porte encore le plugin updater"; fi
   # Les tarifs (1.1-f, C59) : ni l'adresse du Worker ni sa ressource. La
-  # version App Store n'appelle aucun serveur.
+  # version App Store n'appelle que le relais, pour Commander.
   if grep -aqF "booklibre-tarifs" "$binaire" || grep -aqF "/v1/prices" "$binaire"; then
     echouer "le binaire porte encore l'adresse des tarifs"
   fi
@@ -185,6 +240,19 @@ prouver() {
   if grep -aqF "share-api.booklibre.app" "$binaire" || grep -aqF "share-api-sandbox" "$binaire"; then
     echouer "le binaire porte encore l'adresse de l'aperçu partageable"
   fi
+  # Commander (C-s1) : le relais attendu est dans le binaire, l'autre non. Une
+  # app pour le Store ne porte jamais le sandbox.
+  local hs
+  hs="$(hote_sandbox)"
+  [ -n "$hs" ] || echouer "hôte du relais sandbox illisible dans relais.rs"
+  if [ -n "$relais" ]; then
+    grep -aqF "$(hote_de "$relais")" "$binaire" || echouer "le binaire ne porte pas le relais réel : pas de Commander"
+  fi
+  if [ -n "$sandbox" ]; then
+    grep -aqF "$hs" "$binaire" || echouer "le binaire ne porte pas le relais sandbox"
+  elif grep -aqF "$hs" "$binaire"; then
+    echouer "le binaire porte le relais sandbox"
+  fi
   codesign --verify --strict "$BUNDLE" || echouer "signature invalide"
   codesign -d --entitlements - --xml "$BUNDLE" 2>/dev/null | python3 -c '
 import plistlib, sys
@@ -196,6 +264,9 @@ sys.exit(0 if d.get("com.apple.security.app-sandbox") is True else 1)
     [ -f "$BUNDLE/Contents/embedded.provisionprofile" ] || echouer "profil absent du bundle"
   fi
   echo "mas : universel, sans updater, bac à sable à vrai, manifeste de confidentialité présent"
+  if [ -n "$relais" ]; then echo "mas : Commander branché sur le relais réel"
+  elif [ -n "$sandbox" ]; then echo "mas : Commander branché sur le relais SANDBOX"
+  else echo "mas : sans relais, Commander absent"; fi
 }
 
 pkg() {

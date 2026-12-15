@@ -6,8 +6,9 @@
        Six droits, et pas un de plus : un dossier choisi par la personne, le
        marque-page qui le retrouve au lancement suivant, le dossier Images où
        l'import depuis Photos écrit, la photothèque, et network.client.
-       Celui-là n'est pas pour Booklibre, qui n'appelle personne (ni updater
-       ni relais dans cette version) : c'est WebKit qui l'exige. Mesuré le
+       Celui-là sert Commander (C-s1) : le relais, le dépôt des deux PDF sur
+       R2 et la liste d'attente, tous appelés depuis Rust ; aucune écoute, donc
+       jamais network.server. WebKit l'exige de toute façon. Mesuré le
        15/10 sous bac à sable, signature ad hoc : sans lui, le noyau refuse au
        processus `com.apple.networkd.plist` et `nsurlstoraged`, le processus
        WebContent meurt dès son lancement, wry recharge en boucle, et la
