@@ -270,6 +270,22 @@ pub struct SetCover {
     pub focal_y: Option<f64>,
     /// Zoom, 1 to 4.
     pub zoom: Option<f64>,
+    /// The framed photo on the back cover: a photo's path (album or reserve), or "none" to
+    /// remove it. A square frame set inside the page, never to the bleed.
+    pub back_photo: Option<String>,
+    /// Where the back photo sits: "top" (default), "center" or "bottom".
+    pub back_photo_position: Option<String>,
+    /// How big the back photo is: "small", "medium" (default) or "large".
+    pub back_photo_size: Option<String>,
+    /// Horizontal crop point of the back photo, 0 to 1.
+    pub back_focal_x: Option<f64>,
+    /// Vertical crop point of the back photo, 0 to 1.
+    pub back_focal_y: Option<f64>,
+    /// Zoom of the back photo, 1 to 4.
+    pub back_zoom: Option<f64>,
+    /// Size of the back-cover text in points, 6 to 48; 0 gives it back to the automatic size
+    /// the format picks.
+    pub back_font_size_pt: Option<f64>,
 }
 
 /// Set a background colour: one page of a spread, every page of the album, or
@@ -1485,19 +1501,70 @@ fn dater(album: &mut Album, a: &DateCaptions) -> Result<Value, Erreur> {
     }
 }
 
+/// Une photo de la réserve ou de l'album, avec son point focal.
+fn photo_connue(ctx: &Ctx, album: &Album, src: &str) -> Result<Slot, Erreur> {
+    let focal = reserve(ctx.dir, album)
+        .iter()
+        .find(|e| e.src == src)
+        .map(|e| e.focal)
+        .or_else(|| {
+            album
+                .spreads
+                .iter()
+                .flat_map(|s| &s.slots)
+                .find(|s| s.src == src)
+                .map(|s| s.focal)
+        })
+        .ok_or_else(|| {
+            Erreur::new(
+                "unknown_photo",
+                format!(
+                    "{src:?} is neither in the album nor in the reserve: list_reserve and \
+                     read_spread give photo paths."
+                ),
+            )
+        })?;
+    Ok(Slot::new(src.to_string(), focal))
+}
+
+/// Recadre une photo (focal 0 à 1, zoom 1 à 4) ; `quoi` nomme l'argument fautif.
+fn recadrer(
+    p: &mut Slot,
+    fx: Option<f64>,
+    fy: Option<f64>,
+    zoom: Option<f64>,
+    (nx, ny, nz): (&str, &str, &str),
+) -> Result<(), Erreur> {
+    p.focal = [
+        dans_intervalle(nx, fx.unwrap_or(p.focal[0]), 0.0, 1.0)?,
+        dans_intervalle(ny, fy.unwrap_or(p.focal[1]), 0.0, 1.0)?,
+    ];
+    p.zoom = dans_intervalle(nz, zoom.unwrap_or(p.zoom), 1.0, 4.0)?;
+    Ok(())
+}
+
 fn couverture(ctx: &Ctx, album: &mut Album, a: &SetCover) -> Result<Value, Erreur> {
-    if a.title.is_none()
+    use booklibre_core::model::{PhotoQuatrieme, PositionQuatrieme, TailleQuatrieme};
+    let rien = a.title.is_none()
         && a.subtitle.is_none()
         && a.back_text.is_none()
         && a.photo.is_none()
         && a.focal_x.is_none()
         && a.focal_y.is_none()
         && a.zoom.is_none()
-    {
+        && a.back_photo.is_none()
+        && a.back_photo_position.is_none()
+        && a.back_photo_size.is_none()
+        && a.back_focal_x.is_none()
+        && a.back_focal_y.is_none()
+        && a.back_zoom.is_none()
+        && a.back_font_size_pt.is_none();
+    if rien {
         return Err(Erreur::new(
             "nothing_to_change",
             "set_cover needs at least one of title, subtitle, back_text, photo, focal_x, \
-             focal_y, zoom.",
+             focal_y, zoom, back_photo, back_photo_position, back_photo_size, back_focal_x, \
+             back_focal_y, back_zoom, back_font_size_pt.",
         ));
     }
     let mut c: Cover = album.cover.clone().unwrap_or_else(|| Cover {
@@ -1515,30 +1582,7 @@ fn couverture(ctx: &Ctx, album: &mut Album, a: &SetCover) -> Result<Value, Erreu
     }
     match a.photo.as_deref() {
         Some("none") => c.photo = None,
-        Some(src) => {
-            let focal = reserve(ctx.dir, album)
-                .iter()
-                .find(|e| e.src == src)
-                .map(|e| e.focal)
-                .or_else(|| {
-                    album
-                        .spreads
-                        .iter()
-                        .flat_map(|s| &s.slots)
-                        .find(|s| s.src == src)
-                        .map(|s| s.focal)
-                })
-                .ok_or_else(|| {
-                    Erreur::new(
-                        "unknown_photo",
-                        format!(
-                            "{src:?} is neither in the album nor in the reserve: list_reserve \
-                             and read_spread give photo paths."
-                        ),
-                    )
-                })?;
-            c.photo = Some(Slot::new(src.to_string(), focal));
-        }
+        Some(src) => c.photo = Some(photo_connue(ctx, album, src)?),
         None => {}
     }
     if a.focal_x.is_some() || a.focal_y.is_some() || a.zoom.is_some() {
@@ -1548,16 +1592,96 @@ fn couverture(ctx: &Ctx, album: &mut Album, a: &SetCover) -> Result<Value, Erreu
                 "the cover has no photo to crop: pass `photo` too.",
             ));
         };
-        p.focal = [
-            dans_intervalle("focal_x", a.focal_x.unwrap_or(p.focal[0]), 0.0, 1.0)?,
-            dans_intervalle("focal_y", a.focal_y.unwrap_or(p.focal[1]), 0.0, 1.0)?,
-        ];
-        p.zoom = dans_intervalle("zoom", a.zoom.unwrap_or(p.zoom), 1.0, 4.0)?;
+        recadrer(
+            p,
+            a.focal_x,
+            a.focal_y,
+            a.zoom,
+            ("focal_x", "focal_y", "zoom"),
+        )?;
+    }
+    // La photo de la quatrième, son cadre et son recadrage.
+    match a.back_photo.as_deref() {
+        Some("none") => c.back_photo = None,
+        Some(src) => {
+            let photo = photo_connue(ctx, album, src)?;
+            // Sans mot sur sa place ni sa taille, celles qu'elle avait déjà.
+            let (position, taille) = c.back_photo.as_ref().map_or(
+                (PositionQuatrieme::default(), TailleQuatrieme::default()),
+                |q| (q.position, q.taille),
+            );
+            c.back_photo = Some(PhotoQuatrieme {
+                photo,
+                position,
+                taille,
+            });
+        }
+        None => {}
+    }
+    let veut_cadre = a.back_photo_position.is_some()
+        || a.back_photo_size.is_some()
+        || a.back_focal_x.is_some()
+        || a.back_focal_y.is_some()
+        || a.back_zoom.is_some();
+    if veut_cadre {
+        let Some(q) = c.back_photo.as_mut() else {
+            return Err(Erreur::argument(
+                "back_photo_position",
+                "the back cover has no photo to place or crop: pass `back_photo` too.",
+            ));
+        };
+        if let Some(p) = a.back_photo_position.as_deref() {
+            q.position = match p {
+                "top" => PositionQuatrieme::Haut,
+                "center" => PositionQuatrieme::Centre,
+                "bottom" => PositionQuatrieme::Bas,
+                _ => {
+                    return Err(Erreur::argument(
+                        "back_photo_position",
+                        "is not known: top, center or bottom.",
+                    ))
+                }
+            };
+        }
+        if let Some(t) = a.back_photo_size.as_deref() {
+            q.taille = match t {
+                "small" => TailleQuatrieme::Petite,
+                "medium" => TailleQuatrieme::Moyenne,
+                "large" => TailleQuatrieme::Grande,
+                _ => {
+                    return Err(Erreur::argument(
+                        "back_photo_size",
+                        "is not known: small, medium or large.",
+                    ))
+                }
+            };
+        }
+        recadrer(
+            &mut q.photo,
+            a.back_focal_x,
+            a.back_focal_y,
+            a.back_zoom,
+            ("back_focal_x", "back_focal_y", "back_zoom"),
+        )?;
+    }
+    if let Some(pt) = a.back_font_size_pt {
+        c.back_taille_pt = if pt == 0.0 {
+            None
+        } else {
+            Some(dans_intervalle(
+                "back_font_size_pt",
+                pt,
+                booklibre_core::cover::BACK_TAILLE_MIN_PT,
+                booklibre_core::cover::BACK_TAILLE_MAX_PT,
+            )?)
+        };
     }
     *album = edition::set_cover(album, &c)?;
     Ok(json!({"cover": {
         "title": c.title, "subtitle": c.subtitle, "back_text": c.back_text,
         "photo": c.photo.as_ref().map(|p| &p.src),
+        "back_photo": c.back_photo.as_ref().map(|q| &q.photo.src),
+        "back_font_size_pt": c.back_taille_pt,
     }}))
 }
 

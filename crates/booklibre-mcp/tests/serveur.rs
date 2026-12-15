@@ -1150,9 +1150,83 @@ fn les_gestes_sur_les_planches_la_couverture_et_les_pages_de_garde() {
         avec(&album, json!({"photo": photo, "zoom": 2, "focal_x": 0.3})),
     );
     let p = lire_album(&album).cover.unwrap().photo.unwrap();
-    assert_eq!((p.src, p.zoom, p.focal[0]), (photo, 2.0, 0.3));
+    assert_eq!((p.src, p.zoom, p.focal[0]), (photo.clone(), 2.0, 0.3));
     c.json("set_cover", avec(&album, json!({"photo": "none"})));
     assert!(lire_album(&album).cover.unwrap().photo.is_none());
+
+    // La quatrième : sa photo, son cadre, son recadrage et la taille du texte
+    // (écart 31). Le cadre garde sa place quand on ne change que la photo.
+    use booklibre_core::model::{PositionQuatrieme, TailleQuatrieme};
+    let e = c
+        .outil(
+            "set_cover",
+            avec(&album, json!({"back_photo_size": "large"})),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("invalid_argument") && e.contains("back_photo"),
+        "{e}"
+    );
+    let r = c.json(
+        "set_cover",
+        avec(
+            &album,
+            json!({"back_photo": photo, "back_photo_position": "bottom",
+                   "back_photo_size": "large", "back_zoom": 2, "back_focal_y": 0.7,
+                   "back_font_size_pt": 11}),
+        ),
+    );
+    assert_eq!(r["cover"]["back_photo"], json!(photo), "{r}");
+    let cv = lire_album(&album).cover.unwrap();
+    let qp = cv.back_photo.as_ref().unwrap();
+    assert_eq!(
+        (
+            qp.photo.src.as_str(),
+            qp.position,
+            qp.taille,
+            qp.photo.zoom,
+            qp.photo.focal[1]
+        ),
+        (
+            photo.as_str(),
+            PositionQuatrieme::Bas,
+            TailleQuatrieme::Grande,
+            2.0,
+            0.7
+        )
+    );
+    assert_eq!(cv.back_taille_pt, Some(11.0));
+    let autre = lire_album(&album).spreads[q - 1].slots[1].src.clone();
+    c.json("set_cover", avec(&album, json!({"back_photo": autre})));
+    let qp = lire_album(&album).cover.unwrap().back_photo.unwrap();
+    assert_eq!(
+        (qp.position, qp.taille),
+        (PositionQuatrieme::Bas, TailleQuatrieme::Grande)
+    );
+    for (args, mot) in [
+        (
+            json!({"back_photo_position": "left"}),
+            "top, center or bottom",
+        ),
+        (json!({"back_photo_size": "huge"}), "small, medium or large"),
+        (json!({"back_font_size_pt": 3}), "out of range"),
+        (json!({"back_zoom": 9}), "out of range"),
+        (json!({"back_photo": "nulle.jpg"}), "unknown_photo"),
+    ] {
+        let e = c
+            .outil("set_cover", avec(&album, args.clone()))
+            .unwrap_err();
+        assert!(e.contains(mot), "{args} : {e}");
+    }
+    c.json(
+        "set_cover",
+        avec(
+            &album,
+            json!({"back_photo": "none", "back_font_size_pt": 0}),
+        ),
+    );
+    let cv = lire_album(&album).cover.unwrap();
+    assert!(cv.back_photo.is_none() && cv.back_taille_pt.is_none());
     c.json(
         "set_background",
         avec(&album, json!({"target": "cover", "color": "#223344"})),

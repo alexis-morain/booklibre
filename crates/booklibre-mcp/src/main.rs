@@ -697,7 +697,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Change the cover: title, subtitle, back-cover text, photo (src, or none) and its crop. Absent fields keep their value. Rewrites album.json. The cover colour is set_background with target cover."
+        description = "Change the cover: title, subtitle, back-cover text, photo (src, or none) and its crop; the back-cover photo (back_photo, with its position, size and crop) and the size of the back-cover text (back_font_size_pt). Absent fields keep their value. Rewrites album.json. The cover colour is set_background with target cover."
     )]
     async fn set_cover(
         &self,
