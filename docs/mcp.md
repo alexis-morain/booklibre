@@ -84,14 +84,39 @@ These hold for every tool and are the only place they are written down.
   migrated in memory and written only by a write that succeeds, which then says
   `"migrated_from_schema": 3` (the old schema). **Writes to one album run one at a time**, inside
   one server (a lock per album) and between servers (the file `.booklibre-mcp/lock`): ten parallel
-  calls are ten steps, in some order, never a lost "ok".
+  calls are ten steps, in some order, never a lost "ok". `export_pdf` **holds that lock for the whole
+  export**, so the interior, the cover and `export.json` all come from the one `album.json` it read
+  (the engine renders from disk, one file after the other): writes sent meanwhile wait for the export
+  (up to 120 s, then `album_busy`), reads never wait. `export.json` carries the fingerprint of that
+  state for both files.
+- **Dry run.** Every writing tool (the edit tools, `apply_edits`, `set_theme`, `recompose_album`)
+  takes `dry_run: true`: the edit is applied in memory and **nothing is written**: no lock, no history
+  entry, no font file, no migration. The answer is the usual report (with its `warnings`) plus
+  `"dry_run": true`, `"history_id": null`, and a `diff`: `album` (changed album-level fields, each
+  `{from, to}`), `spreads_touched` (numbers in the album after the edit), `spreads_removed` (numbers
+  before it) and `changes`, one `{spread, field, from, to}` per changed field (paths count list items
+  from 1: `slots.1.zoom`; at most 60, then `truncated`). A failing operation fails the same way. An
+  album open in the app can be tried (nothing is written). `recompose_album` tries on a copy of the
+  album's small files in the system temp folder and gives only the summary (no per-field diff).
+  `preview: true` (only with `dry_run`; refused otherwise) adds the **real render** of each touched
+  spread, drawn from the in-memory state: one PNG per spread after the JSON block, three at most
+  (`preview.spreads` names them, `preview.not_rendered` the rest). Nothing is cached or left in the
+  album. The cover is not previewed (use `view_cover` after a real write).
 - **Values.** A free object's size is 1 mm to twice the sheet, its corner at most one sheet
   outside the spread, `size_pt` 1 to 500, a nudge at most one sheet; otherwise `invalid_value`,
   with the bounds in the message. An angle is any finite number of degrees, stored in -180 to 180.
   A colour is `#rrggbb` or `rrggbb` (six hex digits, either case), or `none` where the tool says so.
 - **History.** `history` lists `steps` in time order (the writes made, then the ones undone), and
   names `next_undo` (the write `undo` reverses) and `next_redo` (the one `redo` remakes); `undo` and
-  `redo` list the same entries newest first. Each entry has its time and the tool that made the change. `undo` puts the album back as it was before the last write; `redo` brings
+  `redo` list the same entries newest first. Each entry has its time and the tool that made the change,
+  and **its id is stable**: `history_id` in a write's answer is the id `history` shows, an `undo`
+  keeps it on the entry that moves to the redo stack, and `redo` gives back that entry with the id it
+  had. An entry whose snapshot file has gone missing (a crash, a manual deletion) is **skipped and
+  reported** in `skipped` of the `undo` or `redo` answer, and dropped from the history; when nothing
+  usable is left the error is `nothing_to_undo` (or `nothing_to_redo`), never `io_error`. Snapshot
+  files are deleted only after the index that stops naming them is saved; leftovers of a killed
+  server (`index.json.*.tmp`, unlisted snapshots older than five minutes) are removed when the next
+  write takes the lock. `undo` puts the album back as it was before the last write; `redo` brings
   back what `undo` took away; any new write empties the redo stack. The last 20 are kept, in
   `.booklibre-mcp/` inside the album folder (the app ignores it). One `apply_edits` is one step.
 - **Errors.** A tool error is JSON: `{"error": {"code": "...", "message": "..."}}`. The code is
@@ -107,9 +132,17 @@ These hold for every tool and are the only place they are written down.
 - **Warnings** never refuse: `crosses_fold`, `outside_margin`, `overlaps_photo`,
   `text_overflow`, `word_too_wide`, `stopped_at_fold`, `photos_dropped` on object tools;
   `low_resolution` (with `effective_ppi` and `min_ppi`, from the preflight's own calculation) on
-  `set_cover`, `place_photo`, `add_photo`, `change_layout` and `set_crop`; `empty_page` (with
+  `set_cover`, `place_photo`, `add_photo`, `change_layout` and `set_crop`, **only when the gesture
+  changed that photo's ppi** (a photo already under the floor at the same ppi is not warned again);
+  `place_photo`, `set_crop` and `add_photo` always give a plain `effective_ppi` for the slot they touch; `empty_page` (with
   `page`: `left` or `right`) on `change_layout` when a page is left with no photo, no text and no
   object. `read_spread` gives `effective_ppi` for each slot (null when the original is not on disk).
+- **Layout changes.** `add_photo`, `remove_photo` and `place_photo` say `layout_changed: {from, to}`
+  when the spread's layout is not the one it had (a quad becoming a trio); nothing when it stays.
+- **Choosing a photo.** `list_reserve` with `spread` and `slot` gives each candidate the ppi it would
+  print at in that slot (`effective_ppi`, `meets_min_ppi`, the same number `place_photo` then says);
+  among candidates of close rank (within 3) one that holds the printer's floor goes first, and
+  `original_rank` keeps the rank without that preference. Only the first 24 candidates are measured.
 - **Renumbering.** `move_spread`, `insert_spread`, `remove_spread` and `duplicate_spread` return
   `renumbered`: the spreads whose number changed, `[{"from": 3, "to": 2}, ...]`, with `"to": null`
   for a spread that left the album.
@@ -191,8 +224,9 @@ history snapshot, one report per operation.
 }
 ```
 
-Not batchable (they write files besides `album.json`, or are not edits): `compose_album`,
-`recompose_album`, `set_theme`, `export_pdf`, `undo`, `redo`.
+`apply_edits` takes `dry_run` and `preview` like the single tools. Not batchable (they write files
+besides `album.json`, or are not edits): `compose_album`, `recompose_album`, `set_theme`,
+`export_pdf`, `undo`, `redo`.
 
 ## Examples
 

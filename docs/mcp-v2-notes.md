@@ -594,3 +594,56 @@ Chaque point, ce qui a été fait, et pourquoi quand ce n'est pas la lettre.
     `undo` et `redo` (anciennes clés) restent, du plus récent au plus ancien.
 
 Outils : **52** (`view_album`, `find_photos`).
+
+# V2-s6 : la dernière passe (vérification à froid CONFIRMED, essai Claude Code 7,5/10)
+
+TDD : les neuf tests sont écrits d'abord (huit rouges ; le neuvième, l'échec de `recompose_album`, ne se
+rougit pas à la main : l'ancien code écrivait déjà les mêmes octets, seul le chemin change).
+
+1. **Historique après un arrêt.** `instantane`, `annuler`, `refaire` et `retirer_instantane` ne suppriment
+   plus un fichier d'instantané qu'**après** `sauver` l'index. Un arrêt entre les deux laisse des restes, jamais
+   une entrée sans fichier. Un instantané manquant (anciens arrêts, effacement à la main) est **sauté, dit**
+   (`skipped`, avec l'id, l'outil, la raison) et l'entrée quitte l'historique ; s'il ne reste rien d'utilisable,
+   `nothing_to_undo` / `nothing_to_redo` dit combien d'entrées ont été écartées. Un fichier présent mais
+   illisible reste `album_unreadable` (ce n'est pas un manque). Les `index.json.*.tmp` et les `s-*.json` que
+   l'index ne nomme pas, de plus de cinq minutes, sont retirés à la prise du verrou (`nettoyer_les_restes`).
+   **Non testé** : l'arrêt lui-même (tuer le processus entre deux instructions) ; le test pose les états qu'un
+   arrêt laisse (index qui nomme un fichier absent, provisoire ancien) et la règle d'ordre se lit dans le code.
+2. **`recompose_album` en échec** remet `album.json` par un fichier provisoire renommé (`ecriture::remettre`),
+   comme l'écriture normale. Le test vérifie octet pour octet, aucun `*.tmp`, aucun instantané qui reste.
+3. **`export_pdf` tient le verrou tout l'export.** Le moteur rend l'intérieur et la couverture **depuis le
+   disque** (`render_print_pdf` et `render_cover_pdf` relisent `album.json`) : il n'y a pas de rendu depuis
+   l'état en mémoire à appeler sans toucher au noyau, et c'est la seconde option du brief qui s'applique.
+   L'album est lu une fois sous le verrou, les deux fichiers, l'encre, le prévol et `export.json` en viennent.
+   **Coût** : une écriture lancée pendant un export attend sa fin, jusqu'à 120 s (`album_busy` au-delà ; un
+   gros album à plusieurs centaines de pages peut dépasser) ; les lectures ne bloquent pas. L'app, elle, n'est
+   pas tenue par ce verrou (un album ouvert dans l'app est refusé avant, pas pendant).
+   Test : un export, un `set_crop` et un `rename_album` partent ensemble ; les deux entrées du manifeste ont la
+   même empreinte et c'est celle d'un état de l'album. **Limite** : ce test passerait aussi sur l'ancien code
+   dans la plupart des entrelacements (le défaut est une course) ; il tient l'invariant, pas la course.
+4. **`dry_run` / `preview`** sur les 33 outils d'édition (`Sur<T>` porte les deux champs), `apply_edits`,
+   `set_theme` et `recompose_album` (`dry_run` seul). À blanc : pas de verrou, pas d'instantané, pas de
+   migration, pas de police posée (`set_theme` appelle `decrire_polices` au lieu de `poser_polices_atomique`).
+   `retoucher` rend l'album d'avant et d'après ; `essai::comparer` fait le diff (début et fin communs des
+   planches écartés, comparaison deux à deux entre les deux, feuilles à chemin 1-based, 60 changements au
+   plus) ; `essai::apercu` rend les planches touchées (3 au plus) par `rendu::planche_a_blanc`, un PDF dans le
+   dossier temporaire du système, sans cache ni trace dans l'album. `preview` sans `dry_run` : `invalid_argument`.
+   `recompose_album` à blanc travaille sur une copie des fichiers de tête de l'album (hors PDF) dans le
+   dossier temporaire : il rend le résumé (planches, planches gardées, format), pas de diff champ par champ, pas
+   d'aperçu. **Écart** : l'aperçu de couverture n'existe pas (le brief dit « planches touchées »).
+5. **Ids stables.** Une entrée qui change de pile garde son id (`copier_courant(.., Some(id))`) ; son fichier
+   prend un nom libre (`s-000007-1.json`). Les ids ne sont donc plus des numéros de fichier : l'`id` d'une
+   entrée neuve est toujours supérieur à tous ceux déjà vus.
+6. **`low_resolution` une fois.** Comparaison par photo du ppi (arrondi bas) d'avant et d'après le geste ;
+   avertissement seulement si le ppi sous le seuil a changé (ou si la photo est nouvelle dans la planche).
+   `effective_ppi` en champ discret sur `set_crop`, `place_photo`, `add_photo`. Même règle pour la couverture.
+7. **`layout_changed`** sur `add_photo`, `remove_photo`, `place_photo` (aussi dans `apply_edits`) ; rien quand
+   la planche a disparu. `move_photo` ne le dit pas (deux planches) : à décider si l'usage le demande.
+8. **`place_photo` par classement.** Interprétation : `place_photo` prend toujours un `src` ; le classement est
+   `list_reserve`, qui prend maintenant `slot`. Chaque candidat porte `effective_ppi` (mesuré en posant la photo
+   dans une copie en mémoire : le chiffre que `place_photo` dira), `meets_min_ppi`, `original_rank` ; à rang
+   proche (fenêtre de 4, déplacement de 3 au plus) un candidat qui tient le seuil passe devant. Les 24
+   premiers candidats seulement sont mesurés (chaque mesure relit des en-têtes d'originaux) ; un ppi inconnu
+   compte comme « tient ». Le `ppi` du noyau (`Candidate::ppi`) est retiré de la sortie au profit du nôtre.
+
+Outils : **52** (aucun nouveau : `dry_run`, `preview` et `slot` sont des paramètres).
