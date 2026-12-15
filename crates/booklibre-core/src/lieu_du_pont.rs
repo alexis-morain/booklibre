@@ -76,6 +76,23 @@ pub fn chemin_du_socket(dossier: &Path, nom: &str) -> io::Result<PathBuf> {
     Ok(p)
 }
 
+/// Une adresse lue dans un marqueur est-elle un socket de `dossier`, et de
+/// lui seul ? Le chemin entier compte, pas le seul nom du dossier : sous bac
+/// à sable il s'appelle `p`, et n'importe quel dossier `p` ne vaut pas le nôtre.
+pub fn adresse_dans(dossier: &Path, adresse: &Path) -> bool {
+    adresse.parent() == Some(dossier)
+        && adresse.extension().is_some_and(|e| e == "sock")
+        && adresse
+            .file_name()
+            .is_some_and(|n| !n.to_string_lossy().starts_with('.'))
+}
+
+/// [`adresse_dans`] le dossier des sockets de ce processus.
+#[cfg(unix)]
+pub fn adresse_permise(adresse: &Path) -> bool {
+    adresse_dans(&dossier(), adresse)
+}
+
 /// Le dossier des sockets de ce processus.
 #[cfg(unix)]
 pub fn dossier() -> PathBuf {
@@ -166,5 +183,15 @@ mod tests {
             Some(nom_du_dossier().as_str()),
             dossier().file_name().and_then(|n| n.to_str())
         );
+    }
+
+    #[test]
+    fn seule_une_adresse_du_dossier_meme_est_permise() {
+        let d = Path::new("/Users/x/Library/Containers/fr.morain.colophon/Data/tmp/p");
+        assert!(adresse_dans(d, &d.join("0123456789abcdef.sock")));
+        assert!(!adresse_dans(d, Path::new("/tmp/p/0123456789abcdef.sock")));
+        assert!(!adresse_dans(d, &d.join("sous/x.sock")));
+        assert!(!adresse_dans(d, &d.join("x.txt")));
+        assert!(!adresse_dans(d, &d.join("../p/x.sock")));
     }
 }

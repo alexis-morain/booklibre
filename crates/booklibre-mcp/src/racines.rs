@@ -16,9 +16,10 @@ pub struct Racines {
     /// pour ouvrir les dossiers de photos (`bac`). Absent ailleurs : rien ne
     /// change pour le DMG, Windows ni `cargo install`.
     bac: Option<Arc<dyn BacASable>>,
-    /// Les albums dont le marque-page a déjà été essayé, ouvert ou non : une
-    /// fois par processus.
-    essayes: Mutex<HashSet<PathBuf>>,
+    /// Les albums dont le marque-page est ouvert : une fois par processus. Un
+    /// échec n'est pas retenu, pour que la personne puisse réparer l'accès
+    /// dans l'app pendant que l'IA attend.
+    ouverts: Mutex<HashSet<PathBuf>>,
 }
 
 impl Racines {
@@ -45,7 +46,7 @@ impl Racines {
         Racines {
             liste,
             bac: None,
-            essayes: Mutex::new(HashSet::new()),
+            ouverts: Mutex::new(HashSet::new()),
         }
     }
 
@@ -240,20 +241,25 @@ impl Racines {
         Ok(cible)
     }
 
-    /// Ouvre, une fois par processus, l'accès au dossier de photos de
-    /// l'album `dir` par son marque-page. Sans bac à sable, rien.
-    fn ouvrir_photos(&self, dir: &Path) {
+    /// Ouvre l'accès au dossier de photos de l'album `dir` par son
+    /// marque-page, et le retient s'il s'ouvre : une ouverture réussie ne se
+    /// refait pas, un échec se réessaie à la demande suivante. Sans bac à
+    /// sable, rien (faux).
+    fn ouvrir_photos(&self, dir: &Path) -> bool {
         let Some(bac) = &self.bac else {
-            return;
+            return false;
         };
-        let premiere_fois = self
-            .essayes
-            .lock()
-            .map(|mut e| e.insert(dir.to_path_buf()))
-            .unwrap_or(false);
-        if premiere_fois {
-            bac.ouvrir_photos(dir);
+        let Ok(mut ouverts) = self.ouverts.lock() else {
+            return false;
+        };
+        if ouverts.contains(dir) {
+            return true;
         }
+        let ouvert = bac.ouvrir_photos(dir);
+        if ouvert {
+            ouverts.insert(dir.to_path_buf());
+        }
+        ouvert
     }
 
     /// Les photos de l'album `dir`, dont `album.json` dit `root`, se lisent-elles ?
@@ -281,7 +287,7 @@ impl Racines {
     /// jamais d'accès lui-même : seule la personne en donne un, dans l'app.
     pub fn dossier_de_photos(&self, demande: &str) -> Result<PathBuf, Erreur> {
         let p = PathBuf::from(demande);
-        if let Some(bac) = &self.bac {
+        if self.bac.is_some() {
             if !p.is_absolute() {
                 return Err(Erreur::argument(
                     "photos",
@@ -289,22 +295,16 @@ impl Racines {
                 ));
             }
             if !bac::lisible(&p) {
-                let album = self.albums().into_iter().find(|a| {
+                // Tous les albums faits de ce dossier, dans l'ordre : le
+                // premier dont le marque-page s'ouvre suffit.
+                for album in self.albums().into_iter().filter(|a| {
                     root_de(a).is_some_and(|r| r == p || r.canonicalize().is_ok_and(|c| c == p))
-                });
-                let Some(album) = album else {
-                    return Err(Erreur::new(
-                        "folder_not_opened",
-                        bac::phrase_dossier_ferme(demande),
-                    ));
-                };
-                let ouvert = self
-                    .essayes
-                    .lock()
-                    .map(|mut e| e.insert(album.clone()))
-                    .unwrap_or(false)
-                    && bac.ouvrir_photos(&album);
-                if !ouvert && !bac::lisible(&p) {
+                }) {
+                    if self.ouvrir_photos(&album) && bac::lisible(&p) {
+                        break;
+                    }
+                }
+                if !bac::lisible(&p) {
                     return Err(Erreur::new(
                         "folder_not_opened",
                         bac::phrase_dossier_ferme(demande),
@@ -457,7 +457,7 @@ mod tests {
     /// ouvrir le marque-page d'un album crée son dossier de photos, comme le
     /// système le rendrait lisible.
     struct FauxBac {
-        ouvre: bool,
+        ouvre: std::sync::atomic::AtomicBool,
         appels: Mutex<Vec<PathBuf>>,
         marques: Mutex<Vec<(PathBuf, PathBuf)>>,
     }
@@ -465,7 +465,7 @@ mod tests {
     impl FauxBac {
         fn new(ouvre: bool) -> Arc<FauxBac> {
             Arc::new(FauxBac {
-                ouvre,
+                ouvre: std::sync::atomic::AtomicBool::new(ouvre),
                 appels: Mutex::new(Vec::new()),
                 marques: Mutex::new(Vec::new()),
             })
@@ -475,12 +475,13 @@ mod tests {
     impl BacASable for FauxBac {
         fn ouvrir_photos(&self, album: &Path) -> bool {
             self.appels.lock().unwrap().push(album.to_path_buf());
-            if self.ouvre {
+            let ouvre = self.ouvre.load(std::sync::atomic::Ordering::SeqCst);
+            if ouvre {
                 if let Some(r) = root_de(album) {
                     std::fs::create_dir_all(r).unwrap();
                 }
             }
-            self.ouvre
+            ouvre
         }
         fn marquer(&self, album: &Path, photos: &Path) -> Result<(), String> {
             self.marques
@@ -606,5 +607,67 @@ mod tests {
         assert!(racines.exiger_photos(&a, photos.to_str().unwrap()).is_ok());
         assert_eq!(racines.marquer(&a, &photos), None);
         assert_eq!(*faux.marques.lock().unwrap(), vec![(a, photos)]);
+    }
+
+    /// La personne répare l'accès dans l'app pendant que le serveur tourne :
+    /// la demande suivante relit le marque-page, au lieu de garder l'échec.
+    #[test]
+    fn sous_bac_un_echec_se_reessaie_apres_reparation_dans_l_app() {
+        let r = temp("bac-repare");
+        let photos = r.join("dehors/japon");
+        let a = album_de(&r, "japon", &photos);
+        let faux = FauxBac::new(false);
+        let racines = Racines::donnees(std::slice::from_ref(&r))
+            .unwrap()
+            .avec_bac(faux.clone());
+        assert_eq!(racines.album("japon").unwrap(), a);
+        let racine = photos.to_str().unwrap();
+        assert_eq!(
+            racines.exiger_photos(&a, racine).unwrap_err().code,
+            "photos_unreachable"
+        );
+        assert_eq!(
+            racines.dossier_de_photos(racine).unwrap_err().code,
+            "folder_not_opened"
+        );
+        faux.ouvre.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(racines.exiger_photos(&a, racine).is_ok());
+        assert_eq!(racines.dossier_de_photos(racine).unwrap(), photos);
+        // Ouvert, il ne se rouvre plus.
+        let n = faux.appels.lock().unwrap().len();
+        assert!(racines.exiger_photos(&a, racine).is_ok());
+        racines.album("japon").unwrap();
+        assert_eq!(faux.appels.lock().unwrap().len(), n);
+    }
+
+    /// Deux albums du même dossier, le premier sans marque-page valide : le
+    /// second ouvre le dossier.
+    #[test]
+    fn sous_bac_le_dossier_s_ouvre_par_n_importe_quel_album_qui_le_porte() {
+        struct ParAlbum(PathBuf);
+        impl BacASable for ParAlbum {
+            fn ouvrir_photos(&self, album: &Path) -> bool {
+                if album.ends_with("b-bon") {
+                    std::fs::create_dir_all(&self.0).unwrap();
+                    true
+                } else {
+                    false
+                }
+            }
+            fn marquer(&self, _: &Path, _: &Path) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        let r = temp("bac-deux");
+        let photos = r.join("dehors/grece");
+        album_de(&r, "a-mort", &photos);
+        album_de(&r, "b-bon", &photos);
+        let racines = Racines::donnees(std::slice::from_ref(&r))
+            .unwrap()
+            .avec_bac(Arc::new(ParAlbum(photos.clone())));
+        assert_eq!(
+            racines.dossier_de_photos(photos.to_str().unwrap()).unwrap(),
+            photos
+        );
     }
 }
