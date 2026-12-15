@@ -99,7 +99,11 @@ export function IaPage({
             <div className="encart ia-introuvable">
               <p>{t("ia.introuvable")}</p>
               <p>
-                <small>{t("ia.introuvable.detail")}</small>
+                {/* Sur Mac (hors App Store, où l'onglet n'existe pas), rien ne
+                    vient plus que d'une app transloquée : lancée depuis le
+                    disque d'installation ou Téléchargements, elle tourne d'une
+                    copie temporaire dont le chemin ne survivrait pas. */}
+                <small>{t(p === "mac" ? "ia.introuvable.mac" : "ia.introuvable.detail")}</small>
               </p>
             </div>
           ) : (
