@@ -1,0 +1,19 @@
+{"geste":"retenir_au_pli","ts":"retenirAuPli","vecteurs":[
+  {"id":"retenir_au_pli-1","args":{"rect":{"x":10,"y":10,"w":40,"h":20},"angle":0,"cote":"gauche"},"note":"rien à ramener","sortie":{"x":10,"y":10,"w":40,"h":20}},
+  {"id":"retenir_au_pli-2","args":{"rect":{"x":180,"y":10,"w":60,"h":20},"angle":0,"cote":"gauche"},"note":"à cheval, retenu à gauche","sortie":{"x":153,"y":10,"w":60,"h":20}},
+  {"id":"retenir_au_pli-3","args":{"rect":{"x":180,"y":10,"w":60,"h":20},"angle":0,"cote":"droite"},"note":"à cheval, retenu à droite","sortie":{"x":213,"y":10,"w":60,"h":20}},
+  {"id":"retenir_au_pli-4","args":{"rect":{"x":300,"y":10,"w":40,"h":20},"angle":0,"cote":"gauche"},"note":"tenu à gauche mais arrivé à droite : ramené","sortie":{"x":173,"y":10,"w":40,"h":20}},
+  {"id":"retenir_au_pli-5","args":{"rect":{"x":5,"y":10,"w":40,"h":20},"angle":0,"cote":"droite"},"note":"tenu à droite mais arrivé à gauche : ramené","sortie":{"x":213,"y":10,"w":40,"h":20}},
+  {"id":"retenir_au_pli-6","args":{"rect":{"x":193,"y":10,"w":40,"h":20},"angle":0,"cote":"gauche"},"note":"juste au bord","sortie":{"x":173,"y":10,"w":40,"h":20}},
+  {"id":"retenir_au_pli-7","args":{"rect":{"x":173,"y":10,"w":40,"h":20},"angle":0,"cote":"gauche"},"note":"la coupe tangente au pli : rien","sortie":{"x":173,"y":10,"w":40,"h":20}},
+  {"id":"retenir_au_pli-8","args":{"rect":{"x":213,"y":10,"w":40,"h":20},"angle":0,"cote":"droite"},"note":"tangente à droite : rien","sortie":{"x":213,"y":10,"w":40,"h":20}},
+  {"id":"retenir_au_pli-9","args":{"rect":{"x":170,"y":60,"w":40,"h":20},"angle":45,"cote":"gauche"},"note":"tourné à 45° : les coins franchissent","sortie":{"x":170,"y":60,"w":40,"h":20}},
+  {"id":"retenir_au_pli-10","args":{"rect":{"x":100,"y":60,"w":80,"h":10},"angle":30,"cote":"gauche"},"note":"tourné à 30°, dedans","sortie":{"x":100,"y":60,"w":80,"h":10}},
+  {"id":"retenir_au_pli-11","args":{"rect":{"x":150,"y":60,"w":80,"h":10},"angle":30,"cote":"gauche"},"sortie":{"x":135.85898384862244,"y":60,"w":80,"h":10}},
+  {"id":"retenir_au_pli-12","args":{"rect":{"x":190,"y":80,"w":60,"h":20},"angle":45,"cote":"droite"},"sortie":{"x":211.2842712474619,"y":80,"w":60,"h":20}},
+  {"id":"retenir_au_pli-13","args":{"rect":{"x":190,"y":80,"w":60,"h":20},"angle":90,"cote":"droite"},"sortie":{"x":193,"y":80,"w":60,"h":20}},
+  {"id":"retenir_au_pli-14","args":{"rect":{"x":190,"y":80,"w":60,"h":20},"angle":-90,"cote":"gauche"},"sortie":{"x":173,"y":80,"w":60,"h":20}},
+  {"id":"retenir_au_pli-15","args":{"rect":{"x":200,"y":80,"w":60,"h":20},"angle":17.5,"cote":"droite"},"sortie":{"x":214.61856651748954,"y":80,"w":60,"h":20}},
+  {"id":"retenir_au_pli-16","args":{"rect":{"x":200,"y":80,"w":60,"h":20},"angle":180,"cote":"gauche"},"sortie":{"x":153,"y":80,"w":60,"h":20}},
+  {"id":"retenir_au_pli-17","args":{"rect":{"x":200,"y":80,"w":60,"h":20},"angle":33,"cote":"droite"},"sortie":{"x":213.606507388513,"y":80,"w":60,"h":20}}
+]}

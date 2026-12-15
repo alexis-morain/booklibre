@@ -1,0 +1,11 @@
+{"geste":"hors_marge","ts":"horsMarge","vecteurs":[
+  {"id":"hors_marge-1","args":{"rect":{"x":20,"y":20,"w":40,"h":20},"angle":0},"note":"dedans","sortie":false},
+  {"id":"hors_marge-2","args":{"rect":{"x":5,"y":20,"w":40,"h":20},"angle":0},"note":"dans la bande de la marge","sortie":true},
+  {"id":"hors_marge-3","args":{"rect":{"x":10.5,"y":20,"w":40,"h":20},"angle":0},"note":"juste à la limite de la zone sûre","sortie":false},
+  {"id":"hors_marge-4","args":{"rect":{"x":10,"y":20,"w":40,"h":20},"angle":0},"note":"pile sur la limite","sortie":false},
+  {"id":"hors_marge-5","args":{"rect":{"x":-5,"y":20,"w":40,"h":20},"angle":0},"note":"dans le fond perdu","sortie":true},
+  {"id":"hors_marge-6","args":{"rect":{"x":20,"y":190,"w":40,"h":30},"angle":0},"note":"haut","sortie":true},
+  {"id":"hors_marge-7","args":{"rect":{"x":20,"y":20,"w":80,"h":10},"angle":25},"note":"tourné","sortie":true},
+  {"id":"hors_marge-8","args":{"rect":{"x":14,"y":100,"w":80,"h":10},"angle":25},"note":"tourné, un coin hors zone","sortie":false},
+  {"id":"hors_marge-9","args":{"rect":{"x":100,"y":100,"w":80,"h":10},"angle":90},"sortie":false}
+]}

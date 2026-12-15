@@ -19,7 +19,9 @@
 //! leurs f64 le sont : `1` et `1.0` sont le même nombre pour JavaScript.
 
 use booklibre_core::edition::{self as ed, CoteDuFond, ErreurEdition, GenreDePlanche};
-use booklibre_core::model::{Album, Cover, Discard, Reglage, Slot, Spread};
+use booklibre_core::model::{Album, Cover, Discard, Objet, Reglage, Slot, Spread};
+use booklibre_core::pdf::{Point, Rect, SpreadGeometry};
+use booklibre_core::scene::{self, Cote, Pose};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -28,18 +30,39 @@ fn dossier() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/parite")
 }
 
-/// L'égalité JSON des vecteurs : les nombres comme des f64, le reste à la
-/// lettre, l'ordre des clés d'un objet pour rien.
-fn egal(a: &Value, b: &Value) -> bool {
+/// L'égalité JSON des vecteurs : les nombres comme des f64, à `eps` près (zéro :
+/// à l'identique), le reste à la lettre, l'ordre des clés d'un objet pour rien.
+fn egal(a: &Value, b: &Value, eps: f64) -> bool {
     match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+            x == y || (x - y).abs() <= eps
+        }
         (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| egal(p, q))
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| egal(p, q, eps))
         }
         (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| egal(v, w)))
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.get(k).is_some_and(|w| egal(v, w, eps)))
         }
         _ => a == b,
+    }
+}
+
+/// L'écart toléré entre deux nombres d'un geste, en millimètres ou en degrés.
+///
+/// **Zéro pour tout geste qui n'a pas de trigonométrie** : égalité au bit. Pour
+/// ceux qui tournent une boîte (la butée au pli, la naissance hors des photos,
+/// l'emprise d'une case carnet, le redimensionnement), V8 et la libm de la
+/// machine peuvent différer d'un ulp sur `sin` et `cos`, et le TypeScript
+/// convertit les degrés autrement que `to_radians` : un milliardième de
+/// millimètre, que l'impression ne voit pas et qu'aucun test ne doit exiger.
+fn tolerance(geste: &str) -> f64 {
+    match geste {
+        "add_objet" | "add_ornement" | "add_sticker" | "paste_objet" | "duplicate_objet"
+        | "nudge_objet" | "gardes_de_pose" | "retenir_au_pli" | "tailler" => 1e-9,
+        _ => 0.0,
     }
 }
 
@@ -94,6 +117,51 @@ fn autres(args: &Value) -> Vec<BTreeMap<String, String>> {
 /// La couleur d'un vecteur : `null` ou un texte.
 fn couleur<'a>(args: &'a Value, nom: &str) -> Option<&'a str> {
     arg(args, nom).as_str()
+}
+
+fn rect(v: &Value) -> Rect {
+    Rect {
+        x: flottant(v, "x"),
+        y: flottant(v, "y"),
+        w: flottant(v, "w"),
+        h: flottant(v, "h"),
+    }
+}
+fn rects(args: &Value, nom: &str) -> Vec<Rect> {
+    args.get(nom)
+        .and_then(Value::as_array)
+        .map(|l| l.iter().map(rect).collect())
+        .unwrap_or_default()
+}
+fn point(args: &Value) -> Option<Point> {
+    args.get("a").map(|p| Point {
+        x: flottant(p, "x"),
+        y: flottant(p, "y"),
+    })
+}
+fn geometrie(a: &Album) -> SpreadGeometry {
+    booklibre_core::pdf::geometry(a)
+}
+fn rect_json(r: &Rect) -> Value {
+    json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h})
+}
+fn cote_de_texte(s: &str) -> Cote {
+    match s {
+        "gauche" => Cote::Gauche,
+        "droite" => Cote::Droite,
+        _ => panic!("côté inconnu : {s}"),
+    }
+}
+/// Un objet collé : l'objet et la planche d'où il vient (`de`), qui n'est pas un
+/// champ de l'objet.
+fn colle(v: &Value) -> (Objet, Option<usize>) {
+    let mut o = v.clone();
+    let de = o
+        .as_object_mut()
+        .and_then(|m| m.remove("de"))
+        .and_then(|d| d.as_u64())
+        .map(|d| d as usize);
+    (en(&o), de)
 }
 
 // ---- jouer un geste ---------------------------------------------------------
@@ -241,6 +309,124 @@ fn jouer(geste: &str, a: &Album, g: &Value) -> Result<Value, ErreurEdition> {
         )),
         "has_garde" => Ok(json!(ed::has_garde(a))),
         "has_colophon" => Ok(json!(ed::has_colophon(a))),
+        "add_objet" => alb(ed::add_objet(
+            a,
+            usz(g, "at"),
+            &rect(arg(g, "page")),
+            &rects(g, "photos"),
+            point(g),
+        )),
+        "add_ornement" => alb(ed::add_ornement(
+            a,
+            usz(g, "at"),
+            &rect(arg(g, "page")),
+            texte(g, "pack"),
+            texte(g, "id"),
+            flottant(g, "rapport"),
+            &rects(g, "photos"),
+            point(g),
+        )),
+        "add_sticker" => alb(ed::add_sticker(
+            a,
+            usz(g, "at"),
+            &rect(arg(g, "page")),
+            texte(g, "pack"),
+            texte(g, "id"),
+            flottant(g, "rapport"),
+            &rects(g, "photos"),
+            point(g),
+        )),
+        "paste_objet" => {
+            let (objet, de) = colle(arg(g, "colle"));
+            alb(ed::paste_objet(
+                a,
+                usz(g, "at"),
+                &objet,
+                de,
+                &rects(g, "cases"),
+                &rect(arg(g, "page")),
+                &geometrie(a),
+            ))
+        }
+        "duplicate_objet" => alb(ed::duplicate_objet(
+            a,
+            usz(g, "at"),
+            usz(g, "index"),
+            &geometrie(a),
+        )),
+        "nudge_objet" => alb(ed::nudge_objet(
+            a,
+            usz(g, "at"),
+            usz(g, "index"),
+            flottant(g, "dx"),
+            flottant(g, "dy"),
+            &geometrie(a),
+        )),
+        "set_objet" => alb(ed::set_objet(
+            a,
+            usz(g, "at"),
+            usz(g, "index"),
+            en::<Objet>(arg(g, "objet")),
+        )),
+        "set_objet_texte" => alb(ed::set_objet_texte(
+            a,
+            usz(g, "at"),
+            usz(g, "index"),
+            texte(g, "texte"),
+        )),
+        "remove_objet" => alb(ed::remove_objet(a, usz(g, "at"), usz(g, "index"))),
+        "gardes_de_pose" => {
+            ed::gardes_de_pose(a, usz(g, "at"), arg(g, "droite").as_bool().unwrap()).map(|r| {
+                json!({
+                    "page": rect_json(&r.page),
+                    "photos": r.photos.iter().map(rect_json).collect::<Vec<_>>(),
+                })
+            })
+        }
+        "page_de_pose" => Ok(json!(ed::page_de_pose(
+            usz(g, "planche"),
+            arg(g, "pages_simples").as_bool().unwrap(),
+            arg(g, "droite").as_bool(),
+        ))),
+        "gauche_collee" => Ok(json!(ed::gauche_collee(
+            usz(g, "planche"),
+            arg(g, "pages_simples").as_bool().unwrap(),
+            flottant(g, "x"),
+            &geometrie(a),
+        ))),
+        "cote_de" => Ok(json!(
+            match scene::cote_de(&rect(arg(g, "rect")), &geometrie(a)) {
+                Cote::Gauche => -1,
+                Cote::Droite => 1,
+            }
+        )),
+        "retenir_au_pli" => Ok(rect_json(&scene::retenir_au_pli(
+            &rect(arg(g, "rect")),
+            flottant(g, "angle"),
+            &geometrie(a),
+            cote_de_texte(texte(g, "cote")),
+        ))),
+        "hors_marge" => Ok(json!(scene::hors_marge(
+            &rect(arg(g, "rect")),
+            flottant(g, "angle"),
+            &geometrie(a),
+        ))),
+        "tailler" => {
+            let p = arg(g, "pose");
+            let pose = Pose {
+                rect: rect(arg(p, "rect")),
+                angle: flottant(p, "angle"),
+            };
+            Ok(scene::tailler(
+                &pose,
+                usz(g, "coin"),
+                flottant(g, "dx"),
+                flottant(g, "dy"),
+                g.get("rapport").and_then(Value::as_f64),
+            )
+            .map(|r| json!({"rect": rect_json(&r.rect), "angle": r.angle}))
+            .expect("une poignée parmi les quatre"))
+        }
         autre => panic!("geste sans port Rust dans tests/parite.rs : {autre}"),
     }
 }
@@ -271,7 +457,7 @@ fn les_fixtures_traversent_le_modele_sans_rien_perdre() {
     for (nom, v) in &albums {
         let a: Album = en(v);
         assert!(
-            egal(&val(&a), v),
+            egal(&val(&a), v, 0.0),
             "la fixture {nom} ne traverse pas le modèle à l'identique"
         );
     }
@@ -286,7 +472,7 @@ fn chaque_vecteur_de_parite_est_rejoue_par_edition() {
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .collect();
     fichiers.sort();
-    assert!(fichiers.len() >= 40, "un fichier par geste porté");
+    assert!(fichiers.len() >= 56, "un fichier par geste porté");
 
     let mut total = 0;
     let mut echecs: Vec<String> = Vec::new();
@@ -328,7 +514,7 @@ fn chaque_vecteur_de_parite_est_rejoue_par_edition() {
                 v["sortie"].clone()
             };
             match resultat {
-                Ok(obtenu) if egal(&obtenu, &attendu) => {}
+                Ok(obtenu) if egal(&obtenu, &attendu, tolerance(&geste)) => {}
                 Ok(obtenu) => echecs.push(format!(
                     "{id} : sortie différente\n  attendu {attendu}\n  obtenu  {obtenu}"
                 )),
@@ -336,7 +522,7 @@ fn chaque_vecteur_de_parite_est_rejoue_par_edition() {
             }
         }
     }
-    assert!(total >= 300, "au moins trois cents vecteurs, {total} lus");
+    assert!(total >= 500, "au moins cinq cents vecteurs, {total} lus");
     assert!(
         echecs.is_empty(),
         "{} vecteurs sur {total} diffèrent :\n{}",

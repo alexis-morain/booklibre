@@ -31,16 +31,21 @@
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { Album, Cover, Reglage, Slot, Spread } from "./album";
+import { Album, Cover, Objet, Rect, Reglage, Slot, Spread, spreadGeometry } from "./album";
 import {
   CoteDuFond,
   addBlocker,
+  addObjet,
+  addOrnement,
   addPhoto,
+  addSticker,
   changeTemplate,
   daterLegendes,
   dedaterLegendes,
+  duplicateObjet,
   duplicateSpread,
   estDatee,
+  gardesDePose,
   growTemplate,
   hasColophon,
   hasGarde,
@@ -50,9 +55,12 @@ import {
   moveBlocker,
   movePhoto,
   moveSpread,
+  nudgeObjet,
+  pasteObjet,
   photoEnPageUne,
   placePhoto,
   poserDansCase,
+  removeObjet,
   removePhoto,
   removeSpread,
   renameAlbum,
@@ -64,6 +72,8 @@ import {
   setFondDePage,
   setFondDeToutesLesPages,
   setGarde,
+  setObjet,
+  setObjetTexte,
   setReglage,
   setSlotCaption,
   setSlotCrop,
@@ -75,6 +85,16 @@ import {
   toggleLock,
   triEntries,
 } from "./edits";
+import { ObjetColle } from "./pressePapier";
+import { PoseObjet, tailler } from "./ObjetLibreCalque";
+import {
+  Cote,
+  coteDe,
+  gaucheCollee,
+  horsMarge,
+  pageDePose,
+  retenirAuPli,
+} from "./scene";
 import fixture from "./geometrie.fixture.json";
 import { Dump, setGeometrie } from "./geometrie";
 
@@ -85,7 +105,7 @@ const ECRIRE = process.env.PARITE_ECRIRE === "1";
 
 // ---- les albums de fixture --------------------------------------------------
 
-const NOMS = ["corse", "mauritanie", "atelier"] as const;
+const NOMS = ["corse", "mauritanie", "atelier", "objets"] as const;
 const lire = (nom: string): Album =>
   JSON.parse(readFileSync(`${DOSSIER}albums/${nom}.json`, "utf8")) as Album;
 const ALBUMS: Record<string, Album> = Object.fromEntries(NOMS.map((n) => [n, lire(n)]));
@@ -725,6 +745,333 @@ geste("has_garde", "hasGarde", (a) => ({ v: hasGarde(a) }), [
 geste("has_colophon", "hasColophon", (a) => ({ v: hasColophon(a) }), [
   { album: "mauritanie" }, { album: "corse" }, { album: "atelier" },
 ]);
+
+// ---- les objets libres (V2-s2) ----------------------------------------------
+//
+// `edits.ts` ne décide pas qu'une boîte a le droit d'être là : la souris et le
+// collage le font passer par `scene.ts` avant. Les gestes reçoivent donc la
+// boîte de la page, les cases photo et la géométrie de la planche, que ce
+// fichier calcule comme `App.tsx` (`gardesDePose`). Les rectangles sont écrits
+// dans les arguments du vecteur, en repère moteur ; la géométrie `g`, elle, se
+// déduit de l'album des deux côtés (`spreadGeometry` / `pdf::geometry`).
+
+const OB = ALBUMS.objets;
+/** Ce que `gardesDePose` rend de la planche `at` de l'album `nom`. */
+const gd = (nom: string, at: number, droite: boolean) => {
+  const a = ALBUMS[nom];
+  const { page, photos } = gardesDePose(a, a.spreads[at], droite);
+  return { page, photos };
+};
+const PAGE_G = gd("objets", 1, false).page;
+const PAGE_D = gd("objets", 1, true).page;
+const rectP = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
+const bloc = (x: number, y: number, w: number, h: number, texte = "", extra: Partial<Objet> = {}) =>
+  ({ x, y, w, h, type: "texte", texte, taille_pt: 26, ...extra }) as Objet;
+const objetsSur = (at: number, objets: Objet[], base: Album = OB): Album => {
+  const a: Album = JSON.parse(JSON.stringify(base));
+  a.spreads[at].objets = objets;
+  return a;
+};
+const g = (a: Album) => spreadGeometry(a);
+
+geste(
+  "add_objet",
+  "addObjet",
+  (a, p) => alb(a, addObjet(a, p.at, p.page, p.photos, p.a)),
+  [
+    { album: "objets", args: { at: 1, page: PAGE_G, photos: [] }, note: "naît au centre, à 60 % de la largeur" },
+    { album: "objets", args: { at: 1, page: PAGE_D, photos: [] }, note: "page de droite" },
+    { album: "objets", args: { at: 5, page: PAGE_G, photos: [] }, note: "trois objets : le cran de la cascade" },
+    { album: "objets", args: { at: 1, page: PAGE_G }, note: "sans liste de photos" },
+    { album: "objets", args: { at: 1, ...gd("objets", 1, false) }, note: "un duo : la case de gauche est sous le centre" },
+    { album: "objets", args: { at: 1, ...gd("objets", 1, true) }, note: "un duo, page de droite" },
+    { album: "objets", args: { at: 2, ...gd("objets", 2, false) }, note: "un quad dont les photos remplissent la page : la grille cherche, sinon la place d'hier" },
+    { album: "objets", args: { at: 2, ...gd("objets", 2, true) } },
+    { album: "objets", args: { at: 3, ...gd("objets", 3, false) }, note: "un carnet : l'emprise inclinée, bord compris" },
+    { album: "objets", args: { at: 3, ...gd("objets", 3, true) } },
+    { album: "objets", args: { at: 4, ...gd("objets", 4, false) }, note: "solo : la photo couvre la page de gauche" },
+    { album: "objets", args: { at: 1, page: PAGE_G, photos: [PAGE_G] }, note: "aucune position libre : la place d'hier sert, et on pose" },
+    { album: "objets", args: { at: 1, page: PAGE_G, photos: [rectP(60, 60, 60, 60)] }, note: "une photo sous le centre : la plus proche position libre" },
+    { album: "objets", args: { at: 1, page: PAGE_G, photos: [], a: { x: 100, y: 150 } }, note: "le coin haut gauche au clic" },
+    { album: "objets", args: { at: 1, page: PAGE_G, photos: [], a: { x: 500, y: -20 } }, note: "un clic hors page : ramené dedans" },
+    { album: "objets", args: { at: 1, page: PAGE_G, photos: [rectP(90, 100, 40, 40)], a: { x: 95, y: 150 } }, note: "un clic sur une photo" },
+    {
+      entree: objetsSur(1, Array.from({ length: 14 }, (_, i) => bloc(10 + i, 10, 20, 10, `n${i}`))),
+      args: { at: 1, page: PAGE_G, photos: [] },
+      note: "quatorze objets : le cran s'arrête au bord de la boîte",
+    },
+    { album: "objets", args: { at: 5, page: PAGE_G, photos: [] }, note: "une planche figée : posée quand même, marquée éditée" },
+    { album: "objets", args: { at: 99, page: PAGE_G, photos: [] }, erreur: "spread_out_of_range" },
+  ],
+);
+
+const FLEURON = 12 / 17;
+geste(
+  "add_ornement",
+  "addOrnement",
+  (a, p) => alb(a, addOrnement(a, p.at, p.page, p.pack, p.id, p.rapport, p.photos, p.a)),
+  [
+    { album: "objets", args: { at: 1, page: PAGE_G, pack: "colophon", id: "fleuron-lierre", rapport: FLEURON, photos: [] }, note: "au tiers de la page, au rapport du dessin" },
+    { album: "objets", args: { at: 1, page: PAGE_D, pack: "colophon", id: "filet-flare", rapport: 20, photos: [] }, note: "un filet à 20:1 naît long et fin" },
+    { album: "objets", args: { at: 1, page: PAGE_G, pack: "colophon", id: "x", rapport: 1 / 20, photos: [] }, note: "plus haut que la page : la hauteur commande" },
+    { album: "objets", args: { at: 1, page: PAGE_G, pack: "colophon", id: "x", rapport: 1, photos: [] } },
+    { album: "objets", args: { at: 1, page: PAGE_G, pack: "colophon", id: "x", rapport: 1 } },
+    { album: "objets", args: { at: 5, page: PAGE_G, pack: "colophon", id: "separateur-vague", rapport: 4, photos: [] }, note: "la cascade compte les objets déjà là, quels qu'ils soient" },
+    { album: "objets", args: { at: 2, ...gd("objets", 2, false), pack: "colophon", id: "fleuron-rose", rapport: FLEURON } },
+    { album: "objets", args: { at: 3, ...gd("objets", 3, true), pack: "colophon", id: "fleuron-rose", rapport: 1 } },
+    { album: "objets", args: { at: 1, page: PAGE_G, pack: "colophon", id: "fleuron-rose", rapport: FLEURON, photos: [], a: { x: 40, y: 190 } }, note: "au clic" },
+    { album: "objets", args: { at: 1, page: PAGE_G, pack: "colophon", id: "fleuron-rose", rapport: FLEURON, photos: [PAGE_G] }, note: "aucune place libre" },
+    { album: "objets", args: { at: 99, page: PAGE_G, pack: "colophon", id: "x", rapport: 1, photos: [] }, erreur: "spread_out_of_range" },
+  ],
+);
+
+geste(
+  "add_sticker",
+  "addSticker",
+  (a, p) => alb(a, addSticker(a, p.at, p.page, p.pack, p.id, p.rapport, p.photos, p.a)),
+  [
+    { album: "objets", args: { at: 1, page: PAGE_G, pack: "booklibre", id: "coeur", rapport: 100 / 88, photos: [] } },
+    { album: "objets", args: { at: 1, page: PAGE_D, pack: "booklibre", id: "palmier", rapport: 1.2, photos: [] }, note: "page de droite" },
+    { album: "objets", args: { at: 2, ...gd("objets", 2, true), pack: "booklibre", id: "etoile", rapport: 1 }, note: "avec les photos du quad" },
+    { album: "objets", args: { at: 3, ...gd("objets", 3, false), pack: "booklibre", id: "etoile", rapport: 0.9 }, note: "le carnet" },
+    { album: "objets", args: { at: 1, ...gd("objets", 1, false), pack: "booklibre", id: "etoile", rapport: 0.9, a: { x: 30, y: 100 } } },
+    { album: "objets", args: { at: 1, page: PAGE_G, pack: "booklibre", id: "grand", rapport: 0.1, photos: [] }, note: "un sticker haut et fin" },
+    { album: "objets", args: { at: 5, page: PAGE_D, pack: "booklibre", id: "coeur", rapport: 1.1, photos: [] } },
+    { album: "objets", args: { at: 7, page: PAGE_G, pack: "booklibre", id: "coeur", rapport: 1.1, photos: [] }, erreur: "spread_out_of_range" },
+  ],
+);
+
+const colle = (o: Objet, de?: number): ObjetColle => (de === undefined ? o : { ...o, de });
+const BLOC = bloc(20, 30, 80, 20, "Atar");
+geste(
+  "paste_objet",
+  "pasteObjet",
+  (a, p) => alb(a, pasteObjet(a, p.at, p.colle, p.cases, p.page, g(a))),
+  [
+    { album: "objets", args: { at: 1, colle: colle(BLOC, 1), cases: [], page: PAGE_G }, note: "sur sa propre planche : décalé de 4 mm" },
+    { album: "objets", args: { at: 1, colle: colle(BLOC, 2), cases: [], page: PAGE_G }, note: "ailleurs : il garde sa place" },
+    { album: "objets", args: { at: 1, colle: colle(BLOC), cases: [], page: PAGE_G }, note: "sans planche d'origine" },
+    { album: "objets", args: { at: 2, colle: colle(BLOC, 2), cases: [], page: PAGE_G }, note: "au-dessus de tout" },
+    { album: "objets", args: { at: 1, colle: colle(bloc(60, 60, 80, 30, "x"), 0), ...gd("objets", 1, false), cases: gd("objets", 1, false).photos }, note: "sur une photo : la plus proche position libre" },
+    { album: "objets", args: { at: 1, colle: colle(bloc(60, 60, 80, 30, "x"), 0), cases: [PAGE_G], page: PAGE_G }, note: "aucune place libre : il reste où il était" },
+    { album: "objets", args: { at: 1, colle: colle(bloc(190, 60, 40, 20, "x"), 0), cases: [], page: PAGE_G }, note: "centre à 210, à gauche du pli, mais à cheval : retenu à gauche" },
+    { album: "objets", args: { at: 1, colle: colle(bloc(200, 60, 60, 20, "x"), 0), cases: [], page: PAGE_D }, note: "centre à 230, à droite : retenu à droite" },
+    { album: "objets", args: { at: 1, colle: colle(bloc(150, 60, 60, 20, "x"), 1), cases: [], page: PAGE_G }, note: "le décalage pousse au-delà du pli : retenu" },
+    { album: "objets", args: { at: 1, colle: colle(bloc(213, 60, 0, 20, "x"), 0), cases: [], page: PAGE_D }, note: "centre exactement sur le pli : à droite" },
+    { album: "objets", args: { at: 4, colle: colle(bloc(190, 80, 60, 20, "x", { angle: 45 }), 4), cases: [], page: PAGE_D }, note: "tourné à 45° : les coins franchissent le pli" },
+    { album: "objets", args: { at: 4, colle: colle(bloc(100, 100, 80, 10, "x", { angle: 30 }), 4), ...gd("objets", 4, false), cases: gd("objets", 4, false).photos }, note: "tourné, sur la photo" },
+    { album: "objets", args: { at: 1, colle: colle(bloc(100, 100, 80, 10, "x", { angle: -30, couleur: "#112233" }), 0), cases: [rectP(100, 100, 25, 15)], page: PAGE_G }, note: "tourné, une photo au bord de la boîte" },
+    { album: "objets", args: { at: 1, colle: colle(bloc(100, 100, 80, 10, "x", { angle: 30 }), 0), cases: [rectP(100, 125, 25, 15)], page: PAGE_G }, note: "tourné de +30° : le TypeScript le juge en recouvrement avec la photo du dessus (rotation retournée, voir docs/mcp-v2-notes.md) et le déplace" },
+    { album: "objets", args: { at: 1, colle: colle(bloc(100, 100, 80, 10, "x", { angle: 30 }), 0), cases: [rectP(100, 80, 25, 15)], page: PAGE_G }, note: "tourné de +30° : la photo du dessous le recouvre vraiment, le TypeScript ne le voit pas et ne le déplace pas" },
+    { album: "objets", args: { at: 1, colle: colle({ x: 20, y: 30, w: 40, h: 40, type: "ornement", pack: "colophon", id: "fleuron-rose", couleur: "#445566" } as Objet, 3), cases: [], page: PAGE_G }, note: "un ornement" },
+    { album: "objets", args: { at: 1, colle: colle({ x: 230, y: 30, w: 30, h: 26, type: "sticker", pack: "booklibre", id: "coeur" } as Objet, 3), cases: [], page: PAGE_D }, note: "un sticker, page de droite" },
+    { album: "objets", args: { at: 99, colle: colle(BLOC, 1), cases: [], page: PAGE_G }, erreur: "spread_out_of_range" },
+  ],
+);
+
+geste("duplicate_objet", "duplicateObjet", (a, p) => alb(a, duplicateObjet(a, p.at, p.index, g(a))), [
+  { album: "objets", args: { at: 2, index: 0 }, note: "décalée de 4 mm, au-dessus de tout" },
+  { album: "objets", args: { at: 2, index: 1 }, note: "tourné de 15°, à droite" },
+  { album: "objets", args: { at: 2, index: 2 }, note: "un ornement tourné de 30°" },
+  { album: "objets", args: { at: 2, index: 3 }, note: "un sticker" },
+  { album: "objets", args: { at: 4, index: 0 }, note: "tourné à 45°, sur le pli : la copie est retenue du côté de l'original" },
+  { album: "objets", args: { at: 4, index: 1 }, note: "tourné à 90°" },
+  { album: "objets", args: { at: 5, index: 2 }, note: "une planche figée" },
+  {
+    entree: objetsSur(1, [bloc(168, 100, 40, 20, "près du pli")]),
+    args: { at: 1, index: 0 },
+    note: "la copie décalée franchirait le pli : butée à gauche",
+  },
+  {
+    entree: objetsSur(1, [bloc(214, 100, 40, 20, "près du pli")]),
+    args: { at: 1, index: 0 },
+    note: "à droite du pli, rien à retenir",
+  },
+  { album: "objets", args: { at: 2, index: 9 }, erreur: "object_out_of_range" },
+  { album: "objets", args: { at: 1, index: 0 }, erreur: "object_out_of_range", note: "une planche sans objet" },
+  { album: "objets", args: { at: 99, index: 0 }, erreur: "spread_out_of_range" },
+]);
+
+geste("nudge_objet", "nudgeObjet", (a, p) => alb(a, nudgeObjet(a, p.at, p.index, p.dx, p.dy, g(a))), [
+  { album: "objets", args: { at: 2, index: 0, dx: 1, dy: 0 }, note: "un millimètre à droite" },
+  { album: "objets", args: { at: 2, index: 0, dx: -5, dy: 3 } },
+  { album: "objets", args: { at: 2, index: 0, dx: 0, dy: -1 }, note: "vers le bas du fichier" },
+  { album: "objets", args: { at: 2, index: 0, dx: 0, dy: 0 }, note: "rien à pousser : le même album" },
+  { entree: objetsSur(1, [bloc(133, 100, 80, 20, "au butoir")]), args: { at: 1, index: 0, dx: 5, dy: 0 }, note: "déjà au butoir du pli : le même album" },
+  { album: "objets", args: { at: 2, index: 0, dx: 200, dy: 0 }, note: "à gauche, le pli bute" },
+  { album: "objets", args: { at: 2, index: 0, dx: 200, dy: 7 }, note: "au butoir en x, mais y bouge : un pas" },
+  { album: "objets", args: { at: 2, index: 1, dx: -200, dy: 0 }, note: "tourné à 15°, à droite : butée" },
+  { album: "objets", args: { at: 2, index: 1, dx: 4.5, dy: -2.5 }, note: "tourné" },
+  { album: "objets", args: { at: 2, index: 2, dx: 3, dy: 3 }, note: "un ornement tourné de 30°" },
+  { album: "objets", args: { at: 4, index: 0, dx: 1, dy: 0 }, note: "tourné à 45°, déjà sur le pli : un appui le ramène" },
+  { album: "objets", args: { at: 4, index: 0, dx: 0, dy: 0 }, note: "tourné à 45°, déjà sur le pli, sans appui" },
+  { album: "objets", args: { at: 4, index: 1, dx: 0.1, dy: 0.2 }, note: "90°" },
+  { album: "objets", args: { at: 5, index: 2, dx: -0.5, dy: 0.5 }, note: "planche figée" },
+  { album: "objets", args: { at: 2, index: 9, dx: 1, dy: 0 }, erreur: "object_out_of_range" },
+  { album: "objets", args: { at: 99, index: 0, dx: 1, dy: 0 }, erreur: "spread_out_of_range" },
+]);
+
+geste("set_objet", "setObjet", (a, p) => alb(a, setObjet(a, p.at, p.index, p.objet)), [
+  { album: "objets", args: { at: 2, index: 0, objet: bloc(20, 30, 80, 20, "Atar", { angle: 17.5 }) }, note: "tourné" },
+  { album: "objets", args: { at: 2, index: 0, objet: bloc(40, 50, 120, 60, "Atar", { taille_pt: 12, alignement: "centre", interligne_mm: 6 } as Partial<Objet>) }, note: "boîte, corps, alignement" },
+  { album: "objets", args: { at: 2, index: 0, objet: BLOC }, note: "le même objet : posé et marqué quand même" },
+  { album: "objets", args: { at: 2, index: 3, objet: { x: 10, y: 10, w: 20, h: 3, type: "ornement", pack: "colophon", id: "filet-flare", couleur: "#aa0000" } }, note: "un sticker devient un ornement" },
+  { album: "objets", args: { at: 2, index: 2, objet: bloc(0, 0, 10, 10, "t", { couleur: "#00ff00" }) }, note: "un ornement devient un bloc" },
+  { album: "objets", args: { at: 2, index: 0, objet: bloc(150, 30, 200, 20, "à cheval") }, note: "rien n'est contrôlé : pas de pli, pas de marge" },
+  { album: "objets", args: { at: 2, index: 0, objet: bloc(20, 30, 0.5, 0.5, "minuscule") }, note: "pas de taille minimale ici" },
+  { album: "objets", args: { at: 5, index: 1, objet: bloc(1, 2, 3, 4, "figée") }, note: "planche figée" },
+  { album: "objets", args: { at: 2, index: 7, objet: BLOC }, erreur: "object_out_of_range" },
+  { album: "objets", args: { at: 1, index: 0, objet: BLOC }, erreur: "object_out_of_range", note: "planche sans objet" },
+  { album: "objets", args: { at: 99, index: 0, objet: BLOC }, erreur: "spread_out_of_range" },
+]);
+
+geste("set_objet_texte", "setObjetTexte", (a, p) => alb(a, setObjetTexte(a, p.at, p.index, p.texte)), [
+  { album: "objets", args: { at: 2, index: 0, texte: "Nouakchott" } },
+  { album: "objets", args: { at: 2, index: 0, texte: "" }, note: "vide est une valeur" },
+  { album: "objets", args: { at: 2, index: 0, texte: "Atar" }, note: "le même texte : inchangé" },
+  { album: "objets", args: { at: 2, index: 1, texte: "deux\nlignes" }, note: "un bloc tourné" },
+  { album: "objets", args: { at: 4, index: 0, texte: "À cheval, é, 日本" } },
+  { album: "objets", args: { at: 5, index: 0, texte: "" }, note: "planche figée" },
+  { album: "objets", args: { at: 2, index: 2, texte: "x" }, erreur: "not_a_text_block", note: "un ornement" },
+  { album: "objets", args: { at: 2, index: 3, texte: "x" }, erreur: "not_a_text_block", note: "un sticker" },
+  { album: "objets", args: { at: 2, index: 6, texte: "x" }, erreur: "object_out_of_range" },
+  { album: "objets", args: { at: 99, index: 0, texte: "x" }, erreur: "spread_out_of_range" },
+]);
+
+geste("remove_objet", "removeObjet", (a, p) => alb(a, removeObjet(a, p.at, p.index)), [
+  { album: "objets", args: { at: 2, index: 0 }, note: "les suivants remontent d'un rang" },
+  { album: "objets", args: { at: 2, index: 1 } },
+  { album: "objets", args: { at: 2, index: 3 }, note: "le dernier" },
+  { album: "objets", args: { at: 5, index: 0 }, note: "planche figée" },
+  { entree: objetsSur(1, [bloc(1, 2, 3, 4, "seul")]), args: { at: 1, index: 0 }, note: "le dernier objet : la liste disparaît" },
+  { album: "objets", args: { at: 2, index: 4 }, erreur: "object_out_of_range" },
+  { album: "objets", args: { at: 1, index: 0 }, erreur: "object_out_of_range", note: "planche sans objet" },
+  { album: "objets", args: { at: 99, index: 0 }, erreur: "spread_out_of_range" },
+]);
+
+// ---- les gardes de pose, la page collée, la géométrie de la scène ------------
+
+const dePose = (nom: string): Cas[] =>
+  ALBUMS[nom].spreads.flatMap((_, at) => [false, true].map((droite) => ({ album: nom, args: { at, droite } })));
+geste(
+  "gardes_de_pose",
+  "gardesDePose",
+  (a, p) => {
+    const { page, photos } = gardesDePose(a, a.spreads[p.at], p.droite);
+    return { v: { page, photos } };
+  },
+  [
+    ...dePose("objets"),
+    ...[1, 2, 3, 7, 8].flatMap((at) =>
+      [false, true].map((droite) => ({ album: "atelier", args: { at, droite } })),
+    ),
+    { album: "corse", args: { at: 1, droite: false } },
+    { album: "mauritanie", args: { at: 7, droite: true } },
+  ],
+);
+
+const profil = (ps: boolean) => (ps ? { pages_simples: true } : null);
+geste(
+  "page_de_pose",
+  "pageDePose",
+  (_a, p) => ({ v: pageDePose(p.planche, profil(p.pages_simples), p.droite ?? undefined) }),
+  [0, 1].flatMap((planche) =>
+    [false, true].flatMap((ps) =>
+      [null, false, true].map((droite) => ({ args: { planche, pages_simples: ps, droite } })),
+    ),
+  ),
+);
+
+geste(
+  "gauche_collee",
+  "gaucheCollee",
+  (a, p) => ({ v: gaucheCollee(p.planche, profil(p.pages_simples), p.x, g(a)) }),
+  [0, 1].flatMap((planche) =>
+    [false, true].flatMap((ps) =>
+      [0, 100, 212.99, 213, 300].map((x) => ({ args: { planche, pages_simples: ps, x } })),
+    ),
+  ),
+);
+
+geste("cote_de", "coteDe", (a, p) => ({ v: coteDe(p.rect, g(a)) }), [
+  { args: { rect: rectP(10, 10, 40, 20) } },
+  { args: { rect: rectP(300, 10, 40, 20) } },
+  { args: { rect: rectP(193, 10, 40, 20) }, note: "le centre exactement sur le pli" },
+  { args: { rect: rectP(192.99, 10, 40, 20) } },
+  { args: { rect: rectP(-10, 0, 5, 5) } },
+]);
+
+const COTES: Record<string, Cote> = { gauche: -1, droite: 1 };
+const pli = (rect: Rect, angle: number, cote: string, note?: string): Cas => ({
+  args: { rect, angle, cote },
+  ...(note ? { note } : {}),
+});
+geste("retenir_au_pli", "retenirAuPli", (a, p) => ({ v: retenirAuPli(p.rect, p.angle, g(a), COTES[p.cote]) }), [
+  pli(rectP(10, 10, 40, 20), 0, "gauche", "rien à ramener"),
+  pli(rectP(180, 10, 60, 20), 0, "gauche", "à cheval, retenu à gauche"),
+  pli(rectP(180, 10, 60, 20), 0, "droite", "à cheval, retenu à droite"),
+  pli(rectP(300, 10, 40, 20), 0, "gauche", "tenu à gauche mais arrivé à droite : ramené"),
+  pli(rectP(5, 10, 40, 20), 0, "droite", "tenu à droite mais arrivé à gauche : ramené"),
+  pli(rectP(193, 10, 40, 20), 0, "gauche", "juste au bord"),
+  pli(rectP(173, 10, 40, 20), 0, "gauche", "la coupe tangente au pli : rien"),
+  pli(rectP(213, 10, 40, 20), 0, "droite", "tangente à droite : rien"),
+  pli(rectP(170, 60, 40, 20), 45, "gauche", "tourné à 45° : les coins franchissent"),
+  pli(rectP(100, 60, 80, 10), 30, "gauche", "tourné à 30°, dedans"),
+  pli(rectP(150, 60, 80, 10), 30, "gauche"),
+  pli(rectP(190, 80, 60, 20), 45, "droite"),
+  pli(rectP(190, 80, 60, 20), 90, "droite"),
+  pli(rectP(190, 80, 60, 20), -90, "gauche"),
+  pli(rectP(200, 80, 60, 20), 17.5, "droite"),
+  pli(rectP(200, 80, 60, 20), 180, "gauche"),
+  pli(rectP(200, 80, 60, 20), 33, "droite"),
+]);
+
+geste("hors_marge", "horsMarge", (a, p) => ({ v: horsMarge(p.rect, p.angle, g(a)) }), [
+  { args: { rect: rectP(20, 20, 40, 20), angle: 0 }, note: "dedans" },
+  { args: { rect: rectP(5, 20, 40, 20), angle: 0 }, note: "dans la bande de la marge" },
+  { args: { rect: rectP(10.5, 20, 40, 20), angle: 0 }, note: "juste à la limite de la zone sûre" },
+  { args: { rect: rectP(10, 20, 40, 20), angle: 0 }, note: "pile sur la limite" },
+  { args: { rect: rectP(-5, 20, 40, 20), angle: 0 }, note: "dans le fond perdu" },
+  { args: { rect: rectP(20, 190, 40, 30), angle: 0 }, note: "haut" },
+  { args: { rect: rectP(20, 20, 80, 10), angle: 25 }, note: "tourné" },
+  { args: { rect: rectP(14, 100, 80, 10), angle: 25 }, note: "tourné, un coin hors zone" },
+  { args: { rect: rectP(100, 100, 80, 10), angle: 90 } },
+]);
+
+const pose = (rect: Rect, angle: number): PoseObjet => ({ rect, angle });
+const taille = (p: PoseObjet, coin: number, dx: number, dy: number, rapport?: number, note?: string): Cas => ({
+  args: { pose: p, coin, dx, dy, ...(rapport === undefined ? {} : { rapport }) },
+  ...(note ? { note } : {}),
+});
+const R40 = pose(rectP(40, 60, 80, 30), 0);
+geste(
+  "tailler",
+  "tailler",
+  (_a, p) => ({ v: tailler(p.pose, p.coin, p.dx, p.dy, p.rapport) }),
+  [
+    taille(R40, 2, 10, 6, undefined, "la poignée en bas à droite, repère écran"),
+    taille(R40, 0, -10, -6, undefined, "en haut à gauche"),
+    taille(R40, 1, 7, -3),
+    taille(R40, 3, -4, 9),
+    taille(R40, 2, -200, -200, undefined, "écrasée : la butée de 4 mm"),
+    taille(R40, 2, -78, 0, undefined, "tout juste à la butée en largeur"),
+    taille(R40, 2, 0, 0, undefined, "rien ne bouge"),
+    taille(pose(rectP(40, 60, 80, 30), 33), 2, 5, 5),
+    taille(pose(rectP(40, 60, 80, 30), 33), 0, -12, 7),
+    taille(pose(rectP(40, 60, 80, 30), 90), 2, 20, 0),
+    taille(pose(rectP(40, 60, 80, 30), -45), 3, 8, -11),
+    taille(pose(rectP(40, 60, 80, 30), 180), 1, 8, -11),
+    taille(pose(rectP(40, 60, 80, 30), 17.5), 1, -30, 14),
+    taille(pose(rectP(40, 60, 12, 17), 0), 2, 12, 12, 12 / 17, "à rapport imposé"),
+    taille(pose(rectP(40, 60, 12, 17), 0), 2, 30, 0, 12 / 17),
+    taille(pose(rectP(40, 60, 12, 17), 0), 2, 0, 30, 12 / 17),
+    taille(pose(rectP(40, 60, 12, 17), 0), 2, -200, -200, 12 / 17, "écrasée à rapport imposé"),
+    taille(pose(rectP(0, 0, 60, 3), 0), 2, 4, 1, 20, "un filet à 20:1"),
+    taille(pose(rectP(0, 0, 60, 3), 0), 0, -200, -200, 20, "un filet écrasé : la butée porte sur le grand côté"),
+    taille(pose(rectP(40, 60, 12, 17), 37), 1, 9, -11, 12 / 17),
+    taille(pose(rectP(40, 60, 12, 17), -120), 3, -9, 11, 12 / 17),
+  ],
+);
 
 // ---- la fabrique des fichiers ----------------------------------------------
 
