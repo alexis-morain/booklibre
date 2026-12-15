@@ -1084,15 +1084,9 @@ pub struct Composition<'a> {
 }
 
 pub fn compose_album(racines: &Racines, c: Composition) -> R {
-    let photos = PathBuf::from(c.photos)
-        .canonicalize()
-        .map_err(|e| Erreur::argument("photos", format!("{}: {e}", c.photos)))?;
-    if !photos.is_dir() {
-        return Err(Erreur::argument(
-            "photos",
-            format!("{}: not a folder", c.photos),
-        ));
-    }
+    // Sous le bac à sable du Store, un dossier que la personne n'a jamais
+    // ouvert dans l'app est refusé ici, avec la marche à suivre (`bac`).
+    let photos = racines.dossier_de_photos(c.photos)?;
     // Les mêmes défauts que la CLI.
     let trim = booklibre_core::format::parse(c.format.unwrap_or("carre-21")).map_err(|e| {
         Erreur::argument(
@@ -1130,7 +1124,8 @@ pub fn compose_album(racines: &Racines, c: Composition) -> R {
         },
     )
     .map_err(Erreur::moteur)?;
-    ok(json!({
+    let avertissement = racines.marquer(&out, &photos);
+    let mut v = json!({
         "folder": nom_du_dossier(&out),
         "album": chemin(&out),
         "spreads": rapport.album.spreads.len(),
@@ -1140,7 +1135,11 @@ pub fn compose_album(racines: &Racines, c: Composition) -> R {
         "too_small": rapport.trop_petites,
         "empty_chapters": rapport.chapitres_vides,
         "preview_pdf": rapport.album_pdf.map(|p| chemin(&p)),
-    }))
+    });
+    if let Some(a) = avertissement {
+        v["warnings"] = json!([a]);
+    }
+    ok(v)
 }
 
 pub fn recompose_album(
@@ -1177,6 +1176,7 @@ pub fn recompose_album(
             "density": r.album.densite.id(),
         })
     };
+    racines.exiger_photos(&dir, &ecriture::lire(&dir)?.root)?;
     if a_blanc {
         // La recomposition travaille sur un dossier : à blanc, elle travaille sur
         // une copie des fichiers de tête de l'album, dans le dossier temporaire.
@@ -1397,6 +1397,7 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     let _verrou = ecriture::verrouiller(&dir)?;
     let migre_de = ecriture::migrer_sur_disque(&dir)?;
     let a = ecriture::lire(&dir)?;
+    racines.exiger_photos(&dir, &a.root)?;
     // Album ouvert : le verrou ne retient pas l'app, qui peut écrire pendant le
     // rendu. Ce que le disque porte avant est comparé à ce qu'il porte après.
     let app_ouverte = matches!(app::etat(&dir), app::Etat::Pont(_));

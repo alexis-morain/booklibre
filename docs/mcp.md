@@ -10,7 +10,7 @@ with you, in the app.
 
 ## Install
 
-**The app is the server** (macOS and Windows downloads, not yet the Mac App Store edition).
+**The app is the server** (macOS and Windows downloads, and the Mac App Store edition).
 Started with `--mcp`, Booklibre opens no window and serves MCP over stdio until its input
 closes:
 
@@ -48,6 +48,26 @@ path, in every tool. A name that matches two albums in the roots is refused
 (`album_ambiguous`, with the paths): give the path.
 
 `--root` is accepted as a synonym of `--racine`.
+
+### The Mac App Store edition
+
+Started with `--mcp`, the App Store edition runs under the **same sandbox as its window**:
+same signed executable, so same container and same entitlements, nothing more. What that
+means for your AI:
+
+- The roots are the app's own album folder, in its container. `--racine` cannot reach
+  anything outside it.
+- An album's photos are read through the access you gave the app when you chose its folder
+  (a security-scoped bookmark, `root.bookmark`). If that access is gone (the folder moved or
+  was deleted), the tools that need the photos say `photos_unreachable`: open the album once
+  in Booklibre, then ask again.
+- `compose_album` reads a photo folder only if you chose it in the app before (an album
+  already made from it) or if it sits in your Pictures folder. Any other folder is refused
+  with `folder_not_opened`: make an album from it in Booklibre first (New album). The server
+  never asks for access itself; only you give it, in the app.
+- `export_pdf` writes inside the album folder, in the container. To save a PDF elsewhere, use
+  Send in the app.
+- The server never starts the app, and nothing goes over the network.
 
 ## Claude Code
 
@@ -134,7 +154,8 @@ These hold for every tool and are the only place they are written down.
   `layout_not_allowed`, `text_page`, `not_a_text_page`, `not_a_text_block`, `glued_page`,
   `no_room`, `target_full`, `target_text`, `source_breaks`, `duplicate`, `spread_locked`,
   `unknown_sticker`, `unknown_ornament`, `unknown_printer_profile`, `render_error`, `album_ambiguous`,
-  `album_not_found`, `outside_roots`, `album_open_in_app`, `app_not_responding`,
+  `album_not_found`, `outside_roots`, `folder_not_opened`, `photos_unreachable`,
+  `album_open_in_app`, `app_not_responding`,
   `last_change_by_hand`, `next_redo_by_hand`, `nothing_to_undo`, `nothing_to_redo`,
   `no_reference`, `no_composition_facts`, ...). The message says which tool or argument to fix and
   the values that are allowed. A failed operation of `apply_edits` adds `operation` (its number)

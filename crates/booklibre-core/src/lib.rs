@@ -29,6 +29,7 @@ pub mod imposition;
 pub mod langue;
 pub mod layout;
 pub mod legende;
+pub mod lieu_du_pont;
 pub mod log;
 pub mod maison;
 pub mod meta;
