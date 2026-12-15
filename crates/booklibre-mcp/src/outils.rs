@@ -4,6 +4,7 @@
 
 use crate::ecriture;
 use crate::racines::Racines;
+use booklibre_core::edition;
 use booklibre_core::model::Album;
 use booklibre_core::printer::PrinterProfile;
 use serde_json::{json, Value};
@@ -396,33 +397,14 @@ pub fn fill_empty_slots(racines: &Racines, album: &str) -> R {
             if presentes.contains(&p.src) {
                 continue;
             }
-            let Some(s) = a.spreads.get_mut(p.planche) else {
-                continue;
-            };
-            if s.locked || !s.text.as_deref().unwrap_or("").is_empty() {
-                continue;
-            }
             let slot = booklibre_core::model::Slot::new(p.src.clone(), p.focal);
-            match &p.gabarit {
-                Some(g) => {
-                    let vide = s.template == "vide" && s.slots.is_empty() && s.objets.is_empty();
-                    if !vide || p.cellule != 0 {
-                        continue;
-                    }
-                    s.template = g.clone();
-                    s.slots = vec![slot];
-                }
-                None => {
-                    if s.template == "vide"
-                        || p.cellule != s.slots.len()
-                        || p.cellule >= booklibre_core::pdf::template_capacity(&s.template)
-                    {
-                        continue;
-                    }
-                    s.slots.push(slot);
-                }
+            // Le geste de l'éditeur, `edits.ts::poserDansCase` : une pose
+            // calculée sur un album qui a bougé depuis (planche figée, page de
+            // texte, case prise) est refusée, et on passe à la suivante.
+            match edition::poser_dans_case(a, p.planche, p.cellule, &slot, p.gabarit.as_deref()) {
+                Ok(suite) => *a = suite,
+                Err(_) => continue,
             }
-            s.edited = true;
             presentes.insert(p.src.clone());
             posees += 1;
         }
@@ -436,41 +418,13 @@ pub fn fill_empty_slots(racines: &Racines, album: &str) -> R {
 
 pub fn set_title(racines: &Racines, album: &str, title: &str) -> R {
     let dir = racines.album(album)?;
-    let t = title.trim();
-    if t.is_empty() {
-        return Err("title: empty".into());
-    }
-    let (_, change) = ecriture::retoucher(&dir, |a| {
-        // `edits.ts::renameAlbum` : une couverture sans titre à elle suit
-        // l'album, et la première ligne du faux-titre suit le livre.
-        let suivait = a.cover.as_ref().is_none_or(|c| c.title.trim() == a.title);
-        a.title = t.to_string();
-        if suivait {
-            if let Some(c) = a.cover.as_mut() {
-                c.title = t.to_string();
-            }
-        }
-        let livre = a
-            .cover
-            .as_ref()
-            .map(|c| c.title.trim().to_string())
-            .filter(|c| !c.is_empty())
-            .unwrap_or_else(|| a.title.clone());
-        for s in a
-            .spreads
-            .iter_mut()
-            .filter(|s| s.template == booklibre_core::garde::TEMPLATE)
-        {
-            let texte = s.text.clone().unwrap_or_default();
-            let mut lignes: Vec<&str> = texte.split('\n').collect();
-            if lignes[0] != livre {
-                lignes[0] = &livre;
-                s.text = Some(lignes.join("\n"));
-            }
-        }
-        Ok(())
+    // `edits.ts::renameAlbum` : une couverture sans titre à elle suit l'album,
+    // et la première ligne du faux-titre suit le livre.
+    let (titre, change) = ecriture::retoucher(&dir, |a| {
+        *a = edition::rename_album(a, title).map_err(|e| format!("title: {e}"))?;
+        Ok(a.title.clone())
     })?;
-    ok(json!({"title": t, "changed": change}))
+    ok(json!({"title": titre, "changed": change}))
 }
 
 pub fn set_caption(
@@ -481,37 +435,26 @@ pub fn set_caption(
     text: &str,
 ) -> R {
     let dir = racines.album(album)?;
-    let t = text.trim().to_string();
-    let (quoi, change) = ecriture::retoucher(&dir, |a| {
+    let ((quoi, texte), change) = ecriture::retoucher(&dir, |a| {
         let i = indice(a, spread)?;
-        let s = &mut a.spreads[i];
-        let quoi = match slot {
+        match slot {
             Some(k) => {
-                let n = s.slots.len();
-                let sl = k
-                    .checked_sub(1)
-                    .and_then(|k| s.slots.get_mut(k))
-                    .ok_or_else(|| {
-                        format!("slot {k} out of range: spread {spread} has slots 1 to {n}")
-                    })?;
-                if sl.caption.as_deref().unwrap_or("") == t {
-                    return Ok("photo caption");
-                }
-                sl.caption = (!t.is_empty()).then(|| t.clone());
-                "photo caption"
+                let n = a.spreads[i].slots.len();
+                let c = k.checked_sub(1).filter(|c| *c < n).ok_or_else(|| {
+                    format!("slot {k} out of range: spread {spread} has slots 1 to {n}")
+                })?;
+                *a = edition::set_slot_caption(a, i, c, text).map_err(|e| e.to_string())?;
+                let ecrit = a.spreads[i].slots[c].caption.clone().unwrap_or_default();
+                Ok(("photo caption", ecrit))
             }
             None => {
-                if s.caption.as_deref().unwrap_or("") == t {
-                    return Ok("chapter title");
-                }
-                s.caption = (!t.is_empty()).then(|| t.clone());
-                "chapter title"
+                *a = edition::set_spread_caption(a, i, text).map_err(|e| e.to_string())?;
+                let ecrit = a.spreads[i].caption.clone().unwrap_or_default();
+                Ok(("chapter title", ecrit))
             }
-        };
-        s.edited = true;
-        Ok(quoi)
+        }
     })?;
-    ok(json!({"spread": spread, "slot": slot, "set": quoi, "text": t, "changed": change}))
+    ok(json!({"spread": spread, "slot": slot, "set": quoi, "text": texte, "changed": change}))
 }
 
 pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: Option<&str>) -> R {
@@ -593,46 +536,23 @@ pub fn set_page_background(
     color: Option<&str>,
 ) -> R {
     let dir = racines.album(album)?;
-    let champs: &[bool] = match side {
-        "left" => &[true],
-        "right" => &[false],
-        "both" => &[true, false],
+    let cote = match side {
+        "left" => edition::CoteDuFond::Gauche,
+        "right" => edition::CoteDuFond::Droite,
+        "both" => edition::CoteDuFond::LesDeux,
         _ => return Err(format!("side: {side} (left, right or both)")),
-    };
-    let couleur = match color {
-        None => None,
-        Some(c) => {
-            let ok =
-                c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|h| h.is_ascii_hexdigit());
-            if !ok {
-                return Err(format!(
-                    "color: {c} is not #rrggbb (or null for paper white)"
-                ));
-            }
-            Some(c.to_ascii_lowercase())
-        }
     };
     let (_, change) = ecriture::retoucher(&dir, |a| {
         let i = indice(a, spread)?;
-        let s = &mut a.spreads[i];
-        let mut touche = false;
-        for &gauche in champs {
-            let f = if gauche {
-                &mut s.fond_gauche
-            } else {
-                &mut s.fond_droite
-            };
-            if f.as_deref().map(str::to_ascii_lowercase) != couleur {
-                *f = couleur.clone();
-                touche = true;
-            }
-        }
-        if touche {
-            s.edited = true;
-        }
+        *a = edition::set_fond_de_page(a, i, cote, color).map_err(|e| format!("color: {e}"))?;
         Ok(())
     })?;
-    ok(json!({"spread": spread, "side": side, "color": couleur, "changed": change}))
+    ok(json!({
+        "spread": spread,
+        "side": side,
+        "color": color.map(str::to_ascii_lowercase),
+        "changed": change,
+    }))
 }
 
 pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
