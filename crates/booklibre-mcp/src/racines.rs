@@ -561,8 +561,10 @@ mod tests {
         let racines = Racines::donnees(std::slice::from_ref(&r))
             .unwrap()
             .avec_bac(FauxBac::new(true));
+        // Absolu sur chaque système (sous Windows, `/Users/…` ne l'est pas).
+        let jamais = r.join("dehors/Jamais ouvert");
         let e = racines
-            .dossier_de_photos("/Users/Shared/Jamais ouvert")
+            .dossier_de_photos(jamais.to_str().unwrap())
             .unwrap_err();
         assert_eq!(e.code, "folder_not_opened");
         assert!(e.message.contains("New album"), "{}", e.message);
