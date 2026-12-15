@@ -163,8 +163,12 @@ export function IaView({ titre }: { titre: string }) {
   }, []);
 
   const onCopier = (id: string, texte: string) => {
-    void navigator.clipboard
-      .writeText(texte)
+    // Sans presse-papiers (fenêtre non sécurisée), `writeText` lèverait avant
+    // le `.catch` : la promesse rejetée garde le chemin d'échec unique.
+    const ecrire = navigator.clipboard?.writeText
+      ? navigator.clipboard.writeText(texte)
+      : Promise.reject(new Error("presse-papiers indisponible"));
+    void ecrire
       .then(() => {
         setCopie(id);
         window.clearTimeout(minuterie.current);

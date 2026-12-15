@@ -133,6 +133,12 @@ describe("le texte à copier", () => {
     );
   });
 
+  it("un chemin à motif de remplacement ($&, $$) passe tel quel", () => {
+    expect(configDe(client("claude-code"), { commande: "/a/$&$$/x", args: ["--mcp"] }, "mac")).toBe(
+      "claude mcp add --transport stdio --scope user booklibre -- '/a/$&$$/x' --mcp",
+    );
+  });
+
   it("un chemin à espaces sur Mac est cité", () => {
     expect(configDe(client("claude-code"), { commande: "/Users/a b/Booklibre", args: ["--mcp"] }, "mac")).toBe(
       "claude mcp add --transport stdio --scope user booklibre -- '/Users/a b/Booklibre' --mcp",

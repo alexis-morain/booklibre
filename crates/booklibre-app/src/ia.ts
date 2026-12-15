@@ -70,8 +70,9 @@ export function configDe(c: ClientIa, s: Serveur, p: Plateforme): string {
   switch (f.genre) {
     case "commande":
       return f.modele
-        .replace("{commande}", citer(s.commande, p))
-        .replace("{args}", s.args.map((a) => citer(a, p)).join(" "))
+        // Remplacements par fonction : un `$&` du chemin reste un `$&`.
+        .replace("{commande}", () => citer(s.commande, p))
+        .replace("{args}", () => s.args.map((a) => citer(a, p)).join(" "))
         .replace(/ -- $/, "")
         .trimEnd();
     case "json-mcpServers": {
@@ -117,7 +118,7 @@ export function fichierDe(c: ClientIa, p: Plateforme): string | null {
 }
 
 export function ouColler(c: ClientIa, p: Plateforme): string {
-  return c.ou[langue()].replace("{fichier}", fichierDe(c, p) ?? "");
+  return c.ou[langue()].replace("{fichier}", () => fichierDe(c, p) ?? "");
 }
 
 export function inviteExemple(titre: string): string {
