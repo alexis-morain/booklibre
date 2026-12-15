@@ -241,24 +241,25 @@ mod tests {
         fs::remove_dir_all(&dir).ok();
     }
 
-    /// Une vignette est un nom, et ce nom ne mène pas hors du cache par un
-    /// lien : un dossier d'album reçu peut en porter un, et l'aperçu PDF (qui
-    /// se partage) est fait de vignettes.
+    /// Une vignette est un nom, et ce nom ne mène pas hors du dossier de
+    /// l'album par un lien : un dossier d'album reçu peut en porter un, et
+    /// l'aperçu PDF (qui se partage) est fait de vignettes.
     #[cfg(unix)]
     #[test]
     fn une_vignette_qui_est_un_lien_sortant_est_refusee() {
-        let dir =
+        let base =
             std::env::temp_dir().join(format!("booklibre-vignette-lien-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&base);
+        let dir = base.join("album");
         ThumbCache::new(&dir).unwrap();
         let cache = dir.join(".cache").join("thumbs");
-        fs::write(dir.join("secret.jpg"), b"x").unwrap();
+        fs::write(base.join("secret.jpg"), b"x").unwrap();
         fs::write(cache.join("vraie.jpg"), b"x").unwrap();
-        std::os::unix::fs::symlink(dir.join("secret.jpg"), cache.join("lien.jpg")).unwrap();
+        std::os::unix::fs::symlink(base.join("secret.jpg"), cache.join("lien.jpg")).unwrap();
         assert_eq!(chemin(&dir, "vraie.jpg"), Some(cache.join("vraie.jpg")));
         assert_eq!(chemin(&dir, "absente.jpg"), Some(cache.join("absente.jpg")));
         assert_eq!(chemin(&dir, "lien.jpg"), None);
-        fs::remove_dir_all(&dir).ok();
+        fs::remove_dir_all(&base).ok();
     }
 
     /// Un `.cache/thumbs` qui est un lien (un album reçu) : aucune vignette
