@@ -1,0 +1,12 @@
+{"geste":"add_blocker","ts":"addBlocker","vecteurs":[
+  {"id":"add_blocker-1","album":"atelier","args":{"at":0,"src":"neuve.jpg"},"note":"une planche vide peut grandir","sortie":null},
+  {"id":"add_blocker-2","album":"atelier","args":{"at":4,"src":"neuve.jpg"},"sortie":null},
+  {"id":"add_blocker-3","album":"atelier","args":{"at":3,"src":"neuve.jpg"},"note":"quad, aucun gabarit à cinq","sortie":"target_full"},
+  {"id":"add_blocker-4","album":"atelier","args":{"at":3,"src":"p14.jpg"},"note":"le doublon passe avant la planche pleine","sortie":"duplicate"},
+  {"id":"add_blocker-5","album":"atelier","args":{"at":1,"src":"neuve.jpg"},"sortie":"target_full"},
+  {"id":"add_blocker-6","album":"atelier","args":{"at":99,"src":"neuve.jpg"},"sortie":"no_target"},
+  {"id":"add_blocker-7","album":"mauritanie","args":{"at":5,"src":"neuve.jpg"},"note":"une page de texte","sortie":"target_text"},
+  {"id":"add_blocker-8","album":"mauritanie","args":{"at":0,"src":"neuve.jpg"},"note":"le faux-titre porte du texte","sortie":"target_text"},
+  {"id":"add_blocker-9","album":"corse","args":{"at":9,"src":"neuve.jpg"},"note":"le colophon porte du texte","sortie":"target_text"},
+  {"id":"add_blocker-10","album":"corse","args":{"at":2,"src":"neuve.jpg"},"sortie":null}
+]}

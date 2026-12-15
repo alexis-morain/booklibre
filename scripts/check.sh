@@ -30,6 +30,12 @@ cargo build --release
 # Le serveur MCP compris : `crates/booklibre-mcp/tests/serveur.rs` lance le
 # binaire et lui parle en stdio, outil par outil, refus compris.
 cargo test --workspace
+# La parité des gestes d'édition, côté Rust (V2-s1) : `booklibre_core::edition`
+# rejoue les vecteurs de `crates/booklibre-core/tests/parite/*.json`, que le
+# test vitest `parite-edition.test.ts` (plus bas) tient égaux à ce que produit
+# `edits.ts`. Déjà dans `cargo test --workspace` ; nommée ici pour qu'on la voie
+# au journal du gate et qu'elle ne disparaisse pas d'une réorganisation.
+cargo test -p booklibre-core --test parite
 
 # L'actif de carte (P-s4) se recompile à l'octet près à partir de Natural Earth.
 # Les fichiers bruts (40 Mo) ne sont pas dans le dépôt : sans eux, le test
@@ -219,6 +225,11 @@ fi
 
 cd crates/booklibre-app
 npx tsc --noEmit
+# La parité des gestes d'édition, côté TypeScript : les vecteurs committés
+# doivent être ce que `edits.ts` produit aujourd'hui. Un geste modifié sans
+# `npm run parite` rougit ici ; un geste modifié d'un seul côté, au pas Rust
+# plus haut. Déjà dans `vitest run` ; nommée pour la même raison.
+npx vitest run src/parite-edition.test.ts
 npx vitest run
 # Le bundle Vite, celui que `tauri build` embarque : la release était le
 # premier et le seul endroit où il se construisait, donc une panne de build

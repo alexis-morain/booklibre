@@ -1,0 +1,12 @@
+{"geste":"legende_datee","ts":"legendeDatee","vecteurs":[
+  {"id":"legende_datee-1","args":{"caption":null,"date":"3 nov. 2013"},"sortie":"3 nov. 2013"},
+  {"id":"legende_datee-2","args":{"caption":"","date":"3 nov. 2013"},"sortie":"3 nov. 2013"},
+  {"id":"legende_datee-3","args":{"caption":"Calvi","date":"3 nov. 2013"},"sortie":"Calvi · 3 nov. 2013"},
+  {"id":"legende_datee-4","args":{"caption":"Calvi · 3 nov. 2013","date":"3 nov. 2013"},"sortie":"Calvi · 3 nov. 2013"},
+  {"id":"legende_datee-5","args":{"caption":"3 nov. 2013","date":"3 nov. 2013"},"sortie":"3 nov. 2013"},
+  {"id":"legende_datee-6","args":{"caption":"Calvi · 3 nov. 2013 · 3 nov. 2013","date":"3 nov. 2013"},"sortie":"Calvi · 3 nov. 2013 · 3 nov. 2013"},
+  {"id":"legende_datee-7","args":{"caption":"x3 nov. 2013","date":"3 nov. 2013"},"sortie":"x3 nov. 2013 · 3 nov. 2013"},
+  {"id":"legende_datee-8","args":{"caption":"Calvi · 4 nov. 2013","date":"3 nov. 2013"},"sortie":"Calvi · 4 nov. 2013 · 3 nov. 2013"},
+  {"id":"legende_datee-9","args":{"caption":" · 3 nov. 2013","date":"3 nov. 2013"},"sortie":" · 3 nov. 2013"},
+  {"id":"legende_datee-10","args":{"caption":"é · ñ","date":"ñ"},"sortie":"é · ñ"}
+]}
