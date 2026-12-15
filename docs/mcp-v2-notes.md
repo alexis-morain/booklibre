@@ -343,6 +343,21 @@ vérité du moteur ; vitest, `npm run parite`, `tsc` verts.
 là où le recouvrement est vrai ; l'ancien comportement déplaçait un bloc qui ne touchait rien et
 laissait un bloc qui en recouvrait une. Pas de migration : seules des positions futures changent.
 
+## Ce que V2-s3 tranche des écarts précédents
+
+- **4** (`changeTemplate` vers un gabarit sans case efface les photos) : `change_layout` n'accepte
+  que `template_choices` ; le noyau reste fidèle à l'app.
+- **5** (`rescuePhoto` n'écarte pas une page de texte) : refusé côté serveur (écart 24).
+- **6** (`setSpreadText` et `setReglage` sans validation) : `set_page_text` exige le gabarit
+  `texte`, `set_adjustments` exige une photo montrée (planche ou couverture).
+- **7** et **15** : corrigés (titre du livre, rotation).
+- **17** (`set_objet` ne contrôle rien) : `update_object` valide la taille et avertit au pli, à la marge,
+  sur une photo, sur un texte qui déborde.
+- **21** (pack d'essai) : `add_sticker` passe par `poser_sticker`, qui refuse un identifiant inconnu et
+  le pack d'essai.
+- **22** (`pages_simples`) : lu du profil d'imprimeur (`printer`, Cloudprinter par défaut).
+- **9** (`insert_spread` en `isize`) : l'outil expose « après la planche N » (0 = en tête).
+
 ## Écarts nouveaux (suite de la numérotation)
 
 24. **`rescue_photo` n'a pas le même garde-fou dans l'app.** Le serveur refuse une page de texte ;
