@@ -1825,8 +1825,17 @@ fn un_album_se_designe_par_son_nom_de_dossier_et_l_ambiguite_se_refuse() {
         .outil("read_album", json!({"album": "corse"}))
         .unwrap_err();
     assert!(e.contains("album_ambiguous"), "{e}");
+    // Lu comme JSON : sous Windows, les antislashs du chemin sont doublés dans le texte.
+    let v: Value = serde_json::from_str(&e).unwrap_or_else(|_| panic!("{e}"));
+    let candidats: Vec<&str> = v["error"]["candidates"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{e}"))
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
     assert!(
-        e.contains(&chemin(&r1.join("corse"))) && e.contains(&chemin(&r2.join("corse"))),
+        candidats.contains(&chemin(&r1.join("corse")).as_str())
+            && candidats.contains(&chemin(&r2.join("corse")).as_str()),
         "{e}"
     );
     let e = c
