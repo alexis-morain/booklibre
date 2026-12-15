@@ -223,6 +223,22 @@ jobs:
           ./scripts/signature-macos.sh notariser "$dmg"
           ./scripts/signature-macos.sh gatekeeper "$app" "$dmg"
 
+      # L'app est aussi le serveur MCP (I-s1) : l'exécutable qui part, lancé
+      # avec `--mcp`, doit répondre et partir à la fermeture de stdin. Sur
+      # macOS celui du bundle, signé ; le x64 tourne sous Rosetta sur l'image
+      # arm64. Sous Windows celui que le MSI emporte (sous-système windows).
+      - name: L'app en serveur MCP
+        shell: bash
+        run: |
+          set -eu
+          case "$RUNNER_OS" in
+            macOS) exe="target/${{ matrix.cible }}/release/bundle/macos/Booklibre.app/Contents/MacOS/booklibre-app" ;;
+            *) exe="target/${{ matrix.cible }}/release/booklibre-app.exe" ;;
+          esac
+          [ -f "$exe" ] || { echo "exécutable absent : $exe" >&2; exit 1; }
+          py="$(command -v python3 || command -v python)"
+          "$py" scripts/serveur-mcp-sonde.py --outils 52 -- "$exe" --mcp
+
       # Un seul nom par plateforme, celui que le site attend, plus son
       # empreinte à côté : un téléchargement qu'on ne peut pas vérifier n'est
       # pas un téléchargement sûr.

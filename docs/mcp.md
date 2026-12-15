@@ -10,13 +10,22 @@ with you, in the app.
 
 ## Install
 
-From a checkout of this repository, with a Rust toolchain:
+**The app is the server** (macOS and Windows downloads, not yet the Mac App Store edition).
+Started with `--mcp`, Booklibre opens no window and serves MCP over stdio until its input
+closes:
+
+- macOS: command `/Applications/Booklibre.app/Contents/MacOS/booklibre-app`, args `["--mcp"]`
+- Windows: Booklibre's executable in its install folder, args `["--mcp"]`
+
+Booklibre never starts it: your AI does.
+
+Or from a checkout of this repository, with a Rust toolchain:
 
 ```bash
 cargo install --path crates/booklibre-mcp
 ```
 
-This puts `booklibre-mcp` in `~/.cargo/bin`. It is not bundled with the app.
+This puts `booklibre-mcp` in `~/.cargo/bin`.
 
 ## Where it may read and write
 
@@ -54,8 +63,8 @@ In `claude_desktop_config.json` (Settings → Developer → Edit Config):
 {
   "mcpServers": {
     "booklibre": {
-      "command": "/Users/you/.cargo/bin/booklibre-mcp",
-      "args": ["--racine", "/Users/you/Albums"]
+      "command": "/Applications/Booklibre.app/Contents/MacOS/booklibre-app",
+      "args": ["--mcp", "--racine", "/Users/you/Albums"]
     }
   }
 }

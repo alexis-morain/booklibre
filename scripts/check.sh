@@ -27,6 +27,14 @@ fi
 "$PY" scripts/asc-envoi.py --test
 
 cargo build --release
+# L'app est aussi le serveur MCP (I-s1) : lancée avec `--mcp`, elle sert sur
+# stdio sans rien démarrer de Tauri, et part dès que stdin se ferme. L'essai
+# porte sur l'exécutable release, donc sous Windows sur le sous-système
+# « windows » (pas de console) que la release publie : c'est là que des
+# tubes hérités pourraient ne pas suivre.
+app_exe="target/release/booklibre-app"
+[ -f "$app_exe" ] || app_exe="$app_exe.exe"
+"$PY" scripts/serveur-mcp-sonde.py --outils 52 -- "$app_exe" --mcp
 # Le serveur MCP compris : `crates/booklibre-mcp/tests/serveur.rs` lance le
 # binaire et lui parle en stdio, outil par outil, refus compris.
 cargo test --workspace

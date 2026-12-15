@@ -6,6 +6,7 @@
 mod apercu;
 mod commande;
 mod photos;
+pub mod serveur_mcp;
 mod signet;
 
 use booklibre_core::model::Album;
@@ -3681,6 +3682,7 @@ pub fn run() {
             voyage_analyser,
             #[cfg(not(feature = "mas"))]
             voyage_importer,
+            serveur_mcp::mcp_chemin_serveur,
             reveal_data_dir
         ])
         .build(tauri::generate_context!())
