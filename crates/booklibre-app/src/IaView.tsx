@@ -9,13 +9,15 @@
 import { useEffect, useRef, useState } from "react";
 import { CLIENTS_IA, type Plateforme } from "./ia-clients";
 import {
-  cheminServeur,
   configDe,
   inviteExemple,
+  nomDe,
   ouColler,
   plateforme,
+  serveurMcp,
   useGesteIa,
   type GesteIa,
+  type Serveur,
 } from "./ia";
 import { t, useLangue } from "./i18n";
 
@@ -24,7 +26,7 @@ const INVITE = "invite";
 
 export function IaPage({
   titre,
-  chemin,
+  serveur,
   plateforme: p,
   geste,
   copie,
@@ -33,7 +35,7 @@ export function IaPage({
   /** Le titre de l'album ouvert, cité dans la demande d'exemple. */
   titre: string;
   /** `undefined` : recherche en cours ; `null` : serveur introuvable. */
-  chemin: string | null | undefined;
+  serveur: Serveur | null | undefined;
   plateforme: Plateforme;
   /** Le dernier geste de l'IA dans cette séance, s'il y en a eu un. */
   geste: GesteIa | null;
@@ -91,9 +93,9 @@ export function IaPage({
 
         <section className="ia-brancher">
           <h3>{t("ia.brancher.titre")}</h3>
-          {chemin === undefined ? (
+          {serveur === undefined ? (
             <p className="ia-note">{t("ia.chargement")}</p>
-          ) : chemin === null ? (
+          ) : serveur === null ? (
             <div className="encart ia-introuvable">
               <p>{t("ia.introuvable")}</p>
               <p>
@@ -103,22 +105,27 @@ export function IaPage({
           ) : (
             <>
               <p className="ia-note">{t("ia.brancher.intro")}</p>
-              <p className="ia-note ia-chemin">{t("ia.chemin", { chemin })}</p>
+              <p className="ia-note ia-chemin">
+                {t("ia.chemin", { chemin: [serveur.commande, ...serveur.args].join(" ") })}
+              </p>
               {CLIENTS_IA.map((c) => {
-                const config = configDe(c, chemin, p);
+                const config = configDe(c, serveur, p);
+                const nom = nomDe(c);
                 return (
                   <article key={c.id} className="ia-client">
                     <header>
-                      <h4>{c.nom}</h4>
-                      {bouton(c.id, config, t("ia.copier.aria", { nom: c.nom }))}
+                      <h4>{nom}</h4>
+                      {bouton(c.id, config, t("ia.copier.aria", { nom }))}
                     </header>
                     <p>{ouColler(c, p)}</p>
                     <pre className="ia-code">
                       <code>{config}</code>
                     </pre>
+                    {c.aVerifier && <p className="ia-note ia-a-confirmer">{t("ia.aconfirmer")}</p>}
                   </article>
                 );
               })}
+              <p className="ia-note ia-exclus">{t("ia.exclus")}</p>
             </>
           )}
         </section>
@@ -140,14 +147,14 @@ export function IaPage({
 export function IaView({ titre }: { titre: string }) {
   useLangue();
   const geste = useGesteIa();
-  const [chemin, setChemin] = useState<string | null | undefined>(undefined);
+  const [serveur, setServeur] = useState<Serveur | null | undefined>(undefined);
   const [copie, setCopie] = useState<string | null>(null);
   const minuterie = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     let vivant = true;
-    void cheminServeur().then((c) => {
-      if (vivant) setChemin(c);
+    void serveurMcp().then((s) => {
+      if (vivant) setServeur(s);
     });
     return () => {
       vivant = false;
@@ -169,7 +176,7 @@ export function IaView({ titre }: { titre: string }) {
   return (
     <IaPage
       titre={titre}
-      chemin={chemin}
+      serveur={serveur}
       plateforme={plateforme()}
       geste={geste}
       copie={copie}

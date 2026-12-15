@@ -1,6 +1,7 @@
-// L'onglet IA, sa logique pure : le texte à copier pour chaque IA, le chemin
-// cité sans danger dans un terminal, l'invite d'exemple, l'écoute tolérante
-// des gestes et l'absence de l'onglet là où il n'a pas de sens.
+// L'onglet IA, sa logique pure : la réponse de `mcp_chemin_serveur` lue sans
+// confiance, le texte à copier pour chaque IA (commande et arguments), le
+// chemin cité sans danger, l'invite d'exemple, l'écoute tolérante des gestes
+// et l'absence de l'onglet là où il n'a pas de sens.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLIENTS_IA, type ClientIa } from "./ia-clients";
@@ -13,9 +14,12 @@ import {
   iaOfferte,
   inviteExemple,
   lireGeste,
+  lireServeur,
+  nomDe,
   ouColler,
   oublierGestes,
   plateformeDe,
+  type Serveur,
 } from "./ia";
 import { setLangue } from "./i18n";
 
@@ -25,25 +29,37 @@ afterEach(() => {
   oublierGestes();
 });
 
-const MAC = "/Applications/Booklibre.app/Contents/MacOS/booklibre-mcp";
-const WIN = "C:\\Program Files\\Booklibre\\booklibre-mcp.exe";
+const MAC: Serveur = { commande: "/Applications/Booklibre.app/Contents/MacOS/Booklibre", args: ["--mcp"] };
+const WIN: Serveur = { commande: "C:\\Program Files\\Booklibre\\Booklibre.exe", args: ["--mcp"] };
 const client = (id: string): ClientIa => CLIENTS_IA.find((c) => c.id === id)!;
 
 describe("la liste des IA", () => {
-  it("commence par les cinq de la consigne, identifiants uniques", () => {
-    expect(CLIENTS_IA.map((c) => c.nom)).toEqual([
+  it("suit la note d'I-s0 : onze IA dans son ordre, puis « Autre IA »", () => {
+    setLangue("fr");
+    expect(CLIENTS_IA.map(nomDe)).toEqual([
       "Claude Desktop",
       "Claude Code",
+      "ChatGPT (app de bureau)",
+      "Codex",
       "Cursor",
-      "VS Code",
+      "VS Code (Copilot)",
       "LM Studio",
+      "Gemini CLI",
+      "Windsurf (Devin Desktop)",
+      "Zed",
+      "Goose",
+      "Autre IA",
     ]);
     expect(new Set(CLIENTS_IA.map((c) => c.id)).size).toBe(CLIENTS_IA.length);
   });
 
-  it("porte encore le marqueur « à vérifier » tant que la liste d'I-s0 n'est pas reprise", () => {
-    // Le jour où la liste vérifiée entre, ce test tombe avec les marqueurs.
-    expect(CLIENTS_IA.every((c) => c.aVerifier)).toBe(true);
+  it("ne garde « à vérifier » que là où la note le dit", () => {
+    expect(CLIENTS_IA.filter((c) => c.aVerifier).map((c) => c.id)).toEqual([
+      "chatgpt",
+      "cursor",
+      "vscode",
+      "zed",
+    ]);
   });
 
   it("chaque entrée a sa source en https, et un fichier quand sa phrase en cite un", () => {
@@ -52,53 +68,113 @@ describe("la liste des IA", () => {
       for (const l of ["fr", "en"] as const) {
         if (c.ou[l].includes("{fichier}")) expect(c.fichier).toBeDefined();
       }
-      if (c.forme.genre === "commande") expect(c.forme.modele).toContain("{chemin}");
+      if (c.forme.genre === "commande") expect(c.forme.modele).toContain("{commande}");
     }
   });
 });
 
-describe("le texte à copier", () => {
-  it("Claude Desktop : un bloc mcpServers qui se relit, chemin compris", () => {
-    const t = configDe(client("claude-desktop"), MAC, "mac");
-    expect(JSON.parse(t)).toEqual({ mcpServers: { booklibre: { command: MAC } } });
+describe("la réponse de mcp_chemin_serveur", () => {
+  it("se lit commande et arguments", () => {
+    expect(lireServeur({ commande: MAC.commande, args: ["--mcp"] })).toEqual(MAC);
   });
 
-  it("VS Code : la clé servers et le type stdio", () => {
-    const t = configDe(client("vscode"), MAC, "mac");
-    expect(JSON.parse(t)).toEqual({ servers: { booklibre: { type: "stdio", command: MAC } } });
+  it("null, vide, commande absente ou vide : introuvable", () => {
+    for (const r of [null, undefined, "x", {}, { args: ["--mcp"] }, { commande: "" }, { commande: "  " }, { commande: 3 }])
+      expect(lireServeur(r)).toBeNull();
+  });
+
+  it("des arguments absents ou mal formés ne font pas tomber la commande", () => {
+    expect(lireServeur({ commande: "/a" })).toEqual({ commande: "/a", args: [] });
+    expect(lireServeur({ commande: "/a", args: ["--mcp", 4, null] })).toEqual({ commande: "/a", args: ["--mcp"] });
+    expect(lireServeur({ commande: "/a", args: "--mcp" })).toEqual({ commande: "/a", args: [] });
+  });
+});
+
+describe("le texte à copier", () => {
+  it("Claude Desktop : un bloc mcpServers qui se relit, commande et arguments", () => {
+    const t = configDe(client("claude-desktop"), MAC, "mac");
+    expect(JSON.parse(t)).toEqual({ mcpServers: { booklibre: { command: MAC.commande, args: ["--mcp"] } } });
+  });
+
+  it("Cursor et VS Code : le type stdio en plus", () => {
+    for (const id of ["cursor", "vscode"])
+      expect(JSON.parse(configDe(client(id), MAC, "mac"))).toEqual({
+        mcpServers: { booklibre: { type: "stdio", command: MAC.commande, args: ["--mcp"] } },
+      });
+  });
+
+  it("Zed : context_servers, avec env vide", () => {
+    expect(JSON.parse(configDe(client("zed"), MAC, "mac"))).toEqual({
+      context_servers: { booklibre: { command: MAC.commande, args: ["--mcp"], env: {} } },
+    });
   });
 
   it("un chemin Windows garde ses barres une fois le JSON relu", () => {
-    const t = configDe(client("cursor"), WIN, "windows");
+    const t = configDe(client("autre"), WIN, "windows");
     expect(t).toContain("C:\\\\Program Files");
-    expect(JSON.parse(t).mcpServers.booklibre.command).toBe(WIN);
+    expect(JSON.parse(t).mcpServers.booklibre.command).toBe(WIN.commande);
   });
 
-  it("Claude Code : une ligne, chemin nu quand il n'a rien à citer", () => {
+  it("Claude Code : chemin puis --mcp, après les deux tirets", () => {
     expect(configDe(client("claude-code"), MAC, "mac")).toBe(
-      `claude mcp add --scope user booklibre -- ${MAC}`,
+      `claude mcp add --transport stdio --scope user booklibre -- ${MAC.commande} --mcp`,
+    );
+    expect(configDe(client("claude-code"), WIN, "windows")).toBe(
+      `claude mcp add --transport stdio --scope user booklibre -- "${WIN.commande}" --mcp`,
     );
   });
 
-  it("Claude Code sous Windows : un chemin à espaces entre guillemets", () => {
-    expect(configDe(client("claude-code"), WIN, "windows")).toBe(
-      `claude mcp add --scope user booklibre -- "${WIN}"`,
+  it("Gemini CLI : les arguments qui commencent par un tiret derrière --, comme sa doc", () => {
+    expect(configDe(client("gemini-cli"), MAC, "mac")).toBe(
+      `gemini mcp add -s user booklibre ${MAC.commande} -- --mcp`,
     );
+    expect(configDe(client("gemini-cli"), { commande: "/a", args: [] }, "mac")).toBe(
+      "gemini mcp add -s user booklibre /a",
+    );
+  });
+
+  it("un chemin à espaces sur Mac est cité", () => {
+    expect(configDe(client("claude-code"), { commande: "/Users/a b/Booklibre", args: ["--mcp"] }, "mac")).toBe(
+      "claude mcp add --transport stdio --scope user booklibre -- '/Users/a b/Booklibre' --mcp",
+    );
+  });
+
+  it("Codex et ChatGPT : un TOML en chaîne littérale, avec cinq minutes par outil", () => {
+    expect(configDe(client("codex"), MAC, "mac")).toBe(
+      `[mcp_servers.booklibre]\ncommand = '${MAC.commande}'\nargs = ["--mcp"]\ntool_timeout_sec = 300`,
+    );
+    // Littérale : les barres de Windows restent telles quelles.
+    expect(configDe(client("codex"), WIN, "windows")).toContain(`command = '${WIN.commande}'`);
+    expect(configDe(client("chatgpt"), MAC, "mac")).toBe(configDe(client("codex"), MAC, "mac"));
+  });
+
+  it("Codex : un chemin à apostrophe passe en chaîne échappée", () => {
+    const s = { commande: "C:\\Users\\l'ami \"x\"\\Booklibre.exe", args: ["--mcp"] };
+    expect(configDe(client("codex"), s, "windows")).toContain(
+      'command = "C:\\\\Users\\\\l\'ami \\"x\\"\\\\Booklibre.exe"',
+    );
+  });
+
+  it("Goose : la clé extensions, cmd et args cités", () => {
+    const y = configDe(client("goose"), { commande: "/Users/l'ami/Booklibre", args: ["--mcp"] }, "mac");
+    expect(y).toContain("cmd: '/Users/l''ami/Booklibre'");
+    expect(y).toContain("args: ['--mcp']");
+    expect(y).toMatch(/^extensions:\n {2}booklibre:\n {4}type: stdio/);
   });
 });
 
 describe("citer un chemin pour un terminal", () => {
   it("laisse un chemin sans caractère spécial tel quel", () => {
-    expect(citer(MAC, "mac")).toBe(MAC);
+    expect(citer(MAC.commande, "mac")).toBe(MAC.commande);
   });
 
   it("met entre apostrophes sur Mac, et n'y laisse rien s'échapper", () => {
-    expect(citer("/Users/a b/booklibre-mcp", "mac")).toBe("'/Users/a b/booklibre-mcp'");
+    expect(citer("/Users/a b/x", "mac")).toBe("'/Users/a b/x'");
     expect(citer("/Users/l'ami/$x", "mac")).toBe("'/Users/l'\\''ami/$x'");
   });
 
   it("met entre guillemets sous Windows", () => {
-    expect(citer(WIN, "windows")).toBe(`"${WIN}"`);
+    expect(citer(WIN.commande, "windows")).toBe(`"${WIN.commande}"`);
   });
 });
 
@@ -117,7 +193,14 @@ describe("où coller", () => {
 
   it("rend le fichier seul, ou rien quand l'IA ouvre le sien", () => {
     expect(fichierDe(client("cursor"), "mac")).toBe("~/.cursor/mcp.json");
-    expect(fichierDe(client("vscode"), "mac")).toBeNull();
+    expect(fichierDe(client("lm-studio"), "mac")).toBeNull();
+  });
+
+  it("nomme « Autre IA » dans les deux langues", () => {
+    setLangue("fr");
+    expect(nomDe(client("autre"))).toBe("Autre IA");
+    setLangue("en");
+    expect(nomDe(client("autre"))).toBe("Another AI");
   });
 });
 

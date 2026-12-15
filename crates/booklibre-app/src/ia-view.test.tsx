@@ -7,25 +7,27 @@ import { afterEach, describe, expect, it } from "vitest";
 import { IaPage } from "./IaView";
 import { CLIENTS_IA } from "./ia-clients";
 import { Lang, setLangue } from "./i18n";
-import type { GesteIa } from "./ia";
+import { nomDe } from "./ia";
+import type { GesteIa, Serveur } from "./ia";
 import type { Plateforme } from "./ia-clients";
 
 afterEach(() => setLangue("en"));
 
-const MAC = "/Applications/Booklibre.app/Contents/MacOS/booklibre-mcp";
+const MAC = "/Applications/Booklibre.app/Contents/MacOS/Booklibre";
+const SERVEUR: Serveur = { commande: MAC, args: ["--mcp"] };
 
 function rendu(
   lang: Lang,
-  o: { chemin?: string | null | undefined; geste?: GesteIa | null; plateforme?: Plateforme; copie?: string | null } = {},
+  o: { serveur?: Serveur | null | undefined; geste?: GesteIa | null; plateforme?: Plateforme; copie?: string | null } = {},
 ): string {
-  // `chemin: undefined` est un état (la recherche), pas un oubli : pas de défaut.
-  const chemin = "chemin" in o ? o.chemin : MAC;
+  // `serveur: undefined` est un état (la recherche), pas un oubli : pas de défaut.
+  const serveur = "serveur" in o ? o.serveur : SERVEUR;
   const { geste = null, plateforme = "mac", copie = null } = o;
   setLangue(lang);
   return renderToStaticMarkup(
     <IaPage
       titre="Corse"
-      chemin={chemin}
+      serveur={serveur}
       plateforme={plateforme}
       geste={geste}
       copie={copie}
@@ -74,9 +76,11 @@ describe("le chemin du serveur", () => {
   it("rempli : un bloc et un bouton Copier par IA, le chemin dans chaque texte", () => {
     const h = rendu("fr");
     const t = texte(h);
-    for (const c of CLIENTS_IA) expect(t).toContain(c.nom);
-    expect(t).toContain(`claude mcp add --scope user booklibre -- ${MAC}`);
+    for (const c of CLIENTS_IA) expect(t).toContain(nomDe(c));
+    expect(t).toContain(`claude mcp add --transport stdio --scope user booklibre -- ${MAC} --mcp`);
     expect(t).toContain(`"command": "${MAC}"`);
+    expect(t).toContain(`Ce que votre IA lance : ${MAC} --mcp`);
+    expect(t).toContain("ChatGPT dans le navigateur et Perplexity");
     expect(t).toContain("~/Library/Application Support/Claude/claude_desktop_config.json");
     // Cinq IA plus l'invite d'exemple.
     expect(h.match(/aria-label="Copier /g)).toHaveLength(CLIENTS_IA.length + 1);
@@ -89,7 +93,7 @@ describe("le chemin du serveur", () => {
 
   it("absent : la phrase, aucun texte de configuration, et l'invite reste", () => {
     for (const lang of ["fr", "en"] as const) {
-      const h = rendu(lang, { chemin: null });
+      const h = rendu(lang, { serveur: null });
       const t = texte(h);
       expect(t).toContain(lang === "fr" ? "Serveur introuvable dans cette version" : "Server not found in this version");
       expect(t).not.toContain("mcpServers");
@@ -99,7 +103,7 @@ describe("le chemin du serveur", () => {
   });
 
   it("pendant la recherche : ni configuration, ni « introuvable »", () => {
-    const t = texte(rendu("fr", { chemin: undefined }));
+    const t = texte(rendu("fr", { serveur: undefined }));
     expect(t).toContain("Recherche du serveur");
     expect(t).not.toContain("introuvable");
     expect(t).not.toContain("mcpServers");
@@ -108,6 +112,15 @@ describe("le chemin du serveur", () => {
   it("le bouton de ce qu'on vient de copier dit « Copié »", () => {
     const h = rendu("fr", { copie: "cursor" });
     expect(h.match(/>Copié</g)).toHaveLength(1);
+  });
+});
+
+describe("les indications à confirmer", () => {
+  it("une ligne discrète par IA que la note n'a pas pu vérifier, et pas plus", () => {
+    setLangue("fr");
+    const h = rendu("fr");
+    expect(h.match(/ia-a-confirmer/g)).toHaveLength(CLIENTS_IA.filter((c) => c.aVerifier).length);
+    expect(texte(rendu("en"))).toContain("not yet tried on a real machine");
   });
 });
 
