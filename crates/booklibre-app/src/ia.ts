@@ -9,6 +9,7 @@
 // appliqué pour l'IA. L'un comme l'autre peut manquer à une version : l'onglet
 // le dit, il ne plante pas.
 
+import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { inTauri } from "./bridge";
 import { langue, t } from "./i18n";
@@ -129,7 +130,6 @@ export function inviteExemple(titre: string): string {
 export async function serveurMcp(): Promise<Serveur | null> {
   if (!inTauri) return SERVEUR_DU_HARNAIS;
   try {
-    const { invoke } = await import("@tauri-apps/api/core");
     return lireServeur(await invoke<unknown>("mcp_chemin_serveur"));
   } catch {
     return null;
