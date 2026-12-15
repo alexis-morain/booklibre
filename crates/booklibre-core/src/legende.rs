@@ -9,6 +9,7 @@
 //! It also holds the one wording of a photo's own date (`date_de`), which
 //! the caption editor proposes and the « Dater » button writes.
 
+use crate::confinement::Racine;
 use crate::langue::Langue;
 use crate::meta;
 use crate::model::{Album, FormatDate, Legendes, Mention};
@@ -42,13 +43,16 @@ pub fn proposition(album: &Album, planche: usize, langue: Langue) -> Option<Stri
         .unwrap_or(album.spreads.len());
     let titre = album.spreads[start].caption.as_deref().unwrap_or("");
 
-    let root = Path::new(&album.root);
+    let racine = Racine::new(Path::new(&album.root));
     let faits = |spreads: &[crate::model::Spread]| {
         let mut points = Vec::new();
         let mut jours: Vec<NaiveDate> = Vec::new();
         for s in spreads {
             for slot in &s.slots {
-                let m = meta::read(&root.join(&slot.src));
+                let Ok(chemin) = racine.chemin(&slot.src) else {
+                    continue;
+                };
+                let m = meta::read(&chemin);
                 if let Some(gps) = m.gps {
                     points.push(gps);
                 }
@@ -76,7 +80,12 @@ pub fn proposition(album: &Album, planche: usize, langue: Langue) -> Option<Stri
 /// or the original is gone. The one wording of a photo's date: the caption
 /// editor proposes it, the « Dater » button writes it.
 pub fn date_de(root: &Path, src: &str, langue: Langue) -> Option<String> {
-    let path = root.join(src);
+    date_sous(&Racine::new(root), src, langue)
+}
+
+/// [`date_de`] sous une racine déjà canonisée, pour tout un album.
+fn date_sous(racine: &Racine, src: &str, langue: Langue) -> Option<String> {
+    let path = racine.chemin(src).ok()?;
     if !path.is_file() {
         return None;
     }
@@ -88,13 +97,13 @@ pub fn date_de(root: &Path, src: &str, langue: Langue) -> Option<String> {
 /// captions in one step. A photo without an entry is one the status line
 /// counts as having no trusted date.
 pub fn dates_fiables(album: &Album, langue: Langue) -> BTreeMap<String, String> {
-    let root = Path::new(&album.root);
+    let racine = Racine::new(Path::new(&album.root));
     let mut dates = BTreeMap::new();
     for slot in album.spreads.iter().flat_map(|s| &s.slots) {
         if dates.contains_key(&slot.src) {
             continue;
         }
-        if let Some(d) = date_de(root, &slot.src, langue) {
+        if let Some(d) = date_sous(&racine, &slot.src, langue) {
             dates.insert(slot.src.clone(), d);
         }
     }
@@ -107,7 +116,12 @@ pub fn dates_fiables(album: &Album, langue: Langue) -> BTreeMap<String, String> 
 /// [`places::MAX_KM`]. Demandés ensemble et connus à moitié, on écrit la
 /// moitié connue.
 pub fn mention(root: &Path, src: &str, reglage: &Legendes) -> Option<String> {
-    let path = root.join(src);
+    mention_sous(&Racine::new(root), src, reglage)
+}
+
+/// [`mention`] sous une racine déjà canonisée, pour tout un album.
+fn mention_sous(racine: &Racine, src: &str, reglage: &Legendes) -> Option<String> {
+    let path = racine.chemin(src).ok()?;
     if !path.is_file() {
         return None;
     }
@@ -127,14 +141,14 @@ pub fn mentions(album: &Album, reglage: &Legendes, srcs: &[String]) -> BTreeMap<
     if let Some(table) = mentions_du_voyage(album, reglage) {
         return table;
     }
-    let root = Path::new(&album.root);
+    let racine = Racine::new(Path::new(&album.root));
     let mut table = BTreeMap::new();
     let posees = album.spreads.iter().flat_map(|s| &s.slots).map(|s| &s.src);
     for src in posees.chain(srcs.iter()) {
         if table.contains_key(src) {
             continue;
         }
-        if let Some(t) = mention(root, src, reglage) {
+        if let Some(t) = mention_sous(&racine, src, reglage) {
             table.insert(src.clone(), t);
         }
     }

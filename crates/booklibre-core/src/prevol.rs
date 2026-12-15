@@ -654,9 +654,12 @@ fn original_dimensions(album: &Album) -> HashMap<String, (u32, u32)> {
     }
     srcs.sort_unstable();
     srcs.dedup();
+    // Un src refusé (hors du dossier des photos) n'est pas mesuré : il n'a
+    // pas de taille ici, et l'export le refusera en le nommant.
+    let racine = crate::confinement::Racine::new(&root);
     srcs.par_iter()
         .filter_map(|src| {
-            let p = root.join(src);
+            let p = racine.chemin(src).ok()?;
             let m = meta::read(&p);
             let taille = heic::oriente(heic::dimensions(&p).ok()?, m.orientation);
             Some(((*src).to_string(), taille))

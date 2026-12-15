@@ -326,6 +326,8 @@ pub fn render_print_pdf(
         root.display()
     );
 
+    let racine = crate::confinement::Racine::new(&root);
+
     let g = pdf::geometry(&album);
     let total: usize = album.spreads.iter().map(|s| s.slots.len()).sum();
     let mut done = 0usize;
@@ -359,7 +361,9 @@ pub fn render_print_pdf(
                 continue;
             };
             anyhow::ensure!(!cancel(), "export annulé");
-            let path = root.join(src);
+            let path = racine
+                .chemin(src)
+                .with_context(|| format!("planche {}", i + 1))?;
             let orientation = meta::read(&path).orientation;
             // The rectangle the press receives, which is the composed one
             // widened by the fold bleed when this photograph runs to the fold.
@@ -434,6 +438,7 @@ pub fn render_spread_pdf(
         "dossier de photos introuvable : {} (déplacé ou disque absent ?)",
         root.display()
     );
+    let racine = crate::confinement::Racine::new(&root);
     let g = pdf::geometry(album);
     let scene = scene::Scene::of(spread, &g);
     let mut assets = Vec::with_capacity(spread.slots.len());
@@ -444,7 +449,9 @@ pub fn render_spread_pdf(
         else {
             continue;
         };
-        let path = root.join(src);
+        let path = racine
+            .chemin(src)
+            .with_context(|| format!("planche {}", index + 1))?;
         let orientation = meta::read(&path).orientation;
         let asset = print_asset_a(
             &path,

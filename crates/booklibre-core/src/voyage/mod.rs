@@ -280,7 +280,23 @@ pub fn lire(dossier: &Path) -> Result<Voyage, ErreurFichier> {
             trouvee: entete.version,
         });
     }
-    serde_json::from_str(&texte).map_err(|e| ErreurFichier::Illisible(e.to_string()))
+    let voyage: Voyage =
+        serde_json::from_str(&texte).map_err(|e| ErreurFichier::Illisible(e.to_string()))?;
+    // Le nom d'une photo est un nom de fichier du dossier, jamais un chemin :
+    // le remplacement par les originaux écrit et renomme sous ce nom, et un
+    // `voyage.json` se modifie à la main.
+    if let Some(p) = voyage
+        .etapes
+        .iter()
+        .flat_map(|e| &e.photos)
+        .find(|p| !crate::thumb::nom_propre(&p.fichier))
+    {
+        return Err(ErreurFichier::Illisible(format!(
+            "nom de photo refusé : {:?}",
+            p.fichier
+        )));
+    }
+    Ok(voyage)
 }
 
 #[cfg(test)]

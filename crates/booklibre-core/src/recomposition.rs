@@ -107,13 +107,17 @@ pub fn recomposer(dir: &Path, opts: Recomposition) -> Result<BuildReport> {
     // Pinned spreads keep their place through a capture-time anchor. A
     // photo-less spread (texte, vide) inherits the time of the spread
     // before it, so it stays glued to its chapter.
+    // Un src refusé (hors du dossier) n'a pas d'heure : la planche prend
+    // celle d'avant, comme une planche sans photo.
+    let racine = crate::confinement::Racine::new(&root);
     let mut pinned = Vec::new();
     let mut last: Option<chrono::NaiveDateTime> = None;
     for spread in &album.spreads {
         let t = spread
             .slots
             .first()
-            .map(|sl| crate::meta::read(&root.join(&sl.src)).taken)
+            .and_then(|sl| racine.chemin(&sl.src).ok())
+            .map(|p| crate::meta::read(&p).taken)
             .or(last);
         if spread.pinned() {
             pinned.push((spread.clone(), t));

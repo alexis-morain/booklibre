@@ -15,13 +15,19 @@ pub const THUMB_SIZE: u32 = 1600;
 /// album folder is what people share: a value of `../../etc/passwd` used to
 /// be joined as-is by six readers, none of which had the closed-set guard
 /// the police file and the album id already have. A name is a name — no
-/// separator, no `.`, no `..`, nothing empty — or it is nothing.
+/// separator, no `.`, no `..`, nothing empty — or it is nothing. And a link
+/// that leads out of the cache is not a thumbnail (`confinement`): the
+/// preview PDF, which can be shared, is made of these files.
 pub fn chemin(dir: &Path, name: &str) -> Option<PathBuf> {
-    nom_propre(name).then(|| dir.join(".cache").join("thumbs").join(name))
+    if !nom_propre(name) {
+        return None;
+    }
+    crate::confinement::dans(&dir.join(".cache").join("thumbs"), name).ok()
 }
 
-/// The rule itself, shared with the photo sheet, which validates a `src`
-/// the same way before joining it to `album.root`.
+/// A bare file name: no separator, no `.` or `..`, nothing empty. The cache
+/// and a travel's photo names use it; a photo `src`, which may sit in a
+/// subfolder, goes through `confinement` instead.
 pub fn nom_propre(name: &str) -> bool {
     !name.is_empty()
         && name != "."

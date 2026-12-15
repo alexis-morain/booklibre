@@ -625,9 +625,9 @@ pub fn find_photos(racines: &Racines, album: &str, f: Recherche<'_>) -> R {
         None => true,
         Some(m) => champ.is_some_and(|c| c.to_lowercase().contains(&m.to_lowercase())),
     };
-    let racine = Path::new(&a.root);
+    let racine = booklibre_core::confinement::Racine::new(Path::new(&a.root));
     let date_de = |src: &str| -> Option<booklibre_core::chrono::NaiveDate> {
-        let p = racine.join(src);
+        let p = racine.chemin(src).ok()?;
         if !p.is_file() {
             return None;
         }

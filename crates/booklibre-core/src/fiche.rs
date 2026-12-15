@@ -4,12 +4,11 @@
 //! sharpness and exposure the quality alert reads (`qualite::mesure_photo`:
 //! the relevé when the album carries one, the thumbnail otherwise). Read on demand for one photo, never during composition.
 //!
-//! Two doors, and the front end never holds a path: a `src` is the bare
-//! file name `album.json` names a photo by, validated the way `thumb::chemin`
-//! validates a cache name, and the path is formed here from `album.root`.
-//! Revealing the original in the file manager goes one step further —
-//! canonical path, then the album root as prefix — because a symbolic link
-//! inside the folder can point anywhere on the disk.
+//! Two doors, and the front end never holds a path: a `src` is the path
+//! `album.json` names a photo by, relative to `album.root`, and it is joined
+//! here through `confinement` and nowhere else. Revealing the original in
+//! the file manager hands over the canonical path, checked again against the
+//! canonical album root.
 
 use crate::heic;
 use crate::meta;
@@ -58,14 +57,12 @@ pub struct Lieu {
     pub pays: String,
 }
 
-/// The original a `src` names, under `root`. Refused unless `src` is a bare
-/// file name: `album.json` is hand-editable, so a value that joins as a
-/// path would be a path traversal.
+/// The original a `src` names, under `root`, by the project's one rule
+/// (`confinement`): `album.json` is hand-editable, so a value that joins as
+/// an absolute path, climbs out with `..` or follows a link out of the folder
+/// is refused. A photo of a subfolder is a photo of the album.
 pub fn original(root: &Path, src: &str) -> Result<PathBuf> {
-    if !crate::thumb::nom_propre(src) {
-        bail!("nom de photo refusé : {src:?}");
-    }
-    Ok(root.join(src))
+    Ok(crate::confinement::dans(root, src)?)
 }
 
 /// The canonical path to reveal for a `src`, refused when it does not sit

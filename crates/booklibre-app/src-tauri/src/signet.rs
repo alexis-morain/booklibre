@@ -97,7 +97,13 @@ pub fn dossier_revu(root: &Path, choisi: &Path, srcs: &[String]) -> Result<(), S
             root.file_name().unwrap_or_default().to_string_lossy()
         ));
     }
-    let manquantes = srcs.iter().filter(|s| !choisi.join(s).is_file()).count();
+    // Un src qui sort du dossier (`confinement`) compte comme une photo
+    // manquante : il ne prouve rien sur le dossier choisi.
+    let racine = booklibre_core::confinement::Racine::new(choisi);
+    let manquantes = srcs
+        .iter()
+        .filter(|s| !racine.chemin(s).is_ok_and(|p| p.is_file()))
+        .count();
     if manquantes == 0 {
         Ok(())
     } else {
@@ -257,6 +263,22 @@ mod tests {
             "a.jpg".to_string(),
             "b.jpg".to_string(),
             "c.jpg".to_string(),
+        ];
+        let e = dossier_revu(Path::new("/x/corse-2013"), &choisi, &srcs).unwrap_err();
+        assert_eq!(e, "refus-revoir:manquantes:2:3");
+    }
+
+    /// Un src qui sort du dossier choisi ne compte pas comme présent, même
+    /// si le fichier existe à côté : il ne prouve rien sur ce dossier.
+    #[test]
+    fn un_src_qui_sort_du_dossier_ne_compte_pas() {
+        let choisi = dossier("evasion", "corse-2013", &["a.jpg"]);
+        std::fs::write(choisi.parent().unwrap().join("dehors.jpg"), b"x").unwrap();
+        let dehors = choisi.parent().unwrap().join("dehors.jpg");
+        let srcs = vec![
+            "a.jpg".to_string(),
+            "../dehors.jpg".to_string(),
+            dehors.to_string_lossy().to_string(),
         ];
         let e = dossier_revu(Path::new("/x/corse-2013"), &choisi, &srcs).unwrap_err();
         assert_eq!(e, "refus-revoir:manquantes:2:3");

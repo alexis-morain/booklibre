@@ -202,7 +202,7 @@ fn render_cover_pdf_at(
             "dossier de photos introuvable : {} (déplacé ou disque absent ?)",
             root.display()
         );
-        let src = root.join(&slot.src);
+        let src = crate::confinement::dans(&root, &slot.src).context("photo de couverture")?;
         let rect = photo_rect(&g);
         let orientation = meta::read(&src).orientation;
         // The adjustment is keyed by source, so a photo on the cover and on
@@ -388,7 +388,8 @@ pub(crate) fn add_cover_page(
                     "dossier de photos introuvable : {} (déplacé ou disque absent ?)",
                     root.display()
                 );
-                let src = root.join(&slot.src);
+                let src =
+                    crate::confinement::dans(&root, &slot.src).context("photo de couverture")?;
                 let rect = leaf_photo_rect(&g);
                 let orientation = meta::read(&src).orientation;
                 let asset = print::print_asset(
@@ -804,7 +805,7 @@ fn draw_back_photo(
         "dossier de photos introuvable : {} (déplacé ou disque absent ?)",
         root.display()
     );
-    let src = root.join(&p.photo.src);
+    let src = crate::confinement::dans(&root, &p.photo.src).context("photo de quatrième")?;
     let rect = cadre_quatrieme(&g.back, p);
     let asset = print::print_asset(
         &src,

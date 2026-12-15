@@ -745,7 +745,9 @@ pub fn face_album(dir: &Path, fichier: Option<&str>) -> FaceAlbum {
             defaut: Some(REFUS_FICHIER_ABSENT),
         };
     }
-    let Ok(data) = std::fs::read(dir.join(nom)) else {
+    // The name is right; a link that leads out of the album's folder is not
+    // the album's face (`confinement`), and reads as a missing file.
+    let Some(data) = lire_a_cote(dir, nom) else {
         return FaceAlbum {
             face: face_projet(),
             defaut: Some(REFUS_FICHIER_ABSENT),
@@ -764,6 +766,14 @@ pub fn face_album(dir: &Path, fichier: Option<&str>) -> FaceAlbum {
             defaut: Some(code),
         },
     }
+}
+
+/// The bytes of a face file beside `album.json`, its name already checked
+/// against the grammar. Read through `confinement`: the right name made a
+/// link out of the album's folder is not the album's face, and reads as a
+/// missing file.
+pub fn lire_a_cote(dir: &Path, nom: &str) -> Option<Vec<u8>> {
+    std::fs::read(crate::confinement::dans(dir, nom).ok()?).ok()
 }
 
 /// Le code de refus d'une face dont les octets ne sont pas ceux que la fiche
@@ -983,7 +993,7 @@ pub fn face_objet(dir: &Path, police: &crate::model::Police) -> FaceAlbum {
             defaut: Some(REFUS_FICHIER_ABSENT),
         };
     }
-    let Ok(data) = std::fs::read(dir.join(&police.fichier)) else {
+    let Some(data) = lire_a_cote(dir, &police.fichier) else {
         return FaceAlbum {
             face: face_projet(),
             defaut: Some(REFUS_FICHIER_ABSENT),
