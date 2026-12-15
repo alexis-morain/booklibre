@@ -6,6 +6,7 @@
 mod apercu;
 mod commande;
 mod photos;
+mod pont;
 pub mod serveur_mcp;
 mod signet;
 
@@ -71,11 +72,12 @@ struct AppState {
 fn changer_de_marqueur(tenu: &mut Option<PathBuf>, nouveau: Option<&Path>) {
     if let Some(ancien) = tenu.take() {
         if Some(ancien.as_path()) != nouveau {
-            booklibre_core::ouvert::retirer(&ancien);
+            pont::retirer(&ancien);
         }
     }
     if let Some(dir) = nouveau {
-        if let Err(e) = booklibre_core::ouvert::poser(dir) {
+        // Le marqueur porte le pont vers le serveur MCP (D6).
+        if let Err(e) = pont::poser(dir) {
             booklibre_core::log::line(&format!("marqueur d'album ouvert : {e}"));
         }
         *tenu = Some(dir.to_path_buf());
@@ -3561,6 +3563,7 @@ pub fn run() {
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
             app.manage(AppState::default());
+            pont::installer(app.handle().clone());
             // The file log the report channel will quote: errors and long
             // stages, rotating, path-scrubbed. Failing to open it must not
             // stop the app, an unlogged session beats no session.
@@ -3579,6 +3582,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_album,
             fermer_album,
+            pont::mcp_repondre,
             theme_faces,
             reparer_police,
             theme_face_octets,
@@ -3717,6 +3721,9 @@ mod tests {
     /// fonction du moteur (`ouvert::ouvert_ailleurs`).
     #[test]
     fn le_marqueur_suit_l_album_ouvert() {
+        let _v = pont::VERROU_DE_TEST
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let base = std::env::temp_dir().join(format!("booklibre-marque-{}", std::process::id()));
         let (a, b) = (base.join("a"), base.join("b"));
         let _ = std::fs::remove_dir_all(&base);

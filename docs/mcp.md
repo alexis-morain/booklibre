@@ -105,7 +105,7 @@ These hold for every tool and are the only place they are written down.
   `{from, to}`), `spreads_touched` (numbers in the album after the edit), `spreads_removed` (numbers
   before it) and `changes`, one `{spread, field, from, to}` per changed field (paths count list items
   from 1: `slots.1.zoom`; at most 60, then `truncated`). A failing operation fails the same way. An
-  album open in the app can be tried (nothing is written). `recompose_album` tries on a copy of the
+  album open in the app is tried on what the app shows (nothing is written). `recompose_album` tries on a copy of the
   album's small files in the system temp folder and gives only the summary (no per-field diff).
   `preview: true` (only with `dry_run`; refused otherwise) adds the **real render** of each touched
   spread, drawn from the in-memory state: one PNG per spread after the JSON block, three at most
@@ -134,7 +134,8 @@ These hold for every tool and are the only place they are written down.
   `layout_not_allowed`, `text_page`, `not_a_text_page`, `not_a_text_block`, `glued_page`,
   `no_room`, `target_full`, `target_text`, `source_breaks`, `duplicate`, `spread_locked`,
   `unknown_sticker`, `unknown_ornament`, `unknown_printer_profile`, `render_error`, `album_ambiguous`,
-  `album_not_found`, `outside_roots`, `album_open_in_app`, `nothing_to_undo`, `nothing_to_redo`,
+  `album_not_found`, `outside_roots`, `album_open_in_app`, `app_not_responding`,
+  `last_change_by_hand`, `next_redo_by_hand`, `nothing_to_undo`, `nothing_to_redo`,
   `no_reference`, `no_composition_facts`, ...). The message says which tool or argument to fix and
   the values that are allowed. A failed operation of `apply_edits` adds `operation` (its number)
   and `op` (its name).
@@ -308,11 +309,21 @@ starts with `REAL RENDER` or `MOCKUP`.
 - **The mockup (`mode: "mockup"`) is a sketch.** Photos are drawn from their thumbnails at their
   crop, without colour adjustments. Texts, ornaments and stickers are numbered colour blocks: no
   font is rendered. The trim is a dotted frame, the fold a dotted line.
-- **An album open in the app cannot be written.** The app marks the album it has open
-  (`.booklibre-ouvert` in its folder) and the server refuses every write while that app is
-  running: the app writes the album on its own a second after each change, and would silently
-  overwrite the server's work. Close the album in the app (File → Close album), or work on a
-  copy. Reading is always allowed. A mark left by an app that crashed is ignored. The view tools write only their cache.
+- **An album open in the app is edited through the app.** The app marks the album it has open
+  (`.booklibre-ouvert` in its folder) with the address of a local channel (a Unix socket on macOS,
+  a named pipe on Windows; never a network port) and a random token. While that app is running the
+  server does not write `album.json`: it reads the album the app shows, applies the edit with the
+  same engine, and hands the result to the app, which shows it at once, saves it and keeps it in its
+  own history as « AI: … » (⌘Z undoes it). The answer then says `"applied_in_app": true` and has no
+  `history_id`. If the person edited the album in between, the app refuses the hand-over and the
+  server starts again on the album as it now is: nothing of either is lost. Reads and `view_spread`
+  see what the app shows (falling back to the file if the app does not answer). `undo`, `redo` and
+  `history` use the app's history (`"in_app": true`); `undo` and `redo` only reverse **your** edits
+  (`last_change_by_hand`, `next_redo_by_hand` otherwise). `export_pdf` first asks the app to save.
+  `recompose_album` is refused (`album_open_in_app`): it rebuilds the whole book, the person
+  recomposes in the app. An app that does not answer within 8 s gives `app_not_responding` and
+  nothing is written; an older app without the channel gives `album_open_in_app`. A mark left by an
+  app that crashed is ignored. The view tools write only their cache.
 - **Not covered, on purpose.** Ordering, quotes, the published preview, the relay and the
   import from Apple Photos: money, publication and the network stay with you, in the app.
 - **Not covered yet.** The font of the back-cover text and the font of a single text block (a font

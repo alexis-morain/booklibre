@@ -21,6 +21,9 @@ walkdir.workspace = true
 ureq.workspace = true
 rusty-s3.workspace = true
 jiff.workspace = true
+# Le jeton du pont vers l'app (`pont`) : l'aléa du système. Déjà dans le
+# Cargo.lock (0.3, MIT OR Apache-2.0) : aucune licence neuve.
+getrandom = "0.3"
 
 # Le vrai dossier personnel (`maison`), que `$HOME` cache sous le bac à sable
 # du Mac App Store. Déjà dans le Cargo.lock : aucune licence neuve.
@@ -30,4 +33,13 @@ libc = "0.2"
 # Le marqueur d'un album ouvert (`ouvert`) demande si un processus vit. Déjà
 # dans le Cargo.lock par d'autres crates : aucune licence neuve.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+# Le pont vers l'app (`pont`) y ajoute le tube nommé et sa liste d'accès.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_System_Pipes",
+    "Win32_System_IO",
+    "Win32_Storage_FileSystem",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+] }

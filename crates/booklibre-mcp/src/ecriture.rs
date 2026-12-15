@@ -1,5 +1,9 @@
 //! Le chemin unique de toute écriture (décision 8), et l'historique.
 //!
+//! **L'album ouvert dans l'app** ne s'écrit pas ici : le geste part par le pont
+//! (`app`), et l'historique est celui de l'app. Ce qui suit vaut pour l'album
+//! fermé.
+//!
 //! Avant : l'album n'est pas ouvert dans l'app (`ouvert`), il est migré si
 //! besoin. Pendant : l'écriture de l'app quand elle n'élague pas
 //! (`enregistrer(…, elaguer = false)`) : la face du livre réparée, puis
@@ -12,7 +16,9 @@
 //! l'état courant sur la pile de refaire ; `redo` fait l'inverse. L'app ignore
 //! ce dossier.
 
+use crate::app;
 use crate::erreur::Erreur;
+use crate::libelles::Libelle;
 use booklibre_core::model::Album;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -59,17 +65,17 @@ fn es(e: impl std::fmt::Display, f: &Path) -> Erreur {
     Erreur::new("io_error", format!("{}: {e}", f.display()))
 }
 
-/// Le refus d'un album ouvert dans l'app, en clair.
+/// Le refus d'écrire le fichier d'un album ouvert dans l'app : ce qui passe
+/// par le pont l'a déjà quitté, ceci est le filet (l'app vient de l'ouvrir
+/// entre deux lectures du marqueur, ou une app d'avant le pont).
 pub fn verifier_libre(dir: &Path) -> Result<(), Erreur> {
-    match booklibre_core::ouvert::ouvert_ailleurs(dir) {
-        None => Ok(()),
-        Some(m) => Err(Erreur::new(
+    match app::etat(dir) {
+        app::Etat::Ferme => Ok(()),
+        app::Etat::SansPont(pid) => Err(app::refus_sans_pont(pid)),
+        app::Etat::Pont(_) => Err(Erreur::new(
             "album_open_in_app",
-            format!(
-                "album open in Booklibre (process {}): close it there (File → Close album), \
-                 or work on a copy. Reading is still allowed.",
-                m.pid
-            ),
+            "this album is open in Booklibre: this step cannot run while it is open (or the album \
+             was opened just now: try again, edits go through the app).",
         )),
     }
 }
@@ -81,6 +87,11 @@ pub fn lire(dir: &Path) -> Result<Album, Erreur> {
     let texte = std::fs::read_to_string(&f).map_err(|e| es(e, &f))?;
     let brut: serde_json::Value = serde_json::from_str(&texte)
         .map_err(|e| Erreur::new("album_unreadable", format!("album.json unreadable: {e}")))?;
+    album_de_valeur(brut)
+}
+
+/// Un album lu en JSON, du disque ou de l'app, sous la même règle de schéma.
+pub fn album_de_valeur(brut: serde_json::Value) -> Result<Album, Erreur> {
     if let Some(v) = brut.get("version").and_then(|v| v.as_u64()) {
         if v > booklibre_core::model::SCHEMA as u64 {
             return Err(Erreur::new(
@@ -265,7 +276,14 @@ pub fn preparer(dir: &Path, exiger_libre: bool) -> Result<Prepare, Erreur> {
 
 /// Pour ce qui lit l'album sur le disque (l'export, la recomposition) : la
 /// migration est écrite, et dite.
+///
+/// L'album ouvert dans l'app : elle l'écrit d'abord, tel qu'elle le montre
+/// (elle l'a migré en l'ouvrant).
 pub fn migrer_sur_disque(dir: &Path) -> Result<Option<u32>, Erreur> {
+    if let app::Etat::Pont(l) = app::etat(dir) {
+        l.enregistrer()?;
+        return Ok(None);
+    }
     verifier_libre(dir)?;
     Ok(booklibre_core::build::migrate_album_folder(dir)
         .map_err(Erreur::moteur)?
@@ -441,6 +459,50 @@ pub struct Retouche<T> {
     /// change, ou le dessiner, sans l'écrire.
     pub avant: Album,
     pub apres: Album,
+    /// Le geste est passé par l'app qui tient l'album ouvert : c'est elle qui
+    /// l'a écrit, et son historique qui le garde.
+    pub app: bool,
+}
+
+/// Combien de fois un geste se refait quand la personne retouche l'album dans
+/// l'app entre la lecture et la pose.
+const ESSAIS_PAR_L_APP: usize = 8;
+
+/// Le geste par l'app : lire l'album qu'elle montre, l'y appliquer, le lui
+/// rendre s'il part encore de la même révision, sinon recommencer.
+fn retoucher_par_l_app<T>(
+    lien: &app::Lien,
+    tool: &str,
+    summary: &str,
+    libelle: &Libelle,
+    a_blanc: bool,
+    geste: &mut impl FnMut(&mut Album) -> Result<T, Erreur>,
+) -> Result<Retouche<T>, Erreur> {
+    for _ in 0..ESSAIS_PAR_L_APP {
+        let (revision, avant) = lien.lire()?;
+        let mut album = avant.clone();
+        let resultat = geste(&mut album)?;
+        let change = serde_json::to_value(&album).ok() != serde_json::to_value(&avant).ok();
+        if change && !a_blanc {
+            match lien.poser(revision, &album, tool, summary, libelle)? {
+                app::Pose::Appliquee => {}
+                app::Pose::Conflit => continue,
+            }
+        }
+        return Ok(Retouche {
+            resultat,
+            change,
+            id: None,
+            migre_de: None,
+            avant,
+            apres: album,
+            app: true,
+        });
+    }
+    Err(Erreur::new(
+        "album_busy",
+        "the album kept changing in Booklibre while this edit was being applied: try again.",
+    ))
 }
 
 /// Une retouche : l'album préparé en mémoire, changé par `geste`, puis écrit
@@ -450,13 +512,28 @@ pub struct Retouche<T> {
 /// `a_blanc` : le geste s'applique en mémoire et rien d'autre ne se passe, ni
 /// verrou, ni instantané, ni écriture. L'album ouvert dans l'app se lit comme
 /// toujours, il se laisse donc essayer.
+///
+/// L'album ouvert dans l'app passe par elle (`retoucher_par_l_app`) ; à blanc,
+/// il se lit chez elle, et sur le disque si elle ne répond pas.
 pub fn retoucher<T>(
     dir: &Path,
     tool: &str,
     summary: &str,
+    libelle: &Libelle,
     a_blanc: bool,
-    geste: impl FnOnce(&mut Album) -> Result<T, Erreur>,
+    mut geste: impl FnMut(&mut Album) -> Result<T, Erreur>,
 ) -> Result<Retouche<T>, Erreur> {
+    match app::etat(dir) {
+        app::Etat::Pont(lien) => {
+            let r = retoucher_par_l_app(&lien, tool, summary, libelle, a_blanc, &mut geste);
+            let muette = matches!(&r, Err(e) if e.code == "app_not_responding");
+            if !a_blanc || !muette {
+                return r;
+            }
+        }
+        app::Etat::SansPont(pid) if !a_blanc => return Err(app::refus_sans_pont(pid)),
+        _ => {}
+    }
     let _verrou = if a_blanc {
         None
     } else {
@@ -486,6 +563,7 @@ pub fn retoucher<T>(
         migre_de: if change { migre_de } else { None },
         avant,
         apres: album,
+        app: false,
     })
 }
 

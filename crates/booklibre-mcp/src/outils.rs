@@ -4,9 +4,11 @@
 //! longueurs se donnent dans le repère de `repere` (millimètres, origine en
 //! haut à gauche).
 
+use crate::app;
 use crate::ecriture;
 use crate::en;
 use crate::erreur::{indice, Erreur};
+use crate::libelles;
 use crate::ops::{self, Ctx, Op};
 use crate::racines::Racines;
 use crate::repere::{self, Repere};
@@ -185,7 +187,7 @@ fn type_d_objet(c: &Contenu) -> &'static str {
 
 pub fn read_album(racines: &Racines, album: &str) -> R {
     let dir = racines.album(album)?;
-    let a = ecriture::lire(&dir)?;
+    let a = app::lire_courant(&dir)?;
     let slots = || a.spreads.iter().flat_map(|s| s.slots.iter());
     let numeros = |f: &dyn Fn(&booklibre_core::model::Spread) -> bool| -> Vec<usize> {
         a.spreads
@@ -265,7 +267,7 @@ pub fn read_album(racines: &Racines, album: &str) -> R {
 
 pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
     let dir = racines.album(album)?;
-    let a = ecriture::lire(&dir)?;
+    let a = app::lire_courant(&dir)?;
     let i = indice("spread", spread, a.spreads.len())?;
     let g = booklibre_core::pdf::geometry(&a);
     let rep = Repere::de(&g);
@@ -406,7 +408,7 @@ fn reel(e: String) -> Erreur {
 
 pub fn view_spread(racines: &Racines, album: &str, spread: usize, regard: Regard<'_>) -> R {
     let dir = racines.album(album)?;
-    let a = ecriture::lire(&dir)?;
+    let a = app::lire_courant(&dir)?;
     let i = indice("spread", spread, a.spreads.len())?;
     if let Some(z) = &regard.zoom {
         if ![z.x, z.y, z.w, z.h].iter().all(|v| v.is_finite()) || z.w <= 0.0 || z.h <= 0.0 {
@@ -501,7 +503,7 @@ fn avertir_couverture(e: &crate::rendu::EncreCouverture) -> Option<Value> {
 pub fn view_cover(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     let dir = racines.album(album)?;
     let p = profil(profile)?;
-    let a = ecriture::lire(&dir)?;
+    let a = app::lire_courant(&dir)?;
     let v = crate::rendu::couverture(&dir, &a, p).map_err(reel)?;
     let couv = v
         .couverture
@@ -548,7 +550,7 @@ pub fn view_album(
     page: Option<usize>,
 ) -> R {
     let dir = racines.album(album)?;
-    let a = ecriture::lire(&dir)?;
+    let a = app::lire_courant(&dir)?;
     let n = a.spreads.len();
     if n == 0 {
         return Err(Erreur::new(
@@ -614,7 +616,7 @@ fn jour(nom: &str, v: Option<&str>) -> Result<Option<booklibre_core::chrono::Nai
 
 pub fn find_photos(racines: &Racines, album: &str, f: Recherche<'_>) -> R {
     let dir = racines.album(album)?;
-    let a = ecriture::lire(&dir)?;
+    let a = app::lire_courant(&dir)?;
     let (du, au) = (jour("date_from", f.date_from)?, jour("date_to", f.date_to)?);
     if let (Some(x), Some(y)) = (du, au) {
         if x > y {
@@ -726,7 +728,7 @@ pub fn list_reserve(
     slot: Option<usize>,
 ) -> R {
     let dir = racines.album(album)?;
-    let a = ecriture::lire(&dir)?;
+    let a = app::lire_courant(&dir)?;
     if spread.is_none() && slot.is_some() {
         return Err(Erreur::argument(
             "slot",
@@ -829,7 +831,7 @@ pub fn list_layouts(
     limit: Option<usize>,
 ) -> R {
     let dir = racines.album(album)?;
-    let a = ecriture::lire(&dir)?;
+    let a = app::lire_courant(&dir)?;
     let i = indice("spread", spread, a.spreads.len())?;
     let s = &a.spreads[i];
     let n = s.slots.len();
@@ -922,8 +924,54 @@ pub fn list_decor(kind: Option<&str>, theme: Option<&str>) -> R {
     }))
 }
 
+/// L'historique de l'app qui tient l'album : ses pas, de la main ou de l'IA.
+fn historique_de_l_app(lien: &app::Lien) -> R {
+    let r = lien.historique()?;
+    let etapes: Vec<Value> = r["etapes"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+        .map(|(n, e)| {
+            let ia = e["ia"] == json!(true);
+            json!({
+                "step": n + 1,
+                "status": if e["etat"] == json!("annule") { "undone" } else { "applied" },
+                "by": if ia { "ai" } else { "hand" },
+                "tool": if ia { e["outil"].clone() } else { json!("edit in the app") },
+                "summary": if ia { e["resume"].clone() } else { Value::Null },
+            })
+        })
+        .collect();
+    let suivant = |statut: &str, dernier: bool| -> Value {
+        let mut it: Vec<&Value> = etapes
+            .iter()
+            .filter(|e| e["status"] == json!(statut))
+            .collect();
+        if dernier {
+            it.reverse();
+        }
+        it.first().map(|v| (*v).clone()).unwrap_or(Value::Null)
+    };
+    let (prochain_annuler, prochain_refaire) = (suivant("applied", true), suivant("undone", false));
+    ok(json!({
+        "in_app": true,
+        "steps": etapes,
+        "next_undo": prochain_annuler,
+        "next_redo": prochain_refaire,
+        "kept": r["garde"],
+        "note": "The album is open in Booklibre: this is the app's own history, the person's \
+                 edits (by hand) and yours (by ai) in time order. undo and redo only reverse \
+                 your own edits; the person uses ⌘Z for theirs.",
+    }))
+}
+
 pub fn history(racines: &Racines, album: &str) -> R {
     let dir = racines.album(album)?;
+    if let app::Etat::Pont(l) = app::etat(&dir) {
+        return historique_de_l_app(&l);
+    }
     let i = ecriture::charger(&dir);
     let ligne = |e: &ecriture::Entree| json!({"id": e.id, "at": e.at, "tool": e.tool, "summary": e.summary});
     // L'ordre des temps : les écritures faites (la plus ancienne d'abord, la
@@ -986,7 +1034,8 @@ pub fn ecrire(racines: &Racines, album: &str, outil: &str, ops_: Vec<Op>, essai:
         )
     };
     let ctx = Ctx { dir: &dir };
-    let t = ecriture::retoucher(&dir, outil, &resume, essai.a_blanc, |a| {
+    let libelle = libelles::des_ops(&ops_);
+    let t = ecriture::retoucher(&dir, outil, &resume, &libelle, essai.a_blanc, |a| {
         ops::lot(&ctx, a, &ops_)
     })?;
     let (rapports, change, id) = (t.resultat, t.change, t.id);
@@ -1008,7 +1057,20 @@ pub fn ecrire(racines: &Racines, album: &str, outil: &str, ops_: Vec<Op>, essai:
     if essai.a_blanc {
         return reponse_a_blanc(r, &dir, &t.avant, &t.apres, essai);
     }
+    dans_l_app(&mut r, t.app);
     ok(r)
+}
+
+/// Un geste passé par l'app ouverte le dit : c'est elle qui l'a écrit, son
+/// historique le garde, et la personne le voit.
+fn dans_l_app(r: &mut Value, app: bool) {
+    if app {
+        r["applied_in_app"] = json!(true);
+        r["note_app"] = json!(
+            "The album is open in Booklibre: the edit went through the app, which shows it, \
+             saved it and keeps it in its history (undo, or ⌘Z in the app, reverses it)."
+        );
+    }
 }
 
 pub struct Composition<'a> {
@@ -1133,6 +1195,14 @@ pub fn recompose_album(
         );
         return ok(v);
     }
+    if let app::Etat::Pont(_) = app::etat(&dir) {
+        return Err(Erreur::new(
+            "album_open_in_app",
+            "album open in Booklibre: recompose_album rebuilds the whole book and does not go \
+             through the open window. Ask the person to recompose in the app (File → Recompose…), \
+             or to close the album there first. The other edits work while it is open.",
+        ));
+    }
     let _verrou = ecriture::verrouiller(&dir)?;
     ecriture::verifier_libre(&dir)?;
     // Ce que le disque porte avant : un échec le remet tel quel, migration comprise.
@@ -1226,6 +1296,7 @@ pub fn set_theme(
         &dir,
         "set_theme",
         &format!("set_theme {}", theme.unwrap_or("none")),
+        &libelles::de_l_outil("set_theme", None),
         essai.a_blanc,
         |a| {
             // `theme.ts::changerDeTheme` : retirer l'ancien, poser le nouveau.
@@ -1279,6 +1350,7 @@ pub fn set_theme(
         return reponse_a_blanc(r, &dir, &t.avant, &t.apres, essai);
     }
     migration_dite(&mut r, t.migre_de);
+    dans_l_app(&mut r, t.app);
     ok(r)
 }
 
@@ -1325,6 +1397,10 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     let _verrou = ecriture::verrouiller(&dir)?;
     let migre_de = ecriture::migrer_sur_disque(&dir)?;
     let a = ecriture::lire(&dir)?;
+    // Album ouvert : le verrou ne retient pas l'app, qui peut écrire pendant le
+    // rendu. Ce que le disque porte avant est comparé à ce qu'il porte après.
+    let app_ouverte = matches!(app::etat(&dir), app::Etat::Pont(_));
+    let octets_avant = std::fs::read(dir.join("album.json")).ok();
     let mut ecrits: Vec<(PathBuf, &str)> = Vec::new();
     let interieur = booklibre_core::render_print_pdf(
         &dir,
@@ -1359,6 +1435,13 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
         }),
     }
     .map_err(reel)?;
+    if app_ouverte && std::fs::read(dir.join("album.json")).ok() != octets_avant {
+        return Err(Erreur::new(
+            "album_busy",
+            "the album changed in Booklibre while it was being exported, so the interior and the \
+             cover may come from two states: run export_pdf again.",
+        ));
+    }
     let avertissements: Vec<Value> = avertir_couverture(&encre).into_iter().collect();
     // Le prévol relu sur les fichiers qui viennent d'être écrits.
     let rapport = booklibre_core::prevol::prevol(&dir, p).map_err(Erreur::moteur)?;
@@ -1408,8 +1491,26 @@ fn pas_json(cle: &str, p: &ecriture::Pas, i: &ecriture::Index) -> Value {
     r
 }
 
+/// `undo` et `redo` d'un album ouvert : l'historique de l'app.
+fn pas_dans_l_app(lien: &app::Lien, annuler: bool) -> R {
+    let r = lien.pas(annuler)?;
+    let cle = if annuler { "undone" } else { "redone" };
+    ok(json!({
+        cle: {"tool": r["etape"]["outil"], "summary": r["etape"]["resume"]},
+        "can_undo": r["peut_annuler"],
+        "can_redo": r["peut_refaire"],
+        "in_app": true,
+        "note": "The album is open in Booklibre: this used the app's own history, as ⌘Z does.",
+    }))
+}
+
 pub fn undo(racines: &Racines, album: &str) -> R {
     let dir = racines.album(album)?;
+    match app::etat(&dir) {
+        app::Etat::Pont(l) => return pas_dans_l_app(&l, true),
+        app::Etat::SansPont(pid) => return Err(app::refus_sans_pont(pid)),
+        app::Etat::Ferme => {}
+    }
     let p = ecriture::annuler(&dir)?;
     let i = ecriture::charger(&dir);
     ok(pas_json("undone", &p, &i))
@@ -1417,6 +1518,11 @@ pub fn undo(racines: &Racines, album: &str) -> R {
 
 pub fn redo(racines: &Racines, album: &str) -> R {
     let dir = racines.album(album)?;
+    match app::etat(&dir) {
+        app::Etat::Pont(l) => return pas_dans_l_app(&l, false),
+        app::Etat::SansPont(pid) => return Err(app::refus_sans_pont(pid)),
+        app::Etat::Ferme => {}
+    }
     let p = ecriture::refaire(&dir)?;
     let i = ecriture::charger(&dir);
     ok(pas_json("redone", &p, &i))
