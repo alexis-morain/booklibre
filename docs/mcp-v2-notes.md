@@ -410,3 +410,128 @@ laissait un bloc qui en recouvrait une. Pas de migration : seules des positions 
 
 `cargo clippy -p booklibre-mcp --all-targets` n'avertit plus sur le crate MCP (les avertissements
 restants sont ceux du moteur, antérieurs à V2). `check.sh` n'en lance toujours aucun.
+
+
+---
+
+# V2-s4 : le vrai rendu, la couverture, l'encre
+
+## L'audit de licence de `hayro` (avant la première ligne)
+
+`hayro 0.10.0` (Apache-2.0 OR MIT, `rust-version` 1.92 ; la chaîne du Mac est la 1.97.1, le dépôt ne
+déclare aucun `rust-version`). `cargo add` ajoute **34 crates** à `Cargo.lock` : `hayro`, `hayro-syntax`,
+`hayro-interpret`, `hayro-font`, `hayro-cmap`, `hayro-ccitt`, `hayro-jbig2`, `hayro-jpeg2000`,
+`hayro-postscript`, `vello_cpu`, `vello_common`, `peniko`, `kurbo`, `color`, `fearless_simd`(+macros),
+`glifo`, `skrifa` 0.49 et 0.50, `read-fonts` 0.46 et 0.47, `font-types`, `polycool`, `pic-scale`, `pxfm`,
+`brotli`(+decompressor), `euclid`, `guillotiere`, `ab_glyph_rasterizer`, `arrayvec`, `bytemuck_derive`,
+`zlib-rs`, `linebender_resource_handle`. Licences lues dans `cargo metadata` : MIT, Apache-2.0,
+`MIT OR Apache-2.0`, `Zlib`, `Zlib OR Apache-2.0 OR MIT`, `BSD-3-Clause OR Apache-2.0` : **rien de
+copyleft**, tout est dans `accepted` d'`about.toml`. `cargo about generate --fail -m
+crates/booklibre-mcp/Cargo.toml -c about.toml about.hbs` sort 0. (`cargo add` a aussi monté `syn` de
+3.0.3 à 3.0.10 dans `Cargo.lock`, sans conséquence.) **Pas de repli** (`sips`, maquette seule) : hayro
+rend correctement (voir plus bas).
+
+**NOTICES.md** : non régénéré, **comme pour `rmcp`** (décision de la V1) : le serveur n'est ni dans
+le DMG, ni dans le MSI, ni dans la variante Store ; il s'installe par `cargo install` depuis les
+sources. Le jour où il entre dans un binaire distribué, `scripts/notices.sh` couvre tout le workspace et
+reprendra `rmcp`, `tokio` et `hayro` d'un coup.
+
+## Le chemin de rendu choisi
+
+Le noyau ne savait rendre que l'album entier (`render_print_pdf`). Ajout de
+**`print::render_spread_pdf(dir, album, index, dpi, out)`** : une planche, entière (les deux pages et le
+fond perdu, **jamais découpée**, quel que soit le profil), par les mêmes `PdfWriter::add_spread` et
+`print_asset` que l'export, donc mêmes polices, fonds, ornements, stickers, recadrages et réglages.
+`print_asset` est devenu `print_asset_a(…, dpi)` (`print_asset` l'appelle à 300) : **les octets de
+l'export ne changent pas** (même fonction, même constante). Le PDF de regard est à **150 dpi** (300 pour un
+zoom) : un original déjà sous cette résolution passe tel quel, les autres sont réduits ; c'est ce qui
+rend le premier regard rapide. Ce PDF ne se note jamais au manifeste et n'est jamais envoyé.
+
+Le serveur (`rendu.rs`) garde le PDF dans `.booklibre-mcp/cache/<empreinte>-s<n>-<dpi>dpi.pdf`, sous
+l'empreinte d'`album.json` (`export::empreinte_album`) ; tout fichier d'une autre empreinte est
+**purgé** à l'appel suivant : une édition invalide, et le dossier garde un seul état. `hayro` rastérise
+avec `render_into` et une transformation à nous (échelle × translation de la région × transformation
+initiale de la page), ce qui donne le zoom sans rendre la feuille entière puis la rogner : un détail de
+60 × 40 mm sort en 2000 × 1333 px sans passer par une image de 14 000 px. Le PNG n'est pas gardé.
+La couverture passe par `cover::render_cover_pdf` (profil au choix, Cloudprinter par défaut), mis en cache
+sous l'empreinte et le profil ; l'encre de `export_pdf` se mesure sur `album-cover.pdf` qu'il vient
+d'écrire (800 px de large), ou, chez un imprimeur à un seul fichier, sur le rendu de la feuille à plat.
+
+## Temps mesurés (release, Mac de dev, copie `MCP essai-copie`, 94 pages)
+
+| Appel | Temps |
+| --- | --- |
+| `view_spread` planche 2, premier rendu (une photo, une légende) | 0,30 s |
+| idem, deuxième appel (PDF en cache) | 0,05 s |
+| `view_spread` planche 5, premier rendu / en cache | 0,10 s / 0,03 s |
+| `view_spread` avec `zoom` 120 × 80 mm (300 dpi), premier rendu | 0,15 s |
+| `view_spread` `mode: "mockup"` | 0,01 s |
+| `view_cover`, premier rendu / en cache | 0,28 s / 0,13 s |
+| `export_pdf` (94 pages, 61 Mo, couverture comprise, encre mesurée) | 7,6 s |
+
+Les originaux de cette copie sont des JPEG de quelques mégapixels : un album de RAW ou de photos de 45 Mpx
+paiera le décodage au premier regard de chaque planche (la même chose que l'export, à une planche près),
+puis plus rien tant que l'album ne change pas. L'encre de la couverture de cette copie : **48,8 %**, le
+chiffre de `.albums/mesure-couv` (journal du 21/09).
+
+## Vérifié à l'œil
+
+PNG regardés : planche 5 (la photo en portrait, bien cadrée, le reste de la feuille blanc, comme le
+PDF), planche 2 (photo à droite, légende de chapitre « Goussainville, 24 February 2019 » en bas à
+gauche, **dans la bonne police**), couverture (l'âne, le titre et le sous-titre en blanc ombré, le dos
+avec « Mauritania 2019 » à la verticale, le plat de dos blanc), zoom (les lampadaires et le panneau
+« AEROPORT », net à 300 dpi). La maquette de la planche 5 montre la même photo au même endroit, avec
+le cadre pointillé de la coupe, le pli et le numéro de case.
+Limites vues : le rendu réel ne montre pas le trait de coupe ni le pli (la maquette, oui) ; il montre
+en revanche ce qui s'imprime. Le texte de la page de droite d'un test (« HELLO WORLD ») est rendu :
+le test mesure de l'encre dans la page, aucune dans un coin de fond perdu.
+
+## Tests
+
+`tests/serveur.rs` : `le_vrai_rendu_d_une_planche_porte_les_photos_le_texte_et_le_zoom` (largeur
+1600, rapport de la feuille, texte annoncé `REAL RENDER`, **de l'encre dans la page de texte** d'un
+album de photos fabriquées, aucune dans un coin du fond perdu, zoom de 2000 px sur le long côté et
+`300 dpi`, refus d'une région hors feuille, d'un `w` négatif, de `zoom` en maquette, d'un `mode`
+inconnu, maquette dite `MOCKUP`), `le_rendu_se_garde_par_empreinte_et_se_refait_apres_une_edition`
+(`Rendered`, puis `From the cache`, un fichier ; une édition purge et refait ; un zoom ajoute le PDF à
+300 dpi), `la_couverture_se_regarde_et_son_encre_se_mesure` (couverture à photo : plus de 5 % d'encre,
+pas d'avertissement, `cover_ink_percent` dans `export_pdf` ; **couverture vidée : moins de 1 %,
+`cover_nearly_blank` dans `view_cover` et dans `export_pdf.warnings`**). Un rendu impossible
+(album de fiches) retombe sur la maquette en le disant (`les_outils_de_lecture`) et ne laisse aucun
+dossier `.booklibre-mcp`.
+
+## Écarts tranchés
+
+24-25. **Une page de texte ne reçoit aucune photo, vide ou non**, partout : `estPageDeTexte` dans
+    `edits.ts` (`addBlocker`, `moveBlocker`, `rescuePhoto` qui passe à la voisine), `est_page_de_texte` dans le
+    noyau, avec **vecteurs régénérés** (`npm run parite`, 5 fichiers, 7 cas neufs : page de texte vide et garde
+    vide en cible d'`add_photo`, de `move_photo` et de `move_blocker`, en ancre et en voisinage de
+    `rescue_photo`). Le serveur n'a plus sa copie de la règle (il appelle celle du noyau) ni sa boucle de
+    sauvetage (il appelle `edition::rescue_photo`) ; il garde son code `text_page`. Le commit touche l'app.
+    Une page blanche (`vide`) reste une cible : on en fait un solo.
+26. **Le prévol en anglais, en Rust** : `en_phrases.rs` copie `PHRASES_EN` (60 phrases) et `TEXTES_EN`
+    (11 notes et réserves) de `moteur.ts` ; `en.rs` remplit les trous avec `phrase.valeurs` avant de
+    renommer les clés. `cause`, `remedy`, `caveats` et `notes` sortent en anglais. Un code inconnu ou une
+    valeur manquante **garde le français** (jamais « {ppi} » à l'écran). Tests : chaque code de
+    `prevol::PHRASES` a sa phrase anglaise, chaque trou est une valeur que le moteur donne pour ce code, pas
+    de phrase sans code, chaque note et chaque réserve des profils a sa traduction. **Reste à la main** : un
+    mot changé dans `moteur.ts` se change dans `en_phrases.rs` (aucun test ne compare les deux textes).
+    Les remèdes parlent des écrans de l'app (« in Send », « in Format ») : dit dans `NOTE_PREVOL`.
+27. **`list_reserve` sans `thumbs.json`** : la photo retirée à la main se déduit de **`album.origin.json`**
+    (la composition d'origine, jamais réécrite) : une photo qu'elle montrait, que le livre ne montre plus
+    et que la curation ne nomme pas. Cumulé avec les vignettes quand elles existent. Test sur la fixture de
+    fiches (sans `thumbs.json`) : retirée, vue, remise par `add_photo`. **Limite** : un album sans
+    `album.origin.json` (composé avant lui) et sans vignettes ne voit toujours que la curation.
+31. **`set_cover` règle la quatrième** : le modèle porte `back_photo` (photo, position, taille), `back_taille_pt`
+    et `back_police`. Ajoutés : `back_photo` (chemin ou `none`), `back_photo_position` (top, center, bottom),
+    `back_photo_size` (small, medium, large), `back_focal_x`, `back_focal_y`, `back_zoom`,
+    `back_font_size_pt` (6 à 48, 0 = automatique). Changer seulement la photo garde la place et la taille.
+    **Reste sans outil** : `back_police` (et la police propre à un bloc), parce qu'elle suppose de copier
+    un fichier de police à côté de l'album, ce qu'aucun outil ne fait.
+
+Les autres écarts (1 à 23, 28 à 30, 32 à 37) restent notés plus haut, inchangés.
+
+## Le gate, V2-s4
+
+`cargo clippy -p booklibre-mcp --all-targets` n'avertit rien dans le crate MCP. `check.sh` n'en lance
+toujours aucun.

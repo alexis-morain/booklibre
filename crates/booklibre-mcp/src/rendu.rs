@@ -4,10 +4,12 @@
 //! l'imprimeur recevra, pas une maquette.
 //!
 //! **Économie.** Un appel ne rend jamais l'album : une planche, à 150 dpi (300
-//! quand on zoome), dans `.booklibre-mcp/cache/`. Le PDF et le PNG y sont
-//! gardés sous l'empreinte de l'album (`export::empreinte_album`, qui ne voit
-//! ni `version` ni `root`) : une édition invalide tout, un second regard sur
-//! la même planche ne coûte qu'une lecture de fichier.
+//! quand on zoome), dans `.booklibre-mcp/cache/`. Le PDF y est gardé sous
+//! l'empreinte de l'album (`export::empreinte_album`, qui ne voit ni `version`
+//! ni `root`) : une édition invalide tout, un second regard sur la même planche
+//! ne refait que la rastérisation (quelques centièmes de seconde), jamais le
+//! décodage des photos. Le PNG, lui, n'est pas gardé : le zoom en change à chaque
+//! appel.
 
 use crate::ecriture::HISTORIQUE;
 use booklibre_core::model::Album;

@@ -2018,9 +2018,10 @@ côté gestion, conditions A1 à A36). Hors édition App Store et hors build san
 ## Le serveur MCP (feat/mcp, feat/mcp-v2)
 
 **`crates/booklibre-mcp`, un binaire stdio sur `rmcp`** (SDK officiel, Apache-2.0, audité
-avec son arbre avant la première ligne), qui ne dépend que de `booklibre-core`. Doc
+avec son arbre avant la première ligne), qui ne dépend que de `booklibre-core` et, pour le vrai rendu,
+de `hayro` (Apache-2.0 OR MIT, audité le 15/12 avant la première ligne, voir plus bas). Doc
 publique : `docs/mcp.md` (servie aussi en ressource MCP `booklibre://docs/conventions`),
-écarts et décisions : `docs/mcp-v2-notes.md`. **49 outils**, un par geste de l'éditeur, plus
+écarts et décisions : `docs/mcp-v2-notes.md`. **50 outils**, un par geste de l'éditeur (plus `view_cover`), plus
 `apply_edits` ; noms et descriptions en anglais. **Aucun réseau** : jamais `ureq`, ni commande,
 ni devis, ni aperçu publié, ni Photos. Distribué depuis les sources seulement
 (`cargo install --path crates/booklibre-mcp`), ni dans le DMG ni dans la variante Store.
@@ -2028,8 +2029,9 @@ ni devis, ni aperçu publié, ni Photos. Distribué depuis les sources seulement
 **Les fichiers** : `ops.rs` (les arguments de chaque geste, l'enum `Op` d'`apply_edits`,
 `appliquer` : un `match` qui appelle `booklibre_core::edition`), `outils.rs` (lecture,
 composition, export ; rien du protocole), `ecriture.rs` (chemin d'écriture et historique),
-`repere.rs` (le repère des outils), `erreur.rs` (codes stables, messages), `en.rs` (le prévol
-en anglais), `racines.rs`, `maquette.rs`, `main.rs` (câblage : chaque outil est une ligne,
+`repere.rs` (le repère des outils), `erreur.rs` (codes stables, messages), `en.rs` et
+`en_phrases.rs` (le prévol en anglais : table copiée de `moteur.ts`, tenue par un test par code),
+`rendu.rs` (le vrai rendu), `racines.rs`, `maquette.rs`, `main.rs` (câblage : chaque outil est une ligne,
 `spawn_blocking`). **Une opération a un seul chemin** : un outil d'écriture est une `Op` seule,
 `apply_edits` en enchaîne plusieurs en mémoire ; ajouter un geste, c'est une struct d'arguments,
 une variante d'`Op`, une branche d'`appliquer` et une ligne dans `main.rs`.
@@ -2062,11 +2064,22 @@ PID mort ne bloque rien, un marqueur illisible bloque. Lecture toujours permise.
 
 **Les gestes viennent du noyau** (`booklibre-core::edition`, V2-s1/s2), tenus égaux à
 `edits.ts` par 580 vecteurs de parité (voir `docs/mcp-v2-notes.md`) ; le serveur y ajoute ses
-refus (`change_layout` sans gabarit vide, `rescue_photo` hors page de texte, taille d'objet
-positive) et rend les avertissements (pli, marge, photo dessous, texte qui déborde).
+refus (`change_layout` sans gabarit vide, taille d'objet positive ; une page de texte, vide ou non,
+ne reçoit aucune photo : la règle est aussi dans `edits.ts` et le noyau, `estPageDeTexte`) et rend les avertissements (pli, marge, photo dessous, texte qui déborde).
 `set_theme` suit `changerDeTheme` et reste hors d'`apply_edits` (il copie des polices).
-**`view_spread` est une maquette** (`maquette.rs`) : vignettes au recadrage
-(`pdf::crop_window`), cases carnet tournées, textes et objets en blocs numérotés sans police.
+**`view_spread` rend par défaut le vrai PDF de la planche** (`rendu.rs`) : le noyau écrit un PDF
+d'**une seule planche** (`print::render_spread_pdf`, mêmes polices et mêmes fonds que l'export, photos à
+150 dpi, 300 pour un `zoom`), `hayro` le rastérise en 1600 px (ou 2000 px sur le long côté d'un zoom,
+région en mm, repère haut gauche). PDF et PNG vivent dans `.booklibre-mcp/cache/`, sous l'empreinte de
+l'album (`export::empreinte_album`), **purgés à la première édition** : un seul état à la fois. `view_cover`
+rend la feuille de couverture à plat (`cover::render_cover_pdf`) ; `export_pdf` et `view_cover` donnent
+`cover_ink_percent` et l'avertissement `cover_nearly_blank` sous 5 %. **`mode: "mockup"`** garde
+l'ancienne maquette (`maquette.rs` : vignettes au recadrage, textes et objets en blocs numérotés sans
+police) ; sans mode ni zoom, un rendu réel impossible (album de fiches, photos absentes) retombe sur elle
+en le disant. **Audit de licence de `hayro` (15/12)** : `cargo about generate --fail -m
+crates/booklibre-mcp/Cargo.toml` passe, 34 crates neufs, tous MIT, Apache-2.0, Zlib ou BSD-3-Clause ;
+`NOTICES.md` n'est pas régénéré, **comme pour `rmcp`** : le serveur ne part dans aucun binaire distribué
+(décision de la V1).
 
 ## L'app
 

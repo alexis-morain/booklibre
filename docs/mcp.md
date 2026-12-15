@@ -89,7 +89,7 @@ These hold for every tool and are the only place they are written down.
   `invalid_color`, `invalid_size`, `unknown_photo`, `photo_already_in_album`, `unknown_layout`,
   `layout_not_allowed`, `text_page`, `not_a_text_page`, `not_a_text_block`, `glued_page`,
   `no_room`, `target_full`, `target_text`, `source_breaks`, `duplicate`, `spread_locked`,
-  `unknown_sticker`, `unknown_ornament`, `unknown_printer_profile`, `album_ambiguous`,
+  `unknown_sticker`, `unknown_ornament`, `unknown_printer_profile`, `render_error`, `album_ambiguous`,
   `album_not_found`, `outside_roots`, `album_open_in_app`, `nothing_to_undo`, `nothing_to_redo`,
   `no_reference`, `no_composition_facts`, ...). The message says which tool or argument to fix and
   the values that are allowed. A failed operation of `apply_edits` adds `operation` (its number)
@@ -99,9 +99,9 @@ These hold for every tool and are the only place they are written down.
 - **Printer profile.** Tools that need one (`preflight`, `export_pdf`, and the `printer` argument
   of the object tools, which decides whether the left page of spread 1 is glued inside the
   cover) default to `cloudprinter`, like the preflight.
-- **The PDF is the reference.** `view_spread` is a mockup; `export_pdf` writes the book.
+- **The PDF is the reference.** `view_spread` and `view_cover` show the page rasterised from the PDF the engine writes (the real render); `export_pdf` writes the book itself. `view_spread` with `mode: "mockup"` is a quick sketch.
 
-## Tools (49)
+## Tools (50)
 
 ### Reading
 
@@ -110,9 +110,10 @@ These hold for every tool and are the only place they are written down.
 | `list_albums` | The albums in the roots: `folder`, `path`, title, format, spreads, date of the first and last photo, last modification. |
 | `read_album` | One album at a glance: format, theme, fonts, dates, chapters, a line per spread (layout, photo count, edited, locked), cover, half-title, colophon, page backgrounds. |
 | `read_spread` | One spread: `slots` (photo, crop, caption, adjustments, `box`), `free_objects` (numbered, with kind, `box`, angle, text), chapter title, page text, backgrounds, `sheet` geometry, the raw `scene`. |
-| `view_spread` | A PNG mockup of a spread, about 1600 px wide (see Limits). |
-| `preflight` | The preflight against a printer profile (`cloudprinter` by default; `prodigi`, `lulu`, `generique`): `defects` with `rule`, `blocking`, `spread`, `slot`, `cause`, `remedy`. |
-| `list_reserve` | The photos the album does not show, with the reason (left out by the composition, or `removed_by_hand`); with `spread`, the reserve ranked for that spread. |
+| `view_spread` | A PNG of a spread, 1600 px wide: **the real render** by default (the PDF page, fonts included), `mode: "mockup"` for a quick sketch, `zoom: {x, y, w, h}` (mm, top-left frame) to inspect a detail at high resolution. The answer says which one you got (see Seeing the page). |
+| `view_cover` | A PNG of the whole cover sheet, flat (back cover, spine, front), as the printer receives it, with `cover_ink_percent` and the `cover_nearly_blank` warning. |
+| `preflight` | The preflight against a printer profile (`cloudprinter` by default; `prodigi`, `lulu`, `generique`): `defects` with `rule`, `blocking`, `spread`, `slot`, `cause`, `remedy` (in English; the remedies are worded for the app's screens). |
+| `list_reserve` | The photos the album does not show, with the reason (left out by the composition, or `removed_by_hand`, read from the thumbnails and from the original composition, so it works without `thumbs.json`); with `spread`, the reserve ranked for that spread. |
 | `list_layouts` | What `change_layout` accepts for a spread: by default layouts with as many cells as photos, best fit first (`betrayal` 0 is perfect); `include_smaller` adds the ones that drop photos. |
 | `list_decor` | The stickers and ornaments `add_sticker` and `add_ornament` take, with their themes. |
 | `history` | The undo and redo stacks. |
@@ -124,7 +125,7 @@ These hold for every tool and are the only place they are written down.
 | `compose_album` | Creates a new album folder in a root, from a folder of photos. Never writes over an album. |
 | `recompose_album` | Rewrites `album.json` from the photos, optionally at another format or pace. Spreads edited or locked by hand are kept. |
 | `set_theme` | Rewrites `album.json` and copies the theme's fonts next to it. Does not recompose. |
-| `export_pdf` | Writes `album-print.pdf` (and `album-cover.pdf` when the printer takes two files) and `export.json`, at 300 dpi from the original photos; returns path, bytes, SHA-256 and page count of each file, the duration, and the preflight of those files. |
+| `export_pdf` | Writes `album-print.pdf` (and `album-cover.pdf` when the printer takes two files) and `export.json`, at 300 dpi from the original photos; returns path, bytes, SHA-256 and page count of each file, the duration, `cover_ink_percent` (share of non-white pixels of the cover), `warnings` (`cover_nearly_blank` under 5 %) and the preflight of those files. |
 
 ### Editing (each rewrites `album.json`)
 
@@ -144,8 +145,8 @@ Guard rails worth knowing:
   photo cell (`vide`, `texte`, `garde`, `colophon`) would erase the photos and is refused
   (`layout_not_allowed`); blank and text pages have their own tools. A layout with fewer cells
   drops the trailing photos to the reserve, and says which.
-- `rescue_photo` never lands on a text page and never on spread 1; asking for a text page as
-  `near_spread` is `text_page`.
+- A **text page** (half-title, colophon, a page written by hand, **empty or not**: template `texte`, `garde`, `colophon`, or any spread with text) takes no photo: `add_photo`, `move_photo` and `rescue_photo` refuse it (`text_page`; the app's editor and the engine's `edition` module apply the same rule). `rescue_photo` skips the text pages around its anchor, never lands on spread 1, and asking for a text page as `near_spread` is `text_page`. A blank page (`vide`) is not a text page: a photo turns it into a solo.
+- `set_cover` also sets the back-cover photo (`back_photo`, `back_photo_position`, `back_photo_size`, `back_focal_x`, `back_focal_y`, `back_zoom`) and the size of the back-cover text (`back_font_size_pt`, 6 to 48; 0 gives the automatic size back). Changing only the photo keeps its place and size.
 - `update_object` refuses a non-positive or non-finite size (`invalid_size`) but never a
   position: crossing the fold or the margin comes back as warnings.
 - `set_crop` and `set_adjustments` refuse out-of-range values (focal 0 to 1, zoom 1 to 4,
@@ -183,6 +184,15 @@ A free text block, placed exactly, then pushed 5 mm down and warned if it touche
 {"tool": "nudge_object", "album": "corse", "spread": 4, "object": 1, "dx": 0, "dy": 5}
 ```
 
+Looking at the real page, then at a detail (a 60 × 40 mm region, millimetres from the top-left of the
+sheet):
+
+```json
+{"tool": "view_spread", "album": "corse", "spread": 4}
+{"tool": "view_spread", "album": "corse", "spread": 4, "zoom": {"x": 20, "y": 30, "w": 60, "h": 40}}
+{"tool": "view_cover", "album": "corse"}
+```
+
 Undoing a change of mind:
 
 ```json
@@ -196,19 +206,44 @@ Undoing a change of mind:
 The server offers the prompt `compose_and_review` (compose from a folder, look at every spread,
 fix, preflight, export) and the resource `booklibre://docs/conventions` (this file).
 
+## Seeing the page
+
+`view_spread` and `view_cover` rasterise the PDF page the engine writes, with
+[hayro](https://github.com/LaurenzV/hayro) (pure Rust, Apache-2.0 OR MIT): same fonts, backgrounds,
+stickers, crops and colour adjustments as the export, and the bleed around the trim. The answer
+starts with `REAL RENDER` or `MOCKUP`.
+
+- **What is rendered.** One spread, not the album, as a one-page PDF with the photos downscaled to
+  150 dpi (300 dpi when you pass `zoom`). The whole sheet is shown, never cut in two pages, whatever
+  the printer's profile. `view_cover` renders the flat cover sheet of the printer profile
+  (`cloudprinter` by default), at the engine's 300 dpi, spine included.
+- **Cache.** The PDFs are kept in `.booklibre-mcp/cache/` inside the album folder, under the
+  fingerprint of `album.json` (the engine's, the one that ignores `version` and `root`): an edit
+  invalidates them all, so the folder holds one state at a time. The first look at a spread takes a
+  fraction of a second to a few seconds (the photos are decoded), a second look a few hundredths.
+- **`zoom`** is a region `{x, y, w, h}` in mm, origin at the top-left of the sheet (the frame of
+  `read_spread`), clipped to the sheet; the image is 2000 px on its long side and the answer gives
+  the millimetres per pixel. `zoom` needs the real render.
+- **Fallback.** Without `mode` or `zoom`, if the real render is impossible (an album composed from
+  fiches has no photos on the disk, or the photo folder moved), the answer is the mockup and says why.
+  With `mode: "pdf"` or `zoom`, the failure is an error (`render_error`).
+- **Cover ink.** `view_cover` and `export_pdf` give `cover_ink_percent`, the share of pixels that are
+  not white in the rendered cover; under 5 % they warn `cover_nearly_blank` (no photo, no background
+  colour, little text: it would print almost blank). A cover that is only a title on white warns too,
+  on purpose.
+
 ## Limits
 
-- **`view_spread` is a mockup.** Photos are drawn from their thumbnails at their crop,
-  without colour adjustments. Texts, ornaments and stickers are numbered colour blocks: no
-  font is rendered. The trim is a dotted frame, the fold a dotted line. The PDF is the
-  reference: export it to see the book.
+- **The mockup (`mode: "mockup"`) is a sketch.** Photos are drawn from their thumbnails at their
+  crop, without colour adjustments. Texts, ornaments and stickers are numbered colour blocks: no
+  font is rendered. The trim is a dotted frame, the fold a dotted line.
 - **An album open in the app cannot be written.** The app marks the album it has open
   (`.booklibre-ouvert` in its folder) and the server refuses every write while that app is
   running: the app writes the album on its own a second after each change, and would silently
   overwrite the server's work. Close the album in the app (File → Close album), or work on a
-  copy. Reading is always allowed. A mark left by an app that crashed is ignored.
+  copy. Reading is always allowed. A mark left by an app that crashed is ignored. The view tools write only their cache.
 - **Not covered, on purpose.** Ordering, quotes, the published preview, the relay and the
   import from Apple Photos: money, publication and the network stay with you, in the app.
-- **Not covered yet.** The back-cover photo and its position, and the font of a single text
-  block; the preflight's `cause` and `remedy` sentences are the engine's French (the keys, and
-  the same sentences as codes and values in `message_codes`, are English).
+- **Not covered yet.** The font of the back-cover text and the font of a single text block (a font
+  file copied next to the album: no tool does that). The preflight's `cause` and `remedy` are
+  written in English from the engine's codes; a code newer than this build keeps the engine's French.
