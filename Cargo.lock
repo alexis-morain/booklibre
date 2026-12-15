@@ -275,6 +275,7 @@ version = "1.4.0"
 dependencies = [
  "anyhow",
  "booklibre-core",
+ "booklibre-mcp",
  "cc",
  "serde",
  "serde_json",

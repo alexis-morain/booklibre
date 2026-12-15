@@ -2023,8 +2023,23 @@ de `hayro` (Apache-2.0 OR MIT, audité le 15/12 avant la première ligne, voir p
 publique : `docs/mcp.md` (servie aussi en ressource MCP `booklibre://docs/conventions`),
 écarts et décisions : `docs/mcp-v2-notes.md`. **52 outils**, un par geste de l'éditeur (plus `view_cover`, `view_album`, `find_photos`), plus
 `apply_edits` ; noms et descriptions en anglais. **Aucun réseau** : jamais `ureq`, ni commande,
-ni devis, ni aperçu publié, ni Photos. Distribué depuis les sources seulement
-(`cargo install --path crates/booklibre-mcp`), ni dans le DMG ni dans la variante Store.
+ni devis, ni aperçu publié, ni Photos.
+
+**L'app est le serveur (I-s1)** : `booklibre-mcp` est une bibliothèque (`lib.rs`, toute la
+logique, `servir_stdio(args) -> ExitCode`) plus un petit binaire (`main.rs`, un appel) pour
+`cargo install`. L'app en dépend : `src-tauri/src/main.rs` regarde si le premier argument est `--mcp`
+(`serveur_mcp::arguments_mcp`) **avant `run()`** et sert alors sur stdio, sans fenêtre, sans
+updater, sans marqueur `.booklibre-ouvert` ; elle part dès que stdin se ferme (runtime coupé à
+50 ms, Claude Code tue à 300 ms sous Windows). **Aucun second binaire dans le bundle** (un
+sidecar ajoutait 16 Mo au DMG, mesure d'I-s0) ; ses dépendances (`rmcp`, `hayro`, `tokio`)
+entrent dans le binaire de l'app et dans `NOTICES.md`. Compilé aussi dans la saveur `mas`
+(I-s4 fera le relais), où la commande **`mcp_chemin_serveur`** rend `None` ; ailleurs elle rend
+`{ commande, args }` = l'exécutable courant et `["--mcp"]`, `None` pour une app transloquée par
+macOS (chemin temporaire). L'app ne se lance jamais elle-même en serveur.
+`scripts/serveur-mcp-sonde.py --outils 52 -- <exe> --mcp` parle à l'exécutable comme une IA
+(`initialize`, `tools/list`, fermeture de stdin, sortie à 0 sous `--sortie-max` ms) : le gate le
+lance sur `target/release/booklibre-app` des trois OS (sous Windows, le sous-système
+« windows », tubes hérités), la release sur l'exécutable du bundle.
 
 **Les fichiers** : `ops.rs` (les arguments de chaque geste, l'enum `Op` d'`apply_edits`,
 `appliquer` : un `match` qui appelle `booklibre_core::edition`), `outils.rs` (lecture,
@@ -2078,8 +2093,8 @@ l'ancienne maquette (`maquette.rs` : vignettes au recadrage, textes et objets en
 police) ; sans mode ni zoom, un rendu réel impossible (album de fiches, photos absentes) retombe sur elle
 en le disant. **Audit de licence de `hayro` (15/12)** : `cargo about generate --fail -m
 crates/booklibre-mcp/Cargo.toml` passe, 34 crates neufs (36 versions), tous MIT, Apache-2.0, Zlib ou BSD-3-Clause ;
-`NOTICES.md` n'est pas régénéré, **comme pour `rmcp`** : le serveur ne part dans aucun binaire distribué
-(décision de la V1).
+`NOTICES.md` les porte depuis I-s1, avec `rmcp` (Apache-2.0) et `tokio` : le serveur est dans le
+binaire de l'app.
 
 ## L'app
 

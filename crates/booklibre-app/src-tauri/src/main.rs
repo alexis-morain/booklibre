@@ -1,6 +1,11 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-fn main() {
-    booklibre_app_lib::run()
+fn main() -> std::process::ExitCode {
+    // `--mcp` : le serveur MCP sur stdio, et rien de Tauri (I-s1).
+    if let Some(args) = booklibre_app_lib::serveur_mcp::arguments_mcp(std::env::args().skip(1)) {
+        return booklibre_mcp::servir_stdio(args);
+    }
+    booklibre_app_lib::run();
+    std::process::ExitCode::SUCCESS
 }

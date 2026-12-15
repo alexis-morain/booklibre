@@ -16,6 +16,11 @@ sur la page des releases.
 
 ### Added
 
+- The app is now also the MCP server: started with `--mcp`, Booklibre opens no window and
+  serves its tools over stdio to the AI assistant that launched it, then quits when the
+  assistant closes the connection. Nothing to build or install, and no second program in the
+  download (macOS and Windows; not yet the Mac App Store edition). Its libraries are listed in
+  the third-party notices.
 - A waiting list for countries outside France: under the country choice in Order (and on its own
   when France is the only country), "Not in France? Leave your address and we will write when
   delivery opens in your country." opens a country list, an email field and a Send button. The
