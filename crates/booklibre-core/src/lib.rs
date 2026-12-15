@@ -15,6 +15,7 @@ pub mod commande;
 pub mod couleur;
 pub mod cover;
 pub mod depot;
+pub mod edition;
 pub mod export;
 pub mod face;
 pub mod fiche;
