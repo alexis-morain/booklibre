@@ -20,9 +20,7 @@ de zéro**, comme `edits.ts` : les outils MCP convertiront (V2-s3).
 | Couverture, fonds, titre | `setCover`, `setFond`, `setFondDePage`, `setFondDeToutesLesPages`, `renameAlbum` |
 | Garde, colophon | `setGarde`, `hasGarde`, `setColophon`, `hasColophon` |
 
-**Laissés à V2-s2** : `addObjet`, `addOrnement`, `addSticker`, `pasteObjet`,
-`duplicateObjet`, `nudgeObjet`, `setObjet`, `setObjetTexte`, `removeObjet`, et la géométrie
-de `scene.ts` (`retenirAuPli`, `horsMarge`, `tailler`, `recouvre`, `coteDe`).
+**Portés par V2-s2** : voir la section « V2-s2 » plus bas.
 
 Côté serveur MCP, quatre outils V1 appelaient un portage « au plus court » du même geste et
 passent maintenant par `edition` : `set_title` (`rename_album`), `set_caption`
@@ -138,3 +136,147 @@ nouveaux outils arrivent en V2-s3.
 `cargo clippy` n'est pas installé dans la chaîne de ce Mac (`rustup component add clippy`
 le ferait) et **`check.sh` n'en lance aucun** : rien n'a donc été lint par clippy ici.
 `cargo fmt --all -- --check` est propre.
+
+
+---
+
+# V2-s2 : les objets libres, stickers et ornements
+
+## Ce qui est porté
+
+`booklibre-core::edition::objets` (fichier `objets.rs`) : `addObjet` → `add_objet`,
+`addOrnement` → `add_ornement`, `addSticker` → `add_sticker`, `pasteObjet` → `paste_objet`
+(`de: Option<usize>` au lieu du champ `de` de l'objet collé), `duplicateObjet` →
+`duplicate_objet`, `nudgeObjet` → `nudge_objet`, `setObjet` → `set_objet`, `setObjetTexte` →
+`set_objet_texte`, `removeObjet` → `remove_objet`. Mêmes arguments, dans le même ordre : la
+boîte de la page, les cases photo et le point du clic se passent **en repère moteur**, la
+géométrie de la planche se déduit de l'album (`pdf::geometry`).
+
+Autour d'eux :
+
+| Rust | TypeScript | Où |
+| --- | --- | --- |
+| `gardes_de_pose(album, at, droite)` | `gardesDePose` (passé d'`App.tsx` à `edits.ts`, exporté) | `edition::objets` |
+| `page_de_pose`, `gauche_collee` | `pageDePose`, `gaucheCollee` | `edition::objets` (le profil se réduit à `pages_simples: bool`) |
+| `cote_de`, `retenir_au_pli`, `retourner_boite` | `coteDe`, `retenirAuPli`, `retournerBoite` | `scene.rs` |
+| `tailler`, `Pose` | `tailler` d'`ObjetLibreCalque.tsx` | `scene.rs`, **dans le repère de l'écran** comme l'original (`retourner_boite` pour convertir) |
+
+**Réutilisé, pas dupliqué** : `scene::recouvre`, `scene::corners`, `scene::hors_marge`,
+`scene::traverse_le_pli`, `scene::emprise`, `pdf::page_box`, `pdf::cases_for`,
+`pdf::geometry` existaient déjà dans le moteur ; seuls `retenir_au_pli`, `cote_de`,
+`retourner_boite` et `tailler` manquaient et ont rejoint `scene.rs`. Pas de seconde rotation :
+`edition` n'en écrit aucune.
+
+### Le catalogue (pour l'outil MCP de V2-s3)
+
+`edition::catalogue() -> Catalogue { stickers, ornements }` (`decor.rs`, sérialisable) :
+
+- `stickers` : pack livré `booklibre` seulement (**jamais** le pack d'essai `test`), 107
+  entrées `{pack, id, titre_fr, titre_en, rapport, largeur, hauteur, themes}` ; `largeur` et
+  `hauteur` sont celles du `viewBox`, `rapport` leur quotient (celui de la boîte posée),
+  `themes` les thèmes dont la liste `stickers` le met en avant (vide : « tous les stickers »
+  seulement).
+- `ornements` : pack `colophon`, `{pack, id, famille (fleuron|filet|separateur), titres,
+  rapport, largeur, hauteur, themes}`, les filets compris (`famille: "filet"`).
+
+Et la pose **par identifiant**, comme `poser` d'`App.tsx`, sans que l'appelant connaisse le
+rapport ni la boîte de page : `poser_bloc`, `poser_ornement`, `poser_sticker` (page visée
+`Option<bool>`, `pages_simples`, point optionnel). Elles refusent un identifiant inconnu
+(`unknown_ornament`, `unknown_sticker`) et la page collée dans la couverture (`glued_page`).
+
+## Les vecteurs
+
+**221 vecteurs** nouveaux (580 au total, 56 fichiers), dans la suite de V2-s1 :
+
+| Fichier | Vecteurs | Ce qu'il exerce |
+| --- | --- | --- |
+| `add_objet` | 19 | naissance, cascade, point de clic, photos, aucune place libre, carnet, refus |
+| `add_ornement`, `add_sticker` | 11, 8 | tiers de page, rapport, hauteur qui commande, photos, clic |
+| `paste_objet` | 18 | même planche (+4 mm), autre planche, pli (retenu des deux côtés), objet tourné, photos, ornement, sticker |
+| `duplicate_objet`, `nudge_objet` | 12, 16 | décalage, butée du pli, objet tourné, `inchange` au butoir, refus |
+| `set_objet`, `set_objet_texte`, `remove_objet` | 11, 10, 8 | remplacement, même texte, ornement/sticker, dernier objet |
+| `gardes_de_pose` | 24 | chaque planche de la fixture `objets`, atelier (octo, carnet…), corse, mauritanie, deux pages |
+| `page_de_pose`, `gauche_collee` | 12, 20 | la page collée dans la couverture |
+| `cote_de`, `retenir_au_pli`, `hors_marge` | 5, 17, 9 | pli, rotation 17,5°/30°/33°/45°/90°/180° |
+| `tailler` | 21 | les quatre poignées, rotation, rapport imposé, butée de 4 mm |
+
+La fixture `albums/objets.json` est neuve (six planches : vide, duo, quad chargé d'un bloc,
+d'un bloc tourné, d'un ornement tourné et d'un sticker, carnet, solo à objets tournés, planche
+figée). **Mutation vérifiée** : un décalage de copie changé de 4 à 5 mm fait rougir 14
+vecteurs nommés ; `retenir_au_pli` côté droite avec `max` au lieu de `min` en fait rougir 12.
+Retirés, le gate est vert.
+
+**Tolérance nommée.** Pour les gestes qui tournent une boîte (`add_*`, `paste_objet`,
+`duplicate_objet`, `nudge_objet`, `gardes_de_pose`, `retenir_au_pli`, `tailler`), `parite.rs`
+accepte 1e-9 d'écart (`tolerance()`), parce que V8 et la libm de l'OS ne donnent pas toujours
+le même dernier bit de `sin`/`cos`, et que le TypeScript convertit les degrés avec
+`(a * π) / 180` là où Rust fait `to_radians`. **Sur ce Mac, les 580 vecteurs passent à
+l'égalité exacte** (essayé avec une tolérance de zéro) ; la tolérance protège Windows et
+Linux. Les autres gestes restent comparés au bit.
+
+## Écarts au TypeScript, et cas non couverts (V2-s2)
+
+15. **La rotation est jugée à l'envers pour le recouvrement des photos, dans l'app, et
+    `edition` fait pareil.** `scene.ts::corners` tourne dans le repère de l'écran (`-angle`),
+    et `edits.ts` lui passe des boîtes en repère moteur : un bloc de +30° est testé contre les
+    photos comme un bloc de −30°. Seul `horsDesPhotos` est touché (naissance et collage d'un
+    objet tourné près d'une photo) : `retenirAuPli` et `coteDe` ne lisent que des `x`, que la
+    symétrie laisse intacts. Le moteur (`scene::recouvre`, le linter, le PDF) tourne dans le
+    bon sens. `hors_des_photos` appelle donc `recouvre(r, -angle, …)`, pour que Rust et app
+    écrivent le même album (vecteurs `paste_objet-14` et `-15` : la photo au-dessus déplace un
+    bloc qu'elle ne touche pas, la photo en dessous ne déplace pas un bloc qu'elle recouvre).
+    Les deux appels à `recouvre` d'`App.tsx` (le message « encombrée ») ont le même défaut.
+    **À trancher** : corriger `horsDesPhotos` des deux côtés (un seul changement de signe, plus
+    `npm run parite`). Le test `le_typescript_juge_la_rotation_a_l_envers_et_edition_l_imite`
+    garde le désaccord visible.
+16. **Refus au lieu de « rend l'album tel quel »**, codes stables : `spread_out_of_range`
+    (planche), `object_out_of_range` (index d'objet), `not_a_text_block` (`set_objet_texte`
+    sur un ornement ou un sticker), `invalid_ratio` (`add_ornement`/`add_sticker` : rapport
+    nul, négatif ou non fini, que le TypeScript laisse devenir une largeur infinie),
+    `not_finite` (`x`, `y`, `w`, `h`, `angle`, `dx`, `dy`, page, cases, point), `glued_page`,
+    `unknown_ornament`, `unknown_sticker`. Un même texte (`set_objet_texte`) ou un appui qui ne
+    déplace rien (`nudge_objet`) restent `Ok` du même album, comme le TypeScript.
+17. **Rien n'est contrôlé par `set_objet`**, comme en TypeScript : ni taille minimale, ni pli,
+    ni marge, ni cohérence du contenu (un sticker peut devenir un bloc). Le plancher de
+    4 mm n'existe que dans `tailler` (le geste de la poignée) et dans `pressePapier.lire`
+    (qui valide ce que le presse-papier apporte). **L'outil MCP de V2-s3 devra valider** :
+    taille positive, et prévenir au pli (`traverse_le_pli`) et à la marge (`hors_marge`),
+    comme l'écran le fait avant d'appeler le geste.
+18. **`pressePapier.lire` n'est pas porté.** Il reconstruit un objet champ par champ depuis
+    du JSON arbitraire ; `serde` fait la même chose au chargement (`Objet` ignore ou refuse ce
+    qu'il ne connaît pas), et une IA ne passe pas par le presse-papier. `paste_objet` prend un
+    `Objet` déjà lu. La règle de `COTE_MIN` (4 mm) de `lire` n'y est donc pas.
+19. **Le double retournement de `gardesDePose`** est refait à l'identique (moteur → écran →
+    moteur) : les nombres écrits dans l'album sont ceux de l'app, au bit. Le vecteur
+    `gardes_de_pose` compare la fonction Rust au TypeScript, qui lit le dump de géométrie
+    (`geometrie.fixture.json`) : un gabarit dont le dump diverge du moteur rougit ici aussi.
+    **Seul le format 210 × 210 (fond perdu 3) est dans ce dump** : un autre format ne peut pas
+    être vectorisé (`géométrie non chargée`), et n'a que le test Rust
+    `les_gardes_de_pose_suivent_le_format_de_l_album`.
+20. **`tailler` est dans le repère de l'écran**, comme l'original (origine en haut, `dy` vers
+    le bas, poignée 0 = haut gauche). Un appelant en repère moteur convertit avec
+    `retourner_boite` à l'aller et au retour. Sa poignée hors de 0 à 3 est un `None` côté
+    Rust, une exception côté TypeScript : sans vecteur. L'outil MCP n'en a probablement pas
+    besoin (il dira la boîte entière) ; il est là parce que la parité le tient.
+21. **Le pack d'essai du moteur est refusé par `poser_sticker`** (comme le sélecteur ne le
+    propose pas), mais pas par `add_sticker`, qui, comme en TypeScript, accepte n'importe quel
+    pack et identifiant : un sticker inconnu s'exporte (le moteur le signale au prévol,
+    `sticker_inconnu`) au lieu de tomber. **Un identifiant d'`add_ornement` inconnu aussi.**
+    Seules les trois fonctions `poser_*` vérifient le catalogue.
+22. **Le profil d'impression se réduit à `pages_simples`.** `pageDePose` et `gaucheCollee`
+    reçoivent un `{pages_simples}` ou rien ; Rust prend un `bool`. Où l'outil MCP lira ce
+    drapeau (`printer::Profil`) est à décider en V2-s3 ; sans profil, `false` (rien n'est
+    refusé), comme le TypeScript.
+23. **Un objet de type `carte` se colle et se duplique comme les autres** (le contenu n'est
+    jamais lu), mais aucun vecteur n'en porte : la carte n'a pas de rapport ici, et son
+    dessin dépend du `voyage.json`.
+
+## Le gate, V2-s2
+
+`cargo clippy` est installé (`rustup component add clippy`, 0.1.97) ; `check.sh` n'en lance
+toujours aucun. `cargo clippy -p booklibre-core -p booklibre-mcp --all-targets` rend une centaine
+d'avertissements (36 en bibliothèque, 64 avec les tests), **tous dans du code qui précède V2** (le moteur, et trois dans le crate MCP de
+la V1 : `outils.rs:118` `sort_by`, `outils.rs:515` emprunts inutiles, `racines.rs:226/246`
+`clone` d'une tranche, `tests/serveur.rs:325` `len() > 0`). Rien de V2-s1 ni de V2-s2 ne
+reste, à un `#[allow(clippy::too_many_arguments)]` près sur `add_ornement` et `add_sticker`,
+dont la signature à huit arguments est celle d'`edits.ts`.

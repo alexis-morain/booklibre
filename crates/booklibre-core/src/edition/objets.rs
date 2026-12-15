@@ -189,6 +189,9 @@ pub fn add_objet(
 /// page, hors des cases photo. **La boîte garde le rapport du dessin dès la
 /// naissance** (`rapport` : largeur sur hauteur du `viewBox`), donc le pli et la
 /// coupe mesurent exactement ce qui s'imprime.
+// Huit arguments, ceux d'`edits.ts` dans le même ordre : un port ne réorganise pas
+// la signature qu'il garde en parité.
+#[allow(clippy::too_many_arguments)]
 pub fn add_ornement(
     album: &Album,
     at: usize,
@@ -208,6 +211,9 @@ pub fn add_ornement(
 
 /// `addSticker` : la naissance d'un ornement, pour un sticker d'un pack. Il n'a
 /// pas de couleur : il garde les siennes.
+// Huit arguments, ceux d'`edits.ts` dans le même ordre : un port ne réorganise pas
+// la signature qu'il garde en parité.
+#[allow(clippy::too_many_arguments)]
 pub fn add_sticker(
     album: &Album,
     at: usize,
