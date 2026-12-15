@@ -9,6 +9,7 @@
 //! It also holds the one wording of a photo's own date (`date_de`), which
 //! the caption editor proposes and the « Dater » button writes.
 
+use crate::confinement::Racine;
 use crate::langue::Langue;
 use crate::meta;
 use crate::model::{Album, FormatDate, Legendes, Mention};
@@ -42,13 +43,16 @@ pub fn proposition(album: &Album, planche: usize, langue: Langue) -> Option<Stri
         .unwrap_or(album.spreads.len());
     let titre = album.spreads[start].caption.as_deref().unwrap_or("");
 
-    let root = Path::new(&album.root);
+    let racine = Racine::new(Path::new(&album.root));
     let faits = |spreads: &[crate::model::Spread]| {
         let mut points = Vec::new();
         let mut jours: Vec<NaiveDate> = Vec::new();
         for s in spreads {
             for slot in &s.slots {
-                let m = meta::read(&root.join(&slot.src));
+                let Ok(chemin) = racine.chemin(&slot.src) else {
+                    continue;
+                };
+                let m = meta::read(&chemin);
                 if let Some(gps) = m.gps {
                     points.push(gps);
                 }
@@ -76,7 +80,12 @@ pub fn proposition(album: &Album, planche: usize, langue: Langue) -> Option<Stri
 /// or the original is gone. The one wording of a photo's date: the caption
 /// editor proposes it, the « Dater » button writes it.
 pub fn date_de(root: &Path, src: &str, langue: Langue) -> Option<String> {
-    let path = root.join(src);
+    date_sous(&Racine::new(root), src, langue)
+}
+
+/// [`date_de`] sous une racine déjà canonisée, pour tout un album.
+fn date_sous(racine: &Racine, src: &str, langue: Langue) -> Option<String> {
+    let path = racine.chemin(src).ok()?;
     if !path.is_file() {
         return None;
     }
@@ -88,13 +97,13 @@ pub fn date_de(root: &Path, src: &str, langue: Langue) -> Option<String> {
 /// captions in one step. A photo without an entry is one the status line
 /// counts as having no trusted date.
 pub fn dates_fiables(album: &Album, langue: Langue) -> BTreeMap<String, String> {
-    let root = Path::new(&album.root);
+    let racine = Racine::new(Path::new(&album.root));
     let mut dates = BTreeMap::new();
     for slot in album.spreads.iter().flat_map(|s| &s.slots) {
         if dates.contains_key(&slot.src) {
             continue;
         }
-        if let Some(d) = date_de(root, &slot.src, langue) {
+        if let Some(d) = date_sous(&racine, &slot.src, langue) {
             dates.insert(slot.src.clone(), d);
         }
     }
@@ -107,7 +116,12 @@ pub fn dates_fiables(album: &Album, langue: Langue) -> BTreeMap<String, String> 
 /// [`places::MAX_KM`]. Demandés ensemble et connus à moitié, on écrit la
 /// moitié connue.
 pub fn mention(root: &Path, src: &str, reglage: &Legendes) -> Option<String> {
-    let path = root.join(src);
+    mention_sous(&Racine::new(root), src, reglage)
+}
+
+/// [`mention`] sous une racine déjà canonisée, pour tout un album.
+fn mention_sous(racine: &Racine, src: &str, reglage: &Legendes) -> Option<String> {
+    let path = racine.chemin(src).ok()?;
     if !path.is_file() {
         return None;
     }
@@ -127,14 +141,14 @@ pub fn mentions(album: &Album, reglage: &Legendes, srcs: &[String]) -> BTreeMap<
     if let Some(table) = mentions_du_voyage(album, reglage) {
         return table;
     }
-    let root = Path::new(&album.root);
+    let racine = Racine::new(Path::new(&album.root));
     let mut table = BTreeMap::new();
     let posees = album.spreads.iter().flat_map(|s| &s.slots).map(|s| &s.src);
     for src in posees.chain(srcs.iter()) {
         if table.contains_key(src) {
             continue;
         }
-        if let Some(t) = mention(root, src, reglage) {
+        if let Some(t) = mention_sous(&racine, src, reglage) {
             table.insert(src.clone(), t);
         }
     }
@@ -295,6 +309,39 @@ mod tests {
 
     fn j(d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2013, 10, d).unwrap()
+    }
+
+    /// Une date se lit sous le dossier des photos et nulle part ailleurs :
+    /// un `src` absolu ou qui remonte ne fait lire aucun en-tête.
+    #[test]
+    fn une_date_ne_se_lit_pas_hors_du_dossier() {
+        use crate::meta::fixture::{jpeg_avec_exif, Ifd, Val};
+        let base =
+            std::env::temp_dir().join(format!("booklibre-legende-evasion-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("photos");
+        std::fs::create_dir_all(&root).unwrap();
+        let exif = jpeg_avec_exif(&[(Ifd::Exif, 0x9003, Val::Ascii("2013:10:27 10:00:00".into()))]);
+        std::fs::write(base.join("dehors.jpg"), &exif).unwrap();
+        std::fs::write(root.join("dedans.jpg"), &exif).unwrap();
+        let absolu = base.join("dehors.jpg").to_string_lossy().to_string();
+        assert!(date_de(&root, "dedans.jpg", Langue::Fr).is_some());
+        assert_eq!(date_de(&root, "../dehors.jpg", Langue::Fr), None);
+        assert_eq!(date_de(&root, &absolu, Langue::Fr), None);
+        let mut album = Album::new("t", &root, crate::model::Size { w: 210.0, h: 210.0 });
+        album.spreads.push(crate::model::Spread {
+            template: "solo".into(),
+            slots: vec![crate::model::Slot::new(absolu.clone(), [0.5, 0.5])],
+            caption: None,
+            text: None,
+            edited: false,
+            locked: false,
+            fond_gauche: None,
+            fond_droite: None,
+            objets: Vec::new(),
+        });
+        assert!(dates_fiables(&album, Langue::Fr).is_empty());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

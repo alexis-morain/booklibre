@@ -547,7 +547,7 @@ pub fn remplir(dir: &Path, album: &Album) -> Result<Remplissage> {
 /// mesurées avec la réserve : du relevé, des originaux, ou de nulle part.
 enum Racine {
     Releve(HashMap<String, NaiveDateTime>),
-    Dossier(std::path::PathBuf),
+    Dossier(crate::confinement::Racine),
     Absente,
 }
 
@@ -566,8 +566,8 @@ impl Mesure {
         }
         match &self.racine {
             Racine::Releve(dates) => dates.get(src).copied(),
-            Racine::Dossier(root) => {
-                let m = crate::meta::read(&root.join(src));
+            Racine::Dossier(racine) => {
+                let m = crate::meta::read(&racine.chemin(src).ok()?);
                 m.taken_reliable.then_some(m.taken)
             }
             Racine::Absente => None,
@@ -617,6 +617,7 @@ fn mesurer(
 
     let root = std::path::PathBuf::from(&album.root);
     let root_ok = root.is_dir();
+    let confinee = crate::confinement::Racine::new(&root);
     let mut notes = Vec::new();
     let thumbs = match lire_thumbs(dir) {
         Ok(Some(t)) => t,
@@ -632,14 +633,16 @@ fn mesurer(
             let name = thumbs.get(src)?;
             let chemin = crate::thumb::chemin(dir, name)?;
             let (dhash, score) = analyse_de_vignette(&chemin)?;
-            let original = root.join(src);
-            let meta = root_ok.then(|| crate::meta::read(&original));
+            // Un src refusé (hors du dossier) se mesure sur sa vignette seule,
+            // comme une photo dont le dossier manque.
+            let original = confinee.chemin(src).ok().filter(|_| root_ok);
+            let meta = original.as_ref().map(|o| (o, crate::meta::read(o)));
             let taken = meta
                 .as_ref()
-                .and_then(|m| m.taken_reliable.then_some(m.taken));
+                .and_then(|(_, m)| m.taken_reliable.then_some(m.taken));
             // La seule règle de taille du projet, celle de l'alerte (`qualite.rs`).
             let orig =
-                meta.and_then(|m| crate::heic::oriented_dimensions(&original, m.orientation).ok());
+                meta.and_then(|(o, m)| crate::heic::oriented_dimensions(o, m.orientation).ok());
             Some((
                 src.clone(),
                 Fait {
@@ -667,7 +670,7 @@ fn mesurer(
         ));
     }
     let racine = if root_ok {
-        Racine::Dossier(root)
+        Racine::Dossier(confinee)
     } else {
         Racine::Absente
     };

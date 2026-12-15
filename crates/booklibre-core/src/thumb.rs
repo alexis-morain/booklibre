@@ -15,13 +15,39 @@ pub const THUMB_SIZE: u32 = 1600;
 /// album folder is what people share: a value of `../../etc/passwd` used to
 /// be joined as-is by six readers, none of which had the closed-set guard
 /// the police file and the album id already have. A name is a name — no
-/// separator, no `.`, no `..`, nothing empty — or it is nothing.
+/// separator, no `.`, no `..`, nothing empty — or it is nothing. And a link
+/// that leads out of the album folder is not a thumbnail (`confinement`,
+/// against the album folder, so a linked `.cache` is caught too): the
+/// preview PDF, which can be shared, is made of these files.
 pub fn chemin(dir: &Path, name: &str) -> Option<PathBuf> {
-    nom_propre(name).then(|| dir.join(".cache").join("thumbs").join(name))
+    if !nom_propre(name) {
+        return None;
+    }
+    crate::confinement::dans(dir, &format!(".cache/thumbs/{name}")).ok()?;
+    Some(dir.join(".cache").join("thumbs").join(name))
 }
 
-/// The rule itself, shared with the photo sheet, which validates a `src`
-/// the same way before joining it to `album.root`.
+/// The cache folder, refused when `.cache` or `.cache/thumbs` is a link: an
+/// album folder received from someone else could point it at any folder,
+/// and pruning (`elaguer`) removes every file the index does not name.
+fn dossier_du_cache(album_out: &Path) -> Result<PathBuf> {
+    let cache = album_out.join(".cache");
+    let dir = cache.join("thumbs");
+    for d in [&cache, &dir] {
+        if fs::symlink_metadata(d).is_ok_and(|m| m.file_type().is_symlink()) {
+            anyhow::bail!(
+                "cache de vignettes refusé : {} est un lien symbolique ; supprimez ce \
+                 lien (le cache se refait seul à la prochaine composition)",
+                d.display()
+            );
+        }
+    }
+    Ok(dir)
+}
+
+/// A bare file name: no separator, no `.` or `..`, nothing empty. The cache
+/// and a travel's photo names use it; a photo `src`, which may sit in a
+/// subfolder, goes through `confinement` instead.
 pub fn nom_propre(name: &str) -> bool {
     !name.is_empty()
         && name != "."
@@ -36,8 +62,11 @@ pub struct ThumbCache {
 
 impl ThumbCache {
     pub fn new(album_out: &Path) -> Result<Self> {
-        let dir = album_out.join(".cache").join("thumbs");
+        let dir = dossier_du_cache(album_out)?;
         fs::create_dir_all(&dir)?;
+        // Checked again once it exists: `create_dir_all` follows a link
+        // planted between the check and the creation.
+        dossier_du_cache(album_out)?;
         Ok(Self { dir })
     }
 
@@ -211,5 +240,52 @@ mod tests {
             "rien à retirer la seconde fois"
         );
         fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Une vignette est un nom, et ce nom ne mène pas hors du dossier de
+    /// l'album par un lien : un dossier d'album reçu peut en porter un, et
+    /// l'aperçu PDF (qui se partage) est fait de vignettes.
+    #[cfg(unix)]
+    #[test]
+    fn une_vignette_qui_est_un_lien_sortant_est_refusee() {
+        let base =
+            std::env::temp_dir().join(format!("booklibre-vignette-lien-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let dir = base.join("album");
+        ThumbCache::new(&dir).unwrap();
+        let cache = dir.join(".cache").join("thumbs");
+        fs::write(base.join("secret.jpg"), b"x").unwrap();
+        fs::write(cache.join("vraie.jpg"), b"x").unwrap();
+        std::os::unix::fs::symlink(base.join("secret.jpg"), cache.join("lien.jpg")).unwrap();
+        assert_eq!(chemin(&dir, "vraie.jpg"), Some(cache.join("vraie.jpg")));
+        assert_eq!(chemin(&dir, "absente.jpg"), Some(cache.join("absente.jpg")));
+        assert_eq!(chemin(&dir, "lien.jpg"), None);
+        fs::remove_dir_all(&base).ok();
+    }
+
+    /// Un `.cache/thumbs` qui est un lien (un album reçu) : aucune vignette
+    /// ne s'y lit, et le cache refuse de s'ouvrir, donc l'élagage n'efface
+    /// rien dans le dossier visé.
+    #[cfg(unix)]
+    #[test]
+    fn un_cache_qui_est_un_lien_est_refuse() {
+        let base =
+            std::env::temp_dir().join(format!("booklibre-cache-lien-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let dir = base.join("album");
+        let victime = base.join("victime");
+        fs::create_dir_all(dir.join(".cache")).unwrap();
+        fs::create_dir_all(&victime).unwrap();
+        fs::write(victime.join("x.jpg"), b"x").unwrap();
+        std::os::unix::fs::symlink(&victime, dir.join(".cache/thumbs")).unwrap();
+        assert_eq!(chemin(&dir, "x.jpg"), None);
+        assert!(ThumbCache::new(&dir).is_err());
+        assert!(victime.join("x.jpg").is_file());
+        // Le dossier `.cache` entier en lien : même refus.
+        let dir2 = base.join("album2");
+        fs::create_dir_all(&dir2).unwrap();
+        std::os::unix::fs::symlink(&base, dir2.join(".cache")).unwrap();
+        assert!(ThumbCache::new(&dir2).is_err());
+        fs::remove_dir_all(&base).ok();
     }
 }

@@ -4,12 +4,11 @@
 //! sharpness and exposure the quality alert reads (`qualite::mesure_photo`:
 //! the relevé when the album carries one, the thumbnail otherwise). Read on demand for one photo, never during composition.
 //!
-//! Two doors, and the front end never holds a path: a `src` is the bare
-//! file name `album.json` names a photo by, validated the way `thumb::chemin`
-//! validates a cache name, and the path is formed here from `album.root`.
-//! Revealing the original in the file manager goes one step further —
-//! canonical path, then the album root as prefix — because a symbolic link
-//! inside the folder can point anywhere on the disk.
+//! Two doors, and the front end never holds a path: a `src` is the path
+//! `album.json` names a photo by, relative to `album.root`, and it is joined
+//! here through `confinement` and nowhere else. Revealing the original in
+//! the file manager hands over the canonical path, checked again against the
+//! canonical album root.
 
 use crate::heic;
 use crate::meta;
@@ -58,14 +57,12 @@ pub struct Lieu {
     pub pays: String,
 }
 
-/// The original a `src` names, under `root`. Refused unless `src` is a bare
-/// file name: `album.json` is hand-editable, so a value that joins as a
-/// path would be a path traversal.
+/// The original a `src` names, under `root`, by the project's one rule
+/// (`confinement`): `album.json` is hand-editable, so a value that joins as
+/// an absolute path, climbs out with `..` or follows a link out of the folder
+/// is refused. A photo of a subfolder is a photo of the album.
 pub fn original(root: &Path, src: &str) -> Result<PathBuf> {
-    if !crate::thumb::nom_propre(src) {
-        bail!("nom de photo refusé : {src:?}");
-    }
-    Ok(root.join(src))
+    Ok(crate::confinement::dans(root, src)?)
 }
 
 /// The canonical path to reveal for a `src`, refused when it does not sit
@@ -186,17 +183,18 @@ mod tests {
         dir
     }
 
-    /// The same rule as `thumb::chemin`: a name is a name, or it is nothing.
+    /// The one rule of `confinement`: a path under the photos folder, never
+    /// absolute, never climbing out. A photo of a subfolder (a Takeout, a
+    /// folder of days) is a photo of the album, and its sheet opens.
     #[test]
-    fn un_src_qui_n_est_pas_un_nom_est_refuse() {
+    fn un_src_qui_sort_du_dossier_est_refuse() {
         let root = Path::new("/tmp/photos");
         for mauvais in [
             "",
             ".",
             "..",
-            "a/b.jpg",
-            "a\\b.jpg",
             "../x.jpg",
+            "a/../../x.jpg",
             "/etc/passwd",
             "a\0b",
         ] {
@@ -205,6 +203,10 @@ mod tests {
         assert_eq!(
             original(root, "IMG_2193.jpg").unwrap(),
             root.join("IMG_2193.jpg")
+        );
+        assert_eq!(
+            original(root, "Jour 1/IMG_2193.jpg").unwrap(),
+            root.join("Jour 1/IMG_2193.jpg")
         );
     }
 
@@ -223,7 +225,10 @@ mod tests {
         fs::write(root.join("vraie.jpg"), b"x").unwrap();
         std::os::unix::fs::symlink(dehors.join("secret.jpg"), root.join("lien.jpg")).unwrap();
 
-        assert!(original(&root, "lien.jpg").is_ok(), "un lien est un nom");
+        assert!(
+            original(&root, "lien.jpg").is_err(),
+            "un lien qui sort ne se lit pas non plus"
+        );
         assert!(
             a_reveler(&root, "lien.jpg").is_err(),
             "le lien sort du dossier"

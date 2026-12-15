@@ -745,7 +745,9 @@ pub fn face_album(dir: &Path, fichier: Option<&str>) -> FaceAlbum {
             defaut: Some(REFUS_FICHIER_ABSENT),
         };
     }
-    let Ok(data) = std::fs::read(dir.join(nom)) else {
+    // The name is right; a link that leads out of the album's folder is not
+    // the album's face (`confinement`), and reads as a missing file.
+    let Some(data) = lire_a_cote(dir, nom) else {
         return FaceAlbum {
             face: face_projet(),
             defaut: Some(REFUS_FICHIER_ABSENT),
@@ -764,6 +766,14 @@ pub fn face_album(dir: &Path, fichier: Option<&str>) -> FaceAlbum {
             defaut: Some(code),
         },
     }
+}
+
+/// The bytes of a face file beside `album.json`, its name already checked
+/// against the grammar. Read through `confinement`: the right name made a
+/// link out of the album's folder is not the album's face, and reads as a
+/// missing file.
+pub fn lire_a_cote(dir: &Path, nom: &str) -> Option<Vec<u8>> {
+    std::fs::read(crate::confinement::dans(dir, nom).ok()?).ok()
 }
 
 /// Le code de refus d'une face dont les octets ne sont pas ceux que la fiche
@@ -858,7 +868,8 @@ pub fn reparer_la_face(dir: &Path, police: Option<&crate::model::Police>) -> std
         if !nom.starts_with(PREFIXE_COPIE) || !nom.ends_with(&format!(".{ext}")) {
             continue;
         }
-        let Ok(octets) = std::fs::read(e.path()) else {
+        // A copy that is a link out of the folder is not a copy we kept.
+        let Some(octets) = lire_a_cote(dir, &nom) else {
             continue;
         };
         let Ok(face) = Face::parse(&octets, 0) else {
@@ -983,7 +994,7 @@ pub fn face_objet(dir: &Path, police: &crate::model::Police) -> FaceAlbum {
             defaut: Some(REFUS_FICHIER_ABSENT),
         };
     }
-    let Ok(data) = std::fs::read(dir.join(&police.fichier)) else {
+    let Some(data) = lire_a_cote(dir, &police.fichier) else {
         return FaceAlbum {
             face: face_projet(),
             defaut: Some(REFUS_FICHIER_ABSENT),
@@ -2825,6 +2836,37 @@ pub(crate) mod tests {
             assert_eq!(r.face.postscript(), FONT_NAME, "{menteur:?}");
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Le bon nom, mais un lien qui sort du dossier de l'album : la face
+    /// n'est pas lue (un dossier reçu d'un autre peut porter ce lien), et
+    /// l'album sort dans la face du projet en le disant. Même règle pour la
+    /// face d'un bloc.
+    #[cfg(unix)]
+    #[test]
+    fn une_police_qui_est_un_lien_sortant_n_est_pas_lue() {
+        let base = dossier("lien-sortant");
+        let dir = base.join("album");
+        let dehors = base.join("dehors");
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&dehors).unwrap();
+        let (_, octets) = extraire_pour_album(&fichier(&[Fonte::neuve()]), 0).expect("extraction");
+        fs::write(dehors.join("face.ttf"), &octets).unwrap();
+        std::os::unix::fs::symlink(dehors.join("face.ttf"), dir.join(POLICE_TTF)).unwrap();
+        let r = face_album(&dir, Some(POLICE_TTF));
+        assert_eq!(r.defaut, Some(REFUS_FICHIER_ABSENT));
+        assert_eq!(r.face.postscript(), FONT_NAME);
+
+        let objet = fichier_objet("BooklibreTest-Regular", Genre::Glyf);
+        std::os::unix::fs::symlink(dehors.join("face.ttf"), dir.join(&objet)).unwrap();
+        let police = crate::model::Police {
+            fichier: objet,
+            postscript: "BooklibreTest-Regular".into(),
+            nom: "Booklibre Test".into(),
+        };
+        let r = face_objet(&dir, &police);
+        assert_eq!(r.defaut, Some(REFUS_FICHIER_ABSENT));
+        let _ = fs::remove_dir_all(&base);
     }
 
     /// A face refused at reading is refused at extraction too, so nothing

@@ -992,8 +992,8 @@ fn police_objet_octets(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let octets = std::fs::read(dir.join(&fichier))
-        .map_err(|_| booklibre_core::font::REFUS_FICHIER_ABSENT.to_string())?;
+    let octets = booklibre_core::font::lire_a_cote(&dir, &fichier)
+        .ok_or_else(|| booklibre_core::font::REFUS_FICHIER_ABSENT.to_string())?;
     Ok(tauri::ipc::Response::new(octets))
 }
 

@@ -365,6 +365,7 @@ pub(crate) fn mesure_photos(
     let thumbs: HashMap<String, String> =
         serde_json::from_str(&fs::read_to_string(dir.join("thumbs.json"))?)
             .context("thumbs.json illisible")?;
+    let racine = crate::confinement::Racine::new(root);
     srcs.par_iter()
         .map_init(
             face::new_detector,
@@ -378,7 +379,7 @@ pub(crate) fn mesure_photos(
                     .with_context(|| format!("vignette illisible pour {src}, régénérez l'album"))?;
                 let analysis = analyze::analyze(&img);
                 let faces = face::face_boxes(det.as_mut(), &img);
-                let p = root.join(src);
+                let p = racine.chemin(src)?;
                 let m = meta::read(&p);
                 // A photo whose header will not give its size is named and
                 // refused, never averaged over: the counter it feeds is the one

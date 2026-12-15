@@ -25,6 +25,7 @@
 //! 2ᵉ centile des originales (63). La netteté dit la texture avant le flou.
 
 use crate::analyze;
+use crate::confinement::Racine;
 use crate::releve::Releve;
 use anyhow::{Context, Result};
 use rayon::prelude::*;
@@ -109,20 +110,22 @@ fn depuis_les_vignettes(dir: &Path, root: &Path) -> Result<BTreeMap<String, Mesu
     }
     let thumbs: HashMap<String, String> =
         serde_json::from_str(&std::fs::read_to_string(&index)?).context("thumbs.json illisible")?;
+    let racine = Racine::new(root);
     Ok(thumbs
         .par_iter()
-        .filter_map(|(src, nom)| Some((src.clone(), par_la_vignette(dir, root, src, nom)?)))
+        .filter_map(|(src, nom)| Some((src.clone(), par_la_vignette(dir, &racine, src, nom)?)))
         .collect())
 }
 
 /// Une photo, par sa vignette et l'en-tête de son original : le seul calcul
 /// du chemin sans relevé, que le dossier entier et la fiche d'une photo
 /// partagent.
-fn par_la_vignette(dir: &Path, root: &Path, src: &str, nom: &str) -> Option<Mesure> {
+fn par_la_vignette(dir: &Path, racine: &Racine, src: &str, nom: &str) -> Option<Mesure> {
     let vignette = crate::thumb::chemin(dir, nom)?;
     let img = image::open(vignette).ok()?;
     let (nettete, exposition) = analyze::nettete_et_exposition(&img);
-    let original = root.join(src);
+    // Un src refusé par `confinement` n'a pas d'original à mesurer.
+    let original = racine.chemin(src).ok()?;
     let m = crate::meta::read(&original);
     let (largeur, hauteur) = crate::heic::oriented_dimensions(&original, m.orientation).ok()?;
     Some(Mesure {
@@ -157,7 +160,7 @@ pub fn mesure_photo(dir: &Path, root: &Path, src: &str) -> Result<Option<Mesure>
         serde_json::from_str(&std::fs::read_to_string(&index)?).context("thumbs.json illisible")?;
     Ok(thumbs
         .get(src)
-        .and_then(|nom| par_la_vignette(dir, root, src, nom)))
+        .and_then(|nom| par_la_vignette(dir, &Racine::new(root), src, nom)))
 }
 
 #[cfg(test)]

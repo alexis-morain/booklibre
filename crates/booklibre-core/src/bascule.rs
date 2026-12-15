@@ -160,6 +160,7 @@ pub fn tailles_du_dossier(dir: &std::path::Path, album: &Album) -> Result<Taille
     if let Some(slot) = album.cover.as_ref().and_then(|c| c.photo.as_ref()) {
         srcs.insert(slot.src.as_str());
     }
+    let racine = crate::confinement::Racine::new(root);
     for src in srcs {
         // Two traps, both measured rather than guessed. One:
         // `heic::dimensions` and never `image::image_dimensions`, the former
@@ -169,7 +170,10 @@ pub fn tailles_du_dossier(dir: &std::path::Path, album: &Album) -> Result<Taille
         // a raw header is not — without it every rotated photograph reads
         // landscape when it is portrait, and the two paths disagreed on
         // three sets out of three.
-        let p = root.join(src);
+        // A src refused by `confinement` has no size, like a missing file.
+        let Ok(p) = racine.chemin(src) else {
+            continue;
+        };
         if let Ok(taille) = crate::heic::oriented_dimensions(&p, crate::meta::read(&p).orientation)
         {
             out.insert(src.to_string(), taille);

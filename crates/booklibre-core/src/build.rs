@@ -1506,12 +1506,15 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
     anyhow::ensure!(!cancelled(), "composition annulée");
     say("pdf: rendu des planches");
     let mut writer = pdf::PdfWriter::new(&album, out);
+    // A pinned spread carries its srcs over from `album.json`: a refused one
+    // has no thumbnail, like a missing one.
+    let racine = crate::confinement::Racine::new(&root);
     for (i, spread) in album.spreads.iter().enumerate() {
         let assets: Vec<pdf::JpegAsset> = spread
             .slots
             .iter()
             .filter_map(|slot| {
-                let src = root.join(&slot.src);
+                let src = racine.chemin(&slot.src).ok()?;
                 let thumb_path = cache.path_for(&src);
                 let data = fs::read(&thumb_path).ok()?;
                 // A recomposition of an adjusted album comes through here:
@@ -2195,8 +2198,12 @@ fn write_thumb_index(
     out: &Path,
 ) -> Result<usize> {
     let mut index = std::collections::BTreeMap::new();
+    let racine = crate::confinement::Racine::new(root);
     let mut add = |src: &str| {
-        let cached = cache.path_for(&root.join(src));
+        let Ok(original) = racine.chemin(src) else {
+            return;
+        };
+        let cached = cache.path_for(&original);
         if let Some(name) = cached.file_name() {
             index.insert(src.to_string(), name.to_string_lossy().to_string());
         }

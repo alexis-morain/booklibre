@@ -280,7 +280,23 @@ pub fn lire(dossier: &Path) -> Result<Voyage, ErreurFichier> {
             trouvee: entete.version,
         });
     }
-    serde_json::from_str(&texte).map_err(|e| ErreurFichier::Illisible(e.to_string()))
+    let voyage: Voyage =
+        serde_json::from_str(&texte).map_err(|e| ErreurFichier::Illisible(e.to_string()))?;
+    // Le nom d'une photo est un nom de fichier du dossier, jamais un chemin :
+    // le remplacement par les originaux écrit et renomme sous ce nom, et un
+    // `voyage.json` se modifie à la main.
+    if let Some(p) = voyage
+        .etapes
+        .iter()
+        .flat_map(|e| &e.photos)
+        .find(|p| !crate::thumb::nom_propre(&p.fichier))
+    {
+        return Err(ErreurFichier::Illisible(format!(
+            "nom de photo refusé : {:?}",
+            p.fichier
+        )));
+    }
+    Ok(voyage)
 }
 
 #[cfg(test)]
@@ -377,6 +393,23 @@ mod tests {
             lire(&d),
             Err(ErreurFichier::TropRecent { trouvee: 2 })
         ));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Le nom d'une photo du voyage est un nom de fichier, jamais un chemin :
+    /// le remplacement par les originaux renomme et écrit sous ce nom.
+    #[test]
+    fn un_nom_de_photo_qui_est_un_chemin_refuse_le_voyage() {
+        let d = dossier("chemin");
+        for menteur in ["../ailleurs.jpg", "/etc/passwd", "sous/p.jpg", "..", ""] {
+            let mut v: serde_json::Value = serde_json::to_value(exemple()).unwrap();
+            v["etapes"][0]["photos"][0]["fichier"] = menteur.into();
+            std::fs::write(d.join(FICHIER), v.to_string()).unwrap();
+            assert!(
+                matches!(lire(&d), Err(ErreurFichier::Illisible(_))),
+                "{menteur:?} a passé"
+            );
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 
