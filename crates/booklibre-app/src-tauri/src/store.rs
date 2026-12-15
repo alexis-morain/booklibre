@@ -57,10 +57,16 @@ fn commander_n_est_pas_retire_de_l_edition_app_store() {
         let mut j = i;
         while j > 0 && lignes[j - 1].trim().starts_with("#[") {
             j -= 1;
-            assert_ne!(lignes[j].trim(), HORS_STORE, "{nom} est hors de l'édition App Store");
+            assert_ne!(
+                lignes[j].trim(),
+                HORS_STORE,
+                "{nom} est hors de l'édition App Store"
+            );
         }
         assert!(
-            !corps(&lignes, i).iter().any(|l| l.contains(r#"feature = "mas""#)),
+            !corps(&lignes, i)
+                .iter()
+                .any(|l| l.contains(r#"feature = "mas""#)),
             "{nom} se comporte autrement dans l'édition App Store"
         );
     }
@@ -79,7 +85,11 @@ fn le_handler_de_l_edition_app_store_porte_commander() {
             .position(|l| l.trim() == format!("{nom},"))
             .map(|n| debut + n)
             .unwrap_or_else(|| panic!("{nom} absent de generate_handler!"));
-        assert_ne!(lignes[entree - 1].trim(), HORS_STORE, "{nom} dans generate_handler!");
+        assert_ne!(
+            lignes[entree - 1].trim(),
+            HORS_STORE,
+            "{nom} dans generate_handler!"
+        );
     }
 }
 
@@ -92,7 +102,9 @@ fn les_tarifs_restent_hors_de_l_edition_app_store() {
     for nom in ["tarifs_offerts", "tarifs_lire"] {
         let i = definition(&lignes, nom);
         assert!(
-            corps(&lignes, i).iter().any(|l| l.trim() == r#"#[cfg(feature = "mas")]"#),
+            corps(&lignes, i)
+                .iter()
+                .any(|l| l.trim() == r#"#[cfg(feature = "mas")]"#),
             "{nom} doit rester muet dans l'édition App Store"
         );
     }
@@ -103,7 +115,8 @@ fn les_tarifs_restent_hors_de_l_edition_app_store() {
 /// l'identité, aucun pistage, et pas le paiement (saisi chez Stripe).
 #[test]
 fn le_manifeste_de_confidentialite_declare_commander() {
-    let m = include_str!("../PrivacyInfo.xcprivacy");
+    // git rend le fichier en CRLF sur Windows : on compare des contenus.
+    let m = include_str!("../PrivacyInfo.xcprivacy").replace("\r\n", "\n");
     for t in [
         "Name",
         "EmailAddress",
@@ -115,8 +128,16 @@ fn le_manifeste_de_confidentialite_declare_commander() {
         let cle = format!("<string>NSPrivacyCollectedDataType{t}</string>");
         assert_eq!(m.matches(&cle).count(), 1, "{t}");
     }
-    assert_eq!(m.matches("<key>NSPrivacyCollectedDataTypeLinked</key>\n      <true/>").count(), 6);
-    assert_eq!(m.matches("<key>NSPrivacyCollectedDataTypeTracking</key>\n      <false/>").count(), 6);
+    assert_eq!(
+        m.matches("<key>NSPrivacyCollectedDataTypeLinked</key>\n      <true/>")
+            .count(),
+        6
+    );
+    assert_eq!(
+        m.matches("<key>NSPrivacyCollectedDataTypeTracking</key>\n      <false/>")
+            .count(),
+        6
+    );
     assert!(m.contains("<key>NSPrivacyTracking</key>\n  <false/>"));
     assert!(!m.contains("NSPrivacyCollectedDataTypePaymentInfo"));
 }
