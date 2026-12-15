@@ -9,6 +9,7 @@ mod ecriture;
 mod en;
 mod en_phrases;
 mod erreur;
+mod essai;
 mod maquette;
 mod ops;
 mod outils;
@@ -76,6 +77,18 @@ async fn executer(
             ),
             ContentBlock::text(texte),
         ]),
+        Ok(Reponse::JsonEtImages { v, pngs }) => {
+            let mut c = vec![ContentBlock::text(
+                serde_json::to_string_pretty(&v).unwrap_or_default(),
+            )];
+            c.extend(pngs.into_iter().map(|png| {
+                ContentBlock::image(
+                    base64::engine::general_purpose::STANDARD.encode(png),
+                    "image/png",
+                )
+            }));
+            CallToolResult::success(c)
+        }
         Err(e) => CallToolResult::error(vec![ContentBlock::text(
             serde_json::to_string_pretty(&e.json()).unwrap_or_default(),
         )]),
@@ -93,6 +106,13 @@ struct Rien {}
 struct Sur<T> {
     /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
+    /// true: apply in memory only. Nothing is written, no history entry is made;
+    /// the answer carries the same report, the warnings and a `diff` of what
+    /// would change.
+    dry_run: Option<bool>,
+    /// With dry_run: also render the REAL page of each touched spread (three at
+    /// most) from the in-memory state, one image each.
+    preview: Option<bool>,
     #[serde(flatten)]
     args: T,
 }
@@ -182,6 +202,11 @@ struct ReserveParams {
     /// Spread number, from 1. Given: the reserve ranked for that spread.
     /// Absent: every photo the album does not show, with its reason.
     spread: Option<usize>,
+    /// With spread: the slot (from 1) you mean to fill. Each candidate then
+    /// carries the ppi it would print at there (`effective_ppi`,
+    /// `meets_min_ppi`), and a photo that holds the printer's floor goes ahead of
+    /// one that does not when their ranks are close (3 or fewer).
+    slot: Option<usize>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -234,6 +259,9 @@ struct Recomposer {
     density: Option<String>,
     /// Language of the words the book prints: fr (default) or en.
     language: Option<String>,
+    /// true: apply in memory only. Nothing is written and no history entry is
+    /// made; the answer carries the report, the warnings and a `diff`.
+    dry_run: Option<bool>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -245,6 +273,11 @@ struct ThemeParams {
     theme: String,
     /// Language for captions a theme brings to an album that had none: fr or en.
     language: Option<String>,
+    /// true: apply in memory only. Nothing is written and no history entry is
+    /// made; the answer carries the report, the warnings and a `diff`.
+    dry_run: Option<bool>,
+    /// With dry_run: also render the touched spreads (three at most).
+    preview: Option<bool>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -255,6 +288,12 @@ struct Lot {
     /// arguments (minus `album`) with `op` set to the tool's name; spread, slot
     /// and object numbers are the ones valid at that point of the sequence.
     operations: Vec<Op>,
+    /// true: apply in memory only. Nothing is written and no history entry is
+    /// made; the answer carries the reports, the warnings and a `diff`.
+    dry_run: Option<bool>,
+    /// With dry_run: also render the REAL page of each touched spread (three at
+    /// most) from the in-memory state, one image each.
+    preview: Option<bool>,
 }
 
 const MAX_OPERATIONS: usize = 100;
@@ -263,14 +302,20 @@ const MAX_OPERATIONS: usize = 100;
 
 impl Booklibre {
     /// Une opération seule : un outil d'écriture.
-    async fn op(
+    async fn op<T>(
         &self,
         outil: &'static str,
-        album: String,
-        op: Op,
+        p: Sur<T>,
+        geste: impl FnOnce(T) -> Op,
     ) -> Result<CallToolResult, ErrorData> {
+        let essai = outils::Essai {
+            a_blanc: p.dry_run.unwrap_or(false),
+            apercu: p.preview.unwrap_or(false),
+        };
+        let album = p.album;
+        let op = geste(p.args);
         executer(&self.racines, move |r| {
-            outils::ecrire(r, &album, outil, vec![op])
+            outils::ecrire(r, &album, outil, vec![op], essai)
         })
         .await
     }
@@ -409,7 +454,7 @@ impl Booklibre {
         Parameters(p): Parameters<ReserveParams>,
     ) -> Result<CallToolResult, ErrorData> {
         executer(&self.racines, move |r| {
-            outils::list_reserve(r, &p.album, p.spread)
+            outils::list_reserve(r, &p.album, p.spread, p.slot)
         })
         .await
     }
@@ -447,7 +492,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "The album's history: the snapshots undo walks back through (newest first, each with its time and the tool that made the change) and the ones redo would bring back. Twenty are kept. Reads only."
+        description = "The album's history: the snapshots undo walks back through (newest first, each with its time and the tool that made the change) and the ones redo would bring back. Twenty are kept. An entry keeps its id through undo and redo; `history_id` in a write's answer is the id shown here. Reads only."
     )]
     async fn history(
         &self,
@@ -481,7 +526,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Recompose an album from its photos, optionally at another format or pace. Rewrites album.json; spreads edited or locked by hand are kept. Saves a snapshot first (undo)."
+        description = "Recompose an album from its photos, optionally at another format or pace. Rewrites album.json; spreads edited or locked by hand are kept. Saves a snapshot first (undo). dry_run true tries it on a copy and writes nothing."
     )]
     async fn recompose_album(
         &self,
@@ -494,26 +539,36 @@ impl Booklibre {
                 p.format.as_deref(),
                 p.density.as_deref(),
                 p.language.as_deref(),
+                p.dry_run.unwrap_or(false),
             )
         })
         .await
     }
 
     #[tool(
-        description = "Put a theme on the album, or take it off (theme none). Rewrites album.json and copies the theme's font files next to it; saves a snapshot first (undo). Does not recompose."
+        description = "Put a theme on the album, or take it off (theme none). Rewrites album.json and copies the theme's font files next to it; saves a snapshot first (undo). Does not recompose. dry_run true (with preview) writes nothing, not even the fonts."
     )]
     async fn set_theme(
         &self,
         Parameters(p): Parameters<ThemeParams>,
     ) -> Result<CallToolResult, ErrorData> {
         executer(&self.racines, move |r| {
-            outils::set_theme(r, &p.album, Some(&p.theme), p.language.as_deref())
+            outils::set_theme(
+                r,
+                &p.album,
+                Some(&p.theme),
+                p.language.as_deref(),
+                outils::Essai {
+                    a_blanc: p.dry_run.unwrap_or(false),
+                    apercu: p.preview.unwrap_or(false),
+                },
+            )
         })
         .await
     }
 
     #[tool(
-        description = "Apply several edits as one step, all or nothing: they run in memory in order, and if one fails nothing is written and the error names it (operation number and op). One history snapshot, one report per operation. Each operation is a tool's arguments (minus album) plus op set to the tool's name; numbers are those valid at that point of the sequence. Up to 100."
+        description = "Apply several edits as one step, all or nothing, in memory in order: if one fails nothing is written and the error names it (operation number, op). One history snapshot, one report per operation. Each operation is a tool's arguments (minus album) plus op set to the tool's name; numbers are those valid at that point. Up to 100. dry_run true writes nothing and returns a diff; preview true adds the real render of up to three touched spreads. Every writing tool takes both."
     )]
     async fn apply_edits(
         &self,
@@ -529,7 +584,16 @@ impl Booklibre {
             .await;
         }
         executer(&self.racines, move |r| {
-            outils::ecrire(r, &p.album, "apply_edits", p.operations)
+            outils::ecrire(
+                r,
+                &p.album,
+                "apply_edits",
+                p.operations,
+                outils::Essai {
+                    a_blanc: p.dry_run.unwrap_or(false),
+                    apercu: p.preview.unwrap_or(false),
+                },
+            )
         })
         .await
     }
@@ -574,8 +638,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<RemovePhoto>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("remove_photo", p.album, Op::RemovePhoto(p.args))
-            .await
+        self.op("remove_photo", p, Op::RemovePhoto).await
     }
 
     #[tool(
@@ -585,7 +648,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<AddPhoto>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("add_photo", p.album, Op::AddPhoto(p.args)).await
+        self.op("add_photo", p, Op::AddPhoto).await
     }
 
     #[tool(
@@ -595,7 +658,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<MovePhoto>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("move_photo", p.album, Op::MovePhoto(p.args)).await
+        self.op("move_photo", p, Op::MovePhoto).await
     }
 
     #[tool(description = "Swap two photos of one spread, crops with them. Rewrites album.json.")]
@@ -603,8 +666,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<SwapPhotos>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("swap_photos", p.album, Op::SwapPhotos(p.args))
-            .await
+        self.op("swap_photos", p, Op::SwapPhotos).await
     }
 
     #[tool(
@@ -614,8 +676,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<PlacePhoto>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("place_photo", p.album, Op::PlacePhoto(p.args))
-            .await
+        self.op("place_photo", p, Op::PlacePhoto).await
     }
 
     #[tool(
@@ -625,8 +686,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<RescuePhoto>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("rescue_photo", p.album, Op::RescuePhoto(p.args))
-            .await
+        self.op("rescue_photo", p, Op::RescuePhoto).await
     }
 
     #[tool(
@@ -636,8 +696,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<ChangeLayout>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("change_layout", p.album, Op::ChangeLayout(p.args))
-            .await
+        self.op("change_layout", p, Op::ChangeLayout).await
     }
 
     #[tool(
@@ -647,7 +706,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<SetCrop>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("set_crop", p.album, Op::SetCrop(p.args)).await
+        self.op("set_crop", p, Op::SetCrop).await
     }
 
     #[tool(
@@ -657,8 +716,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<SetAdjustments>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("set_adjustments", p.album, Op::SetAdjustments(p.args))
-            .await
+        self.op("set_adjustments", p, Op::SetAdjustments).await
     }
 
     #[tool(description = "Set or clear the caption under one photo. Rewrites album.json.")]
@@ -666,8 +724,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<SetPhotoCaption>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("set_photo_caption", p.album, Op::SetPhotoCaption(p.args))
-            .await
+        self.op("set_photo_caption", p, Op::SetPhotoCaption).await
     }
 
     #[tool(description = "Set or clear a spread's chapter title. Rewrites album.json.")]
@@ -675,8 +732,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<SetChapterTitle>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("set_chapter_title", p.album, Op::SetChapterTitle(p.args))
-            .await
+        self.op("set_chapter_title", p, Op::SetChapterTitle).await
     }
 
     #[tool(
@@ -686,8 +742,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<SetPageText>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("set_page_text", p.album, Op::SetPageText(p.args))
-            .await
+        self.op("set_page_text", p, Op::SetPageText).await
     }
 
     #[tool(
@@ -697,8 +752,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<DateCaptions>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("date_captions", p.album, Op::DateCaptions(p.args))
-            .await
+        self.op("date_captions", p, Op::DateCaptions).await
     }
 
     #[tool(description = "Move a spread to another position. Rewrites album.json.")]
@@ -706,8 +760,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<MoveSpread>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("move_spread", p.album, Op::MoveSpread(p.args))
-            .await
+        self.op("move_spread", p, Op::MoveSpread).await
     }
 
     #[tool(
@@ -717,8 +770,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<DuplicateSpread>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("duplicate_spread", p.album, Op::DuplicateSpread(p.args))
-            .await
+        self.op("duplicate_spread", p, Op::DuplicateSpread).await
     }
 
     #[tool(
@@ -728,8 +780,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<InsertSpread>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("insert_spread", p.album, Op::InsertSpread(p.args))
-            .await
+        self.op("insert_spread", p, Op::InsertSpread).await
     }
 
     #[tool(description = "Remove a whole spread, photos back to the reserve. Rewrites album.json.")]
@@ -737,8 +788,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<RemoveSpread>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("remove_spread", p.album, Op::RemoveSpread(p.args))
-            .await
+        self.op("remove_spread", p, Op::RemoveSpread).await
     }
 
     #[tool(
@@ -748,8 +798,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<LockSpread>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("lock_spread", p.album, Op::LockSpread(p.args))
-            .await
+        self.op("lock_spread", p, Op::LockSpread).await
     }
 
     #[tool(
@@ -759,8 +808,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<RestoreSpread>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("restore_spread", p.album, Op::RestoreSpread(p.args))
-            .await
+        self.op("restore_spread", p, Op::RestoreSpread).await
     }
 
     #[tool(
@@ -770,7 +818,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<SetCover>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("set_cover", p.album, Op::SetCover(p.args)).await
+        self.op("set_cover", p, Op::SetCover).await
     }
 
     #[tool(
@@ -780,8 +828,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<SetBackground>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("set_background", p.album, Op::SetBackground(p.args))
-            .await
+        self.op("set_background", p, Op::SetBackground).await
     }
 
     #[tool(
@@ -791,8 +838,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<SetHalfTitle>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("set_half_title", p.album, Op::SetHalfTitle(p.args))
-            .await
+        self.op("set_half_title", p, Op::SetHalfTitle).await
     }
 
     #[tool(
@@ -802,8 +848,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<SetColophon>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("set_colophon", p.album, Op::SetColophon(p.args))
-            .await
+        self.op("set_colophon", p, Op::SetColophon).await
     }
 
     #[tool(
@@ -813,8 +858,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<RenameAlbum>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("rename_album", p.album, Op::RenameAlbum(p.args))
-            .await
+        self.op("rename_album", p, Op::RenameAlbum).await
     }
 
     #[tool(
@@ -824,8 +868,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<FillEmptySlots>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("fill_empty_slots", p.album, Op::FillEmptySlots(p.args))
-            .await
+        self.op("fill_empty_slots", p, Op::FillEmptySlots).await
     }
 
     #[tool(
@@ -835,8 +878,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<AddTextBlock>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("add_text_block", p.album, Op::AddTextBlock(p.args))
-            .await
+        self.op("add_text_block", p, Op::AddTextBlock).await
     }
 
     #[tool(
@@ -846,8 +888,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<AddOrnament>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("add_ornament", p.album, Op::AddOrnament(p.args))
-            .await
+        self.op("add_ornament", p, Op::AddOrnament).await
     }
 
     #[tool(
@@ -857,8 +898,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<AddSticker>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("add_sticker", p.album, Op::AddSticker(p.args))
-            .await
+        self.op("add_sticker", p, Op::AddSticker).await
     }
 
     #[tool(
@@ -868,8 +908,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<UpdateObject>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("update_object", p.album, Op::UpdateObject(p.args))
-            .await
+        self.op("update_object", p, Op::UpdateObject).await
     }
 
     #[tool(
@@ -879,8 +918,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<NudgeObject>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("nudge_object", p.album, Op::NudgeObject(p.args))
-            .await
+        self.op("nudge_object", p, Op::NudgeObject).await
     }
 
     #[tool(
@@ -890,8 +928,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<DuplicateObject>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("duplicate_object", p.album, Op::DuplicateObject(p.args))
-            .await
+        self.op("duplicate_object", p, Op::DuplicateObject).await
     }
 
     #[tool(
@@ -901,12 +938,8 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<CopyObjectToSpread>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op(
-            "copy_object_to_spread",
-            p.album,
-            Op::CopyObjectToSpread(p.args),
-        )
-        .await
+        self.op("copy_object_to_spread", p, Op::CopyObjectToSpread)
+            .await
     }
 
     #[tool(
@@ -916,8 +949,7 @@ impl Booklibre {
         &self,
         Parameters(p): Parameters<Sur<RemoveObject>>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.op("remove_object", p.album, Op::RemoveObject(p.args))
-            .await
+        self.op("remove_object", p, Op::RemoveObject).await
     }
 }
 

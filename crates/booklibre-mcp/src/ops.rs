@@ -914,6 +914,24 @@ pub fn ppi_des_cases(album: &Album, i: usize) -> Vec<Option<u32>> {
         .collect()
 }
 
+/// Le plancher de ppi du fournisseur par défaut.
+pub fn seuil_ppi() -> f64 {
+    fournisseur().min_ppi
+}
+
+/// Le ppi qu'imprimerait ce candidat de la réserve dans la case `c` de la
+/// planche `i`, posé au cadrage par défaut : ce que `place_photo` dira ensuite.
+pub fn ppi_si_posee(
+    album: &Album,
+    i: usize,
+    c: usize,
+    cand: &booklibre_core::reserve::Candidate,
+) -> Option<u32> {
+    let slot = Slot::new(cand.src.clone(), cand.focal);
+    let posee = edition::place_photo(album, i, c, &slot).ok()?;
+    ppi_des_cases(&posee, i).get(c).copied().flatten()
+}
+
 fn resolution_basse(slot: Option<usize>, src: &str, ppi: f64) -> Option<Value> {
     let min = fournisseur().min_ppi;
     (ppi < min).then(|| {
@@ -940,19 +958,59 @@ fn resolution_basse(slot: Option<usize>, src: &str, ppi: f64) -> Option<Value> {
     })
 }
 
-/// `low_resolution` pour les cases de la planche `i` (de 0), ou pour la seule
-/// case `seule`. Rien quand l'original n'est pas sur le disque.
-fn avertir_resolution(album: &Album, i: usize, seule: Option<usize>) -> Vec<Value> {
-    let ppis = booklibre_core::prevol::ppi_des_cases(album, fournisseur(), i);
+/// Le ppi (arrondi bas) de chaque case de la planche `i`, par photo.
+fn ppi_par_photo(album: &Album, i: usize) -> std::collections::HashMap<String, u32> {
     let slots = &album.spreads[i].slots;
-    ppis.iter()
+    ppi_des_cases(album, i)
+        .into_iter()
         .enumerate()
-        .filter(|(k, _)| seule.is_none_or(|s| s == *k))
-        .filter_map(|(k, p)| resolution_basse(Some(k), &slots.get(k)?.src, (*p)?))
+        .filter_map(|(k, p)| Some((slots.get(k)?.src.clone(), p?)))
         .collect()
 }
 
-fn avertir_resolution_couverture(album: &Album) -> Vec<Value> {
+/// `low_resolution` pour les cases de la planche `i` (de 0), ou pour la seule
+/// case `seule`, **quand le geste a changé ce ppi** : une photo qui était déjà
+/// sous le seuil au même ppi ne se redit pas (`effective_ppi` le rappelle, en
+/// discret). Rien quand l'original n'est pas sur le disque.
+fn avertir_resolution(avant: &Album, album: &Album, i: usize, seule: Option<usize>) -> Vec<Value> {
+    let ppis = booklibre_core::prevol::ppi_des_cases(album, fournisseur(), i);
+    let slots = &album.spreads[i].slots;
+    let d_avant = if i < avant.spreads.len() {
+        ppi_par_photo(avant, i)
+    } else {
+        Default::default()
+    };
+    ppis.iter()
+        .enumerate()
+        .filter(|(k, _)| seule.is_none_or(|s| s == *k))
+        .filter_map(|(k, p)| {
+            let src = &slots.get(k)?.src;
+            let p = (*p)?;
+            let maintenant = p.floor().max(0.0) as u32;
+            if d_avant.get(src) == Some(&maintenant) {
+                return None;
+            }
+            resolution_basse(Some(k), src, p)
+        })
+        .collect()
+}
+
+/// Le ppi effectif (arrondi bas) de la case visée par un geste, quand on le sait.
+fn ppi_vise(album: &Album, op: &Op) -> Option<u32> {
+    let (n, k) = match op {
+        Op::PlacePhoto(a) => (a.spread, a.slot),
+        Op::SetCrop(a) => (a.spread, a.slot),
+        Op::AddPhoto(a) => (
+            a.spread,
+            album.spreads.get(a.spread.checked_sub(1)?)?.slots.len(),
+        ),
+        _ => return None,
+    };
+    let i = n.checked_sub(1).filter(|i| *i < album.spreads.len())?;
+    ppi_des_cases(album, i).get(k.checked_sub(1)?)?.to_owned()
+}
+
+fn avertir_resolution_couverture(avant: &Album, album: &Album) -> Vec<Value> {
     let Some(src) = album
         .cover
         .as_ref()
@@ -961,7 +1019,19 @@ fn avertir_resolution_couverture(album: &Album) -> Vec<Value> {
     else {
         return Vec::new();
     };
+    let plancher = |p: f64| p.floor().max(0.0) as u32;
+    let d_avant = booklibre_core::prevol::ppi_de_la_couverture(avant, fournisseur())
+        .filter(|_| {
+            avant
+                .cover
+                .as_ref()
+                .and_then(|c| c.photo.as_ref())
+                .map(|p| p.src.as_str())
+                == Some(src)
+        })
+        .map(plancher);
     booklibre_core::prevol::ppi_de_la_couverture(album, fournisseur())
+        .filter(|p| d_avant != Some(plancher(*p)))
         .and_then(|p| resolution_basse(None, src, p))
         .into_iter()
         .collect()
@@ -991,21 +1061,21 @@ fn pages_vides(album: &Album, i: usize) -> Vec<&'static str> {
 
 /// Ce qu'une écriture réussie dit d'elle-même, en plus de son rapport : une
 /// photo trop peu définie pour sa case, une planche qui reste sans rien.
-fn avertissements_d_ecriture(album: &Album, op: &Op) -> Vec<Value> {
+fn avertissements_d_ecriture(avant: &Album, album: &Album, op: &Op) -> Vec<Value> {
     let planche = |n: usize| (n >= 1 && n <= album.spreads.len()).then(|| n - 1);
     match op {
         Op::PlacePhoto(a) => planche(a.spread)
-            .map(|i| avertir_resolution(album, i, Some(a.slot.wrapping_sub(1))))
+            .map(|i| avertir_resolution(avant, album, i, Some(a.slot.wrapping_sub(1))))
             .unwrap_or_default(),
         Op::SetCrop(a) => planche(a.spread)
-            .map(|i| avertir_resolution(album, i, Some(a.slot.wrapping_sub(1))))
+            .map(|i| avertir_resolution(avant, album, i, Some(a.slot.wrapping_sub(1))))
             .unwrap_or_default(),
         Op::AddPhoto(a) => planche(a.spread)
-            .map(|i| avertir_resolution(album, i, None))
+            .map(|i| avertir_resolution(avant, album, i, None))
             .unwrap_or_default(),
         Op::ChangeLayout(a) => planche(a.spread)
             .map(|i| {
-                let mut v = avertir_resolution(album, i, None);
+                let mut v = avertir_resolution(avant, album, i, None);
                 for page in pages_vides(album, i) {
                     v.push(json!({
                         "code": "empty_page",
@@ -1021,7 +1091,7 @@ fn avertissements_d_ecriture(album: &Album, op: &Op) -> Vec<Value> {
                 v
             })
             .unwrap_or_default(),
-        Op::SetCover(_) => avertir_resolution_couverture(album),
+        Op::SetCover(_) => avertir_resolution_couverture(avant, album),
         _ => Vec::new(),
     }
 }
@@ -1220,7 +1290,9 @@ fn nb(album: &Album) -> usize {
 pub fn lot(ctx: &Ctx, album: &mut Album, ops: &[Op]) -> Result<Vec<Value>, Erreur> {
     let mut rapports = Vec::with_capacity(ops.len());
     for (n, op) in ops.iter().enumerate() {
+        let avant_album = album.clone();
         let avant = serde_json::to_value(&*album).ok();
+        let gabarit = gabarit_vise(album, op);
         let mut r = appliquer(ctx, album, op).map_err(|mut e| {
             let mut c = e.contexte.take().unwrap_or_else(|| json!({}));
             c["operation"] = json!(n + 1);
@@ -1229,7 +1301,16 @@ pub fn lot(ctx: &Ctx, album: &mut Album, ops: &[Op]) -> Result<Vec<Value>, Erreu
             e.avec(c)
         })?;
         let change = serde_json::to_value(&*album).ok() != avant;
-        ajouter_avertissements(&mut r, avertissements_d_ecriture(album, op));
+        ajouter_avertissements(&mut r, avertissements_d_ecriture(&avant_album, album, op));
+        if let Some(ppi) = ppi_vise(album, op) {
+            r["effective_ppi"] = json!(ppi);
+        }
+        // Une photo qui entre ou sort peut changer la disposition de sa planche.
+        if let Some((i, de)) = gabarit {
+            if nb(album) == nb(&avant_album) && album.spreads[i].template != de {
+                r["layout_changed"] = json!({"from": de, "to": album.spreads[i].template});
+            }
+        }
         r["operation"] = json!(n + 1);
         r["op"] = json!(op.nom());
         r["changed"] = json!(change);
@@ -1243,6 +1324,19 @@ pub fn lot(ctx: &Ctx, album: &mut Album, ops: &[Op]) -> Result<Vec<Value>, Erreu
         booklibre_core::legende::poser_mentions(album);
     }
     Ok(rapports)
+}
+
+/// La planche et la disposition qu'un geste de photo (ajout, retrait, pose)
+/// vise, pour dire si la disposition change.
+fn gabarit_vise(album: &Album, op: &Op) -> Option<(usize, String)> {
+    let n = match op {
+        Op::AddPhoto(a) => a.spread,
+        Op::RemovePhoto(a) => a.spread,
+        Op::PlacePhoto(a) => a.spread,
+        _ => return None,
+    };
+    let i = n.checked_sub(1).filter(|i| *i < album.spreads.len())?;
+    Some((i, album.spreads[i].template.clone()))
 }
 
 // ---------------------------------------------------------------------------

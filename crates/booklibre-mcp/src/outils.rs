@@ -19,7 +19,52 @@ use std::path::{Path, PathBuf};
 
 pub enum Reponse {
     Json(Value),
-    Image { png: Vec<u8>, texte: String },
+    Image {
+        png: Vec<u8>,
+        texte: String,
+    },
+    /// Un bloc de texte JSON, puis des images (l'aperçu d'un essai à blanc).
+    JsonEtImages {
+        v: Value,
+        pngs: Vec<Vec<u8>>,
+    },
+}
+
+/// Un essai à blanc : le geste s'applique en mémoire, rien ne s'écrit.
+#[derive(Clone, Copy, Default)]
+pub struct Essai {
+    pub a_blanc: bool,
+    pub apercu: bool,
+}
+
+impl Essai {
+    fn verifier(self) -> Result<(), Erreur> {
+        if self.apercu && !self.a_blanc {
+            return Err(Erreur::argument(
+                "preview",
+                "needs dry_run: true. A preview draws what a dry run would do; a real write \
+                 is seen with view_spread.",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// La réponse d'un essai à blanc : le rapport, `dry_run`, le diff, et, si on le
+/// demande, les planches touchées dessinées depuis l'état en mémoire.
+fn reponse_a_blanc(mut r: Value, dir: &Path, avant: &Album, apres: &Album, essai: Essai) -> R {
+    let d = crate::essai::comparer(avant, apres);
+    r["dry_run"] = json!(true);
+    r["diff"] = d.json;
+    if !essai.apercu {
+        return ok(r);
+    }
+    let (resume, pngs) = crate::essai::apercu(dir, apres, &d.touchees);
+    r["preview"] = resume;
+    if pngs.is_empty() {
+        return ok(r);
+    }
+    Ok(Reponse::JsonEtImages { v: r, pngs })
 }
 
 pub type R = Result<Reponse, Erreur>;
@@ -668,23 +713,83 @@ pub fn preflight(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     ok(json!({"profile": p.id, "report": en::prevol(&rapport), "note": en::NOTE_PREVOL}))
 }
 
-pub fn list_reserve(racines: &Racines, album: &str, spread: Option<usize>) -> R {
+/// Combien de candidats voient leur ppi mesuré : chaque mesure relit les
+/// dimensions de l'original.
+const CANDIDATS_MESURES: usize = 24;
+/// « À rang proche » : une photo qui tient le seuil dépasse au plus trois rangs.
+const FENETRE: usize = 4;
+
+pub fn list_reserve(
+    racines: &Racines,
+    album: &str,
+    spread: Option<usize>,
+    slot: Option<usize>,
+) -> R {
     let dir = racines.album(album)?;
     let a = ecriture::lire(&dir)?;
+    if spread.is_none() && slot.is_some() {
+        return Err(Erreur::argument(
+            "slot",
+            "needs spread: the slot is one of that spread's.",
+        ));
+    }
     match spread {
         Some(n) => {
             let i = indice("spread", n, a.spreads.len())?;
-            let r = booklibre_core::reserve::reserve_classee(&dir, &a, i, None)
-                .map_err(Erreur::moteur)?;
-            ok(json!({
-                "spread": n,
-                "candidates": r.candidats.iter().enumerate().map(|(k, c)| {
-                    let mut v = serde_json::to_value(c).unwrap_or(Value::Null);
+            let c = slot
+                .map(|s| indice("slot", s, a.spreads[i].slots.len()))
+                .transpose()?;
+            let r =
+                booklibre_core::reserve::reserve_classee(&dir, &a, i, c).map_err(Erreur::moteur)?;
+            let mut liste: Vec<Value> = r
+                .candidats
+                .iter()
+                .enumerate()
+                .map(|(k, cand)| {
+                    let mut v = serde_json::to_value(cand).unwrap_or(Value::Null);
                     v["rank"] = json!(k + 1);
                     v
-                }).collect::<Vec<_>>(),
-                "note": r.note,
-            }))
+                })
+                .collect();
+            let mut extra = json!({});
+            if let Some(c) = c {
+                let min = ops::seuil_ppi();
+                // Le ppi de chaque candidat, mesuré posé dans la case : celui que
+                // `place_photo` dira, au chiffre près.
+                for (k, v) in liste.iter_mut().enumerate() {
+                    v["original_rank"] = json!(k + 1);
+                    let ppi = (k < CANDIDATS_MESURES)
+                        .then(|| ops::ppi_si_posee(&a, i, c, &r.candidats[k]))
+                        .flatten();
+                    v["effective_ppi"] = json!(ppi);
+                    v["meets_min_ppi"] = ppi.map_or(Value::Null, |p| json!(f64::from(p) >= min));
+                    if let Some(o) = v.as_object_mut() {
+                        o.remove("ppi");
+                    }
+                }
+                // À rang proche, une photo qui tient le seuil passe devant ; un ppi
+                // inconnu ne se devine pas, il ne retient personne.
+                let tient = |v: &Value| v["meets_min_ppi"] != json!(false);
+                let mut restantes = std::mem::take(&mut liste);
+                while !restantes.is_empty() {
+                    let k = restantes.iter().take(FENETRE).position(&tient).unwrap_or(0);
+                    let mut v = restantes.remove(k);
+                    v["rank"] = json!(liste.len() + 1);
+                    liste.push(v);
+                }
+                extra = json!({
+                    "slot": slot,
+                    "min_ppi": min,
+                    "ppi_note": "`effective_ppi` is what the photo would print at in that slot, at its default crop. A photo under `min_ppi` still prints, less sharp: among photos of close rank (within 3) the ones that hold the floor come first; `original_rank` is the rank without that preference.",
+                });
+            }
+            let mut out = json!({"spread": n, "candidates": liste, "note": r.note});
+            if let Some(o) = extra.as_object() {
+                for (k, v) in o {
+                    out[k] = v.clone();
+                }
+            }
+            ok(out)
         }
         None => {
             let entrees = ops::reserve(&dir, &a);
@@ -697,7 +802,8 @@ pub fn list_reserve(racines: &Racines, album: &str, spread: Option<usize>) -> R 
                 })).collect::<Vec<_>>(),
                 "note": "Every photo the album does not show: left out by the composition (with \
                          its reason) or removed by hand. Pass `spread` for the reserve ranked for \
-                         one spread. add_photo, place_photo and rescue_photo take `src` from here.",
+                         one spread (and `slot` to see the ppi each would print at there). \
+                         add_photo, place_photo and rescue_photo take `src` from here.",
             }))
         }
     }
@@ -866,7 +972,9 @@ fn migration_dite(r: &mut Value, de: Option<u32>) {
 }
 
 /// Une ou plusieurs opérations, tout ou rien, un seul instantané d'historique.
-pub fn ecrire(racines: &Racines, album: &str, outil: &str, ops_: Vec<Op>) -> R {
+/// À blanc : appliquées en mémoire, rien écrit, un diff rendu.
+pub fn ecrire(racines: &Racines, album: &str, outil: &str, ops_: Vec<Op>, essai: Essai) -> R {
+    essai.verifier()?;
     let dir = racines.album(album)?;
     let resume = if ops_.len() == 1 {
         ops_[0].resume()
@@ -878,22 +986,28 @@ pub fn ecrire(racines: &Racines, album: &str, outil: &str, ops_: Vec<Op>) -> R {
         )
     };
     let ctx = Ctx { dir: &dir };
-    let t = ecriture::retoucher(&dir, outil, &resume, |a| ops::lot(&ctx, a, &ops_))?;
+    let t = ecriture::retoucher(&dir, outil, &resume, essai.a_blanc, |a| {
+        ops::lot(&ctx, a, &ops_)
+    })?;
     let (rapports, change, id) = (t.resultat, t.change, t.id);
-    if ops_.len() == 1 {
+    let migre = if essai.a_blanc { None } else { t.migre_de };
+    let mut r = if ops_.len() == 1 {
         let mut r = rapports.into_iter().next().unwrap_or(Value::Null);
         r["changed"] = json!(change);
         r["history_id"] = json!(id);
-        migration_dite(&mut r, t.migre_de);
-        return ok(r);
+        r
+    } else {
+        json!({
+            "applied": ops_.len(),
+            "changed": change,
+            "history_id": id,
+            "operations": rapports,
+        })
+    };
+    migration_dite(&mut r, migre);
+    if essai.a_blanc {
+        return reponse_a_blanc(r, &dir, &t.avant, &t.apres, essai);
     }
-    let mut r = json!({
-        "applied": ops_.len(),
-        "changed": change,
-        "history_id": id,
-        "operations": rapports,
-    });
-    migration_dite(&mut r, t.migre_de);
     ok(r)
 }
 
@@ -973,6 +1087,7 @@ pub fn recompose_album(
     format: Option<&str>,
     density: Option<&str>,
     language: Option<&str>,
+    a_blanc: bool,
 ) -> R {
     let dir = racines.album(album)?;
     let format = format
@@ -981,43 +1096,99 @@ pub fn recompose_album(
         .map_err(|e| Erreur::argument("format", format!("{e:#}")))?;
     let densite = density.map(densite).transpose()?;
     let langue = langue(language)?;
+    let options = |progress: bool| booklibre_core::recomposition::Recomposition {
+        format,
+        densite,
+        langue,
+        progress: Box::new(move |l| {
+            if progress {
+                eprintln!("{l}")
+            }
+        }),
+        ..Default::default()
+    };
+    let resume = |r: &booklibre_core::build::BuildReport| {
+        json!({
+            "spreads": r.album.spreads.len(),
+            "kept_spreads": booklibre_core::recomposition::planches_gardees(&r.album),
+            "format": booklibre_core::format::nom(r.album.trim_mm),
+            "density": r.album.densite.id(),
+        })
+    };
+    if a_blanc {
+        // La recomposition travaille sur un dossier : à blanc, elle travaille sur
+        // une copie des fichiers de tête de l'album, dans le dossier temporaire.
+        let avant = ecriture::lire(&dir)?;
+        let copie = copie_pour_essai(&dir)?;
+        let r = booklibre_core::recomposition::recomposer(&copie, options(false));
+        let _ = std::fs::remove_dir_all(&copie);
+        let r = r.map_err(Erreur::moteur)?;
+        let mut v = resume(&r);
+        v["dry_run"] = json!(true);
+        v["changed"] = json!(true);
+        v["spreads_before"] = json!(avant.spreads.len());
+        v["history_id"] = Value::Null;
+        v["note"] = json!(
+            "Dry run on a copy: nothing was written. Spreads edited or locked by hand would be kept; everything else recomposed. No per-field diff here: view_album after a real run shows the result, and undo brings the album back."
+        );
+        return ok(v);
+    }
     let _verrou = ecriture::verrouiller(&dir)?;
     ecriture::verifier_libre(&dir)?;
     // Ce que le disque porte avant : un échec le remet tel quel, migration comprise.
     let avant = std::fs::read(dir.join("album.json")).ok();
     let migre_de = ecriture::migrer_sur_disque(&dir)?;
     let id = ecriture::instantane(&dir, "recompose_album", "recompose_album")?;
-    let r = booklibre_core::recomposition::recomposer(
-        &dir,
-        booklibre_core::recomposition::Recomposition {
-            format,
-            densite,
-            langue,
-            progress: Box::new(|l| eprintln!("{l}")),
-            ..Default::default()
-        },
-    )
-    .map_err(|e| {
+    let r = booklibre_core::recomposition::recomposer(&dir, options(true)).map_err(|e| {
         // Rien n'a été écrit : l'instantané qui vient d'être posé ne décrit
-        // aucun changement, il s'en va.
+        // aucun changement, il s'en va, et l'album revient octet pour octet,
+        // par un fichier provisoire renommé (jamais à moitié écrit).
         ecriture::retirer_instantane(&dir, id);
         if let Some(b) = &avant {
-            let _ = std::fs::write(dir.join("album.json"), b);
+            if let Err(x) = ecriture::remettre(&dir, b) {
+                eprintln!("album.json non remis : {}", x.message);
+            }
         }
         Erreur::moteur(e)
     })?;
-    ok(json!({
-        "migrated_from_schema": migre_de,
-        "spreads": r.album.spreads.len(),
-        "kept_spreads": booklibre_core::recomposition::planches_gardees(&r.album),
-        "format": booklibre_core::format::nom(r.album.trim_mm),
-        "density": r.album.densite.id(),
-        "history_id": id,
-        "note": "Spreads edited or locked by hand were kept; everything else was recomposed. `undo` brings the album back.",
-    }))
+    let mut v = resume(&r);
+    v["migrated_from_schema"] = json!(migre_de);
+    v["history_id"] = json!(id);
+    v["note"] = json!("Spreads edited or locked by hand were kept; everything else was recomposed. `undo` brings the album back.");
+    ok(v)
 }
 
-pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: Option<&str>) -> R {
+/// Une copie des fichiers de tête d'un album (pas de dossier, pas de PDF) dans
+/// le dossier temporaire : de quoi essayer une recomposition sans y toucher.
+fn copie_pour_essai(dir: &Path) -> Result<PathBuf, Erreur> {
+    let copie = std::env::temp_dir().join(format!(
+        "booklibre-mcp-essai-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let es = |e: std::io::Error, f: &Path| Erreur::new("io_error", format!("{}: {e}", f.display()));
+    std::fs::create_dir_all(&copie).map_err(|e| es(e, &copie))?;
+    for e in std::fs::read_dir(dir).map_err(|e| es(e, dir))?.flatten() {
+        let p = e.path();
+        let nom = e.file_name().to_string_lossy().to_string();
+        if p.is_file() && !nom.ends_with(".pdf") {
+            std::fs::copy(&p, copie.join(&nom)).map_err(|x| es(x, &p))?;
+        }
+    }
+    Ok(copie)
+}
+
+pub fn set_theme(
+    racines: &Racines,
+    album: &str,
+    theme: Option<&str>,
+    language: Option<&str>,
+    essai: Essai,
+) -> R {
+    essai.verifier()?;
     use booklibre_core::theme;
     let dir = racines.album(album)?;
     let theme = theme.filter(|t| !t.is_empty() && *t != "none");
@@ -1055,6 +1226,7 @@ pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: 
         &dir,
         "set_theme",
         &format!("set_theme {}", theme.unwrap_or("none")),
+        essai.a_blanc,
         |a| {
             // `theme.ts::changerDeTheme` : retirer l'ancien, poser le nouveau.
             let ancien = a.theme.as_deref().and_then(theme::par_id);
@@ -1068,9 +1240,14 @@ pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: 
             };
             let mut avec = match nouveau {
                 Some(t) => {
-                    // L'effet de bord unique : les faces du thème à côté de l'album.
-                    let faces = theme::poser_polices_atomique(&dir, t, &installees(t))
-                        .map_err(Erreur::moteur)?;
+                    // L'effet de bord unique : les faces du thème à côté de l'album
+                    // (à blanc, elles se décrivent sans rien écrire).
+                    let faces = if essai.a_blanc {
+                        theme::decrire_polices(t, &installees(t))
+                    } else {
+                        theme::poser_polices_atomique(&dir, t, &installees(t))
+                    }
+                    .map_err(Erreur::moteur)?;
                     theme::appliquer_theme(&sans, t, &faces)
                 }
                 None => sans.clone(),
@@ -1098,6 +1275,9 @@ pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: 
                  It does not recompose: a new density, or the scrapbook layouts a theme asks for, \
                  come with the next recompose_album.",
     });
+    if essai.a_blanc {
+        return reponse_a_blanc(r, &dir, &t.avant, &t.apres, essai);
+    }
     migration_dite(&mut r, t.migre_de);
     ok(r)
 }
@@ -1136,11 +1316,14 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     let debut = std::time::Instant::now();
     let dir = racines.album(album)?;
     let p = profil(profile)?;
-    // Le verrou ne tient que la migration : un export dure, et n'écrit pas album.json.
-    let migre_de = {
-        let _verrou = ecriture::verrouiller(&dir)?;
-        ecriture::migrer_sur_disque(&dir)?
-    };
+    // **Le verrou tient tout l'export.** Le moteur rend l'intérieur et la couverture
+    // depuis `album.json` sur le disque, chacun à son tour : une écriture entre les
+    // deux donnerait deux fichiers de deux états, et un manifeste qui en nomme un
+    // seul. Les écritures attendent donc la fin de l'export (elles patientent
+    // jusqu'à 120 s, puis disent `album_busy`) ; la lecture, elle, ne bloque jamais.
+    // L'album lu ici, une fois, est celui des deux rendus et du manifeste.
+    let _verrou = ecriture::verrouiller(&dir)?;
+    let migre_de = ecriture::migrer_sur_disque(&dir)?;
     let a = ecriture::lire(&dir)?;
     let mut ecrits: Vec<(PathBuf, &str)> = Vec::new();
     let interieur = booklibre_core::render_print_pdf(
@@ -1213,24 +1396,28 @@ fn entree_json(e: &ecriture::Entree) -> Value {
     json!({"id": e.id, "at": e.at, "tool": e.tool, "summary": e.summary})
 }
 
-pub fn undo(racines: &Racines, album: &str) -> R {
-    let dir = racines.album(album)?;
-    let e = ecriture::annuler(&dir)?;
-    let i = ecriture::charger(&dir);
-    ok(json!({
-        "undone": entree_json(&e),
+fn pas_json(cle: &str, p: &ecriture::Pas, i: &ecriture::Index) -> Value {
+    let mut r = json!({
+        cle: entree_json(&p.entree),
         "can_undo": i.undo.len(),
         "can_redo": i.redo.len(),
-    }))
+    });
+    if !p.ecartees.is_empty() {
+        r["skipped"] = json!(p.ecartees);
+    }
+    r
+}
+
+pub fn undo(racines: &Racines, album: &str) -> R {
+    let dir = racines.album(album)?;
+    let p = ecriture::annuler(&dir)?;
+    let i = ecriture::charger(&dir);
+    ok(pas_json("undone", &p, &i))
 }
 
 pub fn redo(racines: &Racines, album: &str) -> R {
     let dir = racines.album(album)?;
-    let e = ecriture::refaire(&dir)?;
+    let p = ecriture::refaire(&dir)?;
     let i = ecriture::charger(&dir);
-    ok(json!({
-        "redone": entree_json(&e),
-        "can_undo": i.undo.len(),
-        "can_redo": i.redo.len(),
-    }))
+    ok(pas_json("redone", &p, &i))
 }

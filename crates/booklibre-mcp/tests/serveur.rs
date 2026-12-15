@@ -2910,3 +2910,538 @@ fn find_photos_cherche_par_date_nom_legende_et_chapitre() {
         "{e}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// V2-s6 : historique à l'épreuve d'un arrêt, dry_run, ids stables, ppi
+// ---------------------------------------------------------------------------
+
+fn instantanes(album: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(album.join(".booklibre-mcp"))
+        .unwrap()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .filter(|n| n.starts_with("s-"))
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn un_instantane_manquant_est_saute_et_dit_jamais_io_error() {
+    let (racine, album) = racine_avec_album("instantane-manquant");
+    let mut c = Client::lancer(&[&racine]);
+    for t in ["Un", "Deux", "Trois"] {
+        c.json("rename_album", avec(&album, json!({"title": t})));
+    }
+    // Un arrêt a laissé l'index parler d'un instantané déjà effacé : le plus récent.
+    let h = c.json("history", avec(&album, json!({})));
+    let fichier = format!("s-{:06}.json", h["next_undo"]["id"].as_u64().unwrap());
+    std::fs::remove_file(album.join(".booklibre-mcp").join(&fichier)).unwrap();
+
+    let r = c.json("undo", avec(&album, json!({})));
+    assert!(
+        r["undone"]["summary"].as_str().unwrap().contains("Deux"),
+        "{r}"
+    );
+    assert_eq!(lire_album(&album).title, "Un");
+    assert_eq!(r["skipped"].as_array().unwrap().len(), 1, "{r}");
+    assert!(
+        r["skipped"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("missing"),
+        "{r}"
+    );
+    // L'entrée manquante a quitté l'historique.
+    let h = c.json("history", avec(&album, json!({})));
+    assert_eq!(h["undo"].as_array().unwrap().len(), 1, "{h}");
+    assert_eq!(h["redo"].as_array().unwrap().len(), 1, "{h}");
+
+    // Rien d'utilisable : nothing_to_undo, qui dit ce qui a été écarté, jamais io_error.
+    let h = c.json("history", avec(&album, json!({})));
+    let fichier = format!("s-{:06}.json", h["next_undo"]["id"].as_u64().unwrap());
+    std::fs::remove_file(album.join(".booklibre-mcp").join(&fichier)).unwrap();
+    let e = c.outil("undo", avec(&album, json!({}))).unwrap_err();
+    assert!(
+        e.contains("nothing_to_undo") && !e.contains("io_error"),
+        "{e}"
+    );
+    assert!(e.contains("missing"), "{e}");
+
+    // Même chose pour redo.
+    let dossier = album.join(".booklibre-mcp");
+    for n in instantanes(&album) {
+        std::fs::remove_file(dossier.join(n)).unwrap();
+    }
+    let e = c.outil("redo", avec(&album, json!({}))).unwrap_err();
+    assert!(
+        e.contains("nothing_to_redo") && !e.contains("io_error"),
+        "{e}"
+    );
+}
+
+#[test]
+fn les_index_provisoires_orphelins_sont_nettoyes_a_la_prise_du_verrou() {
+    let (racine, album) = racine_avec_album("tmp-orphelins");
+    let mut c = Client::lancer(&[&racine]);
+    c.json("rename_album", avec(&album, json!({"title": "Un"})));
+    let d = album.join(".booklibre-mcp");
+    let vieux = d.join("index.json.4242.0.tmp");
+    let frais = d.join("index.json.4242.1.tmp");
+    std::fs::write(&vieux, "{").unwrap();
+    std::fs::write(&frais, "{").unwrap();
+    let f = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&vieux)
+        .unwrap();
+    f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+        .unwrap();
+    drop(f);
+    c.json("rename_album", avec(&album, json!({"title": "Deux"})));
+    assert!(!vieux.exists(), "un provisoire vieux d'une heure part");
+    assert!(
+        frais.exists(),
+        "un provisoire récent est peut-être en cours d'écriture"
+    );
+}
+
+#[test]
+fn les_id_de_l_historique_sont_stables_au_travers_d_undo_et_redo() {
+    let (racine, album) = racine_avec_album("id-stables");
+    let mut c = Client::lancer(&[&racine]);
+    let a = c.json("rename_album", avec(&album, json!({"title": "Un"})));
+    let b = c.json("rename_album", avec(&album, json!({"title": "Deux"})));
+    let (ia, ib) = (
+        a["history_id"].as_u64().unwrap(),
+        b["history_id"].as_u64().unwrap(),
+    );
+    let h = c.json("history", avec(&album, json!({})));
+    let ids: Vec<u64> = h["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        [ia, ib],
+        "history_id est l'id que history montre : {h}"
+    );
+
+    let u = c.json("undo", avec(&album, json!({})));
+    assert_eq!(u["undone"]["id"], json!(ib), "{u}");
+    let h = c.json("history", avec(&album, json!({})));
+    assert_eq!(
+        h["next_redo"]["id"],
+        json!(ib),
+        "l'entrée défaite garde son id : {h}"
+    );
+    let r = c.json("redo", avec(&album, json!({})));
+    assert_eq!(
+        r["redone"]["id"],
+        json!(ib),
+        "redo rend l'entrée d'origine : {r}"
+    );
+    let h = c.json("history", avec(&album, json!({})));
+    let ids: Vec<u64> = h["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(ids, [ia, ib], "après undo puis redo, les mêmes id : {h}");
+    // Une écriture neuve prend un id jamais vu.
+    let n = c.json("rename_album", avec(&album, json!({"title": "Trois"})));
+    assert!(n["history_id"].as_u64().unwrap() > ib, "{n}");
+}
+
+#[test]
+fn dry_run_applique_en_memoire_n_ecrit_rien_et_rend_un_diff() {
+    let (racine, album) = album_a_rendre("dry-run");
+    let mut c = Client::lancer(&[&racine]);
+    let a = lire_album(&album);
+    let p = planche_a_photos(&a);
+    let avant = std::fs::read(album.join("album.json")).unwrap();
+    let hist_avant = c.json("history", avec(&album, json!({})));
+
+    let r = c.json(
+        "set_crop",
+        avec(
+            &album,
+            json!({"spread": p, "slot": 1, "zoom": 4.0, "dry_run": true}),
+        ),
+    );
+    assert_eq!(r["dry_run"], true, "{r}");
+    assert_eq!(r["changed"], true, "{r}");
+    assert!(r["history_id"].is_null(), "{r}");
+    assert_eq!(r["zoom"], 4.0, "{r}");
+    assert!(
+        r["warnings"].to_string().contains("low_resolution"),
+        "les avertissements d'une écriture : {r}"
+    );
+    assert_eq!(r["diff"]["spreads_touched"], json!([p]), "{r}");
+    let champs = r["diff"]["changes"].to_string();
+    assert!(champs.contains("zoom"), "le champ changé est nommé : {r}");
+    // Rien n'est écrit : ni l'album, ni l'historique, ni un instantané.
+    assert_eq!(std::fs::read(album.join("album.json")).unwrap(), avant);
+    assert_eq!(c.json("history", avec(&album, json!({}))), hist_avant);
+
+    // apply_edits : le même contrat, et une opération fausse échoue toujours.
+    let r = c.json(
+        "apply_edits",
+        avec(
+            &album,
+            json!({"dry_run": true, "operations": [
+                {"op": "rename_album", "title": "À blanc"},
+                {"op": "set_chapter_title", "spread": p, "text": "Le matin"},
+            ]}),
+        ),
+    );
+    assert_eq!(r["dry_run"], true, "{r}");
+    assert_eq!(r["applied"], 2, "{r}");
+    assert!(r["diff"]["album"].to_string().contains("À blanc"), "{r}");
+    assert_eq!(r["diff"]["spreads_touched"], json!([p]), "{r}");
+    let e = c
+        .outil(
+            "apply_edits",
+            avec(
+                &album,
+                json!({"dry_run": true, "operations": [
+                {"op": "swap_photos", "spread": p, "slot_a": 1, "slot_b": 99}]}),
+            ),
+        )
+        .unwrap_err();
+    assert!(e.contains("slot_out_of_range"), "{e}");
+    assert_eq!(std::fs::read(album.join("album.json")).unwrap(), avant);
+
+    // Chaque outil d'écriture l'accepte, set_theme et recompose_album compris.
+    let r = c.json(
+        "rename_album",
+        avec(&album, json!({"title": "Autre", "dry_run": true})),
+    );
+    assert_eq!(r["dry_run"], true, "{r}");
+    let r = c.json(
+        "set_theme",
+        avec(&album, json!({"theme": "vacances", "dry_run": true})),
+    );
+    assert_eq!(r["dry_run"], true, "{r}");
+    assert_eq!(std::fs::read(album.join("album.json")).unwrap(), avant);
+    assert!(
+        std::fs::read_dir(&album).unwrap().flatten().all(|e| !e
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".ttf")
+            && !e.file_name().to_string_lossy().ends_with(".otf")),
+        "set_theme à blanc ne pose aucune police"
+    );
+    let r = c.json(
+        "recompose_album",
+        avec(&album, json!({"density": "dense", "dry_run": true})),
+    );
+    assert_eq!(r["dry_run"], true, "{r}");
+    assert!(r["spreads"].as_u64().unwrap() > 0, "{r}");
+    assert_eq!(std::fs::read(album.join("album.json")).unwrap(), avant);
+    assert_eq!(c.json("history", avec(&album, json!({}))), hist_avant);
+    // Un geste qui ne change rien le dit.
+    let r = c.json(
+        "set_crop",
+        avec(
+            &album,
+            json!({"spread": p, "slot": 1, "zoom": 1.0, "dry_run": true}),
+        ),
+    );
+    assert_eq!(r["changed"], false, "{r}");
+}
+
+#[test]
+fn preview_rend_le_vrai_rendu_des_planches_touchees_sans_rien_ecrire() {
+    let (racine, album) = album_a_rendre("preview");
+    let mut c = Client::lancer(&[&racine]);
+    let a = lire_album(&album);
+    let p = planche_a_photos(&a);
+    let avant = std::fs::read(album.join("album.json")).unwrap();
+    let images = |c: &[Value]| c.iter().filter(|b| b["type"] == "image").count();
+
+    let r = c
+        .outil(
+            "set_crop",
+            avec(
+                &album,
+                json!({"spread": p, "slot": 1, "zoom": 3.0, "dry_run": true, "preview": true}),
+            ),
+        )
+        .unwrap();
+    assert_eq!(images(&r), 1, "une image par planche touchée");
+    let (img, _) = image_de(&r);
+    assert_eq!(img.width(), 1600);
+    assert!(encre(&img) > 1.0);
+    let texte = r.iter().find_map(|b| b["text"].as_str()).unwrap();
+    let j: Value = serde_json::from_str(texte).unwrap();
+    assert_eq!(j["dry_run"], true, "{j}");
+    assert_eq!(j["preview"]["spreads"], json!([p]), "{j}");
+    // Le rendu vient de l'état en mémoire : il diffère du rendu réel de la planche.
+    let reel = c
+        .outil("view_spread", avec(&album, json!({"spread": p})))
+        .unwrap();
+    assert_ne!(image_de(&r).0.as_raw(), image_de(&reel).0.as_raw());
+
+    // Trois planches au plus.
+    let n = a.spreads.len();
+    let ops: Vec<Value> = (1..=n.min(6))
+        .map(|i| json!({"op": "set_chapter_title", "spread": i, "text": format!("Chap {i}")}))
+        .collect();
+    let r = c
+        .outil(
+            "apply_edits",
+            avec(
+                &album,
+                json!({"operations": ops, "dry_run": true, "preview": true}),
+            ),
+        )
+        .unwrap();
+    assert!(images(&r) >= 1 && images(&r) <= 3, "{}", images(&r));
+    // Sans planche touchée, pas d'image.
+    let r = c
+        .outil(
+            "rename_album",
+            avec(
+                &album,
+                json!({"title": "X", "dry_run": true, "preview": true}),
+            ),
+        )
+        .unwrap();
+    assert_eq!(images(&r), 0);
+    // preview sans dry_run se refuse : il ne dit rien d'une écriture réelle.
+    let e = c
+        .outil(
+            "rename_album",
+            avec(&album, json!({"title": "X", "preview": true})),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("invalid_argument") && e.contains("dry_run"),
+        "{e}"
+    );
+    assert_eq!(std::fs::read(album.join("album.json")).unwrap(), avant);
+    assert!(
+        !album
+            .join(".booklibre-mcp")
+            .join("history-touched")
+            .exists(),
+        "pas de fichier de plus"
+    );
+}
+
+#[test]
+fn low_resolution_ne_se_repete_que_si_le_geste_change_le_ppi() {
+    let (racine, album) = album_a_rendre("ppi-repete");
+    let mut c = Client::lancer(&[&racine]);
+    let p = planche_a_photos(&lire_album(&album));
+    let a = |r: &Value| r["warnings"].to_string().contains("low_resolution");
+    let r = c.json(
+        "set_crop",
+        avec(&album, json!({"spread": p, "slot": 1, "zoom": 4.0})),
+    );
+    assert!(a(&r), "le geste fait passer sous le seuil : {r}");
+    let ppi = r["effective_ppi"].as_u64().expect("effective_ppi");
+    // Même zoom : la valeur n'a pas changé, pas de répétition, mais le ppi reste dit.
+    let r = c.json(
+        "set_crop",
+        avec(
+            &album,
+            json!({"spread": p, "slot": 1, "zoom": 4.0, "focal_x": 0.4}),
+        ),
+    );
+    assert!(!a(&r), "pas de répétition : {r}");
+    assert_eq!(r["effective_ppi"].as_u64(), Some(ppi), "{r}");
+    // La valeur change et reste basse : on le redit.
+    let r = c.json(
+        "set_crop",
+        avec(&album, json!({"spread": p, "slot": 1, "zoom": 3.5})),
+    );
+    assert!(a(&r), "la valeur a changé : {r}");
+    assert!(r["effective_ppi"].as_u64().unwrap() > ppi, "{r}");
+    // Remonter au-dessus du seuil : plus d'avertissement.
+    let r = c.json(
+        "set_crop",
+        avec(&album, json!({"spread": p, "slot": 1, "zoom": 1.0})),
+    );
+    assert!(!a(&r), "{r}");
+}
+
+#[test]
+fn le_changement_de_disposition_est_dit() {
+    let (racine, album) = racine_avec_album("layout-dit");
+    avec_vignettes(&album);
+    let mut c = Client::lancer(&[&racine]);
+    let a0 = lire_album(&album);
+    let p = planche_a(&a0, 2);
+    let r = c.json(
+        "remove_photo",
+        avec(&album, json!({"spread": p, "slot": 2})),
+    );
+    let l = &r["layout_changed"];
+    assert_eq!(l["from"], json!(a0.spreads[p - 1].template), "{r}");
+    assert!(l["to"].is_string() && l["to"] != l["from"], "{r}");
+    // Remettre une photo : la disposition grandit, et le dit.
+    let reserve = c.json("list_reserve", avec(&album, json!({})));
+    let src = reserve["photos"][0]["src"].as_str().unwrap().to_string();
+    let r = c.json("add_photo", avec(&album, json!({"spread": p, "src": src})));
+    assert!(r["layout_changed"]["to"].is_string(), "{r}");
+    // Un geste qui garde la disposition ne le dit pas.
+    let r = c.json(
+        "swap_photos",
+        avec(&album, json!({"spread": p, "slot_a": 1, "slot_b": 2})),
+    );
+    assert!(r.get("layout_changed").is_none(), "{r}");
+    let q = planche_a(&lire_album(&album), 3);
+    let reserve = c.json("list_reserve", avec(&album, json!({})));
+    if let Some(src) = reserve["photos"][0]["src"].as_str() {
+        let r = c.json(
+            "place_photo",
+            avec(&album, json!({"spread": q, "slot": 1, "src": src})),
+        );
+        assert!(
+            r.get("layout_changed").is_none(),
+            "place_photo garde la disposition : {r}"
+        );
+    }
+}
+
+#[test]
+fn place_photo_dit_son_ppi_et_la_reserve_classee_prefere_une_photo_assez_definie() {
+    let (racine, album) = album_a_rendre("ppi-classement");
+    let mut c = Client::lancer(&[&racine]);
+    let a = lire_album(&album);
+    let p = planche_a_photos(&a);
+    // Des photos en réserve : on en retire de la dernière planche à photos, sans vider la planche visée.
+    for _ in 0..6 {
+        let a = lire_album(&album);
+        let q = a
+            .spreads
+            .iter()
+            .rposition(|s| !s.slots.is_empty())
+            .map(|i| i + 1)
+            .unwrap();
+        if q == p {
+            break;
+        }
+        c.json(
+            "remove_photo",
+            avec(&album, json!({"spread": q, "slot": 1})),
+        );
+    }
+    let l = c.json(
+        "list_reserve",
+        avec(&album, json!({"spread": p, "slot": 1})),
+    );
+    let cands = l["candidates"].as_array().unwrap();
+    assert!(cands.len() >= 4, "{l}");
+    let min = l["min_ppi"].as_f64().unwrap();
+    for x in cands {
+        assert!(x["effective_ppi"].is_number(), "{x}");
+        assert_eq!(
+            x["meets_min_ppi"],
+            json!(x["effective_ppi"].as_f64().unwrap() >= min),
+            "{x}"
+        );
+        assert!(x["original_rank"].is_u64(), "{x}");
+    }
+    // À rang proche (3 au plus), une photo qui tient le seuil passe devant une qui ne le tient pas.
+    for (i, x) in cands.iter().enumerate() {
+        for y in &cands[i + 1..] {
+            if x["meets_min_ppi"] == false && y["meets_min_ppi"] == true {
+                let (rx, ry) = (
+                    x["original_rank"].as_u64().unwrap(),
+                    y["original_rank"].as_u64().unwrap(),
+                );
+                assert!(ry > rx + 3, "{x} précède {y} à rang proche");
+            }
+        }
+    }
+    let src = cands[0]["src"].as_str().unwrap();
+    let r = c.json(
+        "place_photo",
+        avec(&album, json!({"spread": p, "slot": 1, "src": src})),
+    );
+    assert_eq!(r["effective_ppi"], cands[0]["effective_ppi"], "{r}");
+}
+
+#[test]
+fn recompose_album_en_echec_remet_album_json_octet_pour_octet() {
+    let (racine, album) = album_a_rendre("recompose-echec");
+    let mut c = Client::lancer(&[&racine]);
+    let avant = std::fs::read(album.join("album.json")).unwrap();
+    let mut a = lire_album(&album);
+    let vraie = a.root.clone();
+    a.root = "/nulle/part/du-tout".into();
+    std::fs::write(
+        album.join("album.json"),
+        serde_json::to_string_pretty(&a).unwrap(),
+    )
+    .unwrap();
+    let casse = std::fs::read(album.join("album.json")).unwrap();
+    let _ = (avant, vraie);
+    let e = c
+        .outil("recompose_album", avec(&album, json!({})))
+        .unwrap_err();
+    assert!(!e.is_empty());
+    assert_eq!(std::fs::read(album.join("album.json")).unwrap(), casse);
+    let restes: Vec<String> = std::fs::read_dir(&album)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n.starts_with("album.json.") || n.ends_with(".tmp"))
+        .collect();
+    assert!(restes.is_empty(), "aucun provisoire ne traîne : {restes:?}");
+    assert!(
+        instantanes(&album).is_empty(),
+        "l'instantané d'un échec s'en va"
+    );
+}
+
+#[test]
+fn l_export_ecrit_ses_deux_fichiers_depuis_le_meme_etat_meme_avec_des_ecritures_en_parallele() {
+    let (racine, album) = album_a_rendre("export-coherent");
+    let mut c = Client::lancer(&[&racine]);
+    let p = planche_a_photos(&lire_album(&album));
+    let rs = c.en_parallele(vec![
+        ("export_pdf", json!({"album": chemin(&album)})),
+        (
+            "set_crop",
+            avec(&album, json!({"spread": p, "slot": 1, "zoom": 2.0})),
+        ),
+        (
+            "rename_album",
+            avec(&album, json!({"title": "Pendant l'export"})),
+        ),
+    ]);
+    let ex = rs[0].as_ref().expect("export");
+    assert_eq!(ex["files"].as_array().unwrap().len(), 2, "{ex}");
+    let m: Value =
+        serde_json::from_str(&std::fs::read_to_string(album.join("export.json")).unwrap()).unwrap();
+    let emp: Vec<&str> = m["artefacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["album"].as_str().unwrap())
+        .collect();
+    assert_eq!(emp.len(), 2, "{m}");
+    assert_eq!(
+        emp[0], emp[1],
+        "intérieur et couverture portent la même empreinte : {m}"
+    );
+    // L'empreinte est celle d'un état que l'album a vraiment eu : l'état final, ou
+    // celui d'après l'une des écritures, jamais un mélange. On les relit en défaisant.
+    let mut etats = vec![booklibre_core::export::empreinte_album(&lire_album(&album))];
+    while c.outil("undo", avec(&album, json!({}))).is_ok() {
+        etats.push(booklibre_core::export::empreinte_album(&lire_album(&album)));
+    }
+    assert!(
+        etats.iter().any(|e| e == emp[0]),
+        "l'empreinte {} n'est celle d'aucun état de l'album ({etats:?})",
+        emp[0]
+    );
+    // Les écritures ont attendu leur tour : toutes deux réussies.
+    assert!(rs[1].is_ok() && rs[2].is_ok(), "{rs:?}");
+}

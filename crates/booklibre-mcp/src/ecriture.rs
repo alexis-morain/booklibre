@@ -170,7 +170,10 @@ pub fn verrouiller(dir: &Path) -> Result<Verrou, Erreur> {
     };
     loop {
         match v._fichier.try_lock() {
-            Ok(()) => return Ok(v),
+            Ok(()) => {
+                nettoyer_les_restes(dir);
+                return Ok(v);
+            }
             Err(std::fs::TryLockError::WouldBlock) => {
                 if Instant::now() >= fin {
                     return Err(album_pris(dir));
@@ -178,6 +181,45 @@ pub fn verrouiller(dir: &Path) -> Result<Verrou, Erreur> {
                 std::thread::sleep(Duration::from_millis(20));
             }
             Err(std::fs::TryLockError::Error(e)) => return Err(es(e, &dossier(dir).join(VERROU))),
+        }
+    }
+}
+
+/// Combien de temps un fichier provisoire ou un instantané sans entrée peut
+/// traîner avant d'être pris pour le reste d'un arrêt.
+const AGE_DES_RESTES: Duration = Duration::from_secs(300);
+
+/// Ce qu'un processus tué a laissé dans `.booklibre-mcp/` : des `index.json.*.tmp`
+/// jamais renommés, et des instantanés que l'index ne nomme pas (copiés avant
+/// l'index, ou que l'effacement n'a pas eu le temps de retirer). Appelé verrou
+/// pris : plus personne n'est en train d'écrire, l'âge n'est qu'une précaution.
+fn nettoyer_les_restes(dir: &Path) {
+    let d = dossier(dir);
+    let Ok(lecture) = std::fs::read_dir(&d) else {
+        return;
+    };
+    let index = charger(dir);
+    let connus: HashSet<&str> = index
+        .undo
+        .iter()
+        .chain(&index.redo)
+        .map(|e| e.file.as_str())
+        .collect();
+    for e in lecture.flatten() {
+        let nom = e.file_name().to_string_lossy().to_string();
+        let reste = (nom.starts_with(INDEX) && nom.ends_with(".tmp"))
+            || (nom.starts_with("s-") && nom.ends_with(".json") && !connus.contains(nom.as_str()));
+        if !reste {
+            continue;
+        }
+        let vieux = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > AGE_DES_RESTES);
+        if vieux {
+            let _ = std::fs::remove_file(e.path());
         }
     }
 }
@@ -204,8 +246,10 @@ pub struct Prepare {
 
 /// Tout ce qui précède une écriture, sauf l'instantané : libre, migré **en
 /// mémoire** (rien n'est écrit tant que le geste n'a pas réussi).
-pub fn preparer(dir: &Path) -> Result<Prepare, Erreur> {
-    verifier_libre(dir)?;
+pub fn preparer(dir: &Path, exiger_libre: bool) -> Result<Prepare, Erreur> {
+    if exiger_libre {
+        verifier_libre(dir)?;
+    }
     let album = lire(dir)?;
     match booklibre_core::build::migrate_album_in_memory(dir).map_err(Erreur::moteur)? {
         Some((a, m)) => Ok(Prepare {
@@ -226,6 +270,17 @@ pub fn migrer_sur_disque(dir: &Path) -> Result<Option<u32>, Erreur> {
     Ok(booklibre_core::build::migrate_album_folder(dir)
         .map_err(Erreur::moteur)?
         .map(|m| m.depuis))
+}
+
+/// Remet des octets d'`album.json` par un fichier provisoire renommé : jamais
+/// un album à moitié écrit.
+pub fn remettre(dir: &Path, octets: &[u8]) -> Result<(), Erreur> {
+    let tmp = dir.join(format!("album.json.{}.restore.tmp", std::process::id()));
+    std::fs::write(&tmp, octets).map_err(|e| es(e, &tmp))?;
+    std::fs::rename(&tmp, dir.join("album.json")).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        es(e, &dir.join("album.json"))
+    })
 }
 
 /// L'écriture de l'app sans élagage : la face réparée, l'album écrit.
@@ -304,18 +359,30 @@ fn maintenant() -> String {
     booklibre_core::chrono::Local::now().to_rfc3339()
 }
 
-/// Copie l'`album.json` courant dans un instantané neuf.
+/// Copie l'`album.json` courant dans un instantané neuf. `id` : l'identifiant
+/// d'une entrée qui change de pile (undo, redo) et le garde ; absent, une entrée
+/// neuve prend le suivant.
 fn copier_courant(
     dir: &Path,
     index: &mut Index,
     tool: &str,
     summary: &str,
+    id: Option<u64>,
 ) -> Result<Entree, Erreur> {
     let d = dossier(dir);
     std::fs::create_dir_all(&d).map_err(|e| es(e, &d))?;
-    index.next += 1;
-    let id = index.next;
-    let file = format!("s-{id:06}.json");
+    let id = id.unwrap_or_else(|| {
+        index.next += 1;
+        index.next
+    });
+    // L'entrée d'origine garde son fichier jusqu'à ce que l'index ait bougé :
+    // le neuf prend un nom libre.
+    let mut file = format!("s-{id:06}.json");
+    let mut n = 0;
+    while d.join(&file).exists() {
+        n += 1;
+        file = format!("s-{id:06}-{n}.json");
+    }
     std::fs::copy(dir.join("album.json"), d.join(&file)).map_err(|e| es(e, &d.join(&file)))?;
     Ok(Entree {
         id,
@@ -332,20 +399,22 @@ fn retirer_fichier(dir: &Path, e: &Entree) {
 
 /// Pose l'état courant d'`album.json` sur la pile d'annulation, avant une
 /// écriture. La pile de refaire est vidée : une écriture neuve est une autre
-/// histoire. Rend l'identifiant de l'instantané.
+/// histoire. Rend l'identifiant de l'instantané. **Les fichiers que l'index ne
+/// nomme plus ne sont effacés qu'après l'index** : un arrêt entre les deux
+/// laisse des restes, jamais une entrée sans fichier.
 pub fn instantane(dir: &Path, tool: &str, summary: &str) -> Result<u64, Erreur> {
     let mut index = charger(dir);
-    let e = copier_courant(dir, &mut index, tool, summary)?;
+    let e = copier_courant(dir, &mut index, tool, summary, None)?;
     let id = e.id;
     index.undo.push(e);
-    for r in index.redo.drain(..) {
-        retirer_fichier(dir, &r);
-    }
+    let mut a_effacer: Vec<Entree> = index.redo.drain(..).collect();
     while index.undo.len() > GARDER {
-        let vieux = index.undo.remove(0);
-        retirer_fichier(dir, &vieux);
+        a_effacer.push(index.undo.remove(0));
     }
     sauver(dir, &index)?;
+    for e in &a_effacer {
+        retirer_fichier(dir, e);
+    }
     Ok(id)
 }
 
@@ -355,8 +424,9 @@ pub fn retirer_instantane(dir: &Path, id: u64) {
     let mut index = charger(dir);
     if let Some(i) = index.undo.iter().position(|e| e.id == id) {
         let e = index.undo.remove(i);
-        retirer_fichier(dir, &e);
-        let _ = sauver(dir, &index);
+        if sauver(dir, &index).is_ok() {
+            retirer_fichier(dir, &e);
+        }
     }
 }
 
@@ -367,27 +437,40 @@ pub struct Retouche<T> {
     pub id: Option<u64>,
     /// Le schéma d'avant, quand cette écriture a migré l'album.
     pub migre_de: Option<u32>,
+    /// L'album avant le geste et après lui, en mémoire : de quoi dire ce qui
+    /// change, ou le dessiner, sans l'écrire.
+    pub avant: Album,
+    pub apres: Album,
 }
 
 /// Une retouche : l'album préparé en mémoire, changé par `geste`, puis écrit
 /// après son instantané, le tout sous le verrou de l'album. Un geste qui
 /// échoue ou qui ne change rien n'écrit rien, migration comprise.
+///
+/// `a_blanc` : le geste s'applique en mémoire et rien d'autre ne se passe, ni
+/// verrou, ni instantané, ni écriture. L'album ouvert dans l'app se lit comme
+/// toujours, il se laisse donc essayer.
 pub fn retoucher<T>(
     dir: &Path,
     tool: &str,
     summary: &str,
+    a_blanc: bool,
     geste: impl FnOnce(&mut Album) -> Result<T, Erreur>,
 ) -> Result<Retouche<T>, Erreur> {
-    let _verrou = verrouiller(dir)?;
+    let _verrou = if a_blanc {
+        None
+    } else {
+        Some(verrouiller(dir)?)
+    };
     let Prepare {
         album: avant,
         migre_de,
-    } = preparer(dir)?;
+    } = preparer(dir, !a_blanc)?;
     let mut album = avant.clone();
     let resultat = geste(&mut album)?;
     let change = serde_json::to_value(&album).ok() != serde_json::to_value(&avant).ok();
     let mut id = None;
-    if change {
+    if change && !a_blanc {
         id = Some(instantane(dir, tool, summary)?);
         if let Err(e) = enregistrer(dir, &album) {
             if let Some(i) = id {
@@ -401,6 +484,8 @@ pub fn retoucher<T>(
         change,
         id,
         migre_de: if change { migre_de } else { None },
+        avant,
+        apres: album,
     })
 }
 
@@ -408,59 +493,138 @@ pub fn retoucher<T>(
 // annuler, refaire
 // ---------------------------------------------------------------------------
 
-fn lire_instantane(dir: &Path, e: &Entree) -> Result<Album, Erreur> {
+/// Une entrée que l'index nomme et dont l'instantané a disparu : sautée, dite.
+#[derive(Debug, Clone, Serialize)]
+pub struct Ecartee {
+    pub id: u64,
+    pub tool: String,
+    pub summary: String,
+    pub reason: String,
+}
+
+/// L'album d'un instantané, ou `None` quand le fichier n'existe plus.
+fn lire_instantane(dir: &Path, e: &Entree) -> Result<Option<Album>, Erreur> {
     let f = dossier(dir).join(&e.file);
+    if !f.is_file() {
+        return Ok(None);
+    }
     let texte = std::fs::read_to_string(&f).map_err(|x| es(x, &f))?;
     serde_json::from_str(&texte)
+        .map(Some)
         .map_err(|x| Erreur::new("album_unreadable", format!("{}: {x}", f.display())))
 }
 
-/// Remet le dernier état d'avant ; l'état courant devient ce que `redo` rend.
-pub fn annuler(dir: &Path) -> Result<Entree, Erreur> {
+#[derive(Clone, Copy, PartialEq)]
+enum Sens {
+    Annuler,
+    Refaire,
+}
+
+/// Ce qu'un `undo` ou un `redo` rend : l'entrée d'origine, avec son id, et celles
+/// qu'il a fallu sauter.
+pub struct Pas {
+    pub entree: Entree,
+    pub ecartees: Vec<Ecartee>,
+}
+
+fn parcourir(dir: &Path, sens: Sens) -> Result<Pas, Erreur> {
     let _verrou = verrouiller(dir)?;
     verifier_libre(dir)?;
     let mut index = charger(dir);
-    let Some(derniere) = index.undo.last().cloned() else {
-        return Err(Erreur::new(
-            "nothing_to_undo",
-            "nothing to undo: this album has no history yet (history lists it).",
-        ));
-    };
-    let album = lire_instantane(dir, &derniere)?;
-    let pour_refaire = copier_courant(dir, &mut index, &derniere.tool, &derniere.summary)?;
-    enregistrer(dir, &album)?;
-    index.undo.pop();
-    retirer_fichier(dir, &derniere);
-    index.redo.push(pour_refaire);
-    while index.redo.len() > GARDER {
-        let vieux = index.redo.remove(0);
-        retirer_fichier(dir, &vieux);
+    let mut ecartees: Vec<Ecartee> = Vec::new();
+    loop {
+        let pile = if sens == Sens::Annuler {
+            &mut index.undo
+        } else {
+            &mut index.redo
+        };
+        let Some(derniere) = pile.last().cloned() else {
+            let (code, mot) = if sens == Sens::Annuler {
+                ("nothing_to_undo", "undo")
+            } else {
+                ("nothing_to_redo", "redo")
+            };
+            if ecartees.is_empty() {
+                return Err(Erreur::new(
+                    code,
+                    if sens == Sens::Annuler {
+                        "nothing to undo: this album has no history yet (history lists it)."
+                    } else {
+                        "nothing to redo: redo only follows an undo, and any new edit empties it."
+                    },
+                ));
+            }
+            // Les entrées sautées quittent l'historique, et on le dit.
+            sauver(dir, &index)?;
+            return Err(Erreur::new(
+                code,
+                format!(
+                    "nothing left to {mot}: {} snapshot file(s) of the history were missing and                      their entries were dropped ({}).",
+                    ecartees.len(),
+                    ecartees
+                        .iter()
+                        .map(|e| format!("#{} {}", e.id, e.tool))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            )
+            .avec(serde_json::json!({"skipped": ecartees})));
+        };
+        let Some(album) = lire_instantane(dir, &derniere)? else {
+            pile.pop();
+            ecartees.push(Ecartee {
+                id: derniere.id,
+                tool: derniere.tool.clone(),
+                summary: derniere.summary.clone(),
+                reason: format!(
+                    "snapshot file {} is missing (an earlier crash or a manual deletion): entry dropped",
+                    derniere.file
+                ),
+            });
+            continue;
+        };
+        // L'état courant prend la place de l'entrée, **sous le même id**.
+        let pour_l_autre = copier_courant(
+            dir,
+            &mut index,
+            &derniere.tool,
+            &derniere.summary,
+            Some(derniere.id),
+        )?;
+        if let Err(e) = enregistrer(dir, &album) {
+            retirer_fichier(dir, &pour_l_autre);
+            return Err(e);
+        }
+        let mut a_effacer = vec![derniere.clone()];
+        let (de, vers) = if sens == Sens::Annuler {
+            (&mut index.undo, &mut index.redo)
+        } else {
+            (&mut index.redo, &mut index.undo)
+        };
+        de.pop();
+        vers.push(pour_l_autre);
+        while vers.len() > GARDER {
+            a_effacer.push(vers.remove(0));
+        }
+        // L'index d'abord, les fichiers ensuite : un arrêt entre les deux laisse
+        // des restes (nettoyés au prochain verrou), jamais une entrée sans fichier.
+        sauver(dir, &index)?;
+        for e in &a_effacer {
+            retirer_fichier(dir, e);
+        }
+        return Ok(Pas {
+            entree: derniere,
+            ecartees,
+        });
     }
-    sauver(dir, &index)?;
-    Ok(derniere)
+}
+
+/// Remet le dernier état d'avant ; l'état courant devient ce que `redo` rend.
+pub fn annuler(dir: &Path) -> Result<Pas, Erreur> {
+    parcourir(dir, Sens::Annuler)
 }
 
 /// Remet l'état que le dernier `undo` avait quitté.
-pub fn refaire(dir: &Path) -> Result<Entree, Erreur> {
-    let _verrou = verrouiller(dir)?;
-    verifier_libre(dir)?;
-    let mut index = charger(dir);
-    let Some(derniere) = index.redo.last().cloned() else {
-        return Err(Erreur::new(
-            "nothing_to_redo",
-            "nothing to redo: redo only follows an undo, and any new edit empties it.",
-        ));
-    };
-    let album = lire_instantane(dir, &derniere)?;
-    let pour_annuler = copier_courant(dir, &mut index, &derniere.tool, &derniere.summary)?;
-    enregistrer(dir, &album)?;
-    index.redo.pop();
-    retirer_fichier(dir, &derniere);
-    index.undo.push(pour_annuler);
-    while index.undo.len() > GARDER {
-        let vieux = index.undo.remove(0);
-        retirer_fichier(dir, &vieux);
-    }
-    sauver(dir, &index)?;
-    Ok(derniere)
+pub fn refaire(dir: &Path) -> Result<Pas, Erreur> {
+    parcourir(dir, Sens::Refaire)
 }

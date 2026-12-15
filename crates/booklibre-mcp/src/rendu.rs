@@ -316,6 +316,25 @@ pub fn planche(dir: &Path, album: &Album, i: usize, region: Option<Region>) -> R
     vue_depuis(&pdf, region, LARGEUR, en_cache, debut, None)
 }
 
+/// Le vrai rendu d'une planche d'un album **qui n'est pas sur le disque** : le
+/// PDF va dans le dossier temporaire du système, sans cache ni trace dans
+/// l'album.
+pub fn planche_a_blanc(dir: &Path, album: &Album, i: usize) -> Result<Vue, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let debut = Instant::now();
+    let tmp = std::env::temp_dir().join(format!(
+        "booklibre-mcp-apercu-{}-{}.pdf",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let fait = booklibre_core::print::render_spread_pdf(dir, album, i, DPI_VUE, &tmp)
+        .map_err(|e| format!("{e:#}"))
+        .and_then(|_| std::fs::read(&tmp).map_err(|e| format!("{}: {e}", tmp.display())));
+    let _ = std::fs::remove_file(&tmp);
+    vue_depuis(&fait?, None, LARGEUR, false, debut, None)
+}
+
 /// Le vrai rendu de la couverture, à plat, dos compris, pour ce profil.
 pub fn couverture(
     dir: &Path,
