@@ -23,14 +23,16 @@ pub struct CommandeServeur {
     pub args: Vec<String>,
 }
 
-/// Les arguments du serveur si `--mcp` est demandé (sans lui), sinon rien.
-/// `args` ne porte pas le nom du programme.
+/// Les arguments du serveur si `--mcp` est le **premier** argument (sans
+/// lui), sinon rien. `args` ne porte pas le nom du programme. Le premier
+/// seulement : un lancement de l'app qui porterait ce mot ailleurs (un
+/// fichier, un enrobage) doit rester l'app, avec sa fenêtre.
 pub fn arguments_mcp(args: impl IntoIterator<Item = String>) -> Option<Vec<String>> {
-    let args: Vec<String> = args.into_iter().collect();
-    if !args.iter().any(|a| a == DRAPEAU) {
-        return None;
+    let mut args = args.into_iter();
+    match args.next() {
+        Some(premier) if premier == DRAPEAU => Some(args.collect()),
+        _ => None,
     }
-    Some(args.into_iter().filter(|a| a != DRAPEAU).collect())
 }
 
 /// Une app lancée depuis un dossier en quarantaine (un DMG monté, un
@@ -89,10 +91,12 @@ mod tests {
             arguments_mcp(v(&["--mcp", "--racine", "/a"])),
             Some(v(&["--racine", "/a"]))
         );
-        assert_eq!(
-            arguments_mcp(v(&["--racine", "/a", "--mcp"])),
-            Some(v(&["--racine", "/a"]))
-        );
+    }
+
+    #[test]
+    fn le_drapeau_ailleurs_qu_en_tete_laisse_l_app_demarrer() {
+        assert_eq!(arguments_mcp(v(&["--racine", "/a", "--mcp"])), None);
+        assert_eq!(arguments_mcp(v(&["/Users/x/--mcp"])), None);
     }
 
     #[test]

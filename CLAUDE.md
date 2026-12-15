@@ -2027,7 +2027,7 @@ ni devis, ni aperçu publié, ni Photos.
 
 **L'app est le serveur (I-s1)** : `booklibre-mcp` est une bibliothèque (`lib.rs`, toute la
 logique, `servir_stdio(args) -> ExitCode`) plus un petit binaire (`main.rs`, un appel) pour
-`cargo install`. L'app en dépend : `src-tauri/src/main.rs` regarde `--mcp`
+`cargo install`. L'app en dépend : `src-tauri/src/main.rs` regarde si le premier argument est `--mcp`
 (`serveur_mcp::arguments_mcp`) **avant `run()`** et sert alors sur stdio, sans fenêtre, sans
 updater, sans marqueur `.booklibre-ouvert` ; elle part dès que stdin se ferme (runtime coupé à
 50 ms, Claude Code tue à 300 ms sous Windows). **Aucun second binaire dans le bundle** (un

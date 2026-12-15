@@ -1063,7 +1063,9 @@ impl ServerHandler for Booklibre {
     }
 }
 
-fn lire_arguments(args: Vec<String>) -> Result<Vec<PathBuf>, String> {
+/// Les racines demandées, ou `None` quand `--help` ou `--version` a déjà
+/// répondu : une bibliothèque ne quitte pas le processus à la place de l'app.
+fn lire_arguments(args: Vec<String>) -> Result<Option<Vec<PathBuf>>, String> {
     let mut racines = Vec::new();
     let mut args = args.into_iter();
     while let Some(a) = args.next() {
@@ -1073,16 +1075,16 @@ fn lire_arguments(args: Vec<String>) -> Result<Vec<PathBuf>, String> {
             )),
             "--help" | "-h" => {
                 println!("{AIDE}");
-                std::process::exit(0);
+                return Ok(None);
             }
             "--version" | "-V" => {
                 println!("booklibre-mcp {}", env!("CARGO_PKG_VERSION"));
-                std::process::exit(0);
+                return Ok(None);
             }
             _ => return Err(format!("unknown argument: {a}\n\n{AIDE}")),
         }
     }
-    Ok(racines)
+    Ok(Some(racines))
 }
 
 /// Sert MCP sur stdin et stdout jusqu'à la fermeture de stdin. `args` sont
@@ -1091,14 +1093,13 @@ fn lire_arguments(args: Vec<String>) -> Result<Vec<PathBuf>, String> {
 /// une erreur du transport, 2 sur des arguments refusés.
 pub fn servir_stdio(args: Vec<String>) -> std::process::ExitCode {
     use std::process::ExitCode;
-    let racines = match lire_arguments(args).and_then(|r| {
-        if r.is_empty() {
-            Ok(Racines::par_defaut())
-        } else {
-            Racines::donnees(&r)
-        }
+    let racines = match lire_arguments(args).and_then(|r| match r {
+        None => Ok(None),
+        Some(r) if r.is_empty() => Ok(Some(Racines::par_defaut())),
+        Some(r) => Racines::donnees(&r).map(Some),
     }) {
-        Ok(r) => r,
+        Ok(Some(r)) => r,
+        Ok(None) => return ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
             return ExitCode::from(2);
@@ -1112,10 +1113,16 @@ pub fn servir_stdio(args: Vec<String>) -> std::process::ExitCode {
     let serveur = Booklibre {
         racines: Arc::new(racines),
     };
-    let rt = tokio::runtime::Builder::new_current_thread()
+    let rt = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .expect("runtime tokio");
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("booklibre-mcp: tokio runtime: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let fin = rt.block_on(async move {
         let service = serveur.serve(rmcp::transport::stdio()).await?;
         service.waiting().await?;
@@ -1131,5 +1138,32 @@ pub fn servir_stdio(args: Vec<String>) -> std::process::ExitCode {
             eprintln!("booklibre-mcp: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests_arguments {
+    use super::lire_arguments;
+    use std::path::PathBuf;
+
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn aide_et_version_rendent_la_main_sans_quitter() {
+        assert_eq!(lire_arguments(v(&["--help"])), Ok(None));
+        assert_eq!(lire_arguments(v(&["--version"])), Ok(None));
+    }
+
+    #[test]
+    fn les_racines_et_les_refus() {
+        assert_eq!(lire_arguments(v(&[])), Ok(Some(vec![])));
+        assert_eq!(
+            lire_arguments(v(&["--racine", "/a", "--root", "/b"])),
+            Ok(Some(vec![PathBuf::from("/a"), PathBuf::from("/b")]))
+        );
+        assert!(lire_arguments(v(&["--racine"])).is_err());
+        assert!(lire_arguments(v(&["--zzz"])).is_err());
     }
 }
