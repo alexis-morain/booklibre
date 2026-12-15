@@ -102,11 +102,13 @@ describe("le chemin du serveur", () => {
     }
   });
 
-  it("absent sur Mac : dire de glisser Booklibre dans Applications puis de la relancer", () => {
+  it("absent sur Mac : si l'app vient du disque ou de Téléchargements, la glisser dans Applications et la relancer", () => {
     const fr = texte(rendu("fr", { serveur: null, plateforme: "mac" }));
     expect(fr).toContain("Serveur introuvable");
+    expect(fr).toContain("Si vous avez lancé Booklibre depuis le disque d’installation ou Téléchargements");
     expect(fr).toContain("glissez Booklibre dans le dossier Applications, puis relancez-la");
     const en = texte(rendu("en", { serveur: null, plateforme: "mac" }));
+    expect(en).toContain("If you opened Booklibre from the install disk or Downloads");
     expect(en).toContain("drag Booklibre into the Applications folder, then open it again");
   });
 

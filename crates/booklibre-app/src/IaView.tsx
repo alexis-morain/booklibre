@@ -99,10 +99,12 @@ export function IaPage({
             <div className="encart ia-introuvable">
               <p>{t("ia.introuvable")}</p>
               <p>
-                {/* Sur Mac (hors App Store, où l'onglet n'existe pas), rien ne
-                    vient plus que d'une app transloquée : lancée depuis le
-                    disque d'installation ou Téléchargements, elle tourne d'une
-                    copie temporaire dont le chemin ne survivrait pas. */}
+                {/* Sur Mac (hors App Store, où l'onglet n'existe pas), la cause
+                    attendue est une app transloquée (lancée depuis le disque
+                    d'installation ou Téléchargements, #205). Le contrat ne la
+                    distingue pas d'un autre échec : la phrase est donc au
+                    conditionnel, pour ne pas égarer qui est déjà dans
+                    Applications. */}
                 <small>{t(p === "mac" ? "ia.introuvable.mac" : "ia.introuvable.detail")}</small>
               </p>
             </div>
