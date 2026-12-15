@@ -1,0 +1,135 @@
+{
+  "session": "C-s1, Commander dans l'édition Mac App Store : le parcours du relais sandbox rejoué sous bac à sable",
+  "date_utc": "2026-12-15",
+  "methode": "banc_relais_sandbox (booklibre-core, debug, client relais::Reseau de l'app) dans un bundle signé ad hoc avec les droits app-sandbox + network.client, dossier papier copié dans le conteneur ; témoin 1 : le même binaire refuse le dossier hors conteneur (Operation not permitted, relais.rs:2155) ; témoin 2 : sans network.client, échec au premier appel (relais.rs:2176, pays)",
+  "non_couvert": "l'ouverture de Stripe Checkout par NSWorkspace (signet::bureau::ouvrir_url, la porte de Signaler et Confidentialité dans l'édition mas) et la liste d'attente (même transport, POST /v1/waitlist) ne sont pas rejouées par ce banc",
+  "banc": {
+    "abandon": {
+      "etat_relu": "abandonnee",
+      "premier": {
+        "ms": 648,
+        "rendu": "Ok(Fait(\"abandonnee\"))"
+      },
+      "second": {
+        "ms": 158,
+        "rendu": "Ok(Fait(\"abandonnee\"))"
+      }
+    },
+    "client": "booklibre_core::relais, transport Reseau (ureq, rustls), comme l'app",
+    "date_utc": "2026-12-15",
+    "duree_s": 16,
+    "etat_apres": {
+      "etat": {
+        "dernier_code": null,
+        "etat": "attente_paiement",
+        "mode": "sandbox"
+      },
+      "ms": 178
+    },
+    "expurgation": "aucun secret, aucune URL présignée ni de session ; seul l'hôte de l'URL de paiement est gardé ; l'identifiant d'intention reste (référence sandbox)",
+    "fichiers": {
+      "etat": "attente_paiement",
+      "ms": 6098
+    },
+    "intention": {
+      "demande": {
+        "couverture": {
+          "md5": "4eb4a8769a7ecc552c53ea6bb051a1a8",
+          "octets": 4870674
+        },
+        "format": "carre-21",
+        "interieur": {
+          "md5": "275947b4f9a7958287828b9f6470d3ec",
+          "octets": 94980105
+        },
+        "pages": 96,
+        "pays": "FR"
+      },
+      "entetes_a_envoyer": [
+        "content-length",
+        "content-md5"
+      ],
+      "expire": "2026-12-17T15:51:41.736791Z",
+      "grille": [
+        {
+          "delai_jours": 4,
+          "niveau": "cp_ground",
+          "prix_ttc_centimes": 4700,
+          "transporteur": "Fedex - Regional Economy"
+        },
+        {
+          "delai_jours": 4,
+          "niveau": "cp_fast",
+          "prix_ttc_centimes": 5350,
+          "transporteur": "FedEx - International Priority"
+        }
+      ],
+      "id": "-GcH6O7qJsrmsAkUD_KXmQ",
+      "mode": "sandbox",
+      "ms": 1417
+    },
+    "md5_ms": 1562,
+    "paiement": {
+      "hote": "checkout.stripe.com",
+      "ms": 1057,
+      "niveau": "cp_ground",
+      "ouverte": false,
+      "payee": false,
+      "url_https": true
+    },
+    "pays": {
+      "codes": [
+        "AT",
+        "BE",
+        "BG",
+        "CY",
+        "CZ",
+        "DE",
+        "DK",
+        "EE",
+        "ES",
+        "FI",
+        "FR",
+        "GB",
+        "GR",
+        "HR",
+        "HU",
+        "IE",
+        "IT",
+        "LT",
+        "LU",
+        "LV",
+        "MT",
+        "NL",
+        "PL",
+        "PT",
+        "RO",
+        "SE",
+        "SI",
+        "SK",
+        "US"
+      ],
+      "ms": 932
+    },
+    "puts": {
+      "album-cover.pdf": {
+        "duree_s": 0.608917875,
+        "etag_egal_md5": true,
+        "md5": "4eb4a8769a7ecc552c53ea6bb051a1a8",
+        "octets": 4870674,
+        "octets_signales": 4870674,
+        "progressions": 5
+      },
+      "album-print.pdf": {
+        "duree_s": 3.363303417,
+        "etag_egal_md5": true,
+        "md5": "275947b4f9a7958287828b9f6470d3ec",
+        "octets": 94980105,
+        "octets_signales": 94980105,
+        "progressions": 91
+      }
+    },
+    "relais": "https://booklibre-relais-sandbox.alexis-c1f.workers.dev",
+    "session": "S-s4b, Commander dans l'app puis Abandonner (banc_relais_sandbox)"
+  }
+}

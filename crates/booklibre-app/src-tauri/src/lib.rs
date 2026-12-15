@@ -8,6 +8,8 @@ mod commande;
 mod photos;
 pub mod serveur_mcp;
 mod signet;
+#[cfg(test)]
+mod store;
 
 use booklibre_core::model::Album;
 use serde::Serialize;
@@ -2467,32 +2469,24 @@ async fn relais_pays() -> Result<Option<Vec<booklibre_core::relais::Pays>>, Stri
 
 /// La liste d'attente hors de France : une adresse et un pays que le relais
 /// n'ouvre pas encore. Le refus est un mot (`relais::code_d_attente`) que la
-/// fenêtre traduit. Absent de la version App Store, comme Commander ; sans
-/// relais compilé, rien ne part.
+/// fenêtre traduit. Dans l'édition App Store aussi, comme Commander (C-s1) ;
+/// sans relais compilé, rien ne part.
 #[tauri::command]
 async fn relais_attente(email: String, pays: String, langue: String) -> Result<(), String> {
-    #[cfg(feature = "mas")]
-    {
-        let _ = (email, pays, langue);
-        Err("reseau".to_string())
-    }
-    #[cfg(not(feature = "mas"))]
-    {
-        let Some(base) = booklibre_core::relais::RELAIS_URL else {
-            return Err("reseau".to_string());
-        };
-        tauri::async_runtime::spawn_blocking(move || {
-            let reseau = booklibre_core::relais::Reseau::default();
-            booklibre_core::relais::Relais {
-                base,
-                transport: &reseau,
-            }
-            .liste_attente(&email, &pays, &langue)
-            .map_err(|e| booklibre_core::relais::code_d_attente(&e).to_string())
-        })
-        .await
-        .map_err(|_| "reseau".to_string())?
-    }
+    let Some(base) = booklibre_core::relais::RELAIS_URL else {
+        return Err("reseau".to_string());
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let reseau = booklibre_core::relais::Reseau::default();
+        booklibre_core::relais::Relais {
+            base,
+            transport: &reseau,
+        }
+        .liste_attente(&email, &pays, &langue)
+        .map_err(|e| booklibre_core::relais::code_d_attente(&e).to_string())
+    })
+    .await
+    .map_err(|_| "reseau".to_string())?
 }
 
 // ---- Les tarifs, pendant la construction (1.1-f) ---------------------------
