@@ -297,17 +297,17 @@ fn naissance(
 /// boîte de page. Sans photo ou déjà libre, `depart` ; sans place libre, `depart`
 /// aussi. `angle_photos` vaut zéro : une case ne se tourne jamais ici.
 ///
-/// **Le TypeScript juge le recouvrement avec la rotation retournée** : `recouvre`
-/// d'`scene.ts` tourne dans le repère de l'écran, et ces boîtes sont en repère
-/// moteur (voir `docs/mcp-v2-notes.md`). Pour un objet droit, aucune différence.
-/// Pour un objet tourné, celui-ci refait le même jugement que l'app, au lieu du
-/// bon, pour que les deux écrivent le même album.
+/// Les boîtes sont en repère moteur et [`scene::recouvre`] tourne dans ce
+/// repère : l'angle y entre tel quel. L'app (`edits.ts::horsDesPhotos`) nie le
+/// sien pour la même raison, `recouvre` de `scene.ts` tournant dans le repère de
+/// l'écran : avant le correctif de V2-s3, un bloc de +30° y était jugé comme un
+/// bloc de -30° (écart 15 de `docs/mcp-v2-notes.md`).
 fn hors_des_photos(depart: Rect, angle: f64, page: &Rect, photos: &[Rect]) -> Rect {
     if photos.is_empty() {
         return depart;
     }
     let (w, h) = (depart.w, depart.h);
-    let libre = |r: &Rect| !photos.iter().any(|p| scene::recouvre(r, -angle, p, 0.0));
+    let libre = |r: &Rect| !photos.iter().any(|p| scene::recouvre(r, angle, p, 0.0));
     if libre(&depart) {
         return depart;
     }

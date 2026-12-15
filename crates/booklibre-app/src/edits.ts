@@ -699,7 +699,10 @@ function horsDesPhotos(
 ): Rect {
   if (!photos?.length) return depart;
   const { w, h } = depart;
-  const libre = (r: Rect) => !photos.some((p) => recouvre(r, angle, p, 0));
+  // Les boîtes sont en repère moteur et `recouvre` tourne dans celui de
+  // l'écran : l'angle moteur y entre nié, sinon un bloc de +30° est jugé
+  // comme un bloc de -30° (docs/mcp-v2-notes.md, écart 15).
+  const libre = (r: Rect) => !photos.some((p) => recouvre(r, -angle, p, 0));
   if (libre(depart)) return depart;
   const jeu = { x: Math.max(0, page.w - w), y: Math.max(0, page.h - h) };
   const candidats: Rect[] = [];

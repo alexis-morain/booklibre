@@ -2136,7 +2136,7 @@ export default function App() {
       const pose = suivant.spreads[index]?.objets?.[rang];
       if (!pose) return;
       const angle = pose.angle ?? 0;
-      if (photos.some((p) => recouvre(pose, angle, p, 0))) {
+      if (photos.some((p) => recouvre(pose, -angle, p, 0))) {
         setStatus(t("objet.pose.encombree"));
       } else if (horsMarge(pose, angle, g)) {
         setStatus(t("objet.marge"));

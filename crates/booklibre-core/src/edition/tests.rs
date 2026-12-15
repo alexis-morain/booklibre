@@ -277,12 +277,12 @@ mod objets_libres {
     }
 
     #[test]
-    fn le_typescript_juge_la_rotation_a_l_envers_et_edition_l_imite() {
-        // `recouvre` de scene.ts tourne dans le repère de l'écran, et les boîtes
-        // d'`edits.ts` sont en repère moteur : un bloc de +30° est jugé comme un
-        // bloc de -30°. Le moteur, lui, a raison. `paste_objet` fait comme
-        // l'app (vecteurs paste_objet-14 et -15) ; ce test garde le désaccord
-        // visible pour le jour où on le corrigera des deux côtés.
+    fn un_bloc_tourne_est_juge_contre_la_bonne_zone() {
+        // Repère moteur, y vers le haut : un bloc de +30° (antihoraire autour
+        // de son centre) monte à droite et descend à gauche. Une photo au-dessus
+        // de son bout gauche ne le touche pas ; une photo au-dessous, si.
+        // `recouvre` de scene.ts tournait dans le repère de l'écran et l'app
+        // jugeait l'inverse : corrigé des deux côtés en V2-s3.
         let r = Rect {
             x: 100.0,
             y: 100.0,
@@ -295,11 +295,14 @@ mod objets_libres {
             w: 25.0,
             h: 15.0,
         };
-        assert!(
-            !scene::recouvre(&r, 30.0, &dessus, 0.0),
-            "le vrai : pas de recouvrement"
-        );
-        assert!(scene::recouvre(&r, -30.0, &dessus, 0.0));
+        let dessous = Rect {
+            x: 100.0,
+            y: 80.0,
+            w: 25.0,
+            h: 15.0,
+        };
+        assert!(!scene::recouvre(&r, 30.0, &dessus, 0.0));
+        assert!(scene::recouvre(&r, 30.0, &dessous, 0.0));
         let a = avec(vec![]);
         let g = pdf::geometry(&a);
         let colle = Objet {
@@ -308,10 +311,24 @@ mod objets_libres {
         };
         let suite = paste_objet(&a, 0, &colle, None, &[dessus], &page(), &g).unwrap();
         let pose = &suite.spreads[0].objets[0];
+        assert_eq!(
+            (pose.x, pose.y),
+            (100.0, 100.0),
+            "la photo du dessus ne touche pas un bloc de +30° : il reste où il est"
+        );
+        let suite = paste_objet(&a, 0, &colle, None, &[dessous], &page(), &g).unwrap();
+        let pose = &suite.spreads[0].objets[0];
         assert!(
             (pose.x, pose.y) != (100.0, 100.0),
-            "déplacé comme le fait l'app, pour un recouvrement qui n'en est pas un"
+            "la photo du dessous le recouvre vraiment : il est déplacé"
         );
+        let libre = Rect {
+            x: pose.x,
+            y: pose.y,
+            w: 80.0,
+            h: 10.0,
+        };
+        assert!(!scene::recouvre(&libre, 30.0, &dessous, 0.0));
     }
 
     #[test]
