@@ -1988,7 +1988,6 @@ pub fn migrate_album_folder(dir: &Path) -> Result<Option<Migration>> {
     Ok(Some(m))
 }
 
-
 /// The 1 → 2 step: every `focal` of the album, converted from a fraction of
 /// the leftover room inside its cell into a point of the image. Returns the
 /// slots it walked and the ones it could not resolve.

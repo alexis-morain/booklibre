@@ -92,6 +92,27 @@ fn vignette(dir: &Path, index: &BTreeMap<String, String>, src: &str) -> Option<D
 
 /// Rend la planche `i` (à partir de 0) de l'album de `dir`.
 pub fn rendre(dir: &Path, album: &Album, i: usize) -> Result<Maquette, String> {
+    let (img, legende) = dessiner(dir, album, i, true)?;
+    let hauteur = img.height();
+    let mut png = Vec::new();
+    DynamicImage::ImageRgb8(img)
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .map_err(|e| format!("png: {e}"))?;
+    Ok(Maquette {
+        png,
+        largeur: LARGEUR,
+        hauteur,
+        legende,
+    })
+}
+
+/// La planche `i` dessinée, avec ou sans le numéro de chaque bloc.
+fn dessiner(
+    dir: &Path,
+    album: &Album,
+    i: usize,
+    numeros: bool,
+) -> Result<(RgbImage, Vec<serde_json::Value>), String> {
     let spread = album.spreads.get(i).ok_or_else(|| {
         format!(
             "spread {} out of range (1..={})",
@@ -162,12 +183,16 @@ pub fn rendre(dir: &Path, album: &Album, i: usize) -> Result<Maquette, String> {
                     "thumbnail": v.is_some(),
                     "box": rect_json(&o.rect, g.media_h), "angle": o.angle,
                 }));
-                etiqueter(&mut img, &r, &o.rect, n);
+                if numeros {
+                    etiqueter(&mut img, &r, &o.rect, n);
+                }
             }
             role => {
                 let (nom, couleur) = genre(role).expect("pas une photo");
                 peindre_bloc(&mut img, &r, &o.rect, o.angle, couleur);
-                etiqueter(&mut img, &r, &o.rect, n);
+                if numeros {
+                    etiqueter(&mut img, &r, &o.rect, n);
+                }
                 legende.push(serde_json::json!({
                     "n": n, "kind": nom,
                     "color": format!("#{:02x}{:02x}{:02x}", couleur[0], couleur[1], couleur[2]),
@@ -189,16 +214,49 @@ pub fn rendre(dir: &Path, album: &Album, i: usize) -> Result<Maquette, String> {
         }
     }
 
+    Ok((img, legende))
+}
+
+/// Combien de planches une planche-contact porte au plus.
+pub const PAR_IMAGE: usize = 24;
+const COLONNES: u32 = 4;
+const TUILE: u32 = 400;
+const ECART: u32 = 12;
+
+/// La planche-contact des planches `de..a` (de 0, `a` exclu) : des vignettes de
+/// maquette, quatre par ligne, le numéro (à partir de 1) sur chacune.
+pub fn contact(
+    dir: &Path,
+    album: &Album,
+    de: usize,
+    a: usize,
+) -> Result<(Vec<u8>, u32, u32), String> {
+    use booklibre_core::image::imageops::{resize, FilterType};
+    let n = a - de;
+    let colonnes = COLONNES.min(n as u32).max(1);
+    let lignes = (n as u32).div_ceil(colonnes);
+    let g = booklibre_core::pdf::geometry(album);
+    let th = ((f64::from(TUILE) * g.media_h / g.media_w).round() as u32).max(1);
+    let (w, h) = (
+        colonnes * TUILE + (colonnes + 1) * ECART,
+        lignes * th + (lignes + 1) * ECART,
+    );
+    let mut feuille = RgbImage::from_pixel(w, h, Rgb([236, 236, 236]));
+    for (k, i) in (de..a).enumerate() {
+        let (img, _) = dessiner(dir, album, i, false)?;
+        let vignette = resize(&img, TUILE, th, FilterType::Triangle);
+        let (cx, cy) = (k as u32 % colonnes, k as u32 / colonnes);
+        let (x0, y0) = (ECART + cx * (TUILE + ECART), ECART + cy * (th + ECART));
+        for (x, y, p) in vignette.enumerate_pixels() {
+            feuille.put_pixel(x0 + x, y0 + y, *p);
+        }
+        pastille(&mut feuille, i64::from(x0) + 4, i64::from(y0) + 4, i + 1, 4);
+    }
     let mut png = Vec::new();
-    DynamicImage::ImageRgb8(img)
+    DynamicImage::ImageRgb8(feuille)
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
         .map_err(|e| format!("png: {e}"))?;
-    Ok(Maquette {
-        png,
-        largeur: LARGEUR,
-        hauteur,
-        legende,
-    })
+    Ok((png, w, h))
 }
 
 /// La boîte dans le repère des outils (origine en haut à gauche, voir
@@ -299,6 +357,13 @@ fn peindre_bloc(img: &mut RgbImage, r: &Repere, rect: &Rect, angle: f64, c: Rgb<
 /// Le numéro du bloc, en chiffres de 3 × 5 sur une pastille blanche, au coin
 /// haut gauche du rectangle.
 fn etiqueter(img: &mut RgbImage, r: &Repere, rect: &Rect, n: usize) {
+    let (x, y) = r.px(rect.x, rect.y + rect.h);
+    pastille(img, x as i64 + 3, y as i64 + 3, n, 3);
+}
+
+/// Un nombre en chiffres de 3 × 5 (pixels de `k` de côté) sur une pastille
+/// blanche dont le coin haut gauche est en (`x`, `y`).
+fn pastille(img: &mut RgbImage, x: i64, y: i64, n: usize, k: i64) {
     const CHIFFRES: [[u8; 5]; 10] = [
         [7, 5, 5, 5, 7],
         [2, 6, 2, 2, 7],
@@ -311,10 +376,7 @@ fn etiqueter(img: &mut RgbImage, r: &Repere, rect: &Rect, n: usize) {
         [7, 5, 7, 5, 7],
         [7, 5, 7, 1, 7],
     ];
-    let k = 3i64;
     let texte = n.to_string();
-    let (x, y) = r.px(rect.x, rect.y + rect.h);
-    let (x, y) = (x as i64 + 3, y as i64 + 3);
     let largeur = texte.len() as i64 * 4 * k + k;
     let hauteur = 7 * k;
     let mut poser = |px: i64, py: i64, c: Rgb<u8>| {

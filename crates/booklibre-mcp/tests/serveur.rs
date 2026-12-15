@@ -14,11 +14,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::OnceLock;
 
-const OUTILS: [&str; 50] = [
+const OUTILS: [&str; 52] = [
     "list_albums",
     "read_album",
     "read_spread",
     "view_spread",
+    "view_album",
+    "find_photos",
     "view_cover",
     "preflight",
     "list_reserve",
@@ -157,8 +159,10 @@ impl Client {
         for (nom, args) in &appels {
             self.id += 1;
             ids.push(self.id);
-            self.envoyer(json!({"jsonrpc": "2.0", "id": self.id, "method": "tools/call",
-                "params": {"name": nom, "arguments": args}}));
+            self.envoyer(
+                json!({"jsonrpc": "2.0", "id": self.id, "method": "tools/call",
+                "params": {"name": nom, "arguments": args}}),
+            );
         }
         let mut reponses: std::collections::HashMap<u64, Value> = Default::default();
         while reponses.len() < ids.len() {
@@ -2367,17 +2371,17 @@ fn un_geste_qui_echoue_ne_migre_ni_n_ecrit_rien_et_une_ecriture_dit_sa_migration
     assert!(h["undo"].as_array().unwrap().is_empty(), "{h}");
 
     // Un geste qui ne change rien n'écrit rien non plus.
-    let r = c.json("rename_album", avec(&album, json!({"title": lire_album(&album).title})));
+    let r = c.json(
+        "rename_album",
+        avec(&album, json!({"title": lire_album(&album).title})),
+    );
     assert_eq!(r["changed"], false, "{r}");
     assert_eq!(std::fs::read(album.join("album.json")).unwrap(), avant);
 
     // Une écriture qui réussit migre, et le dit.
     let r = c.json("rename_album", avec(&album, json!({"title": "Neuf"})));
     assert_eq!(r["migrated_from_schema"], 3, "{r}");
-    assert_eq!(
-        lire_album(&album).version,
-        booklibre_core::model::SCHEMA
-    );
+    assert_eq!(lire_album(&album).version, booklibre_core::model::SCHEMA);
     // Une fois migré, il ne se redit plus.
     let r = c.json("rename_album", avec(&album, json!({"title": "Encore"})));
     assert!(r.get("migrated_from_schema").is_none(), "{r}");
@@ -2418,20 +2422,491 @@ fn les_valeurs_hors_bornes_se_refusent_avec_leurs_bornes() {
     assert_eq!(r["angle"].as_f64().unwrap(), 170.0, "{r}");
     // update_object et nudge_object sont bornés de même.
     let e = c
-        .outil("update_object", avec(&album, json!({"spread": p, "object": 1, "w": 1e9})))
+        .outil(
+            "update_object",
+            avec(&album, json!({"spread": p, "object": 1, "w": 1e9})),
+        )
         .unwrap_err();
     assert!(e.contains("invalid_value"), "{e}");
     let e = c
-        .outil("nudge_object", avec(&album, json!({"spread": p, "object": 1, "dx": 1e9, "dy": 0})))
+        .outil(
+            "nudge_object",
+            avec(
+                &album,
+                json!({"spread": p, "object": 1, "dx": 1e9, "dy": 0}),
+            ),
+        )
         .unwrap_err();
     assert!(e.contains("invalid_value"), "{e}");
     // Une couleur s'écrit avec ou sans dièse.
     let r = c.json("add_text_block", bloc(json!({"color": "AABBCC"})));
     assert_eq!(r["spread"], p, "{r}");
-    let r = c.json("update_object", avec(&album, json!({"spread": p, "object": 1, "color": "#ABCDEF"})));
+    let r = c.json(
+        "update_object",
+        avec(
+            &album,
+            json!({"spread": p, "object": 1, "color": "#ABCDEF"}),
+        ),
+    );
     assert_eq!(r["object"], 1);
     let e = c
         .outil("add_text_block", bloc(json!({"color": "#12345"})))
         .unwrap_err();
     assert!(e.contains("invalid_color") && e.contains("rrggbb"), "{e}");
+}
+
+#[test]
+fn l_encre_de_couverture_se_mesure_contre_le_fond_uni_et_dit_pourquoi_elle_sature() {
+    let (racine, album) = album_a_rendre("encre-couv");
+    let mut c = Client::lancer(&[&racine]);
+    let mesure = |c: &mut Client| {
+        let ex = c.json("export_pdf", json!({"album": chemin(&album)}));
+        (
+            ex["cover_ink_percent"].as_f64().unwrap(),
+            ex["front_ink_percent"].as_f64().unwrap(),
+            ex["back_ink_percent"].as_f64().unwrap(),
+        )
+    };
+    let a = lire_album(&album);
+    let photos: Vec<String> = a
+        .spreads
+        .iter()
+        .flat_map(|s| s.slots.iter().map(|x| x.src.clone()))
+        .collect();
+    // Une photo pleine page sature la première de couverture, quelle qu'elle soit :
+    // deux photos différentes donnent la même encre, et c'est une mesure juste.
+    c.json(
+        "set_cover",
+        avec(&album, json!({"photo": photos[0], "back_text": ""})),
+    );
+    let (t1, f1, d1) = mesure(&mut c);
+    c.json("set_cover", avec(&album, json!({"photo": photos[5]})));
+    let (t2, f2, _) = mesure(&mut c);
+    assert!(f1 > 90.0 && f2 > 90.0, "première pleine : {f1} {f2}");
+    assert!((t1 - t2).abs() < 1.0 && (f1 - f2).abs() < 1.0, "{t1} {t2}");
+    assert!(d1 < 5.0, "la quatrième est vide : {d1}");
+    // Ce qui bouge, c'est le reste : un texte de quatrième se mesure.
+    c.json(
+        "set_cover",
+        avec(
+            &album,
+            json!({"back_text": "Un long texte de quatrième. ".repeat(12)}),
+        ),
+    );
+    let (t3, f3, d3) = mesure(&mut c);
+    assert!(
+        d3 > d1 + 0.5 && t3 > t1,
+        "quatrième {d1} -> {d3}, total {t1} -> {t3}"
+    );
+    assert!((f3 - f1).abs() < 1.0);
+    // Un fond de couleur sans rien dessus : encre nulle contre le fond, et pas
+    // d'avertissement « presque vide » (la couleur est un choix).
+    c.json(
+        "set_cover",
+        avec(
+            &album,
+            json!({"photo": "none", "back_text": "", "title": "", "subtitle": ""}),
+        ),
+    );
+    c.json(
+        "set_background",
+        avec(&album, json!({"target": "cover", "color": "336699"})),
+    );
+    let ex = c.json("export_pdf", json!({"album": chemin(&album)}));
+    assert!(ex["front_ink_percent"].as_f64().unwrap() < 2.0, "{ex}");
+    assert_eq!(ex["warnings"], json!([]), "{ex}");
+}
+
+// ---------------------------------------------------------------------------
+// V2-s5 : finitions pour l'IA
+// ---------------------------------------------------------------------------
+
+/// Le segment EXIF d'une date de prise de vue, collé après le SOI d'un JPEG.
+fn dater_jpeg(fichier: &Path, jour: u32) {
+    let octets = std::fs::read(fichier).unwrap();
+    let date = format!("2019:06:{jour:02} 10:00:00\0");
+    let mut tiff: Vec<u8> = b"MM\x00\x2a".to_vec();
+    tiff.extend_from_slice(&8u32.to_be_bytes());
+    // IFD0 : un pointeur vers l'IFD Exif.
+    tiff.extend_from_slice(&1u16.to_be_bytes());
+    tiff.extend_from_slice(&0x8769u16.to_be_bytes());
+    tiff.extend_from_slice(&4u16.to_be_bytes());
+    tiff.extend_from_slice(&1u32.to_be_bytes());
+    tiff.extend_from_slice(&26u32.to_be_bytes());
+    tiff.extend_from_slice(&0u32.to_be_bytes());
+    // IFD Exif : DateTimeOriginal.
+    tiff.extend_from_slice(&1u16.to_be_bytes());
+    tiff.extend_from_slice(&0x9003u16.to_be_bytes());
+    tiff.extend_from_slice(&2u16.to_be_bytes());
+    tiff.extend_from_slice(&(date.len() as u32).to_be_bytes());
+    tiff.extend_from_slice(&44u32.to_be_bytes());
+    tiff.extend_from_slice(&0u32.to_be_bytes());
+    tiff.extend_from_slice(date.as_bytes());
+    let mut seg = vec![0xFF, 0xE1];
+    seg.extend_from_slice(&((2 + 6 + tiff.len()) as u16).to_be_bytes());
+    seg.extend_from_slice(b"Exif\0\0");
+    seg.extend_from_slice(&tiff);
+    let mut out = vec![0xFF, 0xD8];
+    out.extend_from_slice(&seg);
+    out.extend_from_slice(&octets[2..]);
+    std::fs::write(fichier, out).unwrap();
+}
+
+/// Un album de photos fabriquées, datées du 10 au 21 juin 2019 (une par jour).
+fn album_date(nom: &str) -> (PathBuf, PathBuf) {
+    let racine = temp(nom);
+    let photos = temp(&format!("{nom}-photos"));
+    fabriquer_photos(&photos, 12);
+    for i in 0..12u32 {
+        dater_jpeg(&photos.join(format!("photo-{i:02}.jpg")), 10 + i);
+    }
+    let mut c = Client::lancer(&[&racine]);
+    let r = c.json(
+        "compose_album",
+        json!({"photos": chemin(&photos), "title": "Dates", "spreads": 3}),
+    );
+    (racine, PathBuf::from(r["album"].as_str().unwrap()))
+}
+
+#[test]
+fn une_photo_trop_peu_definie_avertit_des_l_ecriture_et_read_spread_donne_le_ppi() {
+    let (racine, album) = album_a_rendre("ppi");
+    let mut c = Client::lancer(&[&racine]);
+    let a = lire_album(&album);
+    let p = planche_a_photos(&a);
+    let lu = c.json("read_spread", avec(&album, json!({"spread": p})));
+    let ppi = lu["slots"][0]["effective_ppi"]
+        .as_u64()
+        .expect("un ppi par case");
+    assert!(ppi > 0, "{lu}");
+    // Un zoom fort sur une case la fait passer sous 250.
+    let r = c.json(
+        "set_crop",
+        avec(&album, json!({"spread": p, "slot": 1, "zoom": 4.0})),
+    );
+    let w = r["warnings"].as_array().expect("avertissements");
+    let b = w
+        .iter()
+        .find(|x| x["code"] == "low_resolution")
+        .expect("low_resolution");
+    assert_eq!(b["slot"], 1);
+    assert!(b["effective_ppi"].as_u64().unwrap() < 250, "{b}");
+    assert_eq!(b["min_ppi"].as_f64().unwrap(), 250.0, "{b}");
+    let lu = c.json("read_spread", avec(&album, json!({"spread": p})));
+    assert!(
+        lu["slots"][0]["effective_ppi"].as_u64().unwrap() < ppi,
+        "{lu}"
+    );
+    // La couverture aussi.
+    let src = lire_album(&album).spreads[p - 1].slots[0].src.clone();
+    let r = c.json(
+        "set_cover",
+        avec(&album, json!({"photo": src, "zoom": 4.0})),
+    );
+    let w = r["warnings"]
+        .as_array()
+        .expect("avertissements de couverture");
+    assert!(
+        w.iter()
+            .any(|x| x["code"] == "low_resolution" && x["slot"].is_null()),
+        "{r}"
+    );
+    // Sans zoom, une photo bien définie n'avertit pas.
+    let r = c.json(
+        "set_crop",
+        avec(&album, json!({"spread": p, "slot": 1, "zoom": 1.0})),
+    );
+    assert!(
+        r.get("warnings")
+            .is_none_or(|w| !w.to_string().contains("low_resolution")),
+        "{r}"
+    );
+}
+
+#[test]
+fn change_layout_avertit_d_une_page_vide_et_list_layouts_dit_les_pages() {
+    let (racine, album) = racine_avec_album("pages-vides");
+    let mut c = Client::lancer(&[&racine]);
+    let a = lire_album(&album);
+    let mut vu = false;
+    'planches: for (i, s) in a.spreads.iter().enumerate() {
+        if s.slots.is_empty() || s.caption.is_some() || !s.objets.is_empty() {
+            continue;
+        }
+        let l = c.json(
+            "list_layouts",
+            avec(
+                &album,
+                json!({"spread": i + 1, "include_smaller": true, "limit": 200}),
+            ),
+        );
+        for g in l["layouts"].as_array().unwrap() {
+            let sans = g["pages_without_photo"].as_array().unwrap();
+            assert_eq!(
+                g["left_page_photos"].as_u64().unwrap() + g["right_page_photos"].as_u64().unwrap(),
+                g["cells"].as_u64().unwrap(),
+                "{g}"
+            );
+            if sans.is_empty() || g["layout"] == json!(s.template) {
+                continue;
+            }
+            let r = c.json(
+                "change_layout",
+                avec(&album, json!({"spread": i + 1, "layout": g["layout"]})),
+            );
+            let vide = r["warnings"]
+                .as_array()
+                .and_then(|w| w.iter().find(|x| x["code"] == "empty_page"))
+                .unwrap_or_else(|| panic!("empty_page attendu pour {g} : {r}"));
+            assert_eq!(vide["page"], sans[0], "{r}");
+            vu = true;
+            break 'planches;
+        }
+    }
+    assert!(vu, "aucune disposition à page vide trouvée dans la fixture");
+    // Un gabarit qui porte des photos des deux côtés n'avertit pas.
+    let (p, n) = a
+        .spreads
+        .iter()
+        .enumerate()
+        .find(|(_, s)| s.slots.len() == 2 && s.template == "duo")
+        .map(|(i, s)| (i + 1, s.slots.len()))
+        .unwrap_or((0, 0));
+    if p > 0 {
+        let r = c.json(
+            "change_layout",
+            avec(&album, json!({"spread": p, "layout": "duo"})),
+        );
+        assert!(
+            r.get("warnings")
+                .is_none_or(|w| !w.to_string().contains("empty_page")),
+            "{n} {r}"
+        );
+    }
+}
+
+#[test]
+fn les_gestes_de_planche_rendent_la_correspondance_des_numeros() {
+    let (racine, album) = racine_avec_album("renumerotation");
+    let mut c = Client::lancer(&[&racine]);
+    let n = lire_album(&album).spreads.len();
+    assert!(n >= 6);
+    let paires = |r: &Value| -> Vec<(u64, Option<u64>)> {
+        r["renumbered"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| (x["from"].as_u64().unwrap(), x["to"].as_u64()))
+            .collect()
+    };
+    // 2 -> 4 : 2 devient 4, 3 et 4 reculent d'un rang.
+    let r = c.json(
+        "move_spread",
+        avec(&album, json!({"from_spread": 2, "to_position": 4})),
+    );
+    assert_eq!(
+        paires(&r),
+        vec![(2, Some(4)), (3, Some(2)), (4, Some(3))],
+        "{r}"
+    );
+    // 5 -> 3 : 5 devient 3, 3 et 4 avancent.
+    let r = c.json(
+        "move_spread",
+        avec(&album, json!({"from_spread": 5, "to_position": 3})),
+    );
+    assert_eq!(
+        paires(&r),
+        vec![(3, Some(4)), (4, Some(5)), (5, Some(3))],
+        "{r}"
+    );
+    // dupliquer 3 : tout ce qui suit avance d'un.
+    let r = c.json("duplicate_spread", avec(&album, json!({"spread": 3})));
+    let attendu: Vec<(u64, Option<u64>)> = (4..=n as u64).map(|k| (k, Some(k + 1))).collect();
+    assert_eq!(paires(&r), attendu, "{r}");
+    // retirer la copie (4) : la planche 4 part, ce qui suit recule.
+    let r = c.json("remove_spread", avec(&album, json!({"spread": 4})));
+    let mut attendu: Vec<(u64, Option<u64>)> = vec![(4, None)];
+    attendu.extend((5..=n as u64 + 1).map(|k| (k, Some(k - 1))));
+    assert_eq!(paires(&r), attendu, "{r}");
+    // insérer après la 2 : la planche 3 et suivantes avancent.
+    let r = c.json("insert_spread", avec(&album, json!({"after": 2})));
+    assert_eq!(r["inserted_spread"], 3, "{r}");
+    let attendu: Vec<(u64, Option<u64>)> = (3..=n as u64).map(|k| (k, Some(k + 1))).collect();
+    assert_eq!(paires(&r), attendu, "{r}");
+    // Un déplacement sur place ne renumérote rien.
+    let r = c.json(
+        "move_spread",
+        avec(&album, json!({"from_spread": 3, "to_position": 3})),
+    );
+    assert!(r["renumbered"].as_array().unwrap().is_empty(), "{r}");
+}
+
+#[test]
+fn l_historique_designe_le_prochain_undo_et_le_prochain_redo() {
+    let (racine, album) = racine_avec_album("historique-ordre");
+    let mut c = Client::lancer(&[&racine]);
+    for t in ["Un", "Deux", "Trois"] {
+        c.json("rename_album", avec(&album, json!({"title": t})));
+    }
+    let h = c.json("history", avec(&album, json!({})));
+    assert!(h["next_redo"].is_null(), "{h}");
+    assert!(
+        h["next_undo"]["summary"]
+            .as_str()
+            .unwrap()
+            .contains("Trois"),
+        "{h}"
+    );
+    let pas = h["steps"].as_array().unwrap();
+    assert_eq!(pas.len(), 3);
+    assert!(pas.iter().all(|s| s["status"] == "applied"));
+    assert!(pas[0]["summary"].as_str().unwrap().contains("Un"), "{h}");
+    assert!(pas[2]["summary"].as_str().unwrap().contains("Trois"), "{h}");
+    // Deux undo : « Trois » puis « Deux » sont défaits, « Deux » se refait en premier.
+    c.json("undo", avec(&album, json!({})));
+    c.json("undo", avec(&album, json!({})));
+    let h = c.json("history", avec(&album, json!({})));
+    assert!(
+        h["next_undo"]["summary"].as_str().unwrap().contains("Un"),
+        "{h}"
+    );
+    assert!(
+        h["next_redo"]["summary"].as_str().unwrap().contains("Deux"),
+        "{h}"
+    );
+    let etats: Vec<&str> = h["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(etats, ["applied", "undone", "undone"], "{h}");
+    let r = c.json("redo", avec(&album, json!({})));
+    assert!(
+        r["redone"]["summary"].as_str().unwrap().contains("Deux"),
+        "{r}"
+    );
+}
+
+#[test]
+fn view_album_rend_une_planche_contact_numerotee_et_se_pagine() {
+    let (racine, album) = racine_avec_album("view-album");
+    let mut c = Client::lancer(&[&racine]);
+    let n = lire_album(&album).spreads.len();
+    let (img, texte) = image_de(
+        &c.outil("view_album", json!({"album": chemin(&album)}))
+            .unwrap(),
+    );
+    assert!(texte.starts_with("CONTACT SHEET"), "{texte}");
+    assert!(texte.contains(&format!("of {n}")), "{texte}");
+    assert!(
+        img.width() >= 400 && img.height() >= 100,
+        "{}x{}",
+        img.width(),
+        img.height()
+    );
+    assert!(encre(&img) > 5.0, "des planches y sont dessinées");
+    // Une plage : moins de planches, donc une image plus petite.
+    let (petite, texte) = image_de(
+        &c.outil(
+            "view_album",
+            json!({"album": chemin(&album), "from": 2, "to": 3}),
+        )
+        .unwrap(),
+    );
+    assert!(texte.contains("spreads 2 to 3"), "{texte}");
+    assert!(petite.width() < img.width() || petite.height() < img.height());
+    let e = c
+        .outil("view_album", json!({"album": chemin(&album), "page": 9}))
+        .unwrap_err();
+    assert!(e.contains("invalid_argument"), "{e}");
+    let e = c
+        .outil(
+            "view_album",
+            json!({"album": chemin(&album), "from": 4, "to": 2}),
+        )
+        .unwrap_err();
+    assert!(e.contains("invalid_argument"), "{e}");
+}
+
+#[test]
+fn find_photos_cherche_par_date_nom_legende_et_chapitre() {
+    let (racine, album) = album_date("find");
+    let mut c = Client::lancer(&[&racine]);
+    let a = lire_album(&album);
+    let p = planche_a_photos(&a);
+    let montree = a.spreads[p - 1].slots[0].src.clone();
+    c.json(
+        "set_photo_caption",
+        avec(
+            &album,
+            json!({"spread": p, "slot": 1, "text": "Le port au matin"}),
+        ),
+    );
+    c.json(
+        "set_chapter_title",
+        avec(&album, json!({"spread": p, "text": "Arrivée"})),
+    );
+
+    // Par nom : la photo montrée dit où elle est.
+    let r = c.json(
+        "find_photos",
+        avec(&album, json!({"filename": montree.to_uppercase()})),
+    );
+    assert_eq!(r["total_matching"], 1, "{r}");
+    assert_eq!(
+        r["photos"][0]["where"],
+        json!({"spread": p, "slot": 1}),
+        "{r}"
+    );
+    // Par légende, par chapitre.
+    let r = c.json("find_photos", avec(&album, json!({"caption": "port au"})));
+    assert_eq!(r["photos"][0]["src"], json!(montree), "{r}");
+    let r = c.json("find_photos", avec(&album, json!({"chapter": "arriv"})));
+    assert!(r["total_matching"].as_u64().unwrap() >= 1, "{r}");
+    assert!(r["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|x| x["chapter"] == "Arrivée"));
+    // Par date : une photo par jour du 10 au 21 juin.
+    let r = c.json(
+        "find_photos",
+        avec(
+            &album,
+            json!({"date_from": "2019-06-12", "date_to": "2019-06-14"}),
+        ),
+    );
+    assert_eq!(r["total_matching"], 3, "{r}");
+    let jours: Vec<&str> = r["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["date"].as_str().unwrap())
+        .collect();
+    assert!(
+        jours
+            .iter()
+            .all(|d| ("2019-06-12"..="2019-06-14").contains(d)),
+        "{jours:?}"
+    );
+    // Chaque hit est soit montré, soit en réserve.
+    for x in r["photos"].as_array().unwrap() {
+        assert!(
+            x["where"]["spread"].is_u64() || x["where"]["reserve"] == true,
+            "{x}"
+        );
+    }
+    let r = c.json(
+        "find_photos",
+        avec(&album, json!({"date_from": "2019-07-01"})),
+    );
+    assert_eq!(r["total_matching"], 0, "{r}");
+    let e = c
+        .outil("find_photos", avec(&album, json!({"date_from": "demain"})))
+        .unwrap_err();
+    assert!(
+        e.contains("invalid_argument") && e.contains("YYYY-MM-DD"),
+        "{e}"
+    );
 }

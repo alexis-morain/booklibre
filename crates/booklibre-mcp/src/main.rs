@@ -138,6 +138,36 @@ struct Zone {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+struct VueAlbum {
+    /// The album: its folder name as list_albums gives it, or an absolute path.
+    album: String,
+    /// First spread of the range, from 1 (default 1).
+    from: Option<usize>,
+    /// Last spread of the range (default: the last spread).
+    to: Option<usize>,
+    /// Which image of a long range, from 1 (24 spreads per image; default 1).
+    page: Option<usize>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Recherche {
+    /// The album: its folder name as list_albums gives it, or an absolute path.
+    album: String,
+    /// Shot on or after this day, YYYY-MM-DD.
+    date_from: Option<String>,
+    /// Shot on or before this day, YYYY-MM-DD.
+    date_to: Option<String>,
+    /// Part of the file name (case-insensitive).
+    filename: Option<String>,
+    /// Part of the photo's caption (case-insensitive).
+    caption: Option<String>,
+    /// Part of the chapter title of the spread the photo is on (case-insensitive).
+    chapter: Option<String>,
+    /// How many photos to return (default 50).
+    limit: Option<usize>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
 struct Prevol {
     /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
@@ -302,6 +332,43 @@ impl Booklibre {
                 outils::Regard {
                     mode: p.mode.as_deref(),
                     zoom,
+                },
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "The whole album, or a range of spreads, as one contact sheet: reduced mockups four to a row, each numbered, 24 spreads per image (page picks the next image). A fast overview of the book's rhythm; use view_spread for the real page. Writes nothing."
+    )]
+    async fn view_album(
+        &self,
+        Parameters(p): Parameters<VueAlbum>,
+    ) -> Result<CallToolResult, ErrorData> {
+        executer(&self.racines, move |r| {
+            outils::view_album(r, &p.album, p.from, p.to, p.page)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Find photos by shooting date (date_from, date_to), file name, caption or chapter title; filters combine. Each hit says where it is: {spread, slot}, or {reserve: true} when the album does not show it. Reads only."
+    )]
+    async fn find_photos(
+        &self,
+        Parameters(p): Parameters<Recherche>,
+    ) -> Result<CallToolResult, ErrorData> {
+        executer(&self.racines, move |r| {
+            outils::find_photos(
+                r,
+                &p.album,
+                outils::Recherche {
+                    date_from: p.date_from.as_deref(),
+                    date_to: p.date_to.as_deref(),
+                    filename: p.filename.as_deref(),
+                    caption: p.caption.as_deref(),
+                    chapter: p.chapter.as_deref(),
+                    limit: p.limit,
                 },
             )
         })

@@ -293,6 +293,7 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
             .map(|g| rep.boite_json(&g.page))
             .unwrap_or(Value::Null)
     };
+    let ppis = ops::ppi_des_cases(&a, i);
     let slots: Vec<Value> = s
         .slots
         .iter()
@@ -301,6 +302,7 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
             json!({
                 "slot": k + 1, "src": sl.src, "caption": sl.caption, "mention": sl.mention,
                 "focal": sl.focal, "zoom": sl.zoom, "box": cases.get(&k),
+                "effective_ppi": ppis.get(k).copied().flatten(),
                 "adjustments": a.reglages.get(&sl.src).map(|r| json!({
                     "exposure": r.expo, "contrast": r.contraste, "black_and_white": r.nb,
                 })),
@@ -433,14 +435,18 @@ pub fn view_spread(racines: &Racines, album: &str, spread: usize, regard: Regard
 
 /// Le message d'une couverture presque blanche (la planche partie blanche du
 /// 21/09 : 0,12 % d'encre, et personne ne l'avait vu).
-fn avertir_couverture(encre: f64) -> Option<Value> {
-    (encre < crate::rendu::SEUIL_COUVERTURE).then(|| {
+fn avertir_couverture(e: &crate::rendu::EncreCouverture) -> Option<Value> {
+    // Un fond de couleur choisi est un parti pris : seule une couverture sur
+    // papier blanc et sans rien dessus est presque vide.
+    (e.fond_blanc && e.total < crate::rendu::SEUIL_COUVERTURE).then(|| {
         json!({
             "code": "cover_nearly_blank",
             "message": format!(
-                "Only {encre:.1} % of the cover is not white (under {} %): a cover with no photo, \
-                 no background colour and little text prints almost blank. Check set_cover \
-                 (title, photo) and set_background with target \"cover\", then view_cover.",
+                "Only {:.1} % of the cover (back, spine, front) is anything but plain paper \
+                 (under {} %): a cover with no photo, no background colour and little text prints \
+                 almost blank. Check set_cover (title, photo) and set_background with target \
+                 \"cover\", then view_cover.",
+                e.total,
                 crate::rendu::SEUIL_COUVERTURE
             ),
         })
@@ -452,18 +458,23 @@ pub fn view_cover(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     let p = profil(profile)?;
     let a = ecriture::lire(&dir)?;
     let v = crate::rendu::couverture(&dir, &a, p).map_err(reel)?;
-    let avert = avertir_couverture(v.encre);
+    let couv = v
+        .couverture
+        .expect("la vue d'une couverture porte son encre");
+    let avert = avertir_couverture(&couv);
     let texte = format!(
         "REAL RENDER of the whole cover sheet for {}: back cover, spine and front, flat, as the \
          printer would receive it. {}×{} px, one pixel is {:.4} mm; the sheet is {:.1} × {:.1} mm, \
-         coordinates from its top-left. cover_ink_percent: {:.1}.{} {} in {:.1} s.",
+         coordinates from its top-left. cover_ink_percent: {:.1} (front {:.1}, back {:.1}).{} {} in {:.1} s.",
         p.id,
         v.largeur,
         v.hauteur,
         v.mm_par_px,
         v.feuille.0,
         v.feuille.1,
-        v.encre,
+        couv.total,
+        couv.avant,
+        couv.arriere,
         avert
             .as_ref()
             .map(|w| format!(
@@ -479,6 +490,174 @@ pub fn view_cover(racines: &Racines, album: &str, profile: Option<&str>) -> R {
         v.duree_s,
     );
     Ok(Reponse::Image { png: v.png, texte })
+}
+
+/// L'album entier (ou une plage de planches) en une image : des maquettes
+/// réduites, quatre par ligne, le numéro de chaque planche dessus. Vingt-quatre
+/// planches au plus par image ; `page` tourne.
+pub fn view_album(
+    racines: &Racines,
+    album: &str,
+    from: Option<usize>,
+    to: Option<usize>,
+    page: Option<usize>,
+) -> R {
+    let dir = racines.album(album)?;
+    let a = ecriture::lire(&dir)?;
+    let n = a.spreads.len();
+    if n == 0 {
+        return Err(Erreur::new(
+            "no_spreads",
+            "this album has no spread to show.",
+        ));
+    }
+    let de = from.map_or(Ok(0), |f| indice("from", f, n))?;
+    let jusqu = to.map_or(Ok(n - 1), |t| indice("to", t, n))?;
+    if jusqu < de {
+        return Err(Erreur::argument(
+            "to",
+            format!("is before from: from {} to {}.", de + 1, jusqu + 1),
+        ));
+    }
+    let total = jusqu - de + 1;
+    let pages = total.div_ceil(crate::maquette::PAR_IMAGE);
+    let p = page.unwrap_or(1);
+    if p == 0 || p > pages {
+        return Err(Erreur::argument(
+            "page",
+            format!("is out of range: this range makes {pages} image(s), page is 1 to {pages}."),
+        ));
+    }
+    let a0 = de + (p - 1) * crate::maquette::PAR_IMAGE;
+    let a1 = (a0 + crate::maquette::PAR_IMAGE).min(jusqu + 1);
+    let (png, w, h) =
+        crate::maquette::contact(&dir, &a, a0, a1).map_err(|e| Erreur::new("render_error", e))?;
+    let texte = format!(
+        "CONTACT SHEET (mockups, not the printed pages): spreads {} to {} of {n}, four per row, \
+         each numbered at its top-left; the dotted frame is the trim and the dotted vertical line \
+         the fold. {w}×{h} px. Image {p} of {pages} for the range {} to {}{}",
+        a0 + 1,
+        a1,
+        de + 1,
+        jusqu + 1,
+        if pages > p {
+            format!(" (page {} shows the next spreads). Use view_spread for the real page of one spread.", p + 1)
+        } else {
+            ". Use view_spread for the real page of one spread.".to_string()
+        },
+    );
+    Ok(Reponse::Image { png, texte })
+}
+
+/// Les filtres de `find_photos`, tous facultatifs et cumulatifs.
+pub struct Recherche<'a> {
+    pub date_from: Option<&'a str>,
+    pub date_to: Option<&'a str>,
+    pub filename: Option<&'a str>,
+    pub caption: Option<&'a str>,
+    pub chapter: Option<&'a str>,
+    pub limit: Option<usize>,
+}
+
+fn jour(nom: &str, v: Option<&str>) -> Result<Option<booklibre_core::chrono::NaiveDate>, Erreur> {
+    v.map(|t| {
+        booklibre_core::chrono::NaiveDate::parse_from_str(t.trim(), "%Y-%m-%d")
+            .map_err(|_| Erreur::argument(nom, format!("{t:?} is not a date: write YYYY-MM-DD.")))
+    })
+    .transpose()
+}
+
+pub fn find_photos(racines: &Racines, album: &str, f: Recherche<'_>) -> R {
+    let dir = racines.album(album)?;
+    let a = ecriture::lire(&dir)?;
+    let (du, au) = (jour("date_from", f.date_from)?, jour("date_to", f.date_to)?);
+    if let (Some(x), Some(y)) = (du, au) {
+        if x > y {
+            return Err(Erreur::argument("date_to", "is before date_from."));
+        }
+    }
+    let contient = |champ: Option<&str>, motif: Option<&str>| match motif {
+        None => true,
+        Some(m) => champ.is_some_and(|c| c.to_lowercase().contains(&m.to_lowercase())),
+    };
+    let racine = Path::new(&a.root);
+    let date_de = |src: &str| -> Option<booklibre_core::chrono::NaiveDate> {
+        let p = racine.join(src);
+        if !p.is_file() {
+            return None;
+        }
+        let m = booklibre_core::meta::read(&p);
+        m.taken_reliable.then(|| m.taken.date())
+    };
+    // Les candidates : les photos montrées, puis celles de la réserve.
+    type Candidate<'x> = (String, Value, Option<&'x str>, Option<&'x str>);
+    let mut candidates: Vec<Candidate> = Vec::new();
+    for (i, s) in a.spreads.iter().enumerate() {
+        for (k, sl) in s.slots.iter().enumerate() {
+            candidates.push((
+                sl.src.clone(),
+                json!({"spread": i + 1, "slot": k + 1}),
+                sl.caption.as_deref(),
+                s.caption.as_deref(),
+            ));
+        }
+    }
+    if f.caption.is_none() && f.chapter.is_none() {
+        for e in ops::reserve(&dir, &a) {
+            candidates.push((e.src, json!({"reserve": true}), None, None));
+        }
+    }
+    let veut_date = du.is_some() || au.is_some();
+    let mut sans_date = 0usize;
+    let mut trouvees: Vec<(Value, String)> = Vec::new();
+    for (src, ou, caption, chapitre) in candidates {
+        if !contient(Some(&src), f.filename)
+            || !contient(caption, f.caption)
+            || !contient(chapitre, f.chapter)
+        {
+            continue;
+        }
+        let mut d = None;
+        if veut_date {
+            d = date_de(&src);
+            match d {
+                None => {
+                    sans_date += 1;
+                    continue;
+                }
+                Some(d) if du.is_some_and(|x| d < x) || au.is_some_and(|y| d > y) => continue,
+                _ => {}
+            }
+        }
+        trouvees.push((
+            json!({"src": src, "where": ou, "date": d.map(|d| d.format("%Y-%m-%d").to_string()),
+                   "caption": caption, "chapter": chapitre}),
+            src,
+        ));
+    }
+    let total = trouvees.len();
+    trouvees.truncate(f.limit.unwrap_or(50));
+    // Les dates des seules photos rendues, quand le filtre ne les a pas lues.
+    let trouvees: Vec<Value> = trouvees
+        .into_iter()
+        .map(|(mut v, src)| {
+            if v["date"].is_null() {
+                v["date"] = json!(date_de(&src).map(|d| d.format("%Y-%m-%d").to_string()));
+            }
+            v
+        })
+        .collect();
+    ok(json!({
+        "total_matching": total,
+        "photos": trouvees,
+        "unknown_date_skipped": sans_date,
+        "note": "Filters combine (all must match). `where` is {spread, slot} for a photo the \
+                 album shows, {reserve: true} for one it does not (list_reserve says why); \
+                 photos in the reserve have no caption and no chapter, so those two filters leave \
+                 them out. Dates are the shooting days read from the original files; a photo \
+                 with no reliable date, or whose original is not on disk, is skipped by a date \
+                 filter and counted in unknown_date_skipped.",
+    }))
 }
 
 pub fn preflight(racines: &Racines, album: &str, profile: Option<&str>) -> R {
@@ -524,6 +703,18 @@ pub fn list_reserve(racines: &Racines, album: &str, spread: Option<usize>) -> R 
     }
 }
 
+/// Combien de photos une disposition porte sur sa page de gauche et sur sa
+/// page de droite.
+fn cellules_par_page(nom: &str) -> (usize, usize) {
+    use booklibre_core::gabarit::{spec, Page};
+    let n = |p: Page| match p {
+        Page::Vide => 0,
+        Page::Pleine => 1,
+        Page::Grille { cols, rangs, .. } => cols * rangs,
+    };
+    spec(nom).map_or((0, 0), |s| (n(s.gauche), n(s.droite)))
+}
+
 pub fn list_layouts(
     racines: &Racines,
     album: &str,
@@ -551,9 +742,20 @@ pub fn list_layouts(
         .iter()
         .filter(|(nom, cap)| include_smaller || *cap == n || *nom == s.template)
         .map(|(nom, cap)| {
+            let (gauche, droite) = cellules_par_page(nom);
+            let sans_photo: Vec<&str> = [
+                (gauche == 0).then_some("left"),
+                (droite == 0).then_some("right"),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
             json!({
                 "layout": nom,
                 "cells": cap,
+                "left_page_photos": gauche,
+                "right_page_photos": droite,
+                "pages_without_photo": sans_photo,
                 "betrayal": notes.as_ref().and_then(|m| m.get(nom)),
                 "fits_photo_shapes": notes.as_ref().map(|m| m.contains_key(nom)),
             })
@@ -574,7 +776,9 @@ pub fn list_layouts(
         "photos_on_spread": n,
         "total_matching": total,
         "layouts": liste,
-        "note": "change_layout accepts exactly these names (and, with include_smaller, the ones \
+        "note": "left_page_photos and right_page_photos say how many photos the layout puts on \
+                 each page; a page with none prints blank unless it carries text (the \
+                 chapter title, a text block). change_layout accepts exactly these names (and, with include_smaller, the ones \
                  with fewer cells, which drop photos). `betrayal` 0 is a perfect fit for the \
                  photos' shapes; it is null when the album has no thumbnails.",
     }))
@@ -616,13 +820,37 @@ pub fn history(racines: &Racines, album: &str) -> R {
     let dir = racines.album(album)?;
     let i = ecriture::charger(&dir);
     let ligne = |e: &ecriture::Entree| json!({"id": e.id, "at": e.at, "tool": e.tool, "summary": e.summary});
+    // L'ordre des temps : les écritures faites (la plus ancienne d'abord, la
+    // dernière est ce qu'`undo` défait), puis celles qui ont été défaites (la
+    // première est ce que `redo` refait).
+    let mut etapes: Vec<Value> = Vec::new();
+    for e in &i.undo {
+        let mut v = ligne(e);
+        v["status"] = json!("applied");
+        etapes.push(v);
+    }
+    for e in i.redo.iter().rev() {
+        let mut v = ligne(e);
+        v["status"] = json!("undone");
+        etapes.push(v);
+    }
+    for (n, v) in etapes.iter_mut().enumerate() {
+        v["step"] = json!(n + 1);
+    }
+    let prochain_annuler = i.undo.last().map(ligne);
+    let prochain_refaire = i.redo.last().map(ligne);
     ok(json!({
+        "steps": etapes,
+        "next_undo": prochain_annuler,
+        "next_redo": prochain_refaire,
         "undo": i.undo.iter().rev().map(ligne).collect::<Vec<_>>(),
         "redo": i.redo.iter().rev().map(ligne).collect::<Vec<_>>(),
         "kept": ecriture::GARDER,
-        "note": "`undo` lists the states undo walks back through, newest first: each entry is the \
-                 album as it was just BEFORE that tool ran. `redo` appears after an undo and is \
-                 emptied by any new write.",
+        "note": "`steps` reads in time order: the writes made (status applied, oldest first) \
+                 then the ones undone (status undone, the next redo first). `next_undo` is the \
+                 write the next undo reverses; `next_redo` the one the next redo remakes (null \
+                 when nothing was undone, and any new write empties it). `undo` and `redo` list \
+                 the same entries newest first.",
     }))
 }
 
@@ -941,11 +1169,14 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
         .iter()
         .find(|(_, n)| *n == export::LIVRAISON_COUVERTURE)
     {
-        Some((chemin_, _)) => crate::rendu::encre_du_fichier(chemin_),
-        None => crate::rendu::couverture(&dir, &a, p).map(|v| v.encre),
+        Some((chemin_, _)) => crate::rendu::encre_du_fichier(chemin_, &a, p),
+        None => crate::rendu::couverture(&dir, &a, p).and_then(|v| {
+            v.couverture
+                .ok_or_else(|| "couverture non mesurée".to_string())
+        }),
     }
     .map_err(reel)?;
-    let avertissements: Vec<Value> = avertir_couverture(encre).into_iter().collect();
+    let avertissements: Vec<Value> = avertir_couverture(&encre).into_iter().collect();
     // Le prévol relu sur les fichiers qui viennent d'être écrits.
     let rapport = booklibre_core::prevol::prevol(&dir, p).map_err(Erreur::moteur)?;
     let poses = booklibre_core::prevol::FichiersPoses::lire(&dir);
@@ -969,7 +1200,9 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
         "files": fichiers,
         "profile": p.id,
         "duration_s": repere::arrondi(debut.elapsed().as_secs_f64()),
-        "cover_ink_percent": repere::arrondi(encre),
+        "cover_ink_percent": repere::arrondi(encre.total),
+        "front_ink_percent": repere::arrondi(encre.avant),
+        "back_ink_percent": repere::arrondi(encre.arriere),
         "warnings": avertissements,
         "preflight": en::prevol(&rapport),
         "note": en::NOTE_PREVOL,

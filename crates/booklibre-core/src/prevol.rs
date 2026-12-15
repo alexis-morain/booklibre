@@ -571,6 +571,63 @@ fn page_decochable(album: &Album) -> Option<&'static str> {
     }
 }
 
+/// Le ppi effectif d'une photo de `dims` pixels dans `rect` (mm), au zoom
+/// donné : la formule unique du prévol, partagée avec ceux qui veulent le dire
+/// dès l'écriture (le serveur MCP).
+pub fn ppi_de(rect: &pdf::Rect, dims: (u32, u32), zoom: f64) -> f64 {
+    print::PRINT_DPI / (print::print_scale(rect, dims.0, dims.1) * zoom.max(1.0))
+}
+
+/// Le ppi effectif de chaque case photo de la planche `i` (de 0), chez ce
+/// fournisseur, dans l'ordre des cases ; `None` quand l'original est introuvable.
+pub fn ppi_des_cases(album: &Album, profil: &'static PrinterProfile, i: usize) -> Vec<Option<f64>> {
+    let Some(spread) = album.spreads.get(i) else {
+        return Vec::new();
+    };
+    let dims = original_dimensions_de(album, std::iter::once(i));
+    let g = pdf::geometry(album);
+    let pli = imposition::pli_mm(profil);
+    let scene = scene::Scene::of(spread, &g);
+    let mut v = vec![None; spread.slots.len()];
+    for (ci, object) in scene.objects.iter().enumerate() {
+        let scene::Role::Photo { src, zoom, .. } = &object.role else {
+            continue;
+        };
+        if let (Some(&d), Some(c)) = (dims.get(src), v.get_mut(ci)) {
+            *c = Some(ppi_de(&imposition::rect_exporte(object, &g, pli), d, *zoom));
+        }
+    }
+    v
+}
+
+/// Le ppi effectif de la photo de couverture chez ce fournisseur.
+pub fn ppi_de_la_couverture(album: &Album, profil: &'static PrinterProfile) -> Option<f64> {
+    let slot = album.cover.as_ref()?.photo.as_ref()?;
+    let d = original_dimensions_de(album, std::iter::empty())
+        .get(slot.src.as_str())
+        .copied()?;
+    Some(ppi_de(
+        &cover::photo_rect_du_profil(album, profil),
+        d,
+        slot.zoom,
+    ))
+}
+
+/// Les tailles d'originaux des seules planches données et de la couverture.
+fn original_dimensions_de(
+    album: &Album,
+    planches: impl Iterator<Item = usize>,
+) -> HashMap<String, (u32, u32)> {
+    let mut a = album.clone();
+    let gardees: std::collections::HashSet<usize> = planches.collect();
+    for (k, s) in a.spreads.iter_mut().enumerate() {
+        if !gardees.contains(&k) {
+            s.slots.clear();
+        }
+    }
+    original_dimensions(&a)
+}
+
 /// Original pixel sizes, EXIF orientation applied, keyed by slot source.
 /// Absent entries mean the folder moved: resolution then goes unchecked and
 /// the report says so rather than passing quietly.
@@ -908,8 +965,7 @@ pub fn check_mesure(
             // less. Identical to `object.rect` for everyone who binds spreads.
             let rect = &imposition::rect_exporte(object, &g, pli);
             let slot = &spread.slots[ci];
-            let scale = print::print_scale(rect, ow, oh) * zoom.max(1.0);
-            let ppi = print::PRINT_DPI / scale;
+            let ppi = ppi_de(rect, (ow, oh), *zoom);
             if ppi < profil.min_ppi {
                 let page = 2 * si
                     + usize::from(imposition::cote_de(object, &g) == imposition::Cote::Droite);
@@ -1270,8 +1326,7 @@ pub fn check_mesure(
     if let Some(slot) = album.cover.as_ref().and_then(|c| c.photo.as_ref()) {
         if let Some(&(ow, oh)) = dims.get(slot.src.as_str()) {
             let rect = cover::photo_rect_du_profil(album, profil);
-            let scale = print::print_scale(&rect, ow, oh) * slot.zoom.max(1.0);
-            let ppi = print::PRINT_DPI / scale;
+            let ppi = ppi_de(&rect, (ow, oh), slot.zoom);
             if ppi < profil.min_ppi {
                 sous_seuil.push((QuelFichier::Couverture, 1, ppi));
                 defauts.push(Defaut {

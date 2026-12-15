@@ -379,7 +379,10 @@ pub fn retoucher<T>(
     geste: impl FnOnce(&mut Album) -> Result<T, Erreur>,
 ) -> Result<Retouche<T>, Erreur> {
     let _verrou = verrouiller(dir)?;
-    let Prepare { album: avant, migre_de } = preparer(dir)?;
+    let Prepare {
+        album: avant,
+        migre_de,
+    } = preparer(dir)?;
     let mut album = avant.clone();
     let resultat = geste(&mut album)?;
     let change = serde_json::to_value(&album).ok() != serde_json::to_value(&avant).ok();

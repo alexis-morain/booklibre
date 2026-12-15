@@ -44,6 +44,19 @@ pub struct Region {
     pub h: f64,
 }
 
+/// L'encre d'une couverture, en pour cent de la surface de chaque panneau (dans
+/// la coupe, fond perdu exclu) qui n'est **pas le fond uni** : la couleur de
+/// fond de la couverture, ou le blanc du papier.
+#[derive(Debug, Clone, Copy)]
+pub struct EncreCouverture {
+    /// Les trois panneaux ensemble : quatrième, dos, première.
+    pub total: f64,
+    pub avant: f64,
+    pub arriere: f64,
+    /// Vrai quand le fond est le blanc du papier (aucune couleur choisie).
+    pub fond_blanc: bool,
+}
+
 /// Ce que rend un regard.
 pub struct Vue {
     pub png: Vec<u8>,
@@ -55,6 +68,8 @@ pub struct Vue {
     pub region: Region,
     /// Part de pixels non blancs, en pour cent.
     pub encre: f64,
+    /// Pour une couverture : l'encre mesurée sur les trois panneaux.
+    pub couverture: Option<EncreCouverture>,
     pub depuis_le_cache: bool,
     pub duree_s: f64,
     /// Les cotes de la feuille, en mm.
@@ -189,14 +204,86 @@ pub fn encre(p: &Pixmap) -> f64 {
     100.0 * non_blancs as f64 / total as f64
 }
 
+/// Ce qui permet de mesurer une couverture : où sont ses panneaux, et le fond.
+pub struct Panneaux {
+    geo: booklibre_core::cover::CoverGeometry,
+    fond: [u8; 3],
+    fond_blanc: bool,
+}
+
+impl Panneaux {
+    pub fn de(album: &Album, profil: &'static PrinterProfile) -> Panneaux {
+        let fond = album.cover.as_ref().and_then(|c| c.fond_rgb());
+        Panneaux {
+            geo: booklibre_core::cover::geometry(album, profil),
+            fond: fond.map_or([255; 3], |f| {
+                f.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+            }),
+            fond_blanc: fond.is_none(),
+        }
+    }
+
+    /// La part de pixels du rectangle (mm, repère du moteur) qui s'écarte du fond.
+    fn part(&self, p: &Pixmap, r: &booklibre_core::pdf::Rect) -> (usize, usize) {
+        let (pw, ph) = (usize::from(p.width()), usize::from(p.height()));
+        let sx = pw as f64 / self.geo.media_w;
+        let sy = ph as f64 / self.geo.media_h;
+        let bornes = |a: f64, b: f64, max: usize| {
+            let (a, b) = ((a.round().max(0.0)) as usize, (b.round().max(0.0)) as usize);
+            (a.min(max), b.min(max))
+        };
+        let (x0, x1) = bornes(r.x * sx, (r.x + r.w) * sx, pw);
+        let (y0, y1) = bornes(
+            (self.geo.media_h - (r.y + r.h)) * sy,
+            (self.geo.media_h - r.y) * sy,
+            ph,
+        );
+        let o = p.data_as_u8_slice();
+        let mut encre = 0;
+        for y in y0..y1 {
+            let ligne = &o[(y * pw + x0) * 4..(y * pw + x1) * 4];
+            encre += ligne
+                .chunks_exact(4)
+                .filter(|px| (0..3).any(|k| px[k].abs_diff(self.fond[k]) > 8))
+                .count();
+        }
+        (encre, (x1 - x0) * (y1 - y0))
+    }
+
+    pub fn mesurer(&self, p: &Pixmap) -> EncreCouverture {
+        let pct = |v: &[(usize, usize)]| {
+            let (e, t) = v.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+            if t == 0 {
+                0.0
+            } else {
+                100.0 * e as f64 / t as f64
+            }
+        };
+        let avant = self.part(p, &self.geo.front);
+        let arriere = self.part(p, &self.geo.back);
+        let mut tous = vec![avant, arriere];
+        if let Some(d) = &self.geo.spine {
+            tous.push(self.part(p, d));
+        }
+        EncreCouverture {
+            total: pct(&tous),
+            avant: pct(&[avant]),
+            arriere: pct(&[arriere]),
+            fond_blanc: self.fond_blanc,
+        }
+    }
+}
+
 fn vue_depuis(
     pdf: &[u8],
     region: Option<Region>,
     largeur: u32,
     depuis_le_cache: bool,
     debut: Instant,
+    panneaux: Option<&Panneaux>,
 ) -> Result<Vue, String> {
     let (pixmap, zone, feuille) = rasteriser(pdf, region, largeur)?;
+    let couverture = panneaux.map(|p| p.mesurer(&pixmap));
     let encre = encre(&pixmap);
     let (w, h) = (u32::from(pixmap.width()), u32::from(pixmap.height()));
     let png = pixmap.into_png().map_err(|e| format!("PNG: {e}"))?;
@@ -207,6 +294,7 @@ fn vue_depuis(
         mm_par_px: zone.w / f64::from(w),
         region: zone,
         encre,
+        couverture,
         depuis_le_cache,
         duree_s: debut.elapsed().as_secs_f64(),
         feuille,
@@ -225,7 +313,7 @@ pub fn planche(dir: &Path, album: &Album, i: usize, region: Option<Region>) -> R
         &format!("s{}-{}dpi", i + 1, dpi as u32),
         |out| booklibre_core::print::render_spread_pdf(dir, album, i, dpi, out),
     )?;
-    vue_depuis(&pdf, region, LARGEUR, en_cache, debut)
+    vue_depuis(&pdf, region, LARGEUR, en_cache, debut, None)
 }
 
 /// Le vrai rendu de la couverture, à plat, dos compris, pour ce profil.
@@ -242,13 +330,24 @@ pub fn couverture(
         &format!("couverture-{}", profil.id),
         |out| booklibre_core::cover::render_cover_pdf(dir, profil, out),
     )?;
-    vue_depuis(&pdf, None, LARGEUR, en_cache, debut)
+    vue_depuis(
+        &pdf,
+        None,
+        LARGEUR,
+        en_cache,
+        debut,
+        Some(&Panneaux::de(album, profil)),
+    )
 }
 
 /// L'encre d'un PDF de couverture déjà écrit (celui de l'export), mesurée à
 /// 800 px : de quoi compter, pas de quoi regarder.
-pub fn encre_du_fichier(pdf: &Path) -> Result<f64, String> {
+pub fn encre_du_fichier(
+    pdf: &Path,
+    album: &Album,
+    profil: &'static PrinterProfile,
+) -> Result<EncreCouverture, String> {
     let octets = std::fs::read(pdf).map_err(|e| format!("{}: {e}", pdf.display()))?;
     let (pixmap, _, _) = rasteriser(&octets, None, 800)?;
-    Ok(encre(&pixmap))
+    Ok(Panneaux::de(album, profil).mesurer(&pixmap))
 }

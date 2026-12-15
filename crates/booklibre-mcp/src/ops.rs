@@ -763,10 +763,38 @@ fn boite_bornee(b: &Rect, rep: &Repere) -> Result<(), Erreur> {
     if l <= 0.0 {
         return Ok(());
     }
-    borne("w", b.w, 1.0, 2.0 * l, "mm", "from 1 mm to twice the sheet's width")?;
-    borne("h", b.h, 1.0, 2.0 * h, "mm", "from 1 mm to twice the sheet's height")?;
-    borne("x", b.x, -l, 2.0 * l, "mm", "at most one sheet's width outside the spread")?;
-    borne("y", b.y, -h, 2.0 * h, "mm", "at most one sheet's height outside the spread")?;
+    borne(
+        "w",
+        b.w,
+        1.0,
+        2.0 * l,
+        "mm",
+        "from 1 mm to twice the sheet's width",
+    )?;
+    borne(
+        "h",
+        b.h,
+        1.0,
+        2.0 * h,
+        "mm",
+        "from 1 mm to twice the sheet's height",
+    )?;
+    borne(
+        "x",
+        b.x,
+        -l,
+        2.0 * l,
+        "mm",
+        "at most one sheet's width outside the spread",
+    )?;
+    borne(
+        "y",
+        b.y,
+        -h,
+        2.0 * h,
+        "mm",
+        "at most one sheet's height outside the spread",
+    )?;
     Ok(())
 }
 
@@ -869,6 +897,157 @@ fn modifie(
         o.couleur = couleur(c)?;
     }
     Ok(o)
+}
+
+/// Le fournisseur dont le plancher de ppi sert aux avertissements d'écriture
+/// (celui du prévol par défaut).
+fn fournisseur() -> &'static booklibre_core::printer::PrinterProfile {
+    booklibre_core::printer::PrinterProfile::par_id(booklibre_core::printer::PROFIL_DEFAUT)
+        .expect("le profil par défaut existe")
+}
+
+/// Le ppi effectif de chaque case de la planche `i` (de 0), arrondi vers le bas.
+pub fn ppi_des_cases(album: &Album, i: usize) -> Vec<Option<u32>> {
+    booklibre_core::prevol::ppi_des_cases(album, fournisseur(), i)
+        .into_iter()
+        .map(|p| p.map(|v| v.floor().max(0.0) as u32))
+        .collect()
+}
+
+fn resolution_basse(slot: Option<usize>, src: &str, ppi: f64) -> Option<Value> {
+    let min = fournisseur().min_ppi;
+    (ppi < min).then(|| {
+        let ou = match slot {
+            Some(k) => format!("slot {}", k + 1),
+            None => "the cover".to_string(),
+        };
+        let mut v = json!({
+            "code": "low_resolution",
+            "src": src,
+            "effective_ppi": ppi.floor().max(0.0) as u32,
+            "min_ppi": min,
+            "message": format!(
+                "{src} would print at {} ppi in {ou}, under the {min:.0} ppi the printer asks: \
+                 it prints, less sharp. Put it in a smaller cell, reduce the zoom, or pick a \
+                 sharper photo.",
+                ppi.floor().max(0.0) as u32
+            ),
+        });
+        if let Some(k) = slot {
+            v["slot"] = json!(k + 1);
+        }
+        v
+    })
+}
+
+/// `low_resolution` pour les cases de la planche `i` (de 0), ou pour la seule
+/// case `seule`. Rien quand l'original n'est pas sur le disque.
+fn avertir_resolution(album: &Album, i: usize, seule: Option<usize>) -> Vec<Value> {
+    let ppis = booklibre_core::prevol::ppi_des_cases(album, fournisseur(), i);
+    let slots = &album.spreads[i].slots;
+    ppis.iter()
+        .enumerate()
+        .filter(|(k, _)| seule.is_none_or(|s| s == *k))
+        .filter_map(|(k, p)| resolution_basse(Some(k), &slots.get(k)?.src, (*p)?))
+        .collect()
+}
+
+fn avertir_resolution_couverture(album: &Album) -> Vec<Value> {
+    let Some(src) = album
+        .cover
+        .as_ref()
+        .and_then(|c| c.photo.as_ref())
+        .map(|p| p.src.as_str())
+    else {
+        return Vec::new();
+    };
+    booklibre_core::prevol::ppi_de_la_couverture(album, fournisseur())
+        .and_then(|p| resolution_basse(None, src, p))
+        .into_iter()
+        .collect()
+}
+
+/// Les pages (« left », « right ») de la planche `i` où rien ne s'imprime : ni
+/// photo, ni légende, ni texte, ni objet libre.
+fn pages_vides(album: &Album, i: usize) -> Vec<&'static str> {
+    let g = pdf::geometry(album);
+    let sc = scene::Scene::of(&album.spreads[i], &g);
+    let (mut gauche, mut droite) = (false, false);
+    for o in &sc.objects {
+        match scene::cote_de(&o.rect, &g) {
+            scene::Cote::Gauche => gauche = true,
+            scene::Cote::Droite => droite = true,
+        }
+    }
+    let mut v = Vec::new();
+    if !gauche {
+        v.push("left");
+    }
+    if !droite {
+        v.push("right");
+    }
+    v
+}
+
+/// Ce qu'une écriture réussie dit d'elle-même, en plus de son rapport : une
+/// photo trop peu définie pour sa case, une planche qui reste sans rien.
+fn avertissements_d_ecriture(album: &Album, op: &Op) -> Vec<Value> {
+    let planche = |n: usize| (n >= 1 && n <= album.spreads.len()).then(|| n - 1);
+    match op {
+        Op::PlacePhoto(a) => planche(a.spread)
+            .map(|i| avertir_resolution(album, i, Some(a.slot.wrapping_sub(1))))
+            .unwrap_or_default(),
+        Op::SetCrop(a) => planche(a.spread)
+            .map(|i| avertir_resolution(album, i, Some(a.slot.wrapping_sub(1))))
+            .unwrap_or_default(),
+        Op::AddPhoto(a) => planche(a.spread)
+            .map(|i| avertir_resolution(album, i, None))
+            .unwrap_or_default(),
+        Op::ChangeLayout(a) => planche(a.spread)
+            .map(|i| {
+                let mut v = avertir_resolution(album, i, None);
+                for page in pages_vides(album, i) {
+                    v.push(json!({
+                        "code": "empty_page",
+                        "page": page,
+                        "message": format!(
+                            "the {page} page of spread {} has no photo and no text with this \
+                             layout: it prints blank. Pick another layout (list_layouts says \
+                             which pages each carries), or add text or a photo.",
+                            a.spread
+                        ),
+                    }));
+                }
+                v
+            })
+            .unwrap_or_default(),
+        Op::SetCover(_) => avertir_resolution_couverture(album),
+        _ => Vec::new(),
+    }
+}
+
+/// Ajoute `extra` aux `warnings` du rapport `r`.
+fn ajouter_avertissements(r: &mut Value, extra: Vec<Value>) {
+    if extra.is_empty() {
+        return;
+    }
+    match r.get_mut("warnings").and_then(Value::as_array_mut) {
+        Some(w) => w.extend(extra),
+        None => r["warnings"] = Value::Array(extra),
+    }
+}
+
+/// Une planche qui bouge de place : ce qui change de numéro, `to` nul pour une
+/// planche qui part.
+fn renumerotees(avant: usize, vers: impl Fn(usize) -> Option<usize>) -> Value {
+    Value::Array(
+        (0..avant)
+            .filter_map(|k| {
+                let a = vers(k);
+                (a != Some(k)).then(|| json!({"from": k + 1, "to": a.map(|x| x + 1)}))
+            })
+            .collect(),
+    )
 }
 
 fn avertir(code: &str, message: &str) -> Value {
@@ -1050,6 +1229,7 @@ pub fn lot(ctx: &Ctx, album: &mut Album, ops: &[Op]) -> Result<Vec<Value>, Erreu
             e.avec(c)
         })?;
         let change = serde_json::to_value(&*album).ok() != avant;
+        ajouter_avertissements(&mut r, avertissements_d_ecriture(album, op));
         r["operation"] = json!(n + 1);
         r["op"] = json!(op.nom());
         r["changed"] = json!(change);
@@ -1169,13 +1349,29 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
         Op::MoveSpread(a) => {
             let from = planche_d(album, "from_spread", a.from_spread)?;
             let to = indice("to_position", a.to_position, nb(album))?;
+            let n = nb(album);
             *album = edition::move_spread(album, from, to)?;
-            Ok(json!({"now_at": a.to_position}))
+            Ok(json!({
+                "now_at": a.to_position,
+                "renumbered": renumerotees(n, |k| Some(if k == from {
+                    to
+                } else if from < to && k > from && k <= to {
+                    k - 1
+                } else if to < from && k >= to && k < from {
+                    k + 1
+                } else {
+                    k
+                })),
+            }))
         }
         Op::DuplicateSpread(a) => {
             let i = planche_d(album, "spread", a.spread)?;
+            let n = nb(album);
             *album = edition::duplicate_spread(album, i)?;
-            Ok(json!({"copy_is_spread": a.spread + 1}))
+            Ok(json!({
+                "copy_is_spread": a.spread + 1,
+                "renumbered": renumerotees(n, |k| Some(if k > i { k + 1 } else { k })),
+            }))
         }
         Op::InsertSpread(a) => {
             let n = nb(album);
@@ -1203,12 +1399,23 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
                 None => n,
             };
             *album = edition::insert_spread(album, apres as isize - 1, genre)?;
-            Ok(json!({"inserted_spread": apres + 1}))
+            Ok(json!({
+                "inserted_spread": apres + 1,
+                "renumbered": renumerotees(n, |k| Some(if k >= apres { k + 1 } else { k })),
+            }))
         }
         Op::RemoveSpread(a) => {
             let i = planche_d(album, "spread", a.spread)?;
+            let n = nb(album);
             *album = edition::remove_spread(album, i)?;
-            Ok(json!({"removed_spread": a.spread}))
+            Ok(json!({
+                "removed_spread": a.spread,
+                "renumbered": renumerotees(n, |k| match k.cmp(&i) {
+                    std::cmp::Ordering::Less => Some(k),
+                    std::cmp::Ordering::Equal => None,
+                    std::cmp::Ordering::Greater => Some(k - 1),
+                }),
+            }))
         }
         Op::LockSpread(a) => {
             let i = planche_d(album, "spread", a.spread)?;
@@ -1308,8 +1515,22 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
             let i = planche_d(album, "spread", a.spread)?;
             let k = objet_d(album, i, a.object)?;
             let g = pdf::geometry(album);
-            borne("dx", a.dx, -g.media_w, g.media_w, "mm", "at most one sheet's width")?;
-            borne("dy", a.dy, -g.media_h, g.media_h, "mm", "at most one sheet's height")?;
+            borne(
+                "dx",
+                a.dx,
+                -g.media_w,
+                g.media_w,
+                "mm",
+                "at most one sheet's width",
+            )?;
+            borne(
+                "dy",
+                a.dy,
+                -g.media_h,
+                g.media_h,
+                "mm",
+                "at most one sheet's height",
+            )?;
             let avant = rect_de(&album.spreads[i].objets[k]);
             *album = edition::nudge_objet(album, i, k, a.dx, -a.dy, &g)?;
             let apres = rect_de(&album.spreads[i].objets[k]);
