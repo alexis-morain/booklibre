@@ -2100,7 +2100,9 @@ le disque en repli (`app::lire_courant`). Délais courts (le serveur quitte dès
 (`BOOKLIBRE_MCP_DELAI_APP_MS` pour les tests), puis `app_not_responding`. Une app sans pont
 (ancienne, ou édition `mas`, qui n'ouvre pas de pont) garde le refus `album_open_in_app`.
 Protocole : `src/pont.fixture.json`, rejoué par `pontIA.test.ts`, parlé par la fausse app de
-`booklibre-mcp/tests/pont.rs` (parité de chaque outil d'écriture, app ouverte contre fermée).
+`booklibre-mcp/tests/pont.rs` (parité de chaque outil d'écriture, app ouverte contre fermée),
+que `check.sh` rejoue aussi sur `booklibre-app --mcp` (`BOOKLIBRE_MCP_APP`). `mcp-geste` porte
+`pontIA.ts::chargeDuGeste`, que l'onglet IA lit (`ia.ts::lireGeste`) pour passer à « connectée ».
 
 **Les gestes viennent du noyau** (`booklibre-core::edition`, V2-s1/s2), tenus égaux à
 `edits.ts` par 580 vecteurs de parité (voir `docs/mcp-v2-notes.md`) ; le serveur y ajoute ses

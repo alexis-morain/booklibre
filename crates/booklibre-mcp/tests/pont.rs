@@ -27,8 +27,18 @@ struct Client {
 }
 
 impl Client {
+    /// Le serveur du crate, ou celui de l'app (`BOOKLIBRE_MCP_APP=<booklibre-app>`,
+    /// lancé avec `--mcp`) : le gate rejoue ce banc sur l'app, un second
+    /// processus du même exécutable que la fenêtre.
     fn lancer(racine: &Path, env: &[(&str, &str)]) -> Client {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_booklibre-mcp"));
+        let mut cmd = match std::env::var_os("BOOKLIBRE_MCP_APP") {
+            Some(app) => {
+                let mut c = Command::new(app);
+                c.arg("--mcp");
+                c
+            }
+            None => Command::new(env!("CARGO_BIN_EXE_booklibre-mcp")),
+        };
         cmd.arg("--racine").arg(racine);
         for (k, v) in env {
             cmd.env(k, v);

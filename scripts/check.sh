@@ -38,6 +38,9 @@ app_exe="target/release/booklibre-app"
 # Le serveur MCP compris : `crates/booklibre-mcp/tests/serveur.rs` lance le
 # binaire et lui parle en stdio, outil par outil, refus compris.
 cargo test --workspace
+# Le pont vers l'app ouverte (I-s2), rejoué sur l'app lancée avec `--mcp` : le
+# serveur y est un second processus du même exécutable que la fenêtre.
+BOOKLIBRE_MCP_APP="$PWD/$app_exe" cargo test -p booklibre-mcp --test pont
 # La parité des gestes d'édition, côté Rust (V2-s1) : `booklibre_core::edition`
 # rejoue les vecteurs de `crates/booklibre-core/tests/parite/*.json`, que le
 # test vitest `parite-edition.test.ts` (plus bas) tient égaux à ce que produit
