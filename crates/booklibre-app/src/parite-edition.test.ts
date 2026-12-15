@@ -432,6 +432,8 @@ geste(
   [
     { album: "atelier", args: { at: 3, slot: 0, focal: [0.2, 0.8], zoom: 2 } },
     { album: "atelier", args: { at: 3, slot: 0, focal: [-0.5, 1.5], zoom: 9 }, note: "bornés à [0, 1] et 4" },
+    { album: "atelier", args: { at: 3, slot: 0, focal: [1.7, -0.3], zoom: 2 }, note: "x au-dessus de 1, y sous 0 : bornés à 1 et 0" },
+    { album: "atelier", args: { at: 3, slot: 1, focal: [0.95, 0.5], zoom: 2 }, note: "un point focal à 0,95 reste tel quel (aucun plafond à 0,9)" },
     { album: "atelier", args: { at: 3, slot: 1, focal: [0.1, 0.9], zoom: 1 }, note: "le zoom 1 quitte le fichier" },
     { album: "atelier", args: { at: 3, slot: 1, focal: [0.1, 0.9], zoom: 0.4 }, note: "sous 1, le zoom vaut 1" },
     { album: "atelier", args: { at: 3, slot: 1, focal: [0.4, 0.4], zoom: 2.5 } },
