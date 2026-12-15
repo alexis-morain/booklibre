@@ -299,7 +299,7 @@ pub struct SetBackground {
     pub spread: Option<usize>,
     /// "left", "right" or "both" (target "page" only).
     pub side: Option<String>,
-    /// #rrggbb, or "none" for paper white.
+    /// Colour, #rrggbb or rrggbb, or "none" for paper white.
     pub color: String,
 }
 
@@ -352,7 +352,7 @@ pub struct AddTextBlock {
     pub size_pt: Option<f64>,
     /// "left", "center" or "right".
     pub align: Option<String>,
-    /// Ink colour #rrggbb.
+    /// Ink colour, #rrggbb or rrggbb.
     pub color: Option<String>,
     /// Left edge of the box, mm.
     pub x: Option<f64>,
@@ -388,7 +388,7 @@ pub struct AddOrnament {
     pub width: Option<f64>,
     /// Rotation in degrees, counter-clockwise.
     pub angle: Option<f64>,
-    /// Ink colour #rrggbb.
+    /// Ink colour, #rrggbb or rrggbb.
     pub color: Option<String>,
     /// Printer profile (see add_text_block).
     pub printer: Option<String>,
@@ -445,7 +445,7 @@ pub struct UpdateObject {
     pub size_pt: Option<f64>,
     /// "left", "center" or "right" (text blocks only).
     pub align: Option<String>,
-    /// Ink colour #rrggbb, or "none" for the default ink.
+    /// Ink colour, #rrggbb or rrggbb, or "none" for the default ink.
     pub color: Option<String>,
 }
 
@@ -692,18 +692,82 @@ fn refuser_page_de_texte(album: &Album, i: usize, nom: &str) -> Result<(), Erreu
     Ok(())
 }
 
+/// Une couleur d'encre : `#rrggbb` ou `rrggbb`, ou `none`. Rend `#rrggbb`.
 fn couleur(c: &str) -> Result<Option<String>, Erreur> {
     if c.eq_ignore_ascii_case("none") || c.is_empty() {
         return Ok(None);
     }
-    let ok = c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit());
-    if !ok {
+    let hex = c.strip_prefix('#').unwrap_or(c);
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(Erreur::new(
             "invalid_color",
-            format!("colour {c:?} is not #rrggbb: six hex digits after #, or \"none\"."),
+            format!(
+                "colour {c:?} is not a colour: write six hex digits, #rrggbb or rrggbb \
+                 (for example #1a2b3c), or \"none\"."
+            ),
         ));
     }
-    Ok(Some(c.to_ascii_lowercase()))
+    Ok(Some(format!("#{}", hex.to_ascii_lowercase())))
+}
+
+/// Le refus d'une valeur hors de ses bornes, bornes dites.
+fn hors_bornes(nom: &str, v: f64, min: f64, max: f64, unite: &str, pourquoi: &str) -> Erreur {
+    Erreur::new(
+        "invalid_value",
+        format!(
+            "{nom} = {} {unite} is out of range: it must be between {} and {} {unite} ({pourquoi}).",
+            arrondi(v),
+            arrondi(min),
+            arrondi(max)
+        ),
+    )
+}
+
+fn borne(
+    nom: &str,
+    v: f64,
+    min: f64,
+    max: f64,
+    unite: &str,
+    pourquoi: &str,
+) -> Result<f64, Erreur> {
+    if !v.is_finite() {
+        return Err(Erreur::new(
+            "invalid_value",
+            format!("{nom} must be a finite number."),
+        ));
+    }
+    if v < min || v > max {
+        return Err(hors_bornes(nom, v, min, max, unite, pourquoi));
+    }
+    Ok(v)
+}
+
+/// Un angle fini, ramené dans [-180, 180].
+fn angle_normalise(a: f64) -> Result<f64, Erreur> {
+    if !a.is_finite() {
+        return Err(Erreur::new(
+            "invalid_value",
+            "angle must be a finite number of degrees.",
+        ));
+    }
+    let r = (a + 180.0).rem_euclid(360.0) - 180.0;
+    // 180 et -180 sont la même rotation : on garde 180 tel qu'il a été écrit.
+    Ok(if r == -180.0 && a > 0.0 { 180.0 } else { r })
+}
+
+/// La boîte d'un objet libre, dans le repère des outils : sa taille de 1 mm à
+/// deux fois la feuille, son coin à au plus une feuille hors de la planche.
+fn boite_bornee(b: &Rect, rep: &Repere) -> Result<(), Erreur> {
+    let (l, h) = (rep.largeur, rep.hauteur);
+    if l <= 0.0 {
+        return Ok(());
+    }
+    borne("w", b.w, 1.0, 2.0 * l, "mm", "from 1 mm to twice the sheet's width")?;
+    borne("h", b.h, 1.0, 2.0 * h, "mm", "from 1 mm to twice the sheet's height")?;
+    borne("x", b.x, -l, 2.0 * l, "mm", "at most one sheet's width outside the spread")?;
+    borne("y", b.y, -h, 2.0 * h, "mm", "at most one sheet's height outside the spread")?;
+    Ok(())
 }
 
 fn dans_intervalle(nom: &str, v: f64, min: f64, max: f64) -> Result<f64, Erreur> {
@@ -791,6 +855,7 @@ fn modifie(
             ),
         ));
     }
+    boite_bornee(&b, rep)?;
     b = rep.boite(&b);
     let mut o = objet.clone();
     o.x = b.x;
@@ -798,7 +863,7 @@ fn modifie(
     o.w = b.w;
     o.h = b.h;
     if let Some(a) = angle {
-        o.angle = a;
+        o.angle = angle_normalise(a)?;
     }
     if let Some(c) = couleur_arg {
         o.couleur = couleur(c)?;
@@ -947,12 +1012,7 @@ fn texte_du_bloc(
             *t = x.to_string();
         }
         if let Some(s) = taille {
-            if !(s.is_finite() && s > 0.0) {
-                return Err(Erreur::argument(
-                    "size_pt",
-                    "must be a positive number of points.",
-                ));
-            }
+            borne("size_pt", s, 1.0, 500.0, "pt", "text size in points")?;
             *taille_pt = s;
         }
         if let Some(x) = align {
@@ -1248,6 +1308,8 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
             let i = planche_d(album, "spread", a.spread)?;
             let k = objet_d(album, i, a.object)?;
             let g = pdf::geometry(album);
+            borne("dx", a.dx, -g.media_w, g.media_w, "mm", "at most one sheet's width")?;
+            borne("dy", a.dy, -g.media_h, g.media_h, "mm", "at most one sheet's height")?;
             let avant = rect_de(&album.spreads[i].objets[k]);
             *album = edition::nudge_objet(album, i, k, a.dx, -a.dy, &g)?;
             let apres = rect_de(&album.spreads[i].objets[k]);

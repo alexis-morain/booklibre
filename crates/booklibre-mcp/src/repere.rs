@@ -15,11 +15,15 @@ use serde_json::{json, Value};
 #[derive(Clone, Copy)]
 pub struct Repere {
     pub hauteur: f64,
+    pub largeur: f64,
 }
 
 impl Repere {
     pub fn de(g: &SpreadGeometry) -> Repere {
-        Repere { hauteur: g.media_h }
+        Repere {
+            hauteur: g.media_h,
+            largeur: g.media_w,
+        }
     }
 
     /// Un `y` du moteur vers l'outil, ou l'inverse (le retournement est son

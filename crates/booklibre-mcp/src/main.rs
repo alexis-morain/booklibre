@@ -707,7 +707,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Set a background colour (#rrggbb, or none for paper white): target page (spread and side left/right/both), all_pages, or cover. Rewrites album.json."
+        description = "Set a background colour (#rrggbb or rrggbb, or none for paper white): target page (spread and side left/right/both), all_pages, or cover. Rewrites album.json."
     )]
     async fn set_background(
         &self,

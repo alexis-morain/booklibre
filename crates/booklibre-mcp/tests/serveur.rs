@@ -149,6 +149,44 @@ impl Client {
         Ok(contenu)
     }
 
+    /// Plusieurs appels envoyés d'un coup, avant de lire la moindre réponse :
+    /// le serveur les traite ensemble. Rend, dans l'ordre d'envoi, chaque
+    /// résultat (`Ok(json)` ou `Err(texte)`).
+    fn en_parallele(&mut self, appels: Vec<(&str, Value)>) -> Vec<Result<Value, String>> {
+        let mut ids = Vec::new();
+        for (nom, args) in &appels {
+            self.id += 1;
+            ids.push(self.id);
+            self.envoyer(json!({"jsonrpc": "2.0", "id": self.id, "method": "tools/call",
+                "params": {"name": nom, "arguments": args}}));
+        }
+        let mut reponses: std::collections::HashMap<u64, Value> = Default::default();
+        while reponses.len() < ids.len() {
+            let mut ligne = String::new();
+            let n = self.sortie.read_line(&mut ligne).unwrap();
+            assert!(n > 0, "le serveur a fermé sa sortie");
+            let v: Value = serde_json::from_str(&ligne).expect("une ligne JSON");
+            if let Some(i) = v["id"].as_u64() {
+                reponses.insert(i, v);
+            }
+        }
+        ids.iter()
+            .map(|i| {
+                let r = &reponses[i];
+                let texte = r["result"]["content"]
+                    .as_array()
+                    .and_then(|c| c.iter().find_map(|b| b["text"].as_str()))
+                    .unwrap_or("")
+                    .to_string();
+                if r.get("error").is_some() || r["result"]["isError"] == json!(true) {
+                    Err(texte)
+                } else {
+                    Ok(serde_json::from_str(&texte).unwrap_or(Value::Null))
+                }
+            })
+            .collect()
+    }
+
     /// Le premier bloc de texte d'un appel réussi, lu en JSON.
     fn json(&mut self, nom: &str, args: Value) -> Value {
         let c = self
@@ -2208,4 +2246,192 @@ fn la_reserve_voit_une_photo_retiree_a_la_main_sans_vignettes() {
         "add_photo",
         avec(&album, json!({"spread": p, "src": retiree})),
     );
+}
+
+// ---------------------------------------------------------------------------
+// V2-s5 : écritures concurrentes, échec sans trace, valeurs bornées
+// ---------------------------------------------------------------------------
+
+#[test]
+fn dix_ecritures_en_parallele_ne_perdent_aucun_ok() {
+    let (racine, album) = racine_avec_album("parallele");
+    let mut c = Client::lancer(&[&racine]);
+    let p = planche_a(&lire_album(&album), 2);
+    let appels: Vec<(&str, Value)> = (0..10)
+        .map(|k| {
+            (
+                "add_text_block",
+                avec(
+                    &album,
+                    json!({"spread": p, "text": format!("Bloc {k}"), "x": 10 + k, "y": 10, "w": 40, "h": 10}),
+                ),
+            )
+        })
+        .collect();
+    let rs = c.en_parallele(appels);
+    let oks = rs.iter().filter(|r| r.is_ok()).count();
+    let a = lire_album(&album);
+    assert_eq!(
+        a.spreads[p - 1].objets.len(),
+        oks,
+        "chaque « ok » est sur le disque : {rs:?}"
+    );
+    assert_eq!(oks, 10, "tous passent l'un après l'autre : {rs:?}");
+    let h = c.json("history", avec(&album, json!({})));
+    assert_eq!(h["undo"].as_array().unwrap().len(), 10, "{h}");
+    // Les dix numéros d'objet sont distincts.
+    let mut n: Vec<u64> = rs
+        .iter()
+        .map(|r| r.as_ref().unwrap()["object"].as_u64().unwrap())
+        .collect();
+    n.sort();
+    assert_eq!(n, (1..=10).collect::<Vec<u64>>());
+}
+
+#[test]
+fn deux_processus_se_serialisent_par_le_verrou_de_fichier() {
+    let (racine, album) = racine_avec_album("deux-processus");
+    let p = planche_a(&lire_album(&album), 2);
+    let mut a = Client::lancer(&[&racine]);
+    let mut b = Client::lancer(&[&racine]);
+    // Les deux serveurs écrivent en même temps : un ok est un objet sur le disque.
+    let appels = |k: i64| -> Vec<(&'static str, Value)> {
+        (0..5)
+            .map(|j| {
+                (
+                    "add_text_block",
+                    avec(
+                        &album,
+                        json!({"spread": p, "text": "x", "x": 10 + j, "y": 10 + k, "w": 40, "h": 10}),
+                    ),
+                )
+            })
+            .collect()
+    };
+    let (ta, tb) = (appels(0), appels(20));
+    let (ra, rb) = std::thread::scope(|s| {
+        let ha = s.spawn(|| a.en_parallele(ta));
+        let hb = s.spawn(|| b.en_parallele(tb));
+        (ha.join().unwrap(), hb.join().unwrap())
+    });
+    let oks = ra.iter().chain(rb.iter()).filter(|r| r.is_ok()).count();
+    assert_eq!(lire_album(&album).spreads[p - 1].objets.len(), oks);
+    assert_eq!(oks, 10, "{ra:?} {rb:?}");
+}
+
+/// Un album du schéma 3, comme une ancienne version l'a laissé.
+fn vieillir(album: &Path) {
+    let f = album.join("album.json");
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    v["version"] = json!(3);
+    std::fs::write(&f, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+}
+
+#[test]
+fn un_geste_qui_echoue_ne_migre_ni_n_ecrit_rien_et_une_ecriture_dit_sa_migration() {
+    let (racine, album) = racine_avec_album("migration");
+    vieillir(&album);
+    let mut c = Client::lancer(&[&racine]);
+    let p = planche_a(&lire_album(&album), 2);
+    let avant = std::fs::read(album.join("album.json")).unwrap();
+
+    // Un lot dont la deuxième opération échoue.
+    let e = c
+        .outil(
+            "apply_edits",
+            avec(
+                &album,
+                json!({"operations": [
+                    {"op": "rename_album", "title": "Jamais"},
+                    {"op": "swap_photos", "spread": p, "slot_a": 1, "slot_b": 99},
+                ]}),
+            ),
+        )
+        .unwrap_err();
+    assert!(e.contains("slot_out_of_range"), "{e}");
+    // Un outil seul qui échoue.
+    let e = c
+        .outil(
+            "swap_photos",
+            avec(&album, json!({"spread": p, "slot_a": 1, "slot_b": 99})),
+        )
+        .unwrap_err();
+    assert!(e.contains("slot_out_of_range"), "{e}");
+    assert_eq!(
+        std::fs::read(album.join("album.json")).unwrap(),
+        avant,
+        "ni migration ni écriture"
+    );
+    assert!(!album.join("album.json.bak").exists());
+    let h = c.json("history", avec(&album, json!({})));
+    assert!(h["undo"].as_array().unwrap().is_empty(), "{h}");
+
+    // Un geste qui ne change rien n'écrit rien non plus.
+    let r = c.json("rename_album", avec(&album, json!({"title": lire_album(&album).title})));
+    assert_eq!(r["changed"], false, "{r}");
+    assert_eq!(std::fs::read(album.join("album.json")).unwrap(), avant);
+
+    // Une écriture qui réussit migre, et le dit.
+    let r = c.json("rename_album", avec(&album, json!({"title": "Neuf"})));
+    assert_eq!(r["migrated_from_schema"], 3, "{r}");
+    assert_eq!(
+        lire_album(&album).version,
+        booklibre_core::model::SCHEMA
+    );
+    // Une fois migré, il ne se redit plus.
+    let r = c.json("rename_album", avec(&album, json!({"title": "Encore"})));
+    assert!(r.get("migrated_from_schema").is_none(), "{r}");
+    // L'instantané garde l'album tel qu'il était : undo rend le schéma ancien.
+    c.json("undo", avec(&album, json!({})));
+    c.json("undo", avec(&album, json!({})));
+    assert_eq!(lire_album(&album).version, 3);
+}
+
+#[test]
+fn les_valeurs_hors_bornes_se_refusent_avec_leurs_bornes() {
+    let (racine, album) = racine_avec_album("bornes");
+    let mut c = Client::lancer(&[&racine]);
+    let p = planche_a(&lire_album(&album), 2);
+    let bloc = |extra: Value| {
+        let mut v = json!({"spread": p, "text": "t", "x": 10, "y": 10, "w": 40, "h": 10});
+        for (k, x) in extra.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        avec(&album, v)
+    };
+    for extra in [
+        json!({"w": 1e9}),
+        json!({"w": 0.2}),
+        json!({"h": 5000}),
+        json!({"x": 1e6}),
+        json!({"y": -1e6}),
+        json!({"size_pt": 1e6}),
+    ] {
+        let e = c.outil("add_text_block", bloc(extra.clone())).unwrap_err();
+        assert!(e.contains("invalid_value"), "{extra} : {e}");
+        assert!(e.contains("between") || e.contains("allowed"), "{e}");
+    }
+    // L'angle fini se normalise dans [-180, 180].
+    let r = c.json("add_text_block", bloc(json!({"angle": 450})));
+    assert_eq!(r["angle"].as_f64().unwrap(), 90.0, "{r}");
+    let r = c.json("add_text_block", bloc(json!({"angle": -190})));
+    assert_eq!(r["angle"].as_f64().unwrap(), 170.0, "{r}");
+    // update_object et nudge_object sont bornés de même.
+    let e = c
+        .outil("update_object", avec(&album, json!({"spread": p, "object": 1, "w": 1e9})))
+        .unwrap_err();
+    assert!(e.contains("invalid_value"), "{e}");
+    let e = c
+        .outil("nudge_object", avec(&album, json!({"spread": p, "object": 1, "dx": 1e9, "dy": 0})))
+        .unwrap_err();
+    assert!(e.contains("invalid_value"), "{e}");
+    // Une couleur s'écrit avec ou sans dièse.
+    let r = c.json("add_text_block", bloc(json!({"color": "AABBCC"})));
+    assert_eq!(r["spread"], p, "{r}");
+    let r = c.json("update_object", avec(&album, json!({"spread": p, "object": 1, "color": "#ABCDEF"})));
+    assert_eq!(r["object"], 1);
+    let e = c
+        .outil("add_text_block", bloc(json!({"color": "#12345"})))
+        .unwrap_err();
+    assert!(e.contains("invalid_color") && e.contains("rrggbb"), "{e}");
 }

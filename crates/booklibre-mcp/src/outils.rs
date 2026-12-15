@@ -630,6 +630,13 @@ pub fn history(racines: &Racines, album: &str) -> R {
 // Écriture
 // ---------------------------------------------------------------------------
 
+/// Une écriture qui a migré le schéma le dit.
+fn migration_dite(r: &mut Value, de: Option<u32>) {
+    if let Some(v) = de {
+        r["migrated_from_schema"] = json!(v);
+    }
+}
+
 /// Une ou plusieurs opérations, tout ou rien, un seul instantané d'historique.
 pub fn ecrire(racines: &Racines, album: &str, outil: &str, ops_: Vec<Op>) -> R {
     let dir = racines.album(album)?;
@@ -643,20 +650,23 @@ pub fn ecrire(racines: &Racines, album: &str, outil: &str, ops_: Vec<Op>) -> R {
         )
     };
     let ctx = Ctx { dir: &dir };
-    let (rapports, change, id) =
-        ecriture::retoucher(&dir, outil, &resume, |a| ops::lot(&ctx, a, &ops_))?;
+    let t = ecriture::retoucher(&dir, outil, &resume, |a| ops::lot(&ctx, a, &ops_))?;
+    let (rapports, change, id) = (t.resultat, t.change, t.id);
     if ops_.len() == 1 {
         let mut r = rapports.into_iter().next().unwrap_or(Value::Null);
         r["changed"] = json!(change);
         r["history_id"] = json!(id);
+        migration_dite(&mut r, t.migre_de);
         return ok(r);
     }
-    ok(json!({
+    let mut r = json!({
         "applied": ops_.len(),
         "changed": change,
         "history_id": id,
         "operations": rapports,
-    }))
+    });
+    migration_dite(&mut r, t.migre_de);
+    ok(r)
 }
 
 pub struct Composition<'a> {
@@ -743,7 +753,11 @@ pub fn recompose_album(
         .map_err(|e| Erreur::argument("format", format!("{e:#}")))?;
     let densite = density.map(densite).transpose()?;
     let langue = langue(language)?;
-    ecriture::preparer(&dir)?;
+    let _verrou = ecriture::verrouiller(&dir)?;
+    ecriture::verifier_libre(&dir)?;
+    // Ce que le disque porte avant : un échec le remet tel quel, migration comprise.
+    let avant = std::fs::read(dir.join("album.json")).ok();
+    let migre_de = ecriture::migrer_sur_disque(&dir)?;
     let id = ecriture::instantane(&dir, "recompose_album", "recompose_album")?;
     let r = booklibre_core::recomposition::recomposer(
         &dir,
@@ -759,9 +773,13 @@ pub fn recompose_album(
         // Rien n'a été écrit : l'instantané qui vient d'être posé ne décrit
         // aucun changement, il s'en va.
         ecriture::retirer_instantane(&dir, id);
+        if let Some(b) = &avant {
+            let _ = std::fs::write(dir.join("album.json"), b);
+        }
         Erreur::moteur(e)
     })?;
     ok(json!({
+        "migrated_from_schema": migre_de,
         "spreads": r.album.spreads.len(),
         "kept_spreads": booklibre_core::recomposition::planches_gardees(&r.album),
         "format": booklibre_core::format::nom(r.album.trim_mm),
@@ -805,7 +823,7 @@ pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: 
             Vec::new()
         }
     };
-    let (_, change, id) = ecriture::retoucher(
+    let t = ecriture::retoucher(
         &dir,
         "set_theme",
         &format!("set_theme {}", theme.unwrap_or("none")),
@@ -843,14 +861,17 @@ pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: 
             Ok(())
         },
     )?;
-    ok(json!({
+    let (change, id) = (t.change, t.id);
+    let mut r = json!({
         "theme": theme,
         "changed": change,
         "history_id": id,
         "note": "A theme copies its fonts, backgrounds, captions setting and density into the album. \
                  It does not recompose: a new density, or the scrapbook layouts a theme asks for, \
                  come with the next recompose_album.",
-    }))
+    });
+    migration_dite(&mut r, t.migre_de);
+    ok(r)
 }
 
 fn hex(octets: &[u8]) -> String {
@@ -887,7 +908,12 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     let debut = std::time::Instant::now();
     let dir = racines.album(album)?;
     let p = profil(profile)?;
-    let a = ecriture::preparer(&dir)?;
+    // Le verrou ne tient que la migration : un export dure, et n'écrit pas album.json.
+    let migre_de = {
+        let _verrou = ecriture::verrouiller(&dir)?;
+        ecriture::migrer_sur_disque(&dir)?
+    };
+    let a = ecriture::lire(&dir)?;
     let mut ecrits: Vec<(PathBuf, &str)> = Vec::new();
     let interieur = booklibre_core::render_print_pdf(
         &dir,
@@ -939,6 +965,7 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
         fichiers.push(fichier_livre(chemin_, pages(nom))?);
     }
     ok(json!({
+        "migrated_from_schema": migre_de,
         "files": fichiers,
         "profile": p.id,
         "duration_s": repere::arrondi(debut.elapsed().as_secs_f64()),

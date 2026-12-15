@@ -204,7 +204,11 @@ pub fn rendre(dir: &Path, album: &Album, i: usize) -> Result<Maquette, String> {
 /// La boîte dans le repère des outils (origine en haut à gauche, voir
 /// `repere`), comme `read_spread` la rend.
 fn rect_json(r: &Rect, media_h: f64) -> serde_json::Value {
-    crate::repere::Repere { hauteur: media_h }.boite_json(r)
+    crate::repere::Repere {
+        hauteur: media_h,
+        largeur: 0.0,
+    }
+    .boite_json(r)
 }
 
 /// Les pixels d'image que couvre la boîte (tournée, bord compris), et pour

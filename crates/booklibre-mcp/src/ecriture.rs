@@ -15,7 +15,11 @@
 use crate::erreur::Erreur;
 use booklibre_core::model::Album;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 /// Le dossier de l'historique, dans le dossier de l'album.
 pub const HISTORIQUE: &str = ".booklibre-mcp";
@@ -92,11 +96,136 @@ pub fn lire(dir: &Path) -> Result<Album, Erreur> {
         .map_err(|e| Erreur::new("album_unreadable", format!("album.json unreadable: {e}")))
 }
 
-/// Tout ce qui précède une écriture, sauf l'instantané : libre, migré, relu.
-pub fn preparer(dir: &Path) -> Result<Album, Erreur> {
+// ---------------------------------------------------------------------------
+// Le verrou : une écriture à la fois par album
+// ---------------------------------------------------------------------------
+
+/// Combien de temps une écriture attend son tour avant de dire que l'album est
+/// pris.
+const ATTENTE_MAX: Duration = Duration::from_secs(120);
+const VERROU: &str = "lock";
+
+/// Les albums dont une écriture est en cours dans ce processus.
+static PRIS: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+static LIBERE: Condvar = Condvar::new();
+
+/// Le tour d'écrire dans un album : tenu de la lecture de l'album jusqu'après
+/// l'écriture de l'index, relâché à la chute. Deux verrous : un par chemin
+/// canonique entre les appels d'un même processus, un verrou de fichier
+/// (`.booklibre-mcp/lock`) entre processus.
+pub struct Verrou {
+    chemin: PathBuf,
+    _fichier: std::fs::File,
+}
+
+impl Drop for Verrou {
+    fn drop(&mut self) {
+        if let Ok(mut g) = PRIS.lock() {
+            if let Some(p) = g.as_mut() {
+                p.remove(&self.chemin);
+            }
+        }
+        LIBERE.notify_all();
+    }
+}
+
+fn album_pris(dir: &Path) -> Erreur {
+    Erreur::new(
+        "album_busy",
+        format!(
+            "another write on {} has been running for over {} s: try again.",
+            dir.display(),
+            ATTENTE_MAX.as_secs()
+        ),
+    )
+}
+
+/// Attend son tour sur l'album. Un appel qui tient déjà le verrou ne le
+/// redemande pas : on passe son [`Verrou`] aux fonctions qui l'exigent.
+pub fn verrouiller(dir: &Path) -> Result<Verrou, Erreur> {
+    let chemin = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    let fichier = ouvrir_verrou(dir)?;
+    let fin = Instant::now() + ATTENTE_MAX;
+    {
+        let mut g = PRIS.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            let pris = g.get_or_insert_with(HashSet::new);
+            if pris.insert(chemin.clone()) {
+                break;
+            }
+            let reste = fin.saturating_duration_since(Instant::now());
+            if reste.is_zero() {
+                return Err(album_pris(dir));
+            }
+            g = LIBERE
+                .wait_timeout(g, reste)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+    }
+    // À partir d'ici le chemin est à nous : toute sortie le rend.
+    let v = Verrou {
+        chemin,
+        _fichier: fichier,
+    };
+    loop {
+        match v._fichier.try_lock() {
+            Ok(()) => return Ok(v),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                if Instant::now() >= fin {
+                    return Err(album_pris(dir));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(es(e, &dossier(dir).join(VERROU))),
+        }
+    }
+}
+
+fn ouvrir_verrou(dir: &Path) -> Result<std::fs::File, Erreur> {
+    let d = dossier(dir);
+    std::fs::create_dir_all(&d).map_err(|e| es(e, &d))?;
+    let f = d.join(VERROU);
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&f)
+        .map_err(|e| es(e, &f))
+}
+
+/// L'album prêt à être retouché, en mémoire.
+pub struct Prepare {
+    pub album: Album,
+    /// Le schéma sous lequel le disque l'a écrit, quand il est plus ancien :
+    /// la migration n'est écrite que par une écriture qui réussit.
+    pub migre_de: Option<u32>,
+}
+
+/// Tout ce qui précède une écriture, sauf l'instantané : libre, migré **en
+/// mémoire** (rien n'est écrit tant que le geste n'a pas réussi).
+pub fn preparer(dir: &Path) -> Result<Prepare, Erreur> {
     verifier_libre(dir)?;
-    booklibre_core::build::migrate_album_folder(dir).map_err(Erreur::moteur)?;
-    lire(dir)
+    let album = lire(dir)?;
+    match booklibre_core::build::migrate_album_in_memory(dir).map_err(Erreur::moteur)? {
+        Some((a, m)) => Ok(Prepare {
+            album: a,
+            migre_de: Some(m.depuis),
+        }),
+        None => Ok(Prepare {
+            album,
+            migre_de: None,
+        }),
+    }
+}
+
+/// Pour ce qui lit l'album sur le disque (l'export, la recomposition) : la
+/// migration est écrite, et dite.
+pub fn migrer_sur_disque(dir: &Path) -> Result<Option<u32>, Erreur> {
+    verifier_libre(dir)?;
+    Ok(booklibre_core::build::migrate_album_folder(dir)
+        .map_err(Erreur::moteur)?
+        .map(|m| m.depuis))
 }
 
 /// L'écriture de l'app sans élagage : la face réparée, l'album écrit.
@@ -152,13 +281,23 @@ fn sauver(dir: &Path, index: &Index) -> Result<(), Erreur> {
     let d = dossier(dir);
     std::fs::create_dir_all(&d).map_err(|e| es(e, &d))?;
     let f = d.join(INDEX);
-    let tmp = d.join(format!("{INDEX}.tmp"));
+    // Un nom neuf à chaque écriture : même sans verrou, deux écritures ne
+    // partagent jamais leur fichier provisoire.
+    static N: AtomicU64 = AtomicU64::new(0);
+    let tmp = d.join(format!(
+        "{INDEX}.{}.{}.tmp",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::write(
         &tmp,
         serde_json::to_string_pretty(index).unwrap_or_default(),
     )
     .map_err(|e| es(e, &tmp))?;
-    std::fs::rename(&tmp, &f).map_err(|e| es(e, &f))
+    std::fs::rename(&tmp, &f).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        es(e, &f)
+    })
 }
 
 fn maintenant() -> String {
@@ -221,18 +360,28 @@ pub fn retirer_instantane(dir: &Path, id: u64) {
     }
 }
 
-/// Une retouche : l'album préparé, changé par `geste`, puis écrit après son
-/// instantané. Un geste qui ne change rien n'écrit rien. Rend ce que le geste
-/// rend, si l'album a changé, et l'identifiant de l'instantané.
+/// Ce qu'une retouche rend.
+pub struct Retouche<T> {
+    pub resultat: T,
+    pub change: bool,
+    pub id: Option<u64>,
+    /// Le schéma d'avant, quand cette écriture a migré l'album.
+    pub migre_de: Option<u32>,
+}
+
+/// Une retouche : l'album préparé en mémoire, changé par `geste`, puis écrit
+/// après son instantané, le tout sous le verrou de l'album. Un geste qui
+/// échoue ou qui ne change rien n'écrit rien, migration comprise.
 pub fn retoucher<T>(
     dir: &Path,
     tool: &str,
     summary: &str,
     geste: impl FnOnce(&mut Album) -> Result<T, Erreur>,
-) -> Result<(T, bool, Option<u64>), Erreur> {
-    let avant = preparer(dir)?;
+) -> Result<Retouche<T>, Erreur> {
+    let _verrou = verrouiller(dir)?;
+    let Prepare { album: avant, migre_de } = preparer(dir)?;
     let mut album = avant.clone();
-    let r = geste(&mut album)?;
+    let resultat = geste(&mut album)?;
     let change = serde_json::to_value(&album).ok() != serde_json::to_value(&avant).ok();
     let mut id = None;
     if change {
@@ -244,7 +393,12 @@ pub fn retoucher<T>(
             return Err(e);
         }
     }
-    Ok((r, change, id))
+    Ok(Retouche {
+        resultat,
+        change,
+        id,
+        migre_de: if change { migre_de } else { None },
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -260,6 +414,7 @@ fn lire_instantane(dir: &Path, e: &Entree) -> Result<Album, Erreur> {
 
 /// Remet le dernier état d'avant ; l'état courant devient ce que `redo` rend.
 pub fn annuler(dir: &Path) -> Result<Entree, Erreur> {
+    let _verrou = verrouiller(dir)?;
     verifier_libre(dir)?;
     let mut index = charger(dir);
     let Some(derniere) = index.undo.last().cloned() else {
@@ -284,6 +439,7 @@ pub fn annuler(dir: &Path) -> Result<Entree, Erreur> {
 
 /// Remet l'état que le dernier `undo` avait quitté.
 pub fn refaire(dir: &Path) -> Result<Entree, Erreur> {
+    let _verrou = verrouiller(dir)?;
     verifier_libre(dir)?;
     let mut index = charger(dir);
     let Some(derniere) = index.redo.last().cloned() else {
