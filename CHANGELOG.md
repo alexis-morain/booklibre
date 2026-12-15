@@ -131,6 +131,13 @@ sur la page des releases.
 
 ### Fixed
 
+- A photo path in `album.json` can no longer reach a file outside the album's photo folder. An
+  absolute path, a `..`, or a symbolic link leading out of the folder used to be read and printed
+  into the PDF; the export now stops and names the path, and the other screens treat it as a
+  missing photo. Fonts and thumbnails beside the album follow the same rule, and an album whose
+  `.cache` folder is a symbolic link is refused instead of having its cache pruned elsewhere.
+  An album whose photos sit in a linked subfolder on another disk now has to have them copied
+  into the photo folder. Photos in subfolders keep working, and their info sheet now opens.
 - After replacing a trip's thumbnails, the import summary no longer says "N photos too small
   are left in the reserve" for photos that now have their original: it counts the ones still
   too small, and the line about the reserve names the button in quotes ("Recomposer l'album").

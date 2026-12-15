@@ -36,7 +36,8 @@ fn dossier_du_cache(album_out: &Path) -> Result<PathBuf> {
     for d in [&cache, &dir] {
         if fs::symlink_metadata(d).is_ok_and(|m| m.file_type().is_symlink()) {
             anyhow::bail!(
-                "cache de vignettes refusé : {} est un lien symbolique",
+                "cache de vignettes refusé : {} est un lien symbolique ; supprimez ce \
+                 lien (le cache se refait seul à la prochaine composition)",
                 d.display()
             );
         }
