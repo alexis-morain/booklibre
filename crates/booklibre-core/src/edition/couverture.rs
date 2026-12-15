@@ -4,11 +4,12 @@ use super::{avec_planche, couleur_valide, planche, touche, trim_js, ErreurEditio
 use crate::model::{Album, Cover, Spread};
 
 /// Le titre que le livre porte : celui de la couverture quand elle en a un à
-/// elle, celui de l'album sinon. Port de `titreDuLivre` : **rogné**, alors que
-/// `cover::titre_du_livre` rend la couverture telle quelle (voir les notes).
+/// elle, celui de l'album sinon. Port de `titreDuLivre`, aligné sur
+/// `cover::titre_du_livre` : le titre de la couverture **tel quel**, seul un
+/// titre blanc cède la place à celui de l'album (écart 7 de V2-s1, levé en V2-s3).
 fn titre_du_livre(album: &Album) -> &str {
-    match album.cover.as_ref().map(|c| trim_js(&c.title)) {
-        Some(c) if !c.is_empty() => c,
+    match album.cover.as_ref() {
+        Some(c) if !trim_js(&c.title).is_empty() => &c.title,
         _ => &album.title,
     }
 }

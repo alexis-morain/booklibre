@@ -507,8 +507,10 @@ export let TITRE_MAX = 64;
  *  half-title prints this, so a book called « Un été » on its cover is not
  *  called something else three pages later. */
 export function titreDuLivre(album: Album): string {
-  const c = album.cover?.title.trim();
-  return c ? c : album.title;
+  // Tel que la couverture l'écrit, comme `cover::titre_du_livre` : seul un titre
+  // blanc cède la place à celui de l'album, le titre lui-même n'est jamais rogné.
+  const c = album.cover?.title;
+  return c && c.trim() ? c : album.title;
 }
 
 export function gardeAnchor(g: SpreadGeometry): { x: number; y: number } {

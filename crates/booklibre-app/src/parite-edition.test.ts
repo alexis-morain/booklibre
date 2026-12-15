@@ -641,7 +641,7 @@ geste("set_cover", "setCover", (a, g) => alb(a, setCover(a, g.cover)), [
   { album: "corse", args: { cover: couv({ title: "Corse, automne 2013", subtitle: "Du 27 octobre au 3 novembre 2013" }) } },
   { album: "mauritanie", args: { cover: couv({ title: "Mauritanie, 2019" }) }, note: "la première ligne du faux-titre suit" },
   { album: "mauritanie", args: { cover: couv({ title: "   " }) }, note: "un titre vide : le faux-titre reprend celui de l'album" },
-  { album: "mauritanie", args: { cover: couv({ title: "  Un été  " }) }, note: "le titre du livre est rogné" },
+  { album: "mauritanie", args: { cover: couv({ title: "  Un été  " }) }, note: "le titre du livre est celui de la couverture, tel quel (non rogné, comme cover::titre_du_livre)" },
   { album: "atelier", args: { cover: couv({ title: "Atelier !", photo: photo("p0.jpg", [0.3, 0.6]), fond: "#112233" }) }, note: "un album sans couverture en reçoit une" },
   { album: "corse", args: { cover: couv({ title: "Corse", photo: { ...photo("2013-10-27_154830_L1110814.jpg"), zoom: 1 } }) }, note: "zoom 1 ne s'écrit pas" },
   { album: "corse", args: { cover: couv({ title: "Corse", back_text: "Quatrième.", back_photo: { photo: photo("p.jpg"), position: "bas", taille: "grande" }, back_taille_pt: 11 }) } },
