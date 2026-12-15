@@ -9,7 +9,8 @@
     "build:demo": "tsc && vite build --mode demo",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "vitest run"
+    "test": "vitest run",
+    "parite": "PARITE_ECRIRE=1 vitest run src/parite-edition.test.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",

@@ -14,6 +14,10 @@ import {
   Slot,
   Spread,
   SpreadGeometry,
+  boiteDePage,
+  carnetsFor,
+  slotsFor,
+  spreadGeometry,
   templates,
   ZOOM_MAX,
   ZOOM_MIN,
@@ -25,7 +29,7 @@ import {
 import { couleurValide } from "./couleur";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
 import { ObjetColle } from "./pressePapier";
-import { Cote, coteDe, recouvre, retenirAuPli } from "./scene";
+import { Cote, coteDe, emprise, recouvre, retenirAuPli, retournerBoite } from "./scene";
 
 function withSpread(album: Album, at: number, spread: Spread | null): Album {
   const spreads = album.spreads.slice();
@@ -111,6 +115,22 @@ function grownWith(spread: Spread, slot: Slot): Spread | null {
 }
 
 /**
+ * Is this spread a text page: the half-title, the colophon, a page somebody
+ * wrote? A photo landing there would turn it into a photo spread and swallow
+ * it, **empty or not** — the page is a text page by its template, not only by
+ * the words it holds. The blank breathing page (`vide`) is not one: turning it
+ * into a solo is what dropping a photo on it is for.
+ */
+export function estPageDeTexte(spread: Spread): boolean {
+  return (
+    spread.template === "texte" ||
+    spread.template === "garde" ||
+    spread.template === "colophon" ||
+    (spread.text ?? "") !== ""
+  );
+}
+
+/**
  * Why a photo cannot be added to a spread, or null when it can. A text page
  * would lose its text; a full spread has no larger exact template; a photo
  * already on the spread would make a duplicate pair, which the linter counts
@@ -123,7 +143,7 @@ export function addBlocker(
 ): "no_target" | "target_full" | "target_text" | "duplicate" | null {
   const dst = album.spreads[at];
   if (!dst) return "no_target";
-  if ((dst.text ?? "") !== "") return "target_text";
+  if (estPageDeTexte(dst)) return "target_text";
   if (dst.slots.some((s) => s.src === src)) return "duplicate";
   if (!growTemplate(dst.template, dst.slots.length)) return "target_full";
   return null;
@@ -160,7 +180,7 @@ export function moveBlocker(
   // saying so: the half-title, the colophon, and a text page somebody wrote.
   // The breathing page has nothing to lose, and turning it into a solo is
   // what dropping a photo on it is for.
-  if ((dst.text ?? "") !== "") return "target_text";
+  if (estPageDeTexte(dst)) return "target_text";
   if (!growTemplate(dst.template, dst.slots.length)) return "target_full";
   const rest = src.slots.length - 1;
   if (rest > 0) {
@@ -241,7 +261,8 @@ export function rescuePhoto(
   const candidates = [depuis, depuis + 1, depuis - 1];
   for (const at of candidates) {
     const spread = album.spreads[at];
-    if (!spread || at === 0) continue;
+    // Une page de texte, vide ou non, avalerait la photo : on passe à la voisine.
+    if (!spread || at === 0 || estPageDeTexte(spread)) continue;
     const grown = grownWith(spread, slot);
     if (!grown) continue;
     return { album: withSpread(album, at, grown), at };
@@ -695,7 +716,10 @@ function horsDesPhotos(
 ): Rect {
   if (!photos?.length) return depart;
   const { w, h } = depart;
-  const libre = (r: Rect) => !photos.some((p) => recouvre(r, angle, p, 0));
+  // Les boîtes sont en repère moteur et `recouvre` tourne dans celui de
+  // l'écran : l'angle moteur y entre nié, sinon un bloc de +30° est jugé
+  // comme un bloc de -30° (docs/mcp-v2-notes.md, écart 15).
+  const libre = (r: Rect) => !photos.some((p) => recouvre(r, -angle, p, 0));
   if (libre(depart)) return depart;
   const jeu = { x: Math.max(0, page.w - w), y: Math.max(0, page.h - h) };
   const candidats: Rect[] = [];
@@ -709,6 +733,27 @@ function horsDesPhotos(
   const loin = (r: Rect) => (r.x - depart.x) ** 2 + (r.y - depart.y) ** 2;
   candidats.sort((a, b) => loin(a) - loin(b));
   return candidats.find(libre) ?? depart;
+}
+
+/**
+ * Ce qu'une pose doit éviter et où elle doit tenir, en repère moteur : les
+ * cases photo de la planche, et la boîte de contenu d'une de ses pages. Une
+ * planche sans photo n'en a aucune à éviter, et il faut le dire : `slotsFor`
+ * rend toujours au moins une case, donc une page de garde repousserait un
+ * objet loin d'une photo qui n'existe pas.
+ */
+export function gardesDePose(album: Album, spread: Spread, droite: boolean) {
+  const g = spreadGeometry(album);
+  const page = retournerBoite(boiteDePage(droite, g), g);
+  const photos = spread.slots.length
+    ? slotsFor(spread.template, spread.slots.length, g).map((r, cell) => {
+        // Une case carnet prend sa boîte tournée, bord compris (C-s1) ;
+        // une case droite, sa fenêtre, comme avant.
+        const c = carnetsFor(spread.template, spread.slots.length, g)[cell];
+        return retournerBoite(c ? emprise(r, c.angle, c.bordMm) : r, g);
+      })
+    : [];
+  return { g, page, photos };
 }
 
 /** Le décalage d'une copie posée sur la planche de son original : vers le

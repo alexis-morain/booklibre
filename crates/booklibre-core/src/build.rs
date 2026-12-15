@@ -1922,7 +1922,7 @@ pub struct Migration {
 /// into each reader instead would mean six places to keep in step, and the
 /// first one forgotten would read a point of the image as a fraction of the
 /// room without anything failing.
-pub fn migrate_album_folder(dir: &Path) -> Result<Option<Migration>> {
+pub fn migrate_album_in_memory(dir: &Path) -> Result<Option<(model::Album, Migration)>> {
     let json = dir.join("album.json");
     let brut: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(&json).with_context(|| format!("read {}", json.display()))?,
@@ -1967,13 +1967,25 @@ pub fn migrate_album_folder(dir: &Path) -> Result<Option<Migration>> {
     // re-migrer au chargement suivant les slots déjà convertis, et une double
     // migration abîme ce qu'une simple réparait.
     album.version = model::SCHEMA;
+    Ok(Some((
+        album,
+        Migration {
+            depuis,
+            slots,
+            irresolus,
+        },
+    )))
+}
+
+/// [`migrate_album_in_memory`], then the file rewritten.
+pub fn migrate_album_folder(dir: &Path) -> Result<Option<Migration>> {
+    let Some((album, m)) = migrate_album_in_memory(dir)? else {
+        return Ok(None);
+    };
+    let json = dir.join("album.json");
     fs::write(&json, serde_json::to_string_pretty(&album)?)
         .with_context(|| format!("write {}", json.display()))?;
-    Ok(Some(Migration {
-        depuis,
-        slots,
-        irresolus,
-    }))
+    Ok(Some(m))
 }
 
 /// The 1 → 2 step: every `focal` of the album, converted from a fraction of

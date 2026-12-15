@@ -1,0 +1,19 @@
+{"geste":"grow_template","ts":"growTemplate","vecteurs":[
+  {"id":"grow_template-1","args":{"current":"solo","count":0},"sortie":{"template":"solo","capacity":1}},
+  {"id":"grow_template-2","args":{"current":"solo_verso","count":1},"sortie":{"template":"duo","capacity":2}},
+  {"id":"grow_template-3","args":{"current":"duo","count":1},"sortie":{"template":"duo","capacity":2}},
+  {"id":"grow_template-4","args":{"current":"trio_verso","count":2},"sortie":{"template":"trio_verso","capacity":3}},
+  {"id":"grow_template-5","args":{"current":"trio","count":2},"sortie":{"template":"trio","capacity":3}},
+  {"id":"grow_template-6","args":{"current":"quad","count":3},"sortie":{"template":"quad","capacity":4}},
+  {"id":"grow_template-7","args":{"current":"quad","count":4},"sortie":null},
+  {"id":"grow_template-8","args":{"current":"six_verso","count":5},"sortie":{"template":"six_verso","capacity":6}},
+  {"id":"grow_template-9","args":{"current":"six","count":5},"sortie":{"template":"six","capacity":6}},
+  {"id":"grow_template-10","args":{"current":"six","count":6},"sortie":null},
+  {"id":"grow_template-11","args":{"current":"six","count":7},"sortie":{"template":"octo","capacity":8}},
+  {"id":"grow_template-12","args":{"current":"octo","count":8},"sortie":null},
+  {"id":"grow_template-13","args":{"current":"octo","count":9},"sortie":null},
+  {"id":"grow_template-14","args":{"current":"trio_portrait_verso","count":2},"sortie":{"template":"trio_verso","capacity":3}},
+  {"id":"grow_template-15","args":{"current":"texte","count":0},"sortie":{"template":"solo","capacity":1}},
+  {"id":"grow_template-16","args":{"current":"vide","count":0},"sortie":{"template":"solo","capacity":1}},
+  {"id":"grow_template-17","args":{"current":"g_v_1x3q_verso","count":2},"sortie":{"template":"trio_verso","capacity":3}}
+]}

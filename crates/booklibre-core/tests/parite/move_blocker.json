@@ -1,0 +1,16 @@
+{"geste":"move_blocker","ts":"moveBlocker","vecteurs":[
+  {"id":"move_blocker-1","album":"atelier","args":{"from":5,"slot":0,"to":6},"sortie":null},
+  {"id":"move_blocker-2","album":"atelier","args":{"from":3,"slot":0,"to":4},"sortie":null},
+  {"id":"move_blocker-3","album":"atelier","args":{"from":6,"slot":0,"to":4},"note":"la planche de départ est vidée","sortie":null},
+  {"id":"move_blocker-4","album":"atelier","args":{"from":2,"slot":0,"to":3},"note":"l'arrivée est pleine","sortie":"target_full"},
+  {"id":"move_blocker-5","album":"atelier","args":{"from":2,"slot":0,"to":5},"note":"six vers cinq : la source casse","sortie":"source_breaks"},
+  {"id":"move_blocker-6","album":"atelier","args":{"from":1,"slot":0,"to":5},"note":"huit vers sept : la source casse","sortie":"source_breaks"},
+  {"id":"move_blocker-7","album":"atelier","args":{"from":3,"slot":0,"to":3},"sortie":"no_target"},
+  {"id":"move_blocker-8","album":"atelier","args":{"from":3,"slot":7,"to":4},"sortie":"no_target"},
+  {"id":"move_blocker-9","album":"atelier","args":{"from":3,"slot":0,"to":99},"sortie":"no_target"},
+  {"id":"move_blocker-10","album":"atelier","args":{"from":99,"slot":0,"to":3},"sortie":"no_target"},
+  {"id":"move_blocker-11","album":"mauritanie","args":{"from":4,"slot":0,"to":5},"note":"vers une page de texte","sortie":"target_text"},
+  {"id":"move_blocker-12","album":"mauritanie","args":{"from":4,"slot":0,"to":1},"note":"la page blanche peut recevoir","sortie":null},
+  {"id":"move_blocker-13","album":"corse","args":{"from":5,"slot":3,"to":2},"sortie":null},
+  {"id":"move_blocker-14","entree":{"version":6,"title":"Atelier","root":"/photos/atelier","trim_mm":{"w":210,"h":210},"bleed_mm":3,"spreads":[{"template":"duo","slots":[{"src":"p21.jpg","focal":[0.5,0.5]},{"src":"p22.jpg","focal":[0.5,0.5]}],"edited":true},{"template":"texte","slots":[],"text":""}]},"args":{"from":0,"slot":0,"to":1},"note":"une page de texte vide refuse aussi","sortie":"target_text"}
+]}

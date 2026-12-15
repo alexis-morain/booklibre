@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/booklibre-core", "crates/booklibre-cli", "crates/booklibre-app/src-tauri"]
+members = ["crates/booklibre-core", "crates/booklibre-cli", "crates/booklibre-mcp", "crates/booklibre-app/src-tauri"]
 
 [workspace.package]
 version = "1.4.0"

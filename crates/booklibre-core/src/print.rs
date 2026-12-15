@@ -23,9 +23,15 @@ const JPEG_QUALITY: u8 = 92;
 /// the slot, sits exactly at [`PRINT_DPI`]. Above 1.0 the image is already at
 /// or below print resolution and must not be touched.
 pub fn print_scale(rect: &pdf::Rect, iw: u32, ih: u32) -> f64 {
+    print_scale_a(rect, iw, ih, PRINT_DPI)
+}
+
+/// [`print_scale`] at another resolution: what a look at the page (the MCP's
+/// `view_spread`) asks of a photo when it does not need 300 dpi.
+pub fn print_scale_a(rect: &pdf::Rect, iw: u32, ih: u32, dpi: f64) -> f64 {
     // Same cover-crop as the renderer: mm per source pixel once scaled to fill.
     let s = (rect.w / iw as f64).max(rect.h / ih as f64);
-    s * PRINT_DPI / 25.4
+    s * dpi / 25.4
 }
 
 /// What one photo actually prints at, in ppi, once cover-cropped into a
@@ -171,6 +177,20 @@ pub(crate) fn print_asset(
     zoom: f64,
     reglage: Option<&crate::model::Reglage>,
 ) -> Result<pdf::JpegAsset> {
+    print_asset_a(src, orientation, rect, focal, zoom, reglage, PRINT_DPI)
+}
+
+/// [`print_asset`] at a chosen resolution. The print path is this function at
+/// [`PRINT_DPI`]; a lower one is for looking, never for sending.
+pub(crate) fn print_asset_a(
+    src: &Path,
+    orientation: u32,
+    rect: &pdf::Rect,
+    focal: [f64; 2],
+    zoom: f64,
+    reglage: Option<&crate::model::Reglage>,
+    dpi: f64,
+) -> Result<pdf::JpegAsset> {
     let zoom = zoom.max(1.0);
     let is_jpeg = src
         .extension()
@@ -183,7 +203,7 @@ pub(crate) fn print_asset(
         if let Some((w, h, 3)) = jpeg_sof(&data) {
             // A zoomed slot shows fewer source pixels, so it needs more of
             // them: the passthrough bar rises with the zoom.
-            if print_scale(rect, w, h) * zoom >= 1.0 {
+            if print_scale_a(rect, w, h, dpi) * zoom >= 1.0 {
                 // The one branch that ships bytes nobody decoded: they are
                 // checked whole before they go, and a broken file is a
                 // named refusal of the whole export, never a grey page.
@@ -235,7 +255,7 @@ pub(crate) fn print_asset(
             .with_context(|| format!("décodage de {}", src.display()))?,
     };
     let img = thumb::apply_orientation(img, orientation);
-    let f = print_scale(rect, img.width(), img.height()) * zoom;
+    let f = print_scale_a(rect, img.width(), img.height(), dpi) * zoom;
     let img = if f < 1.0 {
         let w = ((img.width() as f64 * f).round() as u32).max(1);
         let h = ((img.height() as f64 * f).round() as u32).max(1);
@@ -382,6 +402,64 @@ pub fn render_print_pdf(
         cover::add_cover_page(&mut writer, &album, profil, cover::Face::Quatrieme)?;
     }
 
+    poser_pdf(writer, out)
+}
+
+/// Une seule planche, entière (les deux pages et le fond perdu, jamais
+/// découpée), dans un PDF à `out`. C'est ce que le serveur MCP rastérise pour
+/// montrer la vraie planche sans rendre tout l'album : mêmes photos, mêmes
+/// polices, mêmes fonds que l'export, à `dpi` (150 suffit pour regarder, 300
+/// pour inspecter un détail). **Un PDF pour regarder, jamais pour envoyer** : il
+/// ne porte ni couverture ni imposition, et personne ne le note au manifeste.
+///
+/// Comme l'export, il refuse d'inventer : un original manquant est une erreur.
+pub fn render_spread_pdf(
+    dir: &Path,
+    album: &Album,
+    index: usize,
+    dpi: f64,
+    out: &Path,
+) -> Result<PathBuf> {
+    let spread = album
+        .spreads
+        .get(index)
+        .with_context(|| format!("planche {} absente de l'album", index + 1))?;
+    anyhow::ensure!(
+        !album.root.is_empty(),
+        "album.json ne connaît pas son dossier de photos : recomposez l'album"
+    );
+    let root = PathBuf::from(&album.root);
+    anyhow::ensure!(
+        root.is_dir(),
+        "dossier de photos introuvable : {} (déplacé ou disque absent ?)",
+        root.display()
+    );
+    let g = pdf::geometry(album);
+    let scene = scene::Scene::of(spread, &g);
+    let mut assets = Vec::with_capacity(spread.slots.len());
+    for object in &scene.objects {
+        let scene::Role::Photo {
+            src, focal, zoom, ..
+        } = &object.role
+        else {
+            continue;
+        };
+        let path = root.join(src);
+        let orientation = meta::read(&path).orientation;
+        let asset = print_asset_a(
+            &path,
+            orientation,
+            &object.rect,
+            *focal,
+            *zoom,
+            album.reglages.get(src),
+            dpi,
+        )
+        .with_context(|| format!("planche {} : {}", index + 1, src))?;
+        assets.push(asset);
+    }
+    let mut writer = pdf::PdfWriter::new(album, dir);
+    writer.add_spread(spread, &assets)?;
     poser_pdf(writer, out)
 }
 

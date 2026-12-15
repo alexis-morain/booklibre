@@ -1,0 +1,12 @@
+{"geste":"est_datee","ts":"estDatee","vecteurs":[
+  {"id":"est_datee-1","args":{"caption":null,"date":"3 nov. 2013"},"sortie":false},
+  {"id":"est_datee-2","args":{"caption":"","date":"3 nov. 2013"},"sortie":false},
+  {"id":"est_datee-3","args":{"caption":"Calvi","date":"3 nov. 2013"},"sortie":false},
+  {"id":"est_datee-4","args":{"caption":"Calvi · 3 nov. 2013","date":"3 nov. 2013"},"sortie":true},
+  {"id":"est_datee-5","args":{"caption":"3 nov. 2013","date":"3 nov. 2013"},"sortie":true},
+  {"id":"est_datee-6","args":{"caption":"Calvi · 3 nov. 2013 · 3 nov. 2013","date":"3 nov. 2013"},"sortie":true},
+  {"id":"est_datee-7","args":{"caption":"x3 nov. 2013","date":"3 nov. 2013"},"sortie":false},
+  {"id":"est_datee-8","args":{"caption":"Calvi · 4 nov. 2013","date":"3 nov. 2013"},"sortie":false},
+  {"id":"est_datee-9","args":{"caption":" · 3 nov. 2013","date":"3 nov. 2013"},"sortie":true},
+  {"id":"est_datee-10","args":{"caption":"é · ñ","date":"ñ"},"sortie":true}
+]}

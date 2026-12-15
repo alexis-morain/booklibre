@@ -2015,6 +2015,72 @@ côté gestion, conditions A1 à A36). Hors édition App Store et hors build san
   `canvas.toBlob` écrit dans la vraie fenêtre (JFIF en APP0 attendu, autre chose possible) se mesure
   à l'écran, et le nettoyage Rust est là pour ça.
 
+## Le serveur MCP (feat/mcp, feat/mcp-v2)
+
+**`crates/booklibre-mcp`, un binaire stdio sur `rmcp`** (SDK officiel, Apache-2.0, audité
+avec son arbre avant la première ligne), qui ne dépend que de `booklibre-core` et, pour le vrai rendu,
+de `hayro` (Apache-2.0 OR MIT, audité le 15/12 avant la première ligne, voir plus bas). Doc
+publique : `docs/mcp.md` (servie aussi en ressource MCP `booklibre://docs/conventions`),
+écarts et décisions : `docs/mcp-v2-notes.md`. **52 outils**, un par geste de l'éditeur (plus `view_cover`, `view_album`, `find_photos`), plus
+`apply_edits` ; noms et descriptions en anglais. **Aucun réseau** : jamais `ureq`, ni commande,
+ni devis, ni aperçu publié, ni Photos. Distribué depuis les sources seulement
+(`cargo install --path crates/booklibre-mcp`), ni dans le DMG ni dans la variante Store.
+
+**Les fichiers** : `ops.rs` (les arguments de chaque geste, l'enum `Op` d'`apply_edits`,
+`appliquer` : un `match` qui appelle `booklibre_core::edition`), `outils.rs` (lecture,
+composition, export ; rien du protocole), `ecriture.rs` (chemin d'écriture et historique),
+`repere.rs` (le repère des outils), `erreur.rs` (codes stables, messages), `en.rs` et
+`en_phrases.rs` (le prévol en anglais : table copiée de `moteur.ts`, tenue par un test par code),
+`rendu.rs` (le vrai rendu), `racines.rs`, `maquette.rs`, `main.rs` (câblage : chaque outil est une ligne,
+`spawn_blocking`). **Une opération a un seul chemin** : un outil d'écriture est une `Op` seule,
+`apply_edits` en enchaîne plusieurs en mémoire ; ajouter un geste, c'est une struct d'arguments,
+une variante d'`Op`, une branche d'`appliquer` et une ligne dans `main.rs`.
+
+**Le repère des outils** : millimètres, origine **en haut à gauche de la feuille de la
+planche** (fond perdu compris), `y` vers le bas, une boîte par son coin haut gauche, angle
+antihoraire comme on le voit : c'est l'image de `view_spread`. Le noyau et l'app restent en
+repère moteur (origine en bas) ; la conversion est dans `repere.rs`, jamais ailleurs. Planches,
+cases et objets se comptent **à partir de 1**, le noyau à partir de 0 : `erreur::indice` et
+`erreur::rang` convertissent et refusent, `From<ErreurEdition>` retraduit les messages.
+
+**Les racines** (`racines.rs`) : `--racine` répétable ; sans elle,
+`core::maison::dossiers_des_albums()` (DMG et conteneur Store), dont l'identifiant
+`IDENTIFIANT_APP` est tenu égal à `tauri.conf.json` par un test de l'app. Tout chemin est
+canonisé puis comparé (`starts_with`) ; seul le dossier de photos de `compose_album` est lu
+hors racine, jamais écrit. **Un album se désigne par son nom de dossier ou son chemin** ; un nom
+qui en désigne deux est refusé (`album_ambiguous`).
+
+**Le chemin d'écriture et l'historique** (`ecriture.rs`) : marqueur, migration, instantané,
+puis l'écriture de `enregistrer(…, elaguer = false)` de l'app (face réparée,
+`write_album_json`). `.booklibre-mcp/` porte `index.json` (deux piles, annuler et refaire, vingt
+chacune) et un `s-<id>.json` par entrée ; une écriture vide la pile de refaire. Un geste qui ne
+change rien n'écrit rien. `recompose_album` pose son instantané avant que `recomposer` n'écrive
+et le retire s'il échoue. `export_pdf` n'écrit pas `album.json` mais passe le marqueur.
+
+**Le marqueur** `.booklibre-ouvert` (`core::ouvert`, JSON `{pid, depuis}`) : l'app le pose
+dans `ouvrir` (`changer_de_marqueur`, `AppState.marque`), le passe à l'album suivant, le
+retire par la commande `fermer_album` (appelée par `closeAlbum`) et à `RunEvent::Exit`. Un
+PID mort ne bloque rien, un marqueur illisible bloque. Lecture toujours permise.
+
+**Les gestes viennent du noyau** (`booklibre-core::edition`, V2-s1/s2), tenus égaux à
+`edits.ts` par 580 vecteurs de parité (voir `docs/mcp-v2-notes.md`) ; le serveur y ajoute ses
+refus (`change_layout` sans gabarit vide, taille d'objet positive ; une page de texte, vide ou non,
+ne reçoit aucune photo : la règle est aussi dans `edits.ts` et le noyau, `estPageDeTexte`) et rend les avertissements (pli, marge, photo dessous, texte qui déborde).
+`set_theme` suit `changerDeTheme` et reste hors d'`apply_edits` (il copie des polices).
+**`view_spread` rend par défaut le vrai PDF de la planche** (`rendu.rs`) : le noyau écrit un PDF
+d'**une seule planche** (`print::render_spread_pdf`, mêmes polices et mêmes fonds que l'export, photos à
+150 dpi, 300 pour un `zoom`), `hayro` le rastérise en 1600 px (ou 2000 px sur le long côté d'un zoom,
+région en mm, repère haut gauche). PDF et PNG vivent dans `.booklibre-mcp/cache/`, sous l'empreinte de
+l'album (`export::empreinte_album`), **purgés à la première édition** : un seul état à la fois. `view_cover`
+rend la feuille de couverture à plat (`cover::render_cover_pdf`) ; `export_pdf` et `view_cover` donnent
+`cover_ink_percent` et l'avertissement `cover_nearly_blank` sous 5 %. **`mode: "mockup"`** garde
+l'ancienne maquette (`maquette.rs` : vignettes au recadrage, textes et objets en blocs numérotés sans
+police) ; sans mode ni zoom, un rendu réel impossible (album de fiches, photos absentes) retombe sur elle
+en le disant. **Audit de licence de `hayro` (15/12)** : `cargo about generate --fail -m
+crates/booklibre-mcp/Cargo.toml` passe, 34 crates neufs (36 versions), tous MIT, Apache-2.0, Zlib ou BSD-3-Clause ;
+`NOTICES.md` n'est pas régénéré, **comme pour `rmcp`** : le serveur ne part dans aucun binaire distribué
+(décision de la V1).
+
 ## L'app
 
 Recadrage, tiroir, table lumineuse ⌘3, badge « éditée » et cadenas ⌘L, « rendre à

@@ -1,0 +1,22 @@
+{"geste":"gauche_collee","ts":"gaucheCollee","vecteurs":[
+  {"id":"gauche_collee-1","args":{"planche":0,"pages_simples":false,"x":0},"sortie":false},
+  {"id":"gauche_collee-2","args":{"planche":0,"pages_simples":false,"x":100},"sortie":false},
+  {"id":"gauche_collee-3","args":{"planche":0,"pages_simples":false,"x":212.99},"sortie":false},
+  {"id":"gauche_collee-4","args":{"planche":0,"pages_simples":false,"x":213},"sortie":false},
+  {"id":"gauche_collee-5","args":{"planche":0,"pages_simples":false,"x":300},"sortie":false},
+  {"id":"gauche_collee-6","args":{"planche":0,"pages_simples":true,"x":0},"sortie":true},
+  {"id":"gauche_collee-7","args":{"planche":0,"pages_simples":true,"x":100},"sortie":true},
+  {"id":"gauche_collee-8","args":{"planche":0,"pages_simples":true,"x":212.99},"sortie":true},
+  {"id":"gauche_collee-9","args":{"planche":0,"pages_simples":true,"x":213},"sortie":false},
+  {"id":"gauche_collee-10","args":{"planche":0,"pages_simples":true,"x":300},"sortie":false},
+  {"id":"gauche_collee-11","args":{"planche":1,"pages_simples":false,"x":0},"sortie":false},
+  {"id":"gauche_collee-12","args":{"planche":1,"pages_simples":false,"x":100},"sortie":false},
+  {"id":"gauche_collee-13","args":{"planche":1,"pages_simples":false,"x":212.99},"sortie":false},
+  {"id":"gauche_collee-14","args":{"planche":1,"pages_simples":false,"x":213},"sortie":false},
+  {"id":"gauche_collee-15","args":{"planche":1,"pages_simples":false,"x":300},"sortie":false},
+  {"id":"gauche_collee-16","args":{"planche":1,"pages_simples":true,"x":0},"sortie":false},
+  {"id":"gauche_collee-17","args":{"planche":1,"pages_simples":true,"x":100},"sortie":false},
+  {"id":"gauche_collee-18","args":{"planche":1,"pages_simples":true,"x":212.99},"sortie":false},
+  {"id":"gauche_collee-19","args":{"planche":1,"pages_simples":true,"x":213},"sortie":false},
+  {"id":"gauche_collee-20","args":{"planche":1,"pages_simples":true,"x":300},"sortie":false}
+]}

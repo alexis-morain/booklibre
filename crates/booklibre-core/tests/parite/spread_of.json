@@ -1,0 +1,7 @@
+{"geste":"spread_of","ts":"spreadOf","vecteurs":[
+  {"id":"spread_of-1","album":"atelier","args":{"src":"p14.jpg"},"sortie":3},
+  {"id":"spread_of-2","album":"atelier","args":{"src":"p0.jpg"},"sortie":1},
+  {"id":"spread_of-3","album":"atelier","args":{"src":"p28.jpg"},"sortie":8},
+  {"id":"spread_of-4","album":"atelier","args":{"src":"absente.jpg"},"sortie":-1},
+  {"id":"spread_of-5","album":"corse","args":{"src":"2013-10-27_154830_L1110814.jpg"},"sortie":3}
+]}

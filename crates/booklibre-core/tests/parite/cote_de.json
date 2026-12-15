@@ -1,0 +1,7 @@
+{"geste":"cote_de","ts":"coteDe","vecteurs":[
+  {"id":"cote_de-1","args":{"rect":{"x":10,"y":10,"w":40,"h":20}},"sortie":-1},
+  {"id":"cote_de-2","args":{"rect":{"x":300,"y":10,"w":40,"h":20}},"sortie":1},
+  {"id":"cote_de-3","args":{"rect":{"x":193,"y":10,"w":40,"h":20}},"note":"le centre exactement sur le pli","sortie":1},
+  {"id":"cote_de-4","args":{"rect":{"x":192.99,"y":10,"w":40,"h":20}},"sortie":-1},
+  {"id":"cote_de-5","args":{"rect":{"x":-10,"y":0,"w":5,"h":5}},"sortie":-1}
+]}

@@ -44,9 +44,80 @@ pub fn vrai_dossier_personnel() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE").map(PathBuf::from)
 }
 
+/// L'identifiant de l'app (`identifier` de `tauri.conf.json`), d'où Tauri
+/// tire le nom de son dossier de données. Un test de l'app compare les deux.
+pub const IDENTIFIANT_APP: &str = "fr.morain.colophon";
+
+/// Les dossiers où l'app range les albums qu'elle compose : `<données>/albums`,
+/// où `<données>` est ce que Tauri appelle `app_data_dir`, soit le dossier de
+/// données de la plate-forme suivi de [`IDENTIFIANT_APP`].
+///
+/// Deux sur macOS : celui du DMG (`~/Library/Application Support/…`) et celui
+/// de l'édition App Store, dans son conteneur, où `$HOME` la fait écrire. Les
+/// deux sont rendus, qu'ils existent ou non ; à l'appelant de trier.
+pub fn dossiers_des_albums() -> Vec<PathBuf> {
+    donnees_de_l_app()
+        .into_iter()
+        .map(|d| d.join("albums"))
+        .collect()
+}
+
+#[cfg(target_os = "macos")]
+fn donnees_de_l_app() -> Vec<PathBuf> {
+    let Some(maison) = vrai_dossier_personnel() else {
+        return Vec::new();
+    };
+    let support = |base: PathBuf| {
+        base.join("Library")
+            .join("Application Support")
+            .join(IDENTIFIANT_APP)
+    };
+    vec![
+        support(maison.clone()),
+        support(
+            maison
+                .join("Library")
+                .join("Containers")
+                .join(IDENTIFIANT_APP)
+                .join("Data"),
+        ),
+    ]
+}
+
+#[cfg(windows)]
+fn donnees_de_l_app() -> Vec<PathBuf> {
+    // FOLDERID_RoamingAppData, que `%APPDATA%` nomme.
+    std::env::var_os("APPDATA")
+        .map(|d| vec![PathBuf::from(d).join(IDENTIFIANT_APP)])
+        .unwrap_or_default()
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn donnees_de_l_app() -> Vec<PathBuf> {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| vrai_dossier_personnel().map(|h| h.join(".local").join("share")));
+    base.map(|b| vec![b.join(IDENTIFIANT_APP)])
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn les_albums_sont_sous_l_identifiant_de_l_app() {
+        let dossiers = dossiers_des_albums();
+        assert!(!dossiers.is_empty());
+        for d in &dossiers {
+            assert!(
+                d.ends_with(std::path::Path::new(IDENTIFIANT_APP).join("albums")),
+                "{d:?}"
+            );
+            assert!(d.is_absolute(), "{d:?}");
+        }
+    }
 
     /// Le bac à sable, simulé : `$HOME` pointé sur un conteneur. Le dossier
     /// rendu ne doit pas le suivre. Le test remet `$HOME` avant de juger,
