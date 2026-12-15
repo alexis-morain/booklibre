@@ -1,0 +1,106 @@
+{
+  "note": "Le protocole du pont entre le serveur MCP et l'app (D6, I-s2), joué dans l'ordre depuis un album {\"title\": \"Départ\"}. Une étape « main » est une retouche faite à la main dans l'app. pontIA.test.ts rejoue tout ; booklibre-mcp/tests/pont.rs vérifie que sa fausse app parle la même forme.",
+  "depart": { "title": "Départ" },
+  "demandes": [
+    {
+      "demande": { "type": "lire" },
+      "reponse": { "ok": true, "revision": 1, "album": { "title": "Départ" } }
+    },
+    {
+      "demande": {
+        "type": "poser",
+        "revision": 1,
+        "album": { "title": "IA 1" },
+        "outil": "rename_album",
+        "resume": "rename_album {\"title\":\"IA 1\"}",
+        "libelle": { "fr": "titre de l’album", "en": "album title" }
+      },
+      "reponse": { "ok": true, "etat": "applique", "revision": 2 }
+    },
+    {
+      "demande": {
+        "type": "poser",
+        "revision": 1,
+        "album": { "title": "IA bis" },
+        "outil": "rename_album",
+        "resume": "rename_album {\"title\":\"IA bis\"}",
+        "libelle": { "fr": "titre de l’album", "en": "album title" }
+      },
+      "reponse": { "ok": true, "etat": "conflit" }
+    },
+    {
+      "demande": { "type": "historique" },
+      "reponse": {
+        "ok": true,
+        "etapes": [
+          { "ia": true, "outil": "rename_album", "resume": "rename_album {\"title\":\"IA 1\"}", "etat": "applique" }
+        ],
+        "garde": 50
+      }
+    },
+    {
+      "demande": { "type": "annuler" },
+      "reponse": {
+        "ok": true,
+        "etape": { "ia": true, "outil": "rename_album", "resume": "rename_album {\"title\":\"IA 1\"}" },
+        "peut_annuler": 0,
+        "peut_refaire": 1
+      }
+    },
+    {
+      "demande": { "type": "annuler" },
+      "reponse": { "ok": false, "code": "nothing_to_undo" }
+    },
+    {
+      "demande": { "type": "historique" },
+      "reponse": {
+        "ok": true,
+        "etapes": [
+          { "ia": true, "outil": "rename_album", "resume": "rename_album {\"title\":\"IA 1\"}", "etat": "annule" }
+        ],
+        "garde": 50
+      }
+    },
+    {
+      "demande": { "type": "refaire" },
+      "reponse": {
+        "ok": true,
+        "etape": { "ia": true, "outil": "rename_album", "resume": "rename_album {\"title\":\"IA 1\"}" },
+        "peut_annuler": 1,
+        "peut_refaire": 0
+      }
+    },
+    {
+      "demande": { "type": "refaire" },
+      "reponse": { "ok": false, "code": "nothing_to_redo" }
+    },
+    { "main": { "title": "Main" } },
+    {
+      "demande": { "type": "annuler" },
+      "reponse": { "ok": false, "code": "last_change_by_hand" }
+    },
+    {
+      "demande": { "type": "historique" },
+      "reponse": {
+        "ok": true,
+        "etapes": [
+          { "ia": true, "outil": "rename_album", "resume": "rename_album {\"title\":\"IA 1\"}", "etat": "applique" },
+          { "ia": false, "outil": null, "resume": null, "etat": "applique" }
+        ],
+        "garde": 50
+      }
+    },
+    {
+      "demande": { "type": "lire" },
+      "reponse": { "ok": true, "revision": 3, "album": { "title": "Main" } }
+    },
+    {
+      "demande": { "type": "enregistrer" },
+      "reponse": { "ok": true }
+    },
+    {
+      "demande": { "type": "inconnu" },
+      "reponse": { "ok": false, "code": "unknown_request" }
+    }
+  ]
+}

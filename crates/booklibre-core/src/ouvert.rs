@@ -24,17 +24,41 @@ pub struct Marqueur {
     pub pid: u32,
     /// L'instant de la pose, RFC 3339, heure locale.
     pub depuis: String,
+    /// Le canal par lequel l'app accepte les gestes du serveur MCP (`pont`).
+    /// Absent : une app d'avant le pont, ou un pont qui n'a pas pu s'ouvrir ;
+    /// le serveur refuse alors d'écrire, comme avant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pont: Option<crate::pont::Acces>,
 }
 
 /// Pose le marqueur du processus courant dans `dir`. Écrit à côté puis
 /// renommé, comme `album.json`.
 pub fn poser(dir: &Path) -> std::io::Result<()> {
+    poser_avec(dir, None)
+}
+
+/// Pose le marqueur, avec le canal du pont quand il y en a un. Le fichier
+/// porte alors un jeton : il n'est lisible que par la personne (`0600` sous
+/// Unix ; sous Windows, il hérite des droits du dossier de l'album).
+pub fn poser_avec(dir: &Path, pont: Option<&crate::pont::Acces>) -> std::io::Result<()> {
+    use std::io::Write;
     let m = Marqueur {
         pid: std::process::id(),
         depuis: chrono::Local::now().to_rfc3339(),
+        pont: pont.cloned(),
     };
     let tmp = dir.join(format!("{MARQUEUR}.tmp"));
-    std::fs::write(&tmp, serde_json::to_string(&m).expect("sérialisable"))?;
+    let _ = std::fs::remove_file(&tmp);
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let mut f = o.open(&tmp)?;
+    f.write_all(serde_json::to_string(&m).expect("sérialisable").as_bytes())?;
+    drop(f);
     std::fs::rename(&tmp, dir.join(MARQUEUR))
 }
 
@@ -68,6 +92,7 @@ pub fn ouvert_ailleurs(dir: &Path) -> Option<Marqueur> {
         None => Some(Marqueur {
             pid: 0,
             depuis: String::new(),
+            pont: None,
         }),
     }
 }
@@ -156,6 +181,7 @@ mod tests {
         let m = Marqueur {
             pid: pid_mort(),
             depuis: "2026-12-14T10:00:00+01:00".into(),
+            pont: None,
         };
         std::fs::write(d.join(MARQUEUR), serde_json::to_string(&m).unwrap()).unwrap();
         assert!(!pid_vivant(m.pid));
@@ -168,10 +194,38 @@ mod tests {
         let m = Marqueur {
             pid: pid_mort(),
             depuis: String::new(),
+            pont: None,
         };
         std::fs::write(d.join(MARQUEUR), serde_json::to_string(&m).unwrap()).unwrap();
         retirer(&d);
         assert!(d.join(MARQUEUR).exists());
+    }
+
+    #[test]
+    fn le_marqueur_porte_le_pont_et_ne_se_lit_que_par_la_personne() {
+        let d = dossier("pont");
+        let acces = crate::pont::Acces {
+            adresse: "/tmp/x.sock".into(),
+            jeton: "ab".repeat(32),
+        };
+        poser_avec(&d, Some(&acces)).unwrap();
+        assert_eq!(lire(&d).unwrap().pont, Some(acces));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(d.join(MARQUEUR))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(
+                mode & 0o077,
+                0,
+                "le jeton n'est lisible que par la personne"
+            );
+        }
+        // Un marqueur d'avant le pont se lit encore, sans pont.
+        std::fs::write(d.join(MARQUEUR), r#"{"pid":1,"depuis":""}"#).unwrap();
+        assert_eq!(lire(&d).unwrap().pont, None);
     }
 
     #[test]

@@ -74,6 +74,8 @@ import {
   mentionsPhotos,
 } from "./bridge";
 import { creerEcrivain } from "./autosave";
+import { BandeauIA } from "./BandeauIA";
+import { usePontIA } from "./usePontIA";
 import { ouvertureDuFeuilletage } from "./envoi";
 import {
   Album,
@@ -878,6 +880,20 @@ export default function App() {
       };
     });
   }, []);
+
+  // Le pont vers l'IA (D6) : les gestes du serveur MCP sur l'album ouvert,
+  // un pas d'historique chacun (« IA : … »), annulables par ⌘Z.
+  const dossierRef = useRef<string | null>(null);
+  dossierRef.current = opened?.dir ?? null;
+  const iaActive = usePontIA({
+    setHist,
+    courante: () => histRef.current,
+    dossier: () => dossierRef.current,
+    cap: HISTORY_CAP,
+    ecrire,
+    apresGeste: () => setSelected(null),
+    dire: setStatus,
+  });
 
   // The report screen's own state, read from callbacks that must not be
   // rebuilt every time a proposal is swapped in.
@@ -3274,6 +3290,7 @@ export default function App() {
 
   return (
     <div className={"app" + (echecEcriture ? " echec-ecriture" : "")}>
+      <BandeauIA actif={iaActive} />
       {lateral && (
         <Lateral
           album={album}

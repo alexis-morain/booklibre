@@ -39,6 +39,7 @@ pub mod pdf;
 pub mod pdfx;
 pub mod pipeline;
 pub mod places;
+pub mod pont;
 pub mod prevol;
 pub mod print;
 pub mod printer;

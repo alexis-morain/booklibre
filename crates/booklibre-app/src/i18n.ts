@@ -686,6 +686,11 @@ export const FR = {
 
   // -- messages d'état et erreurs
   "etat.enregistre": "Enregistré",
+  // -- le pont vers l'IA (D6) : ce que l'IA fait de l'album ouvert
+  "ia.bandeau": "Votre IA modifie cet album",
+  "ia.geste": "IA : {libelle}",
+  "ia.annule": "IA : annulé, {libelle}",
+  "ia.refait": "IA : rétabli, {libelle}",
   "etat.titre.modifie": "Titre modifié",
   "etat.colophon.ajoute": "Page de colophon ajoutée : le prévol recompte les pages",
   "etat.colophon.retire": "Page de colophon retirée",
@@ -2287,6 +2292,10 @@ export const EN: Record<Cle, string> = {
   "erreur.detail": "Technical detail",
 
   "etat.enregistre": "Saved",
+  "ia.bandeau": "Your AI is editing this album",
+  "ia.geste": "AI: {libelle}",
+  "ia.annule": "AI: undone, {libelle}",
+  "ia.refait": "AI: redone, {libelle}",
   "etat.titre.modifie": "Title changed",
   "etat.colophon.ajoute": "Colophon page added: the preflight recounts the pages",
   "etat.colophon.retire": "Colophon page removed",

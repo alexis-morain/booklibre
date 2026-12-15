@@ -2072,10 +2072,37 @@ chacune) et un `s-<id>.json` par entrée ; une écriture vide la pile de refaire
 change rien n'écrit rien. `recompose_album` pose son instantané avant que `recomposer` n'écrive
 et le retire s'il échoue. `export_pdf` n'écrit pas `album.json` mais passe le marqueur.
 
-**Le marqueur** `.booklibre-ouvert` (`core::ouvert`, JSON `{pid, depuis}`) : l'app le pose
-dans `ouvrir` (`changer_de_marqueur`, `AppState.marque`), le passe à l'album suivant, le
-retire par la commande `fermer_album` (appelée par `closeAlbum`) et à `RunEvent::Exit`. Un
-PID mort ne bloque rien, un marqueur illisible bloque. Lecture toujours permise.
+**Le marqueur** `.booklibre-ouvert` (`core::ouvert`, JSON `{pid, depuis, pont?}`, `0600`) : l'app le
+pose dans `ouvrir` (`changer_de_marqueur` → `src-tauri/src/pont.rs::poser`, `AppState.marque`), le
+passe à l'album suivant, le retire par la commande `fermer_album` (appelée par `closeAlbum`) et à
+`RunEvent::Exit`. Un PID mort ne bloque rien, un marqueur illisible bloque.
+
+**Le pont (D6, I-s2) : l'album ouvert s'édite par l'app.** `core::pont` porte le canal, le même
+des deux côtés : socket Unix dans `$TMPDIR/booklibre-pont-<uid>/` (`0700`, socket `0600`, uid du
+pair vérifié des deux côtés, adresse refusée hors de ce dossier), tube nommé
+`\\.\pipe\booklibre-pont-…` sous Windows (liste d'accès `D:P(A;;GA;;;OW)`, clients distants refusés,
+première instance exclusive, une instance toujours en attente, le client vérifie que le serveur du
+tube est le PID du marqueur). Aucune écoute réseau. Jeton de 256 bits (`getrandom`) dans le
+marqueur, comparé en temps constant ; une ligne JSON par sens, une demande par connexion,
+64 Mo au plus. L'app ouvre l'écoute avec l'album (`pont::poser`), la ferme avec lui ; chaque
+demande passe une à une (`TOUR`) à la fenêtre par l'événement `mcp-demande` (avec `expire`), la
+fenêtre répond par `mcp_repondre`. **Le geste est calculé par le serveur**, avec le noyau, sur
+l'album que l'app lui donne (`lire`, avec sa révision) ; l'app l'adopte (`poser`) comme un pas de
+son historique si la révision n'a pas bougé, sinon `conflit` et le serveur recommence (8 essais,
+`ecriture::retoucher_par_l_app`). La révision est l'identité de l'objet album
+(`pontIA.ts::revisionDe`, `WeakMap`), l'étiquette « IA : … » aussi (`etiquetteDe`) : `History`
+n'a pas changé de forme. `usePontIA.ts` lit et pose dans un `flushSync(setHist(…))` (la dernière
+retouche de la main, même non dessinée), répond, puis écrit (`ecrivain.maintenant`) avant la
+demande suivante, et émet `mcp-geste {outil, libelle}`. `undo`/`redo` du serveur ne défont que
+les pas de l'IA (`last_change_by_hand`), `history` montre ceux des deux, `export_pdf` demande
+`enregistrer` d'abord, `recompose_album` est refusé app ouverte. Les lectures passent par l'app,
+le disque en repli (`app::lire_courant`). Délais courts (le serveur quitte dès que son entrée se ferme) : 6 s côté fenêtre, 8 s côté serveur
+(`BOOKLIBRE_MCP_DELAI_APP_MS` pour les tests), puis `app_not_responding`. Une app sans pont
+(ancienne, ou édition `mas`, qui n'ouvre pas de pont) garde le refus `album_open_in_app`.
+Protocole : `src/pont.fixture.json`, rejoué par `pontIA.test.ts`, parlé par la fausse app de
+`booklibre-mcp/tests/pont.rs` (parité de chaque outil d'écriture, app ouverte contre fermée),
+que `check.sh` rejoue aussi sur `booklibre-app --mcp` (`BOOKLIBRE_MCP_APP`). `mcp-geste` porte
+`pontIA.ts::chargeDuGeste`, que l'onglet IA lit (`ia.ts::lireGeste`) pour passer à « connectée ».
 
 **Les gestes viennent du noyau** (`booklibre-core::edition`, V2-s1/s2), tenus égaux à
 `edits.ts` par 580 vecteurs de parité (voir `docs/mcp-v2-notes.md`) ; le serveur y ajoute ses

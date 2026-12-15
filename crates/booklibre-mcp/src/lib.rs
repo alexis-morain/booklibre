@@ -7,13 +7,16 @@
 //! Il expose `booklibre-core` en outils pour qu'un assistant compose, lise,
 //! corrige et exporte un album. Aucun réseau : ni commande, ni devis, ni
 //! aperçu publié. Tout ce qu'il écrit est sous ses racines (`--racine`), et
-//! jamais dans un album que l'app tient ouvert.
+//! jamais l'`album.json` d'un album que l'app tient ouvert : celui-là passe
+//! par l'app (`app`, le pont).
 
+mod app;
 mod ecriture;
 mod en;
 mod en_phrases;
 mod erreur;
 mod essai;
+mod libelles;
 mod maquette;
 mod ops;
 mod outils;

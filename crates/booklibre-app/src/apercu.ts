@@ -9,6 +9,7 @@
 // est l'avant découpé dans la feuille de couverture (`lecture.ts::decoupeAvant`,
 // sans fond perdu). Aucune photographie n'est lue ici, et aucune vignette.
 
+import { garderEtiquette } from "./pontIA";
 import { type Album, type CoverSheet, coverSheet } from "./album";
 import type { Printer } from "./bridge";
 import { PAPIER, versHex } from "./couleur";
@@ -407,9 +408,10 @@ export function avecApercuPartout<H extends { album: Album; past: Album[]; futur
   h: H,
   lien: LienApercu | null,
 ): H {
-  const album = avecApercu(h.album, lien);
-  const past = h.past.map((a) => avecApercu(a, lien));
-  const future = h.future.map((a) => avecApercu(a, lien));
+  // Les pas de l'IA gardent leur étiquette (`pontIA.ts`) à travers la copie.
+  const album = garderEtiquette(h.album, avecApercu(h.album, lien));
+  const past = h.past.map((a) => garderEtiquette(a, avecApercu(a, lien)));
+  const future = h.future.map((a) => garderEtiquette(a, avecApercu(a, lien)));
   const inchange =
     album === h.album && past.every((a, i) => a === h.past[i]) && future.every((a, i) => a === h.future[i]);
   return inchange ? h : { ...h, album, past, future };
