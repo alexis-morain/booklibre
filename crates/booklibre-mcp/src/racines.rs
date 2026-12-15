@@ -3,6 +3,7 @@
 //! la comparaison. Le dossier de photos que lit `compose_album` est la seule
 //! exception, et il n'est que lu.
 
+use crate::erreur::Erreur;
 use std::path::{Component, Path, PathBuf};
 
 pub struct Racines {
@@ -48,30 +49,50 @@ impl Racines {
         self.liste.iter().any(|r| p.starts_with(r))
     }
 
-    fn hors(&self, demande: &str) -> String {
-        format!(
-            "{demande} is outside the allowed roots ({}). Start the server with --racine <folder> to allow it.",
-            self.liste
-                .iter()
-                .map(|r| r.display().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
+    fn hors(&self, demande: &str) -> Erreur {
+        Erreur::new(
+            "outside_roots",
+            format!(
+                "{demande} is outside the allowed roots ({}). Start the server with --racine <folder> to allow it.",
+                self.liste
+                    .iter()
+                    .map(|r| r.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         )
     }
 
-    /// Le dossier d'un album existant : un chemin absolu, ou un nom relatif
-    /// à une racine. Refusé hors des racines, sans `album.json`, ou absent.
-    pub fn album(&self, demande: &str) -> Result<PathBuf, String> {
+    /// Le dossier d'un album existant : un chemin absolu, ou un nom de dossier
+    /// (ou un chemin relatif) à chercher sous les racines. **Un nom qui désigne
+    /// deux albums est refusé** (`album_ambiguous`, avec les chemins parmi
+    /// lesquels choisir) : le serveur ne devine jamais lequel écrire. Refusé
+    /// aussi hors des racines, sans `album.json`, ou absent.
+    pub fn album(&self, demande: &str) -> Result<PathBuf, Erreur> {
         if demande.trim().is_empty() {
-            return Err("album: empty path".into());
+            return Err(Erreur::argument(
+                "album",
+                "empty. Give a folder name (list_albums lists them) or an absolute path.",
+            ));
         }
         let p = Path::new(demande);
-        let candidats: Vec<PathBuf> = if p.is_absolute() {
+        let mut candidats: Vec<PathBuf> = if p.is_absolute() {
             vec![p.to_path_buf()]
         } else {
             self.liste.iter().map(|r| r.join(p)).collect()
         };
+        // Un nom seul peut aussi être celui d'une racine qui est elle-même un album.
+        if !p.is_absolute() && p.components().count() == 1 {
+            candidats.extend(
+                self.liste
+                    .iter()
+                    .filter(|r| r.file_name().is_some_and(|n| n == p.as_os_str()))
+                    .cloned(),
+            );
+        }
         let mut hors = false;
+        let mut sans_album = false;
+        let mut trouvees: Vec<PathBuf> = Vec::new();
         for c in candidats {
             let Ok(canon) = c.canonicalize() else {
                 continue;
@@ -89,25 +110,52 @@ impl Racines {
                 canon
             };
             if !dir.join("album.json").is_file() {
-                return Err(format!("{demande}: no album.json in this folder"));
+                sans_album = true;
+                continue;
             }
-            return Ok(dir);
+            if !trouvees.contains(&dir) {
+                trouvees.push(dir);
+            }
         }
-        if hors {
-            return Err(self.hors(demande));
+        match trouvees.len() {
+            1 => Ok(trouvees.remove(0)),
+            0 if hors => Err(self.hors(demande)),
+            0 if sans_album => Err(Erreur::new(
+                "no_album_here",
+                format!("{demande}: no album.json in this folder. list_albums lists the albums."),
+            )),
+            0 => Err(Erreur::new(
+                "album_not_found",
+                format!("album not found: {demande}. list_albums lists the albums in the roots."),
+            )),
+            _ => {
+                let chemins: Vec<String> = trouvees
+                    .iter()
+                    .map(|t| t.to_string_lossy().to_string())
+                    .collect();
+                Err(Erreur::new(
+                    "album_ambiguous",
+                    format!(
+                        "{demande} names {} albums: pass the absolute path of the one you mean.",
+                        chemins.len()
+                    ),
+                )
+                .avec(serde_json::json!({"candidates": chemins})))
+            }
         }
-        Err(format!("album not found: {demande}"))
     }
 
     /// Le dossier où composer un album neuf. `demande` absent : un dossier
     /// neuf dans la première racine, nommé d'après les photos (`-2`, `-3`…
     /// s'il est pris). Donné : son parent doit exister sous une racine, et le
     /// dossier ne doit pas déjà porter un album. Jamais créé ici.
-    pub fn nouveau(&self, demande: Option<&str>, nom: &str) -> Result<PathBuf, String> {
-        let premiere = self
-            .liste
-            .first()
-            .ok_or("no root to write the album in: start the server with --racine <folder>")?;
+    pub fn nouveau(&self, demande: Option<&str>, nom: &str) -> Result<PathBuf, Erreur> {
+        let premiere = self.liste.first().ok_or_else(|| {
+            Erreur::new(
+                "no_root",
+                "no root to write the album in: start the server with --racine <folder>",
+            )
+        })?;
         let Some(demande) = demande else {
             let base = nom_propre(nom);
             for i in 1.. {
@@ -136,19 +184,28 @@ impl Racines {
         let parent = p
             .parent()
             .and_then(|d| d.canonicalize().ok())
-            .ok_or_else(|| format!("{demande}: its parent folder does not exist"))?;
+            .ok_or_else(|| {
+                Erreur::argument(
+                    "out",
+                    format!("{demande}: its parent folder does not exist"),
+                )
+            })?;
         let cible = parent.join(fin);
         let cible = cible.canonicalize().unwrap_or(cible);
         if !self.dedans(&cible) {
             return Err(self.hors(demande));
         }
         if cible.join("album.json").exists() {
-            return Err(format!(
-                "{demande} already holds an album: an album is never written over another"
+            return Err(Erreur::argument(
+                "out",
+                format!("{demande} already holds an album: an album is never written over another"),
             ));
         }
         if cible.exists() && !cible.is_dir() {
-            return Err(format!("{demande} is a file, not a folder"));
+            return Err(Erreur::argument(
+                "out",
+                format!("{demande} is a file, not a folder"),
+            ));
         }
         Ok(cible)
     }

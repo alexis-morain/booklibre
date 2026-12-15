@@ -160,7 +160,7 @@ pub fn rendre(dir: &Path, album: &Album, i: usize) -> Result<Maquette, String> {
                 legende.push(serde_json::json!({
                     "n": n, "kind": "photo", "src": src,
                     "thumbnail": v.is_some(),
-                    "rect_mm": rect_json(&o.rect), "angle": o.angle,
+                    "box": rect_json(&o.rect, g.media_h), "angle": o.angle,
                 }));
                 etiqueter(&mut img, &r, &o.rect, n);
             }
@@ -172,7 +172,7 @@ pub fn rendre(dir: &Path, album: &Album, i: usize) -> Result<Maquette, String> {
                     "n": n, "kind": nom,
                     "color": format!("#{:02x}{:02x}{:02x}", couleur[0], couleur[1], couleur[2]),
                     "text": texte_de(role),
-                    "rect_mm": rect_json(&o.rect), "angle": o.angle,
+                    "box": rect_json(&o.rect, g.media_h), "angle": o.angle,
                 }));
             }
         }
@@ -201,8 +201,10 @@ pub fn rendre(dir: &Path, album: &Album, i: usize) -> Result<Maquette, String> {
     })
 }
 
-fn rect_json(r: &Rect) -> serde_json::Value {
-    serde_json::json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h})
+/// La boîte dans le repère des outils (origine en haut à gauche, voir
+/// `repere`), comme `read_spread` la rend.
+fn rect_json(r: &Rect, media_h: f64) -> serde_json::Value {
+    crate::repere::Repere { hauteur: media_h }.boite_json(r)
 }
 
 /// Les pixels d'image que couvre la boîte (tournée, bord compris), et pour

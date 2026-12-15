@@ -1,11 +1,18 @@
 //! Ce que fait chaque outil, sans rien savoir du protocole : des fonctions
 //! de `booklibre-core`, appelées dans les racines, sur le chemin d'écriture.
-//! Les planches et les cases se comptent à partir de 1, comme dans la CLI.
+//! Les planches, les cases et les objets se comptent à partir de 1, les
+//! longueurs se donnent dans le repère de `repere` (millimètres, origine en
+//! haut à gauche).
 
 use crate::ecriture;
+use crate::en;
+use crate::erreur::{indice, Erreur};
+use crate::ops::{self, Ctx, Op};
 use crate::racines::Racines;
+use crate::repere::{self, Repere};
 use booklibre_core::edition;
-use booklibre_core::model::Album;
+use booklibre_core::model::{Album, Contenu};
+use booklibre_core::pdf::Rect;
 use booklibre_core::printer::PrinterProfile;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -15,7 +22,7 @@ pub enum Reponse {
     Image { png: Vec<u8>, texte: String },
 }
 
-pub type R = Result<Reponse, String>;
+pub type R = Result<Reponse, Erreur>;
 
 fn ok(v: Value) -> R {
     Ok(Reponse::Json(v))
@@ -25,65 +32,55 @@ fn chemin(p: &Path) -> String {
     p.to_string_lossy().to_string()
 }
 
-/// La planche `n` (à partir de 1) en indice, ou un refus qui dit l'étendue.
-fn indice(album: &Album, n: usize) -> Result<usize, String> {
-    if n == 0 || n > album.spreads.len() {
-        return Err(format!(
-            "spread {n} out of range: this album has spreads 1 to {}",
-            album.spreads.len()
-        ));
-    }
-    Ok(n - 1)
+fn nom_du_dossier(dir: &Path) -> String {
+    dir.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default()
 }
 
-fn profil(id: Option<&str>) -> Result<&'static PrinterProfile, String> {
+fn profil(id: Option<&str>) -> Result<&'static PrinterProfile, Erreur> {
     let id = id.unwrap_or(booklibre_core::printer::PROFIL_DEFAUT);
     PrinterProfile::par_id(id).ok_or_else(|| {
-        format!(
-            "unknown printer profile: {id} (known: {})",
-            PrinterProfile::tous()
-                .iter()
-                .map(|p| p.id)
-                .collect::<Vec<_>>()
-                .join(", ")
+        Erreur::new(
+            "unknown_printer_profile",
+            format!(
+                "unknown printer profile: {id} (known: {})",
+                PrinterProfile::tous()
+                    .iter()
+                    .map(|p| p.id)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         )
     })
 }
 
-fn langue(code: Option<&str>) -> Result<booklibre_core::langue::Langue, String> {
+fn langue(code: Option<&str>) -> Result<booklibre_core::langue::Langue, Erreur> {
     let code = code.unwrap_or("fr");
     booklibre_core::langue::Langue::par_code(code)
-        .ok_or_else(|| format!("unknown language: {code} (fr, en)"))
+        .ok_or_else(|| Erreur::argument("language", format!("{code:?} is not known: fr or en")))
 }
 
-fn densite(id: &str) -> Result<booklibre_core::layout::Densite, String> {
-    booklibre_core::layout::Densite::par_id(id)
-        .ok_or_else(|| format!("unknown density: {id} (aeree, equilibree, dense)"))
+fn densite(id: &str) -> Result<booklibre_core::layout::Densite, Erreur> {
+    booklibre_core::layout::Densite::par_id(id).ok_or_else(|| {
+        Erreur::argument(
+            "density",
+            format!("{id:?} is not known: aeree, equilibree or dense"),
+        )
+    })
 }
 
-fn erreur(e: anyhow::Error) -> String {
-    format!("{e:#}")
-}
-
-/// Le rapport de prévol tel que le moteur le rend, plus un `slot` compté à
-/// partir de 1 à côté de chaque `case` (que le moteur compte à partir de 0) :
-/// c'est ce que `set_caption` attend. `planche` y compte déjà à partir de 1.
-fn prevol_json(rapport: &booklibre_core::prevol::PrevolReport) -> Value {
-    let mut v = serde_json::to_value(rapport).unwrap_or(Value::Null);
-    if let Some(defauts) = v.get_mut("defauts").and_then(Value::as_array_mut) {
-        for d in defauts {
-            if let Some(c) = d.get("case").and_then(Value::as_u64) {
-                d["slot"] = json!(c + 1);
-            }
-        }
+/// Les dates de la première et de la dernière photo, quand la composition les a
+/// notées (`colophon`).
+fn dates(a: &Album) -> (Option<String>, Option<String>) {
+    match &a.colophon {
+        Some(f) => (
+            f.debut.map(|d| d.format("%Y-%m-%d").to_string()),
+            f.fin.map(|d| d.format("%Y-%m-%d").to_string()),
+        ),
+        None => (None, None),
     }
-    v
 }
-
-const NOTE_PREVOL: &str = "`planche` is the spread number from 1, as in these tools; `case` is \
-                           the engine's slot index from 0, and `slot` the same slot from 1, \
-                           as set_caption takes it. `bloquant` issues stop the printer; the \
-                           others are warnings, or (resolution) the author's call.";
 
 // ---------------------------------------------------------------------------
 // Lecture
@@ -102,15 +99,24 @@ pub fn list_albums(racines: &Racines) -> R {
                     .to_rfc3339()
             });
             let v = match ecriture::lire(&dir) {
-                Ok(a) => json!({
-                    "path": chemin(&dir),
-                    "title": a.title,
-                    "format": booklibre_core::format::nom(a.trim_mm),
-                    "spreads": a.spreads.len(),
-                    "modified": quand,
-                    "open_in_app": booklibre_core::ouvert::ouvert_ailleurs(&dir).is_some(),
+                Ok(a) => {
+                    let (premiere, derniere) = dates(&a);
+                    json!({
+                        "folder": nom_du_dossier(&dir),
+                        "path": chemin(&dir),
+                        "title": a.title,
+                        "format": booklibre_core::format::nom(a.trim_mm),
+                        "spreads": a.spreads.len(),
+                        "first_photo_date": premiere,
+                        "last_photo_date": derniere,
+                        "modified": quand,
+                        "open_in_app": booklibre_core::ouvert::ouvert_ailleurs(&dir).is_some(),
+                    })
+                }
+                Err(e) => json!({
+                    "folder": nom_du_dossier(&dir), "path": chemin(&dir),
+                    "modified": quand, "problem": e.message,
                 }),
-                Err(e) => json!({"path": chemin(&dir), "modified": quand, "problem": e}),
             };
             (modif, v)
         })
@@ -119,12 +125,31 @@ pub fn list_albums(racines: &Racines) -> R {
     ok(json!({
         "roots": racines.liste().iter().map(|r| chemin(r)).collect::<Vec<_>>(),
         "albums": albums.into_iter().map(|(_, v)| v).collect::<Vec<_>>(),
+        "note": "Name an album by its `folder` (or its absolute `path`) in every other tool.",
     }))
+}
+
+fn type_d_objet(c: &Contenu) -> &'static str {
+    match c {
+        Contenu::Texte { .. } => "text",
+        Contenu::Ornement { .. } => "ornament",
+        Contenu::Sticker { .. } => "sticker",
+        _ => "map",
+    }
 }
 
 pub fn read_album(racines: &Racines, album: &str) -> R {
     let dir = racines.album(album)?;
     let a = ecriture::lire(&dir)?;
+    let slots = || a.spreads.iter().flat_map(|s| s.slots.iter());
+    let numeros = |f: &dyn Fn(&booklibre_core::model::Spread) -> bool| -> Vec<usize> {
+        a.spreads
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| f(s))
+            .map(|(i, _)| i + 1)
+            .collect()
+    };
     let chapitres: Vec<Value> = a
         .spreads
         .iter()
@@ -136,8 +161,31 @@ pub fn read_album(racines: &Racines, album: &str) -> R {
                 .map(|c| json!({"spread": i + 1, "title": c}))
         })
         .collect();
-    let slots = || a.spreads.iter().flat_map(|s| s.slots.iter());
+    let (premiere, derniere) = dates(&a);
+    let planches: Vec<Value> = a
+        .spreads
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            json!({
+                "spread": i + 1,
+                "layout": s.template,
+                "photos": s.slots.len(),
+                "free_objects": s.objets.len(),
+                "edited": s.edited,
+                "locked": s.locked,
+            })
+        })
+        .collect();
+    let avec_fond: Vec<Value> = a
+        .spreads
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.fond_gauche.is_some() || s.fond_droite.is_some())
+        .map(|(i, s)| json!({"spread": i + 1, "left": s.fond_gauche, "right": s.fond_droite}))
+        .collect();
     ok(json!({
+        "folder": nom_du_dossier(&dir),
         "path": chemin(&dir),
         "title": a.title,
         "schema_version": a.version,
@@ -148,17 +196,24 @@ pub fn read_album(racines: &Racines, album: &str) -> R {
         "theme": a.theme,
         "font": a.police.as_ref().map(|p| &p.nom),
         "title_font": a.police_titres.as_ref().map(|p| &p.nom),
+        "first_photo_date": premiere,
+        "last_photo_date": derniere,
         "spreads": a.spreads.len(),
         "photos": slots().count(),
         "photo_captions": slots().filter(|s| s.caption.as_deref().is_some_and(|c| !c.is_empty())).count(),
         "captions_setting": a.legendes,
         "chapters": chapitres,
-        "edited_spreads": a.spreads.iter().filter(|s| s.edited).count(),
-        "locked_spreads": a.spreads.iter().filter(|s| s.locked).count(),
+        "edited_spreads": numeros(&|s| s.edited),
+        "locked_spreads": numeros(&|s| s.locked),
         "cover": a.cover.as_ref().map(|c| json!({
-            "title": c.title, "subtitle": c.subtitle,
+            "title": c.title, "subtitle": c.subtitle, "back_text": c.back_text,
             "photo": c.photo.as_ref().map(|p| &p.src), "background": c.fond,
         })),
+        "half_title": edition::has_garde(&a),
+        "colophon": edition::has_colophon(&a),
+        "page_backgrounds": avec_fond,
+        "adjusted_photos": a.reglages.len(),
+        "spread_list": planches,
         "open_in_app": booklibre_core::ouvert::ouvert_ailleurs(&dir).is_some(),
     }))
 }
@@ -166,24 +221,108 @@ pub fn read_album(racines: &Racines, album: &str) -> R {
 pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
     let dir = racines.album(album)?;
     let a = ecriture::lire(&dir)?;
-    let i = indice(&a, spread)?;
-    // La même source que `--dump-scene`.
-    let scene = booklibre_core::scene::album(&a).swap_remove(i);
-    let s = &a.spreads[i];
+    let i = indice("spread", spread, a.spreads.len())?;
     let g = booklibre_core::pdf::geometry(&a);
+    let rep = Repere::de(&g);
+    // La même source que `--dump-scene`.
+    let sc = booklibre_core::scene::album(&a).swap_remove(i);
+    let s = &a.spreads[i];
+    let mut scene = serde_json::to_value(&sc).unwrap_or(Value::Null);
+    repere::scene_haut_gauche(&mut scene, &rep);
+    // La boîte de chaque case, et ce que le moteur a replié pour chaque bloc.
+    let mut cases: std::collections::BTreeMap<usize, Value> = Default::default();
+    let mut blocs: std::collections::BTreeMap<usize, (bool, bool)> = Default::default();
+    for o in &sc.objects {
+        match &o.role {
+            booklibre_core::scene::Role::Photo { cell, .. } => {
+                cases.insert(*cell, rep.boite_json(&o.rect));
+            }
+            booklibre_core::scene::Role::FreeText {
+                index,
+                overflow,
+                trop_large,
+                ..
+            } => {
+                blocs.insert(*index, (*overflow, *trop_large));
+            }
+            _ => {}
+        }
+    }
+    let objets: Vec<Value> = s
+        .objets
+        .iter()
+        .enumerate()
+        .map(|(k, o)| {
+            let mut v = json!({
+                "object": k + 1,
+                "kind": type_d_objet(&o.contenu),
+                "box": rep.boite_json(&Rect { x: o.x, y: o.y, w: o.w, h: o.h }),
+                "angle": o.angle,
+                "color": o.couleur,
+            });
+            match &o.contenu {
+                Contenu::Texte {
+                    texte,
+                    taille_pt,
+                    alignement,
+                    ..
+                } => {
+                    v["text"] = json!(texte);
+                    v["size_pt"] = json!(taille_pt);
+                    v["align"] = json!(match alignement {
+                        booklibre_core::model::Alignement::Gauche => "left",
+                        booklibre_core::model::Alignement::Centre => "center",
+                        booklibre_core::model::Alignement::Droite => "right",
+                    });
+                    if let Some((trop_haut, trop_large)) = blocs.get(&k) {
+                        v["text_overflows_box"] = json!(trop_haut);
+                        v["word_wider_than_box"] = json!(trop_large);
+                    }
+                }
+                Contenu::Ornement { pack, id } | Contenu::Sticker { pack, id } => {
+                    v["pack"] = json!(pack);
+                    v["id"] = json!(id);
+                }
+                _ => {}
+            }
+            v
+        })
+        .collect();
+    let pages = |droite| {
+        edition::gardes_de_pose(&a, i, droite)
+            .map(|g| rep.boite_json(&g.page))
+            .unwrap_or(Value::Null)
+    };
+    let slots: Vec<Value> = s
+        .slots
+        .iter()
+        .enumerate()
+        .map(|(k, sl)| {
+            json!({
+                "slot": k + 1, "src": sl.src, "caption": sl.caption, "mention": sl.mention,
+                "focal": sl.focal, "zoom": sl.zoom, "box": cases.get(&k),
+                "adjustments": a.reglages.get(&sl.src).map(|r| json!({
+                    "exposure": r.expo, "contrast": r.contraste, "black_and_white": r.nb,
+                })),
+            })
+        })
+        .collect();
     ok(json!({
         "spread": spread,
-        "template": s.template,
+        "layout": s.template,
         "edited": s.edited,
         "locked": s.locked,
         "chapter_title": s.caption,
-        "slots": s.slots.iter().enumerate().map(|(k, sl)| json!({
-            "slot": k + 1, "src": sl.src, "caption": sl.caption, "mention": sl.mention,
-            "focal": sl.focal, "zoom": sl.zoom,
-        })).collect::<Vec<_>>(),
+        "page_text": s.text,
         "background": {"left": s.fond_gauche, "right": s.fond_droite},
-        "units": "millimetres, origin at the bottom-left of the spread's media box (bleed included); the fold is at x = media_w / 2",
-        "media_mm": {"w": g.media_w, "h": g.media_h, "bleed": g.bleed},
+        "units": repere::UNITES,
+        "sheet": {
+            "w": repere::arrondi(g.media_w), "h": repere::arrondi(g.media_h),
+            "bleed": g.bleed, "fold_x": repere::arrondi(g.media_w / 2.0),
+            "left_page_content": pages(false), "right_page_content": pages(true),
+        },
+        "slots": slots,
+        "free_objects": objets,
         "scene": scene,
     }))
 }
@@ -191,15 +330,18 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
 pub fn view_spread(racines: &Racines, album: &str, spread: usize) -> R {
     let dir = racines.album(album)?;
     let a = ecriture::lire(&dir)?;
-    let i = indice(&a, spread)?;
-    let m = crate::maquette::rendre(&dir, &a, i)?;
+    let i = indice("spread", spread, a.spreads.len())?;
+    let m = crate::maquette::rendre(&dir, &a, i).map_err(|e| Erreur::new("render_error", e))?;
     let texte = format!(
         "This is a mockup of spread {spread}, not the printed page: the PDF is the reference \
          (export_pdf). Photos are their thumbnails at their crop, without colour adjustments; \
          texts and free objects are numbered colour blocks, with no font rendering; the dotted \
-         frame is the trim, the dotted vertical line the fold. {}×{} px.\nBlocks: {}",
+         frame is the trim, the dotted vertical line the fold. {}×{} px, so one pixel is \
+         {:.4} mm; coordinates in the block list below follow the image ({}).\nBlocks: {}",
         m.largeur,
         m.hauteur,
+        booklibre_core::pdf::geometry(&a).media_w / f64::from(m.largeur),
+        repere::UNITES,
         serde_json::to_string(&m.legende).unwrap_or_default()
     );
     Ok(Reponse::Image { png: m.png, texte })
@@ -209,8 +351,8 @@ pub fn preflight(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     let dir = racines.album(album)?;
     let p = profil(profile)?;
     // Comme la fenêtre : l'album seul, sans juger les PDF posés à côté.
-    let rapport = booklibre_core::prevol::prevol_album(&dir, p).map_err(erreur)?;
-    ok(json!({"profile": p.id, "report": prevol_json(&rapport), "note": NOTE_PREVOL}))
+    let rapport = booklibre_core::prevol::prevol_album(&dir, p).map_err(Erreur::moteur)?;
+    ok(json!({"profile": p.id, "report": en::prevol(&rapport), "note": en::NOTE_PREVOL}))
 }
 
 pub fn list_reserve(racines: &Racines, album: &str, spread: Option<usize>) -> R {
@@ -218,8 +360,9 @@ pub fn list_reserve(racines: &Racines, album: &str, spread: Option<usize>) -> R 
     let a = ecriture::lire(&dir)?;
     match spread {
         Some(n) => {
-            let i = indice(&a, n)?;
-            let r = booklibre_core::reserve::reserve_classee(&dir, &a, i, None).map_err(erreur)?;
+            let i = indice("spread", n, a.spreads.len())?;
+            let r = booklibre_core::reserve::reserve_classee(&dir, &a, i, None)
+                .map_err(Erreur::moteur)?;
             ok(json!({
                 "spread": n,
                 "candidates": r.candidats.iter().enumerate().map(|(k, c)| {
@@ -231,55 +374,156 @@ pub fn list_reserve(racines: &Racines, album: &str, spread: Option<usize>) -> R 
             }))
         }
         None => {
-            let curation: Vec<booklibre_core::model::Discard> =
-                std::fs::read_to_string(dir.join("curation.json"))
-                    .ok()
-                    .and_then(|t| serde_json::from_str(&t).ok())
-                    .unwrap_or_default();
-            let posees: std::collections::HashSet<&str> = a
-                .spreads
-                .iter()
-                .flat_map(|s| s.slots.iter().map(|sl| sl.src.as_str()))
-                .collect();
+            let entrees = ops::reserve(&dir, &a);
             ok(json!({
-                "discarded": curation.iter().filter(|d| !posees.contains(d.src.as_str()))
-                    .enumerate().map(|(k, d)| json!({
-                        "rank": k + 1, "src": d.src, "reason": d.reason, "kept_instead": d.kept,
-                    })).collect::<Vec<_>>(),
-                "note": "In curation order, with the reason the composition left each photo out. \
-                         Pass `spread` for the reserve ranked for one spread.",
+                "photos": entrees.iter().enumerate().map(|(k, e)| json!({
+                    "rank": k + 1,
+                    "src": e.src,
+                    "reason": if e.manual { "removed_by_hand" } else { e.reason.as_str() },
+                    "kept_instead": e.kept,
+                })).collect::<Vec<_>>(),
+                "note": "Every photo the album does not show: left out by the composition (with \
+                         its reason) or removed by hand. Pass `spread` for the reserve ranked for \
+                         one spread. add_photo, place_photo and rescue_photo take `src` from here.",
             }))
         }
     }
 }
 
-pub fn compatible_layouts(racines: &Racines, album: &str, spread: usize) -> R {
+pub fn list_layouts(
+    racines: &Racines,
+    album: &str,
+    spread: usize,
+    include_smaller: bool,
+    limit: Option<usize>,
+) -> R {
     let dir = racines.album(album)?;
     let a = ecriture::lire(&dir)?;
-    let i = indice(&a, spread)?;
-    let srcs: Vec<String> = a.spreads[i].slots.iter().map(|s| s.src.clone()).collect();
-    if srcs.is_empty() {
-        return Err(format!("spread {spread} has no photo"));
+    let i = indice("spread", spread, a.spreads.len())?;
+    let s = &a.spreads[i];
+    let n = s.slots.len();
+    let choix = edition::template_choices(s);
+    // Sans vignettes, la forme des photos ne se lit pas : pas de note.
+    let notes: Option<std::collections::HashMap<String, f64>> =
+        if n > 0 && dir.join("thumbs.json").is_file() {
+            let srcs: Vec<String> = s.slots.iter().map(|x| x.src.clone()).collect();
+            booklibre_core::gabarit::compatibles_srcs(&dir, &srcs)
+                .ok()
+                .map(|v| v.into_iter().map(|(k, t)| (k.to_string(), t)).collect())
+        } else {
+            None
+        };
+    let mut liste: Vec<Value> = choix
+        .iter()
+        .filter(|(nom, cap)| include_smaller || *cap == n || *nom == s.template)
+        .map(|(nom, cap)| {
+            json!({
+                "layout": nom,
+                "cells": cap,
+                "betrayal": notes.as_ref().and_then(|m| m.get(nom)),
+                "fits_photo_shapes": notes.as_ref().map(|m| m.contains_key(nom)),
+            })
+        })
+        .collect();
+    if notes.is_some() {
+        // Les gabarits qui épousent les photos d'abord, le moins infidèle en tête.
+        liste.sort_by(|x, y| {
+            let t = |v: &Value| v["betrayal"].as_f64().unwrap_or(f64::INFINITY);
+            t(x).total_cmp(&t(y))
+        });
     }
-    if !dir.join("thumbs.json").is_file() {
-        return Err(
-            "this album has no thumbnails (thumbs.json): compatible_layouts reads the \
-                    photos' shapes from them. Recompose the album from its photos."
-                .into(),
-        );
-    }
-    let noms = booklibre_core::gabarit::compatibles_srcs(&dir, &srcs).map_err(erreur)?;
+    let total = liste.len();
+    liste.truncate(limit.unwrap_or(30));
     ok(json!({
         "spread": spread,
-        "current": a.spreads[i].template,
-        "layouts": noms.iter().map(|(n, t)| json!({"name": n, "betrayal": t})).collect::<Vec<_>>(),
-        "note": "Changing a spread's layout is not available in this version of the server.",
+        "current_layout": s.template,
+        "photos_on_spread": n,
+        "total_matching": total,
+        "layouts": liste,
+        "note": "change_layout accepts exactly these names (and, with include_smaller, the ones \
+                 with fewer cells, which drop photos). `betrayal` 0 is a perfect fit for the \
+                 photos' shapes; it is null when the album has no thumbnails.",
+    }))
+}
+
+pub fn list_decor(kind: Option<&str>, theme: Option<&str>) -> R {
+    let c = edition::catalogue();
+    let garde = |themes: &[String]| theme.is_none_or(|t| themes.iter().any(|x| x == t));
+    let stickers = matches!(kind, None | Some("stickers"));
+    let ornements = matches!(kind, None | Some("ornaments"));
+    if !stickers && !ornements {
+        return Err(Erreur::argument(
+            "kind",
+            "is not known: stickers or ornaments (or absent for both).",
+        ));
+    }
+    let themes: Vec<String> = booklibre_core::theme::themes()
+        .iter()
+        .map(|t| t.id.clone())
+        .collect();
+    ok(json!({
+        "themes": themes,
+        "stickers": if stickers { c.stickers.iter().filter(|s| garde(&s.themes)).map(|s| json!({
+            "pack": s.pack, "sticker": s.id, "title": s.titre_en, "title_fr": s.titre_fr,
+            "width_over_height": repere::arrondi(s.rapport), "themes": s.themes,
+        })).collect::<Vec<_>>() } else { vec![] },
+        "ornaments": if ornements { c.ornements.iter().filter(|o| garde(&o.themes)).map(|o| json!({
+            "ornament": o.id, "family": o.famille, "title": o.titre_en, "title_fr": o.titre_fr,
+            "width_over_height": repere::arrondi(o.rapport), "themes": o.themes,
+        })).collect::<Vec<_>>() } else { vec![] },
+        "note": "add_sticker takes `sticker` (and `pack`, default booklibre); add_ornament takes \
+                 `ornament`. `themes` lists the themes that feature the item first; an empty list \
+                 means it is in the general catalogue only. `width_over_height` is the shape of \
+                 the drawing: pass `width` and the height follows.",
+    }))
+}
+
+pub fn history(racines: &Racines, album: &str) -> R {
+    let dir = racines.album(album)?;
+    let i = ecriture::charger(&dir);
+    let ligne = |e: &ecriture::Entree| json!({"id": e.id, "at": e.at, "tool": e.tool, "summary": e.summary});
+    ok(json!({
+        "undo": i.undo.iter().rev().map(ligne).collect::<Vec<_>>(),
+        "redo": i.redo.iter().rev().map(ligne).collect::<Vec<_>>(),
+        "kept": ecriture::GARDER,
+        "note": "`undo` lists the states undo walks back through, newest first: each entry is the \
+                 album as it was just BEFORE that tool ran. `redo` appears after an undo and is \
+                 emptied by any new write.",
     }))
 }
 
 // ---------------------------------------------------------------------------
 // Écriture
 // ---------------------------------------------------------------------------
+
+/// Une ou plusieurs opérations, tout ou rien, un seul instantané d'historique.
+pub fn ecrire(racines: &Racines, album: &str, outil: &str, ops_: Vec<Op>) -> R {
+    let dir = racines.album(album)?;
+    let resume = if ops_.len() == 1 {
+        ops_[0].resume()
+    } else {
+        format!(
+            "{} operations: {}",
+            ops_.len(),
+            ops_.iter().map(Op::nom).collect::<Vec<_>>().join(", ")
+        )
+    };
+    let ctx = Ctx { dir: &dir };
+    let (rapports, change, id) =
+        ecriture::retoucher(&dir, outil, &resume, |a| ops::lot(&ctx, a, &ops_))?;
+    if ops_.len() == 1 {
+        let mut r = rapports.into_iter().next().unwrap_or(Value::Null);
+        r["changed"] = json!(change);
+        r["history_id"] = json!(id);
+        return ok(r);
+    }
+    ok(json!({
+        "applied": ops_.len(),
+        "changed": change,
+        "history_id": id,
+        "operations": rapports,
+    }))
+}
 
 pub struct Composition<'a> {
     pub photos: &'a str,
@@ -294,16 +538,27 @@ pub struct Composition<'a> {
 pub fn compose_album(racines: &Racines, c: Composition) -> R {
     let photos = PathBuf::from(c.photos)
         .canonicalize()
-        .map_err(|e| format!("photos {}: {e}", c.photos))?;
+        .map_err(|e| Erreur::argument("photos", format!("{}: {e}", c.photos)))?;
     if !photos.is_dir() {
-        return Err(format!("photos {}: not a folder", c.photos));
+        return Err(Erreur::argument(
+            "photos",
+            format!("{}: not a folder", c.photos),
+        ));
     }
     // Les mêmes défauts que la CLI.
-    let trim = booklibre_core::format::parse(c.format.unwrap_or("carre-21")).map_err(erreur)?;
+    let trim = booklibre_core::format::parse(c.format.unwrap_or("carre-21")).map_err(|e| {
+        Erreur::argument(
+            "format",
+            format!(
+                "{e:#}. Known: carre-21, carre-30, portrait-20x25, portrait-a4, paysage-a4, \
+                 paysage-28x21, or WIDTHxHEIGHT in millimetres."
+            ),
+        )
+    })?;
     let densite = densite(c.density.unwrap_or("equilibree"))?;
     let spreads = c.spreads.unwrap_or(48);
     if spreads == 0 {
-        return Err("spreads must be at least 1".into());
+        return Err(Erreur::argument("spreads", "must be at least 1"));
     }
     let langue = langue(c.language)?;
     let nom = photos
@@ -311,7 +566,8 @@ pub fn compose_album(racines: &Racines, c: Composition) -> R {
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "album".into());
     let out = racines.nouveau(c.out, &nom)?;
-    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    std::fs::create_dir_all(&out)
+        .map_err(|e| Erreur::new("io_error", format!("{}: {e}", out.display())))?;
     let rapport = booklibre_core::build_album(
         &photos,
         &out,
@@ -325,8 +581,9 @@ pub fn compose_album(racines: &Racines, c: Composition) -> R {
             ..Default::default()
         },
     )
-    .map_err(erreur)?;
+    .map_err(Erreur::moteur)?;
     ok(json!({
+        "folder": nom_du_dossier(&out),
         "album": chemin(&out),
         "spreads": rapport.album.spreads.len(),
         "photos_scanned": rapport.photos_scanned,
@@ -349,11 +606,11 @@ pub fn recompose_album(
     let format = format
         .map(booklibre_core::format::parse)
         .transpose()
-        .map_err(erreur)?;
+        .map_err(|e| Erreur::argument("format", format!("{e:#}")))?;
     let densite = density.map(densite).transpose()?;
     let langue = langue(language)?;
     ecriture::preparer(&dir)?;
-    ecriture::instantane(&dir)?;
+    let id = ecriture::instantane(&dir, "recompose_album", "recompose_album")?;
     let r = booklibre_core::recomposition::recomposer(
         &dir,
         booklibre_core::recomposition::Recomposition {
@@ -365,96 +622,19 @@ pub fn recompose_album(
         },
     )
     .map_err(|e| {
-        // Rien n'a été écrit : la copie qui vient d'être posée ne décrit aucun
-        // changement, elle s'en va.
-        if let Some(c) = ecriture::copies(&dir).pop() {
-            let _ = std::fs::remove_file(c);
-        }
-        erreur(e)
+        // Rien n'a été écrit : l'instantané qui vient d'être posé ne décrit
+        // aucun changement, il s'en va.
+        ecriture::retirer_instantane(&dir, id);
+        Erreur::moteur(e)
     })?;
     ok(json!({
         "spreads": r.album.spreads.len(),
         "kept_spreads": booklibre_core::recomposition::planches_gardees(&r.album),
         "format": booklibre_core::format::nom(r.album.trim_mm),
         "density": r.album.densite.id(),
+        "history_id": id,
         "note": "Spreads edited or locked by hand were kept; everything else was recomposed. `undo` brings the album back.",
     }))
-}
-
-pub fn fill_empty_slots(racines: &Racines, album: &str) -> R {
-    let dir = racines.album(album)?;
-    let ((poses, restees, note), _) = ecriture::retoucher(&dir, |a| {
-        let r = booklibre_core::reserve::remplir(&dir, a).map_err(erreur)?;
-        // Les poses dans l'ordre que le moteur rend, comme
-        // `reserve.ts::appliquerRemplissage` et `edits.ts::poserDansCase`.
-        let mut presentes: std::collections::HashSet<String> = a
-            .spreads
-            .iter()
-            .flat_map(|s| s.slots.iter().map(|sl| sl.src.clone()))
-            .collect();
-        let mut posees = 0usize;
-        for p in &r.poses {
-            if presentes.contains(&p.src) {
-                continue;
-            }
-            let slot = booklibre_core::model::Slot::new(p.src.clone(), p.focal);
-            // Le geste de l'éditeur, `edits.ts::poserDansCase` : une pose
-            // calculée sur un album qui a bougé depuis (planche figée, page de
-            // texte, case prise) est refusée, et on passe à la suivante.
-            match edition::poser_dans_case(a, p.planche, p.cellule, &slot, p.gabarit.as_deref()) {
-                Ok(suite) => *a = suite,
-                Err(_) => continue,
-            }
-            presentes.insert(p.src.clone());
-            posees += 1;
-        }
-        if posees > 0 && a.legendes.is_some() && Path::new(&a.root).is_dir() {
-            booklibre_core::legende::poser_mentions(a);
-        }
-        Ok((posees, r.restees.len(), r.note))
-    })?;
-    ok(json!({"placed": poses, "left_empty": restees, "note": note}))
-}
-
-pub fn set_title(racines: &Racines, album: &str, title: &str) -> R {
-    let dir = racines.album(album)?;
-    // `edits.ts::renameAlbum` : une couverture sans titre à elle suit l'album,
-    // et la première ligne du faux-titre suit le livre.
-    let (titre, change) = ecriture::retoucher(&dir, |a| {
-        *a = edition::rename_album(a, title).map_err(|e| format!("title: {e}"))?;
-        Ok(a.title.clone())
-    })?;
-    ok(json!({"title": titre, "changed": change}))
-}
-
-pub fn set_caption(
-    racines: &Racines,
-    album: &str,
-    spread: usize,
-    slot: Option<usize>,
-    text: &str,
-) -> R {
-    let dir = racines.album(album)?;
-    let ((quoi, texte), change) = ecriture::retoucher(&dir, |a| {
-        let i = indice(a, spread)?;
-        match slot {
-            Some(k) => {
-                let n = a.spreads[i].slots.len();
-                let c = k.checked_sub(1).filter(|c| *c < n).ok_or_else(|| {
-                    format!("slot {k} out of range: spread {spread} has slots 1 to {n}")
-                })?;
-                *a = edition::set_slot_caption(a, i, c, text).map_err(|e| e.to_string())?;
-                let ecrit = a.spreads[i].slots[c].caption.clone().unwrap_or_default();
-                Ok(("photo caption", ecrit))
-            }
-            None => {
-                *a = edition::set_spread_caption(a, i, text).map_err(|e| e.to_string())?;
-                let ecrit = a.spreads[i].caption.clone().unwrap_or_default();
-                Ok(("chapter title", ecrit))
-            }
-        }
-    })?;
-    ok(json!({"spread": spread, "slot": slot, "set": quoi, "text": texte, "changed": change}))
 }
 
 pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: Option<&str>) -> R {
@@ -464,13 +644,16 @@ pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: 
     let nouveau = match theme {
         None => None,
         Some(id) => Some(theme::par_id(id).ok_or_else(|| {
-            format!(
-                "unknown theme: {id} (known: {}, or none)",
-                theme::themes()
-                    .iter()
-                    .map(|t| t.id.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
+            Erreur::new(
+                "unknown_theme",
+                format!(
+                    "unknown theme: {id} (known: {}, or none)",
+                    theme::themes()
+                        .iter()
+                        .map(|t| t.id.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
             )
         })?),
     };
@@ -488,79 +671,90 @@ pub fn set_theme(racines: &Racines, album: &str, theme: Option<&str>, language: 
             Vec::new()
         }
     };
-    let (_, change) = ecriture::retoucher(&dir, |a| {
-        // `theme.ts::changerDeTheme` : retirer l'ancien, poser le nouveau.
-        let ancien = a.theme.as_deref().and_then(theme::par_id);
-        let sans = match ancien {
-            Some(t) => {
-                let faces = theme::decrire_polices(t, &installees(t)).map_err(erreur)?;
-                theme::retirer_theme(a, t, &faces)
+    let (_, change, id) = ecriture::retoucher(
+        &dir,
+        "set_theme",
+        &format!("set_theme {}", theme.unwrap_or("none")),
+        |a| {
+            // `theme.ts::changerDeTheme` : retirer l'ancien, poser le nouveau.
+            let ancien = a.theme.as_deref().and_then(theme::par_id);
+            let sans = match ancien {
+                Some(t) => {
+                    let faces =
+                        theme::decrire_polices(t, &installees(t)).map_err(Erreur::moteur)?;
+                    theme::retirer_theme(a, t, &faces)
+                }
+                None => a.clone(),
+            };
+            let mut avec = match nouveau {
+                Some(t) => {
+                    // L'effet de bord unique : les faces du thème à côté de l'album.
+                    let faces = theme::poser_polices_atomique(&dir, t, &installees(t))
+                        .map_err(Erreur::moteur)?;
+                    theme::appliquer_theme(&sans, t, &faces)
+                }
+                None => sans.clone(),
+            };
+            if let (Some(l), Some(lg), None) =
+                (langue, avec.legendes.as_mut(), sans.legendes.as_ref())
+            {
+                lg.langue = l;
             }
-            None => a.clone(),
-        };
-        let mut avec = match nouveau {
-            Some(t) => {
-                // L'effet de bord unique : les faces du thème à côté de l'album.
-                let faces =
-                    theme::poser_polices_atomique(&dir, t, &installees(t)).map_err(erreur)?;
-                theme::appliquer_theme(&sans, t, &faces)
+            let legendes_changent = serde_json::to_value(avec.legendes.as_ref()).ok()
+                != serde_json::to_value(a.legendes.as_ref()).ok();
+            if legendes_changent && Path::new(&avec.root).is_dir() {
+                booklibre_core::legende::poser_mentions(&mut avec);
             }
-            None => sans.clone(),
-        };
-        if let (Some(l), Some(lg), None) = (langue, avec.legendes.as_mut(), sans.legendes.as_ref())
-        {
-            lg.langue = l;
-        }
-        let legendes_changent = serde_json::to_value(avec.legendes.as_ref()).ok()
-            != serde_json::to_value(a.legendes.as_ref()).ok();
-        if legendes_changent && Path::new(&avec.root).is_dir() {
-            booklibre_core::legende::poser_mentions(&mut avec);
-        }
-        *a = avec;
-        Ok(())
-    })?;
+            *a = avec;
+            Ok(())
+        },
+    )?;
     ok(json!({
         "theme": theme,
         "changed": change,
+        "history_id": id,
         "note": "A theme copies its fonts, backgrounds, captions setting and density into the album. \
                  It does not recompose: a new density, or the scrapbook layouts a theme asks for, \
                  come with the next recompose_album.",
     }))
 }
 
-pub fn set_page_background(
-    racines: &Racines,
-    album: &str,
-    spread: usize,
-    side: &str,
-    color: Option<&str>,
-) -> R {
-    let dir = racines.album(album)?;
-    let cote = match side {
-        "left" => edition::CoteDuFond::Gauche,
-        "right" => edition::CoteDuFond::Droite,
-        "both" => edition::CoteDuFond::LesDeux,
-        _ => return Err(format!("side: {side} (left, right or both)")),
-    };
-    let (_, change) = ecriture::retoucher(&dir, |a| {
-        let i = indice(a, spread)?;
-        *a = edition::set_fond_de_page(a, i, cote, color).map_err(|e| format!("color: {e}"))?;
-        Ok(())
-    })?;
-    ok(json!({
-        "spread": spread,
-        "side": side,
-        "color": color.map(str::to_ascii_lowercase),
-        "changed": change,
+fn hex(octets: &[u8]) -> String {
+    octets.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Un fichier livré : taille, SHA-256 (lu par tranches), pages.
+fn fichier_livre(chemin_: &Path, pages: Option<usize>) -> Result<Value, Erreur> {
+    use std::io::Read;
+    let es = |e: std::io::Error| Erreur::new("io_error", format!("{}: {e}", chemin_.display()));
+    let mut f = std::fs::File::open(chemin_).map_err(es)?;
+    let mut sha = booklibre_core::export::Sha256::new();
+    let mut tampon = vec![0u8; 1 << 20];
+    let mut octets = 0u64;
+    loop {
+        let n = f.read(&mut tampon).map_err(es)?;
+        if n == 0 {
+            break;
+        }
+        sha.update(&tampon[..n]);
+        octets += n as u64;
+    }
+    Ok(json!({
+        "name": chemin_.file_name().map(|n| n.to_string_lossy().to_string()),
+        "path": chemin(chemin_),
+        "bytes": octets,
+        "sha256": hex(&sha.finish()),
+        "pages": pages,
     }))
 }
 
 pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
     use booklibre_core::export;
+    let debut = std::time::Instant::now();
     let dir = racines.album(album)?;
     let p = profil(profile)?;
     let a = ecriture::preparer(&dir)?;
-    let mut fichiers = Vec::new();
+    let mut ecrits: Vec<(PathBuf, &str)> = Vec::new();
     let interieur = booklibre_core::render_print_pdf(
         &dir,
         p,
@@ -568,34 +762,68 @@ pub fn export_pdf(racines: &Racines, album: &str, profile: Option<&str>) -> R {
         &|l| eprintln!("{l}"),
         &|| false,
     )
-    .map_err(erreur)?;
-    export::noter(&dir, &a, export::LIVRAISON_INTERIEUR, p.id).map_err(erreur)?;
-    fichiers.push(chemin(&interieur));
+    .map_err(Erreur::moteur)?;
+    export::noter(&dir, &a, export::LIVRAISON_INTERIEUR, p.id).map_err(Erreur::moteur)?;
+    ecrits.push((interieur, export::LIVRAISON_INTERIEUR));
     if matches!(p.fichiers, booklibre_core::printer::Fichiers::Deux) {
         let couverture = booklibre_core::cover::render_cover_pdf(
             &dir,
             p,
             &dir.join(export::LIVRAISON_COUVERTURE),
         )
-        .map_err(erreur)?;
-        export::noter(&dir, &a, export::LIVRAISON_COUVERTURE, p.id).map_err(erreur)?;
-        fichiers.push(chemin(&couverture));
+        .map_err(Erreur::moteur)?;
+        export::noter(&dir, &a, export::LIVRAISON_COUVERTURE, p.id).map_err(Erreur::moteur)?;
+        ecrits.push((couverture, export::LIVRAISON_COUVERTURE));
     }
     // Le prévol relu sur les fichiers qui viennent d'être écrits.
-    let rapport = booklibre_core::prevol::prevol(&dir, p).map_err(erreur)?;
+    let rapport = booklibre_core::prevol::prevol(&dir, p).map_err(Erreur::moteur)?;
+    let poses = booklibre_core::prevol::FichiersPoses::lire(&dir);
+    let pages = |nom: &str| -> Option<usize> {
+        let pose = if nom == export::LIVRAISON_INTERIEUR {
+            poses.interieur.as_ref()
+        } else {
+            poses.couverture.as_ref()
+        };
+        match pose.map(|p| &p.lecture) {
+            Some(booklibre_core::prevol::Lecture::Pages(v)) => Some(v.len()),
+            _ => None,
+        }
+    };
+    let mut fichiers = Vec::new();
+    for (chemin_, nom) in &ecrits {
+        fichiers.push(fichier_livre(chemin_, pages(nom))?);
+    }
     ok(json!({
         "files": fichiers,
         "profile": p.id,
-        "preflight": prevol_json(&rapport),
-        "note": NOTE_PREVOL,
+        "duration_s": repere::arrondi(debut.elapsed().as_secs_f64()),
+        "preflight": en::prevol(&rapport),
+        "note": en::NOTE_PREVOL,
     }))
+}
+
+fn entree_json(e: &ecriture::Entree) -> Value {
+    json!({"id": e.id, "at": e.at, "tool": e.tool, "summary": e.summary})
 }
 
 pub fn undo(racines: &Racines, album: &str) -> R {
     let dir = racines.album(album)?;
-    let copie = ecriture::annuler(&dir)?;
+    let e = ecriture::annuler(&dir)?;
+    let i = ecriture::charger(&dir);
     ok(json!({
-        "restored": copie.file_name().map(|n| n.to_string_lossy().to_string()),
-        "left_in_history": ecriture::copies(&dir).len(),
+        "undone": entree_json(&e),
+        "can_undo": i.undo.len(),
+        "can_redo": i.redo.len(),
+    }))
+}
+
+pub fn redo(racines: &Racines, album: &str) -> R {
+    let dir = racines.album(album)?;
+    let e = ecriture::refaire(&dir)?;
+    let i = ecriture::charger(&dir);
+    ok(json!({
+        "redone": entree_json(&e),
+        "can_undo": i.undo.len(),
+        "can_redo": i.redo.len(),
     }))
 }

@@ -6,11 +6,17 @@
 //! jamais dans un album que l'app tient ouvert.
 
 mod ecriture;
+mod en;
+mod erreur;
 mod maquette;
+mod ops;
 mod outils;
 mod racines;
+mod repere;
 
 use base64::Engine;
+use erreur::Erreur;
+use ops::*;
 use outils::{Reponse, R};
 use racines::Racines;
 use rmcp::handler::server::wrapper::Parameters;
@@ -60,7 +66,9 @@ async fn executer(
             ),
             ContentBlock::text(texte),
         ]),
-        Err(e) => CallToolResult::error(vec![ContentBlock::text(e)]),
+        Err(e) => CallToolResult::error(vec![ContentBlock::text(
+            serde_json::to_string_pretty(&e.json()).unwrap_or_default(),
+        )]),
     })
 }
 
@@ -69,15 +77,25 @@ async fn executer(
 #[derive(Deserialize, schemars::JsonSchema)]
 struct Rien {}
 
+/// Un outil qui vise un album : son nom de dossier ou son chemin, puis les
+/// arguments de l'opération.
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Sur<T> {
+    /// The album: its folder name as list_albums gives it, or an absolute path.
+    album: String,
+    #[serde(flatten)]
+    args: T,
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 struct AlbumSeul {
-    /// The album folder: an absolute path, or a folder name inside a root.
+    /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct UnePlanche {
-    /// The album folder: an absolute path, or a folder name inside a root.
+    /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
     /// Spread number, from 1.
     spread: usize,
@@ -85,7 +103,7 @@ struct UnePlanche {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct Prevol {
-    /// The album folder: an absolute path, or a folder name inside a root.
+    /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
     /// Printer profile: cloudprinter (default), prodigi, lulu, generique.
     profile: Option<String>,
@@ -93,11 +111,31 @@ struct Prevol {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct ReserveParams {
-    /// The album folder: an absolute path, or a folder name inside a root.
+    /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
     /// Spread number, from 1. Given: the reserve ranked for that spread.
-    /// Absent: every photo the composition left out, with its reason.
+    /// Absent: every photo the album does not show, with its reason.
     spread: Option<usize>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Gabarits {
+    /// The album: its folder name as list_albums gives it, or an absolute path.
+    album: String,
+    /// Spread number, from 1.
+    spread: usize,
+    /// Also list layouts with fewer cells than photos (they drop photos).
+    include_smaller: Option<bool>,
+    /// How many layouts to return (default 30).
+    limit: Option<usize>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Decor {
+    /// "stickers" or "ornaments"; absent for both.
+    kind: Option<String>,
+    /// Only items a theme features (mariage, anniversaire, vacances, naissance, famille).
+    theme: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -122,7 +160,7 @@ struct Composer {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct Recomposer {
-    /// The album folder: an absolute path, or a folder name inside a root.
+    /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
     /// A new page format, or absent to keep the album's.
     format: Option<String>,
@@ -133,55 +171,49 @@ struct Recomposer {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
-struct Titre {
-    /// The album folder: an absolute path, or a folder name inside a root.
-    album: String,
-    /// The new title.
-    title: String,
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-struct Legende {
-    /// The album folder: an absolute path, or a folder name inside a root.
-    album: String,
-    /// Spread number, from 1.
-    spread: usize,
-    /// Slot number on that spread, from 1: sets that photo's caption. Absent:
-    /// sets the spread's chapter title.
-    slot: Option<usize>,
-    /// The text. Empty clears it.
-    text: String,
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
 struct ThemeParams {
-    /// The album folder: an absolute path, or a folder name inside a root.
+    /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
-    /// mariage, anniversaire, vacances, naissance, famille; "none" or null
-    /// removes the album's theme.
-    theme: Option<String>,
+    /// mariage, anniversaire, vacances, naissance, famille; "none" removes the
+    /// album's theme.
+    theme: String,
     /// Language for captions a theme brings to an album that had none: fr or en.
     language: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
-struct Fond {
-    /// The album folder: an absolute path, or a folder name inside a root.
+struct Lot {
+    /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
-    /// Spread number, from 1.
-    spread: usize,
-    /// left, right or both.
-    side: String,
-    /// #rrggbb, or null for paper white.
-    color: Option<String>,
+    /// The edits, applied in this order in memory. Each one is a tool's
+    /// arguments (minus `album`) with `op` set to the tool's name; spread, slot
+    /// and object numbers are the ones valid at that point of the sequence.
+    operations: Vec<Op>,
 }
 
+const MAX_OPERATIONS: usize = 100;
+
 // --- Outils -----------------------------------------------------------------
+
+impl Booklibre {
+    /// Une opération seule : un outil d'écriture.
+    async fn op(
+        &self,
+        outil: &'static str,
+        album: String,
+        op: Op,
+    ) -> Result<CallToolResult, ErrorData> {
+        executer(&self.racines, move |r| {
+            outils::ecrire(r, &album, outil, vec![op])
+        })
+        .await
+    }
+}
 
 #[tool_router]
 impl Booklibre {
     #[tool(
-        description = "List the albums in the server's roots: title, format, number of spreads, last modification. Reads only."
+        description = "List the albums in the server's roots: folder name (the handle every tool takes), path, title, format, number of spreads, date of the first and last photo, last modification. Reads only."
     )]
     async fn list_albums(
         &self,
@@ -191,7 +223,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Summary of one album: format, theme, fonts, chapters, spreads, photos, captions, schema version. Reads only."
+        description = "Everything about one album at a glance: folder, path, format, theme, fonts, dates, chapters, a line per spread (layout, photo count, edited, locked), cover, half-title, colophon, page backgrounds. Reads only."
     )]
     async fn read_album(
         &self,
@@ -201,7 +233,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "The scene of one spread: slots, photos with their crop, texts, free objects, backgrounds, in millimetres. Reads only."
+        description = "One spread in detail: slots (photo, crop, caption, adjustments, box), free objects numbered from 1 (kind, box, angle, text), chapter title, page text, backgrounds, page geometry. Boxes are mm from the TOP-LEFT of the spread sheet, as in view_spread. Reads only."
     )]
     async fn read_spread(
         &self,
@@ -227,7 +259,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Preflight the album against a printer profile (default cloudprinter): blocking issues and warnings. Reads only."
+        description = "Preflight the album against a printer profile (default cloudprinter): blocking defects and warnings, spread and slot numbered from 1. Reads only."
     )]
     async fn preflight(
         &self,
@@ -240,7 +272,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "The photos the album does not show: all of them with the reason they were left out, or, for one spread, the reserve ranked for it. Reads only."
+        description = "The photos the album does not show, with the reason they were left out (or removed by hand); with spread, the reserve ranked for that spread. add_photo, place_photo and rescue_photo take their src from here. Reads only."
     )]
     async fn list_reserve(
         &self,
@@ -253,16 +285,45 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "The layouts that fit the photos of one spread, with how much each betrays their shapes (0 is a perfect fit). Reads only."
+        description = "The layouts change_layout accepts for a spread: by default those with exactly as many cells as photos, best fit for the photos' shapes first (betrayal 0 is perfect); include_smaller adds the ones that drop photos. Reads only."
     )]
-    async fn compatible_layouts(
+    async fn list_layouts(
         &self,
-        Parameters(p): Parameters<UnePlanche>,
+        Parameters(p): Parameters<Gabarits>,
     ) -> Result<CallToolResult, ErrorData> {
         executer(&self.racines, move |r| {
-            outils::compatible_layouts(r, &p.album, p.spread)
+            outils::list_layouts(
+                r,
+                &p.album,
+                p.spread,
+                p.include_smaller.unwrap_or(false),
+                p.limit,
+            )
         })
         .await
+    }
+
+    #[tool(
+        description = "The catalogue of stickers and ornaments add_sticker and add_ornament take, with the themes that feature each. Reads only."
+    )]
+    async fn list_decor(
+        &self,
+        Parameters(p): Parameters<Decor>,
+    ) -> Result<CallToolResult, ErrorData> {
+        executer(&self.racines, move |_| {
+            outils::list_decor(p.kind.as_deref(), p.theme.as_deref())
+        })
+        .await
+    }
+
+    #[tool(
+        description = "The album's history: the snapshots undo walks back through (newest first, each with its time and the tool that made the change) and the ones redo would bring back. Twenty are kept. Reads only."
+    )]
+    async fn history(
+        &self,
+        Parameters(p): Parameters<AlbumSeul>,
+    ) -> Result<CallToolResult, ErrorData> {
+        executer(&self.racines, move |r| outils::history(r, &p.album)).await
     }
 
     #[tool(
@@ -290,7 +351,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Recompose an album from its photos, optionally at another format or pace. Rewrites album.json; spreads edited or locked by hand are kept. Saves a copy first (undo)."
+        description = "Recompose an album from its photos, optionally at another format or pace. Rewrites album.json; spreads edited or locked by hand are kept. Saves a snapshot first (undo)."
     )]
     async fn recompose_album(
         &self,
@@ -309,72 +370,42 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Fill empty slots and empty spreads with photos from the reserve that print well there. Rewrites album.json; saves a copy first (undo)."
-    )]
-    async fn fill_empty_slots(
-        &self,
-        Parameters(p): Parameters<AlbumSeul>,
-    ) -> Result<CallToolResult, ErrorData> {
-        executer(&self.racines, move |r| {
-            outils::fill_empty_slots(r, &p.album)
-        })
-        .await
-    }
-
-    #[tool(
-        description = "Rename the album; an untitled cover and the half-title follow. Rewrites album.json; saves a copy first (undo)."
-    )]
-    async fn set_title(
-        &self,
-        Parameters(p): Parameters<Titre>,
-    ) -> Result<CallToolResult, ErrorData> {
-        executer(&self.racines, move |r| {
-            outils::set_title(r, &p.album, &p.title)
-        })
-        .await
-    }
-
-    #[tool(
-        description = "Set or clear a photo's caption (with slot) or a spread's chapter title (without). Rewrites album.json; saves a copy first (undo)."
-    )]
-    async fn set_caption(
-        &self,
-        Parameters(p): Parameters<Legende>,
-    ) -> Result<CallToolResult, ErrorData> {
-        executer(&self.racines, move |r| {
-            outils::set_caption(r, &p.album, p.spread, p.slot, &p.text)
-        })
-        .await
-    }
-
-    #[tool(
-        description = "Put a theme on the album, or take it off. Rewrites album.json and copies the theme's font files next to it; saves a copy first (undo). Does not recompose."
+        description = "Put a theme on the album, or take it off (theme none). Rewrites album.json and copies the theme's font files next to it; saves a snapshot first (undo). Does not recompose."
     )]
     async fn set_theme(
         &self,
         Parameters(p): Parameters<ThemeParams>,
     ) -> Result<CallToolResult, ErrorData> {
         executer(&self.racines, move |r| {
-            outils::set_theme(r, &p.album, p.theme.as_deref(), p.language.as_deref())
+            outils::set_theme(r, &p.album, Some(&p.theme), p.language.as_deref())
         })
         .await
     }
 
     #[tool(
-        description = "Set or clear the background colour of a spread's left page, right page or both. Rewrites album.json; saves a copy first (undo)."
+        description = "Apply several edits as one step, all or nothing: they run in memory in order, and if one fails nothing is written and the error names it (operation number and op). One history snapshot, one report per operation. Each operation is a tool's arguments (minus album) plus op set to the tool's name; numbers are those valid at that point of the sequence. Up to 100."
     )]
-    async fn set_page_background(
+    async fn apply_edits(
         &self,
-        Parameters(p): Parameters<Fond>,
+        Parameters(p): Parameters<Lot>,
     ) -> Result<CallToolResult, ErrorData> {
+        if p.operations.is_empty() || p.operations.len() > MAX_OPERATIONS {
+            return executer(&self.racines, move |_| {
+                Err(Erreur::argument(
+                    "operations",
+                    format!("give between 1 and {MAX_OPERATIONS} operations."),
+                ))
+            })
+            .await;
+        }
         executer(&self.racines, move |r| {
-            outils::set_page_background(r, &p.album, p.spread, &p.side, p.color.as_deref())
+            outils::ecrire(r, &p.album, "apply_edits", p.operations)
         })
         .await
     }
 
     #[tool(
-        description = "Render the print PDF (and the cover PDF when the printer takes two files) at 300 dpi from the original photos, into the album folder, and preflight those files. Writes album-print.pdf, album-cover.pdf, export.json. Nothing is sent anywhere."
+        description = "Render the print PDF (and the cover PDF when the printer takes two files) at 300 dpi from the original photos, into the album folder, and preflight those files. Writes album-print.pdf, album-cover.pdf, export.json; returns path, size, SHA-256 and page count of each, the duration and the preflight. Nothing is sent anywhere."
     )]
     async fn export_pdf(
         &self,
@@ -387,7 +418,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Put back album.json as it was before this server's last write to it, and drop that copy from the history (20 kept)."
+        description = "Put the album back as it was before the last write (by any tool, one apply_edits counts as one). The state undone can be brought back with redo until a new write."
     )]
     async fn undo(
         &self,
@@ -395,11 +426,374 @@ impl Booklibre {
     ) -> Result<CallToolResult, ErrorData> {
         executer(&self.racines, move |r| outils::undo(r, &p.album)).await
     }
+
+    #[tool(
+        description = "Bring back what the last undo took away. Refused when nothing was undone or when a write came since."
+    )]
+    async fn redo(
+        &self,
+        Parameters(p): Parameters<AlbumSeul>,
+    ) -> Result<CallToolResult, ErrorData> {
+        executer(&self.racines, move |r| outils::redo(r, &p.album)).await
+    }
+
+    #[tool(
+        description = "Remove a photo from a spread. Rewrites album.json: the spread's layout shrinks to fit (a quad becomes a trio), an emptied spread leaves the album, the photo goes back to the reserve. Spread and slot count from 1."
+    )]
+    async fn remove_photo(
+        &self,
+        Parameters(p): Parameters<Sur<RemovePhoto>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("remove_photo", p.album, Op::RemovePhoto(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Add a reserve photo (src from list_reserve) at the end of a spread, whose layout grows by one. Rewrites album.json. Refused on a text page, a full spread, or a photo already on that spread."
+    )]
+    async fn add_photo(
+        &self,
+        Parameters(p): Parameters<Sur<AddPhoto>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("add_photo", p.album, Op::AddPhoto(p.args)).await
+    }
+
+    #[tool(
+        description = "Move a photo to the end of another spread. Rewrites album.json: the source spread shrinks (or leaves the album when emptied), the target grows. Refused when the target is full or a text page, or when the source layout would lose a second photo."
+    )]
+    async fn move_photo(
+        &self,
+        Parameters(p): Parameters<Sur<MovePhoto>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("move_photo", p.album, Op::MovePhoto(p.args)).await
+    }
+
+    #[tool(description = "Swap two photos of one spread, crops with them. Rewrites album.json.")]
+    async fn swap_photos(
+        &self,
+        Parameters(p): Parameters<Sur<SwapPhotos>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("swap_photos", p.album, Op::SwapPhotos(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Put a reserve photo (src from list_reserve) into a slot; the photo it replaces goes back to the reserve. Rewrites album.json."
+    )]
+    async fn place_photo(
+        &self,
+        Parameters(p): Parameters<Sur<PlacePhoto>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("place_photo", p.album, Op::PlacePhoto(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Bring a reserve photo back on the first photo spread near near_spread that can grow (after it, then before it). Rewrites album.json. Refuses text pages (text_page) and never lands on spread 1."
+    )]
+    async fn rescue_photo(
+        &self,
+        Parameters(p): Parameters<Sur<RescuePhoto>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("rescue_photo", p.album, Op::RescuePhoto(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Give a spread a layout from list_layouts. Rewrites album.json. A layout with fewer cells drops trailing photos to the reserve (reported); layouts with no photo cell (blank, text, half-title, colophon) are refused."
+    )]
+    async fn change_layout(
+        &self,
+        Parameters(p): Parameters<Sur<ChangeLayout>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("change_layout", p.album, Op::ChangeLayout(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Set a photo's crop: focal point (0 to 1 on each axis, the point kept at the cell's centre) and zoom 1 to 4. Absent fields keep their value. Rewrites album.json."
+    )]
+    async fn set_crop(
+        &self,
+        Parameters(p): Parameters<Sur<SetCrop>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("set_crop", p.album, Op::SetCrop(p.args)).await
+    }
+
+    #[tool(
+        description = "Set a photo's exposure and contrast (-1 to 1) and black and white. Name the photo by src, or spread and slot. Rewrites album.json; the adjustment follows the photo."
+    )]
+    async fn set_adjustments(
+        &self,
+        Parameters(p): Parameters<Sur<SetAdjustments>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("set_adjustments", p.album, Op::SetAdjustments(p.args))
+            .await
+    }
+
+    #[tool(description = "Set or clear the caption under one photo. Rewrites album.json.")]
+    async fn set_photo_caption(
+        &self,
+        Parameters(p): Parameters<Sur<SetPhotoCaption>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("set_photo_caption", p.album, Op::SetPhotoCaption(p.args))
+            .await
+    }
+
+    #[tool(description = "Set or clear a spread's chapter title. Rewrites album.json.")]
+    async fn set_chapter_title(
+        &self,
+        Parameters(p): Parameters<Sur<SetChapterTitle>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("set_chapter_title", p.album, Op::SetChapterTitle(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Set the text of a text page (a spread made by insert_spread with kind text). Rewrites album.json; refused on other spreads."
+    )]
+    async fn set_page_text(
+        &self,
+        Parameters(p): Parameters<Sur<SetPageText>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("set_page_text", p.album, Op::SetPageText(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Append each photo's trusted date to its caption (enabled true) or remove those dates (false), on all spreads or the ones listed. Rewrites album.json; reports how many."
+    )]
+    async fn date_captions(
+        &self,
+        Parameters(p): Parameters<Sur<DateCaptions>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("date_captions", p.album, Op::DateCaptions(p.args))
+            .await
+    }
+
+    #[tool(description = "Move a spread to another position. Rewrites album.json.")]
+    async fn move_spread(
+        &self,
+        Parameters(p): Parameters<Sur<MoveSpread>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("move_spread", p.album, Op::MoveSpread(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Copy a spread right behind itself (the copy is unlocked). Rewrites album.json."
+    )]
+    async fn duplicate_spread(
+        &self,
+        Parameters(p): Parameters<Sur<DuplicateSpread>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("duplicate_spread", p.album, Op::DuplicateSpread(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Insert a blank or text spread after a position (0 = at the start; default: before the colophon). Rewrites album.json."
+    )]
+    async fn insert_spread(
+        &self,
+        Parameters(p): Parameters<Sur<InsertSpread>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("insert_spread", p.album, Op::InsertSpread(p.args))
+            .await
+    }
+
+    #[tool(description = "Remove a whole spread, photos back to the reserve. Rewrites album.json.")]
+    async fn remove_spread(
+        &self,
+        Parameters(p): Parameters<Sur<RemoveSpread>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("remove_spread", p.album, Op::RemoveSpread(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Lock a spread so recompose_album keeps it exactly, or unlock it (locked true or false). Rewrites album.json."
+    )]
+    async fn lock_spread(
+        &self,
+        Parameters(p): Parameters<Sur<LockSpread>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("lock_spread", p.album, Op::LockSpread(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Give a spread back the composer's first proposal (layout, photos, captions, objects), unlocked and unedited. Rewrites album.json; needs album.origin.json and refuses spreads inserted by hand."
+    )]
+    async fn restore_spread(
+        &self,
+        Parameters(p): Parameters<Sur<RestoreSpread>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("restore_spread", p.album, Op::RestoreSpread(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Change the cover: title, subtitle, back-cover text, photo (src, or none) and its crop. Absent fields keep their value. Rewrites album.json. The cover colour is set_background with target cover."
+    )]
+    async fn set_cover(
+        &self,
+        Parameters(p): Parameters<Sur<SetCover>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("set_cover", p.album, Op::SetCover(p.args)).await
+    }
+
+    #[tool(
+        description = "Set a background colour (#rrggbb, or none for paper white): target page (spread and side left/right/both), all_pages, or cover. Rewrites album.json."
+    )]
+    async fn set_background(
+        &self,
+        Parameters(p): Parameters<Sur<SetBackground>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("set_background", p.album, Op::SetBackground(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Add or remove the half-title page that opens the book. Rewrites album.json; needs the composition facts the album was made with."
+    )]
+    async fn set_half_title(
+        &self,
+        Parameters(p): Parameters<Sur<SetHalfTitle>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("set_half_title", p.album, Op::SetHalfTitle(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Add or remove the colophon page that closes the book. Rewrites album.json; needs the composition facts the album was made with."
+    )]
+    async fn set_colophon(
+        &self,
+        Parameters(p): Parameters<Sur<SetColophon>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("set_colophon", p.album, Op::SetColophon(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Rename the album; an untitled cover and the half-title follow. Rewrites album.json."
+    )]
+    async fn rename_album(
+        &self,
+        Parameters(p): Parameters<Sur<RenameAlbum>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("rename_album", p.album, Op::RenameAlbum(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Fill empty slots and empty spreads with reserve photos that print well there. Rewrites album.json."
+    )]
+    async fn fill_empty_slots(
+        &self,
+        Parameters(p): Parameters<Sur<FillEmptySlots>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("fill_empty_slots", p.album, Op::FillEmptySlots(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Add a free text block on a spread. Without x and y it is born centred and clear of the photos; with them, exactly there. Coordinates are mm from the TOP-LEFT of the spread sheet. Rewrites album.json; returns the object number and warnings (crosses_fold, outside_margin, overlaps_photo, text_overflow)."
+    )]
+    async fn add_text_block(
+        &self,
+        Parameters(p): Parameters<Sur<AddTextBlock>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("add_text_block", p.album, Op::AddTextBlock(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Add a typographic ornament (id from list_decor) on a spread. Coordinates are mm from the TOP-LEFT of the sheet; width sets the size, the height follows the drawing. Rewrites album.json; returns the object number and warnings."
+    )]
+    async fn add_ornament(
+        &self,
+        Parameters(p): Parameters<Sur<AddOrnament>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("add_ornament", p.album, Op::AddOrnament(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Add a sticker (id from list_decor) on a spread. Coordinates are mm from the TOP-LEFT of the sheet; width sets the size, the height follows the drawing. Rewrites album.json; returns the object number and warnings."
+    )]
+    async fn add_sticker(
+        &self,
+        Parameters(p): Parameters<Sur<AddSticker>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("add_sticker", p.album, Op::AddSticker(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Change a free object (numbers from read_spread): box x, y, w, h in mm from the TOP-LEFT of the sheet, angle, text, size_pt, align, color. Absent fields keep their value. Size must be positive. Rewrites album.json; never refuses a position, warns instead (crosses_fold, outside_margin, overlaps_photo, text_overflow)."
+    )]
+    async fn update_object(
+        &self,
+        Parameters(p): Parameters<Sur<UpdateObject>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("update_object", p.album, Op::UpdateObject(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Push a free object by dx (right) and dy (down) millimetres. The fold stops it (stopped_at_fold), the margin only warns. Rewrites album.json."
+    )]
+    async fn nudge_object(
+        &self,
+        Parameters(p): Parameters<Sur<NudgeObject>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("nudge_object", p.album, Op::NudgeObject(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Copy a free object on its spread, 4 mm down and right, on top. Rewrites album.json."
+    )]
+    async fn duplicate_object(
+        &self,
+        Parameters(p): Parameters<Sur<DuplicateObject>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("duplicate_object", p.album, Op::DuplicateObject(p.args))
+            .await
+    }
+
+    #[tool(
+        description = "Copy a free object to another spread, keeping its place unless it lands on a photo. Rewrites album.json."
+    )]
+    async fn copy_object_to_spread(
+        &self,
+        Parameters(p): Parameters<Sur<CopyObjectToSpread>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op(
+            "copy_object_to_spread",
+            p.album,
+            Op::CopyObjectToSpread(p.args),
+        )
+        .await
+    }
+
+    #[tool(
+        description = "Remove a free object; those above it move down one rank. Rewrites album.json."
+    )]
+    async fn remove_object(
+        &self,
+        Parameters(p): Parameters<Sur<RemoveObject>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("remove_object", p.album, Op::RemoveObject(p.args))
+            .await
+    }
 }
 
 #[tool_handler(
     name = "booklibre",
-    instructions = "Booklibre turns a folder of photos into a print-ready photo album. Spreads and slots are numbered from 1. Writes refuse an album open in the Booklibre app; every write to album.json keeps a copy that `undo` restores. view_spread is a mockup: the PDF is the reference. Nothing goes over the network: ordering and sharing stay with the person."
+    instructions = "Booklibre turns a folder of photos into a print-ready photo album, and this server edits it as the app's editor does. Name an album by its folder name (list_albums gives it) or its absolute path; two albums with the same name are refused until you give the path. Spreads, slots and free objects are numbered from 1. Lengths are millimetres, origin at the TOP-LEFT of the spread sheet (bleed included), x to the right, y downwards, the same frame as the view_spread image; a box is its top-left corner plus w and h, an angle is counter-clockwise degrees around the centre; the fold is x = sheet width / 2. Every write rewrites album.json after saving a snapshot: undo, redo and history walk through the last twenty; apply_edits runs several edits all-or-nothing as one step. Writes refuse an album open in the Booklibre app. Errors carry a stable code and say which tool or argument to fix. view_spread is a mockup: the PDF (export_pdf) is the reference. A good loop: compose_album, then read_album and view_spread on each spread, fix with the edit tools, preflight, export_pdf. Nothing goes over the network: ordering, quotes and sharing stay with the person."
 )]
 impl ServerHandler for Booklibre {}
 
