@@ -7,6 +7,7 @@
 
 mod ecriture;
 mod en;
+mod en_phrases;
 mod erreur;
 mod maquette;
 mod ops;
