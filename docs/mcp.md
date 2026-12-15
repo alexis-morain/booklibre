@@ -79,9 +79,19 @@ These hold for every tool and are the only place they are written down.
   server's edge: you never see it.
 - **Keys** are English everywhere, the preflight included.
 - **Writes.** Every write tool rewrites `album.json` (never the photos), after saving a
-  snapshot. A tool that changes nothing writes nothing and says `"changed": false`.
-- **History.** `history` lists the snapshots, newest first, each with its time and the tool that
-  made the change. `undo` puts the album back as it was before the last write; `redo` brings
+  snapshot. A tool that changes nothing writes nothing and says `"changed": false`. A tool that
+  fails writes nothing at all, not even a schema migration: an album saved by an older version is
+  migrated in memory and written only by a write that succeeds, which then says
+  `"migrated_from_schema": 3` (the old schema). **Writes to one album run one at a time**, inside
+  one server (a lock per album) and between servers (the file `.booklibre-mcp/lock`): ten parallel
+  calls are ten steps, in some order, never a lost "ok".
+- **Values.** A free object's size is 1 mm to twice the sheet, its corner at most one sheet
+  outside the spread, `size_pt` 1 to 500, a nudge at most one sheet; otherwise `invalid_value`,
+  with the bounds in the message. An angle is any finite number of degrees, stored in -180 to 180.
+  A colour is `#rrggbb` or `rrggbb` (six hex digits, either case), or `none` where the tool says so.
+- **History.** `history` lists `steps` in time order (the writes made, then the ones undone), and
+  names `next_undo` (the write `undo` reverses) and `next_redo` (the one `redo` remakes); `undo` and
+  `redo` list the same entries newest first. Each entry has its time and the tool that made the change. `undo` puts the album back as it was before the last write; `redo` brings
   back what `undo` took away; any new write empties the redo stack. The last 20 are kept, in
   `.booklibre-mcp/` inside the album folder (the app ignores it). One `apply_edits` is one step.
 - **Errors.** A tool error is JSON: `{"error": {"code": "...", "message": "..."}}`. The code is
@@ -94,14 +104,21 @@ These hold for every tool and are the only place they are written down.
   `no_reference`, `no_composition_facts`, ...). The message says which tool or argument to fix and
   the values that are allowed. A failed operation of `apply_edits` adds `operation` (its number)
   and `op` (its name).
-- **Warnings** on object tools never refuse: `crosses_fold`, `outside_margin`, `overlaps_photo`,
-  `text_overflow`, `word_too_wide`, `stopped_at_fold`, `photos_dropped`.
+- **Warnings** never refuse: `crosses_fold`, `outside_margin`, `overlaps_photo`,
+  `text_overflow`, `word_too_wide`, `stopped_at_fold`, `photos_dropped` on object tools;
+  `low_resolution` (with `effective_ppi` and `min_ppi`, from the preflight's own calculation) on
+  `set_cover`, `place_photo`, `add_photo`, `change_layout` and `set_crop`; `empty_page` (with
+  `page`: `left` or `right`) on `change_layout` when a page is left with no photo, no text and no
+  object. `read_spread` gives `effective_ppi` for each slot (null when the original is not on disk).
+- **Renumbering.** `move_spread`, `insert_spread`, `remove_spread` and `duplicate_spread` return
+  `renumbered`: the spreads whose number changed, `[{"from": 3, "to": 2}, ...]`, with `"to": null`
+  for a spread that left the album.
 - **Printer profile.** Tools that need one (`preflight`, `export_pdf`, and the `printer` argument
   of the object tools, which decides whether the left page of spread 1 is glued inside the
   cover) default to `cloudprinter`, like the preflight.
 - **The PDF is the reference.** `view_spread` and `view_cover` show the page rasterised from the PDF the engine writes (the real render); `export_pdf` writes the book itself. `view_spread` with `mode: "mockup"` is a quick sketch.
 
-## Tools (50)
+## Tools (52)
 
 ### Reading
 
@@ -111,12 +128,14 @@ These hold for every tool and are the only place they are written down.
 | `read_album` | One album at a glance: format, theme, fonts, dates, chapters, a line per spread (layout, photo count, edited, locked), cover, half-title, colophon, page backgrounds. |
 | `read_spread` | One spread: `slots` (photo, crop, caption, adjustments, `box`), `free_objects` (numbered, with kind, `box`, angle, text), chapter title, page text, backgrounds, `sheet` geometry, the raw `scene`. |
 | `view_spread` | A PNG of a spread, 1600 px wide: **the real render** by default (the PDF page, fonts included), `mode: "mockup"` for a quick sketch, `zoom: {x, y, w, h}` (mm, top-left frame) to inspect a detail at high resolution. The answer says which one you got (see Seeing the page). |
-| `view_cover` | A PNG of the whole cover sheet, flat (back cover, spine, front), as the printer receives it, with `cover_ink_percent` and the `cover_nearly_blank` warning. |
+| `view_album` | The whole album, or a range (`from`, `to`), as one contact sheet: reduced mockups four to a row, each numbered; 24 spreads per image, `page` picks the next image. Fast; `view_spread` shows the real page. |
+| `find_photos` | Photos by shooting date (`date_from`, `date_to`, YYYY-MM-DD), file name, caption or chapter title (filters combine); each hit says `where`: `{spread, slot}` or `{reserve: true}`. |
+| `view_cover` | A PNG of the whole cover sheet, flat (back cover, spine, front), as the printer receives it, with `cover_ink_percent`, `front_ink_percent`, `back_ink_percent` and the `cover_nearly_blank` warning. |
 | `preflight` | The preflight against a printer profile (`cloudprinter` by default; `prodigi`, `lulu`, `generique`): `defects` with `rule`, `blocking`, `spread`, `slot`, `cause`, `remedy` (in English; the remedies are worded for the app's screens). |
 | `list_reserve` | The photos the album does not show, with the reason (left out by the composition, or `removed_by_hand`, read from the thumbnails and from the original composition, so it works without `thumbs.json`); with `spread`, the reserve ranked for that spread. |
-| `list_layouts` | What `change_layout` accepts for a spread: by default layouts with as many cells as photos, best fit first (`betrayal` 0 is perfect); `include_smaller` adds the ones that drop photos. |
+| `list_layouts` | What `change_layout` accepts for a spread: by default layouts with as many cells as photos, best fit first (`betrayal` 0 is perfect); `include_smaller` adds the ones that drop photos. Each layout says how many photos it puts on the left and right page (`left_page_photos`, `right_page_photos`, `pages_without_photo`). |
 | `list_decor` | The stickers and ornaments `add_sticker` and `add_ornament` take, with their themes. |
-| `history` | The undo and redo stacks. |
+| `history` | The steps in time order, `next_undo` and `next_redo`, and the undo and redo stacks. |
 
 ### Creating
 
@@ -125,7 +144,7 @@ These hold for every tool and are the only place they are written down.
 | `compose_album` | Creates a new album folder in a root, from a folder of photos. Never writes over an album. |
 | `recompose_album` | Rewrites `album.json` from the photos, optionally at another format or pace. Spreads edited or locked by hand are kept. |
 | `set_theme` | Rewrites `album.json` and copies the theme's fonts next to it. Does not recompose. |
-| `export_pdf` | Writes `album-print.pdf` (and `album-cover.pdf` when the printer takes two files) and `export.json`, at 300 dpi from the original photos; returns path, bytes, SHA-256 and page count of each file, the duration, `cover_ink_percent` (share of non-white pixels of the cover), `warnings` (`cover_nearly_blank` under 5 %) and the preflight of those files. |
+| `export_pdf` | Writes `album-print.pdf` (and `album-cover.pdf` when the printer takes two files) and `export.json`, at 300 dpi from the original photos; returns path, bytes, SHA-256 and page count of each file, the duration, `cover_ink_percent`, `front_ink_percent`, `back_ink_percent` (see Seeing the page), `warnings` (`cover_nearly_blank` under 5 %) and the preflight of those files. |
 
 ### Editing (each rewrites `album.json`)
 
@@ -227,10 +246,19 @@ starts with `REAL RENDER` or `MOCKUP`.
 - **Fallback.** Without `mode` or `zoom`, if the real render is impossible (an album composed from
   fiches has no photos on the disk, or the photo folder moved), the answer is the mockup and says why.
   With `mode: "pdf"` or `zoom`, the failure is an error (`render_error`).
-- **Cover ink.** `view_cover` and `export_pdf` give `cover_ink_percent`, the share of pixels that are
-  not white in the rendered cover; under 5 % they warn `cover_nearly_blank` (no photo, no background
-  colour, little text: it would print almost blank). A cover that is only a title on white warns too,
-  on purpose.
+- **Cover ink.** `view_cover` and `export_pdf` give `cover_ink_percent` (back cover, spine and front
+  together), `front_ink_percent` and `back_ink_percent`: the share of each panel's surface, inside
+  the trim, that is **not the flat background**, which is the cover's background colour, or plain
+  paper when none is set. A full-bleed front photo reads about 100 on the front whichever photo it
+  is, so two different photos give the same number: compare the pictures with `view_cover`, not the
+  figures; what moves the total is the rest of the cover (the back-cover text, a spine, a framed
+  photo). Under 5 % on plain paper they warn `cover_nearly_blank` (no photo, no background colour,
+  little text: it would print almost blank); a cover with a chosen background colour never does.
+- **Title of the cover.** `set_cover` sets the title's text (and the subtitle). The font, size,
+  colour and position of the title are not stored in the album: the engine sets it in the album's
+  title font (`set_theme` changes it), so no tool offers them.
+- **Contact sheet.** `view_album` draws mockups (thumbnails, no fonts), so it is fast even for a
+  long album; one image holds 24 spreads at 400 px wide each.
 
 ## Limits
 

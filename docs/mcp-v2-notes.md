@@ -535,3 +535,62 @@ Les autres écarts (1 à 23, 28 à 30, 32 à 37) restent notés plus haut, incha
 
 `cargo clippy -p booklibre-mcp --all-targets` n'avertit rien dans le crate MCP. `check.sh` n'en lance
 toujours aucun.
+
+## V2-s5 : les corrections (vérification à froid et essai Claude Code, 8/10)
+
+Chaque point, ce qui a été fait, et pourquoi quand ce n'est pas la lettre.
+
+1. **Écritures concurrentes.** `ecriture::verrouiller` : un verrou par chemin canonique dans le processus
+   (ensemble de chemins + `Condvar`) et un verrou de fichier `.booklibre-mcp/lock` (`std::fs::File::try_lock`,
+   stable depuis la 1.89, donc aucune dépendance), tenus de la lecture de l'album jusqu'après l'écriture de
+   l'index, relâchés à la chute du garde. Attente de 120 s au plus, puis `album_busy`. `retoucher`, `annuler`,
+   `refaire` et `recompose_album` le prennent ; `export_pdf` ne le tient que le temps de sa migration (un
+   export dure, n'écrit pas `album.json`). Le fichier provisoire de l'index porte le pid et un compteur.
+   Tests stdio : dix `add_text_block` envoyés d'un coup, dix « ok », dix objets, dix entrées d'historique ;
+   deux serveurs (deux processus) sur le même album, cinq appels chacun, dix « ok » et dix objets.
+   Avant le correctif, le test ne tenait pas (3 « ok », 1 objet, 7 `io_error`) : je ne l'ai pas rejoué
+   rouge à la main, le correctif et le test sont arrivés dans le même commit.
+2. **Un échec n'écrit rien, migration comprise.** `booklibre_core::build::migrate_album_in_memory`
+   (la migration, sans écriture) ; `migrate_album_folder` l'appelle puis écrit, comme avant. `preparer` migre
+   en mémoire ; seule une écriture qui réussit et change l'album écrit (l'instantané garde le fichier ancien).
+   Réponse : `migrated_from_schema: <ancien>`. `recompose_album` et `export_pdf`, qui font lire le disque au
+   moteur, migrent sur disque et le disent ; `recompose_album` remet l'`album.json` d'avant en cas d'échec.
+3. **Bornes.** `invalid_value` avec les bornes dites : taille 1 mm à 2 feuilles, coin à une feuille de la
+   planche, `size_pt` 1 à 500, `dx` et `dy` d'un `nudge_object` à une feuille, angle fini ramené dans
+   [-180, 180] (450 devient 90). Les focales et zooms de `set_crop` et `set_cover` l'étaient déjà
+   (`invalid_argument`, 0 à 1 et 1 à 4). **Choix des plafonds** : `size_pt` 500 est de moi (le plan ne le dit pas).
+4. **Parité.** Deux vecteurs `set_slot_crop` : focal `[1.7, -0.3]` et `[0.95, 0.5]`. La mutation
+   `focal[0].clamp(0.0, 0.9)` fait rougir `set_slot_crop-3` et `-4`.
+5. **Encre de couverture.** Enquête : pas de cache (l'empreinte couvre `cover`, et `export_pdf` rend de
+   neuf) ; la mesure était **légitimement saturée** : elle comptait les pixels non blancs de la feuille,
+   donc une photo pleine page donne la même part quelle que soit la photo. Nouvelle mesure : part de la
+   surface de chaque panneau (quatrième, dos, première, dans la coupe) qui s'écarte du **fond uni** (le fond
+   de la couverture, ou le blanc), tolérance 8 par canal. `cover_ink_percent` (les trois), `front_ink_percent`,
+   `back_ink_percent`. Test : deux photos différentes donnent la même encre de première (> 90, écart < 1), et
+   c'est dit dans la doc ; un texte de quatrième fait bouger la quatrième et le total ; un fond de couleur sans
+   rien dessus mesure ~0 sur la première et **n'avertit plus** `cover_nearly_blank` (un fond choisi est un
+   parti pris). **Écart** : sur papier blanc l'avertissement reste sous 5 %, mais ce 5 % est maintenant celui des
+   panneaux et non de la feuille entière (fond perdu compris).
+6. **Couleurs.** `#rrggbb` ou `rrggbb`, partout où l'outil prend une couleur d'encre ou de fond (`couleur()`
+   rend toujours `#rrggbb` minuscule) ; schémas et message d'erreur le disent.
+7. **`change_layout`** : `empty_page` (avec `page`) quand une page n'a ni photo, ni texte, ni objet (lu dans la
+   scène, donc la légende de chapitre, un bloc, un sticker comptent). `list_layouts` : `left_page_photos`,
+   `right_page_photos`, `pages_without_photo`.
+8. **`low_resolution`** (ppi effectif et plancher du profil par défaut) sur `set_cover`, `place_photo`,
+   `add_photo`, `change_layout`, `set_crop`. Le calcul est celui du prévol : `prevol::ppi_de`, `ppi_des_cases`,
+   `ppi_de_la_couverture`, que le prévol appelle lui-même. `read_spread` : `effective_ppi` par case. Rien
+   quand les originaux ne sont pas sur le disque (comme le prévol).
+9. **`renumbered`** sur `move_spread`, `insert_spread`, `remove_spread`, `duplicate_spread`.
+10. **Titre de couverture** : le modèle (`Cover`) ne porte ni police, ni taille, ni couleur, ni position du
+    titre de couverture (seulement `title`, `subtitle`, `back_text`, `fond`, `back_*`). Rien exposé, noté dans
+    la doc. La face des titres est celle de l'album (`police_titres`, via `set_theme`).
+11. **`view_album`** : planche-contact de maquettes (vignettes, sans polices), quatre par ligne, 24 planches
+    par image, numéro sur chaque tuile, `from`, `to`, `page`. Rapide, mais **maquette** : le vrai rendu reste
+    `view_spread`.
+12. **`find_photos`** : date (intervalle, EXIF lu sur les originaux), nom, légende, chapitre ; planche et case,
+    ou `reserve: true`. Les filtres de légende et de chapitre écartent la réserve ; un filtre de date écarte
+    (et compte dans `unknown_date_skipped`) les photos sans date fiable ou sans original sur le disque.
+13. **`history`** : `steps` dans l'ordre du temps (faites, puis défaites), `next_undo`, `next_redo`.
+    `undo` et `redo` (anciennes clés) restent, du plus récent au plus ancien.
+
+Outils : **52** (`view_album`, `find_photos`).

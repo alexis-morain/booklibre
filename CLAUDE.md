@@ -2021,7 +2021,7 @@ côté gestion, conditions A1 à A36). Hors édition App Store et hors build san
 avec son arbre avant la première ligne), qui ne dépend que de `booklibre-core` et, pour le vrai rendu,
 de `hayro` (Apache-2.0 OR MIT, audité le 15/12 avant la première ligne, voir plus bas). Doc
 publique : `docs/mcp.md` (servie aussi en ressource MCP `booklibre://docs/conventions`),
-écarts et décisions : `docs/mcp-v2-notes.md`. **50 outils**, un par geste de l'éditeur (plus `view_cover`), plus
+écarts et décisions : `docs/mcp-v2-notes.md`. **52 outils**, un par geste de l'éditeur (plus `view_cover`, `view_album`, `find_photos`), plus
 `apply_edits` ; noms et descriptions en anglais. **Aucun réseau** : jamais `ureq`, ni commande,
 ni devis, ni aperçu publié, ni Photos. Distribué depuis les sources seulement
 (`cargo install --path crates/booklibre-mcp`), ni dans le DMG ni dans la variante Store.
