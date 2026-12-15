@@ -1,0 +1,2 @@
+# Les vecteurs de parité se comparent au texte près : toujours en LF.
+crates/booklibre-core/tests/parite/** text eol=lf

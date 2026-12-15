@@ -1182,7 +1182,8 @@ describe("les vecteurs de parité des gestes d'édition", () => {
     it(`${nom} : les vecteurs committés sont ce que produit edits.ts`, () => {
       let committe: string;
       try {
-        committe = readFileSync(DOSSIER + nom, "utf8");
+        // Une extraction Windows peut rendre des CRLF : seul le contenu compte.
+        committe = readFileSync(DOSSIER + nom, "utf8").replace(/\r\n/g, "\n");
       } catch {
         throw new Error(`${nom} manque : \`npm run parite\` l'écrit`);
       }
