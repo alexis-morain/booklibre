@@ -868,7 +868,8 @@ pub fn reparer_la_face(dir: &Path, police: Option<&crate::model::Police>) -> std
         if !nom.starts_with(PREFIXE_COPIE) || !nom.ends_with(&format!(".{ext}")) {
             continue;
         }
-        let Ok(octets) = std::fs::read(e.path()) else {
+        // A copy that is a link out of the folder is not a copy we kept.
+        let Some(octets) = lire_a_cote(dir, &nom) else {
             continue;
         };
         let Ok(face) = Face::parse(&octets, 0) else {

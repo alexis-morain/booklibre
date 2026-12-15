@@ -2456,6 +2456,16 @@ le fichier qui s'ouvre encore.
 `SceneProxies` doit rester une fonction de la scène. Le jour où il lit le gabarit ou une
 chaîne du moteur, il cesse de servir les deux rendus.
 
+**Un nom lu dans un fichier d'album ne devient un chemin que par `confinement`**
+(`Racine::new(root).chemin(src)`, `confinement::dans`) : refus de l'absolu, de tout `..`
+et, quand le fichier existe, d'un lien qui sort de la racine (canonique contre canonique).
+Le chemin rendu est `root.join(src)` à l'octet, la clé du cache de vignettes en dépend.
+Un `src` peut porter un sous-dossier (Takeout, dossiers de jours) ; `album.root` lui-même
+n'est pas jugé, c'est le dossier que la personne a choisi. L'export refuse en nommant le
+chemin, une lecture de métadonnées le tient pour absent. Polices (`font::lire_a_cote`) et
+vignettes (`thumb::chemin`) suivent la même règle ; un nom de photo de `voyage.json` est un
+nom de fichier ou le voyage est refusé. **Jamais un `root.join(src)` nu.**
+
 **`album.root` est le dossier des photos, la police est à côté d'`album.json`.** Les
 confondre donne un album qui marche tant que les deux coïncident et casse au premier
 album rangé ailleurs. Et **l'écran ne nomme jamais une police installée** : ça marche

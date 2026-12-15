@@ -174,6 +174,12 @@ mod tests {
             assert_eq!(refus(dans(&racine, "C:\\Windows\\win.ini")), Refus::Absolu);
             assert_eq!(refus(dans(&racine, "C:secret.jpg")), Refus::Absolu);
             assert_eq!(refus(dans(&racine, "\\secret.jpg")), Refus::Absolu);
+            assert_eq!(refus(dans(&racine, "\\\\?\\C:\\x.jpg")), Refus::Absolu);
+            assert_eq!(
+                refus(dans(&racine, "\\\\srv\\partage\\x.jpg")),
+                Refus::Absolu
+            );
+            assert_eq!(refus(dans(&racine, "a\\..\\..\\x.jpg")), Refus::Remonte);
         }
         let _ = fs::remove_dir_all(&base);
     }
