@@ -2107,3 +2107,31 @@ fn la_couverture_se_regarde_et_son_encre_se_mesure() {
     assert!(ex["cover_ink_percent"].as_f64().unwrap() < 1.0, "{ex}");
     assert_eq!(ex["warnings"][0]["code"], "cover_nearly_blank", "{ex}");
 }
+
+#[test]
+fn la_reserve_voit_une_photo_retiree_a_la_main_sans_vignettes() {
+    let (racine, album) = racine_avec_album("reserve-origine");
+    assert!(!album.join("thumbs.json").exists());
+    assert!(album.join("album.origin.json").is_file());
+    let mut c = Client::lancer(&[&racine]);
+    let a = lire_album(&album);
+    let p = planche_a(&a, 4);
+    let retiree = a.spreads[p - 1].slots[0].src.clone();
+    c.json(
+        "remove_photo",
+        avec(&album, json!({"spread": p, "slot": 1})),
+    );
+    let r = c.json("list_reserve", json!({"album": chemin(&album)}));
+    let trouvee = r["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["src"] == json!(retiree))
+        .unwrap_or_else(|| panic!("la photo retirée manque : {r}"));
+    assert_eq!(trouvee["reason"], "removed_by_hand", "{r}");
+    // Et elle se repose depuis cette réserve.
+    c.json(
+        "add_photo",
+        avec(&album, json!({"spread": p, "src": retiree})),
+    );
+}

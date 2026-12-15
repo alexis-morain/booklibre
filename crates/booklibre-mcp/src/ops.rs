@@ -587,18 +587,46 @@ fn pages_simples(printer: Option<&str>) -> Result<bool, Erreur> {
         })
 }
 
-/// Ce que la vue de tri liste : la curation, plus ce que la main a retiré.
+/// Les photos que le livre a montrées à sa composition : celles de
+/// `album.origin.json`, la référence qui ne se réécrit jamais. Une photo d'ici
+/// que le livre ne montre plus et que la curation ne nomme pas a été retirée à
+/// la main : c'est de quoi voir ce que la main a retiré sans `thumbs.json`
+/// (un album composé depuis des fiches, des vignettes perdues).
+fn photos_d_origine(dir: &Path) -> Vec<String> {
+    let Some(v) = std::fs::read_to_string(dir.join("album.origin.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+    else {
+        return Vec::new();
+    };
+    v["spreads"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|s| s["slots"].as_array().into_iter().flatten())
+        .filter_map(|sl| sl["src"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// Ce que la vue de tri liste : la curation, plus ce que la main a retiré. Le
+/// « retiré à la main » se lit des vignettes (comme l'app) **et** de la
+/// composition d'origine, pour qu'un album sans `thumbs.json` le dise aussi.
 pub fn reserve(dir: &Path, album: &Album) -> Vec<edition::TriEntree> {
     let curation: Vec<Discard> = std::fs::read_to_string(dir.join("curation.json"))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
-    let thumbs: Vec<String> = std::fs::read_to_string(dir.join("thumbs.json"))
+    let mut connues: Vec<String> = std::fs::read_to_string(dir.join("thumbs.json"))
         .ok()
         .and_then(|t| serde_json::from_str::<std::collections::BTreeMap<String, String>>(&t).ok())
         .map(|m| m.into_keys().collect())
         .unwrap_or_default();
-    edition::tri_entries(album, &curation, &thumbs)
+    for src in photos_d_origine(dir) {
+        if !connues.contains(&src) {
+            connues.push(src);
+        }
+    }
+    edition::tri_entries(album, &curation, &connues)
 }
 
 fn est_montree(album: &Album, src: &str) -> bool {
