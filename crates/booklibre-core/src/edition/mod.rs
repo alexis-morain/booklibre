@@ -17,11 +17,12 @@
 //! rend `Ok` avec l'album inchangé. Les écarts au TypeScript sont notés dans
 //! `docs/mcp-v2-notes.md`.
 //!
-//! Les objets libres, stickers et ornements ne sont pas ici (V2-s2).
 
 mod couverture;
+mod decor;
 mod gabarits;
 mod legendes;
+mod objets;
 mod photos;
 mod planches;
 #[cfg(test)]
@@ -31,10 +32,18 @@ pub use couverture::{
     has_colophon, has_garde, rename_album, set_colophon, set_cover, set_fond, set_fond_de_page,
     set_fond_de_toutes_les_pages, set_garde, CoteDuFond,
 };
+pub use decor::{
+    catalogue, poser_bloc, poser_ornement, poser_sticker, Catalogue, EntreeOrnement, EntreeSticker,
+};
 pub use gabarits::{change_template, grow_template, template_choices};
 pub use legendes::{
     dater_legendes, dedater_legendes, est_datee, legende_datee, legende_dedatee, set_slot_caption,
     set_spread_caption, set_spread_text, Datage, Dedatage,
+};
+pub use objets::{
+    add_objet, add_ornement, add_sticker, duplicate_objet, gardes_de_pose, gauche_collee,
+    nudge_objet, page_de_pose, paste_objet, remove_objet, set_objet, set_objet_texte, Gardes,
+    OBJET_TAILLE_PT, ORNEMENT_PART,
 };
 pub use photos::{
     add_blocker, add_photo, move_blocker, move_photo, photo_en_page_une, place_photo,
@@ -113,6 +122,22 @@ pub enum ErreurEdition {
     TitreVide,
     /// Un nombre à virgule qui n'en est pas un (NaN, infini).
     ValeurNonFinie(&'static str),
+    /// Pas d'objet libre à cet indice sur la planche.
+    ObjetInconnu {
+        planche: usize,
+        index: usize,
+        total: usize,
+    },
+    /// Le geste vaut pour un bloc de texte, et cet objet n'en est pas un.
+    PasUnBloc { planche: usize, index: usize },
+    /// La pose vise la page collée dans la couverture, où rien ne s'imprime.
+    PageCollee { planche: usize },
+    /// Aucun ornement du pack n'a cet identifiant.
+    OrnementInconnu(String),
+    /// Aucun sticker du pack livré n'a ce pack et cet identifiant.
+    StickerInconnu { pack: String, id: String },
+    /// Le rapport d'un dessin (largeur sur hauteur) n'est pas un nombre positif.
+    RapportInvalide(f64),
 }
 
 impl ErreurEdition {
@@ -132,6 +157,12 @@ impl ErreurEdition {
             ErreurEdition::CouleurInvalide(_) => "invalid_color",
             ErreurEdition::TitreVide => "empty_title",
             ErreurEdition::ValeurNonFinie(_) => "not_finite",
+            ErreurEdition::ObjetInconnu { .. } => "object_out_of_range",
+            ErreurEdition::PasUnBloc { .. } => "not_a_text_block",
+            ErreurEdition::RapportInvalide(_) => "invalid_ratio",
+            ErreurEdition::PageCollee { .. } => "glued_page",
+            ErreurEdition::OrnementInconnu(_) => "unknown_ornament",
+            ErreurEdition::StickerInconnu { .. } => "unknown_sticker",
         }
     }
 }
@@ -203,6 +234,37 @@ impl std::fmt::Display for ErreurEdition {
             }
             ErreurEdition::TitreVide => write!(f, "the title is empty"),
             ErreurEdition::ValeurNonFinie(quoi) => write!(f, "{quoi} is not a finite number"),
+            ErreurEdition::ObjetInconnu {
+                planche,
+                index,
+                total,
+            } => write!(
+                f,
+                "no free object at index {index} on spread {planche}: it has {total} \
+                 (indices 0 to {})",
+                total.saturating_sub(1)
+            ),
+            ErreurEdition::PasUnBloc { planche, index } => write!(
+                f,
+                "object {index} of spread {planche} is not a text block: only a block \
+                 carries text"
+            ),
+            ErreurEdition::PageCollee { planche } => write!(
+                f,
+                "the left page of spread {planche} is glued inside the cover for this \
+                 printer and prints nothing: aim at the right page"
+            ),
+            ErreurEdition::OrnementInconnu(id) => {
+                write!(f, "no ornament called {id:?}: list the catalogue first")
+            }
+            ErreurEdition::StickerInconnu { pack, id } => write!(
+                f,
+                "no sticker {id:?} in pack {pack:?}: list the catalogue first"
+            ),
+            ErreurEdition::RapportInvalide(r) => write!(
+                f,
+                "the drawing's width/height ratio {r} is not a positive number"
+            ),
         }
     }
 }

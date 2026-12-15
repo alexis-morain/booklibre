@@ -149,6 +149,22 @@ fn les_codes_sont_distincts_et_les_messages_disent_quoi_faire() {
         ErreurEdition::CouleurInvalide("red".into()),
         ErreurEdition::TitreVide,
         ErreurEdition::ValeurNonFinie("zoom"),
+        ErreurEdition::ObjetInconnu {
+            planche: 0,
+            index: 5,
+            total: 2,
+        },
+        ErreurEdition::PasUnBloc {
+            planche: 0,
+            index: 1,
+        },
+        ErreurEdition::RapportInvalide(0.0),
+        ErreurEdition::PageCollee { planche: 0 },
+        ErreurEdition::OrnementInconnu("x".into()),
+        ErreurEdition::StickerInconnu {
+            pack: "p".into(),
+            id: "x".into(),
+        },
     ];
     let mut codes: Vec<&str> = erreurs.iter().map(ErreurEdition::code).collect();
     codes.sort();
@@ -158,4 +174,280 @@ fn les_codes_sont_distincts_et_les_messages_disent_quoi_faire() {
         assert!(!e.to_string().is_empty(), "{e:?}");
     }
     assert!(erreurs[0].to_string().contains("0 to 2"));
+}
+
+// ---- les objets libres (V2-s2) -------------------------------------------------
+
+mod objets_libres {
+    use super::*;
+    use crate::model::{Contenu, Objet};
+    use crate::pdf::{self, Point, Rect};
+    use crate::scene;
+
+    fn bloc(x: f64, y: f64, w: f64, h: f64) -> Objet {
+        Objet {
+            x,
+            y,
+            w,
+            h,
+            angle: 0.0,
+            contenu: Contenu::Texte {
+                texte: "t".into(),
+                taille_pt: 26.0,
+                interligne_mm: None,
+                alignement: Default::default(),
+            },
+            couleur: None,
+            police: None,
+        }
+    }
+
+    fn avec(objets: Vec<Objet>) -> Album {
+        let mut s = spread("duo", 2);
+        s.objets = objets;
+        album(vec![s])
+    }
+
+    fn page() -> Rect {
+        Rect {
+            x: 14.0,
+            y: 14.0,
+            w: 195.5,
+            h: 188.0,
+        }
+    }
+
+    #[test]
+    fn un_nombre_qui_n_en_est_pas_un_est_refuse_par_chaque_geste() {
+        let a = avec(vec![bloc(20.0, 30.0, 80.0, 20.0)]);
+        let g = pdf::geometry(&a);
+        let mauvais = Objet {
+            x: f64::NAN,
+            ..bloc(0.0, 0.0, 1.0, 1.0)
+        };
+        assert_eq!(
+            set_objet(&a, 0, 0, mauvais.clone()).unwrap_err().code(),
+            "not_finite"
+        );
+        assert_eq!(
+            nudge_objet(&a, 0, 0, f64::INFINITY, 0.0, &g)
+                .unwrap_err()
+                .code(),
+            "not_finite"
+        );
+        assert_eq!(
+            paste_objet(&a, 0, &mauvais, None, &[], &page(), &g)
+                .unwrap_err()
+                .code(),
+            "not_finite"
+        );
+        let pas_une_page = Rect {
+            w: f64::NAN,
+            ..page()
+        };
+        assert_eq!(
+            add_objet(&a, 0, &pas_une_page, &[], None)
+                .unwrap_err()
+                .code(),
+            "not_finite"
+        );
+        let pt = Point {
+            x: 1.0,
+            y: f64::NAN,
+        };
+        assert_eq!(
+            add_objet(&a, 0, &page(), &[], Some(pt)).unwrap_err().code(),
+            "not_finite"
+        );
+    }
+
+    #[test]
+    fn un_rapport_qui_n_est_pas_un_nombre_positif_est_refuse() {
+        let a = avec(vec![]);
+        for r in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let e = add_ornement(&a, 0, &page(), "colophon", "x", r, &[], None).unwrap_err();
+            assert_eq!(e.code(), "invalid_ratio", "{r}");
+            assert_eq!(
+                add_sticker(&a, 0, &page(), "booklibre", "x", r, &[], None)
+                    .unwrap_err()
+                    .code(),
+                "invalid_ratio"
+            );
+        }
+    }
+
+    #[test]
+    fn le_typescript_juge_la_rotation_a_l_envers_et_edition_l_imite() {
+        // `recouvre` de scene.ts tourne dans le repère de l'écran, et les boîtes
+        // d'`edits.ts` sont en repère moteur : un bloc de +30° est jugé comme un
+        // bloc de -30°. Le moteur, lui, a raison. `paste_objet` fait comme
+        // l'app (vecteurs paste_objet-14 et -15) ; ce test garde le désaccord
+        // visible pour le jour où on le corrigera des deux côtés.
+        let r = Rect {
+            x: 100.0,
+            y: 100.0,
+            w: 80.0,
+            h: 10.0,
+        };
+        let dessus = Rect {
+            x: 100.0,
+            y: 125.0,
+            w: 25.0,
+            h: 15.0,
+        };
+        assert!(
+            !scene::recouvre(&r, 30.0, &dessus, 0.0),
+            "le vrai : pas de recouvrement"
+        );
+        assert!(scene::recouvre(&r, -30.0, &dessus, 0.0));
+        let a = avec(vec![]);
+        let g = pdf::geometry(&a);
+        let colle = Objet {
+            angle: 30.0,
+            ..bloc(100.0, 100.0, 80.0, 10.0)
+        };
+        let suite = paste_objet(&a, 0, &colle, None, &[dessus], &page(), &g).unwrap();
+        let pose = &suite.spreads[0].objets[0];
+        assert!(
+            (pose.x, pose.y) != (100.0, 100.0),
+            "déplacé comme le fait l'app, pour un recouvrement qui n'en est pas un"
+        );
+    }
+
+    #[test]
+    fn un_bloc_pose_sur_la_page_collee_est_refuse_et_ailleurs_il_naît() {
+        let a = avec(vec![]);
+        let e = poser_bloc(&a, 0, true, Some(false), None).unwrap_err();
+        assert_eq!(e.code(), "glued_page");
+        // Sans page visée, la page collée envoie le bloc à droite.
+        let s = poser_bloc(&a, 0, true, None, None).unwrap();
+        assert!(s.spreads[0].objets[0].x > 213.0, "page de droite");
+        // Hors page collée (ou sans reliure page par page), la gauche d'hier.
+        let s = poser_bloc(&a, 0, false, None, None).unwrap();
+        assert!(s.spreads[0].objets[0].x < 213.0);
+        let s = poser_bloc(&a, 0, false, Some(true), None).unwrap();
+        assert!(s.spreads[0].objets[0].x > 213.0);
+    }
+
+    #[test]
+    fn un_ornement_ou_un_sticker_s_pose_par_son_identifiant_et_un_nom_inconnu_est_refuse() {
+        let a = avec(vec![]);
+        let s = poser_ornement(&a, 0, "filet-flare", false, None, None).unwrap();
+        let o = &s.spreads[0].objets[0];
+        assert!(
+            matches!(&o.contenu, Contenu::Ornement { pack, id } if pack == "colophon" && id == "filet-flare")
+        );
+        assert!(
+            (o.w / o.h
+                - crate::ornement::par_id("filet-flare")
+                    .unwrap()
+                    .dessin
+                    .rapport())
+            .abs()
+                < 1e-9
+        );
+        assert!((o.w - page().w / 3.0).abs() < 1e-9, "au tiers de la page");
+        assert!(s.spreads[0].edited);
+        let s = poser_sticker(&a, 0, "booklibre", "coeur", false, Some(true), None).unwrap();
+        assert!(
+            matches!(&s.spreads[0].objets[0].contenu, Contenu::Sticker { id, .. } if id == "coeur")
+        );
+        assert_eq!(
+            poser_ornement(&a, 0, "inconnu", false, None, None)
+                .unwrap_err()
+                .code(),
+            "unknown_ornament"
+        );
+        assert_eq!(
+            poser_sticker(&a, 0, "booklibre", "inconnu", false, None, None)
+                .unwrap_err()
+                .code(),
+            "unknown_sticker"
+        );
+        assert_eq!(
+            poser_sticker(&a, 0, "test", "coeur", false, None, None)
+                .unwrap_err()
+                .code(),
+            "unknown_sticker",
+            "le pack d'essai du moteur n'est jamais proposé"
+        );
+        assert_eq!(
+            poser_bloc(&a, 3, false, None, None).unwrap_err().code(),
+            "spread_out_of_range"
+        );
+    }
+
+    #[test]
+    fn le_catalogue_liste_les_stickers_par_theme_et_les_ornements_par_famille() {
+        let c = catalogue();
+        assert!(
+            c.stickers.len() >= 100,
+            "le pack livré : {}",
+            c.stickers.len()
+        );
+        assert!(
+            c.stickers.iter().all(|s| s.pack == "booklibre"),
+            "jamais le pack d'essai"
+        );
+        assert!(c
+            .stickers
+            .iter()
+            .all(|s| s.rapport > 0.0 && s.largeur > 0.0 && s.hauteur > 0.0));
+        let coeur = c.stickers.iter().find(|s| s.id == "coeur").unwrap();
+        assert!((coeur.rapport - coeur.largeur / coeur.hauteur).abs() < 1e-12);
+        assert!(
+            c.stickers.iter().any(|s| !s.themes.is_empty()),
+            "au moins un thème met un sticker en avant"
+        );
+        let familles: std::collections::BTreeSet<_> =
+            c.ornements.iter().map(|o| o.famille).collect();
+        assert_eq!(
+            familles.into_iter().collect::<Vec<_>>(),
+            ["filet", "fleuron", "separateur"]
+        );
+        assert!(c.ornements.iter().all(|o| o.pack == "colophon"));
+        // Ce que le catalogue nomme se pose, au rapport qu'il annonce.
+        let a = avec(vec![]);
+        for o in c.ornements.iter().step_by(7) {
+            let s = poser_ornement(&a, 0, &o.id, false, None, None).unwrap();
+            let p = &s.spreads[0].objets[0];
+            assert!((p.w / p.h - o.rapport).abs() < 1e-9, "{}", o.id);
+        }
+        for st in c.stickers.iter().step_by(11) {
+            let s = poser_sticker(&a, 0, &st.pack, &st.id, false, None, None).unwrap();
+            let p = &s.spreads[0].objets[0];
+            assert!((p.w / p.h - st.rapport).abs() < 1e-9, "{}", st.id);
+        }
+    }
+
+    #[test]
+    fn les_gardes_de_pose_suivent_le_format_de_l_album() {
+        let mut a = avec(vec![]);
+        a.trim_mm = Size { w: 148.5, h: 105.0 };
+        a.bleed_mm = 3.5;
+        let g = pdf::geometry(&a);
+        let gauche = gardes_de_pose(&a, 0, false).unwrap();
+        let droite = gardes_de_pose(&a, 0, true).unwrap();
+        let boite = pdf::page_box(false, &g);
+        assert!((gauche.page.x - boite.x).abs() < 1e-9 && (gauche.page.w - boite.w).abs() < 1e-9);
+        assert!(
+            droite.page.x > g.media_w / 2.0,
+            "la page de droite est à droite du pli"
+        );
+        assert_eq!(gauche.photos.len(), 2, "un duo : deux cases");
+        assert!(gardes_de_pose(&a, 4, false).is_err());
+        // Une planche sans photo n'en a aucune à éviter, même si le moteur
+        // dessine une case de repli pour un gabarit sans case.
+        let vide = album(vec![spread("vide", 0)]);
+        assert!(gardes_de_pose(&vide, 0, false).unwrap().photos.is_empty());
+    }
+
+    #[test]
+    fn retirer_le_dernier_objet_retire_la_liste_et_marque_la_planche() {
+        let a = avec(vec![bloc(1.0, 2.0, 3.0, 4.0)]);
+        let s = remove_objet(&a, 0, 0).unwrap();
+        assert!(s.spreads[0].objets.is_empty());
+        assert!(s.spreads[0].edited);
+        assert!(!a.spreads[0].edited, "l'entrée n'est jamais touchée");
+    }
 }
