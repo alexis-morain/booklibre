@@ -269,3 +269,131 @@ fn les_autres_fiches_disent_oui_ou_pourquoi_non() {
         }
     }
 }
+
+const CDG: (f64, f64) = (49.0038, 2.5261);
+const ATAR: (f64, f64) = (20.4012, -12.8096);
+const CHINGUETTI: (f64, f64) = (20.4600, -12.3700);
+const CALVI: (f64, f64) = (42.5623, 8.7419);
+const BASTIA: (f64, f64) = (42.7264, 9.2030);
+
+/// Le jeu Mauritanie réel : les photos de l'aéroport (Goussainville) et une
+/// photo d'Atar se mêlent dans la nuit du départ (horloges de deux
+/// appareils), et le séjour ne commence que le lendemain matin. Le premier
+/// saut rapide n'est pas le dernier : l'aller entier doit partir.
+#[test]
+fn un_aller_entremele_de_photos_du_sejour_est_ecarte_en_entier() {
+    let p = [
+        at(24, 18, CDG),
+        at(24, 19, CDG),
+        at(24, 21, ATAR), // l'appareil qui avait déjà l'heure du sable
+        at(24, 22, CDG),
+        at(25, 7, ATAR),
+        at(25, 17, ATAR),
+        at(27, 10, CHINGUETTI),
+        at(28, 10, ATAR),
+    ];
+    let it = Itineraire::depuis_photos(&p).unwrap();
+    assert!(!noms(&it).contains(&"Goussainville"), "{:?}", noms(&it));
+    assert_eq!(it.lieux[0].debut.date_naive().to_string(), "2024-05-25");
+    assert_eq!(it.ecartes, 3);
+}
+
+/// La Corse : Paris se glisse deux fois entre des photos de Calvi, le
+/// premier jour. Aucun voyage ne va de Calvi à Paris en quatorze minutes.
+#[test]
+fn paris_entre_deux_photos_de_calvi_le_premier_jour_est_ecarte() {
+    let p = [
+        at(27, 15, CALVI),
+        ph(27, 16, 48.8525, 2.3603),
+        at(27, 17, CALVI),
+        ph(27, 18, 48.8525, 2.3603),
+        at(27, 19, CALVI),
+        at(29, 13, BASTIA),
+        at(30, 10, CALVI),
+    ];
+    let it = Itineraire::depuis_photos(&p).unwrap();
+    assert!(!noms(&it).contains(&"Paris"), "{:?}", noms(&it));
+    assert_eq!(noms(&it), ["Calvi", "Bastia", "Calvi"]);
+}
+
+/// Le retour, symétrique : la maison revient entre deux photos de la fin.
+#[test]
+fn le_retour_entremele_est_ecarte_en_entier() {
+    let p = [
+        at(1, 9, ATAR),
+        at(3, 9, CHINGUETTI),
+        at(8, 18, ATAR),
+        at(9, 0, CDG),
+        at(9, 1, ATAR),
+        at(9, 2, CDG),
+    ];
+    let it = Itineraire::depuis_photos(&p).unwrap();
+    assert!(!noms(&it).contains(&"Goussainville"), "{:?}", noms(&it));
+}
+
+/// Un hameau à cent kilomètres, dix minutes plus tard (600 km/h : l'horloge
+/// d'un autre appareil), n'est pas un vol : le saut a un plancher. Sans lui,
+/// l'aller consommait des jours de séjour.
+#[test]
+fn des_lieux_voisins_et_rapproches_dans_le_temps_ne_sont_pas_un_saut() {
+    let minute = |h: u32, m: u32, p: (f64, f64)| PhotoSituee {
+        prise: NaiveDate::from_ymd_opt(2024, 5, 25)
+            .unwrap()
+            .and_hms_opt(h, m, 0)
+            .unwrap(),
+        lat: p.0,
+        lon: p.1,
+    };
+    let p = [
+        at(24, 22, CDG),
+        at(25, 6, ATAR),
+        minute(7, 0, ATAR),
+        minute(7, 10, (21.3, -12.8)), // 100 km, dix minutes
+        minute(7, 20, ATAR),
+        minute(7, 30, (21.3, -12.8)),
+        at(26, 9, CHINGUETTI),
+        at(27, 9, ATAR),
+    ];
+    let it = Itineraire::depuis_photos(&p).unwrap();
+    assert_eq!(it.ecartes, 1, "seule la maison part : {:?}", noms(&it));
+    assert_eq!(it.lieux.len(), 6);
+}
+
+/// Les « crans en escalier » de la carte Mauritanie : des allers-retours de
+/// cent kilomètres à dix minutes d'écart (des positions périmées) étaient pris
+/// pour des vols et dessinés en pointillé **par-dessus** le trait plein de la
+/// même jambe, deux tracés de même encre qui ne se recouvrent pas exactement.
+/// Un trajet de moins de [`SAUT_MIN_KM`] n'est jamais un vol.
+#[test]
+fn un_hameau_a_cent_km_a_dix_minutes_n_est_pas_dessine_comme_un_vol() {
+    use crate::carte::{dessiner, Role};
+    let minute = |h: u32, m: u32, p: (f64, f64)| PhotoSituee {
+        prise: NaiveDate::from_ymd_opt(2024, 5, 25)
+            .unwrap()
+            .and_hms_opt(h, m, 0)
+            .unwrap(),
+        lat: p.0,
+        lon: p.1,
+    };
+    let p = [
+        minute(7, 0, ATAR),
+        minute(7, 10, (21.3, -12.8)),
+        minute(7, 20, ATAR),
+        minute(7, 30, (21.3, -12.8)),
+    ];
+    let it = Itineraire::depuis_photos(&p).unwrap();
+    assert_eq!(it.lieux.len(), 4);
+    let d = dessiner(&it, 0..4).unwrap();
+    assert!(d.calque(Role::Vol).is_none(), "pointillé sur du plein");
+    assert!(d.calque(Role::Trace).is_some());
+    // Un vrai vol, lui, reste un vol.
+    let vol = [
+        at(20, 9, ATAR),
+        at(24, 15, CHINGUETTI),
+        at(25, 3, CDG),
+        at(30, 9, ATAR),
+    ];
+    let it = Itineraire::depuis_photos(&vol).unwrap();
+    assert_eq!(it.lieux.len(), 4);
+    assert!(dessiner(&it, 0..4).unwrap().calque(Role::Vol).is_some());
+}

@@ -53,6 +53,10 @@ pub struct Itineraire {
     pub trace: Vec<PointDeTrace>,
     /// Les lieux que le cadrage a écartés (aller et retour), pour le dire.
     pub ecartes: usize,
+    /// En dessous, un trajet n'est jamais un vol, quelle que soit sa vitesse
+    /// (0 : la règle de la vitesse seule, celle d'un voyage). Des photos aux
+    /// positions périmées donnent des sauts de cent kilomètres en dix minutes.
+    pub vol_min_km: f64,
 }
 
 impl Itineraire {
@@ -74,6 +78,7 @@ impl Itineraire {
             trajets: v.segments.clone(),
             trace: v.trace.clone(),
             ecartes: 0,
+            vol_min_km: 0.0,
         }
     }
 
@@ -123,6 +128,7 @@ impl Itineraire {
             trajets: Vec::new(),
             trace: Vec::new(),
             ecartes,
+            vol_min_km: SAUT_MIN_KM,
         })
     }
 }
@@ -201,13 +207,18 @@ fn medoide<'a>(photos: &[&'a PhotoSituee]) -> &'a PhotoSituee {
 }
 
 /// Le saut de `i` à `j` est celui d'un avion.
+///
+/// **Un saut est d'au moins [`SAUT_MIN_KM`]** : à dix minutes d'écart, deux
+/// lieux voisins de quarante kilomètres « vont » à 240 km/h, et sans ce
+/// plancher le cadrage prenait les hameaux du désert pour des vols.
 fn saut_rapide(lieux: &[Lieu], i: usize, j: usize) -> bool {
     let p = |l: &Lieu| -> P { (l.lat, l.lon) };
-    plus_vite_qu_un_avion(
-        haversine_km(p(&lieux[i]), p(&lieux[j])),
-        heures_entre(lieux, i, j),
-    )
+    let km = haversine_km(p(&lieux[i]), p(&lieux[j]));
+    km >= SAUT_MIN_KM && plus_vite_qu_un_avion(km, heures_entre(lieux, i, j))
 }
+
+/// Sous cette distance, aucun saut n'est un vol.
+pub const SAUT_MIN_KM: f64 = 200.0;
 
 const BORNE_H: i64 = 48;
 
@@ -217,8 +228,12 @@ fn cadrer(lieux: &mut Vec<Lieu>) -> usize {
     let fin_de = |l: &Lieu| l.fin.unwrap_or(l.debut);
     let heures = chrono::Duration::hours(BORNE_H);
 
-    // L'aller : le premier saut rapide dont tout ce qui le précède tient dans
-    // les 48 h du début.
+    // L'aller : le **dernier** saut rapide dont tout ce qui le précède tient
+    // dans les 48 h du début. Le premier ne suffit pas : la nuit du départ,
+    // les photos de l'aéroport et celles du séjour se mêlent (deux horloges,
+    // une photo de la maison dans le dossier), et chaque aller-retour
+    // impossible est un saut rapide de plus ; s'arrêter au premier laissait
+    // la maison dans le voyage.
     let mut debut = 0;
     for k in 1..n {
         if fin_de(&lieux[k - 1]) - lieux[0].debut > heures {
@@ -226,11 +241,10 @@ fn cadrer(lieux: &mut Vec<Lieu>) -> usize {
         }
         if saut_rapide(lieux, k - 1, k) {
             debut = k;
-            break;
         }
     }
-    // Le retour : le dernier saut rapide dont tout ce qui le suit tient dans
-    // les 48 h de la fin.
+    // Le retour : de même, le **premier** saut rapide dont tout ce qui le suit
+    // tient dans les 48 h de la fin.
     let mut fin = n;
     for k in (debut + 1..n).rev() {
         if fin_de(&lieux[n - 1]) - lieux[k].debut > heures {
@@ -238,7 +252,6 @@ fn cadrer(lieux: &mut Vec<Lieu>) -> usize {
         }
         if saut_rapide(lieux, k - 1, k) {
             fin = k;
-            break;
         }
     }
     if fin - debut < 2 {

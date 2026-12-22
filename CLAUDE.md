@@ -682,9 +682,17 @@ retour dans une ville après une autre fait un **nouveau lieu** ; une photo à p
 ville reste sans nom et se groupe avec la voisine du temps tant que les deux tiennent à 30 km
 (grand cercle : `places::distance_km` ne passe pas l'antiméridien, trouvé par test). **Le point
 d'un lieu est le médoïde** du groupe (position GPS réelle, jamais une moyenne ; à égalité la plus
-ancienne). **Cadrage de Polarsteps** : on écarte l'aller et le retour séparés du reste par un saut
-à plus de 250 km/h dont tout ce qui précède/suit tient dans 48 h de la borne ; un cadrage qui
-laisserait moins de deux lieux n'est pas appliqué ; sans photo située, ou avec un seul lieu, c'est
+ancienne). **Cadrage de Polarsteps** : on écarte l'aller et le retour. Un **saut** est un trajet de lieu
+à lieu à plus de 250 km/h **et d'au moins `SAUT_MIN_KM` = 200 km** (sans plancher, deux hameaux à
+60 km et dix minutes d'écart passaient pour des vols et mangeaient le séjour). L'aller va **jusqu'au
+dernier** saut dont tout ce qui précède tient dans 48 h du début (le premier ne suffit pas : la nuit
+du départ les photos de l'aéroport et du séjour se mêlent, deux horloges, une photo de la maison
+dans le dossier, et chaque aller-retour impossible est un saut de plus) ; le retour, symétrique,
+va jusqu'au **premier** saut dont tout ce qui suit tient dans 48 h de la fin. Un cadrage qui
+laisserait moins de deux lieux n'est pas appliqué. `Itineraire::vol_min_km` (200 pour les
+photos, 0 pour un voyage : sa règle de la vitesse seule ne bouge pas) interdit aussi à `trace` de
+dessiner en pointillé un trajet plus court (le pointillé se superposait au trait plein de la même
+jambe : les « crans en escalier » de la carte Mauritanie) ; sans photo située, ou avec un seul lieu, c'est
 `Err(Raison)` nommée. Les heures des photos (naïves) se lisent en UTC, ce qui ne fausse que la
 vitesse d'un saut. **Les épingles** : `Dessin::avec_epingles(itineraire, largeur_page_mm,
 &ReglagesEpingles, mesure)` pose un calque `Role::Epingles` (goutte, disque, disque numéroté ;

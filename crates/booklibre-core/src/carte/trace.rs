@@ -102,6 +102,11 @@ fn polyligne(points: &[P], vol: bool) -> Piece {
     }
 }
 
+/// Plus vite qu'un avion, et au moins aussi loin que le plancher de l'itinéraire.
+fn rapide(it: &Itineraire, km: f64, heures: Option<f64>) -> bool {
+    km >= it.vol_min_km && plus_vite_qu_un_avion(km, heures)
+}
+
 pub fn pieces(voyage: &Itineraire, plage: &Range<usize>) -> Vec<Piece> {
     let etapes = &voyage.lieux;
     let mut sortie = Vec::new();
@@ -131,7 +136,7 @@ pub fn pieces(voyage: &Itineraire, plage: &Range<usize>) -> Vec<Piece> {
         };
         let vol = match seg.mode.as_deref() {
             Some(m) => est_vol(m),
-            None => s != e && plus_vite_qu_un_avion(longueur_km(&pts), heures_entre(etapes, s, e)),
+            None => s != e && rapide(voyage, longueur_km(&pts), heures_entre(etapes, s, e)),
         };
         for k in s.min(e)..s.max(e) {
             if let Some(c) = couvert.get_mut(k.wrapping_sub(plage.start)) {
@@ -158,7 +163,7 @@ pub fn pieces(voyage: &Itineraire, plage: &Range<usize>) -> Vec<Piece> {
         if !*c {
             let k = plage.start + i;
             let (a, b) = (position(&etapes[k]), position(&etapes[k + 1]));
-            let vol = plus_vite_qu_un_avion(haversine_km(a, b), heures_entre(etapes, k, k + 1));
+            let vol = rapide(voyage, haversine_km(a, b), heures_entre(etapes, k, k + 1));
             sortie.push(jambe(a, b, vol));
         }
     }
