@@ -621,7 +621,7 @@ sinon. Simplifié par Douglas-Peucker : 0,01° pour le 1:50m, **0,001° (110 m) 
 à 100 km de large). Les frontières sont les arêtes que **deux pays se partagent**, reliées en
 chaînes puis simplifiées une fois (deux voisins ne se contredisent pas) ; les arêtes posées sur
 l'antiméridien ou un pôle sont des coupures du fichier, jamais un trait. Les villes n'y sont pas
-(la carte n'écrit aucun nom).
+(une carte de voyage n'écrit aucun nom ; celle des photos écrit ceux de GeoNames, C-s2).
 
 **Ce que `dessiner` décide.** Le centre est la *longitude médiane circulaire* des étapes ; la
 couture du monde est à son antipode, et `geometrie::decouper_fuseau` coupe tout ce qu'elle traverse
@@ -669,6 +669,42 @@ donc jamais une carte supprimée, et une carte déplacée épingle sa planche. P
 tracé, pas de bouton « ajouter une carte » en V1. Le colophon porte « Cartes réalisées avec
 Natural Earth » (`Faits::carte`). Tests de composition : un voyage de huit étapes, composé une
 fois (`OnceLock`), 31 s en debug sur un seul fil.
+
+**L'itinéraire et les épingles (C-s1, C-s2, `core::carte::{itineraire, epingles}`).** `carte::dessiner`
+ne prend plus un `Voyage` mais un `Itineraire` (lieux ordonnés : nom, lat/lon, photos, dates ;
+trajets avec mode ; trace facultative) : `Itineraire::depuis_voyage` est le comportement de P-s4
+(empreintes d'or de `carte/tests.rs` et PDF de cartes de voyage inchangés à l'octet ; le test
+local `dessiner(&Voyage, …)` n'est que cette conversion), `Itineraire::depuis_photos(&[PhotoSituee])`
+tire l'itinéraire des photos (`meta.taken` fiable + `meta.gps`, `PhotoSituee::de`). **Aucun schéma
+touché, rien sous `cfg(target_os)`** : portable pour iOS et la démo web. Depuis les photos : tri par
+date (puis position), groupes de photos de la **même ville GeoNames** (`places::nearest`), un
+retour dans une ville après une autre fait un **nouveau lieu** ; une photo à plus de 30 km de toute
+ville reste sans nom et se groupe avec la voisine du temps tant que les deux tiennent à 30 km
+(grand cercle : `places::distance_km` ne passe pas l'antiméridien, trouvé par test). **Le point
+d'un lieu est le médoïde** du groupe (position GPS réelle, jamais une moyenne ; à égalité la plus
+ancienne). **Cadrage de Polarsteps** : on écarte l'aller et le retour séparés du reste par un saut
+à plus de 250 km/h dont tout ce qui précède/suit tient dans 48 h de la borne ; un cadrage qui
+laisserait moins de deux lieux n'est pas appliqué ; sans photo située, ou avec un seul lieu, c'est
+`Err(Raison)` nommée. Les heures des photos (naïves) se lisent en UTC, ce qui ne fausse que la
+vitesse d'un saut. **Les épingles** : `Dessin::avec_epingles(itineraire, largeur_page_mm,
+&ReglagesEpingles, mesure)` pose un calque `Role::Epingles` (goutte, disque, disque numéroté ;
+6 mm, défaut ; `Forme`), des `Texte` (numéros, noms, encre dans `RoleTexte::encre`) et
+`noms_tus`, **dans le dessin**, tout en mm de page puis ramené en mm de dessin (une épingle a une
+taille d'impression, la boîte se redimensionne). **Regroupement (D5)** : paire la plus proche
+d'abord (égalité : l'ordre du voyage) tant que deux épingles sont à moins d'un diamètre plus la
+marge (1 mm) ; position du groupe = médoïde de ses membres, nom = lieu aux plus de photos, « Nom · n »
+(en disque numéroté le disque montre n et le nom reste seul). **Noms** : glouton, les plus
+photographiés d'abord, droite/gauche/dessus/dessous, dans la carte et sans toucher ni nom ni
+épingle ; sans place le nom est tu et compté ; un lieu sans nom a son épingle et pas d'étiquette.
+**Un seul dessin** : `Dessin.epingles`/`textes`/`noms_tus` sont absents du JSON et de l'empreinte
+d'une carte de voyage ; le PDF les lit (`pdf::carte_textes_op`, face de l'album, corps à
+l'échelle de la boîte, tournés comme un bloc libre) et l'écran aussi (`carte.ts::TexteCarte`,
+`peindreCarte(…, police)`, `<text>` du DOM). **Rien n'est encore branché dans l'album** : la source
+« photos » de `Contenu::Carte`, les réglages et le schéma sont à C-s3 (le 7 est à S-s1). Rendu pour
+les yeux : `BOOKLIBRE_CARTE_PHOTOS=<dossier> cargo test -p booklibre-core --lib
+le_rendu_des_cartes_de_photos -- --include-ignored` (lit `~/Pictures/{booklibre-demo-japon,Mauritania
+2019,Corsica 2013}`, SVG et `chiffres.json` ; `rsvg-convert` pour les PNG, dont la police n'est pas
+celle qui mesure, donc un nom peut y frôler son épingle).
 
 **La météo et les chiffres (P-s6).** *Météo* : `Legendes::meteo` (additif, faux et absent
 par défaut ; vrai dans `legendes_par_defaut`, donc à la première composition d'un voyage),

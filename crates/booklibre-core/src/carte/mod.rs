@@ -39,6 +39,7 @@
 
 pub mod actif;
 pub mod compilation;
+pub mod epingles;
 pub mod geometrie;
 pub mod itineraire;
 pub mod projection;
@@ -48,6 +49,7 @@ use crate::ornement::{Chemin, Segment};
 use crate::voyage::Voyage;
 use actif::{Actif, Couche, ECHELLE};
 use geometrie::{decouper_fuseau, douglas_peucker, envelopper, Rect, P};
+pub use epingles::{Epingle, Forme, Reglages as ReglagesEpingles, RoleTexte, Texte};
 pub use itineraire::Itineraire;
 use projection::Projection;
 use serde::Serialize;
@@ -137,6 +139,9 @@ pub enum Role {
     /// Les étapes, en petits disques (P-s5) : jamais produit par
     /// [`dessiner`], ajouté au dessin de rendu par [`Dessin::pour_le_rendu`].
     Reperes,
+    /// Les épingles de la carte des photos (C-s2) : jamais produit par
+    /// [`dessiner`], posé par [`Dessin::avec_epingles`].
+    Epingles,
 }
 
 /// Comment un calque se pose. Les mesures sont en mm **à la taille du dessin**
@@ -177,7 +182,7 @@ impl Role {
                 epaisseur_mm: 0.40,
                 pointille: Some([1.2, 0.9]),
             },
-            Role::Reperes => Style::Remplir,
+            Role::Reperes | Role::Epingles => Style::Remplir,
         }
     }
 
@@ -190,7 +195,7 @@ impl Role {
             Role::Rivieres => "#8fb4cc",
             Role::Frontieres => "#b9a98f",
             Role::Cotes => "#6b7f8c",
-            Role::Trace | Role::Vol | Role::Reperes => "#c0392b",
+            Role::Trace | Role::Vol | Role::Reperes | Role::Epingles => "#c0392b",
         }
     }
 
@@ -252,6 +257,19 @@ pub struct Dessin {
     /// Dans l'ordre où ils se posent : la terre d'abord, le tracé en dernier.
     pub calques: Vec<Calque>,
     pub reperes: Vec<Repere>,
+    /// Les épingles posées par [`Dessin::avec_epingles`] ; vide sinon.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub epingles: Vec<Epingle>,
+    /// Les numéros et les noms, dans la police de l'album ; vide sinon.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub textes: Vec<Texte>,
+    /// Les noms sans place, tus et comptés.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub noms_tus: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -411,6 +429,24 @@ impl Dessin {
             h.i64(r.etape as i64);
             h.i64(g(r.x));
             h.i64(g(r.y));
+        }
+        // Ce que `avec_epingles` pose n'entre dans l'empreinte que s'il y est :
+        // celle d'une carte de voyage est celle d'avant.
+        for e in &self.epingles {
+            h.i64(e.lieux as i64);
+            h.i64(g(e.x));
+            h.i64(g(e.y));
+        }
+        for t in &self.textes {
+            h.i64(g(t.x));
+            h.i64(g(t.y));
+            h.i64(g(t.corps_mm));
+            for b in t.texte.bytes() {
+                h.i64(b as i64);
+            }
+        }
+        if self.noms_tus > 0 {
+            h.i64(self.noms_tus as i64);
         }
         format!("{:016x}", h.0)
     }
@@ -836,6 +872,9 @@ pub fn dessiner(voyage: &Itineraire, plage: Range<usize>) -> Result<Dessin, Erre
         projection: proj,
         calques,
         reperes,
+        epingles: Vec::new(),
+        textes: Vec::new(),
+        noms_tus: 0,
     })
 }
 

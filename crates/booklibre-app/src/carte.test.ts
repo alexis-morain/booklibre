@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "./geometrie.fixture.json";
 import sceneFixture from "./scene.fixture.json";
 import { Album, Objet, Spread, spreadGeometry } from "./album";
-import { attributsCalque, Calque, carteDe, cleCarte, setCartes } from "./carte";
+import { attributsCalque, Calque, carteDe, cleCarte, peindreCarte, setCartes } from "./carte";
 import { Dump, setGeometrie } from "./geometrie";
 import { estLibre, sceneOf } from "./scene";
 
@@ -48,6 +48,41 @@ describe("la carte dans la scène", () => {
     setCartes({ [cleCarte(2, 9)]: { viewbox: [0, 0, 100, 50], niveau: "monde", calques: [] } });
     expect(carteDe(2, 9)?.viewbox[2]).toBe(100);
     setCartes({});
+  });
+});
+
+describe("les noms et les numéros d'une carte des photos (C-s2)", () => {
+  it("viennent du dessin du moteur, qui en reste le seul auteur", () => {
+    setCartes({
+      [cleCarte(0, 3)]: {
+        viewbox: [0, 0, 180, 100],
+        niveau: "region",
+        calques: [],
+        textes: [{ role: "nom", texte: "Tokyo · 3", x: 40, y: 20, corps_mm: 3.2, encre: "#2f2a24" }],
+        noms_tus: 1,
+      },
+    });
+    const d = carteDe(0, 3);
+    expect(d?.textes?.[0].texte).toBe("Tokyo · 3");
+    expect(d?.noms_tus).toBe(1);
+    setCartes({});
+  });
+
+  it("une carte de voyage n'a aucun texte, et le canvas n'en écrit aucun", () => {
+    const appels: string[] = [];
+    const ctx = new Proxy({} as CanvasRenderingContext2D, {
+      get: (_, nom) => (nom === "fillText" ? (t: string) => appels.push(t) : () => undefined),
+      set: () => true,
+    });
+    const sans = { viewbox: [0, 0, 10, 10] as [number, number, number, number], niveau: "ville", calques: [] };
+    peindreCarte(ctx, sans, { x: 0, y: 0, w: 10, h: 10 });
+    expect(appels).toEqual([]);
+    peindreCarte(
+      ctx,
+      { ...sans, textes: [{ role: "nom", texte: "Kyoto", x: 1, y: 2, corps_mm: 3, encre: "#000" }] },
+      { x: 0, y: 0, w: 10, h: 10 },
+    );
+    expect(appels).toEqual(["Kyoto"]);
   });
 });
 

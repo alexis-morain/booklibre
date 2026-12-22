@@ -698,7 +698,9 @@ fn svg(d: &Dessin) -> String {
                     Segment::Vers { x, y } => dd += &format!("M{x} {y}"),
                     Segment::Ligne { x, y } => dd += &format!("L{x} {y}"),
                     Segment::Ferme => dd += "Z",
-                    Segment::Courbe { .. } => {}
+                    Segment::Courbe { x1, y1, x2, y2, x, y } => {
+                        dd += &format!("C{x1} {y1} {x2} {y2} {x} {y}")
+                    }
                 }
             }
         }
@@ -713,14 +715,26 @@ fn svg(d: &Dessin) -> String {
                 let p = pointille.unwrap_or([1.0, 1.0]);
                 format!("fill='none' stroke='#c0392b' stroke-width='{epaisseur_mm}' stroke-dasharray='{} {}'", p[0], p[1])
             }
+            (Role::Epingles, _) => "fill='#c0392b' stroke='white' stroke-width='0.35'".to_string(),
             _ => "fill='none' stroke='black'".to_string(),
         };
         s += &format!("<path d='{dd}' {attrs}/>\n");
     }
-    for r in &d.reperes {
+    for r in d.reperes.iter().filter(|_| d.epingles.is_empty()) {
         s += &format!(
             "<circle cx='{}' cy='{}' r='1.1' fill='#222' stroke='white' stroke-width='0.3'/>\n",
             r.x, r.y
+        );
+    }
+    for tx in &d.textes {
+        let halo = if tx.role == RoleTexte::Nom {
+            " stroke='#f1ead8' stroke-width='0.5' paint-order='stroke'"
+        } else {
+            ""
+        };
+        s += &format!(
+            "<text x='{}' y='{}' font-size='{}' font-family='Helvetica, Arial, sans-serif' fill='{}'{halo}>{}</text>\n",
+            tx.x, tx.y, tx.corps_mm, tx.encre, tx.texte
         );
     }
     s + "</svg>\n"
@@ -891,4 +905,91 @@ fn un_tour_du_monde_ne_coupe_pas_ses_etapes_entre_deux_villes_voisines() {
         (chicago.x - sf.x).abs()
     );
     dans_le_cadre(&d);
+}
+
+/// Les trois jeux de photos de la session (lus seulement) : ce qu'ils donnent
+/// à l'œil et en chiffres. `BOOKLIBRE_CARTE_PHOTOS=<dossier de sortie>`.
+#[test]
+#[ignore = "photos hors dépôt (~/Pictures), écrit SVG et chiffres dans $BOOKLIBRE_CARTE_PHOTOS"]
+fn le_rendu_des_cartes_de_photos() {
+    use crate::carte::itineraire::PhotoSituee;
+    use crate::carte::{Forme, ReglagesEpingles};
+    let Ok(sortie) = std::env::var("BOOKLIBRE_CARTE_PHOTOS") else {
+        return;
+    };
+    std::fs::create_dir_all(&sortie).unwrap();
+    let home = std::env::var("HOME").unwrap();
+    let face = crate::font::face_projet();
+    let mesure = |s: &str, pt: f64| face.largeur_mm(s, pt);
+    let mut chiffres = serde_json::Map::new();
+    for (nom, dossier) in [
+        ("japon", "booklibre-demo-japon"),
+        ("mauritanie", "Mauritania 2019"),
+        ("corse", "Corsica 2013"),
+    ] {
+        let racine = std::path::Path::new(&home).join("Pictures").join(dossier);
+        let mut fichiers: Vec<_> = walkdir::WalkDir::new(&racine)
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.path()
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|x| matches!(x.to_lowercase().as_str(), "jpg" | "jpeg" | "heic"))
+            })
+            .map(|e| e.into_path())
+            .collect();
+        fichiers.sort();
+        let photos: Vec<_> = fichiers
+            .iter()
+            .filter_map(|f| PhotoSituee::de(&crate::meta::read(f)))
+            .collect();
+        let mut ligne = serde_json::Map::new();
+        ligne.insert("fichiers".into(), fichiers.len().into());
+        ligne.insert("situees".into(), photos.len().into());
+        match Itineraire::depuis_photos(&photos) {
+            Err(r) => {
+                ligne.insert("itineraire".into(), r.to_string().into());
+            }
+            Ok(it) => {
+                ligne.insert("lieux".into(), it.lieux.len().into());
+                ligne.insert("ecartes".into(), it.ecartes.into());
+                ligne.insert(
+                    "lieux_sans_nom".into(),
+                    it.lieux.iter().filter(|l| l.nom.is_empty()).count().into(),
+                );
+                let d = super::dessiner(&it, 0..it.lieux.len()).unwrap();
+                ligne.insert("niveau".into(), format!("{:?}", d.niveau).into());
+                for (forme, suffixe) in [(Forme::Goutte, "goutte"), (Forme::DisqueNumerote, "numerote")] {
+                    for page in [180.0, 90.0] {
+                        let r = ReglagesEpingles {
+                            forme,
+                            ..Default::default()
+                        };
+                        let e = d.clone().avec_epingles(&it, page, &r, &mesure);
+                        ligne.insert(
+                            format!("{suffixe}_{page:.0}mm"),
+                            serde_json::json!({
+                                "groupes": e.epingles.len(),
+                                "noms_poses": e.textes.iter().filter(|t| t.role == RoleTexte::Nom).count(),
+                                "noms_tus": e.noms_tus,
+                                "plus_gros_groupe": e.epingles.iter().map(|g| g.lieux).max(),
+                            }),
+                        );
+                        std::fs::write(
+                            format!("{sortie}/{nom}-{suffixe}-{page:.0}mm.svg"),
+                            svg(&e),
+                        )
+                        .unwrap();
+                    }
+                }
+            }
+        }
+        chiffres.insert(nom.into(), ligne.into());
+    }
+    std::fs::write(
+        format!("{sortie}/chiffres.json"),
+        serde_json::to_string_pretty(&chiffres).unwrap(),
+    )
+    .unwrap();
 }
