@@ -183,7 +183,10 @@ mod ffi {
     }
 }
 
-#[cfg(test)]
+// Le dossier rechoisi et celui que le marque-page a suivi se jugent par
+// empreinte dans le moteur (`booklibre_core::portable`, sync S-s1) ; il ne
+// reste ici qu'un test, et il ne vaut que hors saveur `mas`.
+#[cfg(all(test, not(feature = "mas")))]
 mod tests {
     use super::*;
 
@@ -200,12 +203,8 @@ mod tests {
         d
     }
 
-    // Le dossier rechoisi et le dossier que le marque-page a suivi se jugent
-    // par empreinte dans le moteur (`booklibre_core::portable`, S-s1).
-
     /// Hors saveur `mas`, rien ne s'écrit ni ne s'ouvre : le DMG garde ses
     /// albums tels qu'ils sont.
-    #[cfg(not(feature = "mas"))]
     #[test]
     fn hors_saveur_mas_aucun_marque_page() {
         let d = dossier("dmg", "album", &[]);

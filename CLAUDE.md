@@ -597,7 +597,12 @@ réserve comprise, PDF identique flux par flux) ; mesuré sur trois albums réel
 (schémas 6, 3 et 4), PDF d'impression identique à l'octet
 (`docs/mesures/2026-12-22-l-album-portable.json`). **La 1.4.0 refuse un album 7 par son nom**
 (`SchemaTropRecent`), dix commandes de la CLI essayées, dossier inchangé à l'octet (Y4).
-Écritures temporaires propres à chaque appel (`ecrire_atomique`) : deux processus résolvent
+**Une lecture écrit** : `resoudre` réécrit `lieu.json` (racine retenue) et `empreintes.json`
+(cache appris), même pour `--audit` ou un outil MCP en lecture ; un échec (dossier en lecture
+seule) va au journal et ne coûte rien. **`empreintes.json` porte des chemins absolus de la
+machine** : comme `lieu.json`, il ne doit jamais voyager (synchronisation, zip, démo, rapport).
+`album.origin.json` et `album.<id>.json` n'ont pas de table d'empreintes : ils ne servent pas à
+retrouver des photos. Écritures temporaires propres à chaque appel (`ecrire_atomique`) : deux processus résolvent
 le même album sans se voler leur fichier `.tmp`.
 
 ## La photothèque du Mac

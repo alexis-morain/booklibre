@@ -355,7 +355,11 @@ pub(crate) fn mesure_photos(
          résolution ne peut pas être mesurée, et un audit qui saute ce compteur \
          rend un vert qui ne vaut rien. Remettez le dossier de photos en place, \
          ou composez l'album depuis ses fiches (--depuis-fiches).",
-        root.display(),
+        if root.as_os_str().is_empty() {
+            "aucun connu sur cette machine".to_string()
+        } else {
+            root.display().to_string()
+        },
         crate::releve::FICHIER
     );
     let thumbs: HashMap<String, String> =
