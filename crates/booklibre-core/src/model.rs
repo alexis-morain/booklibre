@@ -6,10 +6,23 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Album {
     pub version: u32,
+    /// L'identité de l'album (schéma 7) : un UUID v4, posé à la création ou à
+    /// la migration, et que rien ne change ensuite — un album déplacé, copié
+    /// ou synchronisé reste le même album. La clé de `lieu.json`
+    /// ([`crate::portable`]). Absent d'un fichier d'avant le 7, posé à la
+    /// première écriture.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub album_id: String,
     pub title: String,
-    /// Absolute path of the scanned folder. Slot sources are relative to it,
-    /// so an album reopened later still finds its photos.
-    #[serde(default)]
+    /// Le dossier des photos **sur cette machine**, en mémoire seulement.
+    ///
+    /// **Jamais écrit** (schéma 7, `skip_serializing`) : un chemin absolu est
+    /// celui d'une machine, faux partout ailleurs. Il vit dans `lieu.json` à
+    /// côté d'`album.json`, et il est posé ici par la résolution de
+    /// [`crate::portable::lire`], la seule porte qui lit un album. Lu dans un
+    /// fichier de schéma 6 ou moins, il est ce que la migration recopie dans
+    /// `lieu.json` avant de le retirer.
+    #[serde(default, skip_serializing)]
     pub root: String,
     /// Trim size of a single page, in millimetres.
     pub trim_mm: Size,
@@ -88,6 +101,14 @@ pub struct Album {
     /// les thèmes, qui perd le nom et garde les valeurs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
+    /// L'identité de chaque photo que l'album cite (schéma 7) : `src` relatif
+    /// → SHA-256 de l'original, en hexadécimal minuscule. Couvre toute photo
+    /// citée par `album.json` (cases, couverture, quatrième, réglages) **et**
+    /// par `curation.json` (la réserve comprise). Obligatoire à l'écriture,
+    /// facultative à la lecture : une entrée vide ou fausse se recalcule et
+    /// se dit ([`crate::portable`]), jamais un refus.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub photos: std::collections::BTreeMap<String, String>,
 }
 
 /// Le lien d'un aperçu publié, tel que le serveur l'a rendu.
@@ -619,7 +640,16 @@ pub fn default_zoom() -> f64 {
 /// grammar reads that name as an unknown template and falls back to one
 /// margined box, a wrong book in silence; from the S-s1 build on, it refuses
 /// the file by name instead.
-pub const SCHEMA: u32 = 6;
+///
+/// 7 means **the file names its photos by identity, never by place** (S-s1):
+/// `album_id`, the table [`Album::photos`] (`src` → SHA-256), and no `root`.
+/// The folder of the photos is local to each machine, in `lieu.json` beside
+/// `album.json` ([`crate::portable`]). The 6 → 7 step is the first since 1 → 2
+/// that converts something: it copies `root` into `lieu.json` **before** the
+/// field leaves the file, fingerprints every cited photo and draws the id. A
+/// build that only knows 6 would read the file without `root`, find no photo
+/// and save the loss: the bump makes it refuse instead.
+pub const SCHEMA: u32 = 7;
 
 /// One schema-1 `focal`, converted into a schema-2 `focal`.
 ///
@@ -1059,6 +1089,10 @@ impl Album {
             // 1 serait « migré » au premier rendu, donc converti comme s'il
             // portait l'ancien sens de `focal`. Le pire des deux mondes.
             version: SCHEMA,
+            // Tirée à la composition, ou à la première écriture
+            // ([`crate::portable::preparer_ecriture`]) : un album en mémoire
+            // reste une valeur, comparable d'un test à l'autre.
+            album_id: String::new(),
             title: title.to_string(),
             root: root.to_string_lossy().to_string(),
             trim_mm,
@@ -1074,6 +1108,7 @@ impl Album {
             apercu: None,
             police_titres: None,
             theme: None,
+            photos: std::collections::BTreeMap::new(),
         }
     }
 

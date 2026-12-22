@@ -121,7 +121,10 @@ impl Lien {
     pub fn lire(&self) -> Result<(u64, Album), Erreur> {
         let r = self.demander(json!({"type": "lire"}))?;
         let revision = r["revision"].as_u64().ok_or_else(hors_contrat)?;
-        let album = ecriture::album_de_valeur(r["album"].clone())?;
+        let mut album = ecriture::album_de_valeur(r["album"].clone())?;
+        // `root` ne voyage pas (schéma 7) : la racine que l'app a résolue à
+        // l'ouverture est dans `lieu.json`, à côté de l'album.
+        booklibre_core::portable::poser_racine_locale(Path::new(&self.dossier), &mut album);
         Ok((revision, album))
     }
 

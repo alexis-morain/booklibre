@@ -310,11 +310,7 @@ pub fn render_print_pdf(
     progress: &dyn Fn(&str),
     cancel: CancelFlag,
 ) -> Result<PathBuf> {
-    let json = dir.join("album.json");
-    let album: Album = serde_json::from_str(
-        &fs::read_to_string(&json).with_context(|| format!("lecture de {}", json.display()))?,
-    )
-    .context("album.json illisible")?;
+    let album: Album = crate::portable::lire(dir)?;
     anyhow::ensure!(
         !album.root.is_empty(),
         "album.json ne connaît pas son dossier de photos : recomposez l'album"
@@ -575,11 +571,7 @@ mod tests {
             fond_droite: None,
             objets: Vec::new(),
         });
-        fs::write(
-            dir.join("album.json"),
-            serde_json::to_string(&album).unwrap(),
-        )
-        .unwrap();
+        crate::build::write_album_json(&dir, &album).unwrap();
 
         let dest = dir.join("dest");
         fs::create_dir_all(&dest).unwrap();
@@ -633,11 +625,7 @@ mod tests {
                 fond_droite: None,
                 objets: Vec::new(),
             });
-            fs::write(
-                dir.join("album.json"),
-                serde_json::to_string(&album).unwrap(),
-            )
-            .unwrap();
+            crate::build::write_album_json(&dir, &album).unwrap();
             let out = dir.join("out.pdf");
             let err = render_print_pdf(&dir, profil, &out, &|_| {}, &|| false)
                 .expect_err(&format!("{src} a été exporté"));
@@ -675,11 +663,7 @@ mod tests {
             fond_droite: None,
             objets: Vec::new(),
         });
-        fs::write(
-            dir.join("album.json"),
-            serde_json::to_string(&album).unwrap(),
-        )
-        .unwrap();
+        crate::build::write_album_json(&dir, &album).unwrap();
 
         // A two-file supplier, so this test stays about the interior render
         // and nothing else.
@@ -737,11 +721,7 @@ mod tests {
         };
         album.spreads.push(planche("full1", &["a.jpg"])); // pleine page au recto
         album.spreads.push(planche("duo", &["b.jpg", "c.jpg"])); // une de chaque côté
-        fs::write(
-            dir.join("album.json"),
-            serde_json::to_string(&album).unwrap(),
-        )
-        .unwrap();
+        crate::build::write_album_json(&dir, &album).unwrap();
 
         let out = dir.join("album-print.pdf");
         let profil = PrinterProfile::par_id("cloudprinter").unwrap();

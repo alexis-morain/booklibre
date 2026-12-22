@@ -22,7 +22,6 @@
         "nom": "EssaiTitres",
         "postscript": "EssaiTitres"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_droite": "#f3ead8",
@@ -59,11 +58,10 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "album": {
       "bleed_mm": 3.0,
-      "root": ".",
       "spreads": [
         {
           "slots": [],
@@ -93,7 +91,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "applique": {
       "bleed_mm": 3.0,
@@ -117,7 +115,6 @@
         "nom": "EssaiTitres",
         "postscript": "EssaiTitres"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_droite": "#f3ead8",
@@ -154,7 +151,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "faces": {
       "texte": {
@@ -171,7 +168,6 @@
     "nom": "alterne",
     "retire": {
       "bleed_mm": 3.0,
-      "root": ".",
       "spreads": [
         {
           "slots": [],
@@ -201,7 +197,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "theme": {
       "couverture_fond": "#f3ead8",
@@ -251,7 +247,6 @@
         "nom": "EssaiTitres",
         "postscript": "EssaiTitres"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_droite": "#f3ead8",
@@ -288,11 +283,10 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "album": {
       "bleed_mm": 3.0,
-      "root": ".",
       "spreads": [
         {
           "slots": [],
@@ -322,11 +316,10 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "applique": {
       "bleed_mm": 3.0,
-      "root": ".",
       "spreads": [
         {
           "fond_droite": "#222222",
@@ -363,7 +356,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "faces": {
       "texte": null,
@@ -392,7 +385,6 @@
         "nom": "EssaiTitres",
         "postscript": "EssaiTitres"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_droite": "#f3ead8",
@@ -428,7 +420,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "theme": {
       "id": "essai-sobre",
@@ -458,7 +450,6 @@
         "nom": "Ancienne",
         "postscript": "Ancienne"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_gauche": "#ABCDEF",
@@ -490,7 +481,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "album": {
       "bleed_mm": 3.0,
@@ -510,7 +501,6 @@
         "nom": "Ancienne",
         "postscript": "Ancienne"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_gauche": "#ABCDEF",
@@ -542,7 +532,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "applique": {
       "bleed_mm": 3.0,
@@ -567,7 +557,6 @@
         "nom": "EssaiTitres",
         "postscript": "EssaiTitres"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_droite": "#f3ead8",
@@ -605,7 +594,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "faces": {
       "texte": {
@@ -638,7 +627,6 @@
         "nom": "Ancienne",
         "postscript": "Ancienne"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_gauche": "#ABCDEF",
@@ -670,7 +658,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "theme": {
       "couverture_fond": "#f3ead8",
@@ -720,7 +708,6 @@
         "nom": "EssaiTitres",
         "postscript": "EssaiTitres"
       },
-      "root": ".",
       "spreads": [
         {
           "edited": true,
@@ -758,11 +745,10 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "album": {
       "bleed_mm": 3.0,
-      "root": ".",
       "spreads": [
         {
           "slots": [],
@@ -792,7 +778,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "applique": {
       "bleed_mm": 3.0,
@@ -816,7 +802,6 @@
         "nom": "EssaiTitres",
         "postscript": "EssaiTitres"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_droite": "#f3ead8",
@@ -853,7 +838,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "faces": {
       "texte": {
@@ -880,7 +865,6 @@
         "nom": "Autre",
         "postscript": "Autre"
       },
-      "root": ".",
       "spreads": [
         {
           "edited": true,
@@ -912,7 +896,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "theme": {
       "couverture_fond": "#f3ead8",
@@ -951,7 +935,6 @@
         "nom": "Ancienne",
         "postscript": "Ancienne"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_gauche": "#ABCDEF",
@@ -984,7 +967,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "album": {
       "bleed_mm": 3.0,
@@ -1004,7 +987,6 @@
         "nom": "Ancienne",
         "postscript": "Ancienne"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_gauche": "#ABCDEF",
@@ -1036,7 +1018,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "applique": {
       "bleed_mm": 3.0,
@@ -1049,7 +1031,6 @@
         "nom": "Ancienne",
         "postscript": "Ancienne"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_gauche": "#ABCDEF",
@@ -1082,7 +1063,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "faces": {
       "texte": null,
@@ -1099,7 +1080,6 @@
         "nom": "Ancienne",
         "postscript": "Ancienne"
       },
-      "root": ".",
       "spreads": [
         {
           "fond_gauche": "#ABCDEF",
@@ -1131,7 +1111,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "theme": {
       "couverture_fond": "#222222",
@@ -1145,7 +1125,6 @@
   {
     "a_retirer": {
       "bleed_mm": 3.0,
-      "root": ".",
       "spreads": [
         {
           "slots": [],
@@ -1175,11 +1154,10 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "album": {
       "bleed_mm": 3.0,
-      "root": ".",
       "spreads": [
         {
           "slots": [],
@@ -1209,11 +1187,10 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "applique": {
       "bleed_mm": 3.0,
-      "root": ".",
       "spreads": [
         {
           "slots": [],
@@ -1244,7 +1221,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "faces": {
       "texte": null,
@@ -1253,7 +1230,6 @@
     "nom": "propose_sans_pose",
     "retire": {
       "bleed_mm": 3.0,
-      "root": ".",
       "spreads": [
         {
           "slots": [],
@@ -1283,7 +1259,7 @@
         "h": 210.0,
         "w": 210.0
       },
-      "version": 6
+      "version": 7
     },
     "theme": {
       "id": "propose",

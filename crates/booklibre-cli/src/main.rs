@@ -619,9 +619,7 @@ fn main() -> Result<()> {
     }
 
     if cli.dump_cartes {
-        let json = std::fs::read_to_string(cli.out.join("album.json"))
-            .with_context(|| format!("lecture de {}", cli.out.join("album.json").display()))?;
-        let album: Album = serde_json::from_str(&json).context("album.json illisible")?;
+        let album: Album = booklibre_core::portable::lire(&cli.out)?;
         println!(
             "{}",
             serde_json::to_string(&booklibre_core::carte::dessins_de_l_album(&album))?
@@ -635,9 +633,7 @@ fn main() -> Result<()> {
             "non" => false,
             _ => anyhow::bail!("--page-chiffres : oui ou non"),
         };
-        let json = std::fs::read_to_string(cli.out.join("album.json"))
-            .with_context(|| format!("lecture de {}", cli.out.join("album.json").display()))?;
-        let mut album: Album = serde_json::from_str(&json).context("album.json illisible")?;
+        let mut album: Album = booklibre_core::portable::lire(&cli.out)?;
         if !booklibre_core::voyage::chiffres::regler(&mut album, actif, langue) {
             anyhow::bail!(
                 "pas de voyage.json à côté des photos de cet album : pas de page de chiffres"
@@ -665,9 +661,7 @@ fn main() -> Result<()> {
         } else {
             PathBuf::from(chemin)
         };
-        let json = std::fs::read_to_string(&path)
-            .with_context(|| format!("lecture de {}", path.display()))?;
-        let mut album: Album = serde_json::from_str(&json).context("album.json illisible")?;
+        let mut album: Album = booklibre_core::portable::lire_fichier(&path)?;
         // The page shape comes from --format, so the same committed album
         // yields the six geometries the parity check walks.
         album.trim_mm = trim;
@@ -711,7 +705,7 @@ fn main() -> Result<()> {
 
     if let Some(planche) = cli.proposition {
         let album: Album =
-            serde_json::from_str(&std::fs::read_to_string(cli.out.join("album.json"))?)?;
+            booklibre_core::portable::lire(&cli.out)?;
         let p = planche
             .checked_sub(1)
             .and_then(|i| booklibre_core::legende::proposition(&album, i, langue));
@@ -729,7 +723,7 @@ fn main() -> Result<()> {
 
     if let Some(planche) = cli.reserve {
         let album: Album =
-            serde_json::from_str(&std::fs::read_to_string(cli.out.join("album.json"))?)?;
+            booklibre_core::portable::lire(&cli.out)?;
         let i = planche
             .checked_sub(1)
             .context("--reserve compte les planches à partir de 1")?;
@@ -747,7 +741,7 @@ fn main() -> Result<()> {
 
     if cli.remplir {
         let album: Album =
-            serde_json::from_str(&std::fs::read_to_string(cli.out.join("album.json"))?)?;
+            booklibre_core::portable::lire(&cli.out)?;
         let r = booklibre_core::reserve::remplir(&cli.out, &album)?;
         println!("{}", serde_json::to_string(&r)?);
         return Ok(());
@@ -783,7 +777,7 @@ fn main() -> Result<()> {
 
     if let Some(src) = &cli.fiche {
         let album: Album =
-            serde_json::from_str(&std::fs::read_to_string(cli.out.join("album.json"))?)?;
+            booklibre_core::portable::lire(&cli.out)?;
         let fiche = booklibre_core::fiche::fiche(&cli.out, Path::new(&album.root), src)?;
         println!("{}", serde_json::to_string(&fiche)?);
         return Ok(());
@@ -805,7 +799,7 @@ fn main() -> Result<()> {
 
     if cli.releve_album {
         let album: Album =
-            serde_json::from_str(&std::fs::read_to_string(cli.out.join("album.json"))?)?;
+            booklibre_core::portable::lire(&cli.out)?;
         let releve = booklibre_core::qualite::releve_album(&cli.out, Path::new(&album.root))?;
         println!("{}", serde_json::to_string(&releve)?);
         return Ok(());
@@ -813,7 +807,7 @@ fn main() -> Result<()> {
 
     if cli.dates {
         let album: Album =
-            serde_json::from_str(&std::fs::read_to_string(cli.out.join("album.json"))?)?;
+            booklibre_core::portable::lire(&cli.out)?;
         let dates = booklibre_core::legende::dates_fiables(&album, langue);
         println!("{}", serde_json::to_string(&dates)?);
         return Ok(());
@@ -943,7 +937,7 @@ fn main() -> Result<()> {
         // The sheet's own dimensions, printed rather than left to be guessed:
         // this is the number that gets checked against the supplier's template.
         let album: Album =
-            serde_json::from_str(&std::fs::read_to_string(cli.out.join("album.json"))?)?;
+            booklibre_core::portable::lire(&cli.out)?;
         // De quel album cette feuille sort, et pour quel imprimeur. Sans cette
         // ligne, une couverture juste de géométrie et vieille de contenu part
         // à la presse sans que rien ne le dise.
@@ -982,7 +976,7 @@ fn main() -> Result<()> {
         // intérieur rendu avant la dernière retouche, qu'aucune géométrie ne
         // peut voir.
         let album: Album =
-            serde_json::from_str(&std::fs::read_to_string(cli.out.join("album.json"))?)?;
+            booklibre_core::portable::lire(&cli.out)?;
         booklibre_core::export::noter(
             &cli.out,
             &album,

@@ -1246,11 +1246,7 @@ pub fn apte(spec: &Spec, aspects: &[f64], g: &SpreadGeometry) -> bool {
 /// unsaved edit still filters right. Feeds the Tauri command and
 /// `--gabarits`.
 pub fn compatibles_srcs(dir: &Path, srcs: &[String]) -> Result<Vec<(&'static str, f64)>> {
-    let album: crate::model::Album = serde_json::from_str(
-        &std::fs::read_to_string(dir.join("album.json"))
-            .with_context(|| format!("lecture de {}", dir.join("album.json").display()))?,
-    )
-    .context("album.json illisible")?;
+    let album: crate::model::Album = crate::portable::lire(dir)?;
     let thumbs: HashMap<String, String> =
         serde_json::from_str(&std::fs::read_to_string(dir.join("thumbs.json"))?)
             .context("thumbs.json illisible")?;

@@ -87,7 +87,11 @@ pub fn lire(dir: &Path) -> Result<Album, Erreur> {
     let texte = std::fs::read_to_string(&f).map_err(|e| es(e, &f))?;
     let brut: serde_json::Value = serde_json::from_str(&texte)
         .map_err(|e| Erreur::new("album_unreadable", format!("album.json unreadable: {e}")))?;
-    album_de_valeur(brut)
+    let mut album = album_de_valeur(brut)?;
+    // La racine des photos sur cette machine (schéma 7) : la même résolution
+    // que l'app et la CLI, `booklibre_core::portable`.
+    booklibre_core::portable::resoudre(dir, &mut album, &[]);
+    Ok(album)
 }
 
 /// Un album lu en JSON, du disque ou de l'app, sous la même règle de schéma.

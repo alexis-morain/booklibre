@@ -229,6 +229,8 @@ fn options() -> BuildOptions {
     BuildOptions {
         aujourdhui: Some(jour()),
         cartes: Cartes::Seulement(Vec::new()),
+        // Une identité fixe : deux compositions se comparent à l'octet.
+        album_id: Some("00000000-0000-4000-8000-000000000000".into()),
         ..Default::default()
     }
 }
