@@ -2,7 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- La phrase que macOS montre quand Booklibre demande la photothèque.
+  <!-- Ce fichier ne s'appelle pas Info.plist exprès (i2) : Tauri fusionne un
+       Info.plist posé à côté de tauri.conf.json dans le bundle macOS ET dans
+       celui de l'iPhone, qui recevrait alors une demande de photothèque
+       qu'il ne fait pas. tauri.conf.json le nomme (bundle.macOS.infoPlist) ;
+       l'iPhone a le sien, Info.ios.plist.
+       La phrase que macOS montre quand Booklibre demande la photothèque.
        PhotoKit n'offre aucun niveau lecture seule : l'énumération
        PHAccessLevel ne connaît que AddOnly et ReadWrite, et AddOnly ne
        permet pas de lire. macOS annoncera donc que l'application peut

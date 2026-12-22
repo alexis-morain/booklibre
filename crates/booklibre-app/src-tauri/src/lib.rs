@@ -6,7 +6,11 @@
 mod apercu;
 mod commande;
 mod photos;
+// Le pont et le serveur MCP n'existent que sur ordinateur (i2) : sur
+// l'iPhone, aucune IA ne lance l'app en serveur.
+#[cfg(desktop)]
 mod pont;
+#[cfg(desktop)]
 pub mod serveur_mcp;
 mod signet;
 #[cfg(test)]
@@ -71,14 +75,19 @@ struct AppState {
 /// d'avant le perd (sauf si c'est le même), le nouveau le reçoit ; `None`
 /// le retire seulement (fermer, quitter). Un échec d'écriture ne ferme rien,
 /// il se dit au journal : l'album s'ouvre quand même.
+///
+/// Sur l'iPhone, rien n'est posé : le marqueur n'existe que pour le serveur
+/// MCP, qui n'y tourne pas. L'album tenu reste suivi.
 fn changer_de_marqueur(tenu: &mut Option<PathBuf>, nouveau: Option<&Path>) {
     if let Some(ancien) = tenu.take() {
         if Some(ancien.as_path()) != nouveau {
+            #[cfg(desktop)]
             pont::retirer(&ancien);
         }
     }
     if let Some(dir) = nouveau {
         // Le marqueur porte le pont vers le serveur MCP (D6).
+        #[cfg(desktop)]
         if let Err(e) = pont::poser(dir) {
             booklibre_core::log::line(&format!("marqueur d'album ouvert : {e}"));
         }
@@ -1235,8 +1244,19 @@ fn album_out_dir(app: &tauri::AppHandle, photos: &Path) -> Result<PathBuf, Strin
     ))
 }
 
-/// Where the app keeps its albums: `<app data>/albums`.
+/// Where the app keeps its albums: `<app data>/albums` on a computer,
+/// `Documents/Albums` on the iPhone (`booklibre_core::maison`, i2), where the
+/// Files app shows them.
 fn albums_base(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        booklibre_core::maison::dossiers_des_albums()
+            .into_iter()
+            .next()
+            .ok_or_else(|| "dossier des albums introuvable".to_string())
+    }
+    #[cfg(desktop)]
     Ok(app
         .path()
         .app_data_dir()
@@ -2078,6 +2098,40 @@ struct Preparation {
 /// même fonction que `--preparer`), puis relit le prévol sur ces fichiers et
 /// ouvre le dossier dans le Finder. Vide quand la boîte est fermée.
 ///
+/// La boîte native qui choisit un dossier, ouverte sur les Téléchargements ;
+/// `None` quand on la ferme.
+#[cfg(desktop)]
+async fn choisir_un_dossier(
+    app: &tauri::AppHandle,
+    titre: String,
+) -> Result<Option<PathBuf>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let telechargements = app.path().download_dir().ok();
+    let app = app.clone();
+    let choisi = tauri::async_runtime::spawn_blocking(move || {
+        let mut boite = app.dialog().file().set_title(&titre);
+        if let Some(d) = telechargements {
+            boite = boite.set_directory(d);
+        }
+        boite.blocking_pick_folder()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    choisi
+        .map(|c| c.into_path().map_err(|e| format!("dossier illisible : {e}")))
+        .transpose()
+}
+
+/// Le greffon de dialogue ne choisit pas de dossier sur l'iPhone ; l'export
+/// y passera par la feuille de partage (i5).
+#[cfg(mobile)]
+async fn choisir_un_dossier(
+    _app: &tauri::AppHandle,
+    _titre: String,
+) -> Result<Option<PathBuf>, String> {
+    Err("préparer un dossier : pas encore sur l'iPhone".into())
+}
+
 /// Comme `export_pdf`, la destination se demande ici et jamais au front :
 /// rien de ce que la fenêtre envoie ne devient un chemin.
 #[tauri::command]
@@ -2093,28 +2147,11 @@ async fn preparer_dossier(
     };
     let profil = printer_profile(&profil)?;
     let nom = nom_du_dossier_prepare(&titre, profil.nom);
-    let telechargements = app.path().download_dir().ok();
-    let choisi = {
-        use tauri_plugin_dialog::DialogExt;
-        let app = app.clone();
-        let titre_boite = format!("Où préparer le dossier pour {}", profil.nom);
-        tauri::async_runtime::spawn_blocking(move || {
-            let mut boite = app.dialog().file().set_title(&titre_boite);
-            if let Some(d) = telechargements {
-                boite = boite.set_directory(d);
-            }
-            boite.blocking_pick_folder()
-        })
-        .await
-        .map_err(|e| e.to_string())?
-    };
-    let Some(choisi) = choisi else {
+    let titre_boite = format!("Où préparer le dossier pour {}", profil.nom);
+    let Some(choisi) = choisir_un_dossier(&app, titre_boite).await? else {
         return Ok(None);
     };
-    let dest = choisi
-        .into_path()
-        .map_err(|e| format!("dossier illisible : {e}"))?
-        .join(&nom);
+    let dest = choisi.join(&nom);
     let p = preparer_dans(&app, &state, dir, profil, dest.clone(), nom, false).await?;
     // Le dossier s'ouvre de lui-même : c'est là que la personne va prendre
     // les deux fichiers pour la commande. Un échec d'ouverture ne défait pas
@@ -3141,11 +3178,7 @@ fn dir_size(dir: &Path) -> u64 {
 }
 
 fn albums_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("dossier de données introuvable : {e}"))?
-        .join("albums"))
+    albums_base(app)
 }
 
 fn modified_secs(path: &Path) -> Option<u64> {
@@ -3204,8 +3237,8 @@ async fn list_albums(app: tauri::AppHandle) -> Result<StorageReport, String> {
         .path()
         .app_data_dir()
         .map_err(|e| format!("dossier de données introuvable : {e}"))?;
+    let albums_root = albums_base(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let albums_root = data.join("albums");
         let mut albums: Vec<AlbumEntry> = std::fs::read_dir(&albums_root)
             .map(|entries| {
                 entries
@@ -3216,9 +3249,16 @@ async fn list_albums(app: tauri::AppHandle) -> Result<StorageReport, String> {
             })
             .unwrap_or_default();
         albums.sort_by(|a, b| b.bytes_total.cmp(&a.bytes_total));
+        // Sur l'iPhone, les albums vivent hors des données (Documents) :
+        // le total les compte aussi.
+        let a_part = if albums_root.starts_with(&data) {
+            0
+        } else {
+            dir_size(&albums_root)
+        };
         StorageReport {
             dir: data.to_string_lossy().to_string(),
-            total: dir_size(&data),
+            total: dir_size(&data) + a_part,
             albums,
         }
     })
@@ -3546,18 +3586,30 @@ async fn apercu_supprimer(app: tauri::AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_process::init())
+    let constructeur = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    // Quitter et relancer : un geste d'ordinateur. Sur l'iPhone, le système
+    // tient la vie de l'app (i2).
+    #[cfg(desktop)]
+    let constructeur = constructeur.plugin(tauri_plugin_process::init());
+    constructeur
         .setup(|app| {
             // L'updater, hors de la version App Store : la règle 2.4.5(vii)
             // interdit à une app du Store de se mettre à jour elle-même, et
-            // sa capacité n'y est pas chargée non plus (build.rs).
-            #[cfg(not(feature = "mas"))]
+            // sa capacité n'y est pas chargée non plus (build.rs). Hors de
+            // l'iPhone aussi, que seul le Store met à jour.
+            #[cfg(all(desktop, not(feature = "mas")))]
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
             app.manage(AppState::default());
+            #[cfg(desktop)]
             pont::installer(app.handle().clone());
+            // Sur l'iPhone, le dossier des albums existe dès le premier
+            // lancement : l'app Fichiers ne montre le dossier d'une app que
+            // s'il a quelque chose dedans.
+            #[cfg(mobile)]
+            if let Ok(albums) = albums_base(app.handle()) {
+                let _ = std::fs::create_dir_all(albums);
+            }
             // The file log the report channel will quote: errors and long
             // stages, rotating, path-scrubbed. Failing to open it must not
             // stop the app, an unlogged session beats no session.
@@ -3576,6 +3628,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_album,
             fermer_album,
+            #[cfg(desktop)]
             pont::mcp_repondre,
             theme_faces,
             reparer_police,
@@ -3680,6 +3733,7 @@ pub fn run() {
             voyage_analyser,
             #[cfg(not(feature = "mas"))]
             voyage_importer,
+            #[cfg(desktop)]
             serveur_mcp::mcp_chemin_serveur,
             reveal_data_dir
         ])
@@ -3713,6 +3767,7 @@ mod tests {
     /// Le marqueur d'album ouvert suit l'album : posé à l'ouverture, passé
     /// au suivant, retiré à la fermeture. Le serveur MCP le lit par la même
     /// fonction du moteur (`ouvert::ouvert_ailleurs`).
+    #[cfg(desktop)]
     #[test]
     fn le_marqueur_suit_l_album_ouvert() {
         let _v = pont::VERROU_DE_TEST
@@ -4343,13 +4398,36 @@ mod tests {
             "entitlements.mas.plist"
         );
 
-        let commune = fichier("capabilities/default.json");
-        assert!(
-            !commune.contains("updater"),
-            "la capacité commune nomme l'updater"
-        );
+        // Ce que le motif de la saveur mas charge (`default*.json`) ne nomme
+        // pas l'updater ; `maj.json`, qui le nomme, n'y répond pas.
+        for commune in ["capabilities/default.json", "capabilities/default-bureau.json"] {
+            assert!(
+                !fichier(commune).contains("updater"),
+                "{commune} nomme l'updater"
+            );
+        }
         assert!(fichier("capabilities/maj.json").contains("\"updater:default\""));
-        assert!(fichier("build.rs").contains("\"./capabilities/default.json\""));
+        assert!(fichier("build.rs").contains("\"./capabilities/default*.json\""));
+        assert!(!"maj.json".starts_with("default"));
+    }
+
+    /// L'iPhone (i2) n'a ni updater ni plugin process : les capacités qui les
+    /// nomment se limitent aux ordinateurs, sinon la construction iOS
+    /// chercherait des permissions qu'aucun plugin ne déclare. Celle de
+    /// toutes les plates-formes ne nomme ni l'un ni l'autre.
+    #[test]
+    fn les_capacites_d_ordinateur_ne_vont_pas_sur_l_iphone() {
+        let lire = |nom: &str| -> serde_json::Value {
+            serde_json::from_str(&fichier(&format!("capabilities/{nom}"))).unwrap()
+        };
+        let bureau = serde_json::json!(["macOS", "windows", "linux"]);
+        for nom in ["maj.json", "default-bureau.json"] {
+            assert_eq!(lire(nom)["platforms"], bureau, "{nom}");
+        }
+        let commune = lire("default.json");
+        assert!(commune.get("platforms").is_none());
+        let texte = commune["permissions"].to_string();
+        assert!(!texte.contains("process:") && !texte.contains("updater:"), "{texte}");
     }
 
     /// Le renommage en Booklibre (R-s1) ne touche que le nom visible. Trois
@@ -4427,14 +4505,14 @@ mod tests {
                 .unwrap()
         };
         let mas = fichier("Info.mas.plist");
-        assert_eq!(phrase(&fichier("Info.plist")), phrase(&mas));
+        assert_eq!(phrase(&fichier("Info.macos.plist")), phrase(&mas));
         assert!(mas.contains("<key>ITSAppUsesNonExemptEncryption</key>\n  <false/>"));
         assert!(mas.contains("public.app-category.photography"));
     }
 
     /// Refus Apple 5.1.1(ii) du 23/11 : la phrase doit dire l'usage et en
     /// donner un exemple, dans la langue de la personne. Une phrase par
-    /// langue (InfoPlist.strings), jamais les deux collées ; Info.plist
+    /// langue (InfoPlist.strings), jamais les deux collées ; Info.macos.plist
     /// porte l'anglaise, celle des langues sans traduction.
     #[test]
     fn la_phrase_de_la_phototheque_parle_une_langue_et_donne_un_exemple() {
@@ -4455,7 +4533,7 @@ mod tests {
         };
         let en = strings(&fichier("locales/en.lproj/InfoPlist.strings"));
         let fr = strings(&fichier("locales/fr.lproj/InfoPlist.strings"));
-        assert_eq!(plist(&fichier("Info.plist")).replace("&apos;", "'"), en);
+        assert_eq!(plist(&fichier("Info.macos.plist")).replace("&apos;", "'"), en);
         assert!(en.contains("For example"), "{en}");
         assert!(fr.contains("Par exemple"), "{fr}");
         // The example names the folder the import really writes to.

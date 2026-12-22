@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- L'iPhone (i2). Tauri fusionne ce fichier dans l'Info.plist du projet
+       Xcode (gen/apple) à chaque construction iOS ; le Mac ne le lit jamais.
+       Aucune demande de photothèque : le sélecteur de i3 (PHPicker) n'en
+       fait pas. Les albums vivent dans Documents/, que l'app Fichiers montre
+       (UIFileSharingEnabled, LSSupportsOpeningDocumentsInPlace) : album.json
+       y reste lisible et réparable à la main. Aucun chiffrement hors de ce
+       que le système fournit (HTTPS), d'où false. -->
+  <key>CFBundleDisplayName</key>
+  <string>Booklibre</string>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>fr</string>
+  </array>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.photography</string>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+  <key>UIFileSharingEnabled</key>
+  <true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key>
+  <true/>
+</dict>
+</plist>

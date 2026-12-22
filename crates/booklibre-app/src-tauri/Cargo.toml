@@ -29,14 +29,19 @@ cc = "1"
 
 [dependencies]
 booklibre-core = { path = "../../booklibre-core" }
-# Le serveur MCP (I-s1) : l'app le sert elle-même quand on la lance avec
-# `--mcp`, avant toute initialisation de Tauri. Pas de second binaire dans le
-# bundle ; ses dépendances (rmcp, hayro, tokio) sont dans NOTICES.md.
-booklibre-mcp = { path = "../../booklibre-mcp" }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+
+# Ce qui n'existe que sur ordinateur (i2) : l'iPhone n'a ni mise à jour par
+# l'app (le Store s'en charge), ni processus à relancer, ni serveur MCP. Le
+# code qui s'en sert est sous `cfg(desktop)`, la cfg que tauri-build pose.
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+# Le serveur MCP (I-s1) : l'app le sert elle-même quand on la lance avec
+# `--mcp`, avant toute initialisation de Tauri. Pas de second binaire dans le
+# bundle ; ses dépendances (rmcp, hayro, tokio) sont dans NOTICES.md.
+booklibre-mcp = { path = "../../booklibre-mcp" }
 tauri-plugin-updater = "2.14.1"
 tauri-plugin-process = "2.3.1"

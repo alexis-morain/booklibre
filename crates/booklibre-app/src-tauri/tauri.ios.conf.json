@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "title": "Booklibre",
+        "backgroundColor": "#FFFFFF",
+        "dragDropEnabled": false
+      }
+    ]
+  },
+  "plugins": {
+    "updater": null
+  },
+  "bundle": {
+    "iOS": {
+      "minimumSystemVersion": "17.0",
+      "developmentTeam": "27VZJ5H6Q9"
+    }
+  }
+}

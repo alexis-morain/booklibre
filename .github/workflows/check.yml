@@ -82,7 +82,7 @@ jobs:
   ios:
     if: github.event_name != 'push'
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       IPHONEOS_DEPLOYMENT_TARGET: "17.0"
 
@@ -103,3 +103,29 @@ jobs:
 
       - name: cargo test --no-run (simulateur)
         run: cargo test -p booklibre-core --target aarch64-apple-ios-sim --no-run
+
+      # La coquille (i2) : l'app Tauri pour l'iPhone, puis construite pour le
+      # simulateur, sans signature (scripts/ios-app.sh, qui relit aussi
+      # l'Info.plist et le manifeste de confidentialité du bundle).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: crates/booklibre-app/package-lock.json
+
+      - name: npm ci
+        working-directory: crates/booklibre-app
+        run: npm ci
+
+      - name: frontend
+        working-directory: crates/booklibre-app
+        run: npm run build
+
+      - name: cargo check (l'app, iPhone)
+        run: cargo check -p booklibre-app --target aarch64-apple-ios
+
+      - name: xcodegen
+        run: brew install xcodegen
+
+      - name: Booklibre.app (simulateur, sans signature)
+        run: ./scripts/ios-app.sh construire
