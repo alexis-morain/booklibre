@@ -32,11 +32,27 @@ export type Calque = {
   chemins: Chemin[];
 };
 
+/** Un numéro ou un nom posé par le moteur (`carte::Texte`, C-s2) : le début
+ *  de sa ligne de base et son corps, en mm du dessin, dans la police de
+ *  l'album. Absent d'une carte de voyage. */
+export type TexteCarte = {
+  role: "nom" | "numero";
+  texte: string;
+  x: number;
+  y: number;
+  corps_mm: number;
+  encre: string;
+};
+
 /** `viewbox` est `[0, 0, largeur, hauteur]` en mm, `y` vers le bas. */
 export type DessinCarte = {
   viewbox: [number, number, number, number];
   niveau: string;
   calques: Calque[];
+  /** Les numéros et les noms des épingles, déjà placés par le moteur. */
+  textes?: TexteCarte[];
+  /** Les noms sans place, tus par le moteur (il les compte, l'écran n'en sait rien de plus). */
+  noms_tus?: number;
 };
 
 let dessins = new Map<string, DessinCarte>();
@@ -95,6 +111,8 @@ export function peindreCarte(
   ctx: CanvasRenderingContext2D,
   dessin: DessinCarte,
   boite: { x: number; y: number; w: number; h: number },
+  /** La police de l'album, pour les noms et les numéros. */
+  police = "sans-serif",
 ): void {
   const [minx, miny, vw, vh] = dessin.viewbox;
   ctx.save();
@@ -123,6 +141,13 @@ export function peindreCarte(
       ctx.setLineDash(c.style.pointille ?? []);
       for (const { p } of chemins) ctx.stroke(p);
     }
+  }
+  // Les noms et les numéros : au corps et à la place que le moteur a décidés.
+  ctx.textBaseline = "alphabetic";
+  for (const t of dessin.textes ?? []) {
+    ctx.font = `${t.corps_mm}px ${police}`;
+    ctx.fillStyle = t.encre;
+    ctx.fillText(t.texte, t.x, t.y);
   }
   ctx.restore();
 }

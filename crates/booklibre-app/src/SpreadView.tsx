@@ -1409,6 +1409,18 @@ export function SpreadView({
                       ))}
                     </g>
                   ))}
+                  {dessin?.textes?.map((t, k) => (
+                    <text
+                      key={`t-${k}`}
+                      x={t.x}
+                      y={t.y}
+                      fontSize={t.corps_mm}
+                      fill={t.encre}
+                      style={{ fontFamily: "var(--font-book)" }}
+                    >
+                      {t.texte}
+                    </text>
+                  ))}
                 </svg>
               );
             }

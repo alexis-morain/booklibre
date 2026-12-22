@@ -552,6 +552,48 @@ pub(crate) fn carte_op(
     content.push_str("Q\n");
 }
 
+/// The numbers and names a map carries (`Dessin::textes`, C-s2), in the
+/// album's face, after [`carte_op`] has drawn its layers.
+///
+/// Each text sits at the box's own scale: a position in the drawing's
+/// millimetres goes through the same box-to-page map as a path, the size
+/// grows or shrinks with the box, and the box's angle turns the line once
+/// around the box's centre, as a free block's lines are. Nothing is decided
+/// here: the engine placed every text, and the screen reads the same ones.
+pub(crate) fn carte_textes_op(
+    content: &mut String,
+    ecrivain: &mut Ecrivain,
+    dessin: &crate::carte::Dessin,
+    rect: &Rect,
+    angle_deg: f64,
+) {
+    let [_, _, vw, vh] = dessin.viewbox;
+    let (sx, sy) = (rect.w / vw, rect.h / vh);
+    let centre = crate::scene::centre(rect);
+    for t in &dessin.textes {
+        let [r, g, b] = crate::couleur::parse(t.encre).unwrap_or(ORNEMENT_INK);
+        let p = crate::scene::tourner(
+            Point {
+                x: rect.x + t.x * sx,
+                y: rect.y + t.y * sy,
+            },
+            centre,
+            angle_deg,
+        );
+        text_op_tourne(
+            content,
+            ecrivain,
+            1,
+            p.x,
+            p.y,
+            angle_deg,
+            t.corps_mm * sx * 72.0 / 25.4,
+            [r, g, b],
+            &t.texte,
+        );
+    }
+}
+
 /// A resolved image ready to embed: raw JPEG bytes plus pixel size.
 pub struct JpegAsset {
     pub data: Vec<u8>,
@@ -1507,7 +1549,7 @@ pub struct PdfWriter {
     geom: SpreadGeometry,
     /// Le voyage de l'album, lu une fois et seulement si une planche porte une
     /// carte : un album sans carte ne touche pas le disque ici.
-    voyage: Option<crate::voyage::Voyage>,
+    voyage: Option<crate::carte::Itineraire>,
     /// Les dessins déjà calculés, par plage : une carte posée sur deux
     /// planches ne se dessine qu'une fois.
     cartes: std::collections::HashMap<(usize, usize), Option<std::sync::Arc<crate::carte::Dessin>>>,
@@ -1704,7 +1746,8 @@ impl PdfWriter {
             police_defaut: choix.defaut,
             police_titres: album.police_titres.clone(),
             geom: geometry(album),
-            voyage: crate::carte::voyage_de(album),
+            voyage: crate::carte::voyage_de(album)
+                .map(|v| crate::carte::Itineraire::depuis_voyage(&v)),
             cartes: std::collections::HashMap::new(),
             profils: std::collections::BTreeMap::new(),
             bleed_mm: album.bleed_mm,
@@ -1977,6 +2020,13 @@ impl PdfWriter {
                 Role::Carte { debut, fin, .. } => {
                     if let Some(d) = self.dessin_de_carte(*debut, *fin) {
                         carte_op(&mut content, &d, &object.rect, object.angle);
+                        carte_textes_op(
+                            &mut content,
+                            &mut self.ecrivain,
+                            &d,
+                            &object.rect,
+                            object.angle,
+                        );
                     }
                 }
             }
@@ -4843,6 +4893,84 @@ mod tests {
         }
         // Et la mesure suit le dessin, sinon la coupure de ligne mentirait.
         assert!(font::text_width_mm(mot, 10.0) > font::text_width_mm("Za", 10.0));
+    }
+
+    /// Une carte des photos (C-s2) : ses épingles sont un calque comme un autre
+    /// pour `carte_op`, et ses noms et numéros sont ceux du dessin, écrits dans
+    /// la face de l'album, tournés avec la boîte. Une carte de voyage, elle, n'a
+    /// aucun texte : le flux ne change pas d'un octet.
+    #[test]
+    fn les_noms_et_numeros_d_une_carte_sont_ceux_du_dessin() {
+        use crate::carte::{Forme, Itineraire, ReglagesEpingles};
+        let t = chrono::DateTime::parse_from_rfc3339("2024-05-01T12:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let lieu = |nom: &str, lat: f64, lon: f64, photos: usize| crate::carte::itineraire::Lieu {
+            nom: nom.into(),
+            lat,
+            lon,
+            photos,
+            debut: t,
+            fin: None,
+        };
+        let it = Itineraire {
+            lieux: vec![
+                lieu("Lisbonne", 38.72, -9.14, 30),
+                lieu("Porto", 41.15, -8.61, 25),
+            ],
+            ..Default::default()
+        };
+        let face = font::face_projet();
+        let mesure = |s: &str, pt: f64| face.largeur_mm(s, pt);
+        let sans = crate::carte::dessiner(&it, 0..2).unwrap();
+        let d = sans.clone().avec_epingles(
+            &it,
+            150.0,
+            &ReglagesEpingles {
+                forme: Forme::DisqueNumerote,
+                ..Default::default()
+            },
+            &mesure,
+        );
+        assert_eq!(d.textes.len(), 4, "deux numéros, deux noms");
+        let rect = Rect {
+            x: 20.0,
+            y: 30.0,
+            w: 150.0,
+            h: 150.0 * d.viewbox[3] / d.viewbox[2],
+        };
+        let mut ecr = Ecrivain::depuis(face.clone(), None);
+
+        let (mut a, mut b) = (String::new(), String::new());
+        carte_textes_op(&mut a, &mut ecr, &sans, &rect, 0.0);
+        assert_eq!(a, "", "une carte de voyage n'écrit aucun texte");
+        carte_textes_op(&mut b, &mut ecr, &d, &rect, 0.0);
+        assert_eq!(b.matches("BT ").count(), 4);
+        for t in &d.textes {
+            let hex: String = face
+                .glyphes(&t.texte)
+                .iter()
+                .map(|(g, _)| format!("{g:04X}"))
+                .collect();
+            assert!(b.contains(&format!("<{hex}> Tj")), "{} manque", t.texte);
+        }
+        // Le corps suit la boîte : à demi-largeur, deux fois plus petit.
+        let demi = Rect {
+            w: rect.w / 2.0,
+            h: rect.h / 2.0,
+            ..rect
+        };
+        let mut c = String::new();
+        carte_textes_op(&mut c, &mut ecr, &d, &demi, 0.0);
+        let corps = |s: &str| -> f64 {
+            let i = s.find(" Tf").unwrap();
+            s[..i].rsplit(' ').next().unwrap().parse().unwrap()
+        };
+        assert!((corps(&b) / corps(&c) - 2.0).abs() < 1e-3);
+        // Tournée, la ligne passe par la matrice de texte, comme un bloc libre.
+        let mut r = String::new();
+        carte_textes_op(&mut r, &mut ecr, &d, &rect, 30.0);
+        assert!(r.contains(&coefficients_rotation(30.0)) && r.contains(" Tm "));
     }
 
     /// The face pulled out of its file describes itself exactly like the one

@@ -480,7 +480,7 @@ steps, places, dates, texts, a track, and a `provenance` label saying who
 produced it. A source (the public link of a trip today) produces a folder; the
 engine reads the folder and never learns the source's name. Versioned
 (`version: 1`), readable and repairable by hand.
-_Avoid_: itinerary, journey, trip file, import
+_Avoid_: journey, trip file, import
 
 **Étape (of a voyage)**:
 One stop of a voyage: a name, a story, a local start time and its time zone, a
@@ -488,3 +488,28 @@ place, an optional weather, and its photos in order. Not a chapter: the
 Composer will make one chapter of each step, but a step belongs to the voyage
 file and a chapter to the album.
 _Avoid_: stage, stop, leg (a leg is a `Segment`, the way between two steps)
+
+**Itinéraire**:
+What a map draws, whatever made it: ordered places (a name, a real GPS point,
+a photo count, dates), the ways between them and an optional track. From photos
+there is **one place per GeoNames town**, however many times it was visited,
+ranked by its first visit and set at the real GPS point of its most central
+photo; places too far from any town merge by proximity (5 km). No line joins
+them unless the map asks to "link the places" (in order of first visit). Made from
+a Voyage (its steps) or from an album's photos (grouped by town, then by
+continuity in time). Not a Voyage: it is never a file, and a Voyage is only one
+of its sources.
+_Avoid_: route (the way between two places is a `Segment`), trip
+
+**Épingle**:
+The mark of one place, or of a group, on a map of photos: a drop, a disc or a
+numbered disc, sized in millimetres on the printed page, set at the real GPS
+point of its place. Not a `Repere`, the small dot of a voyage's map.
+_Avoid_: marker, pin (in prose), flag
+
+**Groupe (of pins)**:
+Two or more pins that would touch at the map's scale on the page, merged into
+one pin that carries the number of places and the name of the best-photographed
+one. A group is decided from the page's millimetres, never from kilometres, so
+zooming or shrinking the pins splits it.
+_Avoid_: cluster, stack
