@@ -1,0 +1,253 @@
+//! L'itinéraire (C-s1) : ce que [`super::dessiner`] dessine, quelle qu'en soit
+//! la source.
+//!
+//! Deux producteurs : un [`Voyage`] (`depuis_voyage`, le comportement de P-s4,
+//! rien n'y bouge) et **les photos d'un album** (`depuis_photos`). Aucun faux
+//! `voyage.json` : sa seule présence change la composition.
+//!
+//! ## Depuis les photos
+//!
+//! - Les photos datées et géolocalisées, **triées par date**, forment des
+//!   *groupes* : une suite de photos de la même ville GeoNames
+//!   ([`crate::places::nearest`]). Revenir dans une ville après une autre fait
+//!   **un nouveau lieu** (Kyoto, Nara, Kyoto : trois lieux, pour le tracé).
+//!   Une photo loin de toute ville (au-delà de [`crate::places::MAX_KM`]) ne
+//!   porte pas de nom : elle se groupe avec sa voisine dans le temps tant
+//!   qu'elles tiennent dans ce rayon, et le lieu reste sans nom.
+//! - **Le point d'un lieu est le médoïde** de son groupe, la position GPS
+//!   réelle de la photo la plus centrale (D2) : jamais une moyenne, qui
+//!   tomberait dans l'eau. À égalité, la plus ancienne.
+//! - **Le cadrage** est celui de Polarsteps : on écarte l'aller et le retour
+//!   s'ils sont séparés du reste par un saut de plus de 250 km/h et à moins
+//!   de 48 h de la borne du voyage. Un cadrage qui laisserait moins de deux
+//!   lieux n'est pas appliqué.
+//! - Les heures des photos n'ont pas de fuseau : elles se lisent comme des
+//!   instants UTC, ce qui ne fausse que la vitesse d'un saut (au pire de
+//!   quelques heures sur un vol).
+
+use super::geometrie::{haversine_km, P};
+use super::trace::{heures_entre, plus_vite_qu_un_avion};
+use crate::voyage::{PointDeTrace, Segment, Voyage};
+use chrono::{DateTime, NaiveDateTime, Utc};
+
+/// Un lieu de l'itinéraire : une étape de voyage, ou un groupe de photos.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Lieu {
+    /// Le nom (la ville GeoNames d'un groupe) ; vide quand aucune ville ne
+    /// le nomme.
+    pub nom: String,
+    pub lat: f64,
+    pub lon: f64,
+    /// Le nombre de photos que le lieu porte.
+    pub photos: usize,
+    pub debut: DateTime<Utc>,
+    pub fin: Option<DateTime<Utc>>,
+}
+
+/// Les lieux dans l'ordre, les trajets (avec leur mode) et la trace
+/// facultative d'un tracker.
+#[derive(Debug, Clone, Default)]
+pub struct Itineraire {
+    pub lieux: Vec<Lieu>,
+    pub trajets: Vec<Segment>,
+    pub trace: Vec<PointDeTrace>,
+    /// Les lieux que le cadrage a écartés (aller et retour), pour le dire.
+    pub ecartes: usize,
+}
+
+impl Itineraire {
+    /// Un voyage tel qu'il est : étapes, trajets et trace, sans rien changer.
+    pub fn depuis_voyage(v: &Voyage) -> Self {
+        Itineraire {
+            lieux: v
+                .etapes
+                .iter()
+                .map(|e| Lieu {
+                    nom: e.nom.clone(),
+                    lat: e.lieu.lat,
+                    lon: e.lieu.lon,
+                    photos: e.photos.len(),
+                    debut: e.debut,
+                    fin: e.fin,
+                })
+                .collect(),
+            trajets: v.segments.clone(),
+            trace: v.trace.clone(),
+            ecartes: 0,
+        }
+    }
+
+    /// Les photos d'un album, groupées par ville puis par continuité.
+    pub fn depuis_photos(photos: &[PhotoSituee]) -> Result<Self, Raison> {
+        let mut p: Vec<&PhotoSituee> = photos.iter().collect();
+        if p.is_empty() {
+            return Err(Raison::AucunePhotoGeolocalisee);
+        }
+        // Par date ; à date égale, par position, pour que l'ordre ne dépende
+        // jamais de celui du dossier.
+        p.sort_by(|a, b| {
+            a.prise
+                .cmp(&b.prise)
+                .then(a.lat.total_cmp(&b.lat))
+                .then(a.lon.total_cmp(&b.lon))
+        });
+        let mut groupes: Vec<Groupe> = Vec::new();
+        for ph in p {
+            let ville = crate::places::nearest(ph.lat, ph.lon).map(|(c, _)| c);
+            let suit = groupes.last().is_some_and(|g| match (g.ville, ville) {
+                (Some(a), Some(b)) => std::ptr::eq(a, b),
+                (None, None) => {
+                    let der = g.photos.last().unwrap();
+                    // Le grand cercle, pas le plan de `places` : il ne passe pas
+                    // l'antiméridien.
+                    haversine_km((der.lat, der.lon), (ph.lat, ph.lon)) <= crate::places::MAX_KM
+                }
+                _ => false,
+            });
+            if suit {
+                groupes.last_mut().unwrap().photos.push(ph);
+            } else {
+                groupes.push(Groupe {
+                    ville,
+                    photos: vec![ph],
+                });
+            }
+        }
+        let mut lieux: Vec<Lieu> = groupes.iter().map(Groupe::lieu).collect();
+        if lieux.len() < 2 {
+            return Err(Raison::UnSeulLieu);
+        }
+        let ecartes = cadrer(&mut lieux);
+        Ok(Itineraire {
+            lieux,
+            trajets: Vec::new(),
+            trace: Vec::new(),
+            ecartes,
+        })
+    }
+}
+
+/// Une photo datée et géolocalisée : `meta.taken` et `meta.gps`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PhotoSituee {
+    pub prise: NaiveDateTime,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+impl PhotoSituee {
+    /// `None` quand la photo n'a pas de GPS ou que sa date ne vient pas de
+    /// l'EXIF (une date de fichier ne place rien dans le temps).
+    pub fn de(meta: &crate::meta::PhotoMeta) -> Option<Self> {
+        let (lat, lon) = meta.gps?;
+        meta.taken_reliable.then_some(PhotoSituee {
+            prise: meta.taken,
+            lat,
+            lon,
+        })
+    }
+}
+
+/// Pourquoi il n'y a pas d'itinéraire : une raison nommée, jamais un blanc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Raison {
+    AucunePhotoGeolocalisee,
+    UnSeulLieu,
+}
+
+impl std::fmt::Display for Raison {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Raison::AucunePhotoGeolocalisee => write!(f, "aucune photo datée et géolocalisée"),
+            Raison::UnSeulLieu => write!(f, "un seul lieu : rien à relier"),
+        }
+    }
+}
+
+struct Groupe<'a> {
+    ville: Option<&'static crate::places::City>,
+    photos: Vec<&'a PhotoSituee>,
+}
+
+impl Groupe<'_> {
+    fn lieu(&self) -> Lieu {
+        let m = medoide(&self.photos);
+        let (premiere, derniere) = (self.photos[0], self.photos[self.photos.len() - 1]);
+        Lieu {
+            nom: self.ville.map(|c| c.name.to_string()).unwrap_or_default(),
+            lat: m.lat,
+            lon: m.lon,
+            photos: self.photos.len(),
+            debut: premiere.prise.and_utc(),
+            fin: Some(derniere.prise.and_utc()),
+        }
+    }
+}
+
+/// La photo dont la somme des distances aux autres est la plus petite ; à
+/// égalité, la plus ancienne (l'ordre du groupe).
+fn medoide<'a>(photos: &[&'a PhotoSituee]) -> &'a PhotoSituee {
+    let mut meilleur = (f64::MAX, photos[0]);
+    for &a in photos {
+        let s: f64 = photos
+            .iter()
+            .map(|b| haversine_km((a.lat, a.lon), (b.lat, b.lon)))
+            .sum();
+        if s < meilleur.0 - 1e-9 {
+            meilleur = (s, a);
+        }
+    }
+    meilleur.1
+}
+
+/// Le saut de `i` à `j` est celui d'un avion.
+fn saut_rapide(lieux: &[Lieu], i: usize, j: usize) -> bool {
+    let p = |l: &Lieu| -> P { (l.lat, l.lon) };
+    plus_vite_qu_un_avion(
+        haversine_km(p(&lieux[i]), p(&lieux[j])),
+        heures_entre(lieux, i, j),
+    )
+}
+
+const BORNE_H: i64 = 48;
+
+/// Écarte l'aller et le retour (règle de Polarsteps) ; rend combien de lieux.
+fn cadrer(lieux: &mut Vec<Lieu>) -> usize {
+    let n = lieux.len();
+    let fin_de = |l: &Lieu| l.fin.unwrap_or(l.debut);
+    let heures = chrono::Duration::hours(BORNE_H);
+
+    // L'aller : le premier saut rapide dont tout ce qui le précède tient dans
+    // les 48 h du début.
+    let mut debut = 0;
+    for k in 1..n {
+        if fin_de(&lieux[k - 1]) - lieux[0].debut > heures {
+            break;
+        }
+        if saut_rapide(lieux, k - 1, k) {
+            debut = k;
+            break;
+        }
+    }
+    // Le retour : le dernier saut rapide dont tout ce qui le suit tient dans
+    // les 48 h de la fin.
+    let mut fin = n;
+    for k in (debut + 1..n).rev() {
+        if fin_de(&lieux[n - 1]) - lieux[k].debut > heures {
+            break;
+        }
+        if saut_rapide(lieux, k - 1, k) {
+            fin = k;
+            break;
+        }
+    }
+    if fin - debut < 2 {
+        return 0;
+    }
+    lieux.truncate(fin);
+    lieux.drain(..debut);
+    debut + (n - fin)
+}
+
+#[cfg(test)]
+mod tests;

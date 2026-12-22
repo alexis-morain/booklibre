@@ -5,6 +5,12 @@ use super::*;
 use crate::voyage::{Etape, Lieu, PointDeTrace, Provenance, Segment as Trajet, Voyage, VERSION};
 use chrono::{DateTime, Utc};
 
+/// Les empreintes d'or sont celles du voyage : l'itinéraire n'est que sa
+/// conversion.
+fn dessiner(v: &Voyage, plage: Range<usize>) -> Result<Dessin, Erreur> {
+    super::dessiner(&Itineraire::depuis_voyage(v), plage)
+}
+
 fn instant(s: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
 }
@@ -474,7 +480,7 @@ fn trace_simplifie_sans_plafond(v: &Voyage) -> usize {
     let d = dessiner(v, 0..v.etapes.len()).unwrap();
     // Le cadre du dessin plafonné est celui du dessin libre : on reprend les
     // points projetés tels que `dessiner` les a posés, en retirant la boucle.
-    let pieces = trace::pieces(v, &(0..v.etapes.len()));
+    let pieces = trace::pieces(&Itineraire::depuis_voyage(v), &(0..v.etapes.len()));
     let lon0 = longitude_mediane(&v.etapes.iter().map(|e| e.lieu.lon).collect::<Vec<_>>());
     let proj = d.projection;
     let _ = lon0;

@@ -15,7 +15,7 @@
 //! IA, jamais une table de villes.
 
 use super::geometrie::{arc_grand_cercle, derouler, haversine_km, P};
-use crate::voyage::{Etape, Voyage};
+use super::itineraire::{Itineraire, Lieu};
 use chrono::{DateTime, Utc};
 use std::ops::Range;
 
@@ -33,15 +33,15 @@ fn est_vol(mode: &str) -> bool {
     matches!(mode, "flight" | "plane" | "air")
 }
 
-fn position(e: &Etape) -> P {
-    (e.lieu.lat, e.lieu.lon)
+fn position(e: &Lieu) -> P {
+    (e.lat, e.lon)
 }
 
 fn longueur_km(p: &[P]) -> f64 {
     p.windows(2).map(|w| haversine_km(w[0], w[1])).sum()
 }
 
-fn plus_proche(etapes: &[Etape], p: P) -> usize {
+fn plus_proche(etapes: &[Lieu], p: P) -> usize {
     let mut meilleur = (f64::MAX, 0);
     for (i, e) in etapes.iter().enumerate() {
         let d = haversine_km(p, position(e));
@@ -54,7 +54,7 @@ fn plus_proche(etapes: &[Etape], p: P) -> usize {
 
 /// Les heures entre deux étapes `i < j` : de la fin de la première (si elle
 /// est connue et plausible) au début de la seconde.
-fn heures_entre(etapes: &[Etape], i: usize, j: usize) -> Option<f64> {
+pub(super) fn heures_entre(etapes: &[Lieu], i: usize, j: usize) -> Option<f64> {
     let (a, b) = (&etapes[i.min(j)], &etapes[i.max(j)]);
     let depuis = a
         .fin
@@ -64,7 +64,7 @@ fn heures_entre(etapes: &[Etape], i: usize, j: usize) -> Option<f64> {
     (h > 0.0).then_some(h)
 }
 
-fn plus_vite_qu_un_avion(km: f64, heures: Option<f64>) -> bool {
+pub(super) fn plus_vite_qu_un_avion(km: f64, heures: Option<f64>) -> bool {
     heures.is_some_and(|h| km / h > VITESSE_AVION_KMH)
 }
 
@@ -102,12 +102,12 @@ fn polyligne(points: &[P], vol: bool) -> Piece {
     }
 }
 
-pub fn pieces(voyage: &Voyage, plage: &Range<usize>) -> Vec<Piece> {
-    let etapes = &voyage.etapes;
+pub fn pieces(voyage: &Itineraire, plage: &Range<usize>) -> Vec<Piece> {
+    let etapes = &voyage.lieux;
     let mut sortie = Vec::new();
     let mut couvert = vec![false; plage.end.saturating_sub(plage.start).saturating_sub(1)];
 
-    for seg in &voyage.segments {
+    for seg in &voyage.trajets {
         let bout = |explicite: Option<usize>, p: Option<&crate::voyage::Point>| {
             explicite
                 .filter(|i| *i < etapes.len())
@@ -141,7 +141,7 @@ pub fn pieces(voyage: &Voyage, plage: &Range<usize>) -> Vec<Piece> {
         sortie.push(polyligne(&pts, vol));
     }
 
-    if voyage.segments.is_empty() && !voyage.trace.is_empty() {
+    if voyage.trajets.is_empty() && !voyage.trace.is_empty() {
         let t0 = (plage.start > 0).then(|| etapes[plage.start].debut);
         let t1 = (plage.end < etapes.len()).then(|| etapes[plage.end].debut);
         let dedans: Vec<(P, DateTime<Utc>)> = voyage

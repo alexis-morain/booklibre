@@ -1507,7 +1507,7 @@ pub struct PdfWriter {
     geom: SpreadGeometry,
     /// Le voyage de l'album, lu une fois et seulement si une planche porte une
     /// carte : un album sans carte ne touche pas le disque ici.
-    voyage: Option<crate::voyage::Voyage>,
+    voyage: Option<crate::carte::Itineraire>,
     /// Les dessins déjà calculés, par plage : une carte posée sur deux
     /// planches ne se dessine qu'une fois.
     cartes: std::collections::HashMap<(usize, usize), Option<std::sync::Arc<crate::carte::Dessin>>>,
@@ -1704,7 +1704,8 @@ impl PdfWriter {
             police_defaut: choix.defaut,
             police_titres: album.police_titres.clone(),
             geom: geometry(album),
-            voyage: crate::carte::voyage_de(album),
+            voyage: crate::carte::voyage_de(album)
+                .map(|v| crate::carte::Itineraire::depuis_voyage(&v)),
             cartes: std::collections::HashMap::new(),
             profils: std::collections::BTreeMap::new(),
             bleed_mm: album.bleed_mm,

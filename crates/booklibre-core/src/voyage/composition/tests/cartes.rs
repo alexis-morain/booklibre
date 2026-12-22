@@ -191,7 +191,11 @@ fn une_carte_garde_le_rapport_de_son_dessin_et_tient_dans_sa_page() {
         let Contenu::Carte { debut, fin } = o.contenu else {
             continue;
         };
-        let d = crate::carte::dessiner(&c.voyage, debut..fin).unwrap();
+        let d = crate::carte::dessiner(
+            &crate::carte::Itineraire::depuis_voyage(&c.voyage),
+            debut..fin,
+        )
+        .unwrap();
         assert!((o.w / o.h - d.rapport()).abs() < 1e-9, "{debut}..{fin}");
         let page = [
             crate::pdf::page_box(false, &g),

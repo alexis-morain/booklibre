@@ -1236,7 +1236,8 @@ pub fn check_mesure(
     // Un avertissement : l'auteur peut vouloir la page blanche, la supprimer
     // est un geste, la garder aussi.
     {
-        let voyage = crate::carte::voyage_de(album);
+        let voyage =
+            crate::carte::voyage_de(album).map(|v| crate::carte::Itineraire::depuis_voyage(&v));
         for (si, spread) in album.spreads.iter().enumerate() {
             for (index, objet) in spread.objets.iter().enumerate() {
                 let crate::model::Contenu::Carte { debut, fin } = &objet.contenu else {

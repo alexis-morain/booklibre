@@ -455,11 +455,12 @@ pub fn pages_de_cartes(
         Cartes::ParDefaut => plages_de_cartes(v),
         Cartes::Seulement(l) => l.clone(),
     };
+    let it = crate::carte::Itineraire::depuis_voyage(v);
     plages
         .into_iter()
         .filter(|p| !deja.contains(p))
         .filter_map(|(debut, fin)| {
-            let d = crate::carte::dessiner(v, debut..fin).ok()?;
+            let d = crate::carte::dessiner(&it, debut..fin).ok()?;
             (fin <= v.etapes.len() && debut < fin).then(|| PageDeCarte {
                 debut,
                 fin,
