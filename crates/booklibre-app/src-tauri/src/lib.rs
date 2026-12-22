@@ -188,7 +188,15 @@ struct BuiltAlbum {
 fn load_album(
     path: &Path,
     indiques: &[PathBuf],
-) -> Result<(PathBuf, Album, ThumbIndex, booklibre_core::portable::Resolution), String> {
+) -> Result<
+    (
+        PathBuf,
+        Album,
+        ThumbIndex,
+        booklibre_core::portable::Resolution,
+    ),
+    String,
+> {
     let dir = dossier_de_l_album(path);
 
     // Avant la moindre lecture, et donc avant le moindre pixel affiché : un
@@ -386,11 +394,7 @@ fn caption_suggestion(
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
     let root = booklibre_core::portable::racine_declaree(&dir).unwrap_or_default();
-    Ok(booklibre_core::legende::date_de(
-        &root,
-        &src,
-        langue,
-    ))
+    Ok(booklibre_core::legende::date_de(&root, &src, langue))
 }
 
 /// Ce que le réglage « sous les photos » écrit sous chaque photo, par src
@@ -4124,7 +4128,11 @@ mod tests {
         // Schéma 7 : `album.json` ne nomme plus la racine, `lieu.json` si.
         let troisieme = base.join("photos-de-la-famille-22222222-3");
         std::fs::create_dir_all(&troisieme).unwrap();
-        std::fs::write(troisieme.join("album.json"), r#"{"version":7,"spreads":[]}"#).unwrap();
+        std::fs::write(
+            troisieme.join("album.json"),
+            r#"{"version":7,"spreads":[]}"#,
+        )
+        .unwrap();
         booklibre_core::portable::ecrire_lieu(&troisieme, "id", &photos).unwrap();
         let f = std::fs::OpenOptions::new()
             .write(true)
@@ -4371,7 +4379,8 @@ mod tests {
     #[test]
     fn album_json_path_works_too() {
         let Some(dir) = sample() else { return };
-        let (from_json, _, _, _) = load_album(&dir.join("album.json"), &[]).expect("album.json direct");
+        let (from_json, _, _, _) =
+            load_album(&dir.join("album.json"), &[]).expect("album.json direct");
         assert_eq!(from_json, dir);
     }
 

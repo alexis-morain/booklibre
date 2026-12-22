@@ -121,8 +121,7 @@ fn ecrire_atomique(dir: &Path, nom: &str, texte: &str) -> Result<()> {
     let r = fs::write(&tmp, texte)
         .with_context(|| format!("écriture de {}", tmp.display()))
         .and_then(|()| {
-            fs::rename(&tmp, &cible)
-                .with_context(|| format!("renommage vers {}", cible.display()))
+            fs::rename(&tmp, &cible).with_context(|| format!("renommage vers {}", cible.display()))
         });
     if r.is_err() {
         let _ = fs::remove_file(&tmp);
@@ -629,7 +628,10 @@ pub fn completer(dir: &Path, a: &mut Album) -> usize {
     let citees = photos_citees(dir, a);
     a.photos
         .retain(|src, sha| citees.contains(src) && empreinte_valide(sha));
-    let manque: Vec<&String> = citees.iter().filter(|s| !a.photos.contains_key(*s)).collect();
+    let manque: Vec<&String> = citees
+        .iter()
+        .filter(|s| !a.photos.contains_key(*s))
+        .collect();
     if manque.is_empty() {
         return 0;
     }

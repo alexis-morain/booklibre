@@ -2372,7 +2372,8 @@ mod tests {
 
     /// L'`album_id` qu'une migration a posé dans `json`, vérifié bien formé.
     fn identite_ecrite(json: &Path) -> String {
-        let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(json).unwrap()).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(json).unwrap()).unwrap();
         let id = v["album_id"].as_str().expect("album_id posé").to_string();
         assert_eq!(id.len(), 36, "{id}");
         id
@@ -3023,7 +3024,11 @@ mod tests {
     #[test]
     fn un_album_qui_porte_un_sticker_est_estampille_5_et_se_relit() {
         let mut album = model::Album::new("t", Path::new("."), model::Size { w: 210.0, h: 210.0 });
-        assert_eq!(album.version, model::SCHEMA, "ce build écrit le schéma courant");
+        assert_eq!(
+            album.version,
+            model::SCHEMA,
+            "ce build écrit le schéma courant"
+        );
         album.spreads.push(model::Spread {
             objets: vec![model::Objet {
                 couleur: None,
@@ -3273,11 +3278,16 @@ mod tests {
     /// `/Info`, le flux XMP et `/ID` portent l'instant du rendu.
     fn pdf_sans_instant(path: &Path) -> Vec<(lopdf::ObjectId, String)> {
         let doc = lopdf::Document::load(path).unwrap();
-        let info = doc.trailer.get(b"Info").and_then(lopdf::Object::as_reference).ok();
-        let meta = doc
-            .catalog()
-            .ok()
-            .and_then(|c| c.get(b"Metadata").and_then(lopdf::Object::as_reference).ok());
+        let info = doc
+            .trailer
+            .get(b"Info")
+            .and_then(lopdf::Object::as_reference)
+            .ok();
+        let meta = doc.catalog().ok().and_then(|c| {
+            c.get(b"Metadata")
+                .and_then(lopdf::Object::as_reference)
+                .ok()
+        });
         doc.objects
             .iter()
             .filter(|(id, _)| Some(**id) != info && Some(**id) != meta)
@@ -3346,7 +3356,11 @@ mod tests {
         let profil = crate::printer::PrinterProfile::par_id("lulu").unwrap();
         let avant = out.join("avant.pdf");
         crate::print::render_print_pdf(&out, profil, &avant, &|_| {}, &|| false).unwrap();
-        assert_eq!(fs::read_to_string(&json).unwrap(), texte_v6, "rendre n'écrit pas");
+        assert_eq!(
+            fs::read_to_string(&json).unwrap(),
+            texte_v6,
+            "rendre n'écrit pas"
+        );
 
         let m = migrate_album_folder(&out).unwrap().expect("6 est sous 7");
         assert_eq!(m.depuis, 6);
@@ -3366,7 +3380,12 @@ mod tests {
             .spreads
             .iter()
             .flat_map(|s| s.slots.iter().map(|sl| sl.src.clone()))
-            .chain(v6.cover.iter().filter_map(|c| c.photo.as_ref()).map(|p| p.src.clone()))
+            .chain(
+                v6.cover
+                    .iter()
+                    .filter_map(|c| c.photo.as_ref())
+                    .map(|p| p.src.clone()),
+            )
             .chain(curation.iter().map(|d| d.src.clone()))
             .collect();
         srcs.sort();
@@ -3378,13 +3397,19 @@ mod tests {
         }
         let ecrit = fs::read_to_string(&json).unwrap();
         assert_eq!(ecrit, serde_json::to_string_pretty(&attendu).unwrap());
-        assert!(!ecrit.contains(&*photos.to_string_lossy()), "root est parti");
+        assert!(
+            !ecrit.contains(&*photos.to_string_lossy()),
+            "root est parti"
+        );
         assert_eq!(
             fs::read_to_string(out.join("album.json.bak")).unwrap(),
             texte_v6,
             "l'album d'avant survit en .bak"
         );
-        assert!(migrate_album_folder(&out).unwrap().is_none(), "ne re-migre pas");
+        assert!(
+            migrate_album_folder(&out).unwrap().is_none(),
+            "ne re-migre pas"
+        );
 
         let apres = out.join("apres.pdf");
         crate::print::render_print_pdf(&out, profil, &apres, &|_| {}, &|| false).unwrap();

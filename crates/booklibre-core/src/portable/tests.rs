@@ -29,7 +29,8 @@ fn photo(chemin: &Path, graine: u8) {
             graine.wrapping_mul(31),
         ])
     });
-    img.save_with_format(chemin, image::ImageFormat::Jpeg).unwrap();
+    img.save_with_format(chemin, image::ImageFormat::Jpeg)
+        .unwrap();
 }
 
 fn sha(chemin: &Path) -> String {
@@ -145,7 +146,11 @@ fn ecrire_pose_l_identite_et_jamais_l_emplacement() {
 
     let lu: Album = serde_json::from_str(&texte).unwrap();
     assert_eq!(lu.version, crate::model::SCHEMA);
-    assert_eq!(lu.album_id.len(), 36, "identité tirée à la première écriture");
+    assert_eq!(
+        lu.album_id.len(),
+        36,
+        "identité tirée à la première écriture"
+    );
     assert!(lu.root.is_empty());
     let attendu: BTreeMap<String, String> = ["a.jpg", "b.jpg", "r.jpg", "sous/c.jpg"]
         .iter()
