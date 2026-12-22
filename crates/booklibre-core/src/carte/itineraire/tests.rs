@@ -65,18 +65,104 @@ fn l_ordre_du_dossier_ne_compte_pas() {
     assert_eq!(noms(&a), ["Tokyo", "Nara-shi", "Kyoto"]);
 }
 
+/// D7 : un seul lieu par ville, quel que soit le nombre de passages. Il garde le
+/// médoïde de **toutes** ses photos et le rang de sa première visite.
 #[test]
-fn revenir_dans_une_ville_fait_un_nouveau_lieu() {
+fn une_ville_revisitee_n_est_qu_un_lieu_au_rang_de_sa_premiere_visite() {
     let p = [
         at(1, 9, KYOTO),
         at(1, 15, (35.03, 135.76)),
         at(2, 9, NARA),
         at(3, 9, KYOTO),
+        at(3, 12, (35.0, 135.75)),
+        at(3, 13, (35.0, 135.75)),
     ];
     let it = Itineraire::depuis_photos(&p).unwrap();
-    assert_eq!(noms(&it), ["Kyoto", "Nara-shi", "Kyoto"]);
+    assert_eq!(noms(&it), ["Kyoto", "Nara-shi"]);
+    assert_eq!(it.lieux[0].photos, 5);
+    assert_eq!(it.lieux[1].photos, 1);
+    // Le médoïde des cinq : la position réelle d'une des photos, la plus
+    // centrale (KYOTO, vue deux fois, entre (35.03, 135.76) et (35.0, 135.75)).
+    assert_eq!((it.lieux[0].lat, it.lieux[0].lon), KYOTO);
+    // De la première à la dernière photo de la ville.
+    assert_eq!(it.lieux[0].debut, p[0].prise.and_utc());
+    assert_eq!(it.lieux[0].fin, Some(p[5].prise.and_utc()));
+}
+
+/// Le cadrage se calcule sur la suite chronologique, **avant** la fusion : le
+/// retour à la maison, une ville revisitée au bout du voyage, n'est pas fondu
+/// dans le séjour qu'il a déjà quitté.
+#[test]
+fn le_cadrage_se_fait_avant_la_fusion_par_ville() {
+    let p = [
+        at(1, 8, PARIS),
+        at(1, 22, TOKYO),
+        at(4, 9, KYOTO),
+        at(6, 9, OSAKA),
+        at(8, 9, TOKYO),
+        at(9, 8, PARIS),
+    ];
+    let it = Itineraire::depuis_photos(&p).unwrap();
+    assert_eq!(noms(&it), ["Tokyo", "Kyoto", "Osaka"]);
+    assert_eq!(it.ecartes, 2, "deux lieux chronologiques écartés");
+    // Tokyo, au rang 0, a ses deux passages (le 1er et le 8).
     assert_eq!(it.lieux[0].photos, 2);
+}
+
+/// Hors rayon de toute ville, des lieux sans nom se regroupent par proximité :
+/// un lieu par grappe à moins de `GRAPPE_KM`, ancrée sur sa première position.
+#[test]
+fn les_lieux_sans_nom_se_regroupent_par_proximite() {
+    let sahara = |lat: f64| (lat, -10.0);
+    let p = [
+        at(1, 9, KYOTO),
+        at(2, 9, sahara(23.00)),
+        at(3, 9, KYOTO),
+        at(4, 9, sahara(23.03)), // 3 km : le même lieu
+        at(5, 9, KYOTO),
+        at(6, 9, sahara(23.30)), // 33 km : un autre
+    ];
+    let it = Itineraire::depuis_photos(&p).unwrap();
+    assert_eq!(noms(&it), ["Kyoto", "", ""]);
+    assert_eq!(it.lieux[1].photos, 2);
     assert_eq!(it.lieux[2].photos, 1);
+    // Un lieu sans nom reste une vraie photo, au médoïde.
+    assert_eq!((it.lieux[1].lat, it.lieux[1].lon), sahara(23.00));
+}
+
+/// D8 : les noms viennent de `cities1000`. Saint-Florent (1 600 habitants) n'est
+/// pas dans `cities5000` : il s'appelait « Biguglia », à onze kilomètres.
+#[test]
+fn les_noms_de_la_carte_viennent_de_cities1000() {
+    let p = [at(1, 9, SAINT_FLORENT), at(2, 9, CALVI), at(3, 9, BASTIA)];
+    let it = Itineraire::depuis_photos(&p).unwrap();
+    assert_eq!(noms(&it), ["Saint-Florent", "Calvi", "Bastia"]);
+}
+
+/// D6 : une carte des photos n'a aucun trait par défaut ; « relier » les
+/// relie dans l'ordre de première visite, sans compter les retours.
+#[test]
+fn le_trace_est_une_option_et_relie_dans_l_ordre_de_premiere_visite() {
+    use crate::carte::{dessiner, trace, Role};
+    let p = [
+        at(1, 9, TOKYO),
+        at(3, 9, KYOTO),
+        at(4, 9, NARA),
+        at(5, 9, KYOTO),
+        at(6, 9, TOKYO),
+        at(7, 9, NARA),
+    ];
+    let it = Itineraire::depuis_photos(&p).unwrap();
+    assert!(!it.relie, "pas de trait par défaut");
+    assert_eq!(noms(&it), ["Tokyo", "Kyoto", "Nara-shi"]);
+    let sans = dessiner(&it, 0..3).unwrap();
+    assert!(sans.calque(Role::Trace).is_none() && sans.calque(Role::Vol).is_none());
+    let relie = it.clone().relier(true);
+    // Deux jambes, Tokyo-Kyoto et Kyoto-Nara : pas de gerbe, pas de retour.
+    assert_eq!(trace::pieces(&relie, &(0..3)).len(), 2);
+    let d = dessiner(&relie, 0..3).unwrap();
+    assert!(d.calque(Role::Trace).is_some() || d.calque(Role::Vol).is_some());
+    assert_ne!(sans.empreinte(), d.empreinte());
 }
 
 #[test]
@@ -133,7 +219,7 @@ fn le_cadrage_ne_garde_que_les_sauts_de_plus_de_250_kmh_et_de_moins_de_48_h() {
     // Le même trajet en train (Kyoto-Tokyo en six heures, 80 km/h) : rien à écarter.
     let train = [at(1, 8, KYOTO), at(1, 15, TOKYO), at(3, 9, KYOTO)];
     let it = Itineraire::depuis_photos(&train).unwrap();
-    assert_eq!((noms(&it).len(), it.ecartes), (3, 0));
+    assert_eq!((noms(&it).len(), it.ecartes), (2, 0));
 }
 
 #[test]
@@ -219,6 +305,7 @@ fn un_voyage_converti_garde_tout() {
     let it = Itineraire::depuis_voyage(&v);
     assert_eq!(it.lieux.len(), 1);
     assert_eq!((it.lieux[0].nom.as_str(), it.lieux[0].lat), ("Paris", 48.8));
+    assert!(it.relie, "une carte de voyage garde son trait");
 }
 
 /// Les fiches de référence portent du GPS (arrondi) : la Corse, la
@@ -251,7 +338,18 @@ fn la_corse_de_reference_donne_un_itineraire() {
     eprintln!("corse : {:?}", noms(&it));
     assert!(it.lieux.len() >= 2);
     // Les photos de Corse, et les quelques-unes de Paris que le jeu porte.
-    assert!(noms(&it).contains(&"Calvi") && noms(&it).contains(&"Bastia"));
+    // D8 : Saint-Florent a son nom, et chaque ville n'est qu'un lieu.
+    assert!(noms(&it).contains(&"Calvi") && noms(&it).contains(&"Saint-Florent"));
+    assert!(!noms(&it).contains(&"Biguglia"), "{:?}", noms(&it));
+    let mut vus = noms(&it);
+    vus.sort();
+    vus.dedup();
+    assert_eq!(
+        vus.len(),
+        it.lieux.len(),
+        "un lieu par ville : {:?}",
+        noms(&it)
+    );
     assert!(crate::carte::dessiner(&it, 0..it.lieux.len()).is_ok());
     // Le même jeu, deux fois : le même itinéraire.
     assert_eq!(it.lieux, Itineraire::depuis_photos(&p).unwrap().lieux);
@@ -274,7 +372,8 @@ const CDG: (f64, f64) = (49.0038, 2.5261);
 const ATAR: (f64, f64) = (20.4012, -12.8096);
 const CHINGUETTI: (f64, f64) = (20.4600, -12.3700);
 const CALVI: (f64, f64) = (42.5623, 8.7419);
-const BASTIA: (f64, f64) = (42.7264, 9.2030);
+const BASTIA: (f64, f64) = (42.70, 9.45);
+const SAINT_FLORENT: (f64, f64) = (42.6810, 9.2994);
 
 /// Le jeu Mauritanie réel : les photos de l'aéroport (Goussainville) et une
 /// photo d'Atar se mêlent dans la nuit du départ (horloges de deux
@@ -313,7 +412,7 @@ fn paris_entre_deux_photos_de_calvi_le_premier_jour_est_ecarte() {
     ];
     let it = Itineraire::depuis_photos(&p).unwrap();
     assert!(!noms(&it).contains(&"Paris"), "{:?}", noms(&it));
-    assert_eq!(noms(&it), ["Calvi", "Bastia", "Calvi"]);
+    assert_eq!(noms(&it), ["Calvi", "Bastia"]);
 }
 
 /// Le retour, symétrique : la maison revient entre deux photos de la fin.
@@ -356,7 +455,8 @@ fn des_lieux_voisins_et_rapproches_dans_le_temps_ne_sont_pas_un_saut() {
     ];
     let it = Itineraire::depuis_photos(&p).unwrap();
     assert_eq!(it.ecartes, 1, "seule la maison part : {:?}", noms(&it));
-    assert_eq!(it.lieux.len(), 6);
+    // Atar, son voisin à cent kilomètres et Chinguetti : un lieu par ville.
+    assert_eq!(it.lieux.len(), 3, "{:?}", noms(&it));
 }
 
 /// Les « crans en escalier » de la carte Mauritanie : des allers-retours de
@@ -381,9 +481,9 @@ fn un_hameau_a_cent_km_a_dix_minutes_n_est_pas_dessine_comme_un_vol() {
         minute(7, 20, ATAR),
         minute(7, 30, (21.3, -12.8)),
     ];
-    let it = Itineraire::depuis_photos(&p).unwrap();
-    assert_eq!(it.lieux.len(), 4);
-    let d = dessiner(&it, 0..4).unwrap();
+    let it = Itineraire::depuis_photos(&p).unwrap().relier(true);
+    assert_eq!(it.lieux.len(), 2);
+    let d = dessiner(&it, 0..2).unwrap();
     assert!(d.calque(Role::Vol).is_none(), "pointillé sur du plein");
     assert!(d.calque(Role::Trace).is_some());
     // Un vrai vol, lui, reste un vol.
@@ -393,7 +493,7 @@ fn un_hameau_a_cent_km_a_dix_minutes_n_est_pas_dessine_comme_un_vol() {
         at(25, 3, CDG),
         at(30, 9, ATAR),
     ];
-    let it = Itineraire::depuis_photos(&vol).unwrap();
-    assert_eq!(it.lieux.len(), 4);
-    assert!(dessiner(&it, 0..4).unwrap().calque(Role::Vol).is_some());
+    let it = Itineraire::depuis_photos(&vol).unwrap().relier(true);
+    assert_eq!(it.lieux.len(), 3, "{:?}", noms(&it));
+    assert!(dessiner(&it, 0..3).unwrap().calque(Role::Vol).is_some());
 }

@@ -392,7 +392,8 @@ What ships inside the app, each with its licence next to it in
   Fraunces, Nunito, Caveat, Work Sans), each under the SIL Open Font License;
 - the sRGB colour profile the PDF carries, published by the International
   Color Consortium;
-- the town names used for chapter titles, from GeoNames, under CC BY 4.0;
+- the town names used for chapter titles and for the labels of the photo map,
+  from GeoNames, under CC BY 4.0;
 - the ornament pack, CC0 or public domain, credited ornament by ornament in
   `assets/ornements/LICENCES.md`.
 

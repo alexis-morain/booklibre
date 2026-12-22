@@ -108,6 +108,10 @@ fn rapide(it: &Itineraire, km: f64, heures: Option<f64>) -> bool {
 }
 
 pub fn pieces(voyage: &Itineraire, plage: &Range<usize>) -> Vec<Piece> {
+    // Des photos non reliées (D6) n'ont aucun trait.
+    if !voyage.relie {
+        return Vec::new();
+    }
     let etapes = &voyage.lieux;
     let mut sortie = Vec::new();
     let mut couvert = vec![false; plage.end.saturating_sub(plage.start).saturating_sub(1)];

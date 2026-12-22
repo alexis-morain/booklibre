@@ -491,7 +491,11 @@ _Avoid_: stage, stop, leg (a leg is a `Segment`, the way between two steps)
 
 **Itinéraire**:
 What a map draws, whatever made it: ordered places (a name, a real GPS point,
-a photo count, dates), the ways between them and an optional track. Made from
+a photo count, dates), the ways between them and an optional track. From photos
+there is **one place per GeoNames town**, however many times it was visited,
+ranked by its first visit and set at the real GPS point of its most central
+photo; places too far from any town merge by proximity (5 km). No line joins
+them unless the map asks to "link the places" (in order of first visit). Made from
 a Voyage (its steps) or from an album's photos (grouped by town, then by
 continuity in time). Not a Voyage: it is never a file, and a Voyage is only one
 of its sources.

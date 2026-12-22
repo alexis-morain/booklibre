@@ -677,12 +677,21 @@ trajets avec mode ; trace facultative) : `Itineraire::depuis_voyage` est le comp
 local `dessiner(&Voyage, …)` n'est que cette conversion), `Itineraire::depuis_photos(&[PhotoSituee])`
 tire l'itinéraire des photos (`meta.taken` fiable + `meta.gps`, `PhotoSituee::de`). **Aucun schéma
 touché, rien sous `cfg(target_os)`** : portable pour iOS et la démo web. Depuis les photos : tri par
-date (puis position), groupes de photos de la **même ville GeoNames** (`places::nearest`), un
-retour dans une ville après une autre fait un **nouveau lieu** ; une photo à plus de 30 km de toute
-ville reste sans nom et se groupe avec la voisine du temps tant que les deux tiennent à 30 km
-(grand cercle : `places::distance_km` ne passe pas l'antiméridien, trouvé par test). **Le point
-d'un lieu est le médoïde** du groupe (position GPS réelle, jamais une moyenne ; à égalité la plus
-ancienne). **Cadrage de Polarsteps** : on écarte l'aller et le retour. Un **saut** est un trajet de lieu
+date (puis position), **groupes chronologiques** de photos de la même ville GeoNames (une photo à
+plus de 30 km de toute ville reste sans nom et se groupe avec la voisine du temps tant que les
+deux tiennent à 30 km ; grand cercle, `places::distance_km` ne passe pas l'antiméridien), puis le
+cadrage ci-dessous **sur cette suite chronologique**, puis **la fusion (D7, 22/12) : un seul lieu par
+ville GeoNames**, quel nombre de passages, au **rang de sa première visite**, au **médoïde de toutes
+ses photos** (position GPS réelle, jamais une moyenne ; à égalité la plus ancienne). Les lieux sans
+nom se regroupent par proximité (`GRAPPE_KM` = 5 km, ancrés sur la première position de la
+grappe, dans l'ordre du temps : sous le millimètre sur une carte de région). **Les noms (D8)** viennent
+de `places::nearest_carte` sur `assets/cities1000.tsv` (GeoNames, CC BY 4.0, 162 603 lieux, 5,7 Mo,
+licence dans `assets/cities1000-LICENSE.md`), même rayon de 30 km, même règle de portée ; **les titres
+de chapitre gardent `cities5000` et `places::nearest`, inchangés** (aucune fiche ne bouge). **Le trait
+(D6)** : `Itineraire::relie` (vrai pour un voyage, **faux par défaut pour des photos**) ;
+`.relier(true)` relie les lieux dans l'ordre de première visite, une jambe par paire qui se suit
+(un lieu revisité n'ajoute rien : pas de gerbe), `trace::pieces` rend rien tant que `relie` est faux ;
+le réglage persistant vient avec C-s3. **Cadrage de Polarsteps** : on écarte l'aller et le retour (sur la suite chronologique, avant la fusion par ville). Un **saut** est un trajet de lieu
 à lieu à plus de 250 km/h **et d'au moins `SAUT_MIN_KM` = 200 km** (sans plancher, deux hameaux à
 60 km et dix minutes d'écart passaient pour des vols et mangeaient le séjour). L'aller va **jusqu'au
 dernier** saut dont tout ce qui précède tient dans 48 h du début (le premier ne suffit pas : la nuit
@@ -709,7 +718,7 @@ d'une carte de voyage ; le PDF les lit (`pdf::carte_textes_op`, face de l'album,
 l'échelle de la boîte, tournés comme un bloc libre) et l'écran aussi (`carte.ts::TexteCarte`,
 `peindreCarte(…, police)`, `<text>` du DOM). **Rien n'est encore branché dans l'album** : la source
 « photos » de `Contenu::Carte`, les réglages et le schéma sont à C-s3 (le 7 est à S-s1). Rendu pour
-les yeux : `BOOKLIBRE_CARTE_PHOTOS=<dossier> cargo test -p booklibre-core --lib
+les yeux (sans trait, plus une variante `-relie` en goutte à 180 mm) : `BOOKLIBRE_CARTE_PHOTOS=<dossier> cargo test -p booklibre-core --lib
 le_rendu_des_cartes_de_photos -- --include-ignored` (lit `~/Pictures/{booklibre-demo-japon,Mauritania
 2019,Corsica 2013}`, SVG et `chiffres.json` ; `rsvg-convert` pour les PNG, dont la police n'est pas
 celle qui mesure, donc un nom peut y frôler son épingle).

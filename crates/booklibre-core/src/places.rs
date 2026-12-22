@@ -21,6 +21,11 @@ use std::sync::LazyLock;
 /// The gazetteer, sorted by latitude so a lookup only reads a band of it.
 const CITIES: &str = include_str!("../assets/cities5000.tsv");
 
+/// `cities1000` : le même extrait, aux localités de plus de mille habitants.
+/// **Pour les noms de la carte des photos seulement** ; les titres de chapitre
+/// restent sur [`CITIES`], et aucune fiche ne bouge.
+const CITIES_CARTE: &str = include_str!("../assets/cities1000.tsv");
+
 /// How far a town may be and still name the place. Beyond this the chapter
 /// happened somewhere else: a village 40 km up the coast is a wrong answer,
 /// not an approximate one.
@@ -43,9 +48,12 @@ pub struct City {
 
 /// Parsed once. 70 000 lines of tab-separated text, a few milliseconds, and
 /// only when an album actually carries coordinates.
-static GAZETTEER: LazyLock<Vec<City>> = LazyLock::new(|| {
-    CITIES
-        .lines()
+static GAZETTEER: LazyLock<Vec<City>> = LazyLock::new(|| lire(CITIES));
+
+static GAZETTEER_CARTE: LazyLock<Vec<City>> = LazyLock::new(|| lire(CITIES_CARTE));
+
+fn lire(tsv: &'static str) -> Vec<City> {
+    tsv.lines()
         .filter_map(|line| {
             let mut f = line.split('\t');
             let name = f.next()?;
@@ -62,7 +70,7 @@ static GAZETTEER: LazyLock<Vec<City>> = LazyLock::new(|| {
             })
         })
         .collect()
-});
+}
 
 pub fn gazetteer() -> &'static [City] {
     &GAZETTEER
@@ -98,7 +106,21 @@ fn reach_km(population: u32) -> f64 {
 /// [`MAX_KM`]. Not simply the nearest: the one whose own reach the point
 /// falls furthest inside.
 pub fn nearest(lat: f64, lon: f64) -> Option<(&'static City, f64)> {
-    let cities = gazetteer();
+    plus_proche(gazetteer(), lat, lon)
+}
+
+/// Les noms de la carte des photos : [`nearest`] sur `cities1000`, même rayon
+/// ([`MAX_KM`]), même règle de portée. Au-delà, pas de nom.
+pub fn nearest_carte(lat: f64, lon: f64) -> Option<(&'static City, f64)> {
+    plus_proche(&GAZETTEER_CARTE, lat, lon)
+}
+
+/// Le gazetteer des noms de carte (`cities1000`).
+pub fn gazetteer_carte() -> &'static [City] {
+    &GAZETTEER_CARTE
+}
+
+fn plus_proche(cities: &'static [City], lat: f64, lon: f64) -> Option<(&'static City, f64)> {
     // The list is sorted by latitude: only the band that could hold a match
     // is worth measuring, which turns 64 000 comparisons into a few hundred.
     let margin = MAX_KM / 111.0;
@@ -155,6 +177,37 @@ pub fn place_of(points: &[(f64, f64)]) -> Option<&'static City> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// D8 : `cities1000` ne sert qu'aux noms de la carte. Le point de Saint-Florent,
+    /// à 400 m du village, était « Biguglia » (11 km) dans `cities5000` ; il prend
+    /// son vrai nom sur la carte, et le titre de chapitre ne bouge pas.
+    #[test]
+    fn la_carte_a_ses_propres_noms_et_les_chapitres_gardent_les_leurs() {
+        let g = gazetteer_carte();
+        assert!(g.len() > 160_000, "{} lieux", g.len());
+        assert!(g.windows(2).all(|w| w[0].lat <= w[1].lat), "jeu non trié");
+        assert!(g.len() > gazetteer().len() * 2);
+        let (c, d) = nearest_carte(42.6810, 9.2994).expect("Saint-Florent");
+        assert_eq!(c.name, "Saint-Florent", "{c:?}");
+        assert!(d < 1.0, "{d} km");
+        assert_eq!(nearest(42.6810, 9.2994).unwrap().0.name, "Biguglia");
+        // Le rayon est celui des chapitres : au-delà, pas de nom.
+        assert!(nearest_carte(20.0, -13.9).is_none());
+        // cities1000 est une extraction plus récente : presque tout cities5000 y est
+        // (le reste, des lieux que GeoNames a reclassés depuis août).
+        let echantillon: Vec<&City> = gazetteer().iter().step_by(11).collect();
+        let absents = echantillon
+            .iter()
+            .filter(|c| {
+                !g.iter()
+                    .any(|k| k.name == c.name && (k.lat - c.lat).abs() < 1e-3)
+            })
+            .count();
+        assert!(
+            absents * 100 < echantillon.len(),
+            "{absents} absents de cities1000"
+        );
+    }
 
     #[test]
     fn the_gazetteer_loads_whole() {

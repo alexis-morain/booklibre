@@ -965,6 +965,29 @@ fn le_rendu_des_cartes_de_photos() {
                 );
                 let d = super::dessiner(&it, 0..it.lieux.len()).unwrap();
                 ligne.insert("niveau".into(), format!("{:?}", d.niveau).into());
+                ligne.insert(
+                    "noms_des_lieux".into(),
+                    it.lieux
+                        .iter()
+                        .map(|l| {
+                            if l.nom.is_empty() {
+                                "(sans nom)".to_string()
+                            } else {
+                                l.nom.clone()
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .into(),
+                );
+                // La variante « relier » (D6) : une épingle goutte à 180 mm.
+                {
+                    let relie = it.clone().relier(true);
+                    let dr = super::dessiner(&relie, 0..relie.lieux.len()).unwrap();
+                    let r = ReglagesEpingles::default();
+                    let e = dr.avec_epingles(&relie, 180.0, &r, &mesure);
+                    std::fs::write(format!("{sortie}/{nom}-goutte-180mm-relie.svg"), svg(&e))
+                        .unwrap();
+                }
                 for (forme, suffixe) in [
                     (Forme::Goutte, "goutte"),
                     (Forme::DisqueNumerote, "numerote"),
@@ -982,6 +1005,7 @@ fn le_rendu_des_cartes_de_photos() {
                                 "noms_poses": e.textes.iter().filter(|t| t.role == RoleTexte::Nom).count(),
                                 "noms_tus": e.noms_tus,
                                 "plus_gros_groupe": e.epingles.iter().map(|g| g.lieux).max(),
+                                "noms": e.epingles.iter().map(|g| if g.nom.is_empty() { "(sans nom)".to_string() } else if g.lieux > 1 { format!("{} · {}", g.nom, g.lieux) } else { g.nom.clone() }).collect::<Vec<_>>(),
                             }),
                         );
                         std::fs::write(

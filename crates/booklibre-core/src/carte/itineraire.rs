@@ -57,9 +57,22 @@ pub struct Itineraire {
     /// (0 : la règle de la vitesse seule, celle d'un voyage). Des photos aux
     /// positions périmées donnent des sauts de cent kilomètres en dix minutes.
     pub vol_min_km: f64,
+    /// Le trait (D6) : « relier les lieux ». Vrai pour un voyage (son tracé est
+    /// sa source) ; **faux par défaut pour des photos**, dont la carte n'a aucun
+    /// trait. Vrai, les lieux sont reliés dans l'ordre de première visite, un
+    /// trajet par paire de lieux qui se suivent : un lieu revisité n'ajoute rien,
+    /// donc pas de gerbe en étoile.
+    pub relie: bool,
 }
 
 impl Itineraire {
+    /// Le même itinéraire, relié ou non (D6). Le réglage persistant de l'album
+    /// viendra avec C-s3 ; ceci est le paramètre du dessin.
+    pub fn relier(mut self, oui: bool) -> Self {
+        self.relie = oui;
+        self
+    }
+
     /// Un voyage tel qu'il est : étapes, trajets et trace, sans rien changer.
     pub fn depuis_voyage(v: &Voyage) -> Self {
         Itineraire {
@@ -79,6 +92,7 @@ impl Itineraire {
             trace: v.trace.clone(),
             ecartes: 0,
             vol_min_km: 0.0,
+            relie: true,
         }
     }
 
@@ -98,7 +112,7 @@ impl Itineraire {
         });
         let mut groupes: Vec<Groupe> = Vec::new();
         for ph in p {
-            let ville = crate::places::nearest(ph.lat, ph.lon).map(|(c, _)| c);
+            let ville = crate::places::nearest_carte(ph.lat, ph.lon).map(|(c, _)| c);
             let suit = groupes.last().is_some_and(|g| match (g.ville, ville) {
                 (Some(a), Some(b)) => std::ptr::eq(a, b),
                 (None, None) => {
@@ -118,20 +132,73 @@ impl Itineraire {
                 });
             }
         }
-        let mut lieux: Vec<Lieu> = groupes.iter().map(Groupe::lieu).collect();
+        // Le cadrage sur la suite chronologique, **avant** la fusion par ville :
+        // le retour à la maison est un lieu de la fin, pas une ville revisitée.
+        let chrono: Vec<Lieu> = groupes.iter().map(Groupe::lieu).collect();
+        if chrono.len() < 2 {
+            return Err(Raison::UnSeulLieu);
+        }
+        let (debut, fin) = cadrer(&chrono);
+        let ecartes = debut + (chrono.len() - fin);
+        let lieux = fusionner(&groupes[debut..fin]);
         if lieux.len() < 2 {
             return Err(Raison::UnSeulLieu);
         }
-        let ecartes = cadrer(&mut lieux);
         Ok(Itineraire {
             lieux,
             trajets: Vec::new(),
             trace: Vec::new(),
             ecartes,
             vol_min_km: SAUT_MIN_KM,
+            relie: false,
         })
     }
 }
+
+/// Un seul lieu par ville GeoNames, quel que soit le nombre de passages (D7) ;
+/// les lieux sans nom (hors du rayon de toute ville) se regroupent par
+/// proximité. Le lieu garde le médoïde de **toutes** ses photos et le rang de sa
+/// première visite.
+fn fusionner(groupes: &[Groupe]) -> Vec<Lieu> {
+    // Chaque lieu : ses photos, dans l'ordre du temps.
+    struct Fondu<'a> {
+        ville: Option<&'static crate::places::City>,
+        ancre: (f64, f64),
+        photos: Vec<&'a PhotoSituee>,
+    }
+    let mut lieux: Vec<Fondu> = Vec::new();
+    for g in groupes {
+        let premiere = g.photos[0];
+        let cible = lieux.iter_mut().find(|l| match (l.ville, g.ville) {
+            (Some(a), Some(b)) => std::ptr::eq(a, b),
+            (None, None) => haversine_km(l.ancre, (premiere.lat, premiere.lon)) <= GRAPPE_KM,
+            _ => false,
+        });
+        match cible {
+            Some(l) => l.photos.extend(&g.photos),
+            None => lieux.push(Fondu {
+                ville: g.ville,
+                ancre: (premiere.lat, premiere.lon),
+                photos: g.photos.clone(),
+            }),
+        }
+    }
+    lieux
+        .into_iter()
+        .map(|l| {
+            Groupe {
+                ville: l.ville,
+                photos: l.photos,
+            }
+            .lieu()
+        })
+        .collect()
+}
+
+/// Des lieux sans nom à moins de cette distance de la première position d'une
+/// grappe sont le même lieu. Cinq kilomètres : sous le millimètre sur une carte
+/// de région, et trop peu pour confondre deux hameaux d'une piste.
+pub const GRAPPE_KM: f64 = 5.0;
 
 /// Une photo datée et géolocalisée : `meta.taken` et `meta.gps`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -222,8 +289,9 @@ pub const SAUT_MIN_KM: f64 = 200.0;
 
 const BORNE_H: i64 = 48;
 
-/// Écarte l'aller et le retour (règle de Polarsteps) ; rend combien de lieux.
-fn cadrer(lieux: &mut Vec<Lieu>) -> usize {
+/// Le rang du premier et la fin (exclue) des lieux gardés, une fois l'aller et le
+/// retour écartés (règle de Polarsteps).
+fn cadrer(lieux: &[Lieu]) -> (usize, usize) {
     let n = lieux.len();
     let fin_de = |l: &Lieu| l.fin.unwrap_or(l.debut);
     let heures = chrono::Duration::hours(BORNE_H);
@@ -255,11 +323,9 @@ fn cadrer(lieux: &mut Vec<Lieu>) -> usize {
         }
     }
     if fin - debut < 2 {
-        return 0;
+        return (0, n);
     }
-    lieux.truncate(fin);
-    lieux.drain(..debut);
-    debut + (n - fin)
+    (debut, fin)
 }
 
 #[cfg(test)]
