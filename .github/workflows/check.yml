@@ -74,3 +74,32 @@ jobs:
       - name: check.sh
         shell: bash
         run: ./scripts/check.sh
+
+  # Le moteur pour iOS (i1) : il compile pour l'iPhone, et ses tests se
+  # construisent pour le simulateur. Rien ne s'exécute ici : les tests
+  # tournent dans un simulateur sur le Mac, par `scripts/ios-test-core.sh`.
+  # macOS coûte dix fois Ubuntu : la PR seulement, comme la matrice ci-dessus.
+  ios:
+    if: github.event_name != 'push'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: ios
+
+      - name: cargo check (iPhone)
+        run: cargo check -p booklibre-core --target aarch64-apple-ios
+
+      - name: cargo test --no-run (simulateur)
+        run: cargo test -p booklibre-core --target aarch64-apple-ios-sim --no-run

@@ -349,6 +349,24 @@ référence (CC0, raw.pixls.us) de `~/Pictures/booklibre-testsets/raw/`, hors d�
 vérifié faute d'échantillon : un RAW en portrait (les huit sont droits), la parité
 d'orientation entre l'aperçu et le capteur y est supposée.
 
+**Le moteur tourne sur iOS (i1)** : `booklibre-core` compile pour `aarch64-apple-ios`
+(iOS 17, `IPHONEOS_DEPLOYMENT_TARGET=17.0`) et ses tests passent dans un iPhone du
+simulateur. **ImageIO et CoreGraphics sont gardés par `target_vendor = "apple"`**
+(`heic::system()`, le module `imageio`) : un HEIC d'iPhone, un RAW et leurs profils se lisent
+par le même décodeur sur le Mac et sur iOS, sans `CoreServices`. Ce qui est propre au Mac reste
+`target_os = "macos"` : `maison.rs` (i2), `sips`, `/System/Library/ColorSync`, les bancs sur des
+chemins du Mac. Polices : sur iOS `font::dossiers_de` ne rend que `/System/Library/Fonts`, et une
+liste vide retombe sur la face du projet et les six faces OFL des thèmes. **Le simulateur lit le
+`/System/Library/Fonts` du Mac hôte** (786 faces), pas celui du runtime iOS : ce qu'un vrai
+iPhone laisse lire reste à mesurer (`docs/mesures/2026-12-22-ios-determinisme.json`). Les tests du pont, du
+marqueur et du dossier personnel sont `ignore` sous iOS, raison écrite. `scripts/ios-test-core.sh`
+construit, crée au besoin « Booklibre iPhone 16 » (runtime iOS 26.5), lance chaque binaire par
+`simctl spawn`, puis compare **à l'octet** le PDF de fixture du Mac et de l'iPhone
+(`pdf::tests::le_pdf_de_fixture_est_le_meme_partout`, empreinte `EMPREINTE_FIXTURE_I1` tenue sur
+les trois OS par le gate). La CI ne l'exécute pas : le job `ios` de `check.yml` (PR seulement)
+fait `cargo check` pour l'iPhone et `cargo test --no-run` pour le simulateur. Fixture HEIC :
+`crates/booklibre-core/tests/fixtures/heic/` (CC0, `ORIGINE.md`).
+
 **Le catalogue a un seuil d'entrée** : le banc (`scripts/banc-gabarits.sh`) a retenu 186
 générés sur 1893 dans `gabarit::RETENUS`, et 70 carnets sur 204 dans `RETENUS_CARNET` (C-s2, voir
 « La famille carnet ») ; `offerts()` = historique + retenus + carnets, le Composer reste sur l'historique

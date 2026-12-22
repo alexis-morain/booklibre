@@ -106,6 +106,10 @@ fn donnees_de_l_app() -> Vec<PathBuf> {
 mod tests {
     use super::*;
 
+    #[cfg_attr(
+        target_os = "ios",
+        ignore = "le dossier personnel et Application Support sur iOS : session i2"
+    )]
     #[test]
     fn les_albums_sont_sous_l_identifiant_de_l_app() {
         let dossiers = dossiers_des_albums();
@@ -123,6 +127,10 @@ mod tests {
     /// rendu ne doit pas le suivre. Le test remet `$HOME` avant de juger,
     /// pour ne rien laisser derrière lui aux tests voisins.
     #[cfg(unix)]
+    #[cfg_attr(
+        target_os = "ios",
+        ignore = "le dossier personnel et Application Support sur iOS : session i2"
+    )]
     #[test]
     fn le_dossier_personnel_ne_suit_pas_home() {
         let avant = std::env::var_os("HOME");

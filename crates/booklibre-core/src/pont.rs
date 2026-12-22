@@ -721,6 +721,10 @@ mod tests {
         assert!(lire_message(&long[..]).is_err());
     }
 
+    #[cfg_attr(
+        target_os = "ios",
+        ignore = "le pont vers l'app de bureau n'existe pas sur iOS (pas de MCP) ; le TMPDIR du simulateur dépasse sun_path"
+    )]
     #[test]
     fn une_demande_fait_l_aller_retour_avec_le_bon_jeton() {
         let vus: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
@@ -742,6 +746,10 @@ mod tests {
         e.reveiller();
     }
 
+    #[cfg_attr(
+        target_os = "ios",
+        ignore = "le pont vers l'app de bureau n'existe pas sur iOS (pas de MCP) ; le TMPDIR du simulateur dépasse sun_path"
+    )]
     #[test]
     fn un_jeton_faux_est_refuse_sans_rien_traiter() {
         let vus = Arc::new(Mutex::new(0));
@@ -758,6 +766,10 @@ mod tests {
         e.reveiller();
     }
 
+    #[cfg_attr(
+        target_os = "ios",
+        ignore = "le pont vers l'app de bureau n'existe pas sur iOS (pas de MCP) ; le TMPDIR du simulateur dépasse sun_path"
+    )]
     #[test]
     fn une_app_muette_rend_le_delai_et_une_adresse_morte_injoignable() {
         let (acces, e, arret) = ecoute_qui_repond(Arc::new(|_: Value| {
@@ -789,6 +801,10 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[cfg_attr(
+        target_os = "ios",
+        ignore = "le pont vers l'app de bureau n'existe pas sur iOS (pas de MCP) ; le TMPDIR du simulateur dépasse sun_path"
+    )]
     #[test]
     fn le_socket_est_a_la_personne_seule() {
         use std::os::unix::fs::PermissionsExt;
