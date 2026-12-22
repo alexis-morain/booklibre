@@ -161,7 +161,8 @@ fn ecrire_pose_l_identite_et_jamais_l_emplacement() {
     let lieu = lire_lieu(&dir).expect("lieu.json posé");
     assert_eq!(lieu.album_id, lu.album_id);
     assert_eq!(PathBuf::from(&lieu.racine), photos);
-    assert!(Cache::lire(&dir).empreintes.contains_key("a.jpg"));
+    let cle = photos.join("a.jpg").to_string_lossy().into_owned();
+    assert!(Cache::lire(&dir).empreintes.contains_key(&cle));
 }
 
 /// Une photo qui n'est plus citée sort de la table à l'écriture suivante.
@@ -373,19 +374,68 @@ fn le_cache_evite_de_relire_et_se_perime_tout_seul() {
     photo(&p, 1);
     let vrai = sha(&p);
     let mut c = Cache::lire(&b);
-    assert_eq!(c.empreinte("x.jpg", &p).unwrap(), vrai);
+    assert_eq!(c.empreinte(&p).unwrap(), vrai);
     c.ecrire(&b);
     let mut v: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(b.join(EMPREINTES)).unwrap()).unwrap();
     let leurre = "0".repeat(64);
-    v["empreintes"]["x.jpg"]["sha256"] = leurre.clone().into();
+    let cle = p.to_string_lossy().into_owned();
+    v["empreintes"][cle.as_str()]["sha256"] = leurre.clone().into();
     fs::write(b.join(EMPREINTES), v.to_string()).unwrap();
-    assert_eq!(Cache::lire(&b).empreinte("x.jpg", &p).unwrap(), leurre);
+    assert_eq!(Cache::lire(&b).empreinte(&p).unwrap(), leurre);
     fs::write(&p, b"autre chose, une autre taille").unwrap();
-    assert_eq!(Cache::lire(&b).empreinte("x.jpg", &p).unwrap(), sha(&p));
+    assert_eq!(Cache::lire(&b).empreinte(&p).unwrap(), sha(&p));
     // Illisible : jetable, on repart de rien.
     fs::write(b.join(EMPREINTES), "{pas du json").unwrap();
-    assert_eq!(Cache::lire(&b).empreinte("x.jpg", &p).unwrap(), sha(&p));
+    assert_eq!(Cache::lire(&b).empreinte(&p).unwrap(), sha(&p));
+}
+
+/// Sonder un dossier voisin aux mêmes noms ne chasse pas l'entrée de la vraie
+/// photo : le cache se tient par chemin, et la vraie ne se relit pas.
+#[test]
+fn sonder_un_voisin_aux_memes_noms_ne_chasse_pas_la_vraie_photo() {
+    let b = base("cache-voisin");
+    let (vraie, voisine) = (b.join("a/x.jpg"), b.join("b/x.jpg"));
+    fs::create_dir_all(vraie.parent().unwrap()).unwrap();
+    fs::create_dir_all(voisine.parent().unwrap()).unwrap();
+    photo(&vraie, 1);
+    photo(&voisine, 2);
+    let mut c = Cache::lire(&b);
+    assert_eq!(c.empreinte(&vraie).unwrap(), sha(&vraie));
+    assert_eq!(c.empreinte(&voisine).unwrap(), sha(&voisine));
+    assert_eq!(c.empreinte(&vraie).unwrap(), sha(&vraie));
+    assert_eq!(c.empreinte(&voisine).unwrap(), sha(&voisine));
+    assert_eq!(c.relues, 2, "chaque fichier haché une fois");
+    c.ecrire(&b);
+    let mut relu = Cache::lire(&b);
+    relu.empreinte(&vraie).unwrap();
+    relu.empreinte(&voisine).unwrap();
+    assert_eq!(relu.relues, 0, "le cache écrit les tient tous les deux");
+}
+
+/// Une recherche voisine dans un dossier encombré reste bornée : des
+/// centaines de dossiers étrangers et un album dont les photos ne sont nulle
+/// part se résolvent vite, sans rien hacher.
+#[test]
+fn une_recherche_sans_issue_reste_bornee() {
+    let b = base("encombre");
+    let (dir, photos, mut album) = album_et_photos(&b);
+    // Les photos ont disparu : seule la recherche voisine reste.
+    fs::remove_dir_all(&photos).unwrap();
+    let _ = fs::remove_file(dir.join(LIEU));
+    for i in 0..600 {
+        fs::create_dir_all(b.join(format!("etranger-{i:04}"))).unwrap();
+    }
+    album.root.clear();
+    let t = std::time::Instant::now();
+    let r = resoudre(&dir, &mut album, &[]);
+    assert!(r.racine.is_none());
+    assert!(
+        t.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        t.elapsed()
+    );
+    assert!(!dir.join(EMPREINTES).exists(), "rien n'a été haché");
 }
 
 /// Un `src` qui sort de la racine n'est jamais haché.

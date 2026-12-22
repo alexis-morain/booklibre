@@ -47,6 +47,17 @@ pub const PARENTS: usize = 3;
 /// avant d'être déclaré étranger.
 const SONDE: usize = 8;
 
+/// Combien de photos attendues un dossier sondé doit montrer par leur nom,
+/// parmi les premières, pour mériter qu'on le regarde : un dossier étranger
+/// coûte alors seize `stat`, quel que soit le nombre de photos de l'album.
+const PREMIERES: usize = 16;
+
+/// Combien de sous-dossiers d'un même niveau la recherche voisine regarde au
+/// plus. Un album posé dans un dossier qui en compte des milliers (le dossier
+/// temporaire, un disque de sauvegarde) ne doit pas coûter une seconde à
+/// chaque lecture : au-delà, « Retrouver le dossier… » est le chemin.
+const ENFANTS_MAX: usize = 256;
+
 /// Un UUID v4 neuf, en minuscules : l'identité d'un album.
 pub fn nouvel_id() -> String {
     let mut b = [0u8; 16];
@@ -157,13 +168,17 @@ pub fn photos_citees(dir: &Path, album: &Album) -> BTreeSet<String> {
     s
 }
 
-/// Le cache `empreintes.json`.
+/// Le cache `empreintes.json`, propre à la machine : chemin absolu du fichier
+/// → (taille, date, SHA-256). Jetable, jamais lu comme une vérité.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Cache {
     version: u32,
     empreintes: BTreeMap<String, Entree>,
     #[serde(skip)]
     change: bool,
+    /// Combien de fichiers ce cache a dû hacher depuis sa lecture.
+    #[serde(skip)]
+    pub relues: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,10 +215,10 @@ impl Cache {
         }
     }
 
-    /// L'empreinte du fichier `chemin`, nommé `src` dans l'album : celle du
-    /// cache si la taille et la date n'ont pas bougé, sinon relue. `None` pour
+    /// L'empreinte du fichier `chemin` : celle du cache si la taille et la
+    /// date n'ont pas bougé, sinon relue. `None` pour
     /// un fichier absent ou illisible.
-    pub fn empreinte(&mut self, src: &str, chemin: &Path) -> Option<String> {
+    pub fn empreinte(&mut self, chemin: &Path) -> Option<String> {
         let m = fs::metadata(chemin).ok().filter(fs::Metadata::is_file)?;
         let octets = m.len();
         let mtime_ns = m
@@ -212,14 +227,19 @@ impl Cache {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX))
             .unwrap_or(0);
-        if let Some(e) = self.empreintes.get(src) {
+        // Par chemin, pas par `src` : un même `src` se lit dans plusieurs
+        // dossiers pendant une recherche, et sonder un voisin aux mêmes noms
+        // chasserait l'entrée de la vraie photo, qu'on hacherait à nouveau.
+        let cle = chemin.to_string_lossy().into_owned();
+        if let Some(e) = self.empreintes.get(&cle) {
             if e.octets == octets && e.mtime_ns == mtime_ns && empreinte_valide(&e.sha256) {
                 return Some(e.sha256.clone());
             }
         }
         let sha256 = crate::export::sha256_du_fichier(chemin).ok()?;
+        self.relues += 1;
         self.empreintes.insert(
-            src.to_string(),
+            cle,
             Entree {
                 octets,
                 mtime_ns,
@@ -260,6 +280,17 @@ fn juger(
 ) -> Jugement {
     let r = crate::confinement::Racine::new(racine);
     let mut j = Jugement::default();
+    // Un dossier sondé qui ne montre aucune des premières photos par son nom
+    // n'est pas regardé plus loin.
+    if jusqu_a_une
+        && !attendues
+            .keys()
+            .take(PREMIERES)
+            .any(|src| r.chemin(src).is_ok_and(|p| p.is_file()))
+    {
+        j.manquantes = attendues.keys().cloned().collect();
+        return j;
+    }
     for (src, attendue) in attendues {
         let Some(chemin) = r.chemin(src).ok().filter(|p| p.is_file()) else {
             j.manquantes.push(src.clone());
@@ -271,7 +302,7 @@ fn juger(
         if jusqu_a_une && j.presentes > SONDE {
             break;
         }
-        let Some(lue) = cache.empreinte(src, &chemin) else {
+        let Some(lue) = cache.empreinte(&chemin) else {
             j.manquantes.push(src.clone());
             j.presentes -= 1;
             continue;
@@ -387,6 +418,7 @@ fn voisines(dir: &Path) -> Vec<PathBuf> {
             .map(|e| e.path())
             .collect();
         enfants.sort();
+        enfants.truncate(ENFANTS_MAX);
         for e in enfants {
             if !out.contains(&e) {
                 out.push(e);
@@ -642,7 +674,7 @@ pub fn completer(dir: &Path, a: &mut Album) -> usize {
         let sha = r
             .as_ref()
             .and_then(|r| r.chemin(src).ok())
-            .and_then(|p| cache.empreinte(src, &p));
+            .and_then(|p| cache.empreinte(&p));
         match sha {
             Some(s) => {
                 a.photos.insert(src.clone(), s);
