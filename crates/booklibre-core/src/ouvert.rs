@@ -175,6 +175,10 @@ mod tests {
         assert!(ouvert_ailleurs(&d).is_none());
     }
 
+    #[cfg_attr(
+        target_os = "ios",
+        ignore = "iOS ne lance pas de processus enfant ; le marqueur sert le pont du bureau"
+    )]
     #[test]
     fn un_pid_mort_ne_bloque_rien() {
         let d = dossier("mort");
@@ -188,6 +192,10 @@ mod tests {
         assert!(ouvert_ailleurs(&d).is_none());
     }
 
+    #[cfg_attr(
+        target_os = "ios",
+        ignore = "iOS ne lance pas de processus enfant ; le marqueur sert le pont du bureau"
+    )]
     #[test]
     fn on_ne_retire_pas_le_marqueur_d_un_autre() {
         let d = dossier("autre");

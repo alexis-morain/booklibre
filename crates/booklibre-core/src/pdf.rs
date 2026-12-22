@@ -2816,6 +2816,85 @@ mod tests {
         assert_eq!(distincts.len(), 5);
     }
 
+    /// L'empreinte du PDF de fixture d'i1, hors `/Info`, XMP et `/ID` comme
+    /// celles des thèmes. Relevée sur le Mac ; la CI la tient sur les trois OS,
+    /// `scripts/ios-test-core.sh` sur le simulateur iOS.
+    const EMPREINTE_FIXTURE_I1: &str =
+        "3e060a3877475fa6e3bc5eab9f77c9ffb9a703e89c2531019cf9117880dffb3a";
+
+    /// **Le même album donne le même PDF partout, iOS compris** (i1). Un vrai
+    /// export 300 dpi (`render_print_pdf`) d'un dossier d'album : deux photos
+    /// JPEG lues sur le disque, rééchantillonnées pour l'impression, la face
+    /// du thème Mariage posée à côté d'`album.json` et embarquée, une page de
+    /// texte, un bloc libre et un ornement. Rien n'y passe par ImageIO : ce
+    /// que ce test tient, c'est que le moteur pur rend les mêmes octets sur
+    /// chaque plate-forme.
+    ///
+    /// L'empreinte laisse la date de côté (elle suit le fuseau de la machine) ;
+    /// les octets entiers se comparent d'une plate-forme à l'autre sur une même
+    /// machine : `BOOKLIBRE_PDF_DETERMINISME=<dossier>` y copie le fichier sous
+    /// le nom du système, et `SOURCE_DATE_EPOCH` fixe la date.
+    #[test]
+    fn le_pdf_de_fixture_est_le_meme_partout() {
+        let ecrire = |n: u32| {
+            let dir = std::env::temp_dir()
+                .join(format!("booklibre-fixture-i1-{}-{n}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let photos = dir.join("photos");
+            std::fs::create_dir_all(&photos).unwrap();
+            for (nom, graine) in [("a.jpg", 3u32), ("b.jpg", 11)] {
+                let img = image::RgbImage::from_fn(2400, 1800, |x, y| {
+                    image::Rgb([
+                        ((x * 255 / 2399) ^ graine) as u8,
+                        ((y * 255 / 1799) + graine) as u8,
+                        (((x + y) / 17 * graine) % 256) as u8,
+                    ])
+                });
+                image::DynamicImage::ImageRgb8(img)
+                    .save_with_format(photos.join(nom), image::ImageFormat::Jpeg)
+                    .unwrap();
+            }
+            let mut album = Album::new("Fixture i1", &photos, Size { w: 210.0, h: 210.0 });
+            album.bleed_mm = 3.0;
+            album.spreads = trois_planches(|_, _| {});
+            let t = crate::theme::par_id("mariage").unwrap();
+            let faces = crate::theme::poser_polices(&dir, t, &[]).unwrap();
+            let album = crate::theme::appliquer_theme(&album, t, &faces);
+            std::fs::write(
+                dir.join("album.json"),
+                serde_json::to_string(&album).unwrap(),
+            )
+            .unwrap();
+            let out = dir.join("album-print.pdf");
+            let profil = crate::printer::PrinterProfile::par_id("generique").unwrap();
+            crate::print::render_print_pdf(&dir, profil, &out, &|_| {}, &|| false).unwrap();
+            (dir, out)
+        };
+        let (d1, pdf) = ecrire(1);
+        let (d2, encore) = ecrire(2);
+        let e = empreinte_du_fichier(&pdf);
+        assert_eq!(e, empreinte_du_fichier(&encore), "deux exports diffèrent");
+        if let Some(garder) = std::env::var_os("BOOKLIBRE_PDF_DETERMINISME") {
+            let garder = std::path::PathBuf::from(garder);
+            std::fs::create_dir_all(&garder).unwrap();
+            std::fs::copy(
+                &pdf,
+                garder.join(format!("fixture-{}.pdf", std::env::consts::OS)),
+            )
+            .unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&d1);
+        let _ = std::fs::remove_dir_all(&d2);
+        if std::env::var_os("BOOKLIBRE_AFFICHER").is_some() {
+            println!("EMPREINTE_FIXTURE_I1 = \"{e}\"");
+        } else {
+            assert_eq!(
+                e, EMPREINTE_FIXTURE_I1,
+                "l'empreinte du PDF de fixture a changé"
+            );
+        }
+    }
+
     /// **Chaque album à thème passe PDF/A-2b** (veraPDF), là où veraPDF est
     /// installé : le gate sur le Mac. Ailleurs le test le dit et passe son
     /// tour, comme `scripts/fond-de-page.py` ; les cinq fichiers de l'essai

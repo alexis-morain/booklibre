@@ -24,7 +24,7 @@ pub fn scan(root: &Path) -> ScanResult {
     let mut skipped_raw = 0;
     let mut skipped_other = 0;
     // HEIC and RAW join the album when the platform can decode them
-    // (ImageIO on macOS, WIC on Windows); elsewhere they are counted and
+    // (ImageIO on macOS and iOS); elsewhere they are counted and
     // reported, each under its own name.
     let systeme_ok = crate::heic::system().is_some();
 

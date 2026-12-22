@@ -1,0 +1,26 @@
+{
+  "session": "i1, le moteur sur iOS : booklibre-core construit et testé dans un iPhone du simulateur, et le PDF de fixture comparé à celui du Mac",
+  "date_utc": "2026-12-22",
+  "machine": "Mac Apple Silicon, macOS 27.2.1, Xcode 27.3, rustc 1.97.1",
+  "simulateur": "iPhone 16, runtime iOS 26.5 (23F77), cible aarch64-apple-ios-sim, IPHONEOS_DEPLOYMENT_TARGET=17.0",
+  "methode": "scripts/ios-test-core.sh : cargo test --no-run pour la cible du simulateur, chaque binaire lancé par xcrun simctl spawn ; puis pdf::tests::le_pdf_de_fixture_est_le_meme_partout lancé une fois sur le Mac et une fois dans le simulateur, même SOURCE_DATE_EPOCH (1766400000) et même TZ, fichiers comparés par cmp",
+  "fixture": "export 300 dpi (render_print_pdf, profil generique) d'un dossier d'album : deux JPEG 2400 x 1800 lus sur le disque et rééchantillonnés, faces du thème Mariage posées et embarquées, page de texte, bloc libre, ornement ; trois planches, fond perdu 3 mm",
+  "resultat": {
+    "octets_identiques": true,
+    "taille_octets": 897550,
+    "empreinte_hors_date": "3e060a3877475fa6e3bc5eab9f77c9ffb9a703e89c2531019cf9117880dffb3a",
+    "ecart": "aucun"
+  },
+  "tests_simulateur": {
+    "bibliotheque": "855 réussis, 0 échec, 32 ignorés (24 bancs et sondes déjà ignorés partout, 8 ignorés sous iOS avec leur raison : pont x4, marqueur de l'app ouverte x2, dossier personnel x2)",
+    "integration": "parite 2/2, pont_sous_bac 1/1",
+    "heic": "heic::tests::un_heic_d_iphone_se_lit_en_entier : 320 x 240, orientation 6, 2024-07-14 18:42:07, iPhone 16, pixels et scan, par ImageIO dans le simulateur",
+    "passages": "trois ; le premier a vu le simulateur tué en cours (signal 9, appareil éteint), les deux suivants verts sans changement de code"
+  },
+  "polices": {
+    "releve": "786 faces sous /System/Library/Fonts, 755 embarquables",
+    "lecture": "c'est le dossier du Mac hôte, pas celui de l'iPhone : un processus du simulateur voit les chemins de l'hôte. Le runtime iOS 26.5 porte ses propres polices (266 fichiers sous RuntimeRoot/System/Library/Fonts, rangés en Core/, CoreAddition/, LanguageSupport/...), que ce chemin n'atteint pas. Le simulateur ne dit donc rien de ce que le bac à sable d'un vrai iPhone laissera lire ; le repli sur la face du projet et les six faces OFL est tenu par font::tests::sans_dossier_lisible_le_moteur_retombe_sur_ses_faces",
+    "a_mesurer": "sur l'iPhone 16 d'Alexis, une fois la coquille posée (i2)"
+  },
+  "non_couvert": "un RAW sur iOS (compilation seulement, pas de fichier) ; un iPhone réel ; la CI n'exécute rien sur simulateur (job ios : cargo check + cargo test --no-run)"
+}

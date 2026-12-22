@@ -1139,7 +1139,15 @@ pub fn dossiers_de(maison: Option<&Path>, utilisateur: bool) -> Vec<PathBuf> {
             );
         }
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    // iOS: the system's folder and nothing else. There is no user font
+    // folder, and an app reads what its sandbox lets it read: a refused
+    // folder lists empty, and the engine falls back on the faces it ships.
+    #[cfg(target_os = "ios")]
+    {
+        let _ = (maison, utilisateur);
+        dirs.push(PathBuf::from("/System/Library/Fonts"));
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
     {
         let _ = maison;
         dirs.push(PathBuf::from("/usr/share/fonts"));
@@ -1715,6 +1723,63 @@ pub(crate) mod tests {
             );
         }
         assert!(sans.iter().all(|d| avec.contains(d)), "{sans:?} ⊄ {avec:?}");
+    }
+
+    /// Sur iOS, un seul dossier : celui du système. Il n'y a pas de dossier
+    /// de polices de la personne, ni de `/Library/Fonts`, ni de
+    /// `/usr/share/fonts` (la branche des autres Unix, que l'iPhone prenait
+    /// avant d'avoir la sienne). Ce que le système laisse lire de ce dossier
+    /// est relevé, pas supposé : `scripts/ios-test-core.sh` l'affiche.
+    #[cfg(target_os = "ios")]
+    #[test]
+    fn sur_ios_seul_le_dossier_du_systeme() {
+        let systeme = vec![PathBuf::from("/System/Library/Fonts")];
+        assert_eq!(
+            dossiers_de(Some(Path::new("/Users/quelqu-un")), true),
+            systeme
+        );
+        assert_eq!(dossiers_de(None, false), systeme);
+        let faces = installed();
+        let lisibles = faces.iter().filter(|f| f.face.refus.is_none()).count();
+        eprintln!(
+            "relevé ios : {} faces sous /System/Library/Fonts, {lisibles} embarquables",
+            faces.len()
+        );
+        assert!(
+            faces
+                .iter()
+                .all(|f| f.chemin.starts_with("/System/Library/Fonts")),
+            "une face hors du dossier du système"
+        );
+    }
+
+    /// Un système qui ne laisse lire aucun dossier de polices — le bac à
+    /// sable d'iOS peut le faire — rend une liste vide, jamais une erreur,
+    /// et le moteur retombe sur ce qu'il porte : le livre sort dans la face
+    /// du projet, et chaque thème trouve ses deux familles parmi les six
+    /// faces OFL embarquées.
+    #[test]
+    fn sans_dossier_lisible_le_moteur_retombe_sur_ses_faces() {
+        let refuse = std::env::temp_dir().join(format!(
+            "booklibre-polices-refusees-{}/absent",
+            std::process::id()
+        ));
+        let faces = installed_in(&[refuse]);
+        assert!(faces.is_empty());
+
+        let f = face_album(Path::new("/nulle-part"), None);
+        assert!(f.defaut.is_none());
+        assert_eq!(f.face.postscript(), FONT_NAME);
+
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-polices-repli-{}", std::process::id()));
+        for t in crate::theme::themes() {
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            let poses = crate::theme::poser_polices(&dir, t, &faces).unwrap();
+            assert!(poses.texte.is_some() && poses.titres.is_some(), "{}", t.id);
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// The advance a fixture gives its glyphs, read the way the emitter reads

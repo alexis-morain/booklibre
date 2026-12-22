@@ -1,8 +1,10 @@
 //! Decoding through the platform's own codec, behind a trait, for the two
 //! families the `image` crate does not read: HEIC/HEIF, and camera RAW.
-//! macOS decodes with ImageIO, a system framework: nothing to ship, the
-//! exact codec Photos uses, and its RAW support is Apple's own (thirty RAW
-//! type identifiers on a stock Mac, CR3 included). Windows will plug WIC
+//! macOS and iOS decode with ImageIO, a system framework: nothing to ship,
+//! the exact codec Photos uses, and its RAW support is Apple's own (thirty
+//! RAW type identifiers on a stock Mac, CR3 included). The guard is
+//! `target_vendor = "apple"`; what is the Mac's alone (`sips`, ColorSync
+//! profiles on disk, the benches on `~/Pictures`) stays `macos`. Windows will plug WIC
 //! into the same trait when the Windows week comes — its RAW codec is the
 //! Store's « Raw Image Extension », not preinstalled; Linux would take
 //! libheif, dynamically only. Never imazen/heic here: AGPL-3.0 would
@@ -80,11 +82,11 @@ pub trait SystemDecoder: Sync {
 
 /// The system decoder of this platform, when it has one.
 pub fn system() -> Option<&'static dyn SystemDecoder> {
-    #[cfg(target_os = "macos")]
+    #[cfg(target_vendor = "apple")]
     {
         Some(&imageio::ImageIo)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(target_vendor = "apple"))]
     {
         None
     }
@@ -202,7 +204,7 @@ pub fn apercu_vignette(path: &Path, max_px: u32) -> Result<Pixels> {
     d.preview_calcule(path, max_px, Espace::Source)
 }
 
-/// The system's reading of a RAW's metadata, `None` off macOS or when the
+/// The system's reading of a RAW's metadata, `None` off Apple systems or when the
 /// file says nothing.
 pub fn exif(path: &Path) -> Option<ExifSysteme> {
     system()?.exif(path)
@@ -240,11 +242,13 @@ pub fn date_exif(s: &str) -> Option<chrono::NaiveDateTime> {
         .ok()
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 mod imageio {
     //! Minimal ImageIO + CoreGraphics FFI. The frameworks are stable C API
-    //! shipped with every macOS; hand-rolled bindings keep the dependency
-    //! tree empty. All calls here are documented thread-safe.
+    //! shipped with every macOS and every iOS (the same three frameworks,
+    //! linked the same way; nothing here touches CoreServices, which iOS
+    //! lacks); hand-rolled bindings keep the dependency tree empty. All
+    //! calls here are documented thread-safe.
     //!
     //! Measured on the eight reference RAW files (03/09): the thumbnail
     //! call with only `CreateThumbnailFromImageIfAbsent` set, and no
@@ -793,15 +797,72 @@ mod tests {
         assert_eq!(date_exif(""), None);
     }
 
-    /// Off macOS there is no system decoder: a RAW is refused with its
-    /// family named, never mistaken for a HEIC.
-    #[cfg(not(target_os = "macos"))]
+    /// Off Apple's systems there is no system decoder: a RAW is refused with
+    /// its family named, never mistaken for a HEIC.
+    #[cfg(not(target_vendor = "apple"))]
     #[test]
     fn sans_decodeur_le_refus_nomme_la_famille() {
         let err = open(Path::new("photo.nef")).unwrap_err().to_string();
         assert!(err.contains("RAW"), "{err}");
         let err = open(Path::new("photo.heic")).unwrap_err().to_string();
         assert!(err.contains("HEIC"), "{err}");
+    }
+
+    /// A HEIC the way an iPhone writes one (`tests/fixtures/heic`, CC0): its
+    /// pixels lying on their side with tag 6, a capture date and its offset.
+    /// Read end to end by the system decoder — size, orientation, date, the
+    /// pixels themselves, the scan that keeps it — on the Mac and on iOS,
+    /// where ImageIO is the same framework. Off Apple's systems the scan
+    /// counts it skipped, which `scan::tests` holds.
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn un_heic_d_iphone_se_lit_en_entier() {
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-heic-iphone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("IMG_0001.HEIC");
+        std::fs::write(
+            &path,
+            include_bytes!("../tests/fixtures/heic/iphone-orientation-6.heic"),
+        )
+        .unwrap();
+
+        assert!(system().is_some(), "ImageIO décode le HEIC sur ce système");
+        assert_eq!(dimensions(&path).unwrap(), (320, 240));
+        let ex = exif(&path).expect("le système lit les métadonnées");
+        assert_eq!(ex.orientation, Some(6));
+        assert_eq!(
+            oriente((320, 240), 6),
+            (240, 320),
+            "debout une fois tournée"
+        );
+        assert_eq!(ex.modele.as_deref(), Some("iPhone 16"));
+        let prise = ex.prise.expect("date de prise de vue");
+        assert_eq!(prise.to_string(), "2024-07-14 18:42:07");
+
+        // Ce que le moteur en retient, par la même porte que toute photo.
+        let m = crate::meta::read(&path);
+        assert_eq!(m.taken.to_string(), "2024-07-14 18:42:07");
+        assert!(m.taken_reliable);
+        assert_eq!(m.orientation, 6);
+
+        // Les pixels reviennent couchés, comme le contrat le dit : le carré
+        // rouge en haut à gauche, le dégradé ailleurs.
+        let img = open(&path).unwrap().to_rgb8();
+        assert_eq!(img.dimensions(), (320, 240));
+        let proche = |px: [u8; 3], attendu: [u8; 3]| {
+            px.iter().zip(attendu).all(|(a, b)| a.abs_diff(b) <= 30)
+        };
+        let rouge = img.get_pixel(20, 15).0;
+        assert!(proche(rouge, [255, 0, 0]), "{rouge:?}");
+        let coin = img.get_pixel(300, 220).0;
+        assert!(proche(coin, [239, 233, 128]), "{coin:?}");
+
+        let scan = crate::scan::scan(&dir);
+        assert_eq!(scan.skipped_heic, 0);
+        assert_eq!(scan.images, vec![path.clone()]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The eight reference RAW files, one per container, from raw.pixls.us
