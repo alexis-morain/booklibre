@@ -109,3 +109,39 @@ describe("les attributs d'un calque", () => {
     expect(attributsCalque(sol).strokeDasharray).toBeUndefined();
   });
 });
+
+describe("la palette d'une carte (C-s3a)", () => {
+  it("le canvas pose l'encre de chaque calque dans l'ordre du dessin, la mer d'abord", () => {
+    const remplis: string[] = [];
+    let encre = "";
+    const ctx = new Proxy({} as CanvasRenderingContext2D, {
+      get: (_, nom) => (nom === "fill" ? () => remplis.push(encre) : () => undefined),
+      set: (_, nom, v) => {
+        if (nom === "fillStyle") encre = v as string;
+        return true;
+      },
+    });
+    const carre = {
+      segments: [
+        { op: "vers", x: 0, y: 0 },
+        { op: "ligne", x: 10, y: 0 },
+        { op: "ligne", x: 10, y: 10 },
+        { op: "ferme" },
+      ],
+    };
+    const nuit = {
+      viewbox: [0, 0, 10, 10] as [number, number, number, number],
+      niveau: "region",
+      calques: [
+        { role: "fond", style: { style: "remplir" as const }, encre: "#14213d", chemins: [carre] },
+        { role: "terre", style: { style: "remplir" as const }, encre: "#25344f", chemins: [carre] },
+      ] as unknown as Calque[],
+      textes: [{ role: "nom" as const, texte: "Kyoto", x: 1, y: 1, corps_mm: 2, encre: "#f1f5f9" }],
+    };
+    globalThis.Path2D ??= class {} as unknown as typeof Path2D;
+    peindreCarte(ctx, nuit, { x: 0, y: 0, w: 10, h: 10 });
+    expect(remplis).toEqual(["#14213d", "#25344f"]);
+    expect(encre).toBe("#f1f5f9");
+    expect(attributsCalque(nuit.calques[0]).fill).toBe("#14213d");
+  });
+});

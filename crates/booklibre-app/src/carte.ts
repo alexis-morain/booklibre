@@ -24,7 +24,9 @@ export type StyleCalque =
 export type Calque = {
   role: string;
   style: StyleCalque;
-  /** `#rrggbb`, celle de `carte::Role::encre`. */
+  /** `#rrggbb`, celle de la palette (`carte::Encres`, C-s3a) : le moteur l'a
+   *  déjà résolue, l'écran ne choisit aucune encre. Une palette qui a une mer
+   *  la pose en premier calque (`fond`), sous tout le reste. */
   encre: string;
   /** Le contour de même encre d'un calque rempli : recolle les moitiés d'un
    *  polygone coupé à l'antiméridien. */

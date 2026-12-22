@@ -17,6 +17,7 @@ fn it(l: &[(&str, f64, f64, usize)]) -> Itineraire {
             .iter()
             .enumerate()
             .map(|(i, &(nom, lat, lon, photos))| Lieu {
+                id: nom.into(),
                 nom: nom.into(),
                 lat,
                 lon,

@@ -42,7 +42,9 @@ pub mod compilation;
 pub mod epingles;
 pub mod geometrie;
 pub mod itineraire;
+pub mod palette;
 pub mod projection;
+pub mod reglages;
 pub mod trace;
 
 use crate::ornement::{Chemin, Segment};
@@ -51,7 +53,9 @@ use actif::{Actif, Couche, ECHELLE};
 pub use epingles::{Epingle, Forme, Reglages as ReglagesEpingles, RoleTexte, Texte};
 use geometrie::{decouper_fuseau, douglas_peucker, envelopper, Rect, P};
 pub use itineraire::Itineraire;
+pub use palette::{Encres, Palette};
 use projection::Projection;
+pub use reglages::{Cadrage, Page, ReglageLieu, ReglagesCarte};
 use serde::Serialize;
 use std::ops::Range;
 use std::sync::OnceLock;
@@ -72,10 +76,45 @@ pub fn voyage_de(album: &crate::model::Album) -> Option<Voyage> {
     crate::voyage::lire(std::path::Path::new(&album.root)).ok()
 }
 
+/// L'accent de l'album, que la palette Thème lit : **sa couleur de
+/// couverture**, que le thème y a copiée. Jamais `album.theme` : le rendu ne
+/// lit pas le nom d'un thème.
+pub fn accent_de(album: &crate::model::Album) -> Option<[f64; 3]> {
+    album
+        .cover
+        .as_ref()?
+        .fond
+        .as_deref()
+        .and_then(crate::couleur::parse)
+}
+
+/// Le dessin de rendu d'une carte de l'album, **le même pour le PDF et pour
+/// l'écran** : [`reglages::rendre`] avec les réglages de la carte (C-s3b les
+/// lira de `Contenu::Carte` ; jusque-là, ceux par défaut, donc la carte
+/// d'avant).
+pub fn dessin_d_une_carte(
+    itineraire: &Itineraire,
+    plage: Range<usize>,
+    reglages: &ReglagesCarte,
+    accent: Option<[f64; 3]>,
+) -> Result<Dessin, Erreur> {
+    let mesure = |s: &str, pt: f64| crate::font::text_width_mm(s, pt);
+    reglages::rendre(
+        itineraire,
+        plage,
+        reglages,
+        &Page {
+            largeur_mm: COTE_MM,
+            accent,
+            mesure: &mesure,
+        },
+    )
+}
+
 /// Le dessin de rendu de chaque carte de l'album, par plage : `"debut-fin"`.
-/// C'est ce que l'écran lit, du même `dessiner` que le PDF, et il n'en dessine
-/// jamais d'autre. Une plage que le voyage ne tient plus est absente : l'écran
-/// la dit vide, comme le prévol.
+/// C'est ce que l'écran lit, de [`dessin_d_une_carte`] comme le PDF, et il
+/// n'en dessine jamais d'autre. Une plage que le voyage ne tient plus est
+/// absente : l'écran la dit vide, comme le prévol.
 pub fn dessins_de_l_album(
     album: &crate::model::Album,
 ) -> std::collections::BTreeMap<String, Dessin> {
@@ -84,14 +123,17 @@ pub fn dessins_de_l_album(
         return sortie;
     };
     let voyage = Itineraire::depuis_voyage(&voyage);
+    let accent = accent_de(album);
     for o in album.spreads.iter().flat_map(|s| s.objets.iter()) {
         if let crate::model::Contenu::Carte { debut, fin } = o.contenu {
             let cle = format!("{debut}-{fin}");
             if sortie.contains_key(&cle) {
                 continue;
             }
-            if let Ok(d) = dessiner(&voyage, debut..fin) {
-                sortie.insert(cle, d.pour_le_rendu());
+            if let Ok(d) =
+                dessin_d_une_carte(&voyage, debut..fin, &ReglagesCarte::default(), accent)
+            {
+                sortie.insert(cle, d);
             }
         }
     }
@@ -142,6 +184,11 @@ pub enum Role {
     /// Les épingles de la carte des photos (C-s2) : jamais produit par
     /// [`dessiner`], posé par [`Dessin::avec_epingles`].
     Epingles,
+    /// La mer d'une palette qui en pose une (Nuit, Sépia, C-s3a) : un
+    /// rectangle sous tout le reste, posé par [`Dessin::peindre`]. Dernier de
+    /// l'énumération : le code des autres rôles, que l'empreinte lit, ne bouge
+    /// pas.
+    Fond,
 }
 
 /// Comment un calque se pose. Les mesures sont en mm **à la taille du dessin**
@@ -182,20 +229,7 @@ impl Role {
                 epaisseur_mm: 0.40,
                 pointille: Some([1.2, 0.9]),
             },
-            Role::Reperes | Role::Epingles => Style::Remplir,
-        }
-    }
-
-    /// L'encre du calque, `#rrggbb`. **Elle est ici et nulle part ailleurs** :
-    /// le PDF la lit, et l'écran la lit du dump, comme les chemins.
-    pub fn encre(self) -> &'static str {
-        match self {
-            Role::Terre => "#f1ead8",
-            Role::Lacs => "#cfe3ee",
-            Role::Rivieres => "#8fb4cc",
-            Role::Frontieres => "#b9a98f",
-            Role::Cotes => "#6b7f8c",
-            Role::Trace | Role::Vol | Role::Reperes | Role::Epingles => "#c0392b",
+            Role::Reperes | Role::Epingles | Role::Fond => Style::Remplir,
         }
     }
 
@@ -219,8 +253,9 @@ impl Role {
 pub struct Calque {
     pub role: Role,
     pub style: Style,
-    /// `#rrggbb`, celle de [`Role::encre`].
-    pub encre: &'static str,
+    /// `#rrggbb`, celle de la palette ([`Encres::encre`]) : le PDF la lit, et
+    /// l'écran la lit du dump, comme les chemins.
+    pub encre: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contour_mm: Option<f64>,
     pub chemins: Vec<Chemin>,
@@ -231,7 +266,7 @@ impl Calque {
         Calque {
             role,
             style: role.style(),
-            encre: role.encre(),
+            encre: Encres::papier().encre(role).to_string(),
             contour_mm: role.contour_mm(),
             chemins,
         }
@@ -356,6 +391,36 @@ impl Dessin {
             .collect();
         if !chemins.is_empty() {
             self.calques.push(Calque::de(Role::Reperes, chemins));
+        }
+        self
+    }
+
+    /// Le même dessin dans une autre palette : chaque calque et chaque texte
+    /// reprend son encre de la table, et une palette qui pose une mer ajoute,
+    /// **sous tout le reste**, un calque [`Role::Fond`] qui couvre la vue.
+    /// Papier ne change rien : ni encre, ni calque, ni octet.
+    pub fn peindre(mut self, encres: &Encres) -> Dessin {
+        for c in &mut self.calques {
+            c.encre = encres.encre(c.role).to_string();
+        }
+        for t in &mut self.textes {
+            t.encre = encres.texte(t.role).to_string();
+        }
+        if encres.fond.is_some() && self.calque(Role::Fond).is_none() {
+            let [x, y, w, h] = self.viewbox;
+            let rect = Chemin {
+                segments: vec![
+                    Segment::Vers { x, y },
+                    Segment::Ligne { x: x + w, y },
+                    Segment::Ligne { x: x + w, y: y + h },
+                    Segment::Ligne { x, y: y + h },
+                    Segment::Ferme,
+                ],
+                evenodd: false,
+            };
+            let mut fond = Calque::de(Role::Fond, vec![rect]);
+            fond.encre = encres.encre(Role::Fond).to_string();
+            self.calques.insert(0, fond);
         }
         self
     }
@@ -540,6 +605,45 @@ impl Cadre {
     }
 }
 
+/// Le cadre d'un cadrage manuel : centré sur son point, le plus grand côté de
+/// deux demi-étendues, au rapport du cadrage automatique des mêmes points.
+fn cadre_manuel(proj: &Projection, points: &[P], c: &Cadrage) -> Cadre {
+    let auto = cadre(proj, points);
+    let rapport = auto.largeur / auto.hauteur;
+    let (cx, cy) = proj.projeter(0.0, c.lat.clamp(-85.0, 85.0));
+    // Le plan est en rayons terrestres ; Mercator y étire d'un facteur 1/cos.
+    let etirement = match proj {
+        Projection::Mercator { .. } => 1.0 / c.lat.clamp(-85.0, 85.0).to_radians().cos(),
+        _ => 1.0,
+    };
+    let cote = 2.0 * c.demi_km.max(ETENDUE_MIN_KM / 2.0) / geometrie::RAYON_KM * etirement;
+    let (mut w, mut h) = if rapport >= 1.0 {
+        (cote, cote / rapport)
+    } else {
+        (cote * rapport, cote)
+    };
+    let (mut ox, mut oy) = (cx - w / 2.0, cy - h / 2.0);
+    if let Some((dw, dh)) = proj.demi_monde() {
+        w = w.min(2.0 * dw);
+        h = h.min(2.0 * dh);
+        ox = ox.clamp(-dw, dw - w);
+        oy = oy.clamp(-dh, dh - h);
+    }
+    cadre_de(ox, oy, w, h)
+}
+
+fn cadre_de(ox: f64, oy: f64, w: f64, h: f64) -> Cadre {
+    let echelle = COTE_MM / w.max(h);
+    Cadre {
+        x0: ox,
+        y1: oy + h,
+        echelle,
+        largeur: r3(w * echelle),
+        hauteur: r3(h * echelle),
+        plan: (ox, oy, ox + w, oy + h),
+    }
+}
+
 fn cadre(proj: &Projection, points: &[P]) -> Cadre {
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for p in points {
@@ -567,15 +671,7 @@ fn cadre(proj: &Projection, points: &[P]) -> Cadre {
         ox = ox.clamp(-dw, dw - w);
         oy = oy.clamp(-dh, dh - h);
     }
-    let echelle = COTE_MM / w.max(h);
-    Cadre {
-        x0: ox,
-        y1: oy + h,
-        echelle,
-        largeur: r3(w * echelle),
-        hauteur: r3(h * echelle),
-        plan: (ox, oy, ox + w, oy + h),
-    }
+    cadre_de(ox, oy, w, h)
 }
 
 /// Le fond d'une couche : ce que l'emprise touche, coupé aux coutures, projeté,
@@ -685,6 +781,18 @@ fn chemin(p: &[P], ferme: bool) -> Chemin {
 /// La carte des étapes `plage` du voyage (les rangs hors du voyage sont
 /// ignorés). Même voyage, même plage : même dessin, à la même empreinte.
 pub fn dessiner(voyage: &Itineraire, plage: Range<usize>) -> Result<Dessin, Erreur> {
+    dessiner_cadre(voyage, plage, None)
+}
+
+/// [`dessiner`], cadré à la main quand `cadrage` est donné (C-s3a) : le centre
+/// et la demi-étendue décident de la projection, du niveau et de l'emprise ;
+/// le rapport reste celui du cadrage automatique (la boîte ne change pas de
+/// forme quand on zoome). Une étape hors du cadre n'a pas de repère.
+pub fn dessiner_cadre(
+    voyage: &Itineraire,
+    plage: Range<usize>,
+    cadrage: Option<&Cadrage>,
+) -> Result<Dessin, Erreur> {
     let plage = plage.start..plage.end.min(voyage.lieux.len());
     if plage.start >= plage.end {
         return Err(Erreur::PlageVide);
@@ -734,6 +842,11 @@ pub fn dessiner(voyage: &Itineraire, plage: Range<usize>) -> Result<Dessin, Erre
         lon0 = centre_du_monde(&etapes.iter().map(|e| (e.lat, e.lon)).collect::<Vec<P>>());
         (niveau, lat_mid) = etendue(lon0);
     }
+    if let Some(c) = cadrage {
+        lon0 = envelopper(c.lon);
+        lat_mid = c.lat;
+        niveau = c.niveau();
+    }
     let proj = match niveau {
         Niveau::Ville => Projection::Mercator { lon0 },
         Niveau::Region => Projection::Equirectangulaire {
@@ -766,7 +879,10 @@ pub fn dessiner(voyage: &Itineraire, plage: Range<usize>) -> Result<Dessin, Erre
         .copied()
         .chain(plan_pieces.iter().flat_map(|p| p.1.iter().copied()))
         .collect();
-    let cadre = cadre(&proj, &tous);
+    let cadre = match cadrage {
+        None => cadre(&proj, &tous),
+        Some(c) => cadre_manuel(&proj, &tous, c),
+    };
     let rect = cadre.rect();
 
     // Le fond.
@@ -856,13 +972,15 @@ pub fn dessiner(voyage: &Itineraire, plage: Range<usize>) -> Result<Dessin, Erre
     let reperes = plan_etapes
         .iter()
         .enumerate()
-        .map(|(i, &p)| {
+        .filter_map(|(i, &p)| {
             let (x, y) = cadre.mm(p);
-            Repere {
+            // Cadrée à la main, une étape hors du cadre n'est pas sur la carte.
+            let dehors = x < 0.0 || y < 0.0 || x > cadre.largeur || y > cadre.hauteur;
+            (cadrage.is_none() || !dehors).then(|| Repere {
                 etape: plage.start + i,
                 x: x.clamp(0.0, cadre.largeur),
                 y: y.clamp(0.0, cadre.hauteur),
-            }
+            })
         })
         .collect();
 

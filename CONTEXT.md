@@ -513,3 +513,29 @@ one pin that carries the number of places and the name of the best-photographed
 one. A group is decided from the page's millimetres, never from kilometres, so
 zooming or shrinking the pins splits it.
 _Avoid_: cluster, stack
+
+**Identifiant de lieu**:
+The stable name of an itinerary place, which the map's settings use to hide or
+rename it: `<country>:<town>@<lat>,<lon>` for a GeoNames town (the town's own
+position in the gazetteer, to the hundredth of a degree, so two Saint-Pierre
+differ), `@<lat>,<lon>` for a place no town names (its first photo, to the
+hundredth of a degree), `etape:<name>@<lat>,<lon>` for a voyage's step. It never
+depends on a rank: adding photos does not rename a place.
+_Avoid_: index, rank, key
+
+**Palette (of a map)**:
+The named set of inks a map is drawn in: Papier (the map as it was, and the
+default), Encre noire, Sépia, Nuit, and Thème, derived from the album's cover
+colour (never from the theme's name). It is resolved once into one ink per layer
+and per text; the PDF and the screen both read the inks the drawing carries.
+Nuit and Sépia lay a sea under everything (`fond`); the others let the page be
+the sea.
+_Avoid_: theme (a theme is an album setting), style, skin
+
+**Réglages (of a map)**:
+What an author can change on one map: palette, pin shape, size and colour,
+names on or off, linking the places, a manual framing (a centre and half the
+longest side in kilometres; absent, automatic) and per-place hide/rename by
+place identifier. Their default is the map as it was; a default setting is not
+written.
+_Avoid_: options, preferences, style

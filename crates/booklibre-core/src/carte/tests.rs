@@ -1025,3 +1025,136 @@ fn le_rendu_des_cartes_de_photos() {
     )
     .unwrap();
 }
+
+/// Un dessin de rendu en SVG, **avec ses propres encres** (celles de la
+/// palette, que le PDF pose) : la page blanche fait la mer quand la palette
+/// n'en pose pas.
+fn svg_peint(d: &Dessin, ox: f64, oy: f64) -> String {
+    let (w, h) = (d.viewbox[2], d.viewbox[3]);
+    let id = format!("c{}", (ox * 1000.0) as i64);
+    let mut s = format!("<clipPath id='{id}'><rect width='{w}' height='{h}'/></clipPath>\n<g transform='translate({ox} {oy})' clip-path='url(#{id})'>\n<rect width='{w}' height='{h}' fill='#ffffff'/>\n");
+    for c in &d.calques {
+        let mut dd = String::new();
+        for ch in &c.chemins {
+            for sg in &ch.segments {
+                match *sg {
+                    Segment::Vers { x, y } => dd += &format!("M{x} {y}"),
+                    Segment::Ligne { x, y } => dd += &format!("L{x} {y}"),
+                    Segment::Ferme => dd += "Z",
+                    Segment::Courbe {
+                        x1,
+                        y1,
+                        x2,
+                        y2,
+                        x,
+                        y,
+                    } => dd += &format!("C{x1} {y1} {x2} {y2} {x} {y}"),
+                }
+            }
+        }
+        let attrs = match (c.style, c.contour_mm) {
+            (Style::Remplir, Some(k)) => format!("fill='{e}' stroke='{e}' stroke-width='{k}'", e = c.encre),
+            (Style::Remplir, None) => format!("fill='{}' stroke='none'", c.encre),
+            (Style::Tracer { epaisseur_mm, pointille }, _) => format!(
+                "fill='none' stroke='{}' stroke-width='{epaisseur_mm}' stroke-linejoin='round' stroke-linecap='round'{}",
+                c.encre,
+                pointille.map(|p| format!(" stroke-dasharray='{} {}'", p[0], p[1])).unwrap_or_default()
+            ),
+        };
+        s += &format!("<path d='{dd}' {attrs}/>\n");
+    }
+    for t in &d.textes {
+        s += &format!(
+            "<text x='{}' y='{}' font-size='{}' font-family='Source Sans 3, Helvetica, Arial, sans-serif' fill='{}'>{}</text>\n",
+            t.x, t.y, t.corps_mm, t.encre, t.texte
+        );
+    }
+    s + &format!(
+        "<rect width='{w}' height='{h}' fill='none' stroke='#999' stroke-width='0.2'/>\n</g>\n"
+    )
+}
+
+/// Les planches des palettes (C-s3a), pour les yeux : une par palette, les
+/// trois jeux côte à côte, réglages par défaut (goutte de 6 mm, noms) sur une
+/// carte dont le plus grand côté fait 180 mm. Thème : l'accent de Vacances (`#1f5f8b`).
+/// `BOOKLIBRE_CARTE_PALETTES=<dossier de sortie>`.
+#[test]
+#[ignore = "photos hors dépôt (~/Pictures), écrit une planche SVG par palette dans $BOOKLIBRE_CARTE_PALETTES"]
+fn les_planches_des_palettes() {
+    use crate::carte::itineraire::PhotoSituee;
+    use crate::carte::{reglages, Page, Palette, ReglagesCarte};
+    let Ok(sortie) = std::env::var("BOOKLIBRE_CARTE_PALETTES") else {
+        return;
+    };
+    std::fs::create_dir_all(&sortie).unwrap();
+    let home = std::env::var("HOME").unwrap();
+    let face = crate::font::face_projet();
+    let mesure = |s: &str, pt: f64| face.largeur_mm(s, pt);
+    let mut jeux = Vec::new();
+    for (nom, dossier) in [
+        ("Japon", "booklibre-demo-japon"),
+        ("Mauritanie 2019", "Mauritania 2019"),
+        ("Corse 2013", "Corsica 2013"),
+    ] {
+        let racine = std::path::Path::new(&home).join("Pictures").join(dossier);
+        let mut fichiers: Vec<_> = walkdir::WalkDir::new(&racine)
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.path()
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|x| matches!(x.to_lowercase().as_str(), "jpg" | "jpeg" | "heic"))
+            })
+            .map(|e| e.into_path())
+            .collect();
+        fichiers.sort();
+        let photos: Vec<_> = fichiers
+            .iter()
+            .filter_map(|f| PhotoSituee::de(&crate::meta::read(f)))
+            .collect();
+        jeux.push((nom, Itineraire::depuis_photos(&photos).expect(nom)));
+    }
+    let accent = crate::couleur::parse("#1f5f8b");
+    let mut chiffres = serde_json::Map::new();
+    for palette in Palette::TOUTES {
+        let r = ReglagesCarte {
+            palette,
+            ..Default::default()
+        };
+        let mut corps = String::new();
+        let (mut x, mut hmax) = (10.0, 0.0f64);
+        for (nom, it) in &jeux {
+            // La boîte à la taille du dessin : une épingle de 6 mm y fait 6 mm.
+            let largeur = super::dessiner(it, 0..it.lieux.len()).unwrap().viewbox[2];
+            let page = Page {
+                largeur_mm: largeur,
+                accent,
+                mesure: &mesure,
+            };
+            let d = reglages::rendre(it, 0..it.lieux.len(), &r, &page).unwrap();
+            corps += &format!(
+                "<text x='{x}' y='8' font-size='4' font-family='Helvetica, Arial, sans-serif' fill='#333'>{nom} · {:?} · {} épingles, {} noms tus</text>\n",
+                d.niveau,
+                d.epingles.len(),
+                d.noms_tus
+            );
+            corps += &svg_peint(&d, x, 12.0);
+            x += d.viewbox[2] + 10.0;
+            hmax = hmax.max(d.viewbox[3]);
+        }
+        let (lw, lh) = (x, hmax + 22.0);
+        let nom = format!("{palette:?}").to_lowercase();
+        std::fs::write(
+            format!("{sortie}/planche-{nom}.svg"),
+            format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {lw} {lh}' width='{}' height='{}'>\n<rect width='{lw}' height='{lh}' fill='#f6f6f4'/>\n{corps}</svg>\n", lw * 5.0, lh * 5.0),
+        )
+        .unwrap();
+        chiffres.insert(nom, serde_json::to_value(palette.encres(accent)).unwrap());
+    }
+    std::fs::write(
+        format!("{sortie}/encres.json"),
+        serde_json::to_string_pretty(&chiffres).unwrap(),
+    )
+    .unwrap();
+}

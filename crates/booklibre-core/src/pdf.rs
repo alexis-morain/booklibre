@@ -512,7 +512,7 @@ pub(crate) fn carte_op(
         "{minx:.3} {miny:.3} {vw:.3} {vh:.3} re W n\n1 J 1 j\n"
     ));
     for calque in &dessin.calques {
-        let [r, g, b] = crate::couleur::parse(calque.encre).unwrap_or(ORNEMENT_INK);
+        let [r, g, b] = crate::couleur::parse(&calque.encre).unwrap_or(ORNEMENT_INK);
         match calque.style {
             Style::Remplir => {
                 content.push_str(&format!("{r} {g} {b} rg\n"));
@@ -571,7 +571,7 @@ pub(crate) fn carte_textes_op(
     let (sx, sy) = (rect.w / vw, rect.h / vh);
     let centre = crate::scene::centre(rect);
     for t in &dessin.textes {
-        let [r, g, b] = crate::couleur::parse(t.encre).unwrap_or(ORNEMENT_INK);
+        let [r, g, b] = crate::couleur::parse(&t.encre).unwrap_or(ORNEMENT_INK);
         let p = crate::scene::tourner(
             Point {
                 x: rect.x + t.x * sx,
@@ -1550,6 +1550,8 @@ pub struct PdfWriter {
     /// Le voyage de l'album, lu une fois et seulement si une planche porte une
     /// carte : un album sans carte ne touche pas le disque ici.
     voyage: Option<crate::carte::Itineraire>,
+    /// L'accent de l'album, pour la palette Thème (`carte::accent_de`).
+    accent_carte: Option<[f64; 3]>,
     /// Les dessins déjà calculés, par plage : une carte posée sur deux
     /// planches ne se dessine qu'une fois.
     cartes: std::collections::HashMap<(usize, usize), Option<std::sync::Arc<crate::carte::Dessin>>>,
@@ -1748,6 +1750,7 @@ impl PdfWriter {
             geom: geometry(album),
             voyage: crate::carte::voyage_de(album)
                 .map(|v| crate::carte::Itineraire::depuis_voyage(&v)),
+            accent_carte: crate::carte::accent_de(album),
             cartes: std::collections::HashMap::new(),
             profils: std::collections::BTreeMap::new(),
             bleed_mm: album.bleed_mm,
@@ -1764,12 +1767,18 @@ impl PdfWriter {
         fin: usize,
     ) -> Option<std::sync::Arc<crate::carte::Dessin>> {
         let voyage = self.voyage.as_ref()?;
+        let accent = self.accent_carte;
         self.cartes
             .entry((debut, fin))
             .or_insert_with(|| {
-                crate::carte::dessiner(voyage, debut..fin)
-                    .ok()
-                    .map(|d| std::sync::Arc::new(d.pour_le_rendu()))
+                crate::carte::dessin_d_une_carte(
+                    voyage,
+                    debut..fin,
+                    &crate::carte::ReglagesCarte::default(),
+                    accent,
+                )
+                .ok()
+                .map(std::sync::Arc::new)
             })
             .clone()
     }
@@ -4906,6 +4915,7 @@ mod tests {
             .unwrap()
             .with_timezone(&chrono::Utc);
         let lieu = |nom: &str, lat: f64, lon: f64, photos: usize| crate::carte::itineraire::Lieu {
+            id: nom.into(),
             nom: nom.into(),
             lat,
             lon,
@@ -4971,6 +4981,71 @@ mod tests {
         let mut r = String::new();
         carte_textes_op(&mut r, &mut ecr, &d, &rect, 30.0);
         assert!(r.contains(&coefficients_rotation(30.0)) && r.contains(" Tm "));
+    }
+
+    /// **L'écran et le PDF lisent le même dessin, palette comprise** (C-s3a).
+    /// Le flux de `carte_op` pose, calque après calque, exactement l'encre que
+    /// le dessin porte (celle que `carte.ts` lit du dump) ; la mer de Nuit est
+    /// peinte la première, sous la terre.
+    #[test]
+    fn la_palette_du_dessin_est_celle_du_flux() {
+        use crate::carte::{Itineraire, Palette, ReglagesCarte};
+        let t = chrono::DateTime::parse_from_rfc3339("2024-05-01T12:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let lieu = |nom: &str, lat: f64, lon: f64| crate::carte::itineraire::Lieu {
+            id: nom.into(),
+            nom: nom.into(),
+            lat,
+            lon,
+            photos: 3,
+            debut: t,
+            fin: None,
+        };
+        let it = Itineraire {
+            lieux: vec![lieu("Lisbonne", 38.72, -9.14), lieu("Porto", 41.15, -8.61)],
+            des_photos: true,
+            ..Default::default()
+        };
+        let rect = Rect {
+            x: 10.0,
+            y: 10.0,
+            w: 150.0,
+            h: 150.0,
+        };
+        let rgb = |s: &str| {
+            let [r, g, b] = crate::couleur::parse(s).unwrap();
+            format!("{r} {g} {b}")
+        };
+        for palette in Palette::TOUTES {
+            let r = ReglagesCarte {
+                palette,
+                ..Default::default()
+            };
+            let d = crate::carte::dessin_d_une_carte(&it, 0..2, &r, None).unwrap();
+            let mut flux = String::new();
+            carte_op(&mut flux, &d, &rect, 0.0);
+            let lues: Vec<&str> = flux
+                .lines()
+                .filter(|l| l.ends_with(" rg") || l.ends_with(" RG"))
+                .map(|l| &l[..l.len() - 3])
+                .collect();
+            let attendues: Vec<String> = d
+                .calques
+                .iter()
+                .flat_map(|c| {
+                    let n = match (c.style, c.contour_mm) {
+                        (crate::carte::Style::Remplir, Some(_)) => 2,
+                        _ => 1,
+                    };
+                    std::iter::repeat_n(rgb(&c.encre), n)
+                })
+                .collect();
+            assert_eq!(lues, attendues, "{palette:?}");
+            if palette == Palette::Nuit {
+                assert_eq!(lues[0], rgb("#14213d"), "la mer d'abord");
+            }
+        }
     }
 
     /// The face pulled out of its file describes itself exactly like the one

@@ -36,7 +36,7 @@ use crate::ornement::{Chemin, Segment};
 use serde::Serialize;
 
 /// La forme d'une épingle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Forme {
     /// Une goutte dont la pointe est sur le point GPS.
@@ -80,17 +80,6 @@ pub enum RoleTexte {
     Numero,
 }
 
-impl RoleTexte {
-    /// L'encre, `#rrggbb` : ici, avec celle des calques ([`Role::encre`]) et
-    /// nulle part ailleurs.
-    pub fn encre(self) -> &'static str {
-        match self {
-            RoleTexte::Nom => "#2f2a24",
-            RoleTexte::Numero => "#ffffff",
-        }
-    }
-}
-
 /// Un texte posé sur la carte, dans la police de l'album.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Texte {
@@ -102,7 +91,8 @@ pub struct Texte {
     /// Le corps, en mm de dessin : la mise à l'échelle de la boîte le met à
     /// la taille de la page, comme les épaisseurs.
     pub corps_mm: f64,
-    pub encre: &'static str,
+    /// `#rrggbb`, celle de la palette ([`super::Encres::texte`]).
+    pub encre: String,
 }
 
 /// Une épingle posée, groupe ou lieu seul.
@@ -333,7 +323,7 @@ impl Dessin {
                     y: r3((cy + corps * 0.36) / k),
                     texte: s,
                     corps_mm: r3(corps / k),
-                    encre: RoleTexte::Numero.encre(),
+                    encre: super::Encres::papier().texte(RoleTexte::Numero).to_string(),
                 });
             }
         }
@@ -389,7 +379,7 @@ impl Dessin {
                                 x: r3(c.0 / k),
                                 y: r3(c.3 / k),
                                 corps_mm: r3(hauteur_nom / k),
-                                encre: RoleTexte::Nom.encre(),
+                                encre: super::Encres::papier().texte(RoleTexte::Nom).to_string(),
                             },
                         ));
                     }
