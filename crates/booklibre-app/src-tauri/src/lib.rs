@@ -2092,12 +2092,6 @@ struct Preparation {
     commande: bool,
 }
 
-/// Prépare le dossier de la commande : la boîte native choisit un dossier,
-/// l'app y crée `<Titre> – <Imprimeur>` et y écrit l'intérieur, la
-/// couverture, leur `export.json` et `fiche.txt` (`export::preparer`, la
-/// même fonction que `--preparer`), puis relit le prévol sur ces fichiers et
-/// ouvre le dossier dans le Finder. Vide quand la boîte est fermée.
-///
 /// La boîte native qui choisit un dossier, ouverte sur les Téléchargements ;
 /// `None` quand on la ferme.
 #[cfg(desktop)]
@@ -2132,6 +2126,12 @@ async fn choisir_un_dossier(
     Err("préparer un dossier : pas encore sur l'iPhone".into())
 }
 
+/// Prépare le dossier de la commande : la boîte native choisit un dossier,
+/// l'app y crée `<Titre> – <Imprimeur>` et y écrit l'intérieur, la
+/// couverture, leur `export.json` et `fiche.txt` (`export::preparer`, la
+/// même fonction que `--preparer`), puis relit le prévol sur ces fichiers et
+/// ouvre le dossier dans le Finder. Vide quand la boîte est fermée.
+///
 /// Comme `export_pdf`, la destination se demande ici et jamais au front :
 /// rien de ce que la fenêtre envoie ne devient un chemin.
 #[tauri::command]
