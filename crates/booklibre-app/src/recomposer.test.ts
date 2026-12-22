@@ -24,7 +24,7 @@ const planche = (srcs: string[], drapeaux: Partial<Spread> = {}): Spread =>
   ({ template: "x", slots: srcs.map((src) => ({ src, focal: [0.5, 0.5] })), ...drapeaux }) as Spread;
 
 const album = (spreads: Spread[], trim = { w: 210, h: 210 }, densite?: string): Album =>
-  ({ version: 3, title: "t", root: "/p", trim_mm: trim, bleed_mm: 3, spreads, densite }) as Album;
+  ({ version: 3, title: "t", trim_mm: trim, bleed_mm: 3, spreads, densite }) as Album;
 
 describe("les formats du panneau Recomposer", () => {
   it("sont les cinq imprimables, le courant présélectionné", () => {

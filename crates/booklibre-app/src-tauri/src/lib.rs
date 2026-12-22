@@ -135,6 +135,13 @@ struct EnvoiTenu {
 struct OpenedAlbum {
     album: Album,
     dir: String,
+    /// Le dossier des photos sur cette machine, tel que l'ouverture l'a
+    /// résolu (`booklibre_core::portable`), ou celui qu'on attendait quand
+    /// rien ne les porte. `album.root` ne voyage plus (schéma 7) : c'est ce
+    /// champ que la fenêtre affiche.
+    racine: String,
+    /// Les photos citées que la résolution n'a pas trouvées.
+    manquantes: usize,
     /// False when the original photo folder has moved: the preview still works
     /// off the thumbnail cache, a full-resolution export would not.
     root_present: bool,
@@ -178,15 +185,11 @@ struct BuiltAlbum {
 
 /// Read an album folder (or its album.json) into the album and its thumb index.
 /// Kept free of Tauri types so it can be tested on a real album folder.
-fn load_album(path: &Path) -> Result<(PathBuf, Album, ThumbIndex), String> {
-    let (dir, json) = if path.is_dir() {
-        (path.to_path_buf(), path.join("album.json"))
-    } else {
-        (
-            path.parent().unwrap_or(Path::new(".")).to_path_buf(),
-            path.to_path_buf(),
-        )
-    };
+fn load_album(
+    path: &Path,
+    indiques: &[PathBuf],
+) -> Result<(PathBuf, Album, ThumbIndex, booklibre_core::portable::Resolution), String> {
+    let dir = dossier_de_l_album(path);
 
     // Avant la moindre lecture, et donc avant le moindre pixel affiché : un
     // dossier d'avant le schéma 2 porte des `focal` qui ne veulent plus ce
@@ -208,10 +211,11 @@ fn load_album(path: &Path) -> Result<(PathBuf, Album, ThumbIndex), String> {
         }
     }
 
-    let text = std::fs::read_to_string(&json)
-        .map_err(|e| format!("lecture de {} : {e}", json.display()))?;
-    let album: Album =
-        serde_json::from_str(&text).map_err(|e| format!("album.json illisible : {e}"))?;
+    // La porte du moteur : la racine des photos se résout sur cette machine
+    // (`lieu.json`, sinon les dossiers voisins, par empreinte ; `indiques`
+    // porte le marque-page du bac à sable), `root` n'étant plus écrit.
+    let (album, resolution) =
+        booklibre_core::portable::lire_resolu(&dir, indiques).map_err(|e| format!("{e:#}"))?;
     // Un fond de couverture gâté à la main se lit « pas de fond » et se
     // signale au journal, ici une fois à l'ouverture ; il ne ferme rien.
     let _ = album.cover.as_ref().map(|c| c.fond_rgb());
@@ -228,7 +232,16 @@ fn load_album(path: &Path) -> Result<(PathBuf, Album, ThumbIndex), String> {
             dir.display()
         ));
     }
-    Ok((dir, album, thumbs))
+    Ok((dir, album, thumbs, resolution))
+}
+
+/// Le dossier d'un album désigné par lui-même ou par son `album.json`.
+fn dossier_de_l_album(path: &Path) -> PathBuf {
+    if path.is_dir() {
+        path.to_path_buf()
+    } else {
+        path.parent().unwrap_or(Path::new(".")).to_path_buf()
+    }
 }
 
 fn read_thumb(dir: &Path, thumbs: &ThumbIndex, src: &str) -> Result<Vec<u8>, String> {
@@ -253,23 +266,16 @@ fn open_album(path: String, state: State<'_, AppState>) -> Result<OpenedAlbum, S
 /// de la même séance (recomposition, dossier revu) : la copie reste celle
 /// d'avant ces gestes-là.
 fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<OpenedAlbum, String> {
-    let (dir, mut album, thumbs) = load_album(Path::new(&path))?;
+    // Sous le bac à sable, l'accès aux photos s'ouvre avant toute lecture, et
+    // reste ouvert tant que l'album l'est. Ailleurs, `ouvrir` ne fait rien.
+    let acces = signet::ouvrir(&dossier_de_l_album(Path::new(&path)));
+    // Un dossier déplacé, le marque-page l'a suivi : la résolution l'essaie
+    // après `lieu.json`, sur le nom de ses photos, et `lieu.json` le retient.
+    let indiques: Vec<PathBuf> = acces.iter().map(|a| a.chemin.clone()).collect();
+    let (dir, album, thumbs, resolution) = load_album(Path::new(&path), &indiques)?;
     // Un album rouvert dont la fiche et `police.ttf` ne s'accordent plus (un ⌘Z
     // enregistré) se répare ici, avant tout rendu.
     reparer_la_police(&dir, &album);
-    // Sous le bac à sable, l'accès aux photos s'ouvre avant toute lecture, et
-    // reste ouvert tant que l'album l'est. Ailleurs, `ouvrir` ne fait rien.
-    let acces = signet::ouvrir(&dir);
-    // Un dossier déplacé, le marque-page l'a suivi : l'album le suit aussi,
-    // comme quand la personne le rechoisit, au lieu de le lui redemander.
-    if let Some(nouveau) = acces
-        .as_ref()
-        .and_then(|a| signet::suivre(Path::new(&album.root), &a.chemin, &photos_posees(&album)))
-    {
-        booklibre_core::log::line("dossier de photos déplacé : l'album suit son marque-page");
-        album.root = nouveau.to_string_lossy().to_string();
-        booklibre_core::write_album_json(&dir, &album).map_err(|e| format!("{e:#}"))?;
-    }
     // Une copie manquée ne ferme pas l'album : « Revenir » le dira.
     if seance {
         if let Err(e) = booklibre_core::build::poser_ouverture(&dir) {
@@ -277,7 +283,7 @@ fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<Open
         }
     }
     let root = Path::new(&album.root);
-    let root_present = root.is_dir();
+    let root_present = resolution.racine.is_some();
     let dossier_a_revoir =
         cfg!(all(target_os = "macos", feature = "mas")) && !signet::lisible(root);
     *state.acces.lock().unwrap() = acces;
@@ -291,9 +297,12 @@ fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<Open
         booklibre_core::voyage::composition::lecture(Path::new(&album.root)),
         booklibre_core::voyage::composition::Lecture::Voyage(_)
     );
+    let racine = album.root.clone();
     Ok(OpenedAlbum {
         album,
         dir: dir.to_string_lossy().to_string(),
+        racine,
+        manquantes: resolution.manquantes.len(),
         root_present,
         dossier_a_revoir,
         thumb_srcs,
@@ -301,19 +310,11 @@ fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<Open
     })
 }
 
-/// Les photos posées dans l'album, par leur chemin relatif à `root`.
-fn photos_posees(album: &Album) -> Vec<String> {
-    album
-        .spreads
-        .iter()
-        .flat_map(|s| s.slots.iter().map(|sl| sl.src.clone()))
-        .collect()
-}
-
 /// Le dossier de photos de l'album ouvert, rechoisi par la personne quand
-/// le bac à sable ne le retrouve plus. Le dossier doit être celui de l'album
-/// (même nom, toutes les photos posées dedans) ; un dossier déplacé met
-/// `root` à jour, et le marque-page est réécrit. L'album se rouvre ensuite,
+/// rien ne le retrouve (bac à sable, disque renommé, copie ailleurs). Le
+/// dossier doit porter les photos de l'album **par leur empreinte**
+/// (`portable::juger_dossier_choisi`), pas par son nom ; il est alors retenu
+/// dans `lieu.json` et le marque-page est réécrit. L'album se rouvre ensuite,
 /// comme depuis les récents.
 #[tauri::command]
 fn revoir_dossier(chemin: String, state: State<'_, AppState>) -> Result<OpenedAlbum, String> {
@@ -321,16 +322,26 @@ fn revoir_dossier(chemin: String, state: State<'_, AppState>) -> Result<OpenedAl
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let text = std::fs::read_to_string(dir.join("album.json"))
-        .map_err(|e| format!("lecture de album.json : {e}"))?;
-    let mut album: Album =
-        serde_json::from_str(&text).map_err(|e| format!("album.json illisible : {e}"))?;
+    let album = booklibre_core::portable::lire_fichier(&dir.join("album.json"))
+        .map_err(|e| format!("{e:#}"))?;
     let choisi = PathBuf::from(&chemin);
-    signet::dossier_revu(Path::new(&album.root), &choisi, &photos_posees(&album))?;
+    booklibre_core::portable::juger_dossier_choisi(&dir, &album, &choisi)?;
     signet::poser(&dir, &choisi)?;
-    if album.root != chemin {
-        album.root = chemin;
-        booklibre_core::write_album_json(&dir, &album).map_err(|e| format!("{e:#}"))?;
+    let id = if album.album_id.is_empty() {
+        booklibre_core::portable::lire_lieu(&dir)
+            .map(|l| l.album_id)
+            .unwrap_or_default()
+    } else {
+        album.album_id.clone()
+    };
+    if !id.is_empty() {
+        booklibre_core::portable::ecrire_lieu(&dir, &id, &choisi).map_err(|e| format!("{e:#}"))?;
+    } else {
+        // Un album d'avant le 7 que l'ouverture n'a pas pu migrer : le
+        // dossier choisi y entre par l'écriture, qui le migre.
+        let mut a = album;
+        a.root = chemin;
+        booklibre_core::write_album_json(&dir, &a).map_err(|e| format!("{e:#}"))?;
     }
     ouvrir(dir.to_string_lossy().to_string(), state, false)
 }
@@ -374,12 +385,9 @@ fn caption_suggestion(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let text = std::fs::read_to_string(dir.join("album.json"))
-        .map_err(|e| format!("lecture de album.json : {e}"))?;
-    let album: Album =
-        serde_json::from_str(&text).map_err(|e| format!("album.json illisible : {e}"))?;
+    let root = booklibre_core::portable::racine_declaree(&dir).unwrap_or_default();
     Ok(booklibre_core::legende::date_de(
-        Path::new(&album.root),
+        &root,
         &src,
         langue,
     ))
@@ -394,7 +402,9 @@ async fn mentions_photos(
     album: Album,
     legendes: booklibre_core::model::Legendes,
     srcs: Vec<String>,
+    state: State<'_, AppState>,
 ) -> Result<BTreeMap<String, String>, String> {
+    let album = album_recu(&dossier_ouvert(&state)?, album);
     tauri::async_runtime::spawn_blocking(move || {
         booklibre_core::legende::mentions(&album, &legendes, &srcs)
     })
@@ -407,8 +417,13 @@ async fn mentions_photos(
 /// légendes » writes. Takes the live album, so a photo placed since the
 /// last save is dated too. One EXIF read per photo, off the main thread.
 #[tauri::command]
-async fn dates_fiables(album: Album, langue: String) -> Result<BTreeMap<String, String>, String> {
+async fn dates_fiables(
+    album: Album,
+    langue: String,
+    state: State<'_, AppState>,
+) -> Result<BTreeMap<String, String>, String> {
     let langue = langue_de(&langue)?;
+    let album = album_recu(&dossier_ouvert(&state)?, album);
     tauri::async_runtime::spawn_blocking(move || {
         booklibre_core::legende::dates_fiables(&album, langue)
     })
@@ -416,19 +431,16 @@ async fn dates_fiables(album: Album, langue: String) -> Result<BTreeMap<String, 
     .map_err(|e| e.to_string())
 }
 
-/// The root the open album names its photos under. Read from the file
-/// rather than from the state: the state holds the album folder only, and
-/// `root` is the one field that tells where the originals live.
+/// The root the open album names its photos under on this machine: the one
+/// the opening resolved and wrote to `lieu.json` (schema 7, `root` is no
+/// longer written in `album.json`).
 fn racine_des_photos(state: &State<'_, AppState>) -> Result<PathBuf, String> {
     let dir = {
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let text = std::fs::read_to_string(dir.join("album.json"))
-        .map_err(|e| format!("lecture de album.json : {e}"))?;
-    let album: Album =
-        serde_json::from_str(&text).map_err(|e| format!("album.json illisible : {e}"))?;
-    Ok(PathBuf::from(album.root))
+    booklibre_core::portable::racine_declaree(&dir)
+        .ok_or_else(|| "dossier de photos inconnu sur cette machine".to_string())
 }
 
 /// The sheet of one photo: the file, the shot, the place, the relevé's
@@ -549,6 +561,7 @@ async fn reserve_classee(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
+    let album = album_recu(&dir, album);
     tauri::async_runtime::spawn_blocking(move || {
         booklibre_core::reserve::reserve_classee(&dir, &album, planche, cellule)
     })
@@ -570,6 +583,7 @@ async fn remplir_cases_vides(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
+    let album = album_recu(&dir, album);
     tauri::async_runtime::spawn_blocking(move || booklibre_core::reserve::remplir(&dir, &album))
         .await
         .map_err(|e| e.to_string())?
@@ -592,10 +606,7 @@ fn proposition_legende(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let text = std::fs::read_to_string(dir.join("album.json"))
-        .map_err(|e| format!("lecture de album.json : {e}"))?;
-    let album: Album =
-        serde_json::from_str(&text).map_err(|e| format!("album.json illisible : {e}"))?;
+    let album = lire_album(&dir)?;
     Ok(booklibre_core::legende::proposition(
         &album, planche, langue,
     ))
@@ -610,10 +621,7 @@ fn geometrie(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let text = std::fs::read_to_string(dir.join("album.json"))
-        .map_err(|e| format!("lecture de album.json : {e}"))?;
-    let album: Album =
-        serde_json::from_str(&text).map_err(|e| format!("album.json illisible : {e}"))?;
+    let album = lire_album(&dir)?;
     Ok(booklibre_core::pdf::dump_geometry(&album))
 }
 
@@ -678,10 +686,7 @@ fn cartes(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let text = std::fs::read_to_string(dir.join("album.json"))
-        .map_err(|e| format!("lecture de album.json : {e}"))?;
-    let album: Album =
-        serde_json::from_str(&text).map_err(|e| format!("album.json illisible : {e}"))?;
+    let album = lire_album(&dir)?;
     Ok(booklibre_core::carte::dessins_de_l_album(&album))
 }
 
@@ -767,6 +772,21 @@ fn enregistrer(dir: &Path, album: &Album, elaguer: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// `album.json` du dossier ouvert, par la porte du moteur
+/// (`booklibre_core::portable::lire`) : schéma futur refusé, racine des
+/// photos résolue sur cette machine (schéma 7, `root` n'est plus écrit).
+fn lire_album(dir: &Path) -> Result<Album, String> {
+    booklibre_core::portable::lire(dir).map_err(|e| format!("{e:#}"))
+}
+
+/// Un album **reçu de la fenêtre** : `root` ne voyage pas (il n'est jamais
+/// sérialisé), donc la racine que l'ouverture a résolue, et l'identité du
+/// disque si la fenêtre ne la porte pas, se reposent ici avant tout usage.
+fn album_recu(dir: &Path, mut album: Album) -> Album {
+    booklibre_core::portable::poser_racine_locale(dir, &mut album);
+    album
+}
+
 fn dossier_ouvert(state: &State<'_, AppState>) -> Result<PathBuf, String> {
     let guard = state.open.lock().unwrap();
     Ok(guard.as_ref().ok_or("aucun album ouvert")?.dir.clone())
@@ -775,13 +795,15 @@ fn dossier_ouvert(state: &State<'_, AppState>) -> Result<PathBuf, String> {
 /// ⌘S and the closing of the album: the write, then the pruning.
 #[tauri::command]
 fn save_album(album: Album, state: State<'_, AppState>) -> Result<(), String> {
-    enregistrer(&dossier_ouvert(&state)?, &album, true)
+    let dir = dossier_ouvert(&state)?;
+    enregistrer(&dir, &album_recu(&dir, album), true)
 }
 
 /// The automatic write (1.1-b): `album.json` alone, nothing pruned.
 #[tauri::command]
 fn ecrire_album(album: Album, state: State<'_, AppState>) -> Result<(), String> {
-    enregistrer(&dossier_ouvert(&state)?, &album, false)
+    let dir = dossier_ouvert(&state)?;
+    enregistrer(&dir, &album_recu(&dir, album), false)
 }
 
 /// L'album tel qu'il s'est ouvert, pour « Revenir à l'ouverture de la séance ».
@@ -1283,9 +1305,10 @@ fn dossier_libre(base: &Path, nom: &str) -> PathBuf {
 }
 
 /// The album already composed from this photo folder, when there is one:
-/// the folder of the most recently saved `album.json` whose `root` is this
-/// folder. Read from the files, never from a hash — the hash changed once
-/// and could change again, the `root` an album writes is what it means.
+/// the folder of the most recently saved `album.json` whose declared root is
+/// this folder (`portable::racine_declaree` : `lieu.json`, or the `root` of an
+/// album older than schema 7). Read from the files, never from a hash — the
+/// hash changed once and could change again.
 fn album_deja_compose(base: &Path, photos: &Path) -> Option<PathBuf> {
     let voulu = std::fs::canonicalize(photos).unwrap_or_else(|_| photos.to_path_buf());
     let mut trouves: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(base)
@@ -1294,9 +1317,10 @@ fn album_deja_compose(base: &Path, photos: &Path) -> Option<PathBuf> {
         .filter_map(|e| {
             let dir = e.path();
             let fichier = dir.join("album.json");
-            let texte = std::fs::read_to_string(&fichier).ok()?;
-            let v: serde_json::Value = serde_json::from_str(&texte).ok()?;
-            let root = PathBuf::from(v.get("root")?.as_str()?);
+            if !fichier.is_file() {
+                return None;
+            }
+            let root = booklibre_core::portable::racine_declaree(&dir)?;
             let root = std::fs::canonicalize(&root).unwrap_or(root);
             (root == voulu).then(|| {
                 let quand = std::fs::metadata(&fichier)
@@ -1702,8 +1726,14 @@ async fn photos_importer(
 /// composé, sans rien recomposer (`--page-chiffres`). Rend l'album changé, ou
 /// celui qu'on lui a donné quand aucun `voyage.json` n'est à côté des photos.
 #[tauri::command]
-fn voyage_chiffres(mut album: Album, actif: bool, langue: String) -> Result<Album, String> {
+fn voyage_chiffres(
+    album: Album,
+    actif: bool,
+    langue: String,
+    state: State<'_, AppState>,
+) -> Result<Album, String> {
     let langue = langue_de(&langue)?;
+    let mut album = album_recu(&dossier_ouvert(&state)?, album);
     booklibre_core::voyage::chiffres::regler(&mut album, actif, langue);
     Ok(album)
 }
@@ -1844,13 +1874,9 @@ fn voyage_ouvert(state: &State<'_, AppState>) -> Result<(PathBuf, PathBuf), Stri
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let texte = std::fs::read_to_string(dir.join("album.json")).map_err(|e| e.to_string())?;
-    let v: serde_json::Value = serde_json::from_str(&texte).map_err(|e| e.to_string())?;
-    let root = v
-        .get("root")
-        .and_then(|r| r.as_str())
+    let root = booklibre_core::portable::racine_declaree(&dir)
         .ok_or("album.json sans dossier de photos")?;
-    Ok((PathBuf::from(root), dir))
+    Ok((root, dir))
 }
 
 #[derive(Serialize, Debug)]
@@ -3842,7 +3868,7 @@ mod tests {
     #[test]
     fn every_slot_resolves_to_a_readable_thumbnail() {
         let Some(dir) = sample() else { return };
-        let (dir, album, thumbs) = load_album(&dir).expect("album lisible");
+        let (dir, album, thumbs, _) = load_album(&dir, &[]).expect("album lisible");
         assert!(!album.spreads.is_empty());
         for spread in &album.spreads {
             for slot in &spread.slots {
@@ -3858,7 +3884,7 @@ mod tests {
     #[test]
     fn edited_album_survives_a_save_and_reopen() {
         let Some(dir) = sample() else { return };
-        let (_, mut album, _) = load_album(&dir).expect("album lisible");
+        let (_, mut album, _, _) = load_album(&dir, &[]).expect("album lisible");
 
         let idx = album
             .spreads
@@ -4094,7 +4120,19 @@ mod tests {
             .unwrap();
         f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5))
             .unwrap();
-        assert_eq!(album_deja_compose(&base, &photos), Some(second));
+        assert_eq!(album_deja_compose(&base, &photos), Some(second.clone()));
+        // Schéma 7 : `album.json` ne nomme plus la racine, `lieu.json` si.
+        let troisieme = base.join("photos-de-la-famille-22222222-3");
+        std::fs::create_dir_all(&troisieme).unwrap();
+        std::fs::write(troisieme.join("album.json"), r#"{"version":7,"spreads":[]}"#).unwrap();
+        booklibre_core::portable::ecrire_lieu(&troisieme, "id", &photos).unwrap();
+        let f = std::fs::OpenOptions::new()
+            .write(true)
+            .open(troisieme.join("album.json"))
+            .unwrap();
+        f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(10))
+            .unwrap();
+        assert_eq!(album_deja_compose(&base, &photos), Some(troisieme));
         std::fs::remove_dir_all(&racine).ok();
     }
 
@@ -4333,7 +4371,7 @@ mod tests {
     #[test]
     fn album_json_path_works_too() {
         let Some(dir) = sample() else { return };
-        let (from_json, _, _) = load_album(&dir.join("album.json")).expect("album.json direct");
+        let (from_json, _, _, _) = load_album(&dir.join("album.json"), &[]).expect("album.json direct");
         assert_eq!(from_json, dir);
     }
 

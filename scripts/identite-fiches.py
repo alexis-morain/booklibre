@@ -2,18 +2,26 @@
 
 L'un part des photos, l'autre des fiches que ces photos ont laissées. S'ils
 divergent, c'est que les fiches ne portent pas tout ce que le Composer lit —
-ou qu'elles ont vieilli. La comparaison est à l'octet, et elle ne tolère
-qu'une exception : `root`, que l'un connaît et l'autre pas.
+ou qu'elles ont vieilli. La comparaison est à l'octet, et elle ne tolère que
+ce qui ne décrit pas le livre (schéma 7) : `album_id`, tiré au hasard à chaque
+composition, et `photos`, les empreintes que seul le chemin des photos peut
+calculer. (`root` n'est plus écrit ; un album d'avant le 7 l'avait.)
 """
 
+import json
 import pathlib
 import sys
 
+HORS_DU_LIVRE = ("root", "album_id", "photos")
+
 
 def sans_root(chemin):
-    """album.json moins la ligne du dossier de photos."""
-    lignes = pathlib.Path(chemin).read_bytes().split(b"\n")
-    return b"\n".join(l for l in lignes if not l.startswith(b'  "root":'))
+    """album.json moins ce qui ne décrit pas le livre, réindenté comme le
+    moteur l'écrit (deux espaces) : la ligne d'un écart reste lisible."""
+    album = json.loads(pathlib.Path(chemin).read_bytes())
+    for cle in HORS_DU_LIVRE:
+        album.pop(cle, None)
+    return json.dumps(album, indent=2, ensure_ascii=False).encode()
 
 
 def brut(chemin):

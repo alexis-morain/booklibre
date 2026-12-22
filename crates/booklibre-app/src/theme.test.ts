@@ -213,7 +213,6 @@ describe("un album d'avant les thèmes", () => {
     ({
       version: 4,
       title: "Japon",
-      root: "/photos",
       trim_mm: { w: 210, h: 210 },
       bleed_mm: 3,
       spreads: [

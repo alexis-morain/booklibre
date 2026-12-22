@@ -407,11 +407,45 @@ _Avoid_: export folder, bundle, package, dossier prêt (French in a diff)
 **Fingerprint**:
 Sixteen bytes that differ between two albums that would print differently, and
 match between two spellings of the same one. Every field enters but `version`,
-the schema stamp a migration moves without the book moving, and `root`, where
-the photographs live rather than what the book shows. The photographs
-themselves are never hashed: it would cost 95 MB at every preflight to catch a
-rare case.
+the schema stamp a migration moves without the book moving, `root`, where
+the photographs live rather than what the book shows, and the album's
+identity and photo hashes, which name the album and its photographs rather
+than what prints. The preflight never hashes the photographs: it would cost
+95 MB at every run to catch a rare case.
 _Avoid_: hash, checksum, digest, signature
+
+**Album identity**:
+`album_id`, a UUID v4 drawn by the engine at the album's first write (schema
+7) and never changed after. It names the album wherever its folder goes, and
+keys what a machine knows about it locally (`lieu.json`).
+_Avoid_: album key, uuid, guid
+
+**Photo hash**:
+The SHA-256 of one photograph's bytes, recorded in `album.json` under
+`photos`, keyed by `src`, for every photo the album cites (placed, cover, back
+cover, reserve). It recognises a photograph by what it is rather than where it
+lies: resolution finds a moved folder by it, and a photo rewritten outside
+Booklibre is told apart by it. Required when the album is written, optional
+when it is read: a missing or broken one warns and is recomputed, never
+refuses. `empreintes.json` caches them by size and date, and is disposable.
+_Avoid_: fingerprint (that is the album's), checksum, digest
+
+**Photo root**:
+The folder the photographs of an album live in, **on this machine**. Never
+written in `album.json` since schema 7: `lieu.json`, beside it and never
+synchronised, holds it with the album identity. Found at opening by
+resolution, and held in memory as `Album::root` only.
+_Avoid_: root (in prose), photo folder path, source dir
+
+**Resolution**:
+How an album finds its photo root: the one `lieu.json` names (or the `root` of
+an album older than schema 7, or the sandbox bookmark), kept on the names of
+its photos; else the album folder, its three parents and their direct
+subfolders, kept only on photo hashes; else nothing, the photos are said
+missing and the person may pick the folder again, judged by hash, never by
+name. One function, `booklibre_core::portable::resoudre`; every reader goes
+through `portable::lire`.
+_Avoid_: lookup, relink, locate
 
 **Reprise**:
 The share of the composer's proposal a human had to correct by hand, measured

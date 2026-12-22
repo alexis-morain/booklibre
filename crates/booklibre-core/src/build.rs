@@ -3318,6 +3318,10 @@ mod tests {
         // Une photo trop petite : elle part en réserve, citée par curation.json.
         jpeg_de(&photos.join("petite.jpg"), 9, 300);
         build_album(&photos, &out, options_datees()).unwrap();
+        // Y1 sur une vraie composition : ni `root` ni aucun chemin absolu.
+        crate::portable::tests::sans_chemin_absolu(
+            &fs::read_to_string(out.join("album.json")).unwrap(),
+        );
 
         // Le dossier tel que le schéma 6 le laissait.
         let mut v6 = crate::portable::lire(&out).unwrap();

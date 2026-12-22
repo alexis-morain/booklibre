@@ -3380,17 +3380,14 @@ fn place_photo_dit_son_ppi_et_la_reserve_classee_prefere_une_photo_assez_definie
 fn recompose_album_en_echec_remet_album_json_octet_pour_octet() {
     let (racine, album) = album_a_rendre("recompose-echec");
     let mut c = Client::lancer(&[&racine]);
-    let avant = std::fs::read(album.join("album.json")).unwrap();
-    let mut a = lire_album(&album);
-    let vraie = a.root.clone();
-    a.root = "/nulle/part/du-tout".into();
-    std::fs::write(
-        album.join("album.json"),
-        serde_json::to_string_pretty(&a).unwrap(),
-    )
-    .unwrap();
+    // Les photos deviennent illisibles. (Retirer le dossier ne suffit plus :
+    // la résolution du schéma 7 retrouverait, par empreinte, les mêmes photos
+    // fabriquées dans le dossier voisin d'un autre test.)
+    let photos = booklibre_core::portable::racine_declaree(&album).expect("lieu.json");
+    for e in std::fs::read_dir(&photos).unwrap() {
+        std::fs::write(e.unwrap().path(), b"plus une photo").unwrap();
+    }
     let casse = std::fs::read(album.join("album.json")).unwrap();
-    let _ = (avant, vraie);
     let e = c
         .outil("recompose_album", avec(&album, json!({})))
         .unwrap_err();

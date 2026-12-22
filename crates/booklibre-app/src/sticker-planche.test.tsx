@@ -64,7 +64,6 @@ const album = (objets: Objet[]): { album: Album; spread: Spread } => {
     album: {
       version: 5,
       title: "t",
-      root: "/tmp",
       trim_mm: { w: 210, h: 210 },
       bleed_mm: 3,
       spreads: [spread],

@@ -80,7 +80,7 @@ fn chaines(v: &serde_json::Value, out: &mut Vec<String>) {
 }
 
 /// Y1 : aucun chemin absolu ne sort dans `album.json`, ni `root`.
-fn sans_chemin_absolu(texte: &str) {
+pub(crate) fn sans_chemin_absolu(texte: &str) {
     let v: serde_json::Value = serde_json::from_str(texte).unwrap();
     assert!(v.get("root").is_none(), "root écrit : {texte}");
     let mut c = Vec::new();

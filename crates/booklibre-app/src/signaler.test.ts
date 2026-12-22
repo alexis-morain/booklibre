@@ -22,7 +22,6 @@ function album(): Album {
   return {
     version: 1,
     title: "Été à la mer",
-    root: "/Users/famille/Photos/Été à la mer",
     trim_mm: { w: 210, h: 210 },
     bleed_mm: 3,
     spreads: [

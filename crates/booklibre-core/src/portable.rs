@@ -108,12 +108,26 @@ pub fn ecrire_lieu(dir: &Path, album_id: &str, racine: &Path) -> Result<()> {
     ecrire_atomique(dir, LIEU, &(serde_json::to_string_pretty(&lieu)? + "\n"))
 }
 
+/// Un fichier temporaire **propre à cet appel** (processus, compteur), puis le
+/// renommage : deux lecteurs qui résolvent le même album en même temps (deux
+/// serveurs MCP, l'app et la CLI) réécrivent `lieu.json` ou le cache sans se
+/// voler leur fichier temporaire. Le dernier renommage gagne, et tous deux
+/// écrivent la même chose.
 fn ecrire_atomique(dir: &Path, nom: &str, texte: &str) -> Result<()> {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let cible = dir.join(nom);
-    let tmp = dir.join(format!("{nom}.tmp"));
-    fs::write(&tmp, texte).with_context(|| format!("écriture de {}", tmp.display()))?;
-    fs::rename(&tmp, &cible).with_context(|| format!("renommage vers {}", cible.display()))?;
-    Ok(())
+    let tmp = dir.join(format!("{nom}.{}-{n}.tmp", std::process::id()));
+    let r = fs::write(&tmp, texte)
+        .with_context(|| format!("écriture de {}", tmp.display()))
+        .and_then(|()| {
+            fs::rename(&tmp, &cible)
+                .with_context(|| format!("renommage vers {}", cible.display()))
+        });
+    if r.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    r
 }
 
 /// Toutes les photos que l'album cite : cases, couverture, quatrième,
@@ -645,4 +659,4 @@ pub fn completer(dir: &Path, a: &mut Album) -> usize {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

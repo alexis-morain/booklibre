@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-22",
+  "session": "S-s1, l'album portable (schéma 7)",
+  "y4_refus_de_la_1_4_0": {
+    "binaire": "booklibre 1.4.0 (tag v1.4.0, c059295), construit en release",
+    "album": "composé par cette branche depuis 40 photos de « Corsica 2013 », schéma 7",
+    "commandes": [
+      "--audit",
+      "--print",
+      "--cover",
+      "--prevol --profil cloudprinter",
+      "--reprise",
+      "--bascule portrait-a4 --essai",
+      "--bascule portrait-a4",
+      "--recomposer",
+      "--preparer <dossier>",
+      "composer dans le dossier de l'album"
+    ],
+    "resultat": "les dix sortent en 1 avec « cet album est écrit dans le schéma 7 et cette version de Booklibre ne connaît que le 6 : l'ouvrir lui ferait perdre ce qu'elle ne sait pas lire. Mettez Booklibre à jour. »",
+    "dossier_avant_apres": "empreinte SHA-256 de tous les fichiers du dossier identique (a3422dfc…30e6), aucun fichier créé",
+    "app_1_4_0": "non lancée : load_album appelle la même migrate_album_folder, qui lit version d'abord et rend SchemaTropRecent (lecture du code au tag)"
+  },
+  "migration_d_albums_reels": {
+    "methode": "copie de trois albums du dossier de données de l'app ; --print --profil lulu par le binaire de main (30148d1), puis par celui de cette branche qui migre en 7 ; SOURCE_DATE_EPOCH=1766400000 ; cmp",
+    "albums": [
+      {
+        "album": "Corsica 2013",
+        "schema": "6 -> 7",
+        "photos_hachees": 229,
+        "pdf_octets": 132568914,
+        "pdf": "identique à l'octet"
+      },
+      {
+        "album": "Mauritania 2019",
+        "schema": "3 -> 6 (main) -> 7",
+        "photos_hachees": 301,
+        "pdf_octets": 60823640,
+        "pdf": "identique à l'octet"
+      },
+      {
+        "album": "Voyage 28988256",
+        "schema": "4 -> 6 (main) -> 7",
+        "photos_hachees": 636,
+        "pdf_octets": 108443331,
+        "pdf": "identique à l'octet"
+      }
+    ],
+    "root_dans_album_json_apres": false
+  },
+  "resolution_bout_en_bout": {
+    "album_deplace_avec_ses_photos": "dossier parent renommé : --audit retrouve les photos voisines par empreinte et réécrit lieu.json",
+    "album_copie_ailleurs": "album seul copié sans lieu.json, photos copiées dans un dossier au nom changé (« Mes photos de Corse ») deux niveaux au-dessus : --print le retrouve par empreinte et rend le tirage"
+  }
+}

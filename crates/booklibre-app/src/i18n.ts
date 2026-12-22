@@ -1613,12 +1613,13 @@ export const FR = {
   "vide.ramener": "Ramener la dernière planche (⌘Z)",
   "vide.autre": "Composer un autre album",
   "racine.introuvable":
-    "Dossier photo introuvable ({dossier}). L’aperçu tourne sur le cache de vignettes, l’export pleine résolution ne marchera pas.",
+    "Dossier photo introuvable ({dossier}). L’aperçu tourne sur le cache de vignettes, l’export pleine résolution ne marchera pas. « Retrouver le dossier… » le rend à l’album, où qu’il soit.",
+  "racine.incomplet":
+    "{n} photo(s) de l’album manquent dans son dossier. Leurs vignettes restent, mais elles ne s’imprimeront pas.",
   "racine.a.revoir":
     "Booklibre a besoin de revoir le dossier de photos ({dossier}) pour lire les originaux. L’aperçu tourne sur les vignettes en attendant.",
   "racine.a.revoir.bouton": "Retrouver le dossier…",
   "racine.a.revoir.titre": "Retrouver le dossier de photos de cet album",
-  "racine.revoir.autre.nom": "Ce n’est pas le dossier de cet album : il s’appelait « {nom} ».",
   "racine.revoir.manquantes":
     "Ce dossier ne porte pas les photos de l’album : {n} sur {total} manquent.",
   "envoi.prevol.echec": "Le contrôle avant impression n’a pas pu tourner.",
@@ -3186,12 +3187,13 @@ export const EN: Record<Cle, string> = {
   "vide.ramener": "Bring the last spread back (⌘Z)",
   "vide.autre": "Compose another album",
   "racine.introuvable":
-    "Photo folder not found ({dossier}). The preview runs on the thumbnail cache; the full-resolution export will not work.",
+    "Photo folder not found ({dossier}). The preview runs on the thumbnail cache; the full-resolution export will not work. “Find the folder…” gives it back to the album, wherever it is.",
+  "racine.incomplet":
+    "{n} of the album’s photos are missing from its folder. Their thumbnails stay, but they will not print.",
   "racine.a.revoir":
     "Booklibre needs to see the photo folder again ({dossier}) to read the originals. The preview runs on the thumbnails meanwhile.",
   "racine.a.revoir.bouton": "Find the folder…",
   "racine.a.revoir.titre": "Find this album’s photo folder",
-  "racine.revoir.autre.nom": "This is not this album’s folder: it was called “{nom}”.",
   "racine.revoir.manquantes":
     "This folder does not hold the album’s photos: {n} of {total} are missing.",
   "envoi.prevol.echec": "The preflight could not run.",
