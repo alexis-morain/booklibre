@@ -224,11 +224,7 @@ impl ReglagesCarte {
             .iter()
             .filter_map(|t| {
                 let (de, a) = (remap(t.de).ok()?, remap(t.a).ok()?);
-                Some(crate::voyage::Segment {
-                    de,
-                    a,
-                    ..t.clone()
-                })
+                Some(crate::voyage::Segment { de, a, ..t.clone() })
             })
             .collect();
         (Cow::Owned(sortie), plage)

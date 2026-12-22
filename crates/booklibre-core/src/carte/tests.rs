@@ -1041,9 +1041,14 @@ fn svg_peint(d: &Dessin, ox: f64, oy: f64) -> String {
                     Segment::Vers { x, y } => dd += &format!("M{x} {y}"),
                     Segment::Ligne { x, y } => dd += &format!("L{x} {y}"),
                     Segment::Ferme => dd += "Z",
-                    Segment::Courbe { x1, y1, x2, y2, x, y } => {
-                        dd += &format!("C{x1} {y1} {x2} {y2} {x} {y}")
-                    }
+                    Segment::Courbe {
+                        x1,
+                        y1,
+                        x2,
+                        y2,
+                        x,
+                        y,
+                    } => dd += &format!("C{x1} {y1} {x2} {y2} {x} {y}"),
                 }
             }
         }
@@ -1064,7 +1069,9 @@ fn svg_peint(d: &Dessin, ox: f64, oy: f64) -> String {
             t.x, t.y, t.corps_mm, t.encre, t.texte
         );
     }
-    s + &format!("<rect width='{w}' height='{h}' fill='none' stroke='#999' stroke-width='0.2'/>\n</g>\n")
+    s + &format!(
+        "<rect width='{w}' height='{h}' fill='none' stroke='#999' stroke-width='0.2'/>\n</g>\n"
+    )
 }
 
 /// Les planches des palettes (C-s3a), pour les yeux : une par palette, les
@@ -1143,10 +1150,7 @@ fn les_planches_des_palettes() {
             format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {lw} {lh}' width='{}' height='{}'>\n<rect width='{lw}' height='{lh}' fill='#f6f6f4'/>\n{corps}</svg>\n", lw * 5.0, lh * 5.0),
         )
         .unwrap();
-        chiffres.insert(
-            nom,
-            serde_json::to_value(palette.encres(accent)).unwrap(),
-        );
+        chiffres.insert(nom, serde_json::to_value(palette.encres(accent)).unwrap());
     }
     std::fs::write(
         format!("{sortie}/encres.json"),

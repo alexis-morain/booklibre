@@ -54,8 +54,8 @@ pub use epingles::{Epingle, Forme, Reglages as ReglagesEpingles, RoleTexte, Text
 use geometrie::{decouper_fuseau, douglas_peucker, envelopper, Rect, P};
 pub use itineraire::Itineraire;
 pub use palette::{Encres, Palette};
-pub use reglages::{Cadrage, Page, ReglageLieu, ReglagesCarte};
 use projection::Projection;
+pub use reglages::{Cadrage, Page, ReglageLieu, ReglagesCarte};
 use serde::Serialize;
 use std::ops::Range;
 use std::sync::OnceLock;

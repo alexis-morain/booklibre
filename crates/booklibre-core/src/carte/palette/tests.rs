@@ -112,7 +112,13 @@ fn les_palettes_sont_distinctes_et_theme_sans_accent_est_papier() {
     let t: Vec<Encres> = Palette::TOUTES.iter().map(|p| p.encres(None)).collect();
     for i in 0..4 {
         for j in i + 1..4 {
-            assert_ne!(t[i], t[j], "{:?} = {:?}", Palette::TOUTES[i], Palette::TOUTES[j]);
+            assert_ne!(
+                t[i],
+                t[j],
+                "{:?} = {:?}",
+                Palette::TOUTES[i],
+                Palette::TOUTES[j]
+            );
         }
     }
     assert_eq!(t[4], Encres::papier());
@@ -140,7 +146,10 @@ fn la_couleur_d_epingle_choisie_garde_un_numero_lisible() {
 
 #[test]
 fn la_palette_se_serialise_par_son_nom() {
-    assert_eq!(serde_json::to_string(&Palette::EncreNoire).unwrap(), "\"encre_noire\"");
+    assert_eq!(
+        serde_json::to_string(&Palette::EncreNoire).unwrap(),
+        "\"encre_noire\""
+    );
     let p: Palette = serde_json::from_str("\"nuit\"").unwrap();
     assert_eq!(p, Palette::Nuit);
 }

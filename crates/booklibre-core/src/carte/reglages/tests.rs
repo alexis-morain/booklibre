@@ -101,7 +101,8 @@ fn les_reglages_par_defaut_s_ecrivent_vides_et_se_relisent() {
     assert_eq!(serde_json::from_str::<ReglagesCarte>(&s).unwrap(), plein);
     assert!(s.contains("\"palette\":\"nuit\"") && s.contains("\"forme\":\"disque_numerote\""));
     // Un champ inconnu (une version plus récente) ne fait pas échouer la lecture.
-    let futur: ReglagesCarte = serde_json::from_str(r#"{"palette":"sepia","relief":true}"#).unwrap();
+    let futur: ReglagesCarte =
+        serde_json::from_str(r#"{"palette":"sepia","relief":true}"#).unwrap();
     assert_eq!(futur.palette, Palette::Sepia);
 }
 
@@ -114,7 +115,10 @@ fn par_defaut_le_rendu_est_celui_d_avant() {
     voyage.relie = true;
     let r = ReglagesCarte::default();
     let avant = dessiner(&voyage, 0..4).unwrap().pour_le_rendu();
-    assert_eq!(json(&rendre(&voyage, 0..4, &r, &page()).unwrap()), json(&avant));
+    assert_eq!(
+        json(&rendre(&voyage, 0..4, &r, &page()).unwrap()),
+        json(&avant)
+    );
 
     let photos = japon();
     let avant = dessiner(&photos, 0..4).unwrap().avec_epingles(
@@ -123,7 +127,10 @@ fn par_defaut_le_rendu_est_celui_d_avant() {
         &ReglagesEpingles::default(),
         &mesure,
     );
-    assert_eq!(json(&rendre(&photos, 0..4, &r, &page()).unwrap()), json(&avant));
+    assert_eq!(
+        json(&rendre(&photos, 0..4, &r, &page()).unwrap()),
+        json(&avant)
+    );
 }
 
 /// Une palette repeint chaque calque et chaque texte depuis sa table, et Nuit
@@ -162,7 +169,11 @@ fn la_palette_repeint_tout_et_nuit_pose_sa_mer_dessous() {
     let mut sans_fond = d.clone();
     sans_fond.calques.remove(0);
     assert_eq!(sans_fond.empreinte(), papier.empreinte());
-    assert_ne!(d.empreinte(), papier.empreinte(), "la mer est dans l'empreinte");
+    assert_ne!(
+        d.empreinte(),
+        papier.empreinte(),
+        "la mer est dans l'empreinte"
+    );
 }
 
 /// La palette Thème suit la couleur de couverture de l'album.
@@ -201,14 +212,18 @@ fn forme_taille_couleur_et_noms_se_reglent() {
     let d = rendre(&japon(), 0..4, &r, &page()).unwrap();
     assert_eq!(d.calque(Role::Epingles).unwrap().encre, "#ffe066");
     assert!(d.textes.iter().all(|t| t.role == RoleTexte::Numero));
-    assert!(d
-        .textes
-        .iter()
-        .all(|t| t.encre == "#1a1a1a"), "un numéro noir sur une épingle claire");
+    assert!(
+        d.textes.iter().all(|t| t.encre == "#1a1a1a"),
+        "un numéro noir sur une épingle claire"
+    );
     assert!(base.textes.iter().any(|t| t.role == RoleTexte::Nom));
     // La taille est bornée : un fichier réparé à la main ne fait pas d'épingle
     // de deux mètres.
-    for (demande, attendu) in [(0.0, TAILLE_MIN_MM), (500.0, TAILLE_MAX_MM), (f64::NAN, TAILLE_MM)] {
+    for (demande, attendu) in [
+        (0.0, TAILLE_MIN_MM),
+        (500.0, TAILLE_MAX_MM),
+        (f64::NAN, TAILLE_MM),
+    ] {
         let r = ReglagesCarte {
             taille_mm: demande,
             ..Default::default()
@@ -270,9 +285,17 @@ fn un_lieu_masque_disparait_et_un_lieu_renomme_change_de_nom() {
     let noms: Vec<&str> = d.epingles.iter().map(|e| e.nom.as_str()).collect();
     assert!(!noms.contains(&"Tokyo"), "{noms:?}");
     assert!(d.textes.iter().all(|t| !t.texte.contains("Tokyo")));
-    assert!(d.textes.iter().any(|t| t.texte.starts_with("Kyōto")), "{:?}", d.textes);
+    assert!(
+        d.textes.iter().any(|t| t.texte.starts_with("Kyōto")),
+        "{:?}",
+        d.textes
+    );
     assert_eq!(d.reperes.len(), 3);
-    assert_eq!((avant.niveau, d.niveau), (Niveau::Region, Niveau::Ville), "le cadrage se resserre");
+    assert_eq!(
+        (avant.niveau, d.niveau),
+        (Niveau::Region, Niveau::Ville),
+        "le cadrage se resserre"
+    );
     // Tout masquer : rien à dessiner, une erreur nommée.
     let tout = ReglagesCarte {
         lieux: j
@@ -290,7 +313,10 @@ fn un_lieu_masque_disparait_et_un_lieu_renomme_change_de_nom() {
             .collect(),
         ..Default::default()
     };
-    assert_eq!(rendre(&j, 0..4, &tout, &page()).unwrap_err(), Erreur::PlageVide);
+    assert_eq!(
+        rendre(&j, 0..4, &tout, &page()).unwrap_err(),
+        Erreur::PlageVide
+    );
 }
 
 /// Masquer une étape d'un voyage : ses trajets partent avec elle, les autres
@@ -347,7 +373,12 @@ fn le_cadrage_manuel_choisit_centre_niveau_et_lieux() {
     };
     let d = rendre(&j, 0..4, &r, &page()).unwrap();
     assert_eq!(d.niveau, Niveau::Ville);
-    assert!((d.rapport() - auto.rapport()).abs() < 1e-2, "{} contre {}", d.rapport(), auto.rapport());
+    assert!(
+        (d.rapport() - auto.rapport()).abs() < 1e-2,
+        "{} contre {}",
+        d.rapport(),
+        auto.rapport()
+    );
     assert_eq!(d.reperes.len(), 1, "Kyoto seul : {:?}", d.reperes);
     assert_eq!(d.reperes[0].etape, 1);
     // Kyoto est au centre.
