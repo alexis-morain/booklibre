@@ -378,6 +378,15 @@ be changed together. Adding an ornament is an entry in
 `crates/booklibre-core/assets/ornements/pack.toml` and one SVG file, no code,
 under CC0 or in the public domain.
 
+## Support
+
+Booklibre is free, with no account and no ads, and I build it on my own time.
+If it saved you an afternoon, you can help pay for the domain, the hosting, the
+Apple developer account and the test prints:
+[GitHub Sponsors](https://github.com/sponsors/alexis-morain), or the other
+options on [booklibre.app/support](https://booklibre.app/support/). Voluntary
+support, nothing in return.
+
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE). An additional permission under
