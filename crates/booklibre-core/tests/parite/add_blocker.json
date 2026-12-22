@@ -5,7 +5,7 @@
   {"id":"add_blocker-4","album":"atelier","args":{"at":3,"src":"p14.jpg"},"note":"le doublon passe avant la planche pleine","sortie":"duplicate"},
   {"id":"add_blocker-5","album":"atelier","args":{"at":1,"src":"neuve.jpg"},"sortie":"target_full"},
   {"id":"add_blocker-6","album":"atelier","args":{"at":99,"src":"neuve.jpg"},"sortie":"no_target"},
-  {"id":"add_blocker-7","entree":{"version":6,"title":"Atelier","root":"/photos/atelier","trim_mm":{"w":210,"h":210},"bleed_mm":3,"spreads":[{"template":"texte","slots":[],"text":""}]},"args":{"at":0,"src":"neuve.jpg"},"note":"une page de texte vide refuse (écarts 24-25)","sortie":"target_text"},
+  {"id":"add_blocker-7","entree":{"version":6,"title":"Atelier","trim_mm":{"w":210,"h":210},"bleed_mm":3,"spreads":[{"template":"texte","slots":[],"text":""}]},"args":{"at":0,"src":"neuve.jpg"},"note":"une page de texte vide refuse (écarts 24-25)","sortie":"target_text"},
   {"id":"add_blocker-8","album":"mauritanie","args":{"at":5,"src":"neuve.jpg"},"note":"une page de texte","sortie":"target_text"},
   {"id":"add_blocker-9","album":"mauritanie","args":{"at":0,"src":"neuve.jpg"},"note":"le faux-titre porte du texte","sortie":"target_text"},
   {"id":"add_blocker-10","album":"corse","args":{"at":9,"src":"neuve.jpg"},"note":"le colophon porte du texte","sortie":"target_text"},

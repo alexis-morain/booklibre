@@ -1489,6 +1489,9 @@ fn choose_variante(id: String, state: State<'_, AppState>) -> Result<OpenedAlbum
     let text = std::fs::read_to_string(&album).map_err(|e| format!("lecture : {e}"))?;
     let parsed: Album =
         serde_json::from_str(&text).map_err(|e| format!("proposition illisible : {e}"))?;
+    // Une proposition est écrite sans racine ni empreintes : la racine locale
+    // se repose, et l'écriture calcule la table de ses photos.
+    let parsed = album_recu(&dir, parsed);
     booklibre_core::write_album_json(&dir, &parsed).map_err(|e| format!("{e:#}"))?;
     // Curation follows the album: a tighter proposal sets more photos aside,
     // and the sorting view must describe the book on screen.
