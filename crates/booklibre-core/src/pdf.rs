@@ -4876,7 +4876,11 @@ mod tests {
             assert!(b.contains(&format!("<{hex}> Tj")), "{} manque", t.texte);
         }
         // Le corps suit la boîte : à demi-largeur, deux fois plus petit.
-        let demi = Rect { w: rect.w / 2.0, h: rect.h / 2.0, ..rect };
+        let demi = Rect {
+            w: rect.w / 2.0,
+            h: rect.h / 2.0,
+            ..rect
+        };
         let mut c = String::new();
         carte_textes_op(&mut c, &mut ecr, &d, &demi, 0.0);
         let corps = |s: &str| -> f64 {

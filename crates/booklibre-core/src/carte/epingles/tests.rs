@@ -83,7 +83,9 @@ fn la_goutte_a_sa_pointe_sur_le_point_et_le_disque_son_centre() {
         })
         .collect();
     assert_eq!(extr.len(), 4);
-    assert!(extr.iter().all(|(x, y)| ((x - 50.0).hypot(y - 40.0) - 3.0).abs() < 0.01));
+    assert!(extr
+        .iter()
+        .all(|(x, y)| ((x - 50.0).hypot(y - 40.0) - 3.0).abs() < 0.01));
 }
 
 #[test]
@@ -114,12 +116,19 @@ fn les_epingles_qui_se_touchent_se_fondent_au_medoide_sous_le_nom_le_plus_photog
     let d = pose(&i, 180.0, &Reglages::default());
     assert_eq!(d.epingles.len(), 3, "{:?}", d.epingles);
     let tokyo = &d.epingles[0];
-    assert_eq!((tokyo.lieux, tokyo.photos, tokyo.nom.as_str()), (3, 61, "Tokyo"));
+    assert_eq!(
+        (tokyo.lieux, tokyo.photos, tokyo.nom.as_str()),
+        (3, 61, "Tokyo")
+    );
     // Le médoïde : la position d'un des trois repères, pas une moyenne.
     assert!(sans.reperes[..3]
         .iter()
         .any(|r| (r.x - tokyo.x).abs() < 0.002 && (r.y - tokyo.y).abs() < 0.002));
-    assert!(d.textes.iter().any(|t| t.texte == "Tokyo · 3"), "{:?}", d.textes);
+    assert!(
+        d.textes.iter().any(|t| t.texte == "Tokyo · 3"),
+        "{:?}",
+        d.textes
+    );
 }
 
 #[test]
@@ -204,11 +213,18 @@ fn les_noms_ne_se_chevauchent_ni_ne_couvrent_une_epingle_ni_ne_sortent() {
         let l = mesure(&t.texte, r.nom_pt) / k;
         (t.x, t.y - cap, t.x + l, t.y)
     };
-    let noms: Vec<_> = d.textes.iter().filter(|t| t.role == RoleTexte::Nom).collect();
+    let noms: Vec<_> = d
+        .textes
+        .iter()
+        .filter(|t| t.role == RoleTexte::Nom)
+        .collect();
     assert!(!noms.is_empty());
     for (a, ta) in noms.iter().enumerate() {
         let ra = rect(ta);
-        assert!(ra.0 >= -1e-6 && ra.1 >= -1e-6 && ra.2 <= w + 1e-6 && ra.3 <= h + 1e-6, "{ta:?} sort");
+        assert!(
+            ra.0 >= -1e-6 && ra.1 >= -1e-6 && ra.2 <= w + 1e-6 && ra.3 <= h + 1e-6,
+            "{ta:?} sort"
+        );
         for tb in &noms[a + 1..] {
             assert!(!se_touchent(ra, rect(tb)), "{ta:?} et {tb:?} se couvrent");
         }
@@ -236,14 +252,7 @@ fn un_nom_sans_place_est_tu_et_compte() {
     assert!(d.noms_tus > 0, "{:?}", d.textes);
     assert_eq!(d.textes.len() + d.noms_tus, 3);
     // Sans noms demandés, rien n'est tu : on n'a rien voulu.
-    let sans = pose(
-        &i,
-        12.0,
-        &Reglages {
-            noms: false,
-            ..r
-        },
-    );
+    let sans = pose(&i, 12.0, &Reglages { noms: false, ..r });
     assert_eq!((sans.textes.len(), sans.noms_tus), (0, 0));
 }
 

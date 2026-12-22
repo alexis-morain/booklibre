@@ -698,9 +698,14 @@ fn svg(d: &Dessin) -> String {
                     Segment::Vers { x, y } => dd += &format!("M{x} {y}"),
                     Segment::Ligne { x, y } => dd += &format!("L{x} {y}"),
                     Segment::Ferme => dd += "Z",
-                    Segment::Courbe { x1, y1, x2, y2, x, y } => {
-                        dd += &format!("C{x1} {y1} {x2} {y2} {x} {y}")
-                    }
+                    Segment::Courbe {
+                        x1,
+                        y1,
+                        x2,
+                        y2,
+                        x,
+                        y,
+                    } => dd += &format!("C{x1} {y1} {x2} {y2} {x} {y}"),
                 }
             }
         }
@@ -960,7 +965,10 @@ fn le_rendu_des_cartes_de_photos() {
                 );
                 let d = super::dessiner(&it, 0..it.lieux.len()).unwrap();
                 ligne.insert("niveau".into(), format!("{:?}", d.niveau).into());
-                for (forme, suffixe) in [(Forme::Goutte, "goutte"), (Forme::DisqueNumerote, "numerote")] {
+                for (forme, suffixe) in [
+                    (Forme::Goutte, "goutte"),
+                    (Forme::DisqueNumerote, "numerote"),
+                ] {
                     for page in [180.0, 90.0] {
                         let r = ReglagesEpingles {
                             forme,

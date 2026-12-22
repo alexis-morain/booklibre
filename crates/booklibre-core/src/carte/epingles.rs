@@ -246,7 +246,9 @@ impl Dessin {
 
         // Le regroupement : la paire la plus proche d'abord, jusqu'à ce que plus
         // rien ne se touche.
-        let mut groupes: Vec<Cluster> = (0..pts.len()).map(|i| Cluster { membres: vec![i] }).collect();
+        let mut groupes: Vec<Cluster> = (0..pts.len())
+            .map(|i| Cluster { membres: vec![i] })
+            .collect();
         let seuil = r.diametre_mm + r.marge_mm;
         loop {
             let place: Vec<(f64, f64)> = groupes
