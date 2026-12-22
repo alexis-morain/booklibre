@@ -72,7 +72,10 @@ import {
   albumOuverture,
   datesFiables,
   mentionsPhotos,
+  rechargerCartes,
+  carteInfos,
 } from "./bridge";
+import { cleReglages, cleSource, type InfosCarte } from "./carte";
 import { creerEcrivain } from "./autosave";
 import { BandeauIA } from "./BandeauIA";
 import { usePontIA } from "./usePontIA";
@@ -133,6 +136,8 @@ import {
   addObjet,
   addOrnement,
   addSticker,
+  addCarte,
+  setCarte,
   addPhoto,
   setSpreadCaption,
   setSpreadText,
@@ -546,6 +551,52 @@ export default function App() {
   const album = hist?.album ?? null;
   const total = album?.spreads.length ?? 0;
   const dirty = album !== null && album !== savedAlbum;
+
+  // Les cartes de l'album à l'écran (C-s4) : une carte posée, réglée,
+  // agrandie ou annulée se redessine tout de suite, sans attendre l'écriture
+  // automatique. La clé ne porte que ce qui change un dessin.
+  const [carteVersion, setCarteVersion] = useState(0);
+  const cleDesCartes = album
+    ? JSON.stringify(
+        album.spreads.flatMap((s) =>
+          (s.objets ?? []).flatMap((o) =>
+            o.type === "carte" ? [[cleSource(o), cleReglages(o.reglages), Math.round(o.w * 10)]] : [],
+          ),
+        ),
+      )
+    : "";
+  const derniereCle = useRef<string | null>(null);
+  useEffect(() => {
+    if (!album || derniereCle.current === cleDesCartes) return;
+    const premiere = derniereCle.current === null;
+    derniereCle.current = cleDesCartes;
+    // À l'ouverture, `chargeGeometrie` a déjà chargé les dessins.
+    if (premiere) return;
+    const minuterie = window.setTimeout(() => {
+      rechargerCartes(album).then((ok) => ok && setCarteVersion((v) => v + 1));
+    }, 80);
+    return () => window.clearTimeout(minuterie);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleDesCartes]);
+
+  // Le bouton « Carte » sait d'avance s'il peut poser la carte des photos :
+  // il demande au moteur quand les photos de l'album changent.
+  const [ajoutCarte, setAjoutCarte] = useState<{ raison: NonNullable<InfosCarte["raison"]> | null } | undefined>();
+  const clePhotos = album ? album.spreads.map((s) => s.slots.map((c) => c.src).join("|")).join("/") : "";
+  useEffect(() => {
+    if (!album) return;
+    let vivant = true;
+    const minuterie = window.setTimeout(() => {
+      carteInfos(album, { source: "photos", largeur_mm: 180 }).then((i) => {
+        if (vivant) setAjoutCarte(i ? { raison: i.raison ?? null } : undefined);
+      });
+    }, 300);
+    return () => {
+      vivant = false;
+      window.clearTimeout(minuterie);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clePhotos]);
 
   // Chaque modification, ⌘Z compris, part sur le disque une seconde après la
   // dernière. L'album d'ouverture est `connu` : il n'est pas réécrit.
@@ -3242,6 +3293,27 @@ export default function App() {
     }
   };
 
+  /** Poser la carte des photos (C-s4) **sur une page entière**, jamais sur la
+   *  planche : aucune image ne traverse le pli. La page sans photo d'abord, la
+   *  droite avant la gauche (là où la composition pose « Destinations ») ;
+   *  sinon la page de pose habituelle. Le rapport vient du moteur. */
+  const poserCarte = async () => {
+    if (!spread) return;
+    const i = await carteInfos(album, { source: "photos", largeur_mm: 180 });
+    if (!i?.rapport) {
+      if (i?.raison) setStatus(t(`carte.raison.${i.raison}`));
+      return;
+    }
+    const reliure = printers?.find((p) => p.id === profil);
+    const libre = [true, false].find((droite) => {
+      if (pageDePose(index, reliure, droite) === null) return false;
+      const { page, photos } = gardesDePose(album, spread, droite);
+      return !photos.some((p) => recouvre(page, 0, p, 0));
+    });
+    const rapport = i.rapport;
+    poser((a, page) => addCarte(a, index, page, rapport), libre);
+  };
+
   /** Le clic droit sur la planche : un objet se choisit d'abord, pour que ses
    *  entrées parlent de lui ; une photo ou le papier nu n'y touchent pas. */
   const surMenu = (cible: Cible, point: { x: number; y: number }) => {
@@ -3782,6 +3854,11 @@ export default function App() {
                 ? () => poser((a, page, photos) => addObjet(a, index, page, photos))
                 : undefined
             }
+            onAjouterCarte={spread && !onCover && ajoutCarte ? poserCarte : undefined}
+            ajoutCarte={ajoutCarte}
+            objet={objet}
+            carteVersion={carteVersion}
+            onCarte={(k, r, rapport) => apply((a) => setCarte(a, index, k, r, rapport))}
             onAjouterOrnement={
               spread && !onCover
                 ? (o) =>

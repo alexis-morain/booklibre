@@ -8,7 +8,7 @@ Extrait du CLAUDE.md le 2026-12-24. Chemins relatifs à la racine du projet.
 avec son arbre avant la première ligne), qui ne dépend que de `booklibre-core` et, pour le vrai rendu,
 de `hayro` (Apache-2.0 OR MIT, audité le 15/12 avant la première ligne, voir plus bas). Doc
 publique : `docs/mcp.md` (servie aussi en ressource MCP `booklibre://docs/conventions`),
-écarts et décisions : `docs/mcp-v2-notes.md`. **52 outils**, un par geste de l'éditeur (plus `view_cover`, `view_album`, `find_photos`), plus
+écarts et décisions : `docs/mcp-v2-notes.md`. **55 outils**, un par geste de l'éditeur (plus `view_cover`, `view_album`, `find_photos`, `read_map`), plus
 `apply_edits` ; noms et descriptions en anglais. **Aucun réseau** : jamais `ureq`, ni commande,
 ni devis, ni aperçu publié, ni Photos.
 
@@ -43,7 +43,7 @@ du dossier temporaire) ; dedans, `<conteneur>/Data/tmp/p/<16 hex>.sock`, 87 octe
 `alex-pack`, parce que le nom d'I-s2 y ferait 110 octets et que `sun_path` en tient 103 (un
 compte de plus de 25 caractères : erreur claire, le pont se passe, le fichier s'écrit app
 fermée).
-`scripts/serveur-mcp-sonde.py --outils 52 -- <exe> --mcp` parle à l'exécutable comme une IA
+`scripts/serveur-mcp-sonde.py --outils 55 -- <exe> --mcp` parle à l'exécutable comme une IA
 (`initialize`, `tools/list`, fermeture de stdin, sortie à 0 sous `--sortie-max` ms) : le gate le
 lance sur `target/release/booklibre-app` des trois OS (sous Windows, le sous-système
 « windows », tubes hérités), la release sur l'exécutable du bundle.

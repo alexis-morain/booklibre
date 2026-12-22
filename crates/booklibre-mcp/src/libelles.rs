@@ -42,6 +42,8 @@ fn nom(outil: &str) -> (&str, &str) {
         "add_text_block" => ("bloc de texte ajouté", "text block added"),
         "add_ornament" => ("ornement ajouté", "ornament added"),
         "add_sticker" => ("sticker ajouté", "sticker added"),
+        "add_map" => ("carte ajoutée", "map added"),
+        "set_map" => ("carte réglée", "map settings"),
         "update_object" => ("objet modifié", "object changed"),
         "nudge_object" => ("objet déplacé", "object nudged"),
         "duplicate_object" => ("objet dupliqué", "object duplicated"),

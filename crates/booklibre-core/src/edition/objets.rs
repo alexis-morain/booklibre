@@ -231,6 +231,83 @@ pub fn add_sticker(
     add_dessin(album, at, page, contenu, rapport, photos, a)
 }
 
+/// `addCarte` : poser la carte des photos de l'album sur une page (C-s4). **Elle
+/// prend la page entière** : la plus grande boîte au rapport du dessin qui tient
+/// dans `page` (la boîte de contenu de la page visée), centrée, comme la page
+/// « Destinations » de la composition. Le rapport arrive en nombre : le dessin
+/// dépend des photos sur le disque, que le geste ne lit pas.
+pub fn add_carte(
+    album: &Album,
+    at: usize,
+    page: &Rect,
+    rapport: f64,
+) -> Result<Album, ErreurEdition> {
+    planche(album, at)?;
+    if !(rapport.is_finite() && rapport > 0.0) {
+        return Err(ErreurEdition::RapportInvalide(rapport));
+    }
+    rect_fini(page, "page")?;
+    let w = page.w.min(page.h * rapport);
+    let h = w / rapport;
+    let r = Rect {
+        x: page.x + (page.w - w) / 2.0,
+        y: page.y + (page.h - h) / 2.0,
+        w,
+        h,
+    };
+    Ok(empiler_brut(
+        album,
+        at,
+        dans_boite(Contenu::carte_des_photos(), r),
+    ))
+}
+
+/// `setCarte` : les réglages d'une carte (C-s4), normalisés
+/// ([`crate::carte::ReglagesCarte::normalise`]). Quand le dessin change de forme
+/// (un lieu masqué déplace le cadrage automatique), `rapport` est le nouveau :
+/// la boîte le prend **autour du même centre et à la même surface**, pour que
+/// des réglages successifs ne la rétrécissent jamais. Les mêmes réglages et le
+/// même rapport : l'album est rendu tel quel.
+pub fn set_carte(
+    album: &Album,
+    at: usize,
+    index: usize,
+    reglages: &crate::carte::ReglagesCarte,
+    rapport: Option<f64>,
+) -> Result<Album, ErreurEdition> {
+    let s = planche(album, at)?;
+    let o = objet_de(s, index, at)?;
+    let Contenu::Carte { source, .. } = &o.contenu else {
+        return Err(ErreurEdition::PasUneCarte { planche: at, index });
+    };
+    if let Some(r) = rapport {
+        if !(r.is_finite() && r > 0.0) {
+            return Err(ErreurEdition::RapportInvalide(r));
+        }
+    }
+    let mut suite = o.clone();
+    suite.contenu = Contenu::Carte {
+        source: source.clone(),
+        reglages: reglages.clone().normalise(),
+    };
+    if let Some(r) = rapport {
+        if (o.w / o.h - r).abs() > 1e-9 {
+            let aire = o.w * o.h;
+            let (cx, cy) = (o.x + o.w / 2.0, o.y + o.h / 2.0);
+            suite.w = (aire * r).sqrt();
+            suite.h = (aire / r).sqrt();
+            suite.x = cx - suite.w / 2.0;
+            suite.y = cy - suite.h / 2.0;
+        }
+    }
+    if suite == *o {
+        return Ok(album.clone());
+    }
+    let mut s = s.clone();
+    s.objets[index] = suite;
+    Ok(avec_planche(album, at, Some(touche(s))))
+}
+
 fn add_dessin(
     album: &Album,
     at: usize,

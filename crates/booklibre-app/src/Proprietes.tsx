@@ -25,6 +25,8 @@ import { ReglageBloc } from "./ReglageBloc";
 import { Reglage } from "./album";
 import { TemplatePicker } from "./TemplatePicker";
 import { useAlertesDeLaPlanche } from "./LegendeQualite";
+import { CartePanneau } from "./CartePanneau";
+import type { InfosCarte, ReglagesCarte } from "./carte";
 
 /** La fiche d'une photo, lue une fois par photo ; rien tant qu'elle n'est pas
  *  là ou si le moteur ne la lit pas : le panneau n'invente pas ce qu'il ignore. */
@@ -83,6 +85,11 @@ export function Proprietes({
   onAjouterObjet,
   onAjouterOrnement,
   onAjouterSticker,
+  onAjouterCarte,
+  ajoutCarte,
+  objet,
+  carteVersion,
+  onCarte,
   onSupprimer,
   reliure,
   onFondDePage,
@@ -104,6 +111,16 @@ export function Proprietes({
   onAjouterObjet?: () => void;
   onAjouterOrnement?: (o: Ornement) => void;
   onAjouterSticker?: (s: Sticker) => void;
+  /** Poser la carte des photos (C-s4) ; absent quand le moteur ne répond pas. */
+  onAjouterCarte?: () => void;
+  /** Pourquoi la carte des photos ne dessinerait rien, ou `null` : elle se pose. */
+  ajoutCarte?: { raison: NonNullable<InfosCarte["raison"]> | null };
+  /** L'objet libre choisi sur la planche, ou rien. */
+  objet?: number | null;
+  /** Change quand les dessins des cartes ont été rechargés. */
+  carteVersion?: number;
+  /** Les réglages de la carte `index`, un pas d'annulation (C-s4). */
+  onCarte?: (index: number, r: ReglagesCarte, rapport: number | undefined) => void;
   /** Supprimer la planche affichée, comme le menu et la vue Planches : un
    *  pas d'annulation, ⌘Z la ramène (retours du 30/10). */
   onSupprimer?: () => void;
@@ -134,6 +151,8 @@ export function Proprietes({
   const lignes = legendeQualite([alertes]);
   const photoSpread = templateCapacity(spread.template) > 0;
   const alertesDeLaCase: Alerte[] = selected !== null ? (alertes[selected] ?? []) : [];
+  const carte = objet != null ? spread.objets?.[objet] : undefined;
+  const carteChoisie = carte?.type === "carte" && objet != null && onCarte ? carte : null;
 
   return (
     <aside className="props" aria-label={t("props.aria")}>
@@ -204,6 +223,18 @@ export function Proprietes({
       </dl>
 
       <hr className="props-filet" />
+
+      {carteChoisie && (
+        <>
+          <CartePanneau
+            album={album}
+            objet={carteChoisie}
+            version={carteVersion ?? 0}
+            onReglages={(r, rapport) => onCarte!(objet!, r, rapport)}
+          />
+          <hr className="props-filet" />
+        </>
+      )}
 
       {onFondDePage && onFondToutes && (
         <>
@@ -284,11 +315,11 @@ export function Proprietes({
           <h3 className="props-titre">{t("props.reglages")}</h3>
           <ReglageBloc src={slot.src} onCommit={onReglage} />
         </section>
-      ) : (
+      ) : carteChoisie ? null : (
         <p className="props-aide">{t("props.photo.aucune")}</p>
       )}
 
-      {(onAjouterObjet || onAjouterOrnement || onAjouterSticker) && (
+      {(onAjouterObjet || onAjouterOrnement || onAjouterSticker || onAjouterCarte) && (
         <>
           <hr className="props-filet" />
           <h3 className="props-titre">{t("props.ajouter")}</h3>
@@ -296,6 +327,17 @@ export function Proprietes({
             {onAjouterObjet && (
               <button className="btn-second" onClick={onAjouterObjet} title={t("objet.ajouter.titre")}>
                 {t("objet.ajouter")}
+              </button>
+            )}
+            {onAjouterCarte && ajoutCarte && (
+              <button
+                className="btn-second"
+                onClick={onAjouterCarte}
+                disabled={ajoutCarte.raison !== null}
+                aria-describedby={ajoutCarte.raison !== null ? "carte-ajout-raison" : undefined}
+                title={t("carte.ajouter.titre")}
+              >
+                {t("carte.ajouter")}
               </button>
             )}
             {onAjouterOrnement && onAjouterSticker && (
@@ -306,6 +348,11 @@ export function Proprietes({
               />
             )}
           </div>
+          {onAjouterCarte && ajoutCarte?.raison && (
+            <p id="carte-ajout-raison" className="props-aide">
+              {t(`carte.raison.${ajoutCarte.raison}`)}
+            </p>
+          )}
         </>
       )}
 

@@ -34,7 +34,7 @@ cargo build --release
 # tubes hérités pourraient ne pas suivre.
 app_exe="target/release/booklibre-app"
 [ -f "$app_exe" ] || app_exe="$app_exe.exe"
-"$PY" scripts/serveur-mcp-sonde.py --outils 52 -- "$app_exe" --mcp
+"$PY" scripts/serveur-mcp-sonde.py --outils 55 -- "$app_exe" --mcp
 # Le serveur MCP compris : `crates/booklibre-mcp/tests/serveur.rs` lance le
 # binaire et lui parle en stdio, outil par outil, refus compris.
 cargo test --workspace

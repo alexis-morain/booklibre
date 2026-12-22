@@ -362,6 +362,19 @@ fn jouer(geste: &str, a: &Album, g: &Value) -> Result<Value, ErreurEdition> {
             flottant(g, "dy"),
             &geometrie(a),
         )),
+        "add_carte" => alb(ed::add_carte(
+            a,
+            usz(g, "at"),
+            &rect(arg(g, "page")),
+            flottant(g, "rapport"),
+        )),
+        "set_carte" => alb(ed::set_carte(
+            a,
+            usz(g, "at"),
+            usz(g, "index"),
+            &en::<booklibre_core::carte::ReglagesCarte>(arg(g, "reglages")),
+            g.get("rapport").and_then(Value::as_f64),
+        )),
         "set_objet" => alb(ed::set_objet(
             a,
             usz(g, "at"),

@@ -26,6 +26,7 @@ import {
   templateForCount,
   titreDuLivre,
 } from "./album";
+import { ReglagesCarte } from "./carte";
 import { couleurValide } from "./couleur";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
 import { ObjetColle } from "./pressePapier";
@@ -852,6 +853,124 @@ export function nudgeObjet(
   const tenu = retenirAuPli(bouge, objet.angle ?? 0, g, coteDe(objet, g));
   if (tenu.x === objet.x && bouge.y === objet.y) return album;
   return setObjet(album, at, index, { ...bouge, x: tenu.x });
+}
+
+/**
+ * Poser la carte des photos de l'album sur une page (C-s4). **Elle prend la
+ * page entière** : la plus grande boîte au rapport du dessin qui tient dans
+ * `page` (la boîte de contenu de la page visée), centrée, comme la page
+ * « Destinations » de la composition. Le rapport arrive en nombre : le dessin
+ * dépend des photos sur le disque, que le moteur lit (`carteInfos`). Miroir de
+ * `edition::add_carte`.
+ */
+export function addCarte(album: Album, at: number, page: Rect, rapport: number): Album {
+  const spread = album.spreads[at];
+  if (!spread || !(Number.isFinite(rapport) && rapport > 0)) return album;
+  const w = Math.min(page.w, page.h * rapport);
+  const h = w / rapport;
+  const objet: Objet = {
+    x: page.x + (page.w - w) / 2,
+    y: page.y + (page.h - h) / 2,
+    w,
+    h,
+    type: "carte",
+    source: "photos",
+  };
+  return withSpread(album, at, touched({ ...spread, objets: [...(spread.objets ?? []), objet] }));
+}
+
+/** Ce que serde écrit d'un réglage : sans ses défauts. Un lieu garde la forme
+ *  qu'il a (un lieu sans réglage reste une entrée vide). */
+function vueSerde(r: ReglagesCarte | undefined): ReglagesCarte {
+  const v = r ?? {};
+  const o: ReglagesCarte = {};
+  if (v.palette != null && v.palette !== "papier") o.palette = v.palette;
+  if (v.forme != null && v.forme !== "goutte") o.forme = v.forme;
+  if (v.taille_mm != null && v.taille_mm !== 6) o.taille_mm = v.taille_mm;
+  if (v.couleur_epingle != null) o.couleur_epingle = v.couleur_epingle;
+  if (v.noms === false) o.noms = false;
+  if (v.relier != null) o.relier = v.relier;
+  if (v.cadrage != null) o.cadrage = { lat: v.cadrage.lat, lon: v.cadrage.lon, demi_km: v.cadrage.demi_km };
+  const lieux = Object.keys(v.lieux ?? {}).sort();
+  if (lieux.length) {
+    o.lieux = {};
+    for (const id of lieux) {
+      const l = v.lieux![id];
+      o.lieux[id] = {
+        ...(l.masque ? { masque: true } : {}),
+        ...(l.nom != null ? { nom: l.nom } : {}),
+      };
+    }
+  }
+  return o;
+}
+
+/** Les réglages qu'un geste écrit (C-s4) : sans leurs défauts, sans lieu qui
+ *  n'a aucun réglage, sans nom fait de blancs. Miroir de
+ *  `carte::ReglagesCarte::normalise`. */
+export function normaliserReglages(r: ReglagesCarte | undefined): ReglagesCarte {
+  const o = vueSerde(r);
+  if (o.lieux) {
+    for (const id of Object.keys(o.lieux)) {
+      const l = o.lieux[id];
+      if (l.nom != null && l.nom.trim() === "") delete l.nom;
+      if (!l.masque && l.nom == null) delete o.lieux[id];
+    }
+    if (!Object.keys(o.lieux).length) delete o.lieux;
+  }
+  return o;
+}
+
+const memeJson = (a: unknown, b: unknown): boolean => {
+  const trie = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(trie)
+      : v && typeof v === "object"
+        ? Object.fromEntries(
+            Object.keys(v as object)
+              .sort()
+              .map((k) => [k, trie((v as Record<string, unknown>)[k])]),
+          )
+        : v;
+  return JSON.stringify(trie(a)) === JSON.stringify(trie(b));
+};
+
+/**
+ * Les réglages d'une carte (C-s4), normalisés. Quand le dessin change de forme
+ * (un lieu masqué déplace le cadrage automatique), `rapport` est le nouveau :
+ * la boîte le prend **autour du même centre et à la même surface**, pour que
+ * des réglages successifs ne la rétrécissent jamais. Les mêmes réglages et le
+ * même rapport : l'album est rendu tel quel. Miroir de `edition::set_carte`.
+ */
+export function setCarte(
+  album: Album,
+  at: number,
+  index: number,
+  reglages: ReglagesCarte,
+  rapport?: number,
+): Album {
+  const spread = album.spreads[at];
+  const o = spread?.objets?.[index];
+  if (!spread || !o || o.type !== "carte") return album;
+  if (rapport !== undefined && !(Number.isFinite(rapport) && rapport > 0)) return album;
+  const net = normaliserReglages(reglages);
+  const { reglages: _avant, ...sans } = o;
+  void _avant;
+  const suite: Objet = { ...sans, ...(Object.keys(net).length ? { reglages: net } : {}) } as Objet;
+  if (rapport !== undefined && Math.abs(o.w / o.h - rapport) > 1e-9) {
+    const aire = o.w * o.h;
+    const cx = o.x + o.w / 2;
+    const cy = o.y + o.h / 2;
+    suite.w = Math.sqrt(aire * rapport);
+    suite.h = Math.sqrt(aire / rapport);
+    suite.x = cx - suite.w / 2;
+    suite.y = cy - suite.h / 2;
+  }
+  const memeBoite = suite.x === o.x && suite.y === o.y && suite.w === o.w && suite.h === o.h;
+  if (memeBoite && memeJson(vueSerde(o.reglages), net)) return album;
+  const objets = spread.objets!.slice();
+  objets[index] = suite;
+  return withSpread(album, at, touched({ ...spread, objets }));
 }
 
 /** Remplacer un objet libre, boîte et angle compris. Le seul chemin par lequel

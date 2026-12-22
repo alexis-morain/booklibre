@@ -39,6 +39,8 @@ import {
   addOrnement,
   addPhoto,
   addSticker,
+  addCarte,
+  setCarte,
   changeTemplate,
   daterLegendes,
   dedaterLegendes,
@@ -962,6 +964,48 @@ geste("set_objet", "setObjet", (a, p) => alb(a, setObjet(a, p.at, p.index, p.obj
   { album: "objets", args: { at: 2, index: 7, objet: BLOC }, erreur: "object_out_of_range" },
   { album: "objets", args: { at: 1, index: 0, objet: BLOC }, erreur: "object_out_of_range", note: "planche sans objet" },
   { album: "objets", args: { at: 99, index: 0, objet: BLOC }, erreur: "spread_out_of_range" },
+]);
+
+// ---- la carte (C-s4) ---------------------------------------------------------
+
+/** L'album « objets » portant deux cartes sur sa planche 1 : celle des photos,
+ *  sans réglage, et une carte de voyage en sépia avec un lieu sans réglage
+ *  (un fichier réparé à la main). */
+const AVEC_CARTES: Album = (() => {
+  const a: Album = JSON.parse(JSON.stringify(ALBUMS.objets));
+  a.spreads[1].objets = [
+    ...(a.spreads[1].objets ?? []),
+    { x: 120, y: 30, w: 80, h: 50, type: "carte", source: "photos" },
+    { x: 20, y: 40, w: 90, h: 45, type: "carte", debut: 0, fin: 3, reglages: { palette: "sepia", lieux: { "@1.00,2.00": {} } } },
+  ];
+  return a;
+})();
+const N1 = (ALBUMS.objets.spreads[1].objets ?? []).length;
+
+geste("add_carte", "addCarte", (a, p) => alb(a, addCarte(a, p.at, p.page, p.rapport)), [
+  { album: "objets", args: { at: 1, page: PAGE_G, rapport: 1.6 }, note: "plus large que haute : la largeur de la page" },
+  { album: "objets", args: { at: 1, page: PAGE_D, rapport: 0.5 }, note: "plus haute que large : la hauteur de la page" },
+  { album: "objets", args: { at: 2, page: PAGE_D, rapport: 1 }, note: "sur une planche qui porte déjà des objets" },
+  { album: "objets", args: { at: 1, page: PAGE_G, rapport: 0 }, erreur: "invalid_ratio" },
+  { album: "objets", args: { at: 99, page: PAGE_G, rapport: 1 }, erreur: "spread_out_of_range" },
+]);
+
+geste("set_carte", "setCarte", (a, p) => alb(a, setCarte(a, p.at, p.index, p.reglages, p.rapport)), [
+  { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: { palette: "nuit", forme: "disque_numerote", taille_mm: 9 } } },
+  {
+    entree: AVEC_CARTES,
+    args: { at: 1, index: N1, reglages: { palette: "papier", taille_mm: 6, noms: true, couleur_epingle: "#aa3300", lieux: { "JP:Kyoto@35.02,135.75": { masque: true }, "@1.00,2.00": { nom: "  " }, "@3.00,4.00": { masque: false } } } },
+    note: "les défauts, un nom blanc et un lieu sans réglage disparaissent",
+  },
+  { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: { relier: false, noms: false, cadrage: { lat: 35, lon: 135.5, demi_km: 40 } } } },
+  { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: {}, rapport: 2 }, note: "un autre rapport : même centre, même surface" },
+  { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: {}, rapport: 1.6 }, note: "le rapport de la boîte : inchangé" },
+  { entree: AVEC_CARTES, args: { at: 1, index: N1 + 1, reglages: { palette: "sepia", lieux: { "@1.00,2.00": {} } } }, note: "les réglages bruts du fichier : le lieu sans réglage s'élague quand même" },
+  { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: { palette: "papier", noms: true } }, note: "rien que des défauts, sur une carte sans réglage : inchangé" },
+  { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: {}, rapport: -1 }, erreur: "invalid_ratio" },
+  { album: "objets", args: { at: 2, index: 0, reglages: {} }, erreur: "not_a_map" },
+  { album: "objets", args: { at: 2, index: 9, reglages: {} }, erreur: "object_out_of_range" },
+  { album: "objets", args: { at: 99, index: 0, reglages: {} }, erreur: "spread_out_of_range" },
 ]);
 
 geste("set_objet_texte", "setObjetTexte", (a, p) => alb(a, setObjetTexte(a, p.at, p.index, p.texte)), [
