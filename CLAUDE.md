@@ -672,7 +672,7 @@ puis `Dessin::pour_le_rendu` (les repères deviennent un calque), lu par l'émet
 même encre, qui masque le filet des moitiés coupées ; `ornement_op` n'a pas bougé, PDF
 d'ornements identique à `main` à l'octet) et par l'écran (`--dump-cartes`, commande `cartes`,
 `/__dev/cartes`, `carte.ts` ; DOM `<svg>` et canvas `Path2D` sur la même chaîne). L'encre de
-chaque calque vit dans `carte::Role::encre`, nulle part ailleurs. Le PDF lit `voyage.json` à
+chaque calque vit dans la table des palettes (`carte::palette`, C-s3a), nulle part ailleurs. Le PDF lit `voyage.json` à
 `album.root` seulement si une planche porte une carte ; sans voyage, une carte ne peint rien et
 n'échoue pas, le prévol dit `carte_vide` (avertissement). **Couture du monde** : au milieu du
 plus grand vide de longitudes **entre les étapes** (`centre_du_monde`), pas la médiane : sur un
@@ -723,7 +723,7 @@ jambe : les « crans en escalier » de la carte Mauritanie) ; sans photo située
 `Err(Raison)` nommée. Les heures des photos (naïves) se lisent en UTC, ce qui ne fausse que la
 vitesse d'un saut. **Les épingles** : `Dessin::avec_epingles(itineraire, largeur_page_mm,
 &ReglagesEpingles, mesure)` pose un calque `Role::Epingles` (goutte, disque, disque numéroté ;
-6 mm, défaut ; `Forme`), des `Texte` (numéros, noms, encre dans `RoleTexte::encre`) et
+6 mm, défaut ; `Forme`), des `Texte` (numéros, noms, encre de la palette) et
 `noms_tus`, **dans le dessin**, tout en mm de page puis ramené en mm de dessin (une épingle a une
 taille d'impression, la boîte se redimensionne). **Regroupement (D5)** : paire la plus proche
 d'abord (égalité : l'ordre du voyage) tant que deux épingles sont à moins d'un diamètre plus la
@@ -735,11 +735,36 @@ photographiés d'abord, droite/gauche/dessus/dessous, dans la carte et sans touc
 d'une carte de voyage ; le PDF les lit (`pdf::carte_textes_op`, face de l'album, corps à
 l'échelle de la boîte, tournés comme un bloc libre) et l'écran aussi (`carte.ts::TexteCarte`,
 `peindreCarte(…, police)`, `<text>` du DOM). **Rien n'est encore branché dans l'album** : la source
-« photos » de `Contenu::Carte`, les réglages et le schéma sont à C-s3 (le 7 est à S-s1). Rendu pour
+« photos » de `Contenu::Carte` et le schéma sont à C-s3b (le 7 est à S-s1). Rendu pour
 les yeux (sans trait, plus une variante `-relie` en goutte à 180 mm) : `BOOKLIBRE_CARTE_PHOTOS=<dossier> cargo test -p booklibre-core --lib
 le_rendu_des_cartes_de_photos -- --include-ignored` (lit `~/Pictures/{booklibre-demo-japon,Mauritania
 2019,Corsica 2013}`, SVG et `chiffres.json` ; `rsvg-convert` pour les PNG, dont la police n'est pas
 celle qui mesure, donc un nom peut y frôler son épingle).
+
+**Palettes et réglages (C-s3a, `core::carte::{palette, reglages}`), sans schéma.** **Un seul chemin
+du rendu** : `carte::reglages::rendre(itineraire, plage, &ReglagesCarte, &Page)` (réglages appliqués,
+`dessiner_cadre`, épingles si `Itineraire::des_photos` sinon repères, puis `Dessin::peindre`), appelé par
+`carte::dessin_d_une_carte`, que lisent le PDF (`dessin_de_carte`) et l'écran (`dessins_de_l_album`), tous
+deux **avec les réglages par défaut** tant que `Contenu::Carte` ne les porte pas (C-s3b). **Palettes**
+(`Palette` : `papier` défaut, `encre_noire`, `sepia`, `nuit`, `theme`) résolues en `Encres` (une encre par
+calque et par texte) : Papier est la carte d'avant au caractère près, sans fond (empreintes d'or et PDF
+inchangés) ; Nuit et Sépia posent une mer, `Role::Fond` (dernier de l'énumération : les codes des autres ne
+bougent pas), rectangle de la vue **en premier calque** ; Thème dérive de **`album.cover.fond`**
+(`carte::accent_de`, jamais `album.theme`), Papier sans couverture. Un nom tient 4,5:1 sur la terre et la
+mer, un numéro sur son épingle, une épingle 3:1 sur la terre (test sur les cinq palettes et les couvertures
+des thèmes livrés) ; une couleur d'épingle choisie garde un numéro lisible (`encre_lisible`). Les encres
+sont des `String` dans le dessin ; l'empreinte ne les lit pas, mais lit la mer. **`ReglagesCarte`** (serde,
+additif, `{}` par défaut) : `palette`, `forme`, `taille_mm` (6, bornée 2..20 au rendu), `couleur_epingle`,
+`noms`, `relier` (absent : l'itinéraire décide), `cadrage` (`{lat, lon, demi_km}` : centre et moitié du
+plus grand côté ; niveau par la diagonale ; rapport du cadrage automatique, la boîte ne change pas de forme ;
+une étape hors du cadre n'a pas de repère), `lieux` (identifiant → `{masque, nom}`). **Identifiant de lieu**
+(`Lieu::id`, CONTEXT.md) : `JP:Kyoto@35.02,135.75` (ville GeoNames), `@20.52,-13.05` (sans nom, première
+photo), `etape:<nom>@lat,lon` (voyage). Un lieu masqué sort du cadrage automatique ; les trajets d'un voyage
+qui le touchent partent avec lui, les autres sont renumérotés, sa trace reste. Écran : `carte.ts` n'a rien
+appris (le calque `fond` est un calque rempli de plus) ; parité tenue par
+`pdf::la_palette_du_dessin_est_celle_du_flux` et `carte.test.ts`. Planches pour les yeux :
+`BOOKLIBRE_CARTE_PALETTES=<dossier> cargo test -p booklibre-core --lib les_planches_des_palettes --
+--include-ignored` (une planche par palette sur les trois jeux, Thème à l'accent de Vacances).
 
 **La météo et les chiffres (P-s6).** *Météo* : `Legendes::meteo` (additif, faux et absent
 par défaut ; vrai dans `legendes_par_defaut`, donc à la première composition d'un voyage),

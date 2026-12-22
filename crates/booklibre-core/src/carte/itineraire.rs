@@ -33,6 +33,12 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 /// Un lieu de l'itinéraire : une étape de voyage, ou un groupe de photos.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lieu {
+    /// **L'identifiant stable du lieu** ([`id_de_ville`], [`id_de_point`],
+    /// [`id_d_etape`]) : ce que les réglages de la carte nomment pour masquer
+    /// ou renommer un lieu (C-s3a). Il ne dépend que de la ville GeoNames, ou
+    /// d'une position arrondie au centième de degré, jamais du rang : un lieu
+    /// garde son identifiant quand d'autres photos s'ajoutent.
+    pub id: String,
     /// Le nom (la ville GeoNames d'un groupe) ; vide quand aucune ville ne
     /// le nomme.
     pub nom: String,
@@ -63,6 +69,27 @@ pub struct Itineraire {
     /// trajet par paire de lieux qui se suivent : un lieu revisité n'ajoute rien,
     /// donc pas de gerbe en étoile.
     pub relie: bool,
+    /// L'itinéraire vient des photos (épingles), pas d'un voyage (repères).
+    pub des_photos: bool,
+}
+
+/// L'identifiant d'un lieu nommé par une ville GeoNames : son pays, son nom et
+/// sa position dans le gazetteer, au centième de degré (`JP:Kyoto@35.02,135.75`).
+/// Deux Saint-Pierre ne se confondent pas, et le gazetteer ne bouge pas.
+pub fn id_de_ville(c: &crate::places::City) -> String {
+    format!("{}:{}@{:.2},{:.2}", c.country, c.name, c.lat, c.lon)
+}
+
+/// L'identifiant d'un lieu sans nom : la position de sa première photo, au
+/// centième de degré (`@20.52,-13.05`).
+pub fn id_de_point(lat: f64, lon: f64) -> String {
+    format!("@{lat:.2},{lon:.2}")
+}
+
+/// L'identifiant d'une étape de voyage : son nom et sa position
+/// (`etape:Lisbonne@38.72,-9.14`).
+pub fn id_d_etape(nom: &str, lat: f64, lon: f64) -> String {
+    format!("etape:{nom}@{lat:.2},{lon:.2}")
 }
 
 impl Itineraire {
@@ -80,6 +107,7 @@ impl Itineraire {
                 .etapes
                 .iter()
                 .map(|e| Lieu {
+                    id: id_d_etape(&e.nom, e.lieu.lat, e.lieu.lon),
                     nom: e.nom.clone(),
                     lat: e.lieu.lat,
                     lon: e.lieu.lon,
@@ -93,6 +121,7 @@ impl Itineraire {
             ecartes: 0,
             vol_min_km: 0.0,
             relie: true,
+            des_photos: false,
         }
     }
 
@@ -151,6 +180,7 @@ impl Itineraire {
             ecartes,
             vol_min_km: SAUT_MIN_KM,
             relie: false,
+            des_photos: true,
         })
     }
 }
@@ -247,6 +277,10 @@ impl Groupe<'_> {
         let m = medoide(&self.photos);
         let (premiere, derniere) = (self.photos[0], self.photos[self.photos.len() - 1]);
         Lieu {
+            id: match self.ville {
+                Some(c) => id_de_ville(c),
+                None => id_de_point(premiere.lat, premiere.lon),
+            },
             nom: self.ville.map(|c| c.name.to_string()).unwrap_or_default(),
             lat: m.lat,
             lon: m.lon,
