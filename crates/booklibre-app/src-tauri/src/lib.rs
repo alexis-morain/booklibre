@@ -2112,7 +2112,10 @@ async fn choisir_un_dossier(
     .await
     .map_err(|e| e.to_string())?;
     choisi
-        .map(|c| c.into_path().map_err(|e| format!("dossier illisible : {e}")))
+        .map(|c| {
+            c.into_path()
+                .map_err(|e| format!("dossier illisible : {e}"))
+        })
         .transpose()
 }
 
@@ -4400,7 +4403,10 @@ mod tests {
 
         // Ce que le motif de la saveur mas charge (`default*.json`) ne nomme
         // pas l'updater ; `maj.json`, qui le nomme, n'y répond pas.
-        for commune in ["capabilities/default.json", "capabilities/default-bureau.json"] {
+        for commune in [
+            "capabilities/default.json",
+            "capabilities/default-bureau.json",
+        ] {
             assert!(
                 !fichier(commune).contains("updater"),
                 "{commune} nomme l'updater"
@@ -4427,7 +4433,10 @@ mod tests {
         let commune = lire("default.json");
         assert!(commune.get("platforms").is_none());
         let texte = commune["permissions"].to_string();
-        assert!(!texte.contains("process:") && !texte.contains("updater:"), "{texte}");
+        assert!(
+            !texte.contains("process:") && !texte.contains("updater:"),
+            "{texte}"
+        );
     }
 
     /// Le renommage en Booklibre (R-s1) ne touche que le nom visible. Trois
@@ -4533,7 +4542,10 @@ mod tests {
         };
         let en = strings(&fichier("locales/en.lproj/InfoPlist.strings"));
         let fr = strings(&fichier("locales/fr.lproj/InfoPlist.strings"));
-        assert_eq!(plist(&fichier("Info.macos.plist")).replace("&apos;", "'"), en);
+        assert_eq!(
+            plist(&fichier("Info.macos.plist")).replace("&apos;", "'"),
+            en
+        );
         assert!(en.contains("For example"), "{en}");
         assert!(fr.contains("Par exemple"), "{fr}");
         // The example names the folder the import really writes to.
