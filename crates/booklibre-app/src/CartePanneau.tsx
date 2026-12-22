@@ -402,7 +402,9 @@ function Cadreur({
       <div
         ref={boite}
         className={"carte-cadreur" + (geste ? " en-geste" : "")}
-        style={{ aspectRatio: `${vw} / ${vh}` }}
+        // Le rapport du dessin, à 260 px de haut au plus : la boîte rétrécit
+        // en largeur plutôt que d'écraser la carte.
+        style={{ aspectRatio: `${vw} / ${vh}`, width: `min(100%, ${Math.round((260 * vw) / vh)}px)` }}
         role="application"
         tabIndex={cadrage ? 0 : -1}
         aria-label={t("carte.cadrage")}
