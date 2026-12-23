@@ -51,6 +51,22 @@ describe("la composition", () => {
       />,
     );
 
+  it("d'un album recomposé ne prétend pas avoir copié des photos", () => {
+    const html = renderToStaticMarkup(
+      <Composition
+        lignes={[]}
+        photos={null}
+        titre="Corse"
+        estDate={false}
+        sousTitre="Carré 21 · Vacances"
+        onAnnuler={() => {}}
+      />,
+    );
+    expect(html).toContain("Corse");
+    expect(html).not.toContain("Photos copiées");
+    expect(html).not.toContain("Nouvel album");
+  });
+
   it("se lit comme une progression et ne coche que ce qui est fait", () => {
     const html = rendre(["scan: 20 photos", "analyze: 10/20"]);
     expect(html).toContain('role="progressbar"');

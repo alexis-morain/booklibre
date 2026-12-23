@@ -1369,6 +1369,8 @@ async fn build_album_from_folder(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<BuiltAlbum, String> {
+    #[cfg(target_os = "ios")]
+    let _composition = arrivage::COMPOSITION.lock().await;
     let langue = langue_de(&langue)?;
     let theme = match theme {
         None => None,
@@ -1445,6 +1447,11 @@ async fn build_album_from_folder(
     .map_err(|e| e.to_string())?
     .map_err(|e| {
         booklibre_core::log::line(&format!("composition en échec : {e:#}"));
+        // Annulée ou en échec, elle ne laisse rien sur l'iPhone, même arrêtée
+        // après l'écriture d'`album.json` : cet album-là n'a été montré à
+        // personne. `out` est neuf (`dossier_libre`), jamais un album d'avant.
+        #[cfg(target_os = "ios")]
+        let _ = std::fs::remove_dir_all(&out);
         format!("{e:#}")
     })?;
 
@@ -3773,6 +3780,10 @@ pub fn run() {
             photos_importer,
             #[cfg(target_os = "ios")]
             arrivage::arrivage_choisir,
+            #[cfg(target_os = "ios")]
+            arrivage::arrivage_reprendre,
+            #[cfg(target_os = "ios")]
+            arrivage::composition_reprendre,
             #[cfg(target_os = "ios")]
             arrivage::arrivage_annuler,
             #[cfg(target_os = "ios")]

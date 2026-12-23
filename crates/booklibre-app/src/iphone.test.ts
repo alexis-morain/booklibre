@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Arrivage } from "./bridge";
 import { setLangue } from "./i18n";
 import {
   estIphone,
@@ -8,10 +7,12 @@ import {
   nomCourt,
   noteDuTheme,
   phraseArrivage,
-  relireArrivage,
-  retenirArrivage,
+  relireChoix,
+  retenirChoix,
+  type ChoixRetenu,
 } from "./iphone";
 import { buildStage } from "./progression";
+import { memeAlbum } from "./recents";
 
 const LIGNES = [
   "scan: 20 photos",
@@ -66,18 +67,37 @@ describe("un choix de photos", () => {
     removeItem: (k: string) => void boite.delete(k),
   };
 
-  it("survit à un rechargement de la page, pas à la composition", () => {
-    const a = { dossier: "/Photos/2019-06", photos: 20 } as Arrivage;
-    expect(relireArrivage(ou)).toBeNull();
-    retenirArrivage(a, ou);
-    expect(relireArrivage(ou)).toEqual(a);
-    retenirArrivage(null, ou);
-    expect(relireArrivage(ou)).toBeNull();
+  it("survit à un rechargement de la page, avec son étape et ses réglages", () => {
+    const livre = {
+      etape: "composition",
+      arrivage: { dossier: "/Photos/2019-06", photos: 20 },
+      echecs: [{ nom: "a.heic", motif: "format-non-lu" }],
+      format: "portrait-a4",
+      theme: "vacances",
+    } as ChoixRetenu;
+    expect(relireChoix(ou)).toBeNull();
+    for (const c of [livre, { etape: "copie" } as const]) {
+      retenirChoix(c, ou);
+      expect(relireChoix(ou)).toEqual(c);
+    }
+    retenirChoix(null, ou);
+    expect(relireChoix(ou)).toBeNull();
   });
 
   it("illisible, se redemande", () => {
-    ou.setItem("iphone.arrivage", "{");
-    expect(relireArrivage(ou)).toBeNull();
+    for (const v of ["{", "{}", '{"etape":"livre"}']) {
+      ou.setItem("iphone.choix", v);
+      expect(relireChoix(ou)).toBeNull();
+    }
+  });
+});
+
+describe("un album récent", () => {
+  it("se reconnaît sur iPhone quand le conteneur change d'adresse", () => {
+    const [a, b] = ["/App/A1/Documents/Albums/juin-1", "/App/B2/Documents/Albums/juin-1"];
+    expect(memeAlbum(a, b, true)).toBe(true);
+    expect(memeAlbum(a, b, false)).toBe(false);
+    expect(memeAlbum(a, "/App/B2/Documents/Albums/mai-1", true)).toBe(false);
   });
 });
 

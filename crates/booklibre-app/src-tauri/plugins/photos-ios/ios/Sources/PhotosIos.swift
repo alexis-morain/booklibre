@@ -199,7 +199,8 @@ class PhotosIosPlugin: Plugin {
     guard let demande, copie == nil else { return ensuite() }
     guard !sources.isEmpty else {
       ensuite()
-      return repondre(Choix(annule: true))
+      // Un dossier de Fichiers sans image n'est pas un renoncement.
+      return repondre(Choix(annule: demande.source != "fichiers"))
     }
     let canal = demande.progres
     let c = Copie(
@@ -299,11 +300,14 @@ extension PhotosIosPlugin: UIDocumentPickerDelegate {
 
   private static func source(_ url: URL) -> Source {
     Source(nom: url.lastPathComponent) { cible, suite in
+      let coordination = NSFileCoordinator()
+      let arret = Progress(totalUnitCount: 1)
+      arret.cancellationHandler = { coordination.cancel() }
       DispatchQueue.global(qos: .userInitiated).async {
         // Coordonnée : un fichier d'iCloud Drive se télécharge d'abord.
         var refus: NSError?
         var resultat: Result<Copiee, Error>?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &refus) { lu in
+        coordination.coordinate(readingItemAt: url, options: [], error: &refus) { lu in
           resultat = Result {
             let vers = cible(url.pathExtension)
             try FileManager.default.copyItem(at: lu, to: vers)
@@ -312,7 +316,7 @@ extension PhotosIosPlugin: UIDocumentPickerDelegate {
         }
         suite(resultat ?? .failure(refus ?? SansImage() as Error))
       }
-      return nil
+      return arret
     }
   }
 }

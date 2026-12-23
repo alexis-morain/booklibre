@@ -402,6 +402,10 @@ aarch64-apple-ios`. Icônes iOS : `scripts/icone.sh`, fond papier `#F6F2E9`, apl
 `src-tauri/plugins/photos-ios` (Swift) ne fait que copier vers un dossier d'attente, quatre à la
 fois, une photo en échec nommée sans arrêter les autres ; il n'a **aucune commande pour le
 JavaScript** : la fenêtre appelle `arrivage_choisir|annuler|abandonner`, qui l'appellent.
+**iOS tue et recharge la page pendant que le Rust continue** : l'étape vit en `sessionStorage`
+(`retenirChoix`), et la page revenue attend `arrivage_reprendre` ou `composition_reprendre`, qui
+tiennent sur deux verrous (`CHOIX`, `COMPOSITION`) ; rien ne s'efface sous une composition. Se
+prouve au simulateur par `kill -9` du processus `WebContentExtension`.
 `booklibre_core::arrivage` décide du reste, testé sans iPhone : noms `0001-IMG_0001.HEIC` (l'ordre
 du choix, deux `IMG_0001` possibles), dossier `Documents/Photos/2019-06`, date et lieux relus dans
 le fichier rangé, déplacé à l'octet. Un dossier sans album porte `.arrivage` et s'efface au choix

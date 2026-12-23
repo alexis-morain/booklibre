@@ -100,7 +100,7 @@ pub fn nom_de_fichier(rang: usize, nom_origine: &str) -> String {
     } else {
         propre
     };
-    format!("{:04}-{}", rang + 1, raccourci(propre))
+    format!("{:04}-{propre}", rang + 1)
 }
 
 /// Un nom trop long perd la fin de son radical, jamais son extension.
@@ -192,7 +192,7 @@ pub fn ranger(
     let mut admises: Vec<(&Arrivee, crate::meta::PhotoMeta)> = Vec::new();
     for a in arrivees {
         // L'extension du nom rangé est celle que `scan` lira.
-        if crate::scan::admise(Path::new(&nom_de_fichier(0, &a.nom))) {
+        if crate::scan::admise(Path::new(&nom_de_fichier(0, &raccourci(&a.nom)))) {
             admises.push((a, crate::meta::read(&a.chemin)));
         } else {
             echecs.push(Echec {
@@ -215,7 +215,7 @@ pub fn ranger(
 
     let mut rangees = Vec::new();
     for (rang, (a, _)) in admises.iter().enumerate() {
-        let cible = dossier.join(nom_de_fichier(rang, &a.nom));
+        let cible = dossier.join(nom_de_fichier(rang, &raccourci(&a.nom)));
         match deplacer(&a.chemin, &cible) {
             Ok(()) => rangees.push(cible),
             Err(e) => echecs.push(Echec {
@@ -475,9 +475,14 @@ mod tests {
 
     #[test]
     fn un_nom_trop_long_garde_son_extension() {
-        let n = nom_de_fichier(0, &format!("{}.HEIC", "é".repeat(300)));
-        assert!(n.len() <= 255 && n.ends_with("é.HEIC"), "{n}");
-        assert!(crate::scan::admise(Path::new(&n)) || crate::heic::system().is_none());
+        let b = Bac::neuf("long");
+        let nom = format!("{}.jpg", "é".repeat(300));
+        let a = b.arrive(0, &nom, &jpeg("2019:06:08 10:00:00"));
+        let r = ranger(&b.photos(), &[a], vec![], Langue::Fr).unwrap().0;
+        let n = noms(&r.unwrap().dossier).remove(0);
+        assert!(n.len() <= 255 && n.ends_with("é.jpg"), "{n}");
+        // L'import de Photos sur Mac, qui partage cette règle, ne coupe rien.
+        assert!(nom_de_fichier(0, &nom).ends_with(&nom));
     }
 
     /// Un choix sans suite s'efface ; un dossier composé, un dossier posé par

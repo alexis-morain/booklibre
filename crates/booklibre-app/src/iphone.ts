@@ -1,6 +1,6 @@
 // L'iPhone (i3) : ce que ses écrans calculent, sans rien dessiner.
 
-import type { Arrivage } from "./bridge";
+import type { Arrivage, EchecArrivage } from "./bridge";
 import { langue, t, type Cle } from "./i18n";
 
 /** L'app iPhone, ou un navigateur qui se fait passer pour elle : c'est ainsi
@@ -15,25 +15,38 @@ export const surIphone =
   typeof navigator !== "undefined" &&
   estIphone(navigator.userAgent);
 
-const CLE_ARRIVAGE = "iphone.arrivage";
+const CLE_CHOIX = "iphone.choix";
 type Stockage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/** iOS peut tuer la page d'une app en arrière-plan et la recharger : le choix
- *  de photos y survit. `sessionStorage`, parce qu'il s'efface avec l'app, comme
- *  le dossier sans album qu'elle balaie au choix suivant. */
-export function retenirArrivage(a: Arrivage | null, ou: Stockage = globalThis.sessionStorage): void {
+/** Où en est la création : la copie court, le livre se choisit, il se compose. */
+export type ChoixRetenu =
+  | { etape: "copie" }
+  | {
+      etape: "livre" | "composition";
+      arrivage: Arrivage;
+      echecs: EchecArrivage[];
+      format: string;
+      theme: string | null;
+    };
+
+/** iOS peut tuer la page d'une app en arrière-plan et la recharger : la
+ *  création y survit, et le Rust finit ce qu'il a commencé. `sessionStorage`,
+ *  parce qu'il s'efface avec l'app, comme le dossier sans album qu'elle balaie
+ *  au choix suivant. */
+export function retenirChoix(c: ChoixRetenu | null, ou: Stockage = globalThis.sessionStorage): void {
   try {
-    if (a) ou.setItem(CLE_ARRIVAGE, JSON.stringify(a));
-    else ou.removeItem(CLE_ARRIVAGE);
+    if (c) ou.setItem(CLE_CHOIX, JSON.stringify(c));
+    else ou.removeItem(CLE_CHOIX);
   } catch {
     // Sans stockage, un rechargement redemande les photos.
   }
 }
 
-export function relireArrivage(ou: Stockage = globalThis.sessionStorage): Arrivage | null {
+export function relireChoix(ou: Stockage = globalThis.sessionStorage): ChoixRetenu | null {
   try {
-    const a = JSON.parse(ou.getItem(CLE_ARRIVAGE) ?? "null") as Arrivage | null;
-    return typeof a?.dossier === "string" ? a : null;
+    const c = JSON.parse(ou.getItem(CLE_CHOIX) ?? "null") as ChoixRetenu | null;
+    if (c?.etape === "copie") return c;
+    return typeof c?.arrivage?.dossier === "string" ? c : null;
   } catch {
     return null;
   }

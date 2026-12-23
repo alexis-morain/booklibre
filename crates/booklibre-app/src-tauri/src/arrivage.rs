@@ -6,18 +6,22 @@ use booklibre_core::arrivage::{self, Arrivage, Arrivee, Echec};
 use booklibre_core::maison;
 use booklibre_photos_ios::{PhotosIos, Progres, Source};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{ipc::Channel, AppHandle, Emitter, Manager};
+use std::sync::atomic::{AtomicU32, Ordering};
+use tauri::{async_runtime::Mutex, ipc::Channel, AppHandle, Emitter, Manager};
 
-/// Un choix à la fois : le second effacerait l'attente du premier.
-static OCCUPE: AtomicBool = AtomicBool::new(false);
+// iOS peut tuer la page et la recharger pendant que le Rust, lui, continue.
+// Ces deux verrous disent à la page revenue ce qui court encore : elle les
+// attend, puis lit le résultat que la page morte n'a pas reçu.
 
-struct Tenu;
-impl Drop for Tenu {
-    fn drop(&mut self) {
-        OCCUPE.store(false, Ordering::Release);
-    }
-}
+/// Un choix à la fois. Dedans, la réponse du dernier.
+static CHOIX: Mutex<Option<Result<Reponse, String>>> = Mutex::const_new(None);
+
+/// Tenu pendant une composition : rien n'efface alors de dossier de photos.
+pub static COMPOSITION: Mutex<()> = Mutex::const_new(());
+
+/// Chaque choix a son dossier d'attente : une copie annulée qui finit en
+/// retard n'écrit pas dans celui du suivant.
+static NUMERO: AtomicU32 = AtomicU32::new(0);
 
 fn dossiers() -> Result<(PathBuf, PathBuf), String> {
     let photos = maison::dossier_des_photos().ok_or("dossier des photos introuvable")?;
@@ -29,8 +33,10 @@ fn dossiers() -> Result<(PathBuf, PathBuf), String> {
 }
 
 /// Ce que l'écran reçoit d'un choix.
-#[derive(serde::Serialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct Reponse {
+    /// La personne a refermé le sélecteur, ou arrêté la copie.
+    annule: bool,
     /// `None` : rien n'est choisi, ou rien n'a pu être copié.
     arrivage: Option<Arrivage>,
     /// Les photos perdues, dites même quand il n'en reste aucune.
@@ -45,16 +51,45 @@ pub async fn arrivage_choisir(
     langue: String,
     app: AppHandle,
 ) -> Result<Reponse, String> {
-    if OCCUPE.swap(true, Ordering::Acquire) {
-        return Err("un choix de photos est déjà en cours".into());
-    }
-    let _tenu = Tenu;
+    let mut dernier = CHOIX
+        .try_lock()
+        .map_err(|_| "un choix de photos est déjà en cours")?;
+    *dernier = None;
+    let r = choisir(source, langue, app).await;
+    *dernier = Some(r.clone());
+    r
+}
+
+/// La suite d'un choix lancé par une page qu'iOS a rechargée : attend qu'il
+/// finisse, et rend sa réponse. Rien en cours ni en attente : choix annulé.
+#[tauri::command]
+pub async fn arrivage_reprendre() -> Result<Reponse, String> {
+    CHOIX.lock().await.take().unwrap_or(Ok(Reponse {
+        annule: true,
+        arrivage: None,
+        echecs: Vec::new(),
+    }))
+}
+
+/// La suite d'une composition lancée par une page qu'iOS a rechargée : attend
+/// qu'elle finisse, et rend l'album sorti de ce dossier, s'il y en a un.
+#[tauri::command]
+pub async fn composition_reprendre(
+    dossier: String,
+    app: AppHandle,
+) -> Result<Option<String>, String> {
+    let _finie = COMPOSITION.lock().await;
+    crate::album_existant(dossier, app)
+}
+
+async fn choisir(source: Source, langue: String, app: AppHandle) -> Result<Reponse, String> {
     let langue = crate::langue_de(&langue)?;
     let (photos, albums) = dossiers()?;
     // Le dossier temporaire du conteneur : même volume que `Documents/`, donc
     // ranger est un renommage. Vidé d'abord de ce qu'un arrêt y aurait laissé.
-    let attente = std::env::temp_dir().join("arrivage");
-    let _ = std::fs::remove_dir_all(&attente);
+    let attentes = std::env::temp_dir().join("arrivage");
+    let _ = std::fs::remove_dir_all(&attentes);
+    let attente = attentes.join(NUMERO.fetch_add(1, Ordering::Relaxed).to_string());
     std::fs::create_dir_all(&attente).map_err(|e| e.to_string())?;
 
     let emetteur = app.clone();
@@ -68,9 +103,10 @@ pub async fn arrivage_choisir(
         .state::<PhotosIos<tauri::Wry>>()
         .choisir(source, &attente.to_string_lossy(), progres)
         .await;
+    let annule = matches!(&choix, Ok(c) if c.annule);
     let rangement = match choix {
         Err(e) => Err(e),
-        Ok(c) if c.annule => Ok((None, Vec::new())),
+        Ok(_) if annule => Ok((None, Vec::new())),
         Ok(c) => {
             let arrivees: Vec<Arrivee> = c
                 .photos
@@ -88,9 +124,14 @@ pub async fn arrivage_choisir(
                     motif: e.motif,
                 })
                 .collect();
+            // Un nouveau choix : ceux d'avant restés sans album s'effacent,
+            // sauf pendant une composition, dont le dossier n'a pas encore le sien.
+            let libre = COMPOSITION.try_lock().ok();
             tauri::async_runtime::spawn_blocking(move || {
-                // Un nouveau choix : ceux d'avant restés sans album s'effacent.
-                arrivage::balayer(&photos, &albums);
+                if libre.is_some() {
+                    arrivage::balayer(&photos, &albums);
+                }
+                drop(libre);
                 arrivage::ranger(&photos, &arrivees, echecs, langue)
             })
             .await
@@ -98,7 +139,7 @@ pub async fn arrivage_choisir(
             .and_then(|r| r.map_err(|e| e.to_string()))
         }
     };
-    let _ = std::fs::remove_dir_all(&attente);
+    let _ = std::fs::remove_dir_all(&attentes);
     let (arrivage, echecs) = rangement.inspect_err(|e| {
         booklibre_core::log::line(&format!("choix de photos en échec : {e}"));
     })?;
@@ -110,7 +151,11 @@ pub async fn arrivage_choisir(
             echecs.len()
         ));
     }
-    Ok(Reponse { arrivage, echecs })
+    Ok(Reponse {
+        annule,
+        arrivage,
+        echecs,
+    })
 }
 
 /// Arrête la copie en cours.
@@ -124,6 +169,7 @@ pub async fn arrivage_annuler(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn arrivage_abandonner(dossier: String) -> Result<bool, String> {
     let (photos, albums) = dossiers()?;
+    let _libre = COMPOSITION.lock().await;
     tauri::async_runtime::spawn_blocking(move || {
         arrivage::abandonner(&photos, &albums, Path::new(&dossier))
     })

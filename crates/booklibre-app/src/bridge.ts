@@ -237,8 +237,13 @@ export type Arrivage = {
   echecs: EchecArrivage[];
 };
 
-/** `arrivage` nul et `echecs` vide : la personne a refermé le sélecteur. */
-export type ReponseArrivage = { arrivage: Arrivage | null; echecs: EchecArrivage[] };
+/** `annule` : la personne a refermé le sélecteur, ou arrêté la copie. */
+export type ReponseArrivage = {
+  annule: boolean;
+  arrivage: Arrivage | null;
+  echecs: EchecArrivage[];
+};
+const CHOIX_ANNULE: ReponseArrivage = { annule: true, arrivage: null, echecs: [] };
 
 export type SourcePhotos = "phototheque" | "fichiers";
 
@@ -262,18 +267,41 @@ export async function arrivageChoisir(
   if (!inTauri) {
     fauxAnnule = false;
     for (let i = 1; i <= FAUX_ARRIVAGE.photos; i += 1) {
-      if (fauxAnnule) return { arrivage: null, echecs: [] };
+      if (fauxAnnule) return CHOIX_ANNULE;
       progres(i, FAUX_ARRIVAGE.photos);
       await new Promise((r) => setTimeout(r, 22));
     }
-    return { arrivage: FAUX_ARRIVAGE, echecs: [] };
+    return { annule: false, arrivage: FAUX_ARRIVAGE, echecs: [] };
   }
+  return suivreCopie("arrivage_choisir", { source, langue: langue() }, progres);
+}
+
+/** La suite d'un choix lancé avant qu'iOS ne recharge la page. */
+export async function arrivageReprendre(
+  progres: (fait: number, total: number) => void,
+): Promise<ReponseArrivage> {
+  if (!inTauri) return CHOIX_ANNULE;
+  return suivreCopie("arrivage_reprendre", {}, progres);
+}
+
+/** La suite d'une composition lancée avant qu'iOS ne recharge la page : le
+ *  dossier de l'album une fois composé, `null` s'il n'y en a pas. */
+export async function compositionReprendre(dossier: string): Promise<string | null> {
+  if (!inTauri) return null;
+  return invoke<string | null>("composition_reprendre", { dossier });
+}
+
+async function suivreCopie(
+  commande: string,
+  args: Record<string, unknown>,
+  progres: (fait: number, total: number) => void,
+): Promise<ReponseArrivage> {
   const { listen } = await import("@tauri-apps/api/event");
   const off = await listen<{ fait: number; total: number }>("arrivage:progres", (e) =>
     progres(e.payload.fait, e.payload.total),
   );
   try {
-    return await invoke<ReponseArrivage>("arrivage_choisir", { source, langue: langue() });
+    return await invoke<ReponseArrivage>(commande, args);
   } finally {
     off();
   }

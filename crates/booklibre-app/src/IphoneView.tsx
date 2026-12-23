@@ -12,6 +12,7 @@ import {
   arrivageAbandonner,
   arrivageAnnuler,
   arrivageChoisir,
+  arrivageReprendre,
   formatsImprimables,
   listFormats,
   survolDossier,
@@ -19,6 +20,7 @@ import {
   type EchecArrivage,
   type FormatPreset,
   type Miniature,
+  type ReponseArrivage,
   type SourcePhotos,
 } from "./bridge";
 import { t } from "./i18n";
@@ -28,8 +30,8 @@ import {
   nomCourt,
   noteDuTheme,
   phraseArrivage,
-  relireArrivage,
-  retenirArrivage,
+  relireChoix,
+  retenirChoix,
 } from "./iphone";
 import type { RecentAlbum } from "./menu";
 import { formatsOfferts } from "./nouvelAlbum";
@@ -245,7 +247,8 @@ export function Composition({
   onAnnuler,
 }: {
   lignes: string[];
-  photos: number;
+  /** `null` : un album recomposé, dont les photos sont là depuis longtemps. */
+  photos: number | null;
   titre: string;
   /** Le titre vient-il des dates des photos ? */
   estDate: boolean;
@@ -255,7 +258,7 @@ export function Composition({
   const { pct, label } = buildStage(lignes);
   const { chapitres, tri } = faitsDeComposition(lignes);
   const faits: { nom: string; fait: boolean; compte?: string }[] = [
-    { nom: t("iphone.fait.copiees"), fait: true, compte: String(photos) },
+    { nom: t("iphone.fait.copiees"), fait: photos !== null, compte: String(photos) },
     {
       nom: t("iphone.fait.rangees"),
       fait: chapitres !== null,
@@ -268,7 +271,7 @@ export function Composition({
   ];
   return (
     <Ecran
-      titre={t("iphone.nouvel")}
+      titre={photos !== null ? t("iphone.nouvel") : undefined}
       gauche={
         <button className="iphone-nav-bouton" onClick={onAnnuler}>
           {t("iphone.annuler")}
@@ -278,7 +281,8 @@ export function Composition({
     >
       <Titre>{titre}</Titre>
       <p className="iphone-doux iphone-sous">
-        {sousTitre}. {t(estDate ? "iphone.titre.note" : "iphone.titre.note.defaut")}
+        {sousTitre}.
+        {photos !== null && ` ${t(estDate ? "iphone.titre.note" : "iphone.titre.note.defaut")}`}
       </p>
       <Jauge pct={pct} libelle={label.charAt(0).toUpperCase() + label.slice(1)} />
       <ul className="iphone-faits">
@@ -306,29 +310,38 @@ export type Creation = {
 /** De l'accueil à la composition : ce que l'iPhone montre sans album ouvert. */
 export function IphoneAccueil({
   building,
+  album,
   erreur,
   recents,
   onCreer,
+  onReprendre,
   onAnnulerComposition,
   onEffacerErreur,
   onRecent,
 }: {
   building: string[] | null;
+  /** L'album ouvert, quand c'est lui qui se recompose. */
+  album: Album | null;
   /** Le bandeau d'erreur d'App, déjà dessiné. */
   erreur: ReactNode;
   recents: RecentAlbum[];
   onCreer: (c: Creation) => void;
+  /** Une composition partie avant qu'iOS ne recharge la page. */
+  onReprendre: (dossier: string) => void;
   onAnnulerComposition: () => void;
   onEffacerErreur: () => void;
   onRecent: (dir: string) => void;
 }) {
+  // Ce que faisait la page avant qu'iOS ne la recharge.
+  const [retenu] = useState(relireChoix);
+  const livre = retenu && retenu.etape !== "copie" ? retenu : null;
   // `total: 0` : le sélecteur est ouvert, rien n'est encore choisi.
   const [copie, setCopie] = useState<{ fait: number; total: number } | null>(null);
-  const [arrivage, setArrivage] = useState<Arrivage | null>(() => relireArrivage());
-  const [echecs, setEchecs] = useState<EchecArrivage[]>([]);
+  const [arrivage, setArrivage] = useState<Arrivage | null>(livre?.arrivage ?? null);
+  const [echecs, setEchecs] = useState<EchecArrivage[]>(livre?.echecs ?? []);
   const [panne, setPanne] = useState<string | null>(null);
-  const [format, setFormat] = useState("carre-21");
-  const [theme, setTheme] = useState<string | null>(null);
+  const [format, setFormat] = useState(livre?.format ?? "carre-21");
+  const [theme, setTheme] = useState<string | null>(livre?.theme ?? null);
   const [formats, setFormats] = useState<FormatPreset[]>([]);
   const [miniatures, setMiniatures] = useState<Miniature[]>([]);
   const themes = useThemes();
@@ -340,11 +353,31 @@ export function IphoneAccueil({
     );
   }, []);
 
-  // Rien à reprendre une fois la composition partie : l'album sera dans la liste.
+  const repris = useRef(false);
+  useEffect(() => {
+    if (repris.current) return;
+    repris.current = true;
+    if (retenu?.etape === "copie") void recevoir(arrivageReprendre);
+    if (retenu?.etape === "composition") onReprendre(retenu.arrivage.dossier);
+    // Une fois, au retour de la page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Effacé par `adopt` (App.tsx), quand l'album s'ouvre.
+  const enCopie = copie !== null;
   const enComposition = building !== null;
   useEffect(() => {
-    retenirArrivage(enComposition ? null : arrivage);
-  }, [arrivage, enComposition]);
+    if (enCopie) retenirChoix({ etape: "copie" });
+    else if (arrivage)
+      retenirChoix({
+        etape: enComposition ? "composition" : "livre",
+        arrivage,
+        echecs,
+        format,
+        theme,
+      });
+    else retenirChoix(null);
+  }, [enCopie, enComposition, arrivage, echecs, format, theme]);
 
   const dossier = arrivage?.dossier;
   useEffect(() => {
@@ -360,20 +393,22 @@ export function IphoneAccueil({
     };
   }, [dossier]);
 
-  const choisir = async (source: SourcePhotos) => {
+  const recevoir = async (
+    demander: (progres: (fait: number, total: number) => void) => Promise<ReponseArrivage>,
+  ) => {
     if (copie) return;
     onEffacerErreur();
     setPanne(null);
     setEchecs([]);
     setCopie({ fait: 0, total: 0 });
     try {
-      const r = await arrivageChoisir(source, (fait, total) => setCopie({ fait, total }));
+      const r = await demander((fait, total) => setCopie({ fait, total }));
       setEchecs(r.echecs);
       if (r.arrivage) {
         setFormat("carre-21");
         setTheme(null);
         setArrivage(r.arrivage);
-      } else if (r.echecs.length > 0) {
+      } else if (!r.annule) {
         setPanne(t("iphone.aucune"));
       }
     } catch {
@@ -383,6 +418,8 @@ export function IphoneAccueil({
       setCopie(null);
     }
   };
+  const choisir = (source: SourcePhotos) =>
+    recevoir((progres) => arrivageChoisir(source, progres));
 
   const renoncer = () => {
     if (arrivage) void arrivageAbandonner(arrivage.dossier).catch(() => {});
@@ -394,14 +431,16 @@ export function IphoneAccueil({
   const titre = arrivage?.titre ?? t("iphone.titre.defaut");
 
   if (building) {
-    const nomTheme = themes.find((x) => x.id === theme);
+    const recompose = arrivage ? null : album;
+    const nomTheme = themes.find((x) => x.id === (recompose ? recompose.theme : theme));
+    const nomFormat = recompose ? formatDe(recompose) : nomCourt(format);
     return (
       <Composition
         lignes={building}
-        photos={arrivage?.photos ?? 0}
-        titre={titre}
+        photos={arrivage?.photos ?? null}
+        titre={recompose?.title ?? titre}
         estDate={!!arrivage?.titre}
-        sousTitre={[nomCourt(format), nomTheme ? nomDuTheme(nomTheme) : t("theme.aucun")].join(" · ")}
+        sousTitre={[nomFormat, nomTheme ? nomDuTheme(nomTheme) : t("theme.aucun")].join(" · ")}
         onAnnuler={onAnnulerComposition}
       />
     );
@@ -522,7 +561,6 @@ export function IphoneAlbum({
   const themes = useThemes();
   const geom = spreadGeometry(album);
   const theme = themes.find((x) => x.id === album.theme);
-  const { w, h } = album.trim_mm;
   // Les alertes que le relevé sait sans lire de pixels : trop petite, floue.
   const aVoir = album.spreads.map((s) => {
     const rects = slotsFor(s.template, s.slots.length, geom);
@@ -544,8 +582,7 @@ export function IphoneAlbum({
         <div className="iphone-album-infos">
           <Titre>{album.title}</Titre>
           <p className="iphone-doux">
-            {nomCourt(FORMATS_PAR_TAILLE[`${Math.round(w)}x${Math.round(h)}`] ?? "") ||
-              `${Math.round(w)} × ${Math.round(h)} mm`}
+            {formatDe(album)}
             {" · "}
             {t("iphone.pages", { n: album.spreads.length * 2 })}
             {theme && (
@@ -591,6 +628,12 @@ export function IphoneAlbum({
 }
 
 const RIEN = () => {};
+
+/** Le nom court du format d'un album, ou sa taille. */
+function formatDe(album: Album): string {
+  const [w, h] = [Math.round(album.trim_mm.w), Math.round(album.trim_mm.h)];
+  return nomCourt(FORMATS_PAR_TAILLE[`${w}x${h}`] ?? "") || `${w} × ${h} mm`;
+}
 
 /** Le nom d'un format depuis la taille que l'album garde. */
 const FORMATS_PAR_TAILLE: Record<string, string> = {

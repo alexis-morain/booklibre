@@ -41,6 +41,7 @@ import {
   chargeStickers,
   chargeThemes,
   listPrinters,
+  compositionReprendre,
   onBuildProgress,
   colophonSpread,
   gardeSpread,
@@ -211,7 +212,7 @@ import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
 import { IphoneAccueil, IphoneAlbum, Retour } from "./IphoneView";
-import { surIphone } from "./iphone";
+import { retenirChoix, surIphone } from "./iphone";
 import { buildStage } from "./progression";
 import { ApercuFidele } from "./pdfview";
 import { forgetPdfs } from "./raster";
@@ -771,6 +772,8 @@ export default function App() {
     setRetouche(false);
     setFidele(false);
     forgetPdfs();
+    // La création aboutit : la page de l'iPhone n'a plus rien à reprendre.
+    if (surIphone) retenirChoix(null);
     // The browser harness's « __dev__ » album never enters the list.
     if (inTauri && result.dir) {
       setRecents(pushRecent({ dir: result.dir, title: result.album.title }));
@@ -1224,6 +1227,24 @@ export default function App() {
       setBuilding(null);
     }
   }, [adopt, openRecent]);
+
+  /** Sur iPhone, la composition qu'une page rechargée avait lancée : le Rust
+   *  l'a poursuivie, on l'attend, puis on ouvre son album. */
+  const reprendreComposition = useCallback(async (dossier: string) => {
+    setBuilding([]);
+    const off = await onBuildProgress((line) =>
+      setBuilding((b) => (b ? [...b, line] : [line])),
+    );
+    try {
+      const dir = await compositionReprendre(dossier);
+      if (dir) await openRecent(dir);
+    } catch (e) {
+      setError(fault(t("erreur.compo"), e));
+    } finally {
+      off();
+      setBuilding(null);
+    }
+  }, [openRecent]);
 
   /** Ouvrir le panneau Recomposer. Enregistrer d'abord : le moteur
    *  recompose `album.json`, donc l'album tel qu'il est sur le disque, et le
@@ -2880,6 +2901,8 @@ export default function App() {
     return (
       <IphoneAccueil
         building={building}
+        album={album}
+        onReprendre={(dossier) => void reprendreComposition(dossier)}
         erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
         recents={inTauri ? recents : []}
         onCreer={(c) =>
