@@ -88,9 +88,10 @@ with.
   with the reason. Nothing is recomposed; only the line breaks follow. A
   title prints every character the typeface draws, Zażółć included.
 
-Six page formats out of the box (21×21, 30×30, A4 portrait and landscape,
-28×21, 20×25 cm). The command line also takes any size you type in
-millimetres; the app sticks to the six. A composed album can switch to
+Eleven page formats out of the box. Eight can be ordered from the app (21×21
+and 29×29 cm; A4, US Letter and A5, portrait and landscape); 30×30, 28×21 and
+20×25 cm stay in the command line, which also takes any size you type in
+millimetres. A composed album can switch to
 another format without being recomposed: same spreads, same order, same
 photos, same crops. Only the layouts whose photos would no longer fit their
 cells are replaced, the change is listed before you apply it, and ⌘Z undoes

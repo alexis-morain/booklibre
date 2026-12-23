@@ -146,8 +146,13 @@ sur la page des releases.
   printer?" writes one plain PDF with a 3 mm bleed. An album in a size Peecho does not sell keeps its
   size and its pages, and exports that plain PDF. Lulu and Prodigi stay in the command line and the
   MCP server.
-- New album offers the three sizes you can order: 21 cm square, A4 portrait and A4 landscape. The
-  others stay in the command line, and albums already made in them open and export as before.
+- New album offers the eight sizes you can order: 21 and 29 cm square, and A4, US Letter and A5 in
+  portrait and landscape. 30 cm square, 28 × 21 and 20 × 25 cm stay in the command line, and albums
+  already made in them open and export as before.
+- The spine is as thick as Peecho's own, by binding and size. A book too thin for a title on its
+  spine says so in Order and prints without one.
+- The price in Order is an estimate with shipping and tax included when the tax is known, and says
+  so; otherwise it shows the price before tax and says that tax is added on the payment page.
 
 ### Removed
 

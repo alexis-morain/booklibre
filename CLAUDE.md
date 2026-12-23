@@ -210,7 +210,8 @@ règle du prévol est `imposition`.
 
 **Un seuil réglé pour taire une règle ne mesure rien (08/09).** **`zone_sure` avertit au lieu de bloquer**, et c'est la mesure qui l'a
 décidé : la ligne de base d'une légende vaut `bleed + marge × CAPTION_SAFE`, soit la
-moitié de la marge du format — 7,00 mm sur cinq formats, 6,75 sur `portrait-20x25` —, donc
+moitié de la marge du format — de 6,75 mm sur `portrait-20x25` à 10 sur `carre-30`, 7,00 sur le
+carré 21, les A4 et les A5 —, donc
 ni la raccourcir ni changer de gabarit ne la déplace, et le remède affiché était faux quoi
 qu'on décide du reste. Bloquante, la règle refusait **tout album légendé** chez Prodigi et
 Lulu. Molle, les vrais chiffres entrent (10 chez Peecho et Prodigi, 12,7 chez Lulu), et ce
@@ -1042,7 +1043,7 @@ MD5 et SHA-256 sont écrits à la main dans
 crate de hachage et n'en gagne pas.
 
 **Peecho est le profil d'un seul fichier** (`printer.rs`, `peecho`, le défaut de l'app, de la CLI et du MCP ;
-`formats` : carré 21, A4 portrait et paysage) :
+`formats` : carré 21 et 29, A4, Lettre et A5 dans les deux sens) :
 première page la couverture avant, dernière la quatrième, l'intérieur entre les deux, dos
 fabriqué par Peecho (`Dos::Fourni`, `cover::dos_fourni` rend son titre, son fond et son encre).
 `rogne_exacte` fait sortir **toutes** les pages à la rogne exacte, sans fond perdu ni décalage
@@ -1142,12 +1143,17 @@ la table connaît ; aucun pays en dur. Les règles du titre du dos (`verifier_ti
 caractères, largeur en Arial 16 au plus la hauteur moins 20 mm, jamais coupé) et celles de
 l'adresse de paiement y vivent aussi.
 
+**Les A5 gardent 14 mm de marge** (`pdf::geometry`) : en proportion ils tomberaient à 9,9 mm et leur
+légende à 4,9 mm de la coupe. Le colophon s'y replie entre deux mots (`colophon::replier`) et le titre
+de garde peut descendre à 6,2 pt ; aucun autre format n'y arrive.
+
 **Deux comptes de pages.** L'acheteur voit les pages intérieures ; le relais reçoit celles du PDF,
 couverture comprise (`relais::pages_du_pdf`, intérieures + 2) et ses bornes se lisent de même
 (`commande.ts::bornesInterieures`).
 
-**Le prix ne se calcule pas** (`prixEnClair`) : TTC s'il est rendu ; sinon livre et livraison HT,
-dits comme tels. `null` n'est jamais zéro. C'est le prix d'un exemplaire en euros : la quantité et
+**Le prix ne se calcule pas** (`prixEnClair`) : TTC s'il est rendu, dit « Total estimé » et le montant
+définitif renvoyé à la page de paiement ; sinon livre et livraison HT, avec la TVA qui s'y ajoute, jamais
+dits le total. Aucun taux dans l'app. `null` n'est jamais zéro. C'est le prix d'un exemplaire en euros : la quantité et
 la monnaie se choisissent sur la page de Peecho, comme l'adresse, que l'app ne voit pas.
 Les demandes sont comptées (300 par jour et par connexion, puis 429) : `guichetDesPrix` attend
 que le choix se pose, garde chaque réponse, et ne réessaie jamais seul.
@@ -1552,7 +1558,7 @@ sur neuf planches) : ce qu'un rendu peint est du décor, marqué objet par objet
 
 **La géométrie a une seule source** (`gabarit.rs`, dump lu par le TS via `geometrie.ts`).
 Restent portés et sous parité : fenêtres de recadrage, `coverSheet`, `gardeLayout`, et
-l'assemblage de la scène, épinglé objet par objet sur neuf planches × six formats. Seule
+l'assemblage de la scène, épinglé objet par objet sur neuf planches, dans chaque format. Seule
 l'encre mesurée échappe, faute de fonte sous Vitest, et court la mesure synthétique des
 deux côtés. **Les deux fixtures se régénèrent** quand le dump ou la scène change
 (`--dump-geometry`, `scripts/fixture-scene.sh`) : leur fraîcheur est un test.
@@ -2353,8 +2359,8 @@ se parcourt au clavier** (un arrêt de tabulation, flèches, verticales d'une ra
 et marque `edited`. Les badges de case sont l'alerte de qualité (voir plus bas).
 
 **L'écran Nouvel album n'offre que ce qui s'imprime, et ne laisse aucune colonne vide**
-(C1-C2). Trois formats, ceux de `printer::formats_imprimables` (les
-`formats` de Peecho, commande `formats_imprimables`) ; carré 30, 20 × 25, 28 × 21 et la taille libre restent à la
+(C1-C2). Huit formats, ceux de `printer::formats_imprimables` (les
+`formats` de Peecho, commande `formats_imprimables`) : carré 21 et 29, A4, Lettre et A5 dans les deux sens ; carré 30, 20 × 25, 28 × 21 et la taille libre restent à la
 CLI. Plus de rythme : `equilibree` part toujours, C3 rouvre le choix dans Recomposer. À
 droite, dès qu'un dossier est choisi : une couverture proposée (`nouvelAlbum.ts::couvertureProposee`,
 dite « aperçu », pas celle du Composer), la **visionneuse de format** et trois lignes
@@ -2381,7 +2387,7 @@ c'est ce test qui tient la table des familles historiques, seul endroit de l'app
 redit une forme du moteur. G et ⇧G lisent la même liste.
 
 **Recomposer ouvre un panneau, et c'est là que le format se change** (C3,
-`RecomposerView.tsx`, `recomposer.ts`). Les cinq formats de Nouvel album (le format
+`RecomposerView.tsx`, `recomposer.ts`). Les huit formats de Nouvel album (le format
 d'un album en 28 × 21 ou en taille libre s'y ajoute, coché, « non imprimable par
 Booklibre »), la `VisionneuseFormat` garnie des vignettes de l'album, la case « Moins de
 photos, plus grandes » (`aeree`), la phrase chiffrée des planches gardées, et le bouton.
