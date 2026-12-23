@@ -210,6 +210,9 @@ import { carnetAVenir, changerDeTheme, densiteChange, themeDe, type Theme } from
 import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
+import { IphoneAccueil, IphoneAlbum, Retour } from "./IphoneView";
+import { surIphone } from "./iphone";
+import { buildStage } from "./progression";
 import { ApercuFidele } from "./pdfview";
 import { forgetPdfs } from "./raster";
 import { Tourneur } from "./Feuilletage";
@@ -351,6 +354,10 @@ export default function App() {
   const [building, setBuilding] = useState<string[] | null>(null);
   // The end-of-build report; the book opens behind it, it dismisses once.
   const [bilan, setBilan] = useState<BuildBilan | null>(null);
+  /** Le temps de la dernière composition, que l'iPhone annonce. */
+  const [secondes, setSecondes] = useState<number | null>(null);
+  /** Sur iPhone, l'album s'ouvre sur sa fiche ; l'éditeur vient d'un geste. */
+  const [retouche, setRetouche] = useState(false);
   // Le rapport de l'import d'un voyage, tant que le bilan de sa composition
   // est à l'écran (P-s3). Il ne vaut que pour le dossier qu'il a écrit.
   const [voyageImporte, setVoyageImporte] = useState<RapportVoyage | null>(null);
@@ -760,6 +767,8 @@ export default function App() {
     setError(null);
     setStatus(null);
     setBilan(null);
+    setSecondes(null);
+    setRetouche(false);
     setFidele(false);
     forgetPdfs();
     // The browser harness's « __dev__ » album never enters the list.
@@ -1179,6 +1188,7 @@ export default function App() {
     setBuilding([]);
     setBusyTitle(null);
     setError(null);
+    const debut = performance.now();
     // Every line is kept: the counter lines drive the progress bar, the
     // named stages feed the visible log.
     const off = await onBuildProgress((line) =>
@@ -1194,6 +1204,7 @@ export default function App() {
       adopt(result.opened);
       setCuration(await fetchCuration().catch(() => []));
       setBilan(result.bilan);
+      setSecondes(Math.round((performance.now() - debut) / 1000));
       setVoyageImporte(voyageImporteRef.current?.dossier === dir ? voyageImporteRef.current : null);
       bilanRef.current = result.bilan;
       setVariantes(result.variantes ?? []);
@@ -2865,6 +2876,22 @@ export default function App() {
     );
   }
 
+  if (surIphone && (!album || building)) {
+    return (
+      <IphoneAccueil
+        building={building}
+        erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
+        recents={inTauri ? recents : []}
+        onCreer={(c) =>
+          void createAlbum(c.dossier, c.format, 48, RYTHME_DE_CREATION, c.titre, false, c.theme)
+        }
+        onAnnulerComposition={() => void cancelBuild()}
+        onEffacerErreur={() => setError(null)}
+        onRecent={(dir) => void openRecent(dir)}
+      />
+    );
+  }
+
   if (!album || building) {
     return (
       <>
@@ -2954,6 +2981,24 @@ export default function App() {
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (surIphone && !retouche) {
+    const vers = (i: number) => {
+      setBilan(null);
+      setRetouche(true);
+      setIndex(i);
+    };
+    return (
+      <IphoneAlbum
+        album={album}
+        secondes={secondes}
+        erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
+        onAlbums={() => void closeAlbum()}
+        onFeuilleter={() => vers(COVER)}
+        onPlanche={vers}
+      />
     );
   }
 
@@ -3315,6 +3360,7 @@ export default function App() {
         />
       )}
       <div className="app-main">
+      {surIphone && <Retour vers={album.title} onRetour={() => setRetouche(false)} />}
       <Bar
         album={album}
         canUndo={(hist?.past.length ?? 0) > 0}
@@ -4945,61 +4991,6 @@ function CouvertureProposee({
       <figcaption className="setup-hint">{t("setup.couverture.apercu")}</figcaption>
     </figure>
   );
-}
-
-/**
- * The engine's progress lines, read into a bar and a stage label. The
- * analysis phase streams counts, so the bar moves all along the longest
- * stretch instead of freezing at « analyse ».
- */
-function buildStage(lines: string[]): { pct: number; label: string } {
-  let pct = 2;
-  let label = t("stage.lecture");
-  for (const l of lines) {
-    let p = 0;
-    let lab = "";
-    const count = l.match(/^analyze: (\d+)\/(\d+)/);
-    if (l.startsWith("scan:")) {
-      p = 4;
-      lab = t("stage.scan");
-    } else if (count) {
-      const [, i, n] = count;
-      p = 5 + (65 * Number(i)) / Math.max(1, Number(n));
-      lab = t("stage.analyse.n", { i, n });
-    } else if (l.startsWith("analyze:")) {
-      p = 70;
-      lab = t("stage.analyse");
-    } else if (l.startsWith("junk:") || l.startsWith("note:")) {
-      p = 72;
-      lab = t("stage.parasites");
-    } else if (l.startsWith("dedup:")) {
-      p = 76;
-      lab = t("stage.dedup");
-    } else if (l.startsWith("thinning:")) {
-      p = 80;
-      lab = t("stage.eclaircissage");
-    } else if (l.startsWith("chapters:")) {
-      p = 84;
-      lab = t("stage.chapitres");
-    } else if (l.startsWith("layout:")) {
-      p = 88;
-      lab = t("stage.layout");
-    } else if (l.startsWith("pinned:")) {
-      p = 90;
-      lab = t("stage.pinned");
-    } else if (l.startsWith("curation:")) {
-      p = 92;
-      lab = t("stage.curation");
-    } else if (l.startsWith("pdf:")) {
-      p = 96;
-      lab = t("stage.pdf");
-    }
-    if (p >= pct) {
-      pct = p;
-      label = lab;
-    }
-  }
-  return { pct, label };
 }
 
 function BuildProgress({

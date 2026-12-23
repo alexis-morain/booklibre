@@ -4,6 +4,7 @@
 
 pub mod analyze;
 pub mod apercu;
+pub mod arrivage;
 pub mod audit;
 pub mod banc;
 pub mod bascule;

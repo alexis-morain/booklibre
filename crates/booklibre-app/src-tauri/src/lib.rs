@@ -4,6 +4,8 @@
 
 #[cfg(not(feature = "mas"))]
 mod apercu;
+#[cfg(target_os = "ios")]
+mod arrivage;
 mod commande;
 mod photos;
 // Le pont et le serveur MCP n'existent que sur ordinateur (i2) : sur
@@ -274,6 +276,10 @@ fn open_album(path: String, state: State<'_, AppState>) -> Result<OpenedAlbum, S
 /// de la même séance (recomposition, dossier revu) : la copie reste celle
 /// d'avant ces gestes-là.
 fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<OpenedAlbum, String> {
+    // Un album récent de l'iPhone nomme le conteneur d'avant la mise à jour.
+    let path = booklibre_core::maison::chemin_actuel(Path::new(&path))
+        .to_string_lossy()
+        .into_owned();
     // Sous le bac à sable, l'accès aux photos s'ouvre avant toute lecture, et
     // reste ouvert tant que l'album l'est. Ailleurs, `ouvrir` ne fait rien.
     let acces = signet::ouvrir(&dossier_de_l_album(Path::new(&path)));
@@ -1448,6 +1454,9 @@ async fn build_album_from_folder(
     if let Err(e) = signet::poser(&out, &racine) {
         booklibre_core::log::line(&format!("marque-page : {e}"));
     }
+    // Les photos copiées sur l'iPhone ont leur album : plus rien ne les ôte.
+    #[cfg(target_os = "ios")]
+    booklibre_core::arrivage::adopter(&racine);
     let opened = open_album(out.to_string_lossy().to_string(), state)?;
     Ok(BuiltAlbum {
         opened,
@@ -3626,6 +3635,8 @@ pub fn run() {
     // tient la vie de l'app (i2).
     #[cfg(desktop)]
     let constructeur = constructeur.plugin(tauri_plugin_process::init());
+    #[cfg(target_os = "ios")]
+    let constructeur = constructeur.plugin(booklibre_photos_ios::init());
     constructeur
         .setup(|app| {
             // L'updater, hors de la version App Store : la règle 2.4.5(vii)
@@ -3760,6 +3771,12 @@ pub fn run() {
             photos_demander,
             photos_dossier_propose,
             photos_importer,
+            #[cfg(target_os = "ios")]
+            arrivage::arrivage_choisir,
+            #[cfg(target_os = "ios")]
+            arrivage::arrivage_annuler,
+            #[cfg(target_os = "ios")]
+            arrivage::arrivage_abandonner,
             voyage_chiffres,
             originaux_etat,
             originaux_remplacer,

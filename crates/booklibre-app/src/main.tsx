@@ -3,6 +3,10 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { installDemo } from "./demo";
 import { Frontiere } from "./Frontiere";
+import { surIphone } from "./iphone";
+
+// La taille de texte de Réglages, sur iPhone seulement (`styles.css`).
+document.documentElement.classList.toggle("iphone", surIphone);
 
 const racine = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 const app = (

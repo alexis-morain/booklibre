@@ -45,3 +45,7 @@ tauri-plugin-dialog = "2"
 booklibre-mcp = { path = "../../booklibre-mcp" }
 tauri-plugin-updater = "2.14.1"
 tauri-plugin-process = "2.3.1"
+
+# Le sélecteur de photos (i3), qui n'existe que sur l'iPhone.
+[target.'cfg(target_os = "ios")'.dependencies]
+booklibre-photos-ios = { path = "plugins/photos-ios" }

@@ -1,0 +1,602 @@
+// Les écrans de l'iPhone (i3) : choisir des photos, puis le format et le
+// thème, regarder l'album se composer, le trouver composé. Maquettes 2a à 2d.
+// La liste des albums, le feuilletage et la retouche au doigt sont i4 : d'ici
+// là, « Feuilleter » et un toucher sur une planche mènent à l'éditeur.
+//
+// Les tailles sont en `rem` : sur iPhone, la racine suit la taille de texte
+// choisie dans Réglages (`styles.css`, `html.iphone`).
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { slotsFor, spreadGeometry, type Album } from "./album";
+import {
+  arrivageAbandonner,
+  arrivageAnnuler,
+  arrivageChoisir,
+  formatsImprimables,
+  listFormats,
+  survolDossier,
+  type Arrivage,
+  type EchecArrivage,
+  type FormatPreset,
+  type Miniature,
+  type SourcePhotos,
+} from "./bridge";
+import { t } from "./i18n";
+import {
+  faitsDeComposition,
+  motifEnClair,
+  nomCourt,
+  noteDuTheme,
+  phraseArrivage,
+  relireArrivage,
+  retenirArrivage,
+} from "./iphone";
+import type { RecentAlbum } from "./menu";
+import { formatsOfferts } from "./nouvelAlbum";
+import { badgesDe, useReleve } from "./photos";
+import { MiniCouverture, MiniSpread } from "./PlanchesView";
+import { buildStage } from "./progression";
+import type { Theme } from "./theme";
+import { nomDuTheme } from "./ThemeChoix";
+import { useThemes } from "./useThemes";
+
+/** VoiceOver lit la progression, mais pas à chaque photo. */
+const ANNONCE_MS = 5000;
+
+/** Un écran : la barre du haut, le corps qui défile, le bas qui reste. */
+function Ecran({
+  gauche,
+  titre,
+  bas,
+  children,
+}: {
+  gauche?: ReactNode;
+  titre?: string;
+  bas?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <main className="iphone-ecran">
+      <header className="iphone-nav">
+        {gauche}
+        {titre && <span className="iphone-nav-titre">{titre}</span>}
+      </header>
+      <div className="iphone-corps">{children}</div>
+      {bas && <footer className="iphone-bas">{bas}</footer>}
+    </main>
+  );
+}
+
+/** Le bouton de retour, qui nomme l'écran où il mène. */
+export function Retour({ vers, onRetour }: { vers: string; onRetour: () => void }) {
+  return (
+    <button className="iphone-nav-bouton iphone-retour" onClick={onRetour}>
+      <svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true">
+        <path d="M 10 2 L 2 10 L 10 18" fill="none" stroke="currentColor" strokeWidth="2" />
+      </svg>
+      {vers}
+    </button>
+  );
+}
+
+/** Le titre d'un écran qui en remplace un autre : il prend le focus, sans quoi
+ *  VoiceOver resterait sur un bouton disparu. */
+function Titre({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  return (
+    <h1 ref={ref} tabIndex={-1} className="iphone-titre">
+      {children}
+    </h1>
+  );
+}
+
+function Jauge({ pct, libelle, compte }: { pct: number; libelle: string; compte?: string }) {
+  const dit = compte ? `${libelle}, ${compte}` : libelle;
+  const dernier = useRef(dit);
+  dernier.current = dit;
+  const [annonce, setAnnonce] = useState("");
+  useEffect(() => {
+    const m = setInterval(() => setAnnonce(dernier.current), ANNONCE_MS);
+    return () => clearInterval(m);
+  }, []);
+  return (
+    <div className="iphone-jauge">
+      <div
+        className="iphone-jauge-rail"
+        role="progressbar"
+        aria-label={libelle}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pct)}
+        aria-valuetext={dit}
+      >
+        <i style={{ width: `${pct}%` }} />
+      </div>
+      <p className="iphone-jauge-texte" aria-hidden="true">
+        <span>{libelle}</span>
+        {compte && <span className="iphone-doux">{compte}</span>}
+      </p>
+      <p className="sr-seul" aria-live="polite">
+        {annonce}
+      </p>
+    </div>
+  );
+}
+
+/** Les photos qui manquent, nommées : la personne croit les avoir ajoutées. */
+export function Absentes({ echecs }: { echecs: EchecArrivage[] }) {
+  if (echecs.length === 0) return null;
+  return (
+    <details className="iphone-absentes">
+      <summary>
+        {t(echecs.length === 1 ? "iphone.absentes.une" : "iphone.absentes", { n: echecs.length })}
+      </summary>
+      <ul>
+        {echecs.map((e, i) => (
+          <li key={i}>
+            <strong>{e.nom}</strong> <span>{motifEnClair(e.motif)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Le choix d'un format : cinq pages dessinées à l'échelle les unes des autres. */
+export function Formats({
+  formats,
+  choisi,
+  onChoisir,
+}: {
+  formats: FormatPreset[];
+  choisi: string;
+  onChoisir: (nom: string) => void;
+}) {
+  const plusGrand = Math.max(1, ...formats.flatMap((f) => [f.w, f.h]));
+  return (
+    <div className="iphone-formats" role="radiogroup" aria-label={t("iphone.format")}>
+      {formats.map((f) => (
+        <label key={f.name} className="iphone-format">
+          <input
+            type="radio"
+            name="iphone-format"
+            checked={f.name === choisi}
+            onChange={() => onChoisir(f.name)}
+          />
+          <span className="iphone-format-place" aria-hidden="true">
+            <span
+              className="iphone-format-page"
+              style={{
+                width: `calc(${f.w / plusGrand} * var(--cote))`,
+                height: `calc(${f.h / plusGrand} * var(--cote))`,
+              }}
+            />
+          </span>
+          <span className="iphone-format-nom">{nomCourt(f.name)}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** « Sans thème » puis les thèmes du moteur, chacun sur une photo choisie. */
+export function Themes({
+  themes,
+  choisi,
+  photos,
+  onChoisir,
+}: {
+  themes: Theme[];
+  choisi: string | null;
+  photos: Miniature[];
+  onChoisir: (id: string | null) => void;
+}) {
+  return (
+    <div className="iphone-themes" role="radiogroup" aria-label={t("iphone.theme")}>
+      {[null, ...themes].map((th, i) => {
+        const id = th?.id ?? null;
+        const note = noteDuTheme(id);
+        const photo = photos.length > 0 ? photos[i % photos.length] : undefined;
+        return (
+          <label key={id ?? "aucun"} className="iphone-theme">
+            <input
+              type="radio"
+              name="iphone-theme"
+              checked={id === choisi}
+              onChange={() => onChoisir(id)}
+            />
+            <span
+              className={"iphone-theme-vignette" + (th?.carnet ? " carnet" : "")}
+              style={{ background: th?.pages_fonds?.[0] }}
+              aria-hidden="true"
+            >
+              {photo && <img src={photo.url} alt="" />}
+            </span>
+            <span className="iphone-theme-texte">
+              <span className="iphone-theme-nom">{th ? nomDuTheme(th) : t("theme.aucun")}</span>
+              {note && <span className="iphone-note">{note}</span>}
+            </span>
+            <span className="iphone-rond" aria-hidden="true" />
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function Coche({ fait }: { fait: boolean }) {
+  return (
+    <svg className="iphone-coche" viewBox="0 0 20 20" aria-hidden="true">
+      {fait && (
+        <path d="M 4 10.5 L 8.5 15 L 16 6" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      )}
+    </svg>
+  );
+}
+
+/** L'album qui se compose (2c). Trois faits, cochés quand le moteur les dit. */
+export function Composition({
+  lignes,
+  photos,
+  titre,
+  estDate,
+  sousTitre,
+  onAnnuler,
+}: {
+  lignes: string[];
+  photos: number;
+  titre: string;
+  /** Le titre vient-il des dates des photos ? */
+  estDate: boolean;
+  sousTitre: string;
+  onAnnuler: () => void;
+}) {
+  const { pct, label } = buildStage(lignes);
+  const { chapitres, tri } = faitsDeComposition(lignes);
+  const faits: { nom: string; fait: boolean; compte?: string }[] = [
+    { nom: t("iphone.fait.copiees"), fait: true, compte: String(photos) },
+    {
+      nom: t("iphone.fait.rangees"),
+      fait: chapitres !== null,
+      compte:
+        chapitres === null
+          ? undefined
+          : t(chapitres === 1 ? "iphone.chapitre" : "iphone.chapitres", { n: chapitres }),
+    },
+    { nom: t("iphone.fait.doublons"), fait: tri },
+  ];
+  return (
+    <Ecran
+      titre={t("iphone.nouvel")}
+      gauche={
+        <button className="iphone-nav-bouton" onClick={onAnnuler}>
+          {t("iphone.annuler")}
+        </button>
+      }
+      bas={<p className="iphone-note">{t("iphone.ouverte")}</p>}
+    >
+      <Titre>{titre}</Titre>
+      <p className="iphone-doux iphone-sous">
+        {sousTitre}. {t(estDate ? "iphone.titre.note" : "iphone.titre.note.defaut")}
+      </p>
+      <Jauge pct={pct} libelle={label.charAt(0).toUpperCase() + label.slice(1)} />
+      <ul className="iphone-faits">
+        {faits
+          .filter((f) => f.fait)
+          .map((f) => (
+            <li key={f.nom}>
+              <Coche fait />
+              <span>{f.nom}</span>
+              {f.compte && <span className="iphone-doux">{f.compte}</span>}
+            </li>
+          ))}
+      </ul>
+    </Ecran>
+  );
+}
+
+export type Creation = {
+  dossier: string;
+  format: string;
+  titre: string;
+  theme: string | null;
+};
+
+/** De l'accueil à la composition : ce que l'iPhone montre sans album ouvert. */
+export function IphoneAccueil({
+  building,
+  erreur,
+  recents,
+  onCreer,
+  onAnnulerComposition,
+  onEffacerErreur,
+  onRecent,
+}: {
+  building: string[] | null;
+  /** Le bandeau d'erreur d'App, déjà dessiné. */
+  erreur: ReactNode;
+  recents: RecentAlbum[];
+  onCreer: (c: Creation) => void;
+  onAnnulerComposition: () => void;
+  onEffacerErreur: () => void;
+  onRecent: (dir: string) => void;
+}) {
+  // `total: 0` : le sélecteur est ouvert, rien n'est encore choisi.
+  const [copie, setCopie] = useState<{ fait: number; total: number } | null>(null);
+  const [arrivage, setArrivage] = useState<Arrivage | null>(() => relireArrivage());
+  const [echecs, setEchecs] = useState<EchecArrivage[]>([]);
+  const [panne, setPanne] = useState<string | null>(null);
+  const [format, setFormat] = useState("carre-21");
+  const [theme, setTheme] = useState<string | null>(null);
+  const [formats, setFormats] = useState<FormatPreset[]>([]);
+  const [miniatures, setMiniatures] = useState<Miniature[]>([]);
+  const themes = useThemes();
+
+  useEffect(() => {
+    Promise.all([listFormats(), formatsImprimables()]).then(
+      ([tous, offerts]) => setFormats(formatsOfferts(tous, offerts)),
+      () => {},
+    );
+  }, []);
+
+  // Rien à reprendre une fois la composition partie : l'album sera dans la liste.
+  const enComposition = building !== null;
+  useEffect(() => {
+    retenirArrivage(enComposition ? null : arrivage);
+  }, [arrivage, enComposition]);
+
+  const dossier = arrivage?.dossier;
+  useEffect(() => {
+    setMiniatures([]);
+    if (!dossier) return;
+    let vivant = true;
+    survolDossier(dossier).then(
+      (s) => vivant && setMiniatures(s.miniatures),
+      () => {},
+    );
+    return () => {
+      vivant = false;
+    };
+  }, [dossier]);
+
+  const choisir = async (source: SourcePhotos) => {
+    if (copie) return;
+    onEffacerErreur();
+    setPanne(null);
+    setEchecs([]);
+    setCopie({ fait: 0, total: 0 });
+    try {
+      const r = await arrivageChoisir(source, (fait, total) => setCopie({ fait, total }));
+      setEchecs(r.echecs);
+      if (r.arrivage) {
+        setFormat("carre-21");
+        setTheme(null);
+        setArrivage(r.arrivage);
+      } else if (r.echecs.length > 0) {
+        setPanne(t("iphone.aucune"));
+      }
+    } catch {
+      // Le détail est au journal, écrit par la commande.
+      setPanne(t("iphone.erreur.copie"));
+    } finally {
+      setCopie(null);
+    }
+  };
+
+  const renoncer = () => {
+    if (arrivage) void arrivageAbandonner(arrivage.dossier).catch(() => {});
+    setArrivage(null);
+    setEchecs([]);
+    onEffacerErreur();
+  };
+
+  const titre = arrivage?.titre ?? t("iphone.titre.defaut");
+
+  if (building) {
+    const nomTheme = themes.find((x) => x.id === theme);
+    return (
+      <Composition
+        lignes={building}
+        photos={arrivage?.photos ?? 0}
+        titre={titre}
+        estDate={!!arrivage?.titre}
+        sousTitre={[nomCourt(format), nomTheme ? nomDuTheme(nomTheme) : t("theme.aucun")].join(" · ")}
+        onAnnuler={onAnnulerComposition}
+      />
+    );
+  }
+
+  if (arrivage) {
+    return (
+      <Ecran
+        titre={t("iphone.nouvel")}
+        gauche={
+          <button className="iphone-nav-bouton" onClick={renoncer}>
+            {t("iphone.annuler")}
+          </button>
+        }
+        bas={
+          <button
+            className="iphone-cta"
+            onClick={() => onCreer({ dossier: arrivage.dossier, format, titre, theme })}
+          >
+            {t("iphone.composer")}
+          </button>
+        }
+      >
+        <Titre>{t("iphone.livre")}</Titre>
+        <p className="iphone-doux iphone-sous">
+          {phraseArrivage(arrivage)} {t("iphone.apres")}
+        </p>
+        {erreur}
+        <Absentes echecs={echecs} />
+        <h2 className="iphone-section">{t("iphone.format")}</h2>
+        <Formats formats={formats} choisi={format} onChoisir={setFormat} />
+        <p className="iphone-note iphone-formats-note">{t("iphone.format.note")}</p>
+        <h2 className="iphone-section">{t("iphone.theme")}</h2>
+        <Themes themes={themes} choisi={theme} photos={miniatures} onChoisir={setTheme} />
+      </Ecran>
+    );
+  }
+
+  if (copie && copie.total > 0) {
+    return (
+      <Ecran
+        titre={t("iphone.nouvel")}
+        gauche={
+          <button className="iphone-nav-bouton" onClick={() => void arrivageAnnuler().catch(() => {})}>
+            {t("iphone.annuler")}
+          </button>
+        }
+        bas={<p className="iphone-note">{t("iphone.copie.ouverte")}</p>}
+      >
+        <Titre>{t("iphone.copie.titre")}</Titre>
+        <p className="iphone-doux iphone-sous">{t("iphone.copie.note")}</p>
+        <Jauge
+          pct={(100 * copie.fait) / copie.total}
+          libelle={t("iphone.copie.titre")}
+          compte={t("iphone.compte", { i: copie.fait, n: copie.total })}
+        />
+      </Ecran>
+    );
+  }
+
+  return (
+    <Ecran
+      bas={
+        <>
+          <button className="iphone-cta" disabled={!!copie} onClick={() => void choisir("phototheque")}>
+            {t("iphone.accueil.creer")}
+          </button>
+          <button className="iphone-lien" disabled={!!copie} onClick={() => void choisir("fichiers")}>
+            {t("iphone.accueil.fichiers")}
+          </button>
+        </>
+      }
+    >
+      <h1 className="iphone-titre grand">{t("iphone.albums")}</h1>
+      {panne && (
+        <p className="iphone-panne" role="alert">
+          {panne}
+        </p>
+      )}
+      <Absentes echecs={echecs} />
+      {erreur}
+      <h2 className="iphone-accroche">{t("iphone.accueil.titre")}</h2>
+      <p>{t("iphone.accueil.texte")}</p>
+      <p className="iphone-doux">{t("iphone.accueil.prive")}</p>
+      {recents.length > 0 && (
+        <>
+          <h2 className="iphone-section">{t("accueil.recents")}</h2>
+          <ul className="iphone-recents">
+            {recents.map((r) => (
+              <li key={r.dir}>
+                <button onClick={() => onRecent(r.dir)}>{r.title}</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Ecran>
+  );
+}
+
+/** L'album composé (2d). */
+export function IphoneAlbum({
+  album,
+  secondes,
+  erreur,
+  onAlbums,
+  onFeuilleter,
+  onPlanche,
+}: {
+  album: Album;
+  secondes: number | null;
+  erreur: ReactNode;
+  onAlbums: () => void;
+  onFeuilleter: () => void;
+  onPlanche: (i: number) => void;
+}) {
+  const releve = useReleve();
+  const themes = useThemes();
+  const geom = spreadGeometry(album);
+  const theme = themes.find((x) => x.id === album.theme);
+  const { w, h } = album.trim_mm;
+  // Les alertes que le relevé sait sans lire de pixels : trop petite, floue.
+  const aVoir = album.spreads.map((s) => {
+    const rects = slotsFor(s.template, s.slots.length, geom);
+    return s.slots.filter(
+      (slot, c) =>
+        rects[c] &&
+        badgesDe(slot.src, null, rects[c], 1, slot.zoom ?? 1, undefined, releve).alertes.length > 0,
+    ).length;
+  });
+  return (
+    <Ecran
+      gauche={<Retour vers={t("iphone.albums")} onRetour={onAlbums} />}
+    >
+      {erreur}
+      <div className="iphone-album-tete">
+        <div className="iphone-couverture" aria-hidden="true">
+          <MiniCouverture album={album} />
+        </div>
+        <div className="iphone-album-infos">
+          <Titre>{album.title}</Titre>
+          <p className="iphone-doux">
+            {nomCourt(FORMATS_PAR_TAILLE[`${Math.round(w)}x${Math.round(h)}`] ?? "") ||
+              `${Math.round(w)} × ${Math.round(h)} mm`}
+            {" · "}
+            {t("iphone.pages", { n: album.spreads.length * 2 })}
+            {theme && (
+              <>
+                <br />
+                {t("theme.bouton", { nom: nomDuTheme(theme) })}
+              </>
+            )}
+          </p>
+          <button className="iphone-cta" onClick={onFeuilleter}>
+            {t("iphone.feuilleter")}
+          </button>
+        </div>
+      </div>
+      {secondes !== null && (
+        <p className="iphone-encart">
+          {secondes <= 1 ? t("iphone.compose.une") : t("iphone.compose", { n: secondes })}
+        </p>
+      )}
+      <ul className="iphone-planches" aria-label={t("iphone.planches")}>
+        {album.spreads.map((s, i) => {
+          const nom = s.caption
+            ? t("iphone.planche.chapitre", { n: i + 1, chapitre: s.caption })
+            : t("iphone.planche", { n: i + 1 });
+          const voir = aVoir[i] > 0 ? t("iphone.avoir", { n: aVoir[i] }) : null;
+          return (
+            <li key={i}>
+              <button onClick={() => onPlanche(i)} aria-label={voir ? `${nom}, ${voir}` : nom}>
+                <MiniSpread album={album} spread={s} onSombre={RIEN} />
+                {(s.caption || voir) && (
+                  <span className="iphone-planche-tags">
+                    {s.caption && <span className="tag chap">{s.caption}</span>}
+                    {voir && <span className="tag qual">{voir}</span>}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Ecran>
+  );
+}
+
+const RIEN = () => {};
+
+/** Le nom d'un format depuis la taille que l'album garde. */
+const FORMATS_PAR_TAILLE: Record<string, string> = {
+  "210x210": "carre-21",
+  "300x300": "carre-30",
+  "210x297": "portrait-a4",
+  "297x210": "paysage-a4",
+  "203x254": "portrait-20x25",
+};

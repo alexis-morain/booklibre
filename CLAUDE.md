@@ -367,8 +367,7 @@ les trois OS par le gate). La CI ne l'exécute pas : le job `ios` de `check.yml`
 fait `cargo check` pour l'iPhone et `cargo test --no-run` pour le simulateur. Fixture HEIC :
 `crates/booklibre-core/tests/fixtures/heic/` (CC0, `ORIGINE.md`).
 
-**L'app s'ouvre sur iPhone (i2), sur l'accueil d'ordinateur tel quel** (l'interface iPhone, c'est
-i4). Projet Xcode versionné dans `src-tauri/gen/apple` (`tauri ios init` puis retouché à la main :
+**L'app s'ouvre sur iPhone (i2).** Projet Xcode versionné dans `src-tauri/gen/apple` (`tauri ios init` puis retouché à la main :
 `project.yml` porte `TARGETED_DEVICE_FAMILY: "1"`, iPhone seul, portrait et paysage, et
 `PrivacyInfo.xcprivacy`, **le même fichier que le Mac App Store**, inventaire iOS dans son
 commentaire ; `xcodegen generate` après toute retouche). Identifiant `fr.morain.colophon`, équipe
@@ -395,6 +394,24 @@ machine n'a pas), le script le lance donc en `--open` derrière un faux `open` p
 ses options à `xcodebuild`. La CI (`ios`) le lance après `cargo check -p booklibre-app --target
 aarch64-apple-ios`. Icônes iOS : `scripts/icone.sh`, fond papier `#F6F2E9`, aplaties en RVB
 (ITMS-90717). Sur l'iPhone d'Alexis : signature de développement automatique, gestes dans la PR.
+
+**Les photos arrivent sur iPhone (i3)** par le sélecteur du système, `PHPickerViewController`
+**sans `photoLibrary:`** : aucun accès à la photothèque, aucune question posée, et
+`preferredAssetRepresentationMode = .current`, sans quoi iOS rend un HEIC en JPEG ;
+`UIDocumentPicker` (images ou dossiers) en second. Le greffon
+`src-tauri/plugins/photos-ios` (Swift) ne fait que copier vers un dossier d'attente, quatre à la
+fois, une photo en échec nommée sans arrêter les autres ; il n'a **aucune commande pour le
+JavaScript** : la fenêtre appelle `arrivage_choisir|annuler|abandonner`, qui l'appellent.
+`booklibre_core::arrivage` décide du reste, testé sans iPhone : noms `0001-IMG_0001.HEIC` (l'ordre
+du choix, deux `IMG_0001` possibles), dossier `Documents/Photos/2019-06`, date et lieux relus dans
+le fichier rangé, déplacé à l'octet. Un dossier sans album porte `.arrivage` et s'efface au choix
+suivant ; `adopter` ôte la marque après la composition. **iOS change le chemin du conteneur à
+chaque mise à jour** : `maison::chemin_actuel` ramène au conteneur courant les chemins absolus de
+`lieu.json` et des albums. Les écrans vivent dans `IphoneView.tsx` (`surIphone`, jamais vrai
+pour la démo en ligne) : accueil, choix du livre, composition, fiche de l'album ; l'éditeur
+derrière reste celui de l'ordinateur jusqu'à i4, avec un bouton de retour vers la fiche.
+`html.iphone` prend `font: -apple-system-body` : les écrans sont en `rem` et suivent Dynamic Type,
+les seuils AX1 et AX3 par requêtes de conteneur.
 
 **Le catalogue a un seuil d'entrée** : le banc (`scripts/banc-gabarits.sh`) a retenu 186
 générés sur 1893 dans `gabarit::RETENUS`, et 70 carnets sur 204 dans `RETENUS_CARNET` (C-s2, voir
