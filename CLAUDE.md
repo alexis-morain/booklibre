@@ -47,7 +47,7 @@ plus bas sont ceux de l'ancien nom, et le code de R-s1 les rend encore avec lui)
 lui vit sous `~/Pictures/Colophon/<album>` et `album.root` y pointe : `photos::dossier_propose`
 réutilise ce dossier s'il existe (un réimport ne recopie rien), `dossier_d_import_valide`
 accepte les deux bases, et rien n'est jamais déplacé. La phrase de la photothèque
-(`Info.plist`, `Info.mas.plist`, les deux `InfoPlist.strings`) nomme le nouveau dossier, un
+(`Info.macos.plist`, `Info.mas.plist`, les deux `InfoPlist.strings`) nomme le nouveau dossier, un
 test le tient.
 
 ## Si tu es une session cloud, commence par ça
@@ -367,6 +367,35 @@ les trois OS par le gate). La CI ne l'exécute pas : le job `ios` de `check.yml`
 fait `cargo check` pour l'iPhone et `cargo test --no-run` pour le simulateur. Fixture HEIC :
 `crates/booklibre-core/tests/fixtures/heic/` (CC0, `ORIGINE.md`).
 
+**L'app s'ouvre sur iPhone (i2), sur l'accueil d'ordinateur tel quel** (l'interface iPhone, c'est
+i4). Projet Xcode versionné dans `src-tauri/gen/apple` (`tauri ios init` puis retouché à la main :
+`project.yml` porte `TARGETED_DEVICE_FAMILY: "1"`, iPhone seul, portrait et paysage, et
+`PrivacyInfo.xcprivacy`, **le même fichier que le Mac App Store**, inventaire iOS dans son
+commentaire ; `xcodegen generate` après toute retouche). Identifiant `fr.morain.colophon`, équipe
+`27VZJ5H6Q9`, iOS 17 : `tauri.ios.conf.json`, que Tauri fusionne (fenêtre sans `minWidth` ni
+`titleBarStyle`, sans updater). **L'`Info.plist` du Mac s'appelle `Info.macos.plist`** et
+`tauri.conf.json` le nomme (`bundle.macOS.infoPlist`) : Tauri fusionne un `Info.plist` posé à
+côté de la configuration dans le bundle iOS aussi, qui aurait reçu la demande de photothèque.
+L'iPhone a `Info.ios.plist` (nom, FR et EN, catégorie Photo, `ITSAppUsesNonExemptEncryption`
+faux, `UIFileSharingEnabled` et `LSSupportsOpeningDocumentsInPlace` vrais) ; aucune demande de
+photothèque. **Ce qui n'existe que sur ordinateur est sous `cfg(desktop)`** (la cfg de
+tauri-build) et en dépendances `cfg(not(any(ios, android)))` : updater, process, `booklibre-mcp`
+et `--mcp`, le pont et le marqueur `.booklibre-ouvert`, `mcp_chemin_serveur`, le choix d'un
+dossier (`choisir_un_dossier` : le greffon de dialogue compile sur iOS mais n'y choisit pas de
+dossier, `preparer_dossier` y refuse en le disant). Capacités : `default.json` (toutes
+plates-formes), `default-bureau.json` (quitter) et `maj.json` portent `"platforms"` d'ordinateur ;
+la saveur `mas` charge `default*.json`. **Les albums vivent dans `Documents/Albums`** du conteneur
+(`maison::dossiers_des_albums`, branche iOS sur `$HOME`, qui y est le conteneur ;
+`albums_base` de l'app la lit, le Stockage compte ce dossier en plus des données), créé au
+lancement pour que l'app Fichiers montre Booklibre. Le menu natif est en TypeScript : sur iOS
+ses appels échouent sans rien casser. **`scripts/ios-app.sh construire|lancer`** construit
+`Booklibre.app` pour le simulateur sans signature et relit l'`Info.plist` du bundle : le CLI
+Tauri seul refuse (cargo-mobile2 exige un runtime simulateur ≥ le SDK d'Xcode, 27.3 ici, que la
+machine n'a pas), le script le lance donc en `--open` derrière un faux `open` pour qu'il serve
+ses options à `xcodebuild`. La CI (`ios`) le lance après `cargo check -p booklibre-app --target
+aarch64-apple-ios`. Icônes iOS : `scripts/icone.sh`, fond papier `#F6F2E9`, aplaties en RVB
+(ITMS-90717). Sur l'iPhone d'Alexis : signature de développement automatique, gestes dans la PR.
+
 **Le catalogue a un seuil d'entrée** : le banc (`scripts/banc-gabarits.sh`) a retenu 186
 générés sur 1893 dans `gabarit::RETENUS`, et 70 carnets sur 204 dans `RETENUS_CARNET` (C-s2, voir
 « La famille carnet ») ; `offerts()` = historique + retenus + carnets, le Composer reste sur l'historique
@@ -566,7 +595,7 @@ et `scan.rs` ignore déjà `json`.
 **`PHAccessLevelReadWrite` n'est pas un choix** : l'énumération n'offre que `AddOnly` et
 `ReadWrite`, il n'existe aucun niveau lecture seule, et `AddOnly` ne lit rien. macOS
 annoncera donc que Booklibre peut modifier la photothèque, ce qui est faux ; la
-`NSPhotoLibraryUsageDescription` de l'`Info.plist` est le seul endroit où la vérité se
+`NSPhotoLibraryUsageDescription` de l'`Info.macos.plist` est le seul endroit où la vérité se
 rétablit, et c'est elle que l'utilisateur lit.
 
 ## Le voyage (P-s1)

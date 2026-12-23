@@ -51,11 +51,31 @@ print(f"  image sociale : {out / 'social-1200x630.png'}")
 PY
 
 # Le jeu du bundle, par l'outil de Tauri : il écrit dans src-tauri/icons,
-# exactement les fichiers que tauri.conf.json déclare.
+# exactement les fichiers que tauri.conf.json déclare. Le jeu iOS part dans
+# un dossier à part, sur le papier de la marque (#F6F2E9) : l'iPhone masque
+# lui-même les coins, et un fond blanc y laissait un liseré autour du carré
+# arrondi du Mac.
+IOS_TMP="$(mktemp -d)"
+trap 'rm -rf "$IOS_TMP"' EXIT
 (cd crates/booklibre-app && npx tauri icon "../../$OUT/icone-1024.png")
-# `tauri icon` écrit aussi les jeux Android et iOS. Booklibre est un logiciel
-# de bureau : ces dossiers ne partent nulle part et n'ont rien à faire dans
-# le dépôt.
+(cd crates/booklibre-app && npx tauri icon "../../$OUT/icone-1024.png" \
+  -o "$IOS_TMP" --ios-color "#F6F2E9" >/dev/null)
+# L'iPhone (i2) : le jeu iOS va dans le catalogue du projet Xcode, aplati en
+# RVB. App Store Connect refuse une icône qui porte un canal alpha, même
+# opaque (ITMS-90717), et `tauri icon` en laisse un.
+python3 - "$IOS_TMP/ios" \
+  crates/booklibre-app/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset <<'PY'
+import glob, os, sys
+from PIL import Image
+src, dst = sys.argv[1:]
+for f in sorted(glob.glob(os.path.join(src, "*.png"))):
+    i = Image.open(f).convert("RGBA")
+    fond = Image.new("RGB", i.size, (0xF6, 0xF2, 0xE9))
+    fond.paste(i, mask=i.split()[3])
+    fond.save(os.path.join(dst, os.path.basename(f)))
+PY
+# `tauri icon` écrit aussi les jeux Android et iOS à côté du bureau : ils ne
+# partent nulle part d'ici (l'iOS vit dans gen/apple, ci-dessus).
 rm -rf crates/booklibre-app/src-tauri/icons/android crates/booklibre-app/src-tauri/icons/ios
 
 echo "icône : $SRC → crates/booklibre-app/src-tauri/icons et $OUT"

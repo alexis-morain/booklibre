@@ -31,11 +31,14 @@ fn main() {
     }
     // La capacité de l'updater vit à part (`capabilities/maj.json`), et la
     // saveur App Store ne la charge pas : la règle 2.4.5(vii) interdit à une
-    // app du Store de se mettre à jour elle-même.
+    // app du Store de se mettre à jour elle-même. Elle charge les deux autres,
+    // `default.json` (toutes les plates-formes) et `default-bureau.json`
+    // (quitter, ordinateurs seulement) ; l'iPhone écarte la seconde et
+    // `maj.json` par leur champ `platforms`.
     let attributs = tauri_build::Attributes::new();
     let attributs = if mas {
         println!("cargo:rerun-if-changed=capabilities");
-        attributs.capabilities_path_pattern("./capabilities/default.json")
+        attributs.capabilities_path_pattern("./capabilities/default*.json")
     } else {
         attributs
     };
