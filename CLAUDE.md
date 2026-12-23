@@ -393,7 +393,11 @@ Tauri seul refuse (cargo-mobile2 exige un runtime simulateur ≥ le SDK d'Xcode,
 machine n'a pas), le script le lance donc en `--open` derrière un faux `open` pour qu'il serve
 ses options à `xcodebuild`. La CI (`ios`) le lance après `cargo check -p booklibre-app --target
 aarch64-apple-ios`. Icônes iOS : `scripts/icone.sh`, fond papier `#F6F2E9`, aplaties en RVB
-(ITMS-90717). Sur l'iPhone d'Alexis : signature de développement automatique, gestes dans la PR.
+(ITMS-90717). Sur l'iPhone d'Alexis, en release : dans
+`crates/booklibre-app`, `CI=true npx tauri ios build --export-method debugging`, puis `xcrun devicectl
+device install app --device <udid> src-tauri/gen/apple/build/arm64/Booklibre.ipa`. **Toute entrée Swift
+`@_cdecl` est `public`** : Xcode 27 rend les autres locales en release, et ni le simulateur ni la CI
+(debug) ne le voient ; un test lit notre greffon, `tauri-plugin-dialog` est tenu à 2.8.2 au moins.
 
 **Les photos arrivent sur iPhone (i3)** par le sélecteur du système, `PHPickerViewController`
 **sans `photoLibrary:`** : aucun accès à la photothèque, aucune question posée, et

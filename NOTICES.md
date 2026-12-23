@@ -5237,7 +5237,7 @@ SOFTWARE.
 
 ### MIT License
 
-- wry 0.57.3
+- wry 0.57.4
 
 ```
 MIT License
@@ -5371,7 +5371,7 @@ SOFTWARE.
 
 ### MIT License
 
-- rfd 0.16.0
+- rfd 0.16.1
 
 ```
 MIT License
@@ -5540,8 +5540,8 @@ SOFTWARE.
 - objc2-web-kit 0.3.2
 - objc2 0.6.4
 - siphasher 1.0.3
-- tauri-plugin-dialog 2.7.2
-- tauri-plugin-fs 2.5.1
+- tauri-plugin-dialog 2.8.3
+- tauri-plugin-fs 2.7.1
 - tauri-plugin-process 2.3.1
 - tauri-plugin-updater 2.14.1
 - tauri-plugin 2.7.4
@@ -6419,7 +6419,7 @@ SOFTWARE.
 
 ### MIT License
 
-- tauri-winres 0.3.6
+- tauri-winres 0.3.7
 
 ```
 The MIT License (MIT)
@@ -8023,7 +8023,7 @@ the following restrictions:
 - **@tauri-apps/cli-win32-arm64-msvc** 2.12.6 — Apache-2.0 OR MIT
 - **@tauri-apps/cli-win32-ia32-msvc** 2.12.6 — Apache-2.0 OR MIT
 - **@tauri-apps/cli-win32-x64-msvc** 2.12.6 — Apache-2.0 OR MIT
-- **@tauri-apps/plugin-dialog** 2.7.2 — MIT OR Apache-2.0
+- **@tauri-apps/plugin-dialog** 2.8.3 — MIT OR Apache-2.0
 - **@tauri-apps/plugin-process** 2.3.1 — MIT OR Apache-2.0
 - **@tauri-apps/plugin-updater** 2.14.1 — MIT OR Apache-2.0
 - **@types/babel__core** 7.20.5 — MIT
