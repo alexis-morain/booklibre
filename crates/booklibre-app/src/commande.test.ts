@@ -2,7 +2,7 @@
 // et la machine du parcours. Vitest tourne en anglais par défaut : chaque cas
 // pose sa langue.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type Attente,
   type CommandeVue,
@@ -31,6 +31,9 @@ import {
   phraseAttente,
   phraseCommande,
   phraseErreur,
+  type Prix,
+  phraseErreurPrix,
+  guichetDesPrix,
   phrasePayee,
   prixEnClair,
   refusDePages,
@@ -150,6 +153,72 @@ describe("le prix", () => {
     expect(prixEnClair({ ...HT, prix_ttc_centimes: null, tva_pb: null }, "en").principal).toBe(
       "Book €23.72 + delivery €9.00, excluding VAT",
     );
+  });
+});
+
+describe("les demandes de prix", () => {
+  const PRIX = { prix_ttc_centimes: 2839, livre_ht_centimes: 1900, port_ht_centimes: 791, tva_pb: 550 } as Prix;
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("une seule demande pour une rafale de choix, la dernière", async () => {
+    const demander = vi.fn(async (_: string) => PRIX);
+    const g = guichetDesPrix(demander);
+    const recu = vi.fn();
+    g.suivre("FR", recu, recu)();
+    g.suivre("DE", recu, recu)();
+    g.suivre("ES", recu, recu);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(demander.mock.calls).toEqual([["ES"]]);
+    expect(recu.mock.calls).toEqual([[PRIX]]);
+  });
+
+  it("revenir au même choix, même en vol, ne redemande pas avant une heure", async () => {
+    const demander = vi.fn((_: string) => new Promise<Prix>((r) => setTimeout(() => r(PRIX), 5000)));
+    const g = guichetDesPrix(demander);
+    const parti = vi.fn();
+    const recu = vi.fn();
+    const quitter = g.suivre("FR", parti, parti);
+    await vi.advanceTimersByTimeAsync(1000);
+    quitter();
+    g.suivre("FR", recu, recu);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(parti).not.toHaveBeenCalled();
+    expect(recu.mock.calls).toEqual([[PRIX]]);
+    g.suivre("FR", recu, recu);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(recu).toHaveBeenCalledTimes(2);
+    expect(demander).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    g.suivre("FR", recu, recu);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(demander).toHaveBeenCalledTimes(2);
+  });
+
+  it("un refus ne se redemande jamais seul ; le geste de l'acheteur, si", async () => {
+    const demander = vi.fn((_: string): Promise<Prix> => Promise.reject("trop_de_demandes"));
+    const g = guichetDesPrix(demander);
+    const refus = vi.fn();
+    g.suivre("FR", refus, refus);
+    await vi.advanceTimersByTimeAsync(30_000);
+    g.suivre("FR", refus, refus);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(refus.mock.calls).toEqual([["trop_de_demandes"], ["trop_de_demandes"]]);
+    expect(demander).toHaveBeenCalledTimes(1);
+    g.oublier("FR");
+    g.suivre("FR", refus, refus);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(demander).toHaveBeenCalledTimes(2);
+  });
+
+  it("trop de demandes se dit pour le prix, dans les deux langues, avec le PDF à côté", () => {
+    for (const l of ["fr", "en"] as const) {
+      setLangue(l);
+      const p = phraseErreurPrix("trop_de_demandes");
+      expect(p).toContain("PDF");
+      expect(p).not.toBe(phraseErreur("trop_de_demandes"));
+      expect(phraseErreurPrix("reseau")).toBe(phraseErreur("reseau"));
+    }
   });
 });
 

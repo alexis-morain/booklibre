@@ -152,6 +152,55 @@ export function prixEnClair(p: Prix, langue: Lang): { principal: string; detail:
   };
 }
 
+/** Un choix se pose avant de partir au relais. */
+const PRIX_DELAI_MS = 400;
+/** Un prix reçu sert une heure (le relais garde le sien un jour) ; un refus,
+ *  la minute où le relais rendrait le même. */
+const PRIX_GARDE_MS = 3_600_000;
+const REFUS_GARDE_MS = 60_000;
+
+/** Les prix, demandés avec retenue : le relais en compte 300 par jour et par
+ *  connexion. Une rafale de choix ne fait qu'une demande, la même demande ne
+ *  repart pas tant que sa réponse sert, et rien ne réessaie seul. */
+export function guichetDesPrix(demander: (cle: string) => Promise<Prix>) {
+  const gardes = new Map<string, { reponse: Promise<Prix>; fin: number }>();
+  const garder = (cle: string) => {
+    const g = { reponse: demander(cle), fin: Infinity };
+    gardes.set(cle, g);
+    g.reponse.then(
+      () => (g.fin = Date.now() + PRIX_GARDE_MS),
+      () => (g.fin = Date.now() + REFUS_GARDE_MS),
+    );
+    return g;
+  };
+  return {
+    /** Rend de quoi se désintéresser de la réponse, et ne pas la demander si
+     *  elle n'est pas encore partie. */
+    suivre(cle: string, recu: (p: Prix) => void, refus: (e: unknown) => void): () => void {
+      let vivant = true;
+      const lire = (g: { reponse: Promise<Prix> }) =>
+        void g.reponse.then(
+          (p) => vivant && recu(p),
+          (e) => vivant && refus(e),
+        );
+      const connu = gardes.get(cle);
+      if (connu && Date.now() < connu.fin) {
+        lire(connu);
+        return () => void (vivant = false);
+      }
+      const minuterie = setTimeout(() => lire(garder(cle)), PRIX_DELAI_MS);
+      return () => {
+        vivant = false;
+        clearTimeout(minuterie);
+      };
+    },
+    /** « Réessayer » : la prochaine demande part. */
+    oublier(cle: string) {
+      gardes.delete(cle);
+    },
+  };
+}
+
 // ---- le suivi -----------------------------------------------------------------
 
 /** Une page de paiement qui peut encore être payée, ou un paiement dont le
@@ -297,6 +346,12 @@ export function motErreur(e: unknown): string {
 export function phraseErreur(e: unknown): string {
   const mot = motErreur(e);
   return t(Object.prototype.hasOwnProperty.call(ERREURS, mot) ? ERREURS[mot] : "commande.err.autre");
+}
+
+/** Le refus d'un prix. Trop de demandes n'arrête que lui : les choix restent,
+ *  et le PDF s'exporte toujours. */
+export function phraseErreurPrix(e: unknown): string {
+  return motErreur(e) === "trop_de_demandes" ? t("commande.prix.limite") : phraseErreur(e);
 }
 
 /** Une page de paiement est déjà ouverte et son adresse est perdue : en

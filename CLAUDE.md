@@ -1135,6 +1135,8 @@ couverture comprise (`relais::pages_du_pdf`, intérieures + 2) et ses bornes se 
 **Le prix ne se calcule pas** (`prixEnClair`) : TTC s'il est rendu ; sinon livre et livraison HT,
 dits comme tels. `null` n'est jamais zéro. C'est le prix d'un exemplaire en euros : la quantité et
 la monnaie se choisissent sur la page de Peecho, comme l'adresse, que l'app ne voit pas.
+Les demandes sont comptées (300 par jour et par connexion, puis 429) : `guichetDesPrix` attend
+que le choix se pose, garde chaque réponse, et ne réessaie jamais seul.
 
 **Le client vit dans le moteur** (`core::relais`), derrière son trait `Transport` (GET, POST JSON
 avec `Authorization: Bearer`, PUT d'un fichier en flux). Les appels partent de Rust, jamais du

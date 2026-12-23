@@ -50,6 +50,7 @@ import {
   avancerAttente,
   bornesInterieures,
   etapeVisible,
+  guichetDesPrix,
   jalonsAtteints,
   livresPour,
   motAttente,
@@ -63,6 +64,7 @@ import {
   phraseAttente,
   phraseCommande,
   phraseErreur,
+  phraseErreurPrix,
   phrasePayee,
   prixEnClair,
   referenceCourte,
@@ -115,6 +117,12 @@ export function useRelais(): { relais: Relais | null; sonde: boolean; sonder: ()
 
 /** Le prix d'un exemplaire, demandé à chaque choix. */
 type EtatPrix = { cle: string; prix: Prix | null; erreur: string | null };
+
+/** Hors du composant : refermer Commander ou Envoi n'oublie pas les prix. */
+const guichet = guichetDesPrix((cle) => {
+  const [format, finition, pages, pays] = cle.split("|");
+  return relaisPrix(format, finition as Finition, Number(pages), pays);
+});
 
 export function CommandeView({
   offre,
@@ -226,15 +234,11 @@ export function CommandeView({
   const cle = livre && !refus && choix ? [format, livre.finition, pages, choix.pays].join("|") : null;
   useEffect(() => {
     if (cle === null) return;
-    let vivant = true;
-    const [f, fin, n, p] = cle.split("|");
-    relaisPrix(f, fin as Finition, Number(n), p).then(
-      (x) => vivant && setPrix({ cle, prix: x, erreur: null }),
-      (e) => vivant && setPrix({ cle, prix: null, erreur: phraseErreur(e) }),
+    return guichet.suivre(
+      cle,
+      (x) => setPrix({ cle, prix: x, erreur: null }),
+      (e) => setPrix({ cle, prix: null, erreur: phraseErreurPrix(e) }),
     );
-    return () => {
-      vivant = false;
-    };
   }, [cle, essai]);
   const cePrix = prix !== null && prix.cle === cle ? prix : null;
   const dit = cePrix?.prix ? prixEnClair(cePrix.prix, langue) : null;
@@ -458,6 +462,7 @@ export function CommandeView({
                       <button
                         className="link"
                         onClick={() => {
+                          guichet.oublier(cePrix.cle);
                           setPrix(null);
                           setEssai((n) => n + 1);
                         }}
