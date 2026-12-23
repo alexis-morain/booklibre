@@ -570,6 +570,7 @@ export function IphoneAlbum({
   onAlbums,
   onFeuilleter,
   onPlanche,
+  onRetoucher,
 }: {
   album: Album;
   secondes: number | null;
@@ -577,6 +578,7 @@ export function IphoneAlbum({
   onAlbums: () => void;
   onFeuilleter: () => void;
   onPlanche: (i: number) => void;
+  onRetoucher: () => void;
 }) {
   const releve = useReleve();
   const themes = useThemes();
@@ -615,6 +617,9 @@ export function IphoneAlbum({
           </p>
           <button className="iphone-cta" onClick={onFeuilleter}>
             {t("iphone.feuilleter")}
+          </button>
+          <button className="iphone-lien" onClick={onRetoucher}>
+            {t("iphone.lire.retoucher")}
           </button>
         </div>
       </div>

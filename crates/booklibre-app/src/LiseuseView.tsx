@@ -68,7 +68,7 @@ export function decrirePage(album: Album, lieu: Lieu, debout: boolean): string {
   }
   if (planche.text) mots.push(planche.text);
   for (const o of planche.objets ?? []) {
-    if (o.contenu.type === "texte" && ici(o.x + o.w / 2)) mots.push(o.contenu.texte);
+    if (o.type === "texte" && ici(o.x + o.w / 2)) mots.push(o.texte);
   }
   if (mots.length === 1) mots.push(t("iphone.lire.vide"));
   return mots.join(", ");
@@ -156,7 +156,8 @@ export function Liseuse({
   cle: number | null;
   /** Faux quand la couverture n'a pas pu être rendue. */
   couverture: boolean;
-  profil: Profil;
+  /** `null` tant que les profils ne sont pas lus. */
+  profil: Profil | null;
   depart: Lieu;
   erreur?: ReactNode;
   onFermer: () => void;
@@ -536,12 +537,11 @@ export function Liseuse({
     const demi = (w - 2 * b) / 2;
     const y = b / h;
     const hh = (h - 2 * b) / h;
-    const feuille = coverSheet(album, profil);
     return {
       gauche: { x: b / w, y, w: demi / w, h: hh },
       droite: { x: (b + demi) / w, y, w: demi / w, h: hh },
       double: { x: b / w, y, w: (2 * demi) / w, h: hh },
-      avant: decoupeAvant(feuille, profil, 0),
+      avant: profil && decoupeAvant(coverSheet(album, profil), profil, 0),
     };
   }, [album, profil]);
 
@@ -557,7 +557,7 @@ export function Liseuse({
       : debout
         ? decoupes[v.cote]
         : decoupes.double;
-    const rendue = cle !== null && dim.l > 0 && (!estCouverture || couverture);
+    const rendue = cle !== null && dim.l > 0 && (!estCouverture || couverture) ? decoupe : null;
     feuilles.push(
       <div
         key={`${debout ? "d" : "c"}${r}`}
@@ -573,13 +573,13 @@ export function Liseuse({
           aria-label={decrirePage(album, v, debout)}
           aria-busy={!rendue}
         >
-          {rendue ? (
+          {rendue && cle !== null ? (
             <Feuille
               cle={cle}
               quoi={estCouverture ? "couverture" : "album"}
               page={estCouverture ? 1 : v.planche + 1}
-              largeurDuPdf={Math.round((dim.l * net) / decoupe.w)}
-              decoupe={decoupe}
+              largeurDuPdf={Math.round((dim.l * net) / rendue.w)}
+              decoupe={rendue}
             />
           ) : (
             estCouverture && (

@@ -212,7 +212,9 @@ import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
 import { IphoneAccueil, IphoneAlbum, type Reprise, Retour } from "./IphoneView";
-import { retenirChoix, surIphone } from "./iphone";
+import { relireChoix, retenirChoix, surIphone } from "./iphone";
+import { Liseuse } from "./LiseuseView";
+import { COUVERTURE_LUE, type Lieu, relireLecture, retenirLecture } from "./liseuse";
 import { buildStage } from "./progression";
 import { ApercuFidele } from "./pdfview";
 import { forgetPdfs } from "./raster";
@@ -359,6 +361,16 @@ export default function App() {
   const [secondes, setSecondes] = useState<number | null>(null);
   /** Sur iPhone, l'album s'ouvre sur sa fiche ; l'éditeur vient d'un geste. */
   const [retouche, setRetouche] = useState(false);
+  /** Le feuilletage de l'iPhone, ou rien. `cle` attend que les PDF soient rendus. */
+  const [lecture, setLecture] = useState<{
+    depart: Lieu;
+    cle: number | null;
+    couverture: boolean;
+  } | null>(null);
+  /** Ce qu'une page rechargée par iOS lisait, jusqu'à ce que ce soit rouvert. */
+  const aReprendre = useRef(surIphone && !relireChoix() ? relireLecture() : null);
+  const reprisePartie = useRef(false);
+  const [reouvre, setReouvre] = useState(() => aReprendre.current !== null);
   // Le rapport de l'import d'un voyage, tant que le bilan de sa composition
   // est à l'écran (P-s3). Il ne vaut que pour le dossier qu'il a écrit.
   const [voyageImporte, setVoyageImporte] = useState<RapportVoyage | null>(null);
@@ -770,6 +782,7 @@ export default function App() {
     setBilan(null);
     setSecondes(null);
     setRetouche(false);
+    setLecture(null);
     setFidele(false);
     forgetPdfs();
     // La création aboutit : la page de l'iPhone n'a plus rien à reprendre.
@@ -784,16 +797,18 @@ export default function App() {
    *  screen closes its session first: written and pruned, so `adopt` can
    *  drop the undo stack without losing anything. */
   const openRecent = useCallback(
-    async (dir: string) => {
-      if (!(await save(false))) return;
+    async (dir: string): Promise<boolean> => {
+      if (!(await save(false))) return false;
       try {
         const result = await openAlbumAt(dir);
         adopt(result);
         setCuration(await fetchCuration().catch(() => []));
+        return true;
       } catch (e) {
         setError(
           fault(t("erreur.reouverture"), e),
         );
+        return false;
       }
     },
     [adopt, save],
@@ -988,6 +1003,32 @@ export default function App() {
     forgetPdfs();
     return { cle: Date.now(), couverture };
   }, [ecrire]);
+
+  /** Feuilleter sur iPhone : la table se montre tout de suite, les pages y
+   *  arrivent quand leur PDF est écrit. Un album qui n'a pas changé depuis la
+   *  dernière fois se rouvre sur le PDF déjà rendu. */
+  const dernierPdf = useRef<{ album: Album; cle: number; couverture: boolean } | null>(null);
+  const feuilleter = useCallback(
+    async (depart: Lieu, album: Album, dir: string) => {
+      setError(null);
+      retenirLecture({ album: dir, lieu: depart });
+      const deja = dernierPdf.current;
+      if (deja && deja.album === album) {
+        setLecture({ depart, cle: deja.cle, couverture: deja.couverture });
+        return;
+      }
+      setLecture({ depart, cle: null, couverture: false });
+      try {
+        const rendu = await rendrePourApercu();
+        if (!rendu) return;
+        dernierPdf.current = { album, ...rendu };
+        setLecture((l) => l && { ...l, ...rendu });
+      } catch (e) {
+        setError(fault(t("iphone.lire.echec"), e));
+      }
+    },
+    [rendrePourApercu],
+  );
 
   /** Le lien de l'aperçu entre dans l'album, et dans tout son historique :
    *  ce n'est pas une retouche du livre, ⌘Z ne le retire pas. L'écriture
@@ -1522,6 +1563,8 @@ export default function App() {
     setView("livre");
     setStatus(null);
     setError(null);
+    setLecture(null);
+    if (surIphone) retenirLecture(null);
   }, [save]);
 
   /** « Revenir à l'ouverture de la séance » : la copie posée à l'ouverture,
@@ -2400,6 +2443,27 @@ export default function App() {
     void openAlbum(true);
   }, [opened, openAlbum]);
 
+  // iOS peut tuer la page : l'album ouvert se rouvre, à l'endroit lu. Une
+  // création en cours passe devant, elle a sa propre reprise.
+  useEffect(() => {
+    const l = aReprendre.current;
+    if (!l || !inTauri || reprisePartie.current) return;
+    reprisePartie.current = true;
+    void openRecent(l.album).then((ouvert) => {
+      if (!ouvert) retenirLecture(null);
+      setReouvre(false);
+    });
+  }, [openRecent]);
+  useEffect(() => {
+    if (!surIphone || !opened) return;
+    const l = aReprendre.current;
+    aReprendre.current = null;
+    setReouvre(false);
+    if (l?.lieu && l.album === opened.dir) void feuilleter(l.lieu, opened.album, opened.dir);
+    else retenirLecture({ album: opened.dir, lieu: null });
+    // Un album qui s'ouvre, et lui seul.
+  }, [opened]);
+
   // Neighbouring spreads are fetched ahead so a page turn never flashes empty.
   useEffect(() => {
     if (!album) return;
@@ -2905,6 +2969,9 @@ export default function App() {
     );
   }
 
+  if (surIphone && !album && reouvre) {
+    return <main className="iphone-ecran" aria-busy="true" />;
+  }
   if (surIphone && (!album || building)) {
     return (
       <IphoneAccueil
@@ -3019,19 +3086,44 @@ export default function App() {
   }
 
   if (surIphone && !retouche) {
+    const dir = opened?.dir ?? "";
     const vers = (i: number) => {
+      setLecture(null);
+      retenirLecture({ album: dir, lieu: null });
       setBilan(null);
       setRetouche(true);
       setIndex(i);
     };
+    const panne = error && <FaultBlock fault={error} onDismiss={() => setError(null)} />;
+    if (lecture) {
+      return (
+        <Liseuse
+          album={album}
+          cle={lecture.cle}
+          couverture={lecture.couverture}
+          profil={printers?.find((p) => p.id === profil) ?? null}
+          depart={lecture.depart}
+          erreur={panne}
+          onLieu={(lieu) => retenirLecture({ album: dir, lieu })}
+          onFermer={() => {
+            retenirLecture({ album: dir, lieu: null });
+            setLecture(null);
+          }}
+          onRetoucher={vers}
+        />
+      );
+    }
     return (
       <IphoneAlbum
         album={album}
         secondes={secondes}
         erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
         onAlbums={() => void closeAlbum()}
-        onFeuilleter={() => vers(COVER)}
-        onPlanche={vers}
+        onFeuilleter={() => void feuilleter(COUVERTURE_LUE, album, dir)}
+        onPlanche={(i) =>
+          void feuilleter({ planche: i, cote: i === 0 ? "droite" : "gauche" }, album, dir)
+        }
+        onRetoucher={() => vers(COVER)}
       />
     );
   }

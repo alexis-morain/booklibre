@@ -1718,6 +1718,20 @@ export const FR = {
   "iphone.absentes": "{n} photos n’ont pas pu être copiées",
   "iphone.aucune": "Aucune photo n’a pu être copiée. Réessayez, ou choisissez-en d’autres.",
   "iphone.erreur.copie": "Les photos n’ont pas pu être copiées. Vérifiez la place libre sur cet iPhone, puis réessayez.",
+  "iphone.lire.couverture.nom": "Couverture, {titre}",
+  "iphone.lire.page.nom": "Page {n}",
+  "iphone.lire.planche.nom": "Planche {n} sur {total}",
+  "iphone.lire.legende": "légende : {legende}",
+  "iphone.lire.vide": "page blanche",
+  "iphone.lire.panne": "Cette page ne s’affiche pas. Fermez, puis rouvrez l’album.",
+  "iphone.lire.couverture": "Couverture",
+  "iphone.lire.echec": "Les pages n’ont pas pu être préparées",
+  "iphone.lire.page": "Page {n} sur {total}",
+  "iphone.lire.planche": "{n} sur {total}",
+  "iphone.lire.fermer": "Fermer le feuilletage",
+  "iphone.lire.retoucher": "Retoucher",
+  "iphone.lire.attente": "Préparation des pages…",
+  "iphone.lire.regle": "Aller à une page",
 } as const;
 
 export type Cle = keyof typeof FR;
@@ -3351,6 +3365,20 @@ export const EN: Record<Cle, string> = {
   "iphone.absentes": "{n} photos could not be copied",
   "iphone.aucune": "No photo could be copied. Try again, or choose others.",
   "iphone.erreur.copie": "The photos could not be copied. Check the free space on this iPhone, then try again.",
+  "iphone.lire.couverture.nom": "Cover, {titre}",
+  "iphone.lire.page.nom": "Page {n}",
+  "iphone.lire.planche.nom": "Spread {n} of {total}",
+  "iphone.lire.legende": "caption: {legende}",
+  "iphone.lire.vide": "blank page",
+  "iphone.lire.panne": "This page can’t be shown. Close, then open the album again.",
+  "iphone.lire.couverture": "Cover",
+  "iphone.lire.echec": "The pages couldn’t be prepared",
+  "iphone.lire.page": "Page {n} of {total}",
+  "iphone.lire.planche": "{n} of {total}",
+  "iphone.lire.fermer": "Close the preview",
+  "iphone.lire.retoucher": "Edit",
+  "iphone.lire.attente": "Preparing the pages…",
+  "iphone.lire.regle": "Go to a page",
 };
 
 const DICOS: Record<Lang, Record<Cle, string>> = { fr: FR, en: EN };
