@@ -611,7 +611,13 @@ pub struct JpegAsset {
 pub fn geometry(album: &Album) -> SpreadGeometry {
     // 14 mm on a 210 mm page, kept proportional so a 30 × 30 album does not
     // get a hairline margin and an A4 a fat one.
-    let margin = album.trim_mm.w.min(album.trim_mm.h) * (14.0 / 210.0);
+    // The two A5 keep those 14 mm: in proportion they would drop to 9.9, and
+    // the caption to 4.9 mm of the cut.
+    let margin = if crate::format::nom(album.trim_mm).ends_with("-a5") {
+        14.0
+    } else {
+        album.trim_mm.w.min(album.trim_mm.h) * (14.0 / 210.0)
+    };
     SpreadGeometry {
         media_w: album.trim_mm.w * 2.0 + album.bleed_mm * 2.0,
         media_h: album.trim_mm.h + album.bleed_mm * 2.0,
@@ -2275,6 +2281,21 @@ mod tests {
     /// ils sortent de nos propres dictionnaires, jamais d'un fichier lu.
     fn nom(o: &Object) -> &str {
         std::str::from_utf8(o.as_name().expect("un nom")).expect("de l'ASCII")
+    }
+
+    /// Les A5 gardent les 14 mm du carré 21 et leur légende à 7 mm du
+    /// rognage ; tous les autres formats restent en proportion.
+    #[test]
+    fn la_marge_des_a5_ne_descend_pas() {
+        for &(nom, w, h, _) in crate::format::FORMATS {
+            let a = Album::new("t", std::path::Path::new("."), Size { w, h });
+            let g = geometry(&a);
+            let attendue = match nom {
+                "portrait-a5" | "paysage-a5" => 14.0,
+                _ => w.min(h) * (14.0 / 210.0),
+            };
+            assert_eq!(g.margin, attendue, "{nom}");
+        }
     }
 
     /// Un `focal` est un point de l'image, donc la fenêtre se centre dessus

@@ -34,6 +34,8 @@ FORMATS = [
     "paysage-a4",
     "portrait-lettre",
     "paysage-lettre",
+    "portrait-a5",
+    "paysage-a5",
     "paysage-28x21",
     "portrait-20x25",
 ]

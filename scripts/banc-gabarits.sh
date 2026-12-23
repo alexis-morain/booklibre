@@ -17,7 +17,7 @@ FICHES="crates/booklibre-core/fiches"
 
 cargo build --release
 
-FORMATS="carre-21 carre-29 carre-30 portrait-a4 paysage-a4 portrait-lettre paysage-lettre paysage-28x21 portrait-20x25"
+FORMATS="carre-21 carre-29 carre-30 portrait-a4 paysage-a4 portrait-lettre paysage-lettre portrait-a5 paysage-a5 paysage-28x21 portrait-20x25"
 DIRS=()
 for set in corse-2013 mauritanie-2019 random-2024; do
   # Sans les photos, le banc compose depuis leurs fiches (`--depuis-fiches`),

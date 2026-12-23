@@ -665,5 +665,7 @@ const FORMATS_PAR_TAILLE: Record<string, string> = {
   "297x210": "paysage-a4",
   "216x280": "portrait-lettre",
   "280x216": "paysage-lettre",
+  "148x210": "portrait-a5",
+  "210x148": "paysage-a5",
   "203x254": "portrait-20x25",
 };

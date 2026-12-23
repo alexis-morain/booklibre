@@ -98,6 +98,8 @@ const FORMATS: Record<string, Cle> = {
   "paysage-a4": "iphone.format.paysage-a4",
   "portrait-lettre": "iphone.format.portrait-lettre",
   "paysage-lettre": "iphone.format.paysage-lettre",
+  "portrait-a5": "iphone.format.portrait-a5",
+  "paysage-a5": "iphone.format.paysage-a5",
   "portrait-20x25": "iphone.format.portrait-20x25",
 };
 

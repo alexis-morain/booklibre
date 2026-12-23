@@ -507,13 +507,13 @@ export function colophonAnchor(g: SpreadGeometry): { x: number; y: number } {
  *  layout (`gardeLayout`), the algorithm pinned by the dump's samples. */
 export const GARDE_TEMPLATE = "garde";
 export let GARDE_TITRE_MM = 18 * 0.352778;
-export let GARDE_TITRE_MIN_MM = 8.5 * 0.352778;
+export let GARDE_TITRE_MIN_MM = 6.2 * 0.352778;
 export let GARDE_LIGNE_MM = 9.5 * 0.352778;
 export let GARDE_LIGNE_LEADING_MM = 5;
 export let GARDE_APRES_TITRE_MM = 14;
 
-/** The longest title the field accepts. The engine measured, on the six
- *  formats and in the face the PDF embeds, that a title of this length
+/** The longest title the field accepts. The engine measured, on every
+ *  format and in the face the PDF embeds, that a title of this length
  *  still prints whole on the half-title (hydrated). */
 export let TITRE_MAX = 64;
 

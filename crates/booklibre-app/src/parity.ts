@@ -37,6 +37,7 @@ export const PARITY_FORMATS = [
   "carre-30",
   "portrait-a4",
   "paysage-a4",
+  "portrait-a5",
   "240x180",
 ];
 

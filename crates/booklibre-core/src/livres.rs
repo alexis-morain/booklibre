@@ -39,6 +39,11 @@ const TABLE: &[(&str, Finition, usize, usize)] = &[
     ("paysage-a4", Souple, 20, 300),
     ("portrait-lettre", Rigide, 24, 300),
     ("paysage-lettre", Rigide, 24, 300),
+    ("portrait-a5", Rigide, 24, 300),
+    ("portrait-a5", RigideLuxe, 20, 480),
+    ("portrait-a5", Souple, 20, 300),
+    ("paysage-a5", Rigide, 24, 300),
+    ("paysage-a5", Souple, 20, 300),
 ];
 
 /// L'épaisseur sous laquelle Peecho réduit le titre jusqu'à l'illisible.
@@ -345,6 +350,11 @@ mod tests {
             ("paysage-a4", Souple, 20, 300, 297.0, 210.0),
             ("portrait-lettre", Rigide, 24, 300, 216.0, 280.0),
             ("paysage-lettre", Rigide, 24, 300, 280.0, 216.0),
+            ("portrait-a5", Rigide, 24, 300, 148.0, 210.0),
+            ("portrait-a5", RigideLuxe, 20, 480, 148.0, 210.0),
+            ("portrait-a5", Souple, 20, 300, 148.0, 210.0),
+            ("paysage-a5", Rigide, 24, 300, 210.0, 148.0),
+            ("paysage-a5", Souple, 20, 300, 210.0, 148.0),
         ];
         let table: Vec<_> = tous()
             .iter()

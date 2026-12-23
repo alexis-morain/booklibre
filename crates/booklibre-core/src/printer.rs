@@ -328,6 +328,8 @@ static PROFILS: &[PrinterProfile] = &[
             "paysage-a4",
             "portrait-lettre",
             "paysage-lettre",
+            "portrait-a5",
+            "paysage-a5",
         ],
         codes_quatrieme: Some(CodesQuatrieme {
             gauche_mm: [20.0, 25.0],

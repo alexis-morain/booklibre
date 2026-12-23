@@ -22,7 +22,7 @@ if ! command -v verapdf >/dev/null; then
   exit 2
 fi
 
-FORMATS="carre-21 carre-29 carre-30 portrait-a4 paysage-a4 portrait-lettre paysage-lettre paysage-28x21 portrait-20x25"
+FORMATS="carre-21 carre-29 carre-30 portrait-a4 paysage-a4 portrait-lettre paysage-lettre portrait-a5 paysage-a5 paysage-28x21 portrait-20x25"
 OUT=".albums/pdfx"
 FULL="${1:-}"
 fail=0

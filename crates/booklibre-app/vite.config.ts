@@ -654,6 +654,11 @@ function relaisDev() {
     ["paysage-a4", "souple", 20, 300],
     ["portrait-lettre", "rigide", 24, 300],
     ["paysage-lettre", "rigide", 24, 300],
+    ["portrait-a5", "rigide", 24, 300],
+    ["portrait-a5", "rigide-luxe", 20, 480],
+    ["portrait-a5", "souple", 20, 300],
+    ["paysage-a5", "rigide", 24, 300],
+    ["paysage-a5", "souple", 20, 300],
   ].map(([format, finition, min, max]) => ({ format, finition, pages: { min, max }, pays: PAYS }));
   let choix: Record<string, unknown> = {};
   const actions: Record<string, (b: any) => unknown> = {

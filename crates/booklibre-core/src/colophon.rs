@@ -210,7 +210,36 @@ pub fn texte(f: &Faits, trim: Size, grammage: f64, version: &str, langue: Langue
             Langue::En => "Place names: GeoNames, licensed under CC BY 4.0.".into(),
         });
     }
-    l.join("\n")
+    let g = crate::pdf::geometry(&crate::model::Album::new(
+        "",
+        std::path::Path::new(""),
+        trim,
+    ));
+    let place = crate::garde::place(&g);
+    l.iter()
+        .flat_map(|ligne| replier(ligne, place))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Une ligne trop longue pour la page se replie entre deux mots. Seuls les A5
+/// en ont besoin ; ailleurs la plus longue tient, et ressort telle quelle.
+fn replier(ligne: &str, place_mm: f64) -> Vec<String> {
+    let mut out = vec![String::new()];
+    for mot in ligne.split(' ') {
+        let courante = out.last_mut().unwrap();
+        let suite = if courante.is_empty() {
+            mot.to_string()
+        } else {
+            format!("{courante} {mot}")
+        };
+        if courante.is_empty() || crate::font::text_width_mm(&suite, SIZE_PT) <= place_mm {
+            *courante = suite;
+        } else {
+            out.push(mot.to_string());
+        }
+    }
+    out
 }
 
 /// « a, b et c ». The last separator is a word, the way a sentence joins
@@ -462,6 +491,8 @@ mod tests {
                 let lignes = texte(&plein, a.trim_mm, 150.0, "0.9.0", langue)
                     .lines()
                     .count();
+                // Seul l'A5 portrait replie une ligne, celle des villes.
+                assert_eq!(lignes, if *nom == "portrait-a5" { 9 } else { 8 }, "{nom}");
                 let bas = at.y - (lignes - 1) as f64 * LEADING_MM;
                 assert!(bas > g.bleed, "{nom} : le bloc descend sous la coupe");
             }

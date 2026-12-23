@@ -30,11 +30,10 @@ pub const TEMPLATE: &str = "garde";
 
 /// The title as it prints when it fits: a title page, not a caption.
 pub const TITRE_PT: f64 = 18.0;
-/// And the floor it shrinks to when it does not: the colophon's own size,
-/// the quietest type the book ever prints. Only a title made of the widest
-/// glyph in the face reaches it; an ordinary title of [`TITRE_MAX`]
-/// characters never shrinks at all, on any format.
-pub const TITRE_PT_MIN: f64 = 8.5;
+/// And the floor it shrinks to when it does not. Only a title made of the
+/// widest glyph in the face comes near it, and only on `portrait-a5`, whose
+/// page is 133 mm wide between its margins; the other formats stop at 8.5.
+pub const TITRE_PT_MIN: f64 = 6.2;
 
 /// The two quiet lines under the title: the dates, then the towns.
 pub const LIGNE_PT: f64 = 9.5;

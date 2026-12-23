@@ -245,8 +245,8 @@ struct Composer {
     /// after the photo folder in the first root.
     out: Option<String>,
     /// Page format: carre-21 (default), carre-29, carre-30, portrait-a4,
-    /// paysage-a4, portrait-lettre, paysage-lettre, paysage-28x21,
-    /// portrait-20x25, or WIDTHxHEIGHT in millimetres.
+    /// paysage-a4, portrait-lettre, paysage-lettre, portrait-a5, paysage-a5,
+    /// paysage-28x21, portrait-20x25, or WIDTHxHEIGHT in millimetres.
     format: Option<String>,
     /// Pace: aeree, equilibree (default), dense.
     density: Option<String>,

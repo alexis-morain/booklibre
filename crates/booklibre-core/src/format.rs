@@ -38,6 +38,8 @@ pub const FORMATS: &[(&str, f64, f64, &str)] = &[
         216.0,
         "paysage 28 × 21,6, le format Lettre",
     ),
+    ("portrait-a5", 148.0, 210.0, "A5 portrait, petit format"),
+    ("paysage-a5", 210.0, 148.0, "A5 paysage, petit format"),
     ("paysage-28x21", 280.0, 210.0, "paysage 28 × 21"),
     (
         "portrait-20x25",

@@ -69,6 +69,8 @@ const DEV_FORMATS: FormatPreset[] = [
   { name: "paysage-a4", w: 297, h: 210, about: "A4 paysage" },
   { name: "portrait-lettre", w: 216, h: 280, about: "portrait 21,6 × 28, le format Lettre" },
   { name: "paysage-lettre", w: 280, h: 216, about: "paysage 28 × 21,6, le format Lettre" },
+  { name: "portrait-a5", w: 148, h: 210, about: "A5 portrait, petit format" },
+  { name: "paysage-a5", w: 210, h: 148, about: "A5 paysage, petit format" },
   { name: "paysage-28x21", w: 280, h: 210, about: "paysage 28 × 21" },
   { name: "portrait-20x25", w: 203.2, h: 254, about: "portrait 20 × 25, le 8 × 10 pouces" },
 ];
@@ -88,6 +90,8 @@ const DEV_IMPRIMABLES = [
   "paysage-a4",
   "portrait-lettre",
   "paysage-lettre",
+  "portrait-a5",
+  "paysage-a5",
 ];
 
 /** The miniature a photo embeds, oriented, as a data URL (`survol.rs`).

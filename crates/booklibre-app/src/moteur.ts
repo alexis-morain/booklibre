@@ -28,6 +28,8 @@ export const FORMATS_EN: Record<string, string> = {
   "paysage-a4": "A4 landscape",
   "portrait-lettre": "portrait 21.6 × 28, US Letter",
   "paysage-lettre": "landscape 28 × 21.6, US Letter",
+  "portrait-a5": "A5 portrait, a small book",
+  "paysage-a5": "A5 landscape, a small book",
   "paysage-28x21": "landscape 28 × 21",
   "portrait-20x25": "portrait 20 × 25, close to 8 × 10 inches",
 };
