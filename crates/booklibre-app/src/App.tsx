@@ -41,7 +41,7 @@ import {
   chargeStickers,
   chargeThemes,
   listPrinters,
-  compositionReprendre,
+  compositionAttendre,
   onBuildProgress,
   colophonSpread,
   gardeSpread,
@@ -211,7 +211,7 @@ import { carnetAVenir, changerDeTheme, densiteChange, themeDe, type Theme } from
 import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
-import { IphoneAccueil, IphoneAlbum, Retour } from "./IphoneView";
+import { IphoneAccueil, IphoneAlbum, type Reprise, Retour } from "./IphoneView";
 import { retenirChoix, surIphone } from "./iphone";
 import { buildStage } from "./progression";
 import { ApercuFidele } from "./pdfview";
@@ -1228,16 +1228,21 @@ export default function App() {
     }
   }, [adopt, openRecent]);
 
-  /** Sur iPhone, la composition qu'une page rechargée avait lancée : le Rust
-   *  l'a poursuivie, on l'attend, puis on ouvre son album. */
-  const reprendreComposition = useCallback(async (dossier: string) => {
+  /** Sur iPhone, la composition (ou la recomposition) qu'une page rechargée
+   *  avait lancée : le Rust l'a poursuivie, on l'attend, puis on ouvre l'album. */
+  const repriseAnnulee = useRef(false);
+  const reprendreComposition = useCallback(async (c: Reprise) => {
+    repriseAnnulee.current = false;
     setBuilding([]);
     const off = await onBuildProgress((line) =>
       setBuilding((b) => (b ? [...b, line] : [line])),
     );
     try {
-      const dir = await compositionReprendre(dossier);
+      await compositionAttendre();
+      if (c.etape === "recomposition") retenirChoix(null);
+      const dir = c.etape === "recomposition" ? c.album : await albumExistant(c.arrivage.dossier);
       if (dir) await openRecent(dir);
+      else if (!repriseAnnulee.current) setError({ quoi: t("erreur.compo"), detail: "" });
     } catch (e) {
       setError(fault(t("erreur.compo"), e));
     } finally {
@@ -1272,6 +1277,8 @@ export default function App() {
       setBascule(false);
       if (!(await ecrire())) return;
       setBusyTitle(hist.album.title);
+      if (surIphone && opened)
+        retenirChoix({ etape: "recomposition", album: opened.dir, titre: hist.album.title });
       setBuilding([]);
       const off = await onBuildProgress((line) =>
         setBuilding((b) => (b ? [...b, line] : [line])),
@@ -1286,11 +1293,12 @@ export default function App() {
         else setError(fault(t("erreur.recomp"), e));
       } finally {
         off();
+        if (surIphone) retenirChoix(null);
         setBuilding(null);
         setBusyTitle(null);
       }
     },
-    [hist, building, ecrire, adopt],
+    [hist, opened, building, ecrire, adopt],
   );
 
   /** Le changement de format sans recomposer, depuis le lien du panneau
@@ -2902,13 +2910,16 @@ export default function App() {
       <IphoneAccueil
         building={building}
         album={album}
-        onReprendre={(dossier) => void reprendreComposition(dossier)}
+        onReprendre={(c) => void reprendreComposition(c)}
         erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
         recents={inTauri ? recents : []}
         onCreer={(c) =>
           void createAlbum(c.dossier, c.format, 48, RYTHME_DE_CREATION, c.titre, false, c.theme)
         }
-        onAnnulerComposition={() => void cancelBuild()}
+        onAnnulerComposition={() => {
+          repriseAnnulee.current = true;
+          void cancelBuild();
+        }}
         onEffacerErreur={() => setError(null)}
         onRecent={(dir) => void openRecent(dir)}
       />

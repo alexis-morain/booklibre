@@ -30,6 +30,7 @@ import {
   nomCourt,
   noteDuTheme,
   phraseArrivage,
+  type ChoixRetenu,
   relireChoix,
   retenirChoix,
 } from "./iphone";
@@ -281,7 +282,7 @@ export function Composition({
     >
       <Titre>{titre}</Titre>
       <p className="iphone-doux iphone-sous">
-        {sousTitre}.
+        {sousTitre && `${sousTitre}.`}
         {photos !== null && ` ${t(estDate ? "iphone.titre.note" : "iphone.titre.note.defaut")}`}
       </p>
       <Jauge pct={pct} libelle={label.charAt(0).toUpperCase() + label.slice(1)} />
@@ -299,6 +300,9 @@ export function Composition({
     </Ecran>
   );
 }
+
+/** Une composition, ou une recomposition, que le Rust a pu poursuivre seul. */
+export type Reprise = Exclude<ChoixRetenu, { etape: "copie" }>;
 
 export type Creation = {
   dossier: string;
@@ -327,16 +331,20 @@ export function IphoneAccueil({
   recents: RecentAlbum[];
   onCreer: (c: Creation) => void;
   /** Une composition partie avant qu'iOS ne recharge la page. */
-  onReprendre: (dossier: string) => void;
+  onReprendre: (c: Reprise) => void;
   onAnnulerComposition: () => void;
   onEffacerErreur: () => void;
   onRecent: (dir: string) => void;
 }) {
   // Ce que faisait la page avant qu'iOS ne la recharge.
   const [retenu] = useState(relireChoix);
-  const livre = retenu && retenu.etape !== "copie" ? retenu : null;
+  const livre = retenu && "arrivage" in retenu ? retenu : null;
   // `total: 0` : le sélecteur est ouvert, rien n'est encore choisi.
-  const [copie, setCopie] = useState<{ fait: number; total: number } | null>(null);
+  const [copie, setCopie] = useState<{
+    jeton: string;
+    fait: number;
+    total: number;
+  } | null>(null);
   const [arrivage, setArrivage] = useState<Arrivage | null>(livre?.arrivage ?? null);
   const [echecs, setEchecs] = useState<EchecArrivage[]>(livre?.echecs ?? []);
   const [panne, setPanne] = useState<string | null>(null);
@@ -357,17 +365,20 @@ export function IphoneAccueil({
   useEffect(() => {
     if (repris.current) return;
     repris.current = true;
-    if (retenu?.etape === "copie") void recevoir(arrivageReprendre);
-    if (retenu?.etape === "composition") onReprendre(retenu.arrivage.dossier);
+    // Un album ouvert : la page n'a pas été rechargée, il se recompose.
+    if (album) return;
+    if (retenu?.etape === "copie") void recevoir(retenu.jeton, arrivageReprendre);
+    if (retenu?.etape === "composition" || retenu?.etape === "recomposition") onReprendre(retenu);
     // Une fois, au retour de la page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Effacé par `adopt` (App.tsx), quand l'album s'ouvre.
-  const enCopie = copie !== null;
+  // Effacé par `adopt` (App.tsx), quand l'album s'ouvre. Une recomposition
+  // est retenue par App, qui l'efface aussi.
+  const jetonCopie = copie?.jeton;
   const enComposition = building !== null;
   useEffect(() => {
-    if (enCopie) retenirChoix({ etape: "copie" });
+    if (jetonCopie) retenirChoix({ etape: "copie", jeton: jetonCopie });
     else if (arrivage)
       retenirChoix({
         etape: enComposition ? "composition" : "livre",
@@ -376,8 +387,8 @@ export function IphoneAccueil({
         format,
         theme,
       });
-    else retenirChoix(null);
-  }, [enCopie, enComposition, arrivage, echecs, format, theme]);
+    else if (relireChoix()?.etape !== "recomposition") retenirChoix(null);
+  }, [jetonCopie, enComposition, arrivage, echecs, format, theme]);
 
   const dossier = arrivage?.dossier;
   useEffect(() => {
@@ -394,15 +405,19 @@ export function IphoneAccueil({
   }, [dossier]);
 
   const recevoir = async (
-    demander: (progres: (fait: number, total: number) => void) => Promise<ReponseArrivage>,
+    jeton: string,
+    demander: (
+      jeton: string,
+      progres: (fait: number, total: number) => void,
+    ) => Promise<ReponseArrivage>,
   ) => {
     if (copie) return;
     onEffacerErreur();
     setPanne(null);
     setEchecs([]);
-    setCopie({ fait: 0, total: 0 });
+    setCopie({ jeton, fait: 0, total: 0 });
     try {
-      const r = await demander((fait, total) => setCopie({ fait, total }));
+      const r = await demander(jeton, (fait, total) => setCopie({ jeton, fait, total }));
       setEchecs(r.echecs);
       if (r.arrivage) {
         setFormat("carre-21");
@@ -419,7 +434,7 @@ export function IphoneAccueil({
     }
   };
   const choisir = (source: SourcePhotos) =>
-    recevoir((progres) => arrivageChoisir(source, progres));
+    recevoir(String(Date.now()), (jeton, progres) => arrivageChoisir(source, jeton, progres));
 
   const renoncer = () => {
     if (arrivage) void arrivageAbandonner(arrivage.dossier).catch(() => {});
@@ -434,13 +449,19 @@ export function IphoneAccueil({
     const recompose = arrivage ? null : album;
     const nomTheme = themes.find((x) => x.id === (recompose ? recompose.theme : theme));
     const nomFormat = recompose ? formatDe(recompose) : nomCourt(format);
+    // Recomposition reprise : seul le titre a survécu à la page.
+    const reprise = !arrivage && !album && retenu?.etape === "recomposition" ? retenu : null;
     return (
       <Composition
         lignes={building}
         photos={arrivage?.photos ?? null}
-        titre={recompose?.title ?? titre}
+        titre={recompose?.title ?? reprise?.titre ?? titre}
         estDate={!!arrivage?.titre}
-        sousTitre={[nomFormat, nomTheme ? nomDuTheme(nomTheme) : t("theme.aucun")].join(" · ")}
+        sousTitre={
+          reprise
+            ? ""
+            : [nomFormat, nomTheme ? nomDuTheme(nomTheme) : t("theme.aucun")].join(" · ")
+        }
         onAnnuler={onAnnulerComposition}
       />
     );

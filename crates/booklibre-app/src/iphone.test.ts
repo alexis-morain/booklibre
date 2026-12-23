@@ -76,7 +76,11 @@ describe("un choix de photos", () => {
       theme: "vacances",
     } as ChoixRetenu;
     expect(relireChoix(ou)).toBeNull();
-    for (const c of [livre, { etape: "copie" } as const]) {
+    const autres = [
+      { etape: "copie", jeton: "1" },
+      { etape: "recomposition", album: "/Albums/corse-1", titre: "Corse" },
+    ] as ChoixRetenu[];
+    for (const c of [livre, ...autres]) {
       retenirChoix(c, ou);
       expect(relireChoix(ou)).toEqual(c);
     }
@@ -85,7 +89,7 @@ describe("un choix de photos", () => {
   });
 
   it("illisible, se redemande", () => {
-    for (const v of ["{", "{}", '{"etape":"livre"}']) {
+    for (const v of ["{", "{}", '{"etape":"livre"}', '{"etape":"copie"}', '{"etape":"recomposition"}']) {
       ou.setItem("iphone.choix", v);
       expect(relireChoix(ou)).toBeNull();
     }

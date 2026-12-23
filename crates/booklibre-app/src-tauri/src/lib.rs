@@ -1384,6 +1384,8 @@ async fn build_album_from_folder(
     let photos = PathBuf::from(&photos_dir);
     let racine = photos.clone();
     let out = album_out_dir(&app, &photos)?;
+    #[cfg(target_os = "ios")]
+    let neuf = !out.exists();
     let title = title
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty());
@@ -1449,9 +1451,14 @@ async fn build_album_from_folder(
         booklibre_core::log::line(&format!("composition en échec : {e:#}"));
         // Annulée ou en échec, elle ne laisse rien sur l'iPhone, même arrêtée
         // après l'écriture d'`album.json` : cet album-là n'a été montré à
-        // personne. `out` est neuf (`dossier_libre`), jamais un album d'avant.
+        // personne. `dossier_libre` garantit qu'aucun album n'était là ; un
+        // dossier d'avant garde ce qu'il portait d'autre.
         #[cfg(target_os = "ios")]
-        let _ = std::fs::remove_dir_all(&out);
+        let _ = if neuf {
+            std::fs::remove_dir_all(&out)
+        } else {
+            std::fs::remove_file(out.join("album.json"))
+        };
         format!("{e:#}")
     })?;
 
@@ -1536,6 +1543,8 @@ async fn recompose_album(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<OpenedAlbum, String> {
+    #[cfg(target_os = "ios")]
+    let _composition = arrivage::COMPOSITION.lock().await;
     let langue = langue_de(&langue)?;
     let densite = match densite {
         None => None,
@@ -3783,7 +3792,7 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             arrivage::arrivage_reprendre,
             #[cfg(target_os = "ios")]
-            arrivage::composition_reprendre,
+            arrivage::composition_attendre,
             #[cfg(target_os = "ios")]
             arrivage::arrivage_annuler,
             #[cfg(target_os = "ios")]

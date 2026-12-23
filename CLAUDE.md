@@ -403,7 +403,7 @@ aarch64-apple-ios`. Icônes iOS : `scripts/icone.sh`, fond papier `#F6F2E9`, apl
 fois, une photo en échec nommée sans arrêter les autres ; il n'a **aucune commande pour le
 JavaScript** : la fenêtre appelle `arrivage_choisir|annuler|abandonner`, qui l'appellent.
 **iOS tue et recharge la page pendant que le Rust continue** : l'étape vit en `sessionStorage`
-(`retenirChoix`), et la page revenue attend `arrivage_reprendre` ou `composition_reprendre`, qui
+(`retenirChoix`), et la page revenue attend `arrivage_reprendre` ou `composition_attendre`, qui
 tiennent sur deux verrous (`CHOIX`, `COMPOSITION`) ; rien ne s'efface sous une composition. Se
 prouve au simulateur par `kill -9` du processus `WebContentExtension`.
 `booklibre_core::arrivage` décide du reste, testé sans iPhone : noms `0001-IMG_0001.HEIC` (l'ordre

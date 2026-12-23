@@ -262,6 +262,7 @@ let fauxAnnule = false;
  *  harnais, 89 photos arrivent en deux secondes. */
 export async function arrivageChoisir(
   source: SourcePhotos,
+  jeton: string,
   progres: (fait: number, total: number) => void,
 ): Promise<ReponseArrivage> {
   if (!inTauri) {
@@ -273,22 +274,21 @@ export async function arrivageChoisir(
     }
     return { annule: false, arrivage: FAUX_ARRIVAGE, echecs: [] };
   }
-  return suivreCopie("arrivage_choisir", { source, langue: langue() }, progres);
+  return suivreCopie("arrivage_choisir", { source, langue: langue(), jeton }, progres);
 }
 
-/** La suite d'un choix lancé avant qu'iOS ne recharge la page. */
+/** La suite du choix `jeton`, lancé avant qu'iOS ne recharge la page. */
 export async function arrivageReprendre(
+  jeton: string,
   progres: (fait: number, total: number) => void,
 ): Promise<ReponseArrivage> {
   if (!inTauri) return CHOIX_ANNULE;
-  return suivreCopie("arrivage_reprendre", {}, progres);
+  return suivreCopie("arrivage_reprendre", { jeton }, progres);
 }
 
-/** La suite d'une composition lancée avant qu'iOS ne recharge la page : le
- *  dossier de l'album une fois composé, `null` s'il n'y en a pas. */
-export async function compositionReprendre(dossier: string): Promise<string | null> {
-  if (!inTauri) return null;
-  return invoke<string | null>("composition_reprendre", { dossier });
+/** Attend la fin d'une composition lancée avant qu'iOS ne recharge la page. */
+export async function compositionAttendre(): Promise<void> {
+  if (inTauri) await invoke("composition_attendre");
 }
 
 async function suivreCopie(

@@ -18,9 +18,11 @@ export const surIphone =
 const CLE_CHOIX = "iphone.choix";
 type Stockage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/** Où en est la création : la copie court, le livre se choisit, il se compose. */
+/** Où en est la création : la copie court, le livre se choisit, il se compose ;
+ *  ou un album déjà fait se recompose. */
 export type ChoixRetenu =
-  | { etape: "copie" }
+  | { etape: "copie"; jeton: string }
+  | { etape: "recomposition"; album: string; titre: string }
   | {
       etape: "livre" | "composition";
       arrivage: Arrivage;
@@ -45,7 +47,8 @@ export function retenirChoix(c: ChoixRetenu | null, ou: Stockage = globalThis.se
 export function relireChoix(ou: Stockage = globalThis.sessionStorage): ChoixRetenu | null {
   try {
     const c = JSON.parse(ou.getItem(CLE_CHOIX) ?? "null") as ChoixRetenu | null;
-    if (c?.etape === "copie") return c;
+    if (c?.etape === "copie") return typeof c.jeton === "string" ? c : null;
+    if (c?.etape === "recomposition") return typeof c.album === "string" ? c : null;
     return typeof c?.arrivage?.dossier === "string" ? c : null;
   } catch {
     return null;

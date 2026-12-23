@@ -13,10 +13,11 @@ use tauri::{async_runtime::Mutex, ipc::Channel, AppHandle, Emitter, Manager};
 // Ces deux verrous disent à la page revenue ce qui court encore : elle les
 // attend, puis lit le résultat que la page morte n'a pas reçu.
 
-/// Un choix à la fois. Dedans, la réponse du dernier.
-static CHOIX: Mutex<Option<Result<Reponse, String>>> = Mutex::const_new(None);
+/// Un choix à la fois. Dedans, le jeton du dernier et sa réponse : elle y
+/// reste, car une page qui l'attendait a pu mourir elle aussi.
+static CHOIX: Mutex<Option<(String, Result<Reponse, String>)>> = Mutex::const_new(None);
 
-/// Tenu pendant une composition : rien n'efface alors de dossier de photos.
+/// Tenu pendant une composition ou une recomposition : rien n'efface alors de dossier de photos.
 pub static COMPOSITION: Mutex<()> = Mutex::const_new(());
 
 /// Chaque choix a son dossier d'attente : une copie annulée qui finit en
@@ -49,6 +50,7 @@ pub struct Reponse {
 pub async fn arrivage_choisir(
     source: Source,
     langue: String,
+    jeton: String,
     app: AppHandle,
 ) -> Result<Reponse, String> {
     let mut dernier = CHOIX
@@ -56,30 +58,31 @@ pub async fn arrivage_choisir(
         .map_err(|_| "un choix de photos est déjà en cours")?;
     *dernier = None;
     let r = choisir(source, langue, app).await;
-    *dernier = Some(r.clone());
+    *dernier = Some((jeton, r.clone()));
     r
 }
 
 /// La suite d'un choix lancé par une page qu'iOS a rechargée : attend qu'il
-/// finisse, et rend sa réponse. Rien en cours ni en attente : choix annulé.
+/// finisse, et rend sa réponse. Un autre jeton : ce choix-là n'est jamais
+/// parti, il compte pour annulé.
 #[tauri::command]
-pub async fn arrivage_reprendre() -> Result<Reponse, String> {
-    CHOIX.lock().await.take().unwrap_or(Ok(Reponse {
-        annule: true,
-        arrivage: None,
-        echecs: Vec::new(),
-    }))
+pub async fn arrivage_reprendre(jeton: String) -> Result<Reponse, String> {
+    match &*CHOIX.lock().await {
+        Some((j, r)) if *j == jeton => r.clone(),
+        _ => Ok(Reponse {
+            annule: true,
+            arrivage: None,
+            echecs: Vec::new(),
+        }),
+    }
 }
 
-/// La suite d'une composition lancée par une page qu'iOS a rechargée : attend
-/// qu'elle finisse, et rend l'album sorti de ce dossier, s'il y en a un.
+/// Attend la fin de la composition ou de la recomposition qu'une page
+/// rechargée par iOS avait lancée. Rend la main aussitôt s'il n'y en a pas.
 #[tauri::command]
-pub async fn composition_reprendre(
-    dossier: String,
-    app: AppHandle,
-) -> Result<Option<String>, String> {
+pub async fn composition_attendre() -> Result<(), String> {
     let _finie = COMPOSITION.lock().await;
-    crate::album_existant(dossier, app)
+    Ok(())
 }
 
 async fn choisir(source: Source, langue: String, app: AppHandle) -> Result<Reponse, String> {
