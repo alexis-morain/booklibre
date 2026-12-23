@@ -286,9 +286,57 @@ export async function arrivageReprendre(
   return suivreCopie("arrivage_reprendre", { jeton }, progres);
 }
 
-/** Attend la fin d'une composition lancée avant qu'iOS ne recharge la page. */
-export async function compositionAttendre(): Promise<void> {
-  if (inTauri) await invoke("composition_attendre");
+/** Attend la fin d'une composition lancée avant qu'iOS ne recharge la page.
+ *  Rend ce qui l'a fait échouer, une seule fois, ou `null`. */
+export async function compositionAttendre(): Promise<string | null> {
+  return inTauri ? invoke<string | null>("composition_attendre") : null;
+}
+
+/** Une ligne de l'accueil de l'iPhone (`booklibre_core::accueil::Ligne`). */
+export type LigneAccueil = {
+  id: string;
+  dossier: string;
+  titre: string;
+  format: [number, number] | null;
+  pages: number;
+  photos: number;
+  fond: string | null;
+  /** Secondes depuis 1970. */
+  modifie: number;
+  probleme: string | null;
+};
+
+/** Ce qu'une suppression emporte : des copies de photos, ou aucune quand un
+ *  autre album y puise encore. */
+export type Effacement = { copies: number; octets: number };
+
+const fauxSupprimes = new Set<string>();
+
+export async function accueilLister(): Promise<LigneAccueil[]> {
+  if (inTauri) return invoke<LigneAccueil[]>("accueil_lister");
+  const res = await fetch("/__dev/accueil");
+  if (!res.ok) throw new Error(await res.text());
+  const lignes = (await res.json()) as LigneAccueil[];
+  return lignes.filter((l) => !fauxSupprimes.has(l.id));
+}
+
+/** Le PDF d'une page : la première de l'album, à rogner de son fond perdu. */
+export async function accueilPremiere(id: string): Promise<ArrayBuffer> {
+  if (inTauri) return invoke<ArrayBuffer>("accueil_premiere", { id });
+  const res = await fetch(`/__dev/premiere?id=${encodeURIComponent(id)}`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.arrayBuffer();
+}
+
+export async function accueilEffacement(id: string): Promise<Effacement> {
+  if (inTauri) return invoke<Effacement>("accueil_effacement", { id });
+  return { copies: 89, octets: 312_000_000 };
+}
+
+/** Supprime l'album et ses copies de photos. Au harnais, la ligne seule. */
+export async function accueilSupprimer(id: string): Promise<void> {
+  if (inTauri) await invoke("accueil_supprimer", { id });
+  else fauxSupprimes.add(id);
 }
 
 async function suivreCopie(
