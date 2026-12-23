@@ -418,7 +418,12 @@ fn sonder_un_voisin_aux_memes_noms_ne_chasse_pas_la_vraie_photo() {
 /// part se résolvent vite, sans rien hacher.
 #[test]
 fn une_recherche_sans_issue_reste_bornee() {
-    let b = base("encombre");
+    // L'album est assez profond pour que ses trois parents restent dans la
+    // base : sinon la recherche visite le dossier temporaire partagé, et y
+    // hache, à bon droit, les photos homonymes des autres tests (sur un Mac
+    // dont le dossier temporaire dépasse `ENFANTS_MAX`, elle s'y arrêtait,
+    // et le test passait par hasard).
+    let b = base("encombre").join("x/y/z");
     let (dir, photos, mut album) = album_et_photos(&b);
     // Les photos ont disparu : seule la recherche voisine reste.
     fs::remove_dir_all(&photos).unwrap();
