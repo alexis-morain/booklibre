@@ -318,6 +318,31 @@ pub fn copies_de(base: &Path, albums: &Path, album: &Path) -> Option<PathBuf> {
     (!sert_ailleurs).then_some(d)
 }
 
+/// Efface l'album `album`, et ses copies de photos si plus rien n'y puise
+/// ([`copies_de`]). Rend le dossier de copies parti avec lui.
+///
+/// Les copies reprennent leur [`MARQUE`] avant que l'album parte : un arrêt
+/// entre les deux laisse un dossier que [`balayer`] saura ramasser, jamais un
+/// album sans ses photos.
+pub fn supprimer(base: &Path, albums: &Path, album: &Path) -> io::Result<Option<PathBuf>> {
+    let copies = copies_de(base, albums, album);
+    if let Some(d) = &copies {
+        fs::write(d.join(MARQUE), b"")?;
+    }
+    if let Err(e) = fs::remove_dir_all(album) {
+        if album.join("album.json").is_file() {
+            if let Some(d) = &copies {
+                adopter(d);
+            }
+        }
+        return Err(e);
+    }
+    if let Some(d) = &copies {
+        fs::remove_dir_all(d)?;
+    }
+    Ok(copies)
+}
+
 /// [`abandonner`] tous les dossiers que des choix sans suite ont laissés.
 pub fn balayer(base: &Path, albums: &Path) {
     for e in fs::read_dir(base)
@@ -412,6 +437,35 @@ mod tests {
             let lie = album("cinq", Some(&b.photos().join("lien")));
             assert_eq!(copies_de(&lie), None, "un lien qui sort de Photos");
         }
+    }
+
+    /// L'album part avec ses copies, sauf si un autre y puise : elles restent
+    /// alors entières, sans marque, donc hors d'atteinte du balayage.
+    #[test]
+    fn supprimer_emporte_les_copies_seulement_avec_le_dernier_album() {
+        let b = Bac::neuf("supprimer");
+        let copies = b.photos().join("2024-07");
+        fs::create_dir_all(&copies).unwrap();
+        fs::write(copies.join("0001-a.jpg"), b"a").unwrap();
+        for nom in ["un", "deux"] {
+            let d = b.albums().join(nom);
+            fs::create_dir_all(&d).unwrap();
+            let corps = serde_json::json!({ "root": copies });
+            fs::write(d.join("album.json"), corps.to_string()).unwrap();
+        }
+        let supprimer = |nom: &str| {
+            super::supprimer(&b.photos(), &b.albums(), &b.albums().join(nom)).unwrap()
+        };
+
+        assert_eq!(supprimer("un"), None);
+        assert!(!b.albums().join("un").exists());
+        assert!(copies.join("0001-a.jpg").is_file());
+        balayer(&b.photos(), &b.albums());
+        assert!(copies.join("0001-a.jpg").is_file(), "« deux » y puise");
+
+        assert!(supprimer("deux").is_some());
+        assert!(!copies.exists());
+        assert!(b.photos().is_dir());
     }
 
     fn noms(d: &Path) -> Vec<String> {
