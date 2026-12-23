@@ -1457,6 +1457,8 @@ async fn build_album_from_folder(
         let _ = if neuf {
             std::fs::remove_dir_all(&out)
         } else {
+            // `lieu.json` aussi : seul, il ferait croire que ces photos ont un album.
+            let _ = std::fs::remove_file(out.join("lieu.json"));
             std::fs::remove_file(out.join("album.json"))
         };
         format!("{e:#}")
