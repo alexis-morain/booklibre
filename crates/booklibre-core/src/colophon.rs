@@ -64,6 +64,10 @@ pub struct Faits {
     /// absente d'un album sans carte : sa page reste celle d'avant, à l'octet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub carte: bool,
+    /// Une carte de l'album écrit des noms de lieux (C-s5) : ils viennent de
+    /// GeoNames, sous CC BY 4.0, et la page le crédite. Absent sinon.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub noms_de_lieux: bool,
 }
 
 /// Gather the facts from a finished composition. Called once, at build time,
@@ -121,6 +125,7 @@ pub fn faits(
             .collect(),
         compose_le: aujourdhui,
         carte: false,
+        noms_de_lieux: false,
     }
 }
 
@@ -199,6 +204,12 @@ pub fn texte(f: &Faits, trim: Size, grammage: f64, version: &str, langue: Langue
             Langue::En => "Maps made with Natural Earth.".into(),
         });
     }
+    if f.noms_de_lieux {
+        l.push(match langue {
+            Langue::Fr => "Noms de lieux : GeoNames, sous licence CC BY 4.0.".into(),
+            Langue::En => "Place names: GeoNames, licensed under CC BY 4.0.".into(),
+        });
+    }
     l.join("\n")
 }
 
@@ -257,6 +268,7 @@ mod tests {
             appareils: vec!["Canon EOS 550D".into()],
             compose_le: chrono::NaiveDate::from_ymd_opt(2026, 8, 17).unwrap(),
             carte: false,
+            noms_de_lieux: false,
         }
     }
 
@@ -293,6 +305,27 @@ mod tests {
         assert_eq!(
             fr.replace("\nCartes réalisées avec Natural Earth.", ""),
             sans_fr
+        );
+    }
+
+    /// Le crédit de GeoNames (C-s5) : dans les deux langues, après celui de
+    /// Natural Earth, et seulement quand une carte écrit des noms.
+    #[test]
+    fn la_page_credite_geonames_quand_une_carte_ecrit_des_noms() {
+        let mut f = faits_test();
+        f.carte = true;
+        let sans = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        assert!(!sans.contains("GeoNames"), "{sans}");
+        f.noms_de_lieux = true;
+        let fr = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let en = texte(&f, trim(), 150.0, "0.9.0", Langue::En);
+        assert!(
+            fr.ends_with("Cartes réalisées avec Natural Earth.\nNoms de lieux : GeoNames, sous licence CC BY 4.0."),
+            "{fr}"
+        );
+        assert!(
+            en.ends_with("Place names: GeoNames, licensed under CC BY 4.0."),
+            "{en}"
         );
     }
 
@@ -338,6 +371,7 @@ mod tests {
             appareils: vec!["iPhone 5".into()],
             compose_le: chrono::NaiveDate::from_ymd_opt(2026, 8, 17).unwrap(),
             carte: false,
+            noms_de_lieux: false,
         };
         let t = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
         assert!(t.contains("1 photographie retenue sur 1, prises le 21 octobre 2013."));
@@ -402,6 +436,7 @@ mod tests {
             ],
             compose_le: chrono::NaiveDate::from_ymd_opt(2026, 12, 28).unwrap(),
             carte: false,
+            noms_de_lieux: false,
         };
         for (nom, w, h, _) in crate::format::FORMATS {
             for langue in [Langue::Fr, Langue::En] {

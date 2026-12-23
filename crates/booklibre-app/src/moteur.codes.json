@@ -24,7 +24,14 @@
     "carte_vide": [
       "n"
     ],
+    "carte_vide.photos": [
+      "n"
+    ],
+    "carte_vide.situer": [],
     "carte_vide.supprimer": [],
+    "carte_vide.un_lieu": [
+      "n"
+    ],
     "case_carnet": [
       "n",
       "sort_mm"

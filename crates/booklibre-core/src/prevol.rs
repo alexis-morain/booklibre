@@ -91,6 +91,9 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("objet_pli.glisser", &[]),
     ("carte_vide", &["n"]),
     ("carte_vide.supprimer", &[]),
+    ("carte_vide.photos", &["n"]),
+    ("carte_vide.un_lieu", &["n"]),
+    ("carte_vide.situer", &[]),
     ("case_carnet", &["n", "sort_mm"]),
     ("case_carnet.rentrer", &[]),
     ("case_carnet.vide", &["n", "bord_mm"]),
@@ -1224,45 +1227,66 @@ pub fn check_mesure(
         ));
     }
 
-    // 6 ter. Une carte qui ne dessine rien (P-s5). Sa boîte est mesurée comme
-    // celle de n'importe quel objet libre au-dessus (la coupe, le pli) ; ce
-    // qui reste à dire est qu'elle est vide : `voyage.json` a disparu ou ne se
-    // lit plus, ou la plage d'étapes n'y tient plus. L'export ne casse pas, la
-    // page porterait un rectangle de papier, et le dire est le travail d'ici.
-    // Un avertissement : l'auteur peut vouloir la page blanche, la supprimer
-    // est un geste, la garder aussi.
+    // 6 ter. Une carte qui ne dessine rien (P-s5, C-s3b). Sa boîte est mesurée
+    // comme celle de n'importe quel objet libre au-dessus (la coupe, le pli) ;
+    // ce qui reste à dire est qu'elle est vide. Une carte de voyage : le
+    // `voyage.json` a disparu ou ne se lit plus, ou la plage d'étapes n'y tient
+    // plus. Une carte des photos : aucune photo placée n'est datée et située,
+    // ou toutes tiennent en un seul lieu. L'export ne casse pas, la page
+    // porterait un rectangle de papier (ou un fond sans épingle), et le dire
+    // est le travail d'ici. Un avertissement : l'auteur peut vouloir la page,
+    // la supprimer est un geste, la garder aussi.
     {
-        let voyage =
-            crate::carte::voyage_de(album).map(|v| crate::carte::Itineraire::depuis_voyage(&v));
+        let sources = crate::carte::Sources::de(album);
         for (si, spread) in album.spreads.iter().enumerate() {
             for (index, objet) in spread.objets.iter().enumerate() {
-                let crate::model::Contenu::Carte { debut, fin } = &objet.contenu else {
+                let crate::model::Contenu::Carte { source, reglages } = &objet.contenu else {
                     continue;
                 };
-                let vide = voyage
-                    .as_ref()
-                    .is_none_or(|v| crate::carte::dessiner(v, *debut..*fin).is_err());
-                if vide {
-                    defauts.push(Defaut {
-                        regle: "carte_vide",
-                        bloquant: false,
-                        planche: Some(si + 1),
-                        case_idx: None,
-                        src: None,
-                        cause: format!(
-                            "la carte n° {} ne dessine rien : le voyage est introuvable \
-                             ou n'a plus ces étapes",
-                            index + 1
+                let Err(vide) = sources.dessin(source, reglages, objet.w) else {
+                    continue;
+                };
+                use crate::carte::itineraire::Raison;
+                let n = (index + 1).to_string();
+                let (cause, remede, code, code_remede) = match vide {
+                    crate::carte::Vide::Photos(Raison::AucunePhotoGeolocalisee) => (
+                        format!(
+                            "la carte n° {n} ne dessine rien : aucune photo de l'album \
+                             n'est datée et située"
                         ),
-                        remede: "supprimez la carte, ou rétablissez voyage.json à côté des photos"
-                            .into(),
-                        phrase: phrase(
-                            "carte_vide",
-                            "carte_vide.supprimer",
-                            vec![("n", (index + 1).to_string())],
+                        "supprimez la carte, ou placez des photos qui portent leur position",
+                        "carte_vide.photos",
+                        "carte_vide.situer",
+                    ),
+                    crate::carte::Vide::Photos(Raison::UnSeulLieu) => (
+                        format!(
+                            "la carte n° {n} n'a qu'un lieu : toutes les photos situées \
+                             de l'album sont au même endroit"
                         ),
-                    });
-                }
+                        "supprimez la carte, ou placez des photos qui portent leur position",
+                        "carte_vide.un_lieu",
+                        "carte_vide.situer",
+                    ),
+                    _ => (
+                        format!(
+                            "la carte n° {n} ne dessine rien : le voyage est introuvable \
+                             ou n'a plus ces étapes"
+                        ),
+                        "supprimez la carte, ou rétablissez voyage.json à côté des photos",
+                        "carte_vide",
+                        "carte_vide.supprimer",
+                    ),
+                };
+                defauts.push(Defaut {
+                    regle: "carte_vide",
+                    bloquant: false,
+                    planche: Some(si + 1),
+                    case_idx: None,
+                    src: None,
+                    cause,
+                    remede: remede.into(),
+                    phrase: phrase(code, code_remede, vec![("n", n)]),
+                });
             }
         }
     }
@@ -2087,6 +2111,67 @@ fn confronter_manifeste(
 mod tests {
     use super::*;
     use crate::model::{Size, Slot, Spread};
+
+    /// **`carte_vide` couvre la carte des photos (C-s3b)** : aucune photo
+    /// placée datée et située, ou un seul lieu, chacun sous sa phrase ; deux
+    /// lieux, aucun défaut. Un avertissement, jamais un blocage.
+    #[test]
+    fn carte_vide_nomme_ce_qui_manque_a_une_carte_des_photos() {
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-prevol-carte-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let situer = |nom: &str, lat: f64, lon: f64, ts: u64| {
+            fs::write(dir.join(nom), b"pas un jpeg").unwrap();
+            fs::write(
+                dir.join(format!("{nom}.json")),
+                format!(
+                    r#"{{"photoTakenTime":{{"timestamp":"{ts}"}},"geoData":{{"latitude":{lat},"longitude":{lon}}}}}"#
+                ),
+            )
+            .unwrap();
+        };
+        let mut a = album_de(2, 3.0);
+        a.root = dir.to_string_lossy().to_string();
+        a.spreads.push(Spread {
+            objets: vec![crate::model::Objet {
+                x: 230.0,
+                y: 20.0,
+                w: 150.0,
+                h: 100.0,
+                angle: 0.0,
+                contenu: crate::model::Contenu::carte_des_photos(),
+                couleur: None,
+                police: None,
+            }],
+            ..Spread::vide()
+        });
+        let profil = PrinterProfile::par_id("generique").unwrap();
+        let vides = |a: &Album| -> Vec<(&'static str, bool)> {
+            check(a, profil, &HashMap::new(), &FichiersPoses::default())
+                .defauts
+                .into_iter()
+                .filter(|d| d.regle == "carte_vide")
+                .map(|d| (d.phrase.cause, d.bloquant))
+                .collect()
+        };
+
+        // Les photos n'existent pas : aucune n'est située.
+        assert_eq!(vides(&a), vec![("carte_vide.photos", false)]);
+        // Deux photos au même endroit : un seul lieu.
+        situer("0.jpg", 42.567, 8.757, 1_589_112_000);
+        situer("1.jpg", 42.568, 8.758, 1_589_115_600);
+        assert_eq!(vides(&a), vec![("carte_vide.un_lieu", false)]);
+        // Ajaccio le lendemain : deux lieux, la carte dessine. Une photo de
+        // plus plutôt qu'un sidecar réécrit : `meta` garde les sidecars lus en
+        // cache pour la durée du processus.
+        situer("2.jpg", 41.919, 8.738, 1_589_198_400);
+        a.spreads[1]
+            .slots
+            .push(Slot::new("2.jpg".into(), [0.5, 0.5]));
+        assert_eq!(vides(&a), vec![]);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     fn album_de(n: usize, bleed: f64) -> Album {
         let mut a = Album::new("t", Path::new("/p"), Size { w: 210.0, h: 210.0 });
@@ -3040,6 +3125,7 @@ mod tests {
                 appareils: Vec::new(),
                 compose_le: chrono::NaiveDate::from_ymd_opt(2026, 8, 17).unwrap(),
                 carte: false,
+                noms_de_lieux: false,
             },
             avec.trim_mm,
             150.0,
@@ -3063,6 +3149,7 @@ mod tests {
             appareils: Vec::new(),
             compose_le: chrono::NaiveDate::from_ymd_opt(2026, 8, 17).unwrap(),
             carte: false,
+            noms_de_lieux: false,
         };
         garde.spreads.insert(
             0,

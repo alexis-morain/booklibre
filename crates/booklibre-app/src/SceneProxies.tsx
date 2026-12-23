@@ -115,10 +115,16 @@ export function nomDObjet(
     }
     // Une carte se nomme par ses étapes (« Carte des étapes 1 à 4 ») ; une
     // plage sans dessin se dit quand même : un objet muet est pire.
-    case "carte":
-      return carteDe(role.debut, role.fin)
-        ? t("scene.carte", { de: role.debut + 1, a: role.fin })
-        : t("scene.carte.vide", { de: role.debut + 1, a: role.fin });
+    case "carte": {
+      const dessinee = carteDe(role) !== undefined;
+      if ("source" in role && role.source === "photos") {
+        return dessinee ? t("scene.carte.photos") : t("scene.carte.photos.vide");
+      }
+      const { debut, fin } = role as { debut: number; fin: number };
+      return dessinee
+        ? t("scene.carte", { de: debut + 1, a: fin })
+        : t("scene.carte.vide", { de: debut + 1, a: fin });
+    }
   }
 }
 

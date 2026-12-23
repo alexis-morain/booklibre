@@ -747,7 +747,8 @@ carte:: -- --include-ignored le_rendu_des_cas` (SVG, `rsvg-convert` pour les PNG
 rogne). Sur ce Mac, la licence Xcode n'est pas signée : `DEVELOPER_DIR=/Library/Developer/CommandLineTools`
 suffit à lier.
 
-**La carte dans l'album (P-s5).** `Contenu::Carte { debut, fin }` : un objet libre de plus
+**La carte dans l'album (P-s5).** `Contenu::Carte` (depuis C-s3b : `{ source, reglages }`, la source
+`Voyage { debut, fin }` aplatie, ci-dessous) : un objet libre de plus
 (boîte, angle, origine, rien d'autre ; `fin` exclue), **schéma 4**, migration 3 → 4 qui
 estampille (test sur le fichier entier). `Role::Carte` côté scène et miroir TS
 (`scene.ts`, `estLibre`) ; la parité compare la boîte, l'angle et l'identité (`parity.ts`
@@ -819,8 +820,7 @@ photographiés d'abord, droite/gauche/dessus/dessous, dans la carte et sans touc
 **Un seul dessin** : `Dessin.epingles`/`textes`/`noms_tus` sont absents du JSON et de l'empreinte
 d'une carte de voyage ; le PDF les lit (`pdf::carte_textes_op`, face de l'album, corps à
 l'échelle de la boîte, tournés comme un bloc libre) et l'écran aussi (`carte.ts::TexteCarte`,
-`peindreCarte(…, police)`, `<text>` du DOM). **Rien n'est encore branché dans l'album** : la source
-« photos » de `Contenu::Carte` et le schéma sont à C-s3b (le 7 est à S-s1). Rendu pour
+`peindreCarte(…, police)`, `<text>` du DOM). Branché dans l'album par C-s3b (ci-dessous). Rendu pour
 les yeux (sans trait, plus une variante `-relie` en goutte à 180 mm) : `BOOKLIBRE_CARTE_PHOTOS=<dossier> cargo test -p booklibre-core --lib
 le_rendu_des_cartes_de_photos -- --include-ignored` (lit `~/Pictures/{booklibre-demo-japon,Mauritania
 2019,Corsica 2013}`, SVG et `chiffres.json` ; `rsvg-convert` pour les PNG, dont la police n'est pas
@@ -830,7 +830,7 @@ celle qui mesure, donc un nom peut y frôler son épingle).
 du rendu** : `carte::reglages::rendre(itineraire, plage, &ReglagesCarte, &Page)` (réglages appliqués,
 `dessiner_cadre`, épingles si `Itineraire::des_photos` sinon repères, puis `Dessin::peindre`), appelé par
 `carte::dessin_d_une_carte`, que lisent le PDF (`dessin_de_carte`) et l'écran (`dessins_de_l_album`), tous
-deux **avec les réglages par défaut** tant que `Contenu::Carte` ne les porte pas (C-s3b). **Palettes**
+deux avec les réglages que porte `Contenu::Carte` (C-s3b). **Palettes**
 (`Palette` : `papier` défaut, `encre_noire`, `sepia`, `nuit`, `theme`) résolues en `Encres` (une encre par
 calque et par texte) : Papier est la carte d'avant au caractère près, sans fond (empreintes d'or et PDF
 inchangés) ; Nuit et Sépia posent une mer, `Role::Fond` (dernier de l'énumération : les codes des autres ne
@@ -850,6 +850,50 @@ appris (le calque `fond` est un calque rempli de plus) ; parité tenue par
 `pdf::la_palette_du_dessin_est_celle_du_flux` et `carte.test.ts`. Planches pour les yeux :
 `BOOKLIBRE_CARTE_PALETTES=<dossier> cargo test -p booklibre-core --lib les_planches_des_palettes --
 --include-ignored` (une planche par palette sur les trois jeux, Thème à l'accent de Vacances).
+
+**La source et les réglages dans l'album (C-s3b), la page « Destinations » (C-s5).** `Contenu::Carte
+{ source: SourceCarte, reglages: ReglagesCarte }` : la source est **aplatie** (`#[serde(flatten)]`,
+`try_from`/`into` d'une `SourceBrute`) : une carte de voyage s'écrit `{"type":"carte","debut":0,"fin":3}`,
+**à l'octet comme avant**, une carte des photos `{"type":"carte","source":"photos"}` ; des réglages par
+défaut ne s'écrivent pas (`ReglagesCarte::est_defaut`) ; une source inconnue ou une carte de voyage sans
+plage est un refus serde nommé. `Contenu::{carte_de_voyage, carte_des_photos, plage_de_carte}`.
+**Schéma 8**, derrière l'album portable (7) : l'étape 7 → 8 est une estampille isolée
+(`build::etape_de_la_carte_des_photos`, `SCHEMA_DE_LA_CARTE_DES_PHOTOS`) ; un 6 passe par les deux étapes.
+**La carte des photos lit `album.root` en mémoire**, donc un album ouvert par `portable::lire` (ou reçu en
+valeur puis passé par `poser_racine_locale`) : le fichier ne le porte plus. Tenu par
+`un_6_et_un_7_s_ouvrent_en_8_et_leur_carte_des_photos_se_dessine` (projet déménagé compris). **Les sources d'un album se lisent une fois** (`carte::Sources::de` : `voyage.json` si une
+carte de voyage le demande, l'itinéraire des photos si une carte des photos le demande, l'accent de la
+couverture) puis `Sources::dessin(source, reglages, largeur_mm)` ; le PDF (`dessin_de_carte`, cache par
+source + réglages + largeur), l'écran (`dessins_de_l_album`, une `CarteDessinee` par source, réglages et
+largeur) et le prévol passent tous par là. **L'itinéraire des photos** (`carte::itineraire_des_photos`,
+`itineraire_de_l_album`) : les photos **placées** (`sources_placees`, ordre du livre, une fois chacune),
+`meta::read` sur le disque (EXIF ou `.json` de Takeout, que `meta` garde en cache pour le processus),
+`PhotoSituee::de`, `Itineraire::depuis_photos`, plage `0..lieux.len()`. **Le dessin se fait à la largeur
+réelle de la boîte** (`objet.w`, plus `COTE_MM`) : une épingle a une taille d'impression et le
+regroupement se décide en mm de page ; une carte de voyage n'a pas d'épingle, son dessin et son PDF n'ont
+pas bougé. **La scène** porte la source aplatie et les réglages (`Role::Carte { index, source, reglages }`,
+réglages absents par défaut : la fixture de scène n'a pas bougé) ; la parité compare la source et les
+réglages normalisés. **L'écran** (`carte.ts`) : `setCartes(CarteDessinee[])`, `carteDe(identité,
+largeurMm)` retrouve le dessin de la même source et des mêmes réglages (`cleSource`, `cleReglages`, qui
+lit un réglage écrit à sa valeur par défaut comme absent), à la largeur la plus proche. Le MCP
+(`read_album`) dit `source` (`voyage` et `steps`, ou `photos`). **Prévol** : `carte_vide` couvre la carte
+des photos sous deux phrases (`carte_vide.photos` : aucune photo placée datée et située ;
+`carte_vide.un_lieu` ; remède `carte_vide.situer`), toujours un avertissement.
+**La page « Destinations »** (`build::destinations`) : à la **première composition** (`Cartes::ParDefaut`)
+d'un album **sans voyage**, si les photos placées (métadonnées de la composition, `base`, depuis les
+photos comme depuis les fiches) donnent au moins deux lieux, une planche `vide` porte la carte des photos,
+**pleine page à droite**, gauche blanche, **juste après le faux-titre** (sans faux-titre, elle ouvre le
+livre et aucune planche vide ne s'ajoute devant). `Cartes::Seulement(Vec<(SourceCarte, ReglagesCarte)>)`
+à la recomposition (`recomposition::cartes_de_l_album`) : une carte supprimée ne revient pas, les
+réglages sont reposés (cartes de voyage comprises, `PageDeCarte::reglages`) ; une planche gardée qui porte
+déjà la carte des photos suffit. Un album avec `voyage.json` garde exactement son comportement. Le
+colophon : « Cartes réalisées avec Natural Earth. » dès qu'une carte est posée, puis « Noms de lieux :
+GeoNames, sous licence CC BY 4.0. » quand une carte des photos écrit des noms (`Faits::noms_de_lieux`,
+additif). Tests : `build::tests::{une_page_destinations_suit_le_faux_titre…, sans_faux_titre…,
+un_seul_lieu…, la_recomposition_ne_remet_pas…}` (photos Takeout synthétiques, Calvi et Ajaccio),
+`prevol::tests::carte_vide_nomme_ce_qui_manque_a_une_carte_des_photos`. **Reste à C-s4** : le panneau
+(palettes, épingles, liste des lieux, cadrage à la souris), le bouton « Ajouter une carte », le
+rechargement des dessins (`chargeCartes`) après un changement de réglage ou de taille de boîte.
 
 **La météo et les chiffres (P-s6).** *Météo* : `Legendes::meteo` (additif, faux et absent
 par défaut ; vrai dans `legendes_par_defaut`, donc à la première composition d'un voyage),
@@ -2142,7 +2186,7 @@ que parce qu'une main l'a posé.
 
 ### Le schéma, et sa migration étagée (6.4)
 
-**`SCHEMA` vaut 7** (3 : « ce fichier peut porter des objets libres » ; 4 : la carte, P-s5 ; 5 : le sticker, S-s1 ; 6 : la case carnet, C-s1, voir « La case carnet » ; 7 : l'album portable, voir « L'album portable »). **Ce que le 5 n'achète pas** : la 1.3.0 désérialise tout avant de lire `version`, donc devant un album à sticker son erreur est « album.json illisible : unknown variant `sticker` », pas `SchemaTropRecent` ; rien n'est perdu, le fichier n'est pas réécrit. **Depuis S-s1, `migrate_album_folder` lit `version` d'abord** : un schéma futur est refusé par son nom, variante inconnue comprise (test `un_schema_futur_a_variante_inconnue…`), à partir du schéma 6.
+**`SCHEMA` vaut 8** (3 : « ce fichier peut porter des objets libres » ; 4 : la carte, P-s5 ; 5 : le sticker, S-s1 ; 6 : la case carnet, C-s1, voir « La case carnet » ; 7 : l'album portable, voir « L'album portable » ; 8 : la source et les réglages d'une carte, C-s3b, voir « La source et les réglages dans l'album »). **Ce que le 5 n'achète pas** : la 1.3.0 désérialise tout avant de lire `version`, donc devant un album à sticker son erreur est « album.json illisible : unknown variant `sticker` », pas `SchemaTropRecent` ; rien n'est perdu, le fichier n'est pas réécrit. **Depuis S-s1, `migrate_album_folder` lit `version` d'abord** : un schéma futur est refusé par son nom, variante inconnue comprise (test `un_schema_futur_a_variante_inconnue…`), à partir du schéma 6.
 **Le 3, qui est celui de cette section, veut dire « ce fichier peut porter des objets libres ».** Rien ne
 s'y lit autrement — `objets` et `police` sont additifs, un album de schéma 2 les lit
 déjà. La montée achète **une seule chose**, et elle la vaut : `migrate_album_folder`

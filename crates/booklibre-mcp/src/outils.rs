@@ -330,7 +330,15 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
                     v["pack"] = json!(pack);
                     v["id"] = json!(id);
                 }
-                _ => {}
+                // Une carte dit sa source : les étapes d'un voyage (numérotées
+                // à partir de 1, fin comprise) ou les photos de l'album.
+                Contenu::Carte { source, .. } => match source.plage() {
+                    Some((debut, fin)) => {
+                        v["source"] = json!("voyage");
+                        v["steps"] = json!([debut + 1, fin]);
+                    }
+                    None => v["source"] = json!("photos"),
+                },
             }
             v
         })

@@ -835,7 +835,7 @@ export const FR = {
   "envoi.simple.sticker_inconnu":
     "Un sticker n’existe pas dans ce Booklibre et ne serait pas imprimé. Supprimez-le, ou ouvrez cet album avec un Booklibre plus récent.",
   "envoi.simple.carte_vide":
-    "Une carte ne dessine rien : le voyage est introuvable à côté des photos. Supprimez-la, ou rétablissez voyage.json.",
+    "Une carte ne dessine rien : le voyage est introuvable à côté des photos, ou les photos de l’album ne donnent pas deux lieux. Supprimez-la, ou rétablissez ce qui manque.",
   "envoi.simple.pagination":
     "Le nombre de pages ne convient pas à cet imprimeur : ajoutez ou retirez des planches.",
   "envoi.simple.pagination.ajouter":
@@ -1396,6 +1396,8 @@ export const FR = {
   "sticker.absent": "Sticker absent",
   "scene.carte": "Carte des étapes {de} à {a}",
   "scene.carte.vide": "Carte vide, étapes {de} à {a} : le voyage est introuvable",
+  "scene.carte.photos": "Carte des destinations",
+  "scene.carte.photos.vide": "Carte des destinations vide : aucune photo située, ou un seul lieu",
   "planche.recadrer":
     "Glisser pour recadrer · molette pour zoomer · double-clic recentre · ⌥ affine",
   "planche.recadrer.pleine":
@@ -2420,7 +2422,7 @@ export const EN: Record<Cle, string> = {
   "envoi.simple.sticker_inconnu":
     "A sticker does not exist in this Booklibre and would not be printed. Delete it, or open this album with a newer Booklibre.",
   "envoi.simple.carte_vide":
-    "A map draws nothing: the voyage cannot be found beside the photos. Delete it, or put voyage.json back.",
+    "A map draws nothing: the voyage cannot be found beside the photos, or the album’s photos do not give two places. Delete it, or put back what is missing.",
   "envoi.simple.pagination":
     "The page count does not suit this printer: add or remove spreads.",
   "envoi.simple.pagination.ajouter":
@@ -2966,6 +2968,8 @@ export const EN: Record<Cle, string> = {
   "sticker.absent": "Sticker missing",
   "scene.carte": "Map of steps {de} to {a}",
   "scene.carte.vide": "Empty map, steps {de} to {a}: the voyage cannot be found",
+  "scene.carte.photos": "Map of destinations",
+  "scene.carte.photos.vide": "Empty map of destinations: no located photo, or a single place",
   "planche.recadrer":
     "Drag to crop · wheel to zoom · double-click recentres · ⌥ refines",
   "planche.recadrer.pleine":

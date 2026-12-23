@@ -679,13 +679,12 @@ fn themes() -> &'static [booklibre_core::theme::Theme] {
     booklibre_core::theme::themes()
 }
 
-/// The map drawings of the open album, one per range of steps. The screen
-/// draws a map from the **same** `carte::dessiner` the PDF does, so a map has
-/// one geometry and the preview cannot show a coastline the print does not.
+/// The map drawings of the open album, one per source, settings and box
+/// width. The screen draws a map from the **same** drawing the PDF does, so a
+/// map has one geometry and the preview cannot show a coastline the print
+/// does not.
 #[tauri::command]
-fn cartes(
-    state: State<'_, AppState>,
-) -> Result<std::collections::BTreeMap<String, booklibre_core::carte::Dessin>, String> {
+fn cartes(state: State<'_, AppState>) -> Result<Vec<booklibre_core::carte::CarteDessinee>, String> {
     let dir = {
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()

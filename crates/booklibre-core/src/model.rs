@@ -388,15 +388,121 @@ pub enum Contenu {
     /// applies to it (S-s0, decision 5). A sticker may sit on a photograph,
     /// never across the fold.
     Sticker { pack: String, id: String },
-    /// La carte d'un voyage (P-s5) : les étapes `debut..fin` du `voyage.json`
-    /// qui est à côté des photos de l'album. **Le contenu ne porte que la
-    /// plage** : jamais un chemin, jamais une projection. Le dessin se recalcule,
-    /// de façon déterministe, depuis le voyage et l'actif embarqué
-    /// ([`crate::carte::dessiner`]), comme celui d'un ornement se relit du
-    /// pack. La boîte garde le rapport du dessin, pour la même raison.
+    /// Une carte (P-s5, C-s3b) : sa **source** (les étapes `debut..fin` du
+    /// `voyage.json` à côté des photos, ou l'itinéraire tiré des photos de
+    /// l'album) et ses **réglages**. **Le contenu ne porte rien d'autre** :
+    /// jamais un chemin, jamais une projection, jamais la liste des lieux. Le
+    /// dessin se recalcule, de façon déterministe, depuis la source, les
+    /// réglages et l'actif embarqué ([`crate::carte::dessin_d_une_carte`]),
+    /// comme celui d'un ornement se relit du pack. La boîte garde le rapport
+    /// du dessin, pour la même raison.
     ///
-    /// `fin` est exclue, comme dans une plage Rust.
-    Carte { debut: usize, fin: usize },
+    /// La source est **aplatie** : une carte de voyage s'écrit
+    /// `{"type":"carte","debut":0,"fin":3}`, à l'octet comme avant C-s3b, et
+    /// une carte des photos `{"type":"carte","source":"photos"}`. Des réglages
+    /// par défaut ne s'écrivent pas.
+    Carte {
+        #[serde(flatten)]
+        source: SourceCarte,
+        #[serde(
+            default,
+            skip_serializing_if = "crate::carte::ReglagesCarte::est_defaut"
+        )]
+        reglages: crate::carte::ReglagesCarte,
+    },
+}
+
+/// D'où une carte tire ses lieux (C-s3b).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "SourceBrute", into = "SourceBrute")]
+pub enum SourceCarte {
+    /// Les étapes `debut..fin` du `voyage.json` (P-s5). `fin` est exclue,
+    /// comme dans une plage Rust.
+    Voyage { debut: usize, fin: usize },
+    /// L'itinéraire tiré des photos placées dans l'album, datées et situées
+    /// ([`crate::carte::itineraire_des_photos`]).
+    Photos,
+}
+
+impl SourceCarte {
+    /// La plage d'une carte de voyage ; `None` pour une carte des photos.
+    pub fn plage(&self) -> Option<(usize, usize)> {
+        match *self {
+            SourceCarte::Voyage { debut, fin } => Some((debut, fin)),
+            SourceCarte::Photos => None,
+        }
+    }
+}
+
+/// La forme écrite d'une [`SourceCarte`] : `source` absente (ou `"voyage"`)
+/// avec `debut` et `fin`, ou `source: "photos"`. Une source inconnue est
+/// refusée par son nom ; un fichier qui la porterait vient d'un build plus
+/// récent, que la version lue d'abord refuse déjà.
+#[derive(Serialize, Deserialize)]
+struct SourceBrute {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    debut: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fin: Option<usize>,
+}
+
+impl TryFrom<SourceBrute> for SourceCarte {
+    type Error = String;
+    fn try_from(b: SourceBrute) -> Result<Self, String> {
+        match b.source.as_deref() {
+            None | Some("voyage") => match (b.debut, b.fin) {
+                (Some(debut), Some(fin)) => Ok(SourceCarte::Voyage { debut, fin }),
+                _ => Err("carte de voyage sans `debut` ni `fin`".into()),
+            },
+            Some("photos") => Ok(SourceCarte::Photos),
+            Some(autre) => Err(format!("source de carte inconnue : `{autre}`")),
+        }
+    }
+}
+
+impl From<SourceCarte> for SourceBrute {
+    fn from(s: SourceCarte) -> Self {
+        match s {
+            SourceCarte::Voyage { debut, fin } => SourceBrute {
+                source: None,
+                debut: Some(debut),
+                fin: Some(fin),
+            },
+            SourceCarte::Photos => SourceBrute {
+                source: Some("photos".into()),
+                debut: None,
+                fin: None,
+            },
+        }
+    }
+}
+
+impl Contenu {
+    /// Une carte de voyage, sans réglage : la forme d'avant C-s3b.
+    pub fn carte_de_voyage(debut: usize, fin: usize) -> Self {
+        Contenu::Carte {
+            source: SourceCarte::Voyage { debut, fin },
+            reglages: Default::default(),
+        }
+    }
+
+    /// La carte des photos de l'album, sans réglage.
+    pub fn carte_des_photos() -> Self {
+        Contenu::Carte {
+            source: SourceCarte::Photos,
+            reglages: Default::default(),
+        }
+    }
+
+    /// La plage d'une carte de voyage ; `None` pour tout autre contenu.
+    pub fn plage_de_carte(&self) -> Option<(usize, usize)> {
+        match self {
+            Contenu::Carte { source, .. } => source.plage(),
+            _ => None,
+        }
+    }
 }
 
 /// Where a wrapped line sits inside the box it was wrapped to.
@@ -649,7 +755,15 @@ pub fn default_zoom() -> f64 {
 /// field leaves the file, fingerprints every cited photo and draws the id. A
 /// build that only knows 6 would read the file without `root`, find no photo
 /// and save the loss: the bump makes it refuse instead.
-pub const SCHEMA: u32 = 7;
+///
+/// 8 means **a map may carry a source and settings** (C-s3b): `source:
+/// "photos"` (the itinerary of the album's own photos) and `reglages`
+/// ([`crate::carte::ReglagesCarte`]). A map of a voyage written before reads
+/// as it was, byte for byte, so the step is a stamp
+/// ([`crate::build::etape_de_la_carte_des_photos`]). What the bump buys is the
+/// refusal by name from a build that would otherwise fail on a missing
+/// `debut`, or drop the settings at the next save.
+pub const SCHEMA: u32 = 8;
 
 /// One schema-1 `focal`, converted into a schema-2 `focal`.
 ///
@@ -926,6 +1040,93 @@ mod tests {
     /// The adjustments table survives the round trip, and an album without
     /// one writes no field at all: `reglages` is additive, absence means
     /// « no adjustment », the schema stays at 2.
+    /// **Une carte de voyage d'avant C-s3b se relit et se réécrit à l'octet** :
+    /// la source est aplatie et des réglages par défaut ne s'écrivent pas.
+    #[test]
+    fn une_carte_de_voyage_d_avant_se_relit_a_l_identique() {
+        let avant = r#"{"x":1.0,"y":2.0,"w":3.0,"h":4.0,"type":"carte","debut":2,"fin":9}"#;
+        let o: Objet = serde_json::from_str(avant).unwrap();
+        assert_eq!(o.contenu, Contenu::carte_de_voyage(2, 9));
+        assert_eq!(serde_json::to_string(&o).unwrap(), avant);
+        assert_eq!(o.contenu.plage_de_carte(), Some((2, 9)));
+    }
+
+    /// La carte des photos s'écrit `source: "photos"`, ses réglages seulement
+    /// quand ils diffèrent du défaut, et se relit telle quelle.
+    #[test]
+    fn la_carte_des_photos_et_ses_reglages_font_l_aller_retour() {
+        let o = Objet {
+            x: 1.0,
+            y: 2.0,
+            w: 3.0,
+            h: 4.0,
+            angle: 0.0,
+            contenu: Contenu::carte_des_photos(),
+            couleur: None,
+            police: None,
+        };
+        let ecrit = serde_json::to_string(&o).unwrap();
+        assert_eq!(
+            ecrit,
+            r#"{"x":1.0,"y":2.0,"w":3.0,"h":4.0,"type":"carte","source":"photos"}"#
+        );
+        assert_eq!(o.contenu.plage_de_carte(), None);
+
+        let mut r = crate::carte::ReglagesCarte {
+            palette: crate::carte::Palette::Sepia,
+            taille_mm: 9.0,
+            relier: Some(true),
+            ..Default::default()
+        };
+        r.lieux.insert(
+            "JP:Kyoto@35.02,135.75".into(),
+            crate::carte::ReglageLieu {
+                masque: true,
+                nom: None,
+            },
+        );
+        let o = Objet {
+            contenu: Contenu::Carte {
+                source: SourceCarte::Photos,
+                reglages: r.clone(),
+            },
+            ..o
+        };
+        let ecrit = serde_json::to_string(&o).unwrap();
+        assert!(
+            ecrit.contains(r#""reglages":{"palette":"sepia""#),
+            "{ecrit}"
+        );
+        let relu: Objet = serde_json::from_str(&ecrit).unwrap();
+        assert_eq!(relu, o);
+
+        // Une carte de voyage garde ses réglages aussi.
+        let v: Objet = serde_json::from_str(
+            r#"{"x":1,"y":2,"w":3,"h":4,"type":"carte","debut":0,"fin":3,"reglages":{"noms":false}}"#,
+        )
+        .unwrap();
+        let Contenu::Carte { source, reglages } = &v.contenu else {
+            panic!("une carte")
+        };
+        assert_eq!(*source, SourceCarte::Voyage { debut: 0, fin: 3 });
+        assert!(!reglages.noms);
+    }
+
+    /// Une source inconnue ou une carte de voyage sans plage ne se lit pas :
+    /// refus nommés, jamais une carte vide inventée.
+    #[test]
+    fn une_source_de_carte_inconnue_ou_incomplete_est_refusee() {
+        let e = serde_json::from_str::<Objet>(
+            r#"{"x":1,"y":2,"w":3,"h":4,"type":"carte","source":"satellite"}"#,
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("satellite"), "{e}");
+        let e =
+            serde_json::from_str::<Objet>(r#"{"x":1,"y":2,"w":3,"h":4,"type":"carte","debut":1}"#)
+                .unwrap_err();
+        assert!(e.to_string().contains("debut"), "{e}");
+    }
+
     #[test]
     fn reglages_round_trip_et_absence_muette() {
         let mut album = Album::new("t", std::path::Path::new("/p"), Size { w: 210.0, h: 210.0 });

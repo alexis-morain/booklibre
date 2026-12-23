@@ -47,6 +47,7 @@ pub mod projection;
 pub mod reglages;
 pub mod trace;
 
+use crate::model::SourceCarte;
 use crate::ornement::{Chemin, Segment};
 use crate::voyage::Voyage;
 use actif::{Actif, Couche, ECHELLE};
@@ -60,20 +61,151 @@ use serde::Serialize;
 use std::ops::Range;
 use std::sync::OnceLock;
 
+/// Les cartes d'un album : (source, réglages, largeur de la boîte en mm), dans
+/// l'ordre du livre.
+fn cartes_de(
+    album: &crate::model::Album,
+) -> impl Iterator<Item = (&SourceCarte, &ReglagesCarte, f64)> {
+    album
+        .spreads
+        .iter()
+        .flat_map(|s| s.objets.iter())
+        .filter_map(|o| match &o.contenu {
+            crate::model::Contenu::Carte { source, reglages } => Some((source, reglages, o.w)),
+            _ => None,
+        })
+}
+
 /// Le voyage d'un album : `voyage.json` à côté de ses photos (`album.root`),
-/// lu seulement si une planche porte une carte. `None` quand l'album n'en
-/// porte aucune, ou quand le fichier manque ou ne se lit pas : une carte sans
-/// voyage ne dessine rien, et le prévol le dit.
+/// lu seulement si une planche porte une carte de voyage. `None` quand l'album
+/// n'en porte aucune, ou quand le fichier manque ou ne se lit pas : une carte
+/// sans voyage ne dessine rien, et le prévol le dit.
 pub fn voyage_de(album: &crate::model::Album) -> Option<Voyage> {
-    let porte = album.spreads.iter().any(|s| {
-        s.objets
-            .iter()
-            .any(|o| matches!(o.contenu, crate::model::Contenu::Carte { .. }))
-    });
+    let porte = cartes_de(album).any(|(s, _, _)| s.plage().is_some());
     if !porte {
         return None;
     }
     crate::voyage::lire(std::path::Path::new(&album.root)).ok()
+}
+
+/// Les photos placées d'un album, chacune une fois, dans l'ordre du livre.
+pub fn sources_placees(album: &crate::model::Album) -> Vec<&str> {
+    let mut vues = std::collections::HashSet::new();
+    album
+        .spreads
+        .iter()
+        .flat_map(|s| s.slots.iter())
+        .map(|sl| sl.src.as_str())
+        .filter(|src| vues.insert(*src))
+        .collect()
+}
+
+/// **L'itinéraire des photos de l'album** (source `Photos`) : les photos
+/// placées, datées et situées, lues par `meta` (`situe` dit la fiche d'une
+/// photo, `None` si elle manque). Le même calcul à la composition (métadonnées
+/// en mémoire) et au rendu (lues sur le disque).
+pub fn itineraire_des_photos<'a>(
+    srcs: impl IntoIterator<Item = &'a str>,
+    situe: impl Fn(&str) -> Option<itineraire::PhotoSituee>,
+) -> Result<Itineraire, itineraire::Raison> {
+    let photos: Vec<itineraire::PhotoSituee> = srcs.into_iter().filter_map(situe).collect();
+    Itineraire::depuis_photos(&photos)
+}
+
+/// [`itineraire_des_photos`] sur le disque : l'EXIF (ou le `.json` de Takeout)
+/// de chaque photo placée, sous la racine de l'album.
+pub fn itineraire_de_l_album(
+    album: &crate::model::Album,
+) -> Result<Itineraire, itineraire::Raison> {
+    let racine = crate::confinement::Racine::new(std::path::Path::new(&album.root));
+    itineraire_des_photos(sources_placees(album), |src| {
+        let p = racine.chemin(src).ok()?;
+        p.is_file()
+            .then(|| itineraire::PhotoSituee::de(&crate::meta::read(&p)))
+            .flatten()
+    })
+}
+
+/// Pourquoi une carte de l'album ne dessine rien : ce que le prévol nomme.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Vide {
+    /// `voyage.json` manque ou ne se lit pas.
+    SansVoyage,
+    /// Les photos ne donnent pas d'itinéraire (aucune située, un seul lieu).
+    Photos(itineraire::Raison),
+    /// La plage ou le cadrage n'a rien à dessiner.
+    Dessin(Erreur),
+}
+
+/// **Les sources des cartes d'un album, lues une fois** : le voyage si une
+/// carte de voyage le demande, l'itinéraire des photos si une carte des photos
+/// le demande, et l'accent de la couverture. Le PDF, l'écran et le prévol
+/// passent tous par là, puis par [`Sources::dessin`].
+pub struct Sources {
+    voyage: Option<Itineraire>,
+    photos: Option<Result<Itineraire, itineraire::Raison>>,
+    accent: Option<[f64; 3]>,
+}
+
+impl Sources {
+    pub fn de(album: &crate::model::Album) -> Self {
+        let des_photos = cartes_de(album).any(|(s, _, _)| *s == SourceCarte::Photos);
+        Sources {
+            voyage: voyage_de(album).map(|v| Itineraire::depuis_voyage(&v)),
+            photos: des_photos.then(|| itineraire_de_l_album(album)),
+            accent: accent_de(album),
+        }
+    }
+
+    /// Des sources posées à la main (tests, composition).
+    pub fn avec(
+        voyage: Option<Itineraire>,
+        photos: Option<Result<Itineraire, itineraire::Raison>>,
+        accent: Option<[f64; 3]>,
+    ) -> Self {
+        Sources {
+            voyage,
+            photos,
+            accent,
+        }
+    }
+
+    /// Le dessin d'une carte de l'album, à la largeur de sa boîte.
+    pub fn dessin(
+        &self,
+        source: &SourceCarte,
+        reglages: &ReglagesCarte,
+        largeur_mm: f64,
+    ) -> Result<Dessin, Vide> {
+        let (it, plage) = match source {
+            SourceCarte::Voyage { debut, fin } => {
+                (self.voyage.as_ref().ok_or(Vide::SansVoyage)?, *debut..*fin)
+            }
+            SourceCarte::Photos => {
+                let it = match self.photos.as_ref() {
+                    Some(Ok(it)) => it,
+                    Some(Err(r)) => return Err(Vide::Photos(*r)),
+                    None => return Err(Vide::Photos(itineraire::Raison::AucunePhotoGeolocalisee)),
+                };
+                (it, 0..it.lieux.len())
+            }
+        };
+        dessin_d_une_carte(it, plage, reglages, largeur_mm, self.accent).map_err(Vide::Dessin)
+    }
+}
+
+/// Une carte de l'album dessinée pour l'écran : ce qui l'identifie (sa source
+/// aplatie, ses réglages, la largeur de sa boîte) et son dessin. L'écran
+/// retrouve le dessin d'un objet par sa source et ses réglages, à la largeur la
+/// plus proche.
+#[derive(Debug, Clone, Serialize)]
+pub struct CarteDessinee {
+    #[serde(flatten)]
+    pub source: SourceCarte,
+    #[serde(skip_serializing_if = "ReglagesCarte::est_defaut")]
+    pub reglages: ReglagesCarte,
+    pub largeur_mm: f64,
+    pub dessin: Dessin,
 }
 
 /// L'accent de l'album, que la palette Thème lit : **sa couleur de
@@ -88,53 +220,57 @@ pub fn accent_de(album: &crate::model::Album) -> Option<[f64; 3]> {
         .and_then(crate::couleur::parse)
 }
 
-/// Le dessin de rendu d'une carte de l'album, **le même pour le PDF et pour
-/// l'écran** : [`reglages::rendre`] avec les réglages de la carte (C-s3b les
-/// lira de `Contenu::Carte` ; jusque-là, ceux par défaut, donc la carte
-/// d'avant).
+/// Le dessin de rendu d'une carte, **le même pour le PDF et pour l'écran** :
+/// [`reglages::rendre`] avec les réglages de la carte, à la largeur réelle de
+/// sa boîte (une épingle a une taille d'impression, et le regroupement se
+/// décide en mm de page). Une carte de voyage n'a pas d'épingle : sa largeur
+/// ne change rien à son dessin.
 pub fn dessin_d_une_carte(
     itineraire: &Itineraire,
     plage: Range<usize>,
     reglages: &ReglagesCarte,
+    largeur_mm: f64,
     accent: Option<[f64; 3]>,
 ) -> Result<Dessin, Erreur> {
     let mesure = |s: &str, pt: f64| crate::font::text_width_mm(s, pt);
+    let largeur_mm = if largeur_mm.is_finite() && largeur_mm > 0.0 {
+        largeur_mm
+    } else {
+        COTE_MM
+    };
     reglages::rendre(
         itineraire,
         plage,
         reglages,
         &Page {
-            largeur_mm: COTE_MM,
+            largeur_mm,
             accent,
             mesure: &mesure,
         },
     )
 }
 
-/// Le dessin de rendu de chaque carte de l'album, par plage : `"debut-fin"`.
-/// C'est ce que l'écran lit, de [`dessin_d_une_carte`] comme le PDF, et il
-/// n'en dessine jamais d'autre. Une plage que le voyage ne tient plus est
+/// Le dessin de rendu de chaque carte de l'album, une fois par source, réglages
+/// et largeur. C'est ce que l'écran lit, de [`Sources::dessin`] comme le PDF,
+/// et il n'en dessine jamais d'autre. Une carte qui ne dessine rien est
 /// absente : l'écran la dit vide, comme le prévol.
-pub fn dessins_de_l_album(
-    album: &crate::model::Album,
-) -> std::collections::BTreeMap<String, Dessin> {
-    let mut sortie = std::collections::BTreeMap::new();
-    let Some(voyage) = voyage_de(album) else {
-        return sortie;
-    };
-    let voyage = Itineraire::depuis_voyage(&voyage);
-    let accent = accent_de(album);
-    for o in album.spreads.iter().flat_map(|s| s.objets.iter()) {
-        if let crate::model::Contenu::Carte { debut, fin } = o.contenu {
-            let cle = format!("{debut}-{fin}");
-            if sortie.contains_key(&cle) {
-                continue;
-            }
-            if let Ok(d) =
-                dessin_d_une_carte(&voyage, debut..fin, &ReglagesCarte::default(), accent)
-            {
-                sortie.insert(cle, d);
-            }
+pub fn dessins_de_l_album(album: &crate::model::Album) -> Vec<CarteDessinee> {
+    let sources = Sources::de(album);
+    let mut sortie: Vec<CarteDessinee> = Vec::new();
+    for (source, reglages, largeur_mm) in cartes_de(album) {
+        let deja = sortie
+            .iter()
+            .any(|c| c.source == *source && c.reglages == *reglages && c.largeur_mm == largeur_mm);
+        if deja {
+            continue;
+        }
+        if let Ok(dessin) = sources.dessin(source, reglages, largeur_mm) {
+            sortie.push(CarteDessinee {
+                source: source.clone(),
+                reglages: reglages.clone(),
+                largeur_mm,
+                dessin,
+            });
         }
     }
     sortie

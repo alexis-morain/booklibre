@@ -573,3 +573,20 @@ longest side in kilometres; absent, automatic) and per-place hide/rename by
 place identifier. Their default is the map as it was; a default setting is not
 written.
 _Avoid_: options, preferences, style
+
+**Source (of a map)**:
+Where one map of the album takes its places: a **Voyage** source, the steps
+`debut..fin` of the `voyage.json` beside the photos, or the **Photos** source,
+the itinerary of the photos placed in the album (dated and located), read again
+at every drawing. It is stored flat in the map object (`debut`/`fin`, or
+`source: "photos"`), never as a list of places: the places are always
+recomputed.
+_Avoid_: data, origin, layer
+
+**Destinations (page)**:
+The spread the Composer proposes, at an album's first composition, when the
+album has no voyage and its placed photos give at least two places: the Photos
+map, full page on the right-hand page, right after the half-title. A
+recomposition puts it back only if the album still carried it, with its
+settings.
+_Avoid_: map page (any page can carry a map), overview

@@ -4,7 +4,7 @@
 // the book view gets checked without rebuilding the Rust side.
 
 import { invoke } from "@tauri-apps/api/core";
-import { DessinCarte, setCartes } from "./carte";
+import { CarteDessinee, setCartes } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
 import { Sticker, setStickers, setStickersConnus } from "./sticker";
 import { setThemes, themeDe, type Faces, type Theme } from "./theme";
@@ -407,13 +407,13 @@ async function chargeGeometrie(): Promise<void> {
 async function chargeCartes(): Promise<void> {
   try {
     if (inTauri) {
-      setCartes(await invoke<Record<string, DessinCarte>>("cartes"));
+      setCartes(await invoke<CarteDessinee[]>("cartes"));
       return;
     }
     const res = await fetch("/__dev/cartes");
-    setCartes(res.ok ? ((await res.json()) as Record<string, DessinCarte>) : {});
+    setCartes(res.ok ? ((await res.json()) as CarteDessinee[]) : []);
   } catch {
-    setCartes({});
+    setCartes([]);
   }
 }
 

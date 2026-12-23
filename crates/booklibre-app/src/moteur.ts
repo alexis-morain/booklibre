@@ -112,6 +112,10 @@ export const PHRASES_EN: Record<string, string> = {
   carte_vide:
     "map no. {n} draws nothing: the voyage cannot be found, or no longer has these steps",
   "carte_vide.supprimer": "delete the map, or put voyage.json back beside the photos",
+  "carte_vide.photos": "map no. {n} draws nothing: no photo in the album is dated and located",
+  "carte_vide.un_lieu":
+    "map no. {n} has a single place: every located photo in the album was taken in the same spot",
+  "carte_vide.situer": "delete the map, or place photos that carry their position",
   case_carnet:
     "photo no. {n} of this spread, tilted with its white border, runs {sort_mm} mm past its page: the cut or the binding would reach it",
   "case_carnet.vide":

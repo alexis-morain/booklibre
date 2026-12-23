@@ -57,20 +57,92 @@ export type DessinCarte = {
   noms_tus?: number;
 };
 
-let dessins = new Map<string, DessinCarte>();
+/** D'où une carte tire ses lieux : la plage d'étapes d'un voyage (`fin`
+ *  exclue), ou les photos de l'album. Aplatie comme dans `album.json`. Miroir
+ *  de `model.rs::SourceCarte`. */
+export type SourceCarte = { debut: number; fin: number } | { source: "photos" };
 
-export const cleCarte = (debut: number, fin: number): string => `${debut}-${fin}`;
+/** Les réglages d'une carte, tels qu'`album.json` les écrit : un réglage par
+ *  défaut est absent. Miroir de `carte::ReglagesCarte`. */
+export type ReglagesCarte = {
+  palette?: "papier" | "encre_noire" | "sepia" | "nuit" | "theme";
+  forme?: "goutte" | "disque" | "disque_numerote";
+  taille_mm?: number;
+  couleur_epingle?: string;
+  noms?: boolean;
+  relier?: boolean;
+  cadrage?: { lat: number; lon: number; demi_km: number };
+  lieux?: Record<string, { masque?: boolean; nom?: string }>;
+};
 
-/** Poser les cartes de l'album qui vient de s'ouvrir. */
-export function setCartes(parPlage: Record<string, DessinCarte>): void {
-  dessins = new Map(Object.entries(parPlage));
+/** Ce qui identifie une carte de l'album : sa source et ses réglages. Un objet
+ *  `carte` d'`album.json` comme un rôle `carte` de la scène l'est. */
+export type IdentiteCarte = SourceCarte & { reglages?: ReglagesCarte };
+
+/** Une carte dessinée par le moteur (`carte::CarteDessinee`) : son identité, la
+ *  largeur de la boîte pour laquelle elle l'a été, et le dessin. */
+export type CarteDessinee = IdentiteCarte & { largeur_mm: number; dessin: DessinCarte };
+
+let dessins: CarteDessinee[] = [];
+
+/** Les réglages sans ce qui vaut le défaut (ce que `album.json` n'écrit pas),
+ *  en une chaîne aux clés triées : deux écritures du même réglage (clé omise
+ *  ou écrite à sa valeur par défaut, ordre des clés) donnent la même. */
+export function cleReglages(r: ReglagesCarte | undefined): string {
+  const tries = (o: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
+  const net: Record<string, unknown> = {};
+  const v = r ?? {};
+  if (v.palette !== undefined && v.palette !== "papier") net.palette = v.palette;
+  if (v.forme !== undefined && v.forme !== "goutte") net.forme = v.forme;
+  if (v.taille_mm !== undefined && v.taille_mm !== 6) net.taille_mm = v.taille_mm;
+  if (v.couleur_epingle != null) net.couleur_epingle = v.couleur_epingle;
+  if (v.noms === false) net.noms = false;
+  if (v.relier != null) net.relier = v.relier;
+  if (v.cadrage != null) net.cadrage = tries(v.cadrage as Record<string, unknown>);
+  const lieux: Record<string, unknown> = {};
+  for (const id of Object.keys(v.lieux ?? {}).sort()) {
+    const l = v.lieux![id];
+    const e: Record<string, unknown> = {};
+    if (l.masque) e.masque = true;
+    if (l.nom != null) e.nom = l.nom;
+    if (Object.keys(e).length) lieux[id] = tries(e);
+  }
+  if (Object.keys(lieux).length) net.lieux = lieux;
+  return JSON.stringify(tries(net));
 }
 
-/** Le dessin d'une plage, ou `undefined` : le voyage a disparu ou n'a plus ces
- *  étapes. **Ce n'est pas une erreur** — le moteur ne dessine rien non plus, et
- *  le prévol le dit (`carte_vide`). */
-export function carteDe(debut: number, fin: number): DessinCarte | undefined {
-  return dessins.get(cleCarte(debut, fin));
+/** La clé de la source d'une carte. */
+export function cleSource(s: SourceCarte): string {
+  return "source" in s && s.source === "photos" ? "photos" : `${(s as { debut: number }).debut}-${(s as { fin: number }).fin}`;
+}
+
+/** Poser les cartes de l'album qui vient de s'ouvrir. */
+export function setCartes(liste: CarteDessinee[]): void {
+  dessins = Array.isArray(liste) ? liste : [];
+}
+
+/** Le dessin d'une carte, ou `undefined` : sa source ne donne rien (voyage
+ *  disparu, plage hors du voyage, photos sans itinéraire). **Ce n'est pas une
+ *  erreur** — le moteur ne dessine rien non plus, et le prévol le dit
+ *  (`carte_vide`). Le dessin est celui de la même source et des mêmes
+ *  réglages, à la largeur de boîte la plus proche de `largeurMm` (une boîte
+ *  qu'on vient de redimensionner garde son dessin jusqu'au rechargement). */
+export function carteDe(c: IdentiteCarte, largeurMm?: number): DessinCarte | undefined {
+  const source = cleSource(c);
+  const reglages = cleReglages(c.reglages);
+  let meilleur: CarteDessinee | undefined;
+  for (const d of dessins) {
+    if (cleSource(d) !== source || cleReglages(d.reglages) !== reglages) continue;
+    if (
+      !meilleur ||
+      (largeurMm !== undefined &&
+        Math.abs(d.largeur_mm - largeurMm) < Math.abs(meilleur.largeur_mm - largeurMm))
+    ) {
+      meilleur = d;
+    }
+  }
+  return meilleur?.dessin;
 }
 
 /** Le rapport largeur/hauteur que la boîte d'une carte garde. Miroir de

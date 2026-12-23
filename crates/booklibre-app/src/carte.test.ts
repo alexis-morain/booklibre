@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "./geometrie.fixture.json";
 import sceneFixture from "./scene.fixture.json";
 import { Album, Objet, Spread, spreadGeometry } from "./album";
-import { attributsCalque, Calque, carteDe, cleCarte, peindreCarte, setCartes } from "./carte";
+import { attributsCalque, Calque, carteDe, cleReglages, DessinCarte, peindreCarte, setCartes } from "./carte";
 import { Dump, setGeometrie } from "./geometrie";
 import { estLibre, sceneOf } from "./scene";
 
@@ -42,30 +42,68 @@ describe("la carte dans la scène", () => {
     }
   });
 
-  it("une plage sans dessin n'en a pas, et se retrouve par sa clé", () => {
-    setCartes({});
-    expect(carteDe(2, 9)).toBeUndefined();
-    setCartes({ [cleCarte(2, 9)]: { viewbox: [0, 0, 100, 50], niveau: "monde", calques: [] } });
-    expect(carteDe(2, 9)?.viewbox[2]).toBe(100);
-    setCartes({});
+  it("une plage sans dessin n'en a pas, et se retrouve par sa source", () => {
+    setCartes([]);
+    expect(carteDe({ debut: 2, fin: 9 })).toBeUndefined();
+    setCartes([{ debut: 2, fin: 9, largeur_mm: 84, dessin: { viewbox: [0, 0, 100, 50], niveau: "monde", calques: [] } }]);
+    expect(carteDe({ debut: 2, fin: 9 })?.viewbox[2]).toBe(100);
+    expect(carteDe({ debut: 2, fin: 8 })).toBeUndefined();
+    expect(carteDe({ source: "photos" })).toBeUndefined();
+    setCartes([]);
+  });
+});
+
+describe("la carte des photos dans la scène (C-s3b)", () => {
+  const vue = (w: number): DessinCarte => ({ viewbox: [0, 0, w, 50], niveau: "region", calques: [] });
+
+  it("porte sa source et ses réglages, et retrouve le dessin de la largeur la plus proche", () => {
+    const photos: Objet = {
+      x: 120, y: 40, w: 84, h: 50.4, type: "carte", source: "photos",
+      reglages: { palette: "sepia" },
+    };
+    const [o] = sceneOf({ template: "vide", slots: [], objets: [photos] }, g, mesure).objects;
+    expect(o.role).toEqual({ role: "carte", index: 0, source: "photos", reglages: { palette: "sepia" } });
+    setCartes([
+      { source: "photos", reglages: { palette: "sepia" }, largeur_mm: 84, dessin: vue(84) },
+      { source: "photos", reglages: { palette: "sepia" }, largeur_mm: 180, dessin: vue(180) },
+      { source: "photos", largeur_mm: 84, dessin: vue(1) },
+    ]);
+    if (o.role.role !== "carte") throw new Error("une carte");
+    expect(carteDe(o.role, 84)?.viewbox[2]).toBe(84);
+    expect(carteDe(o.role, 170)?.viewbox[2]).toBe(180);
+    // Sans réglage : le dessin sans réglage, jamais celui d'une autre palette.
+    expect(carteDe({ source: "photos" }, 84)?.viewbox[2]).toBe(1);
+    setCartes([]);
+  });
+
+  it("lit un réglage écrit à sa valeur par défaut comme un réglage absent", () => {
+    expect(cleReglages({ palette: "papier", taille_mm: 6, noms: true, lieux: {} })).toBe(cleReglages(undefined));
+    expect(cleReglages({ noms: false })).not.toBe(cleReglages({}));
+    expect(cleReglages({ relier: false })).not.toBe(cleReglages({}));
+    expect(cleReglages({ lieux: { a: { masque: false } } })).toBe(cleReglages({}));
+    expect(cleReglages({ taille_mm: 9, palette: "nuit" })).toBe(cleReglages({ palette: "nuit", taille_mm: 9 }));
   });
 });
 
 describe("les noms et les numéros d'une carte des photos (C-s2)", () => {
   it("viennent du dessin du moteur, qui en reste le seul auteur", () => {
-    setCartes({
-      [cleCarte(0, 3)]: {
-        viewbox: [0, 0, 180, 100],
-        niveau: "region",
-        calques: [],
-        textes: [{ role: "nom", texte: "Tokyo · 3", x: 40, y: 20, corps_mm: 3.2, encre: "#2f2a24" }],
-        noms_tus: 1,
+    setCartes([
+      {
+        source: "photos",
+        largeur_mm: 180,
+        dessin: {
+          viewbox: [0, 0, 180, 100],
+          niveau: "region",
+          calques: [],
+          textes: [{ role: "nom", texte: "Tokyo · 3", x: 40, y: 20, corps_mm: 3.2, encre: "#2f2a24" }],
+          noms_tus: 1,
+        },
       },
-    });
-    const d = carteDe(0, 3);
+    ]);
+    const d = carteDe({ source: "photos" });
     expect(d?.textes?.[0].texte).toBe("Tokyo · 3");
     expect(d?.noms_tus).toBe(1);
-    setCartes({});
+    setCartes([]);
   });
 
   it("une carte de voyage n'a aucun texte, et le canvas n'en écrit aucun", () => {

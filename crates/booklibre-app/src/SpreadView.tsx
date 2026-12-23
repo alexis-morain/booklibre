@@ -1362,7 +1362,7 @@ export function SpreadView({
             case "carte": {
               const index = role.index;
               const box = o.rect;
-              const dessin = carteDe(role.debut, role.fin);
+              const dessin = carteDe(role, box.w);
               return (
                 <svg
                   key={`carte-${index}`}
@@ -1453,7 +1453,7 @@ export function SpreadView({
                 : undefined;
             const carte =
               cible.role.role === "carte"
-                ? carteDe(cible.role.debut, cible.role.fin)
+                ? carteDe(cible.role, cible.rect.w)
                 : undefined;
             if (ecrit === objet) return null;
             return (
