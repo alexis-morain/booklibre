@@ -7956,3 +7956,73 @@ html.iphone {
     transition: opacity 180ms ease-out;
   }
 }
+
+/* La barre d'onglets (i4a, maquettes 1a à 1d) : au premier niveau seulement.
+   Elle flotte ; `.a-onglets` réserve sa hauteur et 16 px dessous la liste. */
+.iphone-ecran.a-onglets {
+  --onglets-bas: max(21px, env(safe-area-inset-bottom));
+}
+.iphone-ecran.a-onglets .iphone-corps {
+  padding-bottom: calc(62px + var(--onglets-bas) + 16px);
+}
+.iphone-onglets {
+  position: fixed;
+  z-index: 5;
+  left: max(21px, env(safe-area-inset-left));
+  right: max(21px, env(safe-area-inset-right));
+  bottom: var(--onglets-bas, 21px);
+  display: flex;
+  max-width: 420px;
+  height: 62px;
+  margin: 0 auto;
+  padding: 4px;
+  border-radius: 31px;
+  background: color-mix(in srgb, var(--ground) 88%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: var(--shadow-float);
+}
+.iphone-onglet {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0;
+  border: 0;
+  border-radius: 27px;
+  background: none;
+  color: var(--ink-muted);
+  /* Les libellés d'onglets ne grandissent pas, comme ceux du système. */
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.iphone-onglet svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.iphone-onglet[aria-selected="true"] {
+  background: var(--action-tint);
+  color: var(--ink);
+  font-weight: 600;
+}
+.iphone-onglet:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .iphone-onglets {
+    background: var(--ground);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 1px solid var(--line);
+  }
+}
