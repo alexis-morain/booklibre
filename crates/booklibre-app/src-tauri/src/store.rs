@@ -10,15 +10,16 @@
 const COMMANDER: &[&str] = &[
     "preparer_pour_commande",
     "montrer_dossier_prepare",
-    "relais_pays",
+    "relais_livres",
+    "relais_prix",
+    "verifier_dos",
     "relais_attente",
     "relais_creer",
     "relais_envoyer",
     "ouvrir_paiement",
-    "relais_niveau",
-    "relais_oublier",
+    "relais_abandonner",
+    "relais_retirer",
     "relais_relire",
-    "relais_annuler",
 ];
 
 const HORS_STORE: &str = r#"#[cfg(not(feature = "mas"))]"#;
@@ -112,7 +113,7 @@ fn les_tarifs_restent_hors_de_l_edition_app_store() {
 
 /// Le manifeste de confidentialité du Store dit ce que Commander collecte, et
 /// ce que dira l'étiquette d'App Store Connect : six types, liés à
-/// l'identité, aucun pistage, et pas le paiement (saisi chez Stripe).
+/// l'identité, aucun pistage, et pas le paiement (saisi chez Peecho).
 #[test]
 fn le_manifeste_de_confidentialite_declare_commander() {
     // git rend le fichier en CRLF sur Windows : on compare des contenus.

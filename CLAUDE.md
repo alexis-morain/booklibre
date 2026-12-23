@@ -943,14 +943,8 @@ vignettes : l'export de vos données Polarsteps ou vos photos d'origine » ; le 
 (`photos_sous_seuil`) n'est pas un ppi et n'est plus dit à l'écran. Les étapes sans photo posée ne
 sont pas un défaut : une phrase, seulement pour celles dont les photos étaient trop petites.
 « Toutes les photos du dossier sont dans l'album » exige `toutesDansLAlbum` (rien écarté ni en
-réserve). **Commander se grise au-delà de la limite du relais** (décision d'Alexis, 15/11) : la limite est
-`tarifs::PAGES_MAX`, ajoutée à `Tarifs` à la sérialisation (`pages_max`, jamais lue dans le JSON du
-Worker) et lue par `useLimitePages()` ; aucune constante côté TS. Le compte est celui des pages
-intérieures (`pagesDuLivre`, `fiche.pages_interieur`), `pagesInvendables(pages, max)` ferme à
-`max + 1`. Trois endroits : le bouton de la barre (`BoutonCommander`, `aria-describedby`), « Faire
-imprimer » (`EnvoiPage`) et « Commander » (`CommandeView`), plus la raison dans le pied
-(`LignePrix`). **Limite : la table ne se lit qu'avec le choix « Par Booklibre »** ; sans elle rien ne
-se grise et `phraseErreur(e, pages, max)` traduit le refus `relais : pages (400)` en filet. L'export
+réserve). **Commander ne se grise pas dans la barre** : le nombre de pages se
+juge par reliure (`commande.ts::refusDePages`), dans l'écran, qui dit ce qui manque. L'export
 du PDF n'a aucune limite. `OpenedAlbum::voyage` (un `voyage.json` lisible à côté des photos) montre, dans
 Planche → Dates et lieux, « Météo de l'étape » (grisée sans mention) et « Le voyage en chiffres »
 (`voyage_chiffres` = `chiffres::regler`, un pas d'annulation). Le guide du zip tient en un
@@ -1048,16 +1042,12 @@ extrapolée, et son seuil de titre (8 mm compris, contre `SPINE_TEXT_MIN_MM` ail
 Un livre rigide de Peecho reçoit deux feuilles de garde blanches **qu'on ne met pas dans le PDF** :
 notre page 2 y tombe à droite, l'avant-dernière à gauche, c'est l'imposition de `ordre`.
 
-**Par la porte Booklibre, le bouton s'appelle « Faire imprimer »** (A1,
-`envoi.ts::actionEnvoi(p, "booklibre")`) : `preparer_pour_commande(titre)`, le même
-`export::preparer` sous Cloudprinter, **sans boîte ni Finder**, dans
-`<données>/commandes/<Titre> – Cloudprinter` (`dossier_pour_commande`, qui vide
-`commandes/` d'abord : une préparation à la fois, jamais hors du dossier de données).
-`Preparation.commande` vaut alors vrai et `commandeDirecte` ouvre le parcours tout seul,
-sans « Commander » (qui revient si l'on retourne au repos). Relais `injoignable` : la porte
-reste et dit la panne, avec « Réessayer ». L'état du relais
-est tenu par Envoi (`useRelais`) et passé à `CommandeView`. Au harnais,
-`POST /__dev/preparer-commande`.
+**Par la porte Booklibre, « Faire imprimer » ouvre Commander**, et le PDF se prépare une fois
+la reliure choisie : `preparer_pour_commande(titre, finition)`, le même `export::preparer` sous le
+profil du livre (`livres::livre`), **sans boîte ni Finder**, dans `<données>/commandes/<Titre> –
+Peecho` (`dossier_pour_commande`, qui vide `commandes/` d'abord : une préparation à la fois,
+jamais hors du dossier de données). `Preparation.dos` porte alors le titre proposé et dit si le
+dos est assez épais. Au harnais, `POST /__dev/preparer-commande`.
 
 **Le Composer pose une couverture** quand `BuildOptions.cover` est vide
 (`build::photo_de_couverture`) : la mieux notée du quartile haut, paysage ou carrée,
@@ -1079,7 +1069,8 @@ planche, couverture (choix de photo ouvert), Format, « Préparer à nouveau » 
 dossier préparé, `ici` pour une page à décocher, `composition` pour le fond perdu — et
 une phrase simple sans chiffre, `envoi.simple.<règle>` dans `i18n.ts`, FR et EN. La
 phrase du moteur passe sous « Détails ». **`format_sans_produit` bloque** chez un
-profil à `commande` quand `commande::produit_pour` ne connaît pas le format.
+profil à `commande` quand `commande::produit_pour` ne connaît pas le format. Avec `finition`,
+`preflight` juge sous les bornes et le dos de cette reliure, pas sous ceux du profil.
 
 **Une photo sous 250 ppi a une sortie dans Envoi** (L-s1, `ResolutionLigne`,
 `envoi.ts::actionsDefaut`) : Voir, Remplacer, Retirer de la planche. La barre ne bouge
@@ -1097,19 +1088,20 @@ défauts en trois groupes (`envoi.ts::groupesDefauts`) et ne grise que sur un re
 Booklibre : une case au libellé **versionné** (`envoi.acquittement*`, archivé mot pour mot
 dans `docs/acquittement-v1.md`, `i18n.test.ts` les compare : changer un mot, c'est une
 version 2), qui se décoche quand la liste change. **La fenêtre n'envoie qu'un booléen**
-(`relais_creer(…, acquitte)`) : `Prepare` garde la liste relue sur le dossier préparé,
+(`relais_creer(…, acquitte)`) : `Vente`, dans `Prepare`, garde la liste relue sur le dossier préparé,
 `relais::acquittement_pour` la met en `[[page, ppi]]` avec `version`, `seuil_ppi`
-(`relais::SEUIL_PPI`, le `min_ppi` de Cloudprinter) et `coche_le` (UTC à la seconde, à
+(`relais::SEUIL_PPI`) et `coche_le` (UTC à la seconde, à
 l'appel), refuse sans case ou au-delà de 200 pages avant le réseau. Jamais un nom de
 photo : le relais le garde 180 jours, sans effet sur prix ni états.
 
-### Commander, par le relais (S-s3)
+### Commander, par le relais et la page de Peecho
 
+**Peecho vend, encaisse, imprime et livre** ; Booklibre pose un PDF et ouvre une page.
 **L'app ne tient aucune clé.** Le relais d'Alexis (`booklibre-relais`, dépôt privé, un
-Worker) devise, encaisse par Stripe Checkout et commande chez Cloudprinter. L'app ne
+Worker) donne les prix, reçoit le fichier et crée la page de paiement. L'app ne
 connaît qu'une adresse compilée, **`relais::RELAIS_URL`** =
 `url_pour(cfg!(debug_assertions), SANDBOX_EN_RELEASE, REEL)` : le sandbox `workers.dev` en
-debug, ou en release avec `BOOKLIBRE_RELAIS_SANDBOX=1` (le produit final à tester, intentions
+debug, ou en release avec `BOOKLIBRE_RELAIS_SANDBOX=1` (le produit final à tester, commandes
 en mode sandbox, sinon `Stock::vue` les cacherait) ; en release sinon, **`REEL`**, lu par
 `option_env!("BOOKLIBRE_RELAIS_REEL")`, et rien sans lui ; les deux à la fois, ou une autre
 valeur que `1`, arrêtent le build (`sandbox_valide`, `relais_unique`) (le gate tourne en debug, d'où la
@@ -1118,111 +1110,81 @@ release publiée reste inerte. Posée, elle doit être `https://` puis un hôte 
 (`reel_valide`, `const`) : un chemin, un port, des identifiants ou une requête font
 **échouer le build** à l'évaluation de la constante, et changer la variable recompile le
 moteur (mesuré le 12/10, `option_env!` entre dans les dépendances de cargo, pas de
-`build.rs`). Sans adresse, `relais_pays` rend `null` sans un appel et Commander ne s'affiche
+`build.rs`). Sans adresse, `relais_livres` rend `null` sans un appel et Commander ne s'affiche
 pas (jamais grisé) ; une adresse qui échoue n'est pas une absence, et la phrase
 `commande.indisponible` avec « Réessayer » prend sa place (`commande.ts::relaisDe`,
-`relaisIndisponible` ; au harnais, `POST /__dev/relais/panne`). Commander demande aussi un dossier préparé dans cette ouverture, vert, et
-**un produit à ses cotes** (`Fiche::produit`, `commande::produit_pour`, Cloudprinter seul) :
-un 28 × 21 ou une taille libre affichent `commande.format.invendable` à la place, et
-`relais_creer` les refuse avant le réseau. **Une release contre le sandbox** :
+`relaisIndisponible` ; au harnais, `POST /__dev/relais/panne`).
+
+**Une release contre le sandbox** :
 `BOOKLIBRE_RELAIS_SANDBOX=1 npm run tauri build -- --bundles app`, signée par
 `APPLE_SIGNING_IDENTITY`. **Un bundle contre le relais réel** :
 `BOOKLIBRE_RELAIS_REEL=https://<hôte> npm run tauri build` dans `crates/booklibre-app` (l'hôte
 seul, sans `/` final), puis `install-app.sh` comme d'habitude.
 
-**Le client vit dans le moteur** (`core::relais`), derrière son trait `Transport` (GET,
-POST JSON avec `Authorization: Bearer`, PUT d'un fichier en flux), écrit sur le modèle de
-`commande::Http`, qui ne sait poser ni en-tête ni GET et que la CLI garde. Les appels
-partent de Rust, jamais du webview : la CSP `connect-src` n'a pas bougé. Une réponse non
-2xx devient `Erreur::Relais { statut, erreur }`, le seul champ `erreur` du relais. Les
-deux PDF montent par les URL PUT que la création rend, **le gros d'abord**, avec
-`Content-Length` et les en-têtes signés qu'elle rend à côté. **Le relais n'est pas cru sur
-parole** : seuls `content-md5` et `content-type` sont recopiés, et l'URL doit être en
-`https` sur un hôte `*.r2.cloudflarestorage.com`, sans port ni identifiants, sinon rien
-ne part. L'ETag relu est comparé au MD5. La progression sort par l'événement
-`relais:progres`, en octets. Pas de `papier` dans la demande : la liste blanche du
-relais le refuse, et `relais::PAPIER` refuse avant tout appel un dossier préparé pour
-un autre papier.
+**Les livres sont une seule table**, `core::livres::LIVRES` : un format et une finition, et le
+profil Peecho réglé pour eux (bornes de pages, dos mesuré, seuil du titre). Aucune copie en
+TypeScript. L'écran ne montre que ce que le relais ouvre (`/v1/checkouts/countries`) **et** que
+la table connaît ; aucun pays en dur. Les règles du titre du dos (`verifier_titre` : 60
+caractères, largeur en Arial 16 au plus la hauteur moins 20 mm, jamais coupé) et celles de
+l'adresse de paiement y vivent aussi.
 
-**Le secret ne quitte pas Rust.** `commande.json` (dossier de données, `0600`, écriture
-atomique, `src-tauri/src/commande.rs`) garde par intention identifiant, secret de
-lecture, mode, date, état, dernier code et niveau choisi. **Toute écriture passe sous
-`AppState.stock`** (`commande::modifier`) ; une relecture fait ses appels hors du verrou
-puis relit le fichier sous lui et ne pose que l'état des intentions relues
-(`commande::relire`), jamais un cliché, et jamais un état terminal défait. Debug et
-release partagent ce fichier : la liste comme la relecture ne voient que le mode du relais
-compilé (`RELAIS_MODE`), donc un secret ne part jamais vers le relais de l'autre mode. La fenêtre ne
-reçoit que `IntentionVue` (identifiant, mode, état, dernier code, niveau) et la grille ; les URL de dépôt restent dans
-`AppState.envoi`. `relais::Secret` rend `***` en `Debug` et `Display`, et tout texte venu
-de dehors passe par son masque. Le rapport de Signaler ne cite jamais `commande.json`
+**Deux comptes de pages.** L'acheteur voit les pages intérieures ; le relais reçoit celles du PDF,
+couverture comprise (`relais::pages_du_pdf`, intérieures + 2) et ses bornes se lisent de même
+(`commande.ts::bornesInterieures`).
+
+**Le prix ne se calcule pas** (`prixEnClair`) : TTC s'il est rendu ; sinon livre et livraison HT,
+dits comme tels. `null` n'est jamais zéro. C'est le prix d'un exemplaire en euros : la quantité et
+la monnaie se choisissent sur la page de Peecho, comme l'adresse, que l'app ne voit pas.
+
+**Le client vit dans le moteur** (`core::relais`), derrière son trait `Transport` (GET, POST JSON
+avec `Authorization: Bearer`, PUT d'un fichier en flux). Les appels partent de Rust, jamais du
+webview : la CSP `connect-src` n'a pas bougé. **Le relais n'est pas cru sur parole** : seuls
+`content-md5` et `content-type` sont recopiés au dépôt, et l'URL doit être en `https` sur un hôte
+`*.r2.cloudflarestorage.com`, sans port ni identifiants. L'ETag relu est comparé au MD5. La
+progression sort par `relais:progres`, en octets. **Un refus voyage en un mot** (`Erreur::mot`),
+que `commande.ts::phraseErreur` traduit : jamais une erreur brute à l'écran.
+
+**Le secret et les adresses à jeton ne quittent pas Rust.** `commande.json` (dossier de données,
+`0600`, écriture atomique, `src-tauri/src/commande.rs`) garde par commande le secret de lecture,
+l'URL de dépôt tant que le PDF n'est pas parti et l'adresse de paiement tant qu'elle vit : elles
+s'effacent à l'expiration ou au paiement. La fenêtre ne reçoit que des `CommandeVue`. Les
+commandes sont sous la clé `livres` ; l'ancienne clé `intentions` ne se lit plus et disparaît à la
+première écriture. **Toute écriture passe sous `AppState.stock`** (`commande::modifier`) ; une
+relecture fait ses appels hors du verrou puis ne pose que l'état des commandes relues, et une
+commande payée ne redevient jamais impayée. Debug et release partagent ce fichier : liste et
+relecture ne voient que le mode du relais compilé (`RELAIS_MODE`). `Secret` et `Adresse` rendent
+`***` en `Debug`, et le rapport de Signaler ne cite jamais ce fichier
 (`le_rapport_ne_cite_jamais_commande_json`).
 
-**Le paiement s'ouvre sans plugin opener** (condition 33) : `ouvrir_paiement` demande
-l'URL au relais et la donne au navigateur du système par `navigateur`, la porte
-d'`open_report_url`, après `url_de_paiement` — préfixe `https://checkout.stripe.com/`
-exact, donc ni autre schéma, ni autre hôte, ni suffixe, ni port, ni identifiants, et un
-jeu fermé de caractères. L'URL ne passe jamais par la fenêtre.
+**Le paiement s'ouvre sans plugin opener** : `ouvrir_paiement` passe par
+`livres::adresse_de_paiement`, qui n'accepte qu'une forme fermée et **reconstruit** l'adresse ;
+l'hôte de test de Peecho ne passe qu'avec le relais sandbox. Elle ne traverse jamais la fenêtre.
 
-**Le parcours** (`CommandeView.tsx`, la machine `commande.ts::avancer`) : pays, grille
-TTC par niveau, envoi à deux barres, confirmation en toutes lettres
-(`phraseConfirmation`), navigateur, attente. Un seul pays sans région (`saute`) : la
-grille se demande seule, une fois par étape, et la grille rappelle la livraison avec
-« Changer » (événement `changer`) ; un échec du devis rend le choix du pays. Le bouton de
-la grille, « Continuer vers le paiement · {prix} », enchaîne l'envoi et la confirmation.
-Une ligne d'explication par étape (`commande.explique.*`), et le bandeau
-`commande.sandbox.bandeau` dès qu'une offre est en sandbox. Ce qui bouge seul (`enAttente` :
-`attente_paiement`, `payee`, et les deux états de remboursement et d'annulation) se
-relit toutes les cinq secondes tant qu'Envoi est ouvert, tout le reste à chaque
-ouverture. Les dix états du relais ont leur phrase (`phraseIntention`), un état inconnu
-une phrase neutre. La liste offre « Payer » (niveau gardé) et « Abandonner » avant tout
-paiement. **Abandonner demande au relais** (`POST /abandon`, `relais::Relais::abandonner`,
-S-s4b) : le relais expire chez Stripe toute session Checkout ouverte, puis abandonne.
-`commande::abandonner` n'oublie que sur son 200 (`abandonnee`, `purgee`) ou son 404, dans
-la fermeture de `modifier` et seulement si l'état local n'a pas bougé depuis l'appel ; sur
-409 `avancee` l'intention reste avec l'état relu, sur 502, une panne ou une réponse hors
-contrat elle reste telle quelle. **Aucune horloge dans la décision** : ni durée de session
-ni date d'ouverture côté app. Refusé pendant l'envoi des fichiers (`abandon_envoi_en_cours`)
-et pendant un autre abandon de la même intention (`abandon_en_cours`, marqueur
-`AppState.abandons`, libéré par `Drop`). Un paiement rouvert après l'abandon reçoit le 409
-`etat` du relais, refus définitif. `abandonnee` est terminal. L'attente se referme par « Fermer » sans rien oublier ; un refus définitif du paiement
-(`devis_expire`, `intention_expiree`, `trop_de_sessions`) mène à une étape d'erreur
-d'où l'on recommence au pays ; un second envoi de la même intention rend
-`envoi_en_cours` et l'écran l'ignore. « Commander » ne s'offre que sur un dossier préparé **dans cette
-ouverture** d'Envoi : la vue retient la préparation trouvée à son montage. Au harnais,
-`/__dev/relais/*` rejoue le relais en mémoire, `POST /__dev/relais/suivant` force
-l'état suivant, et `POST /__dev/relais/abandon {"reponse": 200|404|409|502}` la réponse du
-prochain abandon. Banc : `banc_relais_sandbox` (`#[ignore]`, en debug, aucune clé),
-`docs/mesures/2026-10-09-commander-sandbox.json`.
+**La machine** (`commande.ts::avancer`) : `repos`, `livraison` (pays, reliure, prix),
+`preparation`, `verification` (case des 250 ppi, titre du dos, qui reçoit quoi), `commande`. Un seul
+bouton crée la commande, envoie le PDF et ouvre la page. Après, l'état du relais fait foi : le
+geste suivant est `Suite`, calculé dans Rust (`deposer`, `page`, `rouvrir`, `perdue`), le même
+avant et après une fermeture de l'app. Une retouche de l'album pendant la vérification ramène au
+choix. **Le titre du dos est propre à la commande**, l'album n'en change pas ; sous le seuil, le
+champ laisse place à l'avertissement.
 
-**Le parcours se montre en six étapes** (A3) : *Votre livre · Livraison · Prix · Fichiers
-· Paiement · Suivi*, un bandeau en tête. **La machine ne change pas d'états** :
-`commande.ts::etapeVisible(parcours, { preparation, suivi })` en est l'habit, et
-`etapesDuParcours` rend passées, courante, futures, avec le seul retour que `avancer`
-accepte — la Livraison depuis la grille ; les fichiers partis, rien ne revient en
-arrière. « Votre livre » est l'écran de la préparation (`progresExport` d'App, page par
-page) ; « Suivi » tient tant qu'un paiement vient d'aboutir (état local `suivi`,
-« Fermer » le lâche). Chaque commande est une carte : `referenceCourte` (huit signes,
-l'identifiant entier au survol), la date d'`IntentionVue`, « test » en sandbox, la frise
-`JALONS` placée par `jalonsAtteints` — **« Livrée » n'est jamais atteinte**, aucun état ne
-la dit ; un état inconnu ou hors du chemin ne pose aucun jalon. **À droite du parcours,
-`Rassurance`** : chaque phrase est un fait du relais, et une phrase qu'on ne prouve plus
-s'en va. Stripe Checkout encaisse (le relais ne voit qu'une session) ; rien n'est débité
-sans session payée ; les fichiers montent en `https` et le balayage quotidien retire
-les objets dès l'état 100, à trente jours au plus tard ; l'annulation rembourse sous
-l'état 30 ; « en France » seulement quand le relais n'ouvre qu'elle (`livreEnFrance`).
-Rien sur le suivi du colis (le niveau `cp_postal` n'en promet pas) ni sur un délai que la
-grille ne rend pas. **Et aucun lien vers Signaler** (A4) : il ouvre une issue GitHub
-publique, quelqu'un y citerait sa commande ; un contact commande attend le réel.
+**Une page déjà ouverte se rouvre.** Sans adresse gardée, le relais répond `page_ouverte` et l'app
+avertit que les deux pages restent payables avant `remplacer`. Abandonner n'y change rien : la
+commande reste listée tant que sa page peut être payée. **« Payée » ne se dit que quand le relais
+le dit** ; « fichier en route » tant que `fichier` n'est pas `lu`, sans délai promis. Une commande
+porte autant de suivis que de paiements. Ce qui attend se relit toutes les trente secondes et au
+retour sur la fenêtre.
+
+Au harnais, `/__dev/relais/*` rejoue le relais en mémoire : `POST /__dev/relais/panne`
+(`{livres}`, `{vide}`, `{absent}`, `{refus}`, `{lent}`) et `POST /__dev/relais/suivant`
+(`{etat, payable, commandes, suite}`). `Rassurance` n'a **aucun lien vers Signaler** (A4) : il ouvre
+une issue GitHub publique, quelqu'un y citerait sa commande.
 
 ### Le prix pendant la construction (1.1-f)
 
-**« À partir de 46 € livré » dans le pied du livre et des planches** (`ChoixImpression.tsx::PrixLivre`),
-pour `2 × planches` pages relevées au minimum du produit, lu dans une table que publie un Worker
-à part, `booklibre-tarifs` (dépôt du relais, `wrangler.tarifs.toml`), rempli par cron quotidien :
-un devis par nombre pair de pages, parce que Cloudprinter change de site en chemin (mesure du
-20/10). **L'app lit une case et ne recalcule rien** (`impression.ts::prixPour`). Rien sans table,
-sans pays livré, pour un format sans produit, au-delà de 200 pages ou d'un instantané de plus de
-sept jours (`core::tarifs`, et le Worker le refuse aussi) : jamais un chiffre en dur.
+**Le pied du livre ne dit plus de prix** : la table publiée par `booklibre-tarifs` porte ceux de
+Cloudprinter, que Commander ne vend plus. Le prix se lit dans Commander, pour la reliure et le pays
+choisis. La table ne sert plus qu'aux pays de la question ci-dessous.
 
 **L'appel ne part qu'après « Par Booklibre »** (revue 1.1-c-f, C59) : la question « Comment
 l'imprimer ? » (`QuestionAccueil`, sur l'accueil, puis les Préférences) est rangée dans

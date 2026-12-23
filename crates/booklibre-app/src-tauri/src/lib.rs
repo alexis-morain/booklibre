@@ -48,19 +48,16 @@ struct AppState {
     /// rank the front end sends back names the same face it was shown.
     polices: Mutex<Vec<booklibre_core::font::Installee>>,
     /// Le dernier dossier que « Préparer » a écrit. Tenu ici pour que
-    /// « Montrer le dossier » l'ouvre et que Commander y prenne ses deux
-    /// fichiers sans que le front ne porte jamais un chemin : la même
+    /// « Montrer le dossier » l'ouvre et que Commander y prenne son
+    /// PDF sans que le front ne porte jamais un chemin : la même
     /// doctrine que `reveal_data_dir`.
     prepare: Mutex<Option<Prepare>>,
-    /// L'intention dont les fichiers ne sont pas encore partis : ses deux URL
-    /// de dépôt portent une signature, elles ne quittent jamais le moteur.
-    envoi: Mutex<Option<EnvoiTenu>>,
     /// Le verrou de `commande.json` : toute lecture-modification-écriture
     /// passe dessous (`commande::modifier`).
     stock: Mutex<()>,
-    /// Les intentions dont les fichiers partent en ce moment.
+    /// Les commandes dont le PDF part ou dont la page s'ouvre en ce moment.
     envois: commande::EnCours,
-    /// Les intentions dont l'abandon attend le relais.
+    /// Les commandes dont l'abandon attend le relais.
     abandons: commande::EnCours,
     /// La publication d'aperçu en cours : le brouillon ouvert et les images
     /// qu'il a reçues. Hors de l'édition App Store, qui n'a pas d'aperçu.
@@ -105,30 +102,34 @@ fn fermer_album(state: State<'_, AppState>) {
 #[derive(Clone)]
 struct Prepare {
     dossier: PathBuf,
-    /// Le nom du format de l'album (`carre-21`…), ou ses millimètres.
-    format: String,
-    /// Le compte de pages déclaré à la commande, lu dans la fiche relue sur
-    /// les fichiers.
+    /// Ce que Commander vend de lui ; rien pour un dossier préparé ailleurs.
+    vente: Option<Vente>,
+}
+
+/// Un livre préparé pour être commandé.
+#[derive(Clone)]
+struct Vente {
+    livre: &'static booklibre_core::livres::Livre,
+    /// Les pages intérieures et celles du PDF, lues dans la fiche relue sur le
+    /// fichier.
     pages: u32,
-    /// Le prévol relu sur ces fichiers est vert.
+    pages_fichier: u32,
+    hauteur_mm: f64,
+    /// Le prévol relu sur ce fichier est vert.
     ok: bool,
-    /// L'imprimeur a un produit à ces cotes (`Fiche::produit`) : sans lui, le
-    /// relais refuserait le format.
-    vendu: bool,
-    /// `PrinterProfile::commande` ; aucun chez un profil sans codes de
-    /// commande. Le relais n'imprime que `relais::PAPIER`.
-    papier: Option<&'static str>,
-    /// Les pages sous le plancher relues sur ces fichiers (1.1-c) : ce que la
+    dos: DosPropose,
+    /// Les pages sous le plancher relues sur ce fichier (1.1-c) : ce que la
     /// case acquitte, et ce qui part au relais si elle est cochée.
     acquittement: Vec<booklibre_core::prevol::PageSousSeuil>,
 }
 
-/// Une intention créée, en attente de ses deux fichiers.
-struct EnvoiTenu {
-    id: String,
-    dossier: PathBuf,
-    demande: booklibre_core::relais::Demande,
-    televersements: booklibre_core::relais::Televersements,
+/// Le dos que l'album propose pour cette commande.
+#[derive(Clone, Serialize)]
+struct DosPropose {
+    /// Assez épais pour un titre. Sinon il part sans.
+    porte: bool,
+    #[serde(flatten)]
+    dos: booklibre_core::cover::DosFourni,
 }
 
 #[derive(Serialize)]
@@ -2122,6 +2123,9 @@ struct Preparation {
     /// Préparé par « Faire imprimer » : le parcours de commande s'ouvre de
     /// lui-même.
     commande: bool,
+    /// Le dos proposé, quand le livre se prépare pour être commandé.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dos: Option<DosPropose>,
 }
 
 /// La boîte native qui choisit un dossier, ouverte sur les Téléchargements ;
@@ -2187,7 +2191,7 @@ async fn preparer_dossier(
         return Ok(None);
     };
     let dest = choisi.join(&nom);
-    let p = preparer_dans(&app, &state, dir, profil, dest.clone(), nom, false).await?;
+    let p = preparer_dans(&app, &state, dir, profil, dest.clone(), nom, None).await?;
     // Le dossier s'ouvre de lui-même : c'est là que la personne va prendre
     // les deux fichiers pour la commande. Un échec d'ouverture ne défait pas
     // ce qui est écrit.
@@ -2195,30 +2199,30 @@ async fn preparer_dossier(
     Ok(Some(p))
 }
 
-/// « Faire imprimer » (A1) : le même dossier que `preparer_dossier`, pour
-/// Cloudprinter, sans boîte et sans Finder. Il s'écrit dans
-/// `<données>/commandes/<Titre> – Cloudprinter`, qui remplace la préparation
+/// Le PDF du livre choisi dans Commander : le même dossier que
+/// `preparer_dossier`, sans boîte et sans Finder, contrôlé avec les bornes et
+/// le dos de cette finition. Il s'écrit dans
+/// `<données>/commandes/<Titre> – Peecho`, qui remplace la préparation
 /// précédente (`dossier_pour_commande`) ; le chemin reste dans `AppState`,
-/// où Commander et « Montrer le dossier » le prennent, et la fenêtre n'en
-/// reçoit que le nom.
+/// et la fenêtre n'en reçoit que le nom.
 #[tauri::command]
 async fn preparer_pour_commande(
     app: tauri::AppHandle,
     titre: String,
+    finition: booklibre_core::livres::Finition,
     state: State<'_, AppState>,
 ) -> Result<Preparation, String> {
     let dir = {
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let profil = printer_profile("cloudprinter")?;
-    let donnees = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("dossier de données introuvable : {e}"))?;
-    let dest = dossier_pour_commande(&donnees, &titre, profil.nom)?;
-    let nom = nom_du_dossier_prepare(&titre, profil.nom);
-    preparer_dans(&app, &state, dir, profil, dest, nom, true).await
+    let album = booklibre_core::portable::lire(&dir).map_err(|e| format!("{e:#}"))?;
+    let livre =
+        booklibre_core::livres::livre(&booklibre_core::format::nom(album.trim_mm), finition)
+            .ok_or("livre")?;
+    let dest = dossier_pour_commande(&donnees(&app)?, &titre, livre.profil.nom)?;
+    let nom = nom_du_dossier_prepare(&titre, livre.profil.nom);
+    preparer_dans(&app, &state, dir, &livre.profil, dest, nom, Some(livre)).await
 }
 
 /// Où « Faire imprimer » écrit : `<données>/commandes/<nom>`, après avoir
@@ -2237,7 +2241,7 @@ fn dossier_pour_commande(donnees: &Path, titre: &str, imprimeur: &str) -> Result
     ) {
         return Err(format!("nom de dossier refusé : {nom}"));
     }
-    let commandes = donnees.join("commandes");
+    let commandes = donnees.join(commande::PREPARATIONS);
     match std::fs::remove_dir_all(&commandes) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -2258,14 +2262,25 @@ async fn preparer_dans(
     profil: &'static booklibre_core::printer::PrinterProfile,
     dest: PathBuf,
     nom: String,
-    commande: bool,
+    livre: Option<&'static booklibre_core::livres::Livre>,
 ) -> Result<Preparation, String> {
     state.cancel_export.store(false, Ordering::Relaxed);
     let flag = state.cancel_export.clone();
     let emetteur = app.clone();
     let ecrit = dest.clone();
-    let p = tauri::async_runtime::spawn_blocking(move || {
+    let (p, dos) = tauri::async_runtime::spawn_blocking(move || {
         booklibre_core::log::line(&format!("préparation du dossier, profil {}", profil.id));
+        let dos = livre
+            .map(|_| {
+                let album = booklibre_core::portable::lire(&dir)?;
+                let pages = profil.pages_fichier(album.spreads.len() * 2);
+                anyhow::Ok(DosPropose {
+                    porte: profil.dos_mesure.is_none_or(|d| d.porte_titre(pages)),
+                    dos: booklibre_core::cover::dos_fourni(&album, profil),
+                })
+            })
+            .transpose()
+            .map_err(|e| format!("{e:#}"))?;
         booklibre_core::export::preparer(
             &dir,
             profil,
@@ -2275,6 +2290,7 @@ async fn preparer_dans(
             },
             &move || flag.load(Ordering::Relaxed),
         )
+        .map(|p| (p, dos))
         .map_err(|e| {
             booklibre_core::log::line(&format!("préparation en échec : {e:#}"));
             format!("{e:#}")
@@ -2284,24 +2300,25 @@ async fn preparer_dans(
     .map_err(|e| e.to_string())??;
     booklibre_core::log::line("dossier préparé");
     let fiche = &p.rapport.fiche;
-    *state.prepare.lock().unwrap() = Some(Prepare {
-        dossier: dest.clone(),
-        format: booklibre_core::format::nom(booklibre_core::model::Size {
-            w: fiche.format_page_mm[0],
-            h: fiche.format_page_mm[1],
-        }),
-        pages: u32::try_from(fiche.pages_fichier).unwrap_or(0),
+    let vente = livre.zip(dos.clone()).map(|(livre, dos)| Vente {
+        livre,
+        pages: u32::try_from(fiche.pages_interieur).unwrap_or(0),
+        pages_fichier: u32::try_from(fiche.pages_fichier).unwrap_or(0),
+        hauteur_mm: fiche.format_page_mm[1],
         ok: p.rapport.ok,
-        vendu: fiche.produit.is_some(),
-        papier: profil.commande.map(|c| c.papier),
+        dos,
         acquittement: p.rapport.acquittement.clone(),
     });
-    *state.envoi.lock().unwrap() = None;
+    *state.prepare.lock().unwrap() = Some(Prepare {
+        dossier: dest,
+        vente,
+    });
     Ok(Preparation {
         dossier: nom,
         fichiers: p.fichiers,
         rapport: p.rapport,
-        commande,
+        commande: livre.is_some(),
+        dos,
     })
 }
 
@@ -2499,12 +2516,12 @@ fn url_de_rapport(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-// ---- Commander, par le relais (S-s3) ---------------------------------------
+// ---- Commander, par le relais ----------------------------------------------
 //
 // Tout appel au relais part d'ici, jamais du webview : la CSP `connect-src`
-// reste à `'self'` et `ipc:`. Le secret de chaque intention reste dans
-// `commande.json` ; la fenêtre ne reçoit qu'identifiant, mode, état et
-// dernier code, plus la grille des prix.
+// reste à `'self'` et `ipc:`. Le secret de chaque commande, son URL de dépôt
+// et l'adresse de sa page de paiement restent dans `commande.json`. Un refus
+// voyage en un mot (`relais::Erreur::mot`), que l'écran traduit.
 
 /// Le dossier de données de l'app, où vit `commande.json`.
 fn donnees(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -2520,25 +2537,46 @@ fn relais_url() -> Result<&'static str, String> {
     booklibre_core::relais::RELAIS_URL.ok_or_else(|| "aucun relais dans ce build".to_string())
 }
 
-/// Les pays ouverts à la commande. `None` sans relais compilé : c'est ce qui
-/// fait que Commander ne s'affiche pas, sans un appel réseau.
+/// Les livres ouverts à la commande, avec leurs pays. `None` sans relais
+/// compilé : c'est ce qui fait que Commander ne s'affiche pas, sans un appel
+/// réseau.
 #[tauri::command]
-async fn relais_pays() -> Result<Option<Vec<booklibre_core::relais::Pays>>, String> {
-    let Some(base) = booklibre_core::relais::RELAIS_URL else {
+async fn relais_livres() -> Result<Option<Vec<booklibre_core::relais::LivreOuvert>>, String> {
+    if booklibre_core::relais::RELAIS_URL.is_none() {
         return Ok(None);
-    };
+    }
+    au_relais(|r| r.livres()).await.map(Some)
+}
+
+/// Un appel au relais compilé, hors du fil de la fenêtre.
+async fn au_relais<T: Send + 'static>(
+    f: impl FnOnce(&booklibre_core::relais::Relais<'_>) -> Result<T, booklibre_core::relais::Erreur>
+        + Send
+        + 'static,
+) -> Result<T, String> {
+    let base = relais_url()?;
     tauri::async_runtime::spawn_blocking(move || {
         let reseau = booklibre_core::relais::Reseau::default();
-        booklibre_core::relais::Relais {
+        f(&booklibre_core::relais::Relais {
             base,
             transport: &reseau,
-        }
-        .pays()
-        .map(Some)
-        .map_err(|e| e.to_string())
+        })
+        .map_err(|e| e.mot().to_string())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Le prix d'un exemplaire. `pages` compte les pages intérieures.
+#[tauri::command]
+async fn relais_prix(
+    format: String,
+    finition: booklibre_core::livres::Finition,
+    pages: u32,
+    pays: String,
+) -> Result<booklibre_core::relais::Prix, String> {
+    let pages = booklibre_core::relais::pages_du_pdf(pages);
+    au_relais(move |r| r.prix(&format, finition, pages, &pays)).await
 }
 
 /// La liste d'attente hors de France : une adresse et un pays que le relais
@@ -2606,97 +2644,121 @@ async fn tarifs_lire() -> Result<Option<booklibre_core::tarifs::Tarifs>, String>
     }
 }
 
-/// Ce que la fenêtre reçoit d'une intention créée : la grille des prix, pas
-/// le secret, pas les URL de dépôt.
-#[derive(Serialize)]
-struct Offre {
-    id: String,
-    mode: booklibre_core::relais::Mode,
-    grille: Vec<booklibre_core::relais::Niveau>,
-    expire: String,
+/// Le livre préparé pour Commander.
+fn vente(state: &State<'_, AppState>) -> Result<(PathBuf, Vente), String> {
+    let p = state.prepare.lock().unwrap().clone();
+    p.and_then(|p| Some((p.dossier, p.vente?)))
+        .ok_or_else(|| "aucun livre préparé".into())
 }
 
-/// Ouvre une intention pour le dossier préparé : les MD5 et tailles de ses
-/// deux fichiers, le pays, puis la grille des prix du relais. L'identifiant
-/// et le secret vont dans `commande.json` avant tout autre geste.
+/// Le titre du dos tient-il sur le livre préparé ? La raison sinon ; il ne se
+/// coupe jamais.
+#[tauri::command]
+fn verifier_dos(
+    state: State<'_, AppState>,
+    texte: String,
+) -> Result<Option<booklibre_core::livres::TitreRefuse>, String> {
+    let (_, v) = vente(&state)?;
+    Ok(verdict_du_dos(&v, &texte).err())
+}
+
+/// Le dos qui part : le texte propre, vérifié, ou rien sur un dos trop mince.
+fn verdict_du_dos(
+    v: &Vente,
+    texte: &str,
+) -> Result<booklibre_core::cover::DosFourni, booklibre_core::livres::TitreRefuse> {
+    let texte = match v.dos.porte {
+        true => booklibre_core::cover::titre_propre(texte),
+        false => String::new(),
+    };
+    booklibre_core::livres::verifier_titre(&texte, v.hauteur_mm)?;
+    Ok(booklibre_core::cover::DosFourni {
+        texte,
+        ..v.dos.dos.clone()
+    })
+}
+
+/// Ouvre une commande au relais pour le livre préparé : le MD5 et la taille de
+/// son PDF, la finition, le pays. Aucun fichier ne part encore. L'identifiant,
+/// le secret et l'URL de dépôt vont dans `commande.json` avant tout autre
+/// geste.
 ///
+/// `dos` est le titre du dos pour cette commande : l'album n'en change pas.
 /// `acquitte` est la case qui nomme les pages sous le plancher (1.1-c) : la
 /// fenêtre n'envoie que ce booléen. Les pages viennent du rapport relu sur le
-/// dossier préparé, l'heure d'ici ; sans case, des pages sous le plancher
+/// livre préparé, l'heure d'ici ; sans case, des pages sous le plancher
 /// refusent la commande avant le réseau.
 #[tauri::command]
 async fn relais_creer(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     pays: String,
-    etat_region: Option<String>,
+    langue: String,
+    dos: String,
     acquitte: bool,
-) -> Result<Offre, String> {
+) -> Result<commande::CommandeVue, String> {
     use booklibre_core::relais::{
-        acquittement_pour, coche_le_maintenant, Demande, Relais, Reseau, SEUIL_PPI,
+        acquittement_pour, coche_le_maintenant, Demande, Fichier, SEUIL_PPI,
     };
-    let base = relais_url()?;
-    let p = state
-        .prepare
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or("aucun dossier préparé")?;
-    if !p.ok {
-        return Err("le contrôle relu sur le dossier préparé n'est pas vert".into());
+    let (dossier, v) = vente(&state)?;
+    if !v.ok {
+        return Err("controle".into());
     }
-    if !p.vendu {
-        return Err(
-            "ce format ne se commande pas : l'imprimeur n'a aucun produit à ses cotes".into(),
-        );
-    }
+    let dos = verdict_du_dos(&v, &dos).map_err(|_| "dos")?;
     let acquittement =
-        acquittement_pour(&p.acquittement, SEUIL_PPI, acquitte, &coche_le_maintenant())
-            .map_err(|e| e.to_string())?;
+        acquittement_pour(&v.acquittement, SEUIL_PPI, acquitte, &coche_le_maintenant())
+            .map_err(|e| e.mot().to_string())?;
     let dir = donnees(&app)?;
-    let dossier = p.dossier.clone();
-    let (demande, intention) = tauri::async_runtime::spawn_blocking(move || {
-        let mut d =
-            Demande::du_dossier(&p.dossier, p.papier, &p.format, p.pages, &pays, etat_region)
-                .map_err(|e| e.to_string())?;
-        d.acquittement = acquittement;
-        let reseau = Reseau::default();
-        let i = Relais {
-            base,
-            transport: &reseau,
-        }
-        .creer(&d)
-        .map_err(|e| e.to_string())?;
-        Ok::<_, String>((d, i))
+    let nom = dossier
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .ok_or("aucun livre préparé")?;
+    let (demande, creee) = au_relais(move |r| {
+        let demande = Demande {
+            format: v.livre.format.into(),
+            finition: v.livre.finition,
+            pages: v.pages_fichier,
+            pays,
+            langue,
+            fichier: Fichier::du_dossier(&dossier)?,
+            acquittement,
+        };
+        let creee = r.creer(&demande)?;
+        Ok((demande, creee))
     })
-    .await
-    .map_err(|e| e.to_string())??;
-    let gardee = commande::IntentionGardee {
-        id: intention.id.clone(),
-        secret: intention.secret.clone(),
-        mode: intention.mode,
+    .await?;
+    let id = creee.id.clone();
+    let gardee = commande::CommandeGardee {
+        id: creee.id,
+        secret: creee.secret,
+        mode: creee.mode,
         date: chrono_jour(),
-        etat: "attente_fichiers".into(),
-        dernier_code: None,
-        niveau: None,
+        format: demande.format,
+        finition: demande.finition,
+        pays: demande.pays,
+        pages: v.pages,
+        dos,
+        etat: "attente_fichier".into(),
+        depose: false,
+        depot: Some(commande::Depot {
+            dossier: nom,
+            fichier: demande.fichier,
+            televersement: creee.televersement,
+            expire: creee.televersement_expire,
+        }),
+        page: None,
+        expire: None,
+        commandes: vec![],
     };
     commande::modifier(&state.stock, &dir, |s| {
-        s.intentions.push(gardee);
+        s.livres.push(gardee);
         Ok(())
     })?;
-    commande::journal(commande::Evenement::IntentionCreee);
-    *state.envoi.lock().unwrap() = Some(EnvoiTenu {
-        id: intention.id.clone(),
-        dossier,
-        demande,
-        televersements: intention.televersements,
-    });
-    Ok(Offre {
-        id: intention.id,
-        mode: intention.mode,
-        grille: intention.grille,
-        expire: intention.expire,
-    })
+    commande::journal(commande::Evenement::CommandeCreee);
+    vues(&dir)?
+        .into_iter()
+        .find(|c| c.id == id)
+        .ok_or_else(|| "inconnue".into())
 }
 
 /// Le jour local, `AAAA-MM-JJ`.
@@ -2706,280 +2768,126 @@ fn chrono_jour() -> String {
         .to_string()
 }
 
-/// Ce que l'écran reçoit pendant l'envoi : le fichier, les octets partis, le
-/// total.
-#[derive(Clone, Serialize)]
-struct Progres {
-    fichier: booklibre_core::relais::Quel,
-    envoyes: u64,
-    total: u64,
+/// Les commandes du relais compilé, telles que la fenêtre les voit.
+fn vues(dir: &Path) -> Result<Vec<commande::CommandeVue>, String> {
+    Ok(commande::Stock::lire(dir)?.vue(
+        booklibre_core::relais::RELAIS_MODE,
+        dir,
+        booklibre_core::chrono::Utc::now(),
+    ))
 }
 
-/// Envoie les deux PDF de l'intention `id` (le gros d'abord, la progression
-/// par l'événement `relais:progres`), puis demande au relais de les vérifier
-/// et de les figer. Un échec laisse l'intention tenue : on peut réessayer
-/// tant que ses URL de dépôt vivent. Un second appel pour la même intention,
-/// pendant le premier, rend `envoi_en_cours` sans rien toucher.
-#[tauri::command]
-async fn relais_envoyer(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<commande::IntentionVue, String> {
-    use booklibre_core::relais::{envoyer, Relais, Reseau};
+/// Un geste sur les commandes gardées, hors du fil de la fenêtre, puis la
+/// liste telle qu'il la laisse.
+async fn au_comptoir<T: Send + 'static>(
+    app: &tauri::AppHandle,
+    f: impl FnOnce(&commande::Comptoir<'_>) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     let base = relais_url()?;
-    let dir = donnees(&app)?;
-    let Some(_jeton) = state.envois.prendre(&id) else {
-        return Err("envoi_en_cours".into());
-    };
-    let secret = commande::Stock::lire(&dir)?.trouver(&id)?.secret.clone();
-    let tenu = {
-        let mut g = state.envoi.lock().unwrap();
-        match g.take() {
-            Some(t) if t.id == id => t,
-            autre => {
-                *g = autre;
-                return Err("aucun envoi en cours pour cette commande".into());
-            }
-        }
-    };
-    let emetteur = app.clone();
-    let (tenu, issue) = tauri::async_runtime::spawn_blocking(move || {
-        let reseau = Reseau::default();
-        let issue = envoyer(
-            &reseau,
-            &tenu.televersements,
-            &tenu.dossier,
-            &tenu.demande,
-            &|fichier, envoyes, total| {
-                let _ = emetteur.emit(
-                    "relais:progres",
-                    Progres {
-                        fichier,
-                        envoyes,
-                        total,
-                    },
-                );
-            },
-        )
-        .and_then(|()| {
-            Relais {
+    let dir = donnees(app)?;
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let reseau = booklibre_core::relais::Reseau::default();
+        f(&commande::Comptoir {
+            verrou: &state.stock,
+            dir: &dir,
+            relais: booklibre_core::relais::Relais {
                 base,
                 transport: &reseau,
-            }
-            .fichiers(&tenu.id, &secret)
-        });
-        (tenu, issue)
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    let etat = match issue {
-        Ok(etat) => etat,
-        Err(e) => {
-            commande::journal(commande::Evenement::EnvoiEchoue);
-            *state.envoi.lock().unwrap() = Some(tenu);
-            return Err(e.to_string());
-        }
-    };
-    commande::journal(commande::Evenement::FichiersEnvoyes);
-    commande::modifier(&state.stock, &dir, |s| {
-        s.poser(&id, &etat, None);
-        vue_de(s, &id)
-    })
-}
-
-fn vue_de(s: &commande::Stock, id: &str) -> Result<commande::IntentionVue, String> {
-    s.vue(booklibre_core::relais::RELAIS_MODE)
-        .into_iter()
-        .find(|v| v.id == id)
-        .ok_or_else(|| "commande inconnue".to_string())
-}
-
-/// Garde le niveau d'expédition choisi pour l'intention `id`, dès le choix :
-/// la liste rouvre le paiement avec lui.
-#[tauri::command]
-fn relais_niveau(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-    niveau: String,
-) -> Result<(), String> {
-    commande::modifier(&state.stock, &donnees(&app)?, |s| {
-        let i = s
-            .intentions
-            .iter_mut()
-            .find(|i| i.id == id)
-            .ok_or("commande inconnue")?;
-        i.niveau = Some(niveau);
-        Ok(())
-    })
-}
-
-/// « Abandonner » l'intention `id` : le relais l'abandonne d'abord (il expire
-/// chez Stripe toute session ouverte), et l'oubli n'a lieu que sur son 200 ou
-/// son 404 (`commande::abandonner`). Rend la liste, ou le code du refus.
-#[tauri::command]
-async fn relais_oublier(
-    app: tauri::AppHandle,
-    id: String,
-) -> Result<Vec<commande::IntentionVue>, String> {
-    use booklibre_core::relais::{Relais, Reseau, RELAIS_MODE};
-    let base = relais_url()?;
-    let dir = donnees(&app)?;
-    let app2 = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app2.state::<AppState>();
-        let reseau = Reseau::default();
-        let relais = Relais {
-            base,
-            transport: &reseau,
-        };
-        commande::abandonner(
-            &state.stock,
-            &dir,
-            &relais,
-            RELAIS_MODE,
-            &state.envois,
-            &state.abandons,
-            &id,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(commande::Stock::lire(&dir)?.vue(RELAIS_MODE))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Ouvre le paiement de l'intention `id` au niveau choisi : le relais crée
-/// la session Checkout, et son URL va au navigateur du système, sans passer
-/// par la fenêtre, après sa garde (condition 33). Pas de plugin opener.
-#[tauri::command]
-async fn ouvrir_paiement(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-    niveau: String,
-) -> Result<(), String> {
-    use booklibre_core::relais::{Relais, Reseau};
-    let base = relais_url()?;
-    let i = commande::modifier(&state.stock, &donnees(&app)?, |s| {
-        let i = s
-            .intentions
-            .iter_mut()
-            .find(|i| i.id == id)
-            .ok_or("commande inconnue")?;
-        i.niveau = Some(niveau.clone());
-        Ok(i.clone())
-    })?;
-    let url = tauri::async_runtime::spawn_blocking(move || {
-        let reseau = Reseau::default();
-        Relais {
-            base,
-            transport: &reseau,
-        }
-        .paiement(&i.id, &i.secret, &niveau)
-        .map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    ouvrir_si_paiement(&url, navigateur)
-}
-
-/// La garde, puis l'ouverture : rien ne s'ouvre quand l'URL est refusée.
-fn ouvrir_si_paiement(
-    url: &str,
-    ouvrir: impl FnOnce(&str) -> Result<(), String>,
-) -> Result<(), String> {
-    if let Err(e) = url_de_paiement(url) {
-        commande::journal(commande::Evenement::PaiementRefuse);
-        return Err(e);
-    }
-    ouvrir(url)?;
-    commande::journal(commande::Evenement::PaiementOuvert);
-    Ok(())
-}
-
-/// The one shape of URL the payment may open: a Stripe Checkout page, over
-/// https, on that exact host, no credentials, no port. A prefix that ends on
-/// the slash after the host is what makes `checkout.stripe.com.exemple.fr`,
-/// `checkout.stripe.com:8443` and `checkout.stripe.com@ailleurs` all fail.
-/// The rest is the closed set of characters a Checkout URL carries, because
-/// the whole string reaches a process spawn. The message never quotes the
-/// URL: a session URL is a payment page someone else could open.
-fn url_de_paiement(url: &str) -> Result<(), String> {
-    const BASE: &str = "https://checkout.stripe.com/";
-    let reste = url
-        .strip_prefix(BASE)
-        .ok_or("adresse de paiement hors de Stripe Checkout")?;
-    let permis = |c: char| c.is_ascii_alphanumeric() || "-._~/?#&=%+".contains(c);
-    if reste.is_empty() || !reste.chars().all(permis) {
-        return Err("caractère refusé dans l'adresse de paiement".into());
-    }
-    Ok(())
-}
-
-/// Ce qu'une relecture rend : les intentions, et la première erreur.
-#[derive(Serialize)]
-struct Relu {
-    intentions: Vec<commande::IntentionVue>,
-    erreur: Option<String>,
-}
-
-/// Relit au relais l'état de l'intention `id`, ou de toutes celles qui
-/// peuvent encore bouger, et le garde. À l'ouverture d'Envoi, et toutes les
-/// cinq secondes pendant qu'un paiement attend.
-#[tauri::command]
-async fn relais_relire(app: tauri::AppHandle, id: Option<String>) -> Result<Relu, String> {
-    use booklibre_core::relais::{Relais, Reseau, RELAIS_MODE};
-    let dir = donnees(&app)?;
-    let Some(base) = booklibre_core::relais::RELAIS_URL else {
-        return Ok(Relu {
-            intentions: vec![],
-            erreur: None,
-        });
-    };
-    let app2 = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app2.state::<AppState>();
-        let reseau = Reseau::default();
-        let relais = Relais {
-            base,
-            transport: &reseau,
-        };
-        let erreur = commande::relire(&state.stock, &dir, &relais, RELAIS_MODE, id.as_deref())?;
-        Ok(Relu {
-            intentions: commande::Stock::lire(&dir)?.vue(RELAIS_MODE),
-            erreur,
+            },
+            mode: booklibre_core::relais::RELAIS_MODE,
+            envois: &state.envois,
+            abandons: &state.abandons,
         })
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// Annule la commande `id`. Trop tard, l'erreur porte `trop_tard`, que
-/// l'écran dit avec sa phrase ; l'état est relu dans tous les cas.
+/// Ce que l'écran reçoit pendant l'envoi : les octets partis, le total.
+#[derive(Clone, Serialize)]
+struct Progres {
+    envoyes: u64,
+    total: u64,
+}
+
+/// Envoie le PDF de la commande `id`, la progression par l'événement
+/// `relais:progres`. Après une fermeture de l'app aussi, tant que son URL de
+/// dépôt vit et que le livre préparé est là.
 #[tauri::command]
-async fn relais_annuler(app: tauri::AppHandle, id: String) -> Result<Relu, String> {
-    use booklibre_core::relais::{Relais, Reseau};
-    let base = relais_url()?;
-    let dir = donnees(&app)?;
-    let i = commande::Stock::lire(&dir)?.trouver(&id)?.clone();
-    commande::journal(commande::Evenement::Annulee);
-    let issue = tauri::async_runtime::spawn_blocking(move || {
-        let reseau = Reseau::default();
-        Relais {
-            base,
-            transport: &reseau,
-        }
-        .annuler(&i.id, &i.secret)
+async fn relais_envoyer(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let emetteur = app.clone();
+    au_comptoir(&app, move |c| {
+        c.deposer(&id, &|envoyes, total| {
+            let _ = emetteur.emit("relais:progres", Progres { envoyes, total });
+        })
     })
     .await
-    .map_err(|e| e.to_string())?;
-    let relu = relais_relire(app, Some(id)).await?;
-    match issue {
-        Ok(_) => Ok(relu),
-        Err(e) => Err(e.to_string()),
+}
+
+/// Ouvre la page de paiement de `id` dans le navigateur du système : son
+/// adresse ne passe pas par la fenêtre. `remplacer` après l'avertissement
+/// seulement (`commande::Comptoir::payer`). Pas de plugin opener.
+#[tauri::command]
+async fn ouvrir_paiement(app: tauri::AppHandle, id: String, remplacer: bool) -> Result<(), String> {
+    au_comptoir(&app, move |c| c.payer(&id, remplacer, navigateur)).await
+}
+
+/// « Abandonner » la commande `id`, au relais d'abord. Rend la liste, où elle
+/// reste tant que sa page peut encore être payée.
+#[tauri::command]
+async fn relais_abandonner(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<Vec<commande::CommandeVue>, String> {
+    au_comptoir(&app, move |c| {
+        c.abandonner(&id)?;
+        vues(c.dir)
+    })
+    .await
+}
+
+/// Retire de la liste une commande finie, sur ce Mac seulement.
+#[tauri::command]
+fn relais_retirer(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<commande::CommandeVue>, String> {
+    let dir = donnees(&app)?;
+    commande::modifier(&state.stock, &dir, |s| {
+        s.retirer(&id, booklibre_core::chrono::Utc::now());
+        Ok(())
+    })?;
+    vues(&dir)
+}
+
+/// Ce qu'une relecture rend : les commandes, et la première erreur.
+#[derive(Serialize)]
+struct Relu {
+    commandes: Vec<commande::CommandeVue>,
+    erreur: Option<String>,
+}
+
+/// Relit au relais l'état de la commande `id`, ou de toutes celles qui
+/// peuvent encore bouger, et le garde.
+#[tauri::command]
+async fn relais_relire(app: tauri::AppHandle, id: Option<String>) -> Result<Relu, String> {
+    if booklibre_core::relais::RELAIS_URL.is_none() {
+        return Ok(Relu {
+            commandes: vec![],
+            erreur: None,
+        });
     }
+    au_comptoir(&app, move |c| {
+        let erreur = c.relire(id.as_deref())?;
+        Ok(Relu {
+            commandes: vues(c.dir)?,
+            erreur,
+        })
+    })
+    .await
 }
 
 /// What the About screen shows: the version, the licence, and the three
@@ -3410,17 +3318,26 @@ fn reveal_data_dir(app: tauri::AppHandle) -> Result<(), String> {
 ///
 /// L'album seul (`prevol_album`), jamais les PDF restés à côté : la fenêtre
 /// n'envoie que le dossier qu'elle prépare, et c'est là qu'ils se jugent
-/// (`preparer_dossier`, par `prevol_dossier`).
+/// (`preparer_dossier`, par `prevol_dossier`). `finition` : le livre qu'on
+/// commande, dont les bornes et le dos remplacent ceux du profil.
 #[tauri::command]
 async fn preflight(
     profil: String,
+    finition: Option<booklibre_core::livres::Finition>,
     state: State<'_, AppState>,
 ) -> Result<booklibre_core::prevol::PrevolReport, String> {
     let dir = {
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let profil = printer_profile(&profil)?;
+    let livre = finition.and_then(|f| {
+        let album = booklibre_core::portable::lire(&dir).ok()?;
+        booklibre_core::livres::livre(&booklibre_core::format::nom(album.trim_mm), f)
+    });
+    let profil = match livre {
+        Some(l) => &l.profil,
+        None => printer_profile(&profil)?,
+    };
     tauri::async_runtime::spawn_blocking(move || booklibre_core::prevol::prevol_album(&dir, profil))
         .await
         .map_err(|e| e.to_string())?
@@ -3711,17 +3628,18 @@ pub fn run() {
             open_report_url,
             ouvrir_confidentialite,
             revoir_dossier,
-            relais_pays,
+            relais_livres,
+            relais_prix,
+            verifier_dos,
             relais_attente,
             tarifs_offerts,
             tarifs_lire,
             relais_creer,
             relais_envoyer,
             ouvrir_paiement,
-            relais_niveau,
-            relais_oublier,
+            relais_abandonner,
+            relais_retirer,
             relais_relire,
-            relais_annuler,
             #[cfg(not(feature = "mas"))]
             apercu_offert,
             #[cfg(not(feature = "mas"))]
@@ -4004,49 +3922,6 @@ mod tests {
             "https://github.com/alexis-morain/booklibre/issues/new?a=1;b",
         ] {
             assert!(url_de_rapport(mauvaise).is_err(), "{mauvaise} a passé");
-        }
-    }
-
-    /// Condition 33 : le paiement n'ouvre qu'une page de Stripe Checkout, et
-    /// une URL refusée n'ouvre rien du tout. L'opener est un témoin : s'il
-    /// est appelé, c'est que la garde a laissé passer.
-    #[test]
-    fn le_paiement_n_ouvre_que_stripe_checkout() {
-        let bonne = "https://checkout.stripe.com/c/pay/cs_test_a1B2c3#fidkdWxOYHwnPyd1blpxYHZxWjA0T2pV%2Fb0pkVGBj";
-        let ouverte = std::cell::RefCell::new(None);
-        ouvrir_si_paiement(bonne, |u| {
-            *ouverte.borrow_mut() = Some(u.to_string());
-            Ok(())
-        })
-        .unwrap();
-        assert_eq!(ouverte.into_inner().as_deref(), Some(bonne));
-        for mauvaise in [
-            "file:///etc/passwd",
-            "http://checkout.stripe.com/c/pay/cs_test_a1",
-            "https://exemple.fr/c/pay/cs_test_a1",
-            "https://checkout.stripe.co/c/pay/cs_test_a1",
-            "https://pay.stripe.com/c/pay/cs_test_a1",
-            "https://checkout.stripe.com.exemple.fr/c/pay/cs_test_a1",
-            "https://checkout.stripe.com:8443/c/pay/cs_test_a1",
-            "https://moi:motdepasse@checkout.stripe.com/c/pay/cs_test_a1",
-            "https://checkout.stripe.com@exemple.fr/c/pay/cs_test_a1",
-            "https://checkout.stripe.com/",
-            "https://checkout.stripe.com/c/pay/x\"; rm -rf ~",
-            "https://checkout.stripe.com/c/pay/x y",
-            "javascript:alert(1)",
-            "",
-        ] {
-            let ouverte = std::cell::Cell::new(false);
-            let e = ouvrir_si_paiement(mauvaise, |_| {
-                ouverte.set(true);
-                Ok(())
-            })
-            .unwrap_err();
-            assert!(!ouverte.get(), "{mauvaise} a été ouverte");
-            assert!(
-                mauvaise.is_empty() || !e.contains(mauvaise),
-                "le refus cite l'URL : {e}"
-            );
         }
     }
 

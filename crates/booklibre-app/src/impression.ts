@@ -142,21 +142,13 @@ export function useTarifs(): EtatTarifs {
   return useSyncExternalStore(abonneImpression, etatTarifs, etatTarifs);
 }
 
-/** La limite de pages du relais, ou `null` tant que la table n'est pas lue.
- *  Elle vient de la table (`Tarifs.pages_max`), donc du moteur. */
-export function useLimitePages(): number | null {
-  const e = useTarifs();
-  return e.etat === "lus" ? e.tarifs.pages_max : null;
-}
-
 export function useOffre(): boolean | null {
   return useSyncExternalStore(abonneImpression, offre, offre);
 }
 
 // ---- lire une case ----------------------------------------------------------
 
-/** Le nombre de pages que Cloudprinter compte : deux par planche
- *  (`prevol.rs::check`, un fournisseur à deux fichiers). */
+/** Les pages intérieures du livre : deux par planche. */
 export function pagesDuLivre(album: Pick<Album, "spreads">): number {
   return album.spreads.length * 2;
 }
@@ -164,17 +156,4 @@ export function pagesDuLivre(album: Pick<Album, "spreads">): number {
 /** Le nom du format de l'album, par ses cotes, parmi ceux du moteur. */
 export function formatDe(formats: FormatPreset[], trim: { w: number; h: number }): string | null {
   return formats.find((f) => f.w === trim.w && f.h === trim.h)?.name ?? null;
-}
-
-/** Le prix « à partir de », en centimes, pour `pages` pages : la case de la
- *  table, relevée au minimum du produit. Null au-delà de la table, pour un
- *  format ou un pays qu'elle ne porte pas, ou une case sans prix. L'app lit,
- *  elle ne recalcule rien. */
-export function prixPour(t: Tarifs, format: string | null, pays: string | null, pages: number): number | null {
-  if (format === null || pays === null) return null;
-  const l = t.formats[format]?.[pays];
-  if (!l || l.pas <= 0) return null;
-  const p = Math.max(pages, l.de);
-  const i = Math.ceil((p - l.de) / l.pas);
-  return l.ttc_centimes[i] ?? null;
 }

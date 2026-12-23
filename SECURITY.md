@@ -44,32 +44,38 @@ and orders from Cloudprinter; no flag of the command line runs it, only a
 test you start by hand with your own keys.
 
 The source also holds a way to order a printed copy from inside the app,
-through a relay: a small server that quotes, takes the payment with Stripe
-and places the order with Cloudprinter, so that the app holds no key. Which
+through a relay: a small server that quotes, receives the PDF and creates the
+checkout page at Peecho, who sells, prints and ships the book, so that the app
+holds no key. Which
 relay a build talks to is fixed when it is compiled. Since 1.1, the published
 builds for macOS and Windows carry Booklibre's relay, `api.booklibre.app` (a
-Cloudflare Worker), and ordering is open for delivery in France; up to 1.0.1
+Cloudflare Worker), which says which countries are open; up to 1.0.1
 they carried none. A debug build points at a test relay, as does a release built from source with
 `BOOKLIBRE_RELAIS_SANDBOX=1`; a release built with `BOOKLIBRE_RELAIS_REEL` set
 points at that address. Setting both stops the build.
 
-A build that carries a relay asks it for the list of countries it delivers
-to each time you open the Send panel: an HTTPS request from the Rust
-process, of which the relay sees the IP address and user agent, nothing of
-your album and no identifier. Nothing else goes until you click Order, on a
-folder you prepared for Cloudprinter. From then on, and from the Rust
-process, never from the interface: the delivery country (and
-its state or region where the address requires one), the MD5 checksum and
-the size of each of the two PDFs, the book format and its page count; then
-the two PDFs themselves, `album-print.pdf` and `album-cover.pdf`, uploaded
-to a presigned storage address the relay returns. That is your album, every
-photograph in it, at print resolution. The relay answers with an order
-number and a read secret, kept in `commande.json` in the app's data folder
-and never shown to the interface; later calls about that order (its state,
-opening the payment, cancelling, giving up) send the number and the secret,
-nothing else. Never sent by the app: your card, your name, your address,
-your e-mail or phone number. You type those on Stripe's page, in your own
-browser.
+A build that carries a relay asks it for the books and countries it opens
+each time you open the Send panel: an HTTPS request from the Rust process, of
+which the relay sees the IP address and user agent, nothing of your album and
+no identifier. In Order, each choice asks for a price: the book format, the
+binding, the page count and the country. Nothing else goes until you confirm,
+on a screen that says who receives what. From then on, and from the Rust
+process, never from the interface: those same four values, the language of the
+app, the MD5 checksum and the size of the PDF, and the page numbers and
+resolution of any page you agreed to print below 250 ppi; then the PDF itself,
+uploaded to a presigned storage address the relay returns; then the title you
+left for the spine, with its two colours. That PDF is your album, every
+photograph in it, at print resolution. Peecho receives the spine title when the
+checkout page opens, and fetches the PDF once the book is paid.
+
+The relay answers with an order number and a read secret, kept in
+`commande.json` in the app's data folder with the upload address and the
+address of the checkout page while they are of use; none of them is shown to
+the interface or written to the log. Later calls about that order send the
+number and the secret. The app opens the checkout page only if its address has
+the exact shape of Peecho's. Never sent by the app: your card, your name, your
+address, your e-mail or phone number. You type those on Peecho's page, in your
+own browser.
 
 The third call is sharing a preview. In the Send panel, "Share a preview"
 puts the spreads of your album online as JPEG images behind a link, on

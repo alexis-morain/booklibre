@@ -481,21 +481,18 @@ pub fn titre_du_livre(album: &Album) -> &str {
 
 /// Le dos que l'imprimeur compose lui-même : un titre, la couleur du dos et
 /// celle des lettres, toutes deux `#rrggbb`.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DosFourni {
     pub texte: String,
     pub fond: String,
     pub encre: String,
 }
 
-/// Le dos chez qui le fabrique : le titre du livre en NFC, sans contrôle ni
-/// marque de sens d'écriture, espaces repliés, jamais coupé ; vide quand le
-/// dos est trop mince pour le porter. Le fond et l'encre sont ceux de la
-/// couverture ; sur un fond moyen où aucune des deux encres du livre ne tient
-/// le contraste, le noir ou le blanc, le plus lisible des deux.
-pub fn dos_fourni(album: &Album, profil: &PrinterProfile) -> DosFourni {
+/// Un titre de dos tel qu'il part : en NFC, sans contrôle ni marque de sens
+/// d'écriture, espaces repliés, jamais coupé.
+pub fn titre_propre(titre: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
-    let propre: String = titre_du_livre(album)
+    let propre: String = titre
         .nfc()
         .map(|c| if c.is_whitespace() { ' ' } else { c })
         .filter(|c| {
@@ -504,7 +501,14 @@ pub fn dos_fourni(album: &Album, profil: &PrinterProfile) -> DosFourni {
                     | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
         })
         .collect();
-    let replie = propre.split_whitespace().collect::<Vec<_>>().join(" ");
+    propre.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Le dos chez qui le fabrique : le titre du livre ([`titre_propre`]), vide
+/// quand le dos est trop mince pour le porter. Le fond et l'encre sont ceux de la
+/// couverture ; sur un fond moyen où aucune des deux encres du livre ne tient
+/// le contraste, le noir ou le blanc, le plus lisible des deux.
+pub fn dos_fourni(album: &Album, profil: &PrinterProfile) -> DosFourni {
     let pages = profil.pages_fichier(album.spreads.len() * 2);
     let porte = profil.dos_mesure.is_none_or(|d| d.porte_titre(pages));
     let (noir, blanc) = ([0.0; 3], [1.0; 3]);
@@ -519,7 +523,11 @@ pub fn dos_fourni(album: &Album, profil: &PrinterProfile) -> DosFourni {
         format!("#{r:02x}{v:02x}{b:02x}")
     };
     DosFourni {
-        texte: if porte { replie } else { String::new() },
+        texte: if porte {
+            titre_propre(titre_du_livre(album))
+        } else {
+            String::new()
+        },
         fond: hex(fond),
         encre: hex(encre),
     }

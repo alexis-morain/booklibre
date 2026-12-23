@@ -408,7 +408,7 @@ static PROFILS: &[PrinterProfile] = &[
         codes_quatrieme: None,
         dos_mesure: None,
     },
-    // Carré rigide 21 × 21, un seul fichier, vendu par Peecho sur sa page de
+    // Couverture rigide, un seul fichier, vendu par Peecho sur sa page de
     // paiement. Cotes de sa notice et du bac à sable, le 23/12/2026.
     PrinterProfile {
         id: "peecho",
@@ -427,7 +427,8 @@ static PROFILS: &[PrinterProfile] = &[
         // Il fabrique le dos et n'attend de nous qu'un titre et ses couleurs
         // ([`crate::cover::dos_fourni`]).
         dos: Dos::Fourni,
-        // Comptées sur le PDF entier, couverture comprise.
+        // Comptées sur le PDF entier, couverture comprise. Celles du rigide ;
+        // chaque reliure a les siennes ([`crate::livres`]).
         pages_min: 24,
         pages_max: 300,
         pas_pagination: 2,
@@ -442,7 +443,7 @@ static PROFILS: &[PrinterProfile] = &[
             "il fabrique le dos lui-même : 8 mm à 24 pages, 10 à 48, 13 à 100, 28 à 300, mesurés dans son bac à sable",
         ],
         commande: None,
-        formats: &["carre-21"],
+        formats: &["carre-21", "portrait-a4", "paysage-a4"],
         codes_quatrieme: Some(CodesQuatrieme {
             gauche_mm: [20.0, 25.0],
             droite_mm: [50.0, 25.0],

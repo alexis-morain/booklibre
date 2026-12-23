@@ -22,8 +22,11 @@ sur la page des releases.
   download (macOS and Windows; not yet the Mac App Store edition). Its libraries are listed in
   the third-party notices.
 - Order in the Mac App Store edition: the Store version now has Order and the waiting list, on the
-  same relay as the download, paid on Stripe Checkout in the browser (a printed book is a physical
-  good, guideline 3.1.3(e)). The price table and the shareable preview stay out of the Store.
+  same relay as the download, paid in the browser (a printed book is a physical good, guideline
+  3.1.3(e)). The shareable preview stays out of the Store.
+- Four bindings in Order: hardcover, layflat, luxury paper and softcover, for the 21 cm square and
+  A4 books, where the printer sells them. Each has its own page limits, checked before anything is
+  prepared, and the spine title can be changed for one order without changing the album.
 - A `peecho` printer profile for the 21 × 21 cm hardcover, in the command line and the MCP server:
   one PDF with the front cover first and the back cover last, every page at its exact trim, the
   spine made by the printer. The preflight stops a back-cover text that would sit under the
@@ -132,6 +135,12 @@ sur la page des releases.
 
 ### Changed
 
+- **Order now goes through Peecho**, who sells, prints and ships the book. You choose a country, a
+  binding and see the price of one copy; Booklibre prepares and uploads one PDF, then opens
+  Peecho's checkout page in your browser, where you choose the quantity and type your address. An
+  order picks up where it was after the app is closed. The price in the footer of the book is gone:
+  it is read in Order, for the binding you choose. Orders started and never paid in an earlier
+  version are no longer listed.
 - The linter measures a chapter's opening on the chapter's first photo, and in a
   trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
   albums are counted as before.

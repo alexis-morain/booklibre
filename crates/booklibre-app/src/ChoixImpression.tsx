@@ -1,4 +1,4 @@
-// « Comment l'imprimer ? » (1.1-f), et le prix qui en découle dans le pied.
+// « Comment l'imprimer ? » (1.1-f).
 //
 // `ChoixImpression` est la question elle-même, posée sur l'accueil tant
 // qu'elle n'a pas de réponse et rangée dans les Préférences ensuite : les
@@ -6,22 +6,12 @@
 // table des tarifs, donc il ne se demande qu'après « Par Booklibre » : rien
 // ne part avant (C59). Les noms des pays sont ceux du système
 // (`Intl.DisplayNames`), rien de géolocalisé.
-//
-// `PrixLivre` lit une case de la table : « À partir de 46 € livré », pour
-// deux pages par planche. Il se tait sans table, sans pays livré, pour un
-// format que Booklibre ne vend pas, au-delà de 200 pages : jamais un chiffre
-// qui ne viendrait pas de la table.
 
 import { useEffect, useState } from "react";
-import type { Album } from "./album";
-import { listFormats, type FormatPreset } from "./bridge";
-import { pagesInvendables, prixDeCentimes } from "./commande";
-import { t, useLangue, type Lang } from "./i18n";
+import { nomDuPays } from "./commande";
+import { t, useLangue } from "./i18n";
 import {
   chargerOffre,
-  formatDe,
-  pagesDuLivre,
-  prixPour,
   questionAPoser,
   setImpression,
   useImpression,
@@ -29,15 +19,6 @@ import {
   useTarifs,
 } from "./impression";
 import { saveurMas } from "./saveur";
-
-/** Le nom d'un pays dans la langue de l'écran, ou son code. */
-function nomDuPays(code: string, langue: string): string {
-  try {
-    return new Intl.DisplayNames([langue], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
 
 const AUTRE = "autre";
 
@@ -122,53 +103,5 @@ export function QuestionAccueil() {
       <ChoixImpression />
       <p className="signaler-note">{t("impression.plus.tard")}</p>
     </section>
-  );
-}
-
-let formats: Promise<FormatPreset[]> | null = null;
-
-export function PrixLivre({ album }: { album: Album }) {
-  const langue = useLangue();
-  const choix = useImpression();
-  const tarifs = useTarifs();
-  const [presets, setPresets] = useState<FormatPreset[] | null>(null);
-  useEffect(() => {
-    if (tarifs.etat !== "lus") return;
-    let vivant = true;
-    formats ??= listFormats();
-    formats.then((f) => vivant && setPresets(f), () => {});
-    return () => {
-      vivant = false;
-    };
-  }, [tarifs.etat]);
-  if (tarifs.etat !== "lus" || choix?.choix !== "booklibre" || presets === null) return null;
-  const pages = pagesDuLivre(album);
-  const prix = prixPour(tarifs.tarifs, formatDe(presets, album.trim_mm), choix.pays, pages);
-  return <LignePrix pages={pages} prix={prix} limite={tarifs.tarifs.pages_max} langue={langue} />;
-}
-
-/** La ligne du pied : le prix « à partir de », ou, au-delà de ce que le relais
- *  vend, la raison pour laquelle Commander est grisé (la limite vient de la
- *  table). Rien sans prix et sans dépassement. */
-export function LignePrix({
-  pages,
-  prix,
-  limite,
-  langue,
-}: {
-  pages: number;
-  prix: number | null;
-  limite: number;
-  langue: Lang;
-}) {
-  const trop = pagesInvendables(pages, limite);
-  if (trop !== null) {
-    return <span className="foot-prix foot-prix-trop">{t("commande.trop.pages", { n: trop, max: limite })}</span>;
-  }
-  if (prix === null) return null;
-  return (
-    <span className="foot-prix" title={t("prix.a.partir.titre", { pages })}>
-      {t("prix.a.partir", { prix: prixDeCentimes(prix, langue) })}
-    </span>
   );
 }

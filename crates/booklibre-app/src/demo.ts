@@ -194,7 +194,7 @@ export function repondre(
   // Le faux relais : aucun relais compilé, donc Commander ne parle à personne.
   if (chemin.startsWith("/__dev/relais/")) {
     const action = chemin.slice("/__dev/relais/".length);
-    if (action === "pays" || action === "tarifs") return { status: 200, type: "application/json", corps: "null" };
+    if (action === "livres" || action === "tarifs") return { status: 200, type: "application/json", corps: "null" };
     if (action === "tarifs-offerts") return { status: 200, type: "application/json", corps: "false" };
     return refus("commande");
   }

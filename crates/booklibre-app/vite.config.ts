@@ -17,7 +17,7 @@ const devAlbum: string | undefined = process.env.BOOKLIBRE_ALBUM;
 const devPreparer: string =
   // @ts-expect-error process is a nodejs global
   process.env.BOOKLIBRE_PREPARER ??
-  join(tmpdir(), "booklibre-preparer", "Album – Cloudprinter");
+  join(tmpdir(), "booklibre-preparer", "Album – Peecho");
 
 /**
  * Dev-only album server. With BOOKLIBRE_ALBUM pointing at a folder built by the
@@ -168,9 +168,10 @@ function albumDevServer(dir: string): Plugin {
           res.end(String(e?.stderr || e));
         }
       });
-      // « Faire imprimer » au harnais (A1) : le même `--preparer`, pour
-      // Cloudprinter, dans un `commandes/` du répertoire temporaire vidé à
-      // chaque fois, comme celui du dossier de données de la fenêtre.
+      // Le PDF d'une commande au harnais : le même `--preparer`, sous le profil
+      // Peecho, dans un `commandes/` du répertoire temporaire vidé à chaque
+      // fois, comme celui du dossier de données de la fenêtre. Le dos est
+      // celui de la fenêtre à peu près : nu en souple sous 98 pages.
       server.middlewares.use("/__dev/preparer-commande", (req, res) => {
         if (req.method !== "POST") {
           res.statusCode = 405;
@@ -178,16 +179,24 @@ function albumDevServer(dir: string): Plugin {
           return;
         }
         const commandes = join(tmpdir(), "booklibre-donnees", "commandes");
-        const dest = join(commandes, "Album – Cloudprinter");
+        const dest = join(commandes, "Album – Peecho");
         console.log(`[preparer-commande] ${dest}`);
         rmSync(commandes, { recursive: true, force: true });
         const repondre = (out: string) => {
           res.setHeader("Content-Type", "application/json");
-          res.end(JSON.stringify({ dossier: basename(dest), ...JSON.parse(out), commande: true }));
+          const { cover, spreads } = JSON.parse(read("album.json").toString());
+          const souple = /souple/.test(req.url ?? "");
+          const dos = {
+            porte: !souple || spreads.length * 2 + 2 >= 98,
+            texte: cover?.title ?? "",
+            fond: "#ffffff",
+            encre: "#1a1a1a",
+          };
+          res.end(JSON.stringify({ dossier: basename(dest), ...JSON.parse(out), dos }));
         };
         try {
           repondre(
-            execFileSync(engineBinary, ["--preparer", dest, "--profil", "cloudprinter", "-o", dir], {
+            execFileSync(engineBinary, ["--preparer", dest, "--profil", "peecho", "-o", dir], {
               encoding: "utf8",
               maxBuffer: 32 * 1024 * 1024,
             }),
@@ -652,185 +661,121 @@ function geometryParity(): Plugin {
 }
 
 /**
- * Le faux relais (S-s3), pour le harnais : les commandes Tauri `relais_*`
- * rejouées en mémoire, sur les réponses relevées au sandbox le 09/10
- * (`docs/mesures-relais/`, hors dépôt). Aucun secret, aucun réseau, rien
- * sur le disque : `commande.json` n'existe pas au harnais. Le paiement
- * n'ouvre rien. `POST /__dev/relais/suivant` force l'état suivant de la
- * dernière intention (ou celui que le corps nomme : `{etat, dernier_code}`),
- * pour piloter l'écran jusqu'à `commandee`. « Abandonner » rejoue la route
- * `/abandon` du relais : 200 sur `attente_fichiers`, `attente_paiement` ou
- * `abandonnee`, 409 `avancee` au-delà. `POST /__dev/relais/abandon` force la
- * réponse du prochain abandon (`{reponse: 200 | 404 | 409 | 502}`), et le
- * paiement d'une intention qui n'attend plus le sien rend le 409 `etat`.
- * `POST /__dev/relais/panne {"pays": true}` fait échouer `pays` comme le
- * sandbox le 13/10 (502), jusqu'à `{"pays": false}` : de quoi voir l'écran
- * dire la panne et « Réessayer ». `{"absent": true}` rend `pays` nul, comme
- * un build sans relais compilé (la release publique) : Envoi sans porte
- * Booklibre, jusqu'à `{"absent": false}`.
+ * Le faux relais, pour le harnais : les commandes Tauri `relais_*` rejouées
+ * en mémoire. Aucun secret, aucun réseau, rien sur le disque, et la page de
+ * paiement n'ouvre rien. Les prix sont inventés.
+ *
+ * - `POST /__dev/relais/suivant {id?, etat?, payable?, commandes?, suite?}`
+ *   pose ces champs sur la dernière commande (ou celle nommée).
+ * - `POST /__dev/relais/panne` : `{"livres": true}` fait échouer la liste,
+ *   `{"vide": true}` n'ouvre aucun livre, `{"absent": true}` rejoue un build
+ *   sans relais, `{"refus": {"payer": "page_deja_ouverte"}}` fait refuser une
+ *   action par ce mot, une fois, `{"lent": 3000}` retarde les envois.
  */
 function relaisDev() {
-  type Intention = {
-    id: string;
-    mode: "sandbox";
-    etat: string;
-    dernier_code: number | null;
-    niveau: string | null;
-    date: string;
-  };
-  const intentions: Intention[] = [];
-  // La réponse forcée du prochain abandon, puis la route reprend la main.
-  let abandonForce: 200 | 404 | 409 | 502 | null = null;
-  let paysEnPanne = false;
-  let relaisAbsent = false;
-  const vue = () => [...intentions].reverse();
+  type Commande = Record<string, unknown> & { id: string; etat: string };
+  const commandes: Commande[] = [];
+  let panne: { livres?: boolean; vide?: boolean; absent?: boolean; refus?: Record<string, string>; lent?: number } = {};
+  const vue = () => [...commandes].reverse();
   const trouver = (id: string) => {
-    const i = intentions.find((x) => x.id === id);
-    if (!i) throw new Error("commande inconnue");
-    return i;
+    const c = commandes.find((x) => x.id === id);
+    if (!c) throw new Error("etat");
+    return c;
   };
-  // La suite que le relais et Cloudprinter ont rendue au banc du 09/10.
-  const SUITE_ETATS = ["attente_fichiers", "attente_paiement", "payee", "commandee"];
-  const SUITE_CODES = [null, 1, 10, 15, 30, 501];
+  const dans24h = () => new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+  const PAYS = ["FR", "DE", "BE", "ES"];
+  const LIVRES = [
+    ["carre-21", "rigide", 24, 300],
+    ["carre-21", "rigide-luxe", 20, 480],
+    ["carre-21", "souple", 20, 300],
+    ["carre-21", "a-plat", 18, 122],
+    ["portrait-a4", "rigide", 24, 300],
+    ["paysage-a4", "rigide", 24, 300],
+  ].map(([format, finition, min, max]) => ({ format, finition, pages: { min, max }, pays: PAYS }));
+  let choix: Record<string, unknown> = {};
   const actions: Record<string, (b: any) => unknown> = {
-    // La France seule, comme au relais réel.
-    pays: () => {
-      if (relaisAbsent) return null;
-      if (paysEnPanne) throw new Error("relais : injoignable (502)");
-      return [{ code: "FR", nom: "France", require_state: false }];
+    livres: () => {
+      if (panne.absent) return null;
+      if (panne.livres) throw new Error("reseau");
+      return panne.vide ? [] : LIVRES;
     },
-    // Le Worker des tarifs (1.1-f) : une table fixe, sur la règle du
-    // sandbox du 20/10 à peu près, sans réseau. `{"absent": true}` le retire
-    // aussi, comme un build sans relais.
-    // La liste d'attente : un e-mail sans « @ » est refusé comme le relais
-    // (400 `email`), le reste réussit ; rien n'est gardé.
+    // La Belgique et l'Espagne : pays sans TTC.
+    prix: (b) => {
+      choix = b;
+      const livre = 1700 + b.pages * 14;
+      const tva = { FR: 550, DE: 700 }[b.pays as string] ?? null;
+      return {
+        livre_ht_centimes: livre,
+        port_ht_centimes: 900,
+        tva_pb: tva,
+        prix_ttc_centimes: tva === null ? null : Math.round((livre + 900) * (1 + tva / 10000)),
+      };
+    },
+    dos: (b) => (b.texte.length > 60 ? "caracteres" : b.texte.length > 50 ? "longueur" : null),
     attente: (b) => {
-      if (relaisAbsent) throw new Error("reseau");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.email ?? ""))) throw new Error("email");
-      if (b.pays === "FR") throw new Error("pays_ouvert");
+      if (PAYS.includes(b.pays)) throw new Error("pays_ouvert");
       return null;
     },
-    "tarifs-offerts": () => !relaisAbsent,
-    tarifs: () => {
-      if (relaisAbsent) return null;
-      const ligne = (de: number, base: number) => {
-        const prix: number[] = [];
-        for (let p = de; p <= 200; p += 2) prix.push(Math.ceil((base + p * 17) / 50) * 50);
-        return { FR: { de, pas: 2, ttc_centimes: prix } };
-      };
-      return {
+    "tarifs-offerts": () => false,
+    tarifs: () => null,
+    panne: (b) => (panne = b),
+    creer: (b) => {
+      const c = {
+        id: `faux${Date.now().toString(36)}`,
         mode: "sandbox",
-        genere_le: new Date().toISOString(),
-        devise: "EUR",
-        pays: ["FR"],
-        formats: {
-          "carre-21": ligne(24, 3600),
-          "carre-30": ligne(22, 4200),
-          "portrait-a4": ligne(22, 3300),
-          "paysage-a4": ligne(24, 3300),
-          "portrait-20x25": ligne(24, 3600),
-        },
-      };
-    },
-    panne: (b) => {
-      if ("pays" in b) paysEnPanne = b.pays === true;
-      if ("absent" in b) relaisAbsent = b.absent === true;
-      return { pays: paysEnPanne, absent: relaisAbsent };
-    },
-    creer: () => {
-      const id = `faux${Date.now().toString(36)}`;
-      intentions.push({
-        id,
-        mode: "sandbox",
-        etat: "attente_fichiers",
-        dernier_code: null,
-        niveau: null,
         date: new Date().toISOString().slice(0, 10),
-      });
-      return {
-        id,
-        mode: "sandbox",
-        grille: [
-          { niveau: "cp_ground", transporteur: "Fedex - Regional Economy", prix_ttc_centimes: 4600, delai_jours: 4 },
-          { niveau: "cp_fast", transporteur: "FedEx - International Priority", prix_ttc_centimes: 5250, delai_jours: 4 },
-        ],
-        expire: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+        format: choix.format,
+        finition: choix.finition,
+        pays: b.pays,
+        pages: choix.pages,
+        etat: "attente_fichier",
+        payable: null,
+        commandes: [],
+        suite: "deposer",
       };
+      commandes.push(c);
+      return c;
     },
     envoyer: (b) => {
-      const i = trouver(b.id);
-      i.etat = "attente_paiement";
-      return i;
+      Object.assign(trouver(b.id), { etat: "fichier_fige", suite: "page" });
+      return null;
     },
     payer: (b) => {
-      const i = trouver(b.id);
-      // Comme le relais : `/paiement` refuse une intention abandonnée.
-      if (i.etat !== "attente_paiement") throw new Error("relais : etat (409)");
-      i.niveau = b.niveau;
+      Object.assign(trouver(b.id), { etat: "page_ouverte", payable: dans24h(), suite: "rouvrir" });
       return null;
     },
-    niveau: (b) => {
-      trouver(b.id).niveau = b.niveau;
-      return null;
-    },
-    abandon: (b) => {
-      if (![200, 404, 409, 502, null].includes(b.reponse ?? null)) throw new Error("reponse : 200, 404, 409 ou 502");
-      abandonForce = b.reponse ?? null;
-      return { reponse: abandonForce };
-    },
-    oublier: (b) => {
-      const i = trouver(b.id);
-      const reponse =
-        abandonForce ?? (["attente_fichiers", "attente_paiement", "abandonnee"].includes(i.etat) ? 200 : 409);
-      abandonForce = null;
-      // Ce que `commande::abandonner` fait de chaque réponse de la route.
-      if (reponse === 502) throw new Error("abandon_injoignable");
-      if (reponse === 409) {
-        if (i.etat === "attente_fichiers" || i.etat === "attente_paiement") i.etat = "payee";
-        throw new Error(`abandon_refuse ${i.etat}`);
-      }
-      intentions.splice(intentions.indexOf(i), 1);
+    abandonner: (b) => {
+      Object.assign(trouver(b.id), { etat: "abandonnee", suite: null });
       return vue();
     },
-    relire: (b) => {
-      if (b.id) trouver(b.id);
-      return { intentions: vue(), erreur: null };
+    retirer: (b) => {
+      commandes.splice(commandes.indexOf(trouver(b.id)), 1);
+      return vue();
     },
-    annuler: (b) => {
-      const i = trouver(b.id);
-      if (i.etat !== "commandee" || (i.dernier_code ?? 0) >= 30) throw new Error("relais : trop_tard (409)");
-      i.etat = "annulee";
-      return { intentions: vue(), erreur: null };
-    },
-    suivant: (b) => {
-      const i = b.id ? trouver(b.id) : intentions[intentions.length - 1];
-      if (!i) throw new Error("aucune intention");
-      if (b.etat) {
-        i.etat = b.etat;
-        if (b.dernier_code !== undefined) i.dernier_code = b.dernier_code;
-      } else if (i.etat !== "commandee") {
-        i.etat = SUITE_ETATS[Math.min(SUITE_ETATS.indexOf(i.etat) + 1, SUITE_ETATS.length - 1)];
-      } else {
-        i.dernier_code = SUITE_CODES[Math.min(SUITE_CODES.indexOf(i.dernier_code) + 1, SUITE_CODES.length - 1)];
-      }
-      return i;
-    },
+    relire: () => ({ commandes: vue(), erreur: null }),
+    suivant: (b) => Object.assign(b.id ? trouver(b.id) : commandes[commandes.length - 1], b),
   };
   return (req: any, res: any) => {
     const action = (req.url ?? "").replace(/^\//, "").split("?")[0];
     let corps = "";
     req.on("data", (c: Buffer) => (corps += c));
-    req.on("end", () => {
+    req.on("end", async () => {
       try {
         const faire = actions[action];
         if (!faire) throw new Error(`action inconnue : ${action}`);
+        if (action === "envoyer" && panne.lent) await new Promise((r) => setTimeout(r, panne.lent));
+        const refus = panne.refus?.[action];
+        if (refus) {
+          delete panne.refus![action];
+          throw new Error(refus);
+        }
         const r = faire(corps ? JSON.parse(corps) : {});
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify(r ?? null));
       } catch (e: any) {
-        const m = String(e?.message ?? e);
-        res.statusCode = m.includes("trop_tard") ? 409 : 500;
-        res.end(m);
+        res.statusCode = 500;
+        res.end(String(e?.message ?? e));
       }
     });
   };

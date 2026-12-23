@@ -1,23 +1,22 @@
-//! Le client du relais marchand (S-s3) : ce que l'app demande au relais
-//! d'Alexis pour commander un album, et rien d'autre.
+//! Le client du relais marchand : ce que l'app demande au relais d'Alexis
+//! pour commander un album, et rien d'autre.
 //!
-//! **L'app ne tient aucune clé.** Le relais devise, encaisse par Stripe et
-//! commande chez Cloudprinter avec ses propres secrets. L'app ne reçoit, par
-//! intention de commande, qu'un identifiant et un **secret de lecture**
-//! ([`Secret`]) qui part dans `Authorization: Bearer`, jamais dans une URL.
+//! **L'app ne tient aucune clé.** Le relais chiffre le livre, garde le fichier
+//! et ouvre la page de paiement de Peecho, qui vend et livre. L'app ne reçoit,
+//! par commande, qu'un identifiant et un **secret de lecture** ([`Secret`])
+//! qui part dans `Authorization: Bearer`, jamais dans une URL.
 //!
 //! **Tout passe par le trait [`Transport`]**, qu'un faux remplace en test :
-//! aucun test du gate ne touche le réseau. Il est écrit sur le modèle de
-//! [`crate::commande::Http`], qui ne sait poser ni en-tête ni `GET` ni un
-//! fichier en flux, et que la CLI garde tel quel.
+//! aucun test du gate ne touche le réseau.
 //!
-//! **Les deux PDF montent directement au dépôt**, par les deux URL PUT que la
-//! création d'intention rend, avec les en-têtes signés qu'elle rend à côté
-//! (dont `Content-MD5`, que R2 vérifie). Un seul PUT par fichier, en flux,
-//! avec sa longueur annoncée : c'est ce qui fait que l'ETag rendu est le MD5,
-//! et on le compare.
+//! **Le PDF monte directement au dépôt**, par l'URL PUT que la création rend,
+//! avec les en-têtes signés qu'elle rend à côté (dont `Content-MD5`, que R2
+//! vérifie). Un seul PUT, en flux, avec sa longueur annoncée : c'est ce qui
+//! fait que l'ETag rendu est le MD5, et on le compare.
 
-use crate::export::{md5_du_fichier, LIVRAISON_COUVERTURE, LIVRAISON_INTERIEUR};
+use crate::cover::DosFourni;
+use crate::export::{md5_du_fichier, LIVRAISON_INTERIEUR};
+use crate::livres::Finition;
 pub use crate::prevol::{PageSousSeuil, QuelFichier};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -184,18 +183,13 @@ const ENTETES_PERMIS: [&str; 2] = ["content-md5", "content-type"];
 /// L'hôte de tout dépôt R2.
 const HOTE_R2: &str = ".r2.cloudflarestorage.com";
 
-/// Le seul papier intérieur que le relais imprime (`produits.ts` du relais) :
-/// celui dont la couverture du dossier préparé porte le dos. Un dossier
-/// préparé pour un autre papier ne se commande pas.
-pub const PAPIER: &str = "pageblock_150mcs";
-
 /// Une progression émise au plus tous les `PAS_DE_PROGRESSION` octets.
 const PAS_DE_PROGRESSION: u64 = 1 << 20;
 
 // ---- le secret ---------------------------------------------------------------
 
-/// Le secret de lecture d'une intention. Il ouvre l'état, le paiement et
-/// l'annulation de sa commande : `Debug` et `Display` rendent `***`. Il se
+/// Le secret de lecture d'une commande. Il ouvre son état, sa page de paiement
+/// et son abandon : `Debug` et `Display` rendent `***`. Il se
 /// sérialise, parce que `commande.json` doit le garder, et c'est le seul
 /// fichier qui le reçoit ; ce que la fenêtre voit n'en porte aucun champ.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -287,7 +281,8 @@ pub trait Transport {
 /// Le transport réel, synchrone, TLS par rustls : le même `ureq` que
 /// `commande` et `depot`.
 pub struct Reseau {
-    /// Les appels JSON : soixante secondes en tout.
+    /// Les appels JSON : quatre-vingt-dix secondes en tout, parce que l'ouverture
+    /// d'une page de paiement en prend jusqu'à soixante au relais.
     json: ureq::Agent,
     /// Les PUT : pas de délai global, 95 Mo sur une ligne lente dépassent
     /// n'importe quel chiffre qu'on choisirait. La connexion se borne.
@@ -301,7 +296,7 @@ impl Default for Reseau {
         let json = ureq::Agent::config_builder()
             .user_agent(crate::voyage::lien::agent_utilisateur())
             .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(60)))
+            .timeout_global(Some(Duration::from_secs(90)))
             .build()
             .into();
         let envoi = ureq::Agent::config_builder()
@@ -466,24 +461,36 @@ pub enum Erreur {
     },
     /// Un fichier du dossier préparé ne se lit pas.
     Fichier(String),
-    /// Le dossier préparé est fait pour un autre papier que celui du relais.
-    Papier,
     /// L'URL de dépôt rendue n'est pas une URL R2 en https, sans port ni
     /// identifiants. Rien n'est envoyé.
     UrlDeDepot { fichier: &'static str },
     /// Des pages sont sous le plancher et la case qui les nomme n'est pas
     /// cochée.
     AcquittementManquant,
-    /// Plus de pages sous le plancher que le relais n'en acquitte.
-    AcquittementTropLong(usize),
 }
 
 impl Erreur {
-    /// Le code du relais, quand c'est lui qui refuse : `trop_tard`, `pays`…
+    /// Le code du relais, quand c'est lui qui refuse : `livre_ferme`, `pays`…
     pub fn code(&self) -> Option<&str> {
         match self {
             Erreur::Relais { erreur, .. } => Some(erreur),
             _ => None,
+        }
+    }
+}
+
+impl Erreur {
+    /// L'erreur d'une commande en un mot, que l'écran traduit : le code du
+    /// relais quand il refuse, sinon ce qui a manqué. Rien d'autre ne part à
+    /// la fenêtre, ni texte de transport ni adresse.
+    pub fn mot(&self) -> &str {
+        match self {
+            Erreur::Relais { erreur, .. } => erreur,
+            Erreur::Reseau(_) => "reseau",
+            Erreur::Reponse(_) => "reponse",
+            Erreur::Depot { .. } | Erreur::Etag { .. } | Erreur::UrlDeDepot { .. } => "depot",
+            Erreur::Fichier(_) => "fichier_local",
+            Erreur::AcquittementManquant => "acquittement_manquant",
         }
     }
 }
@@ -519,22 +526,22 @@ impl fmt::Display for Erreur {
             Erreur::Relais { statut, erreur } => write!(f, "relais : {erreur} ({statut})"),
             Erreur::Reseau(e) => write!(f, "relais injoignable : {e}"),
             Erreur::Reponse(e) => write!(f, "réponse du relais illisible : {e}"),
-            Erreur::Depot { fichier, statut } => write!(f, "le dépôt refuse {fichier} : statut {statut}"),
+            Erreur::Depot { fichier, statut } => {
+                write!(f, "le dépôt refuse {fichier} : statut {statut}")
+            }
             Erreur::Etag { fichier, md5, etag } => write!(
                 f,
                 "le dépôt rend pour {fichier} l'ETag {}, pas le MD5 {md5}",
                 etag.as_deref().unwrap_or("(aucun)")
             ),
             Erreur::Fichier(e) => write!(f, "dossier préparé illisible : {e}"),
-            Erreur::Papier => write!(f, "ce dossier est préparé pour un autre papier que celui du relais ({PAPIER})"),
-            Erreur::UrlDeDepot { fichier } => write!(f, "le relais rend pour {fichier} une adresse de dépôt refusée"),
+            Erreur::UrlDeDepot { fichier } => write!(
+                f,
+                "le relais rend pour {fichier} une adresse de dépôt refusée"
+            ),
             Erreur::AcquittementManquant => {
                 write!(f, "des pages sont sous {SEUIL_PPI} ppi : cochez la case qui les nomme pour commander")
             }
-            Erreur::AcquittementTropLong(n) => write!(
-                f,
-                "{n} pages sont sous {SEUIL_PPI} ppi, au-delà des {ACQUITTEMENT_MAX} qu'une commande peut acquitter"
-            ),
         }
     }
 }
@@ -551,36 +558,38 @@ pub enum Mode {
     Reel,
 }
 
-/// Un État ou une région, quand Cloudprinter en exige un dans l'adresse.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EtatRegion {
-    pub code: String,
-    pub nom: String,
+/// Les pages qu'un livre accepte, en pages du PDF, couverture comprise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bornes {
+    pub min: u32,
+    pub max: u32,
 }
 
-/// Un pays ouvert à la commande.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Pays {
-    pub code: String,
-    pub nom: String,
-    pub require_state: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub etats: Vec<EtatRegion>,
+/// Un livre ouvert à la commande, et les pays où il se livre (codes ISO : leur
+/// nom vient de l'app).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LivreOuvert {
+    pub format: String,
+    pub finition: Finition,
+    pub pages: Bornes,
+    pub pays: Vec<String>,
 }
 
-/// Un niveau d'expédition de la grille : un prix de vente TTC, en centimes,
-/// livraison comprise. Jamais le prix de Cloudprinter, jamais la marge.
+/// Le prix d'un exemplaire, en centimes. `None` au TTC et à la TVA : le relais
+/// ne sait pas ce que la page de paiement ajoutera, et l'app ne le calcule
+/// pas. Un zéro n'est jamais une absence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Niveau {
-    pub niveau: String,
-    pub transporteur: Option<String>,
-    pub prix_ttc_centimes: u32,
-    pub delai_jours: Option<u32>,
+pub struct Prix {
+    pub prix_ttc_centimes: Option<u32>,
+    pub livre_ht_centimes: u32,
+    pub port_ht_centimes: u32,
+    pub tva_pb: Option<u32>,
 }
 
 /// Une URL PUT et les en-têtes qu'elle a signés. L'URL porte une signature :
-/// son `Debug` la tait, et elle ne quitte jamais le moteur.
-#[derive(Clone, Deserialize)]
+/// son `Debug` la tait, et elle ne va que dans `commande.json`, où un dépôt
+/// interrompu la reprend.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Televersement {
     url: String,
     #[serde(default)]
@@ -596,54 +605,79 @@ impl fmt::Debug for Televersement {
     }
 }
 
-/// Les deux URL de dépôt d'une intention.
+/// Une commande, telle que sa création la rend.
 #[derive(Debug, Clone, Deserialize)]
-pub struct Televersements {
-    pub interieur: Televersement,
-    pub couverture: Televersement,
-}
-
-/// Une intention de commande, telle que sa création la rend.
-#[derive(Debug, Clone, Deserialize)]
-pub struct Intention {
+pub struct Commande {
     pub id: String,
     pub secret: Secret,
     pub mode: Mode,
-    pub televersements: Televersements,
-    pub grille: Vec<Niveau>,
-    pub expire: String,
+    pub televersement: Televersement,
+    /// L'heure où l'URL de dépôt cesse de valoir.
+    pub televersement_expire: String,
 }
 
-/// L'état d'une intention, relu.
+/// Ce que `POST /v1/checkouts/{id}/page` rend de lisible. L'adresse porte un
+/// jeton : `Debug` la tait.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Page {
+    /// 200 : l'adresse, que le relais ne rendra pas deux fois.
+    Ouverte { url: String, expire: String },
+    /// 409 `page_deja_ouverte` : en ouvrir une autre laisserait les deux
+    /// payables jusqu'à `expire`.
+    DejaOuverte { expire: Option<String> },
+    /// 422 ou 503 `fichier` : le PDF est à redéposer.
+    Fichier,
+}
+
+impl fmt::Debug for Page {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Page::Ouverte { expire, .. } => write!(f, "Ouverte(***, {expire})"),
+            Page::DejaOuverte { expire } => write!(f, "DejaOuverte({expire:?})"),
+            Page::Fichier => f.write_str("Fichier"),
+        }
+    }
+}
+
+/// Une commande payée chez Peecho.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Payee {
+    /// L'état de Peecho, tel quel : un état inconnu se dit « en cours ».
+    pub etat: String,
+    /// `en_attente`, `lu`, ou rien quand elle a été annulée avant la lecture.
+    #[serde(default)]
+    pub fichier: Option<String>,
+}
+
+/// L'état d'une commande, relu.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Etat {
-    /// `attente_fichiers`, `attente_paiement`, `payee`, `commandee`… Une
-    /// chaîne et pas une `enum` : un état que l'app ne connaît pas encore se
-    /// lit quand même, et l'écran le dit d'une phrase neutre.
+    /// `attente_fichier`, `page_ouverte`, `commandee`… Une chaîne et pas une
+    /// `enum` : un état que l'app ne connaît pas encore se lit quand même, et
+    /// l'écran le dit d'une phrase neutre.
     pub etat: String,
     pub mode: Mode,
-    /// Le numéro d'état de Cloudprinter, quand la commande est passée.
+    /// La fin de la dernière page de paiement.
     #[serde(default)]
-    pub dernier_code: Option<i64>,
+    pub expire: Option<String>,
+    /// Les commandes payées, la plus ancienne d'abord.
+    #[serde(default)]
+    pub commandes: Vec<Payee>,
 }
 
-/// Ce que `POST /v1/orders/{id}/abandon` rend, réponse par réponse du
+/// Ce que `POST /v1/checkouts/{id}/abandon` rend, réponse par réponse du
 /// contrat. Tout le reste est une [`Erreur`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Abandon {
-    /// 200 : chaque session Checkout de l'intention est expirée chez Stripe,
-    /// elle ne peut plus être payée. L'état rendu, `abandonnee` ou `purgee`.
-    Fait(String),
+    /// 200. La page ouverte, elle, reste payable jusqu'à `expire`.
+    Fait { expire: Option<String> },
     /// 409 `avancee` : payée ou au-delà, avec l'état que le relais a relu.
     Avancee(String),
-    /// 502 `stripe_injoignable` : Stripe ne répond pas, rien n'est prouvé.
-    StripeInjoignable,
-    /// 404 : intention inconnue du relais (ou secret faux).
+    /// 404 : commande inconnue du relais (ou secret faux).
     Inconnue,
 }
 
-/// Un état venu du relais, tel qu'il peut entrer dans `commande.json` et
-/// dans une phrase : court, en minuscules ASCII et tirets bas.
+/// Un état du relais : court, en minuscules ASCII et tirets bas.
 fn etat_lisible(etat: &str) -> bool {
     !etat.is_empty() && etat.len() <= 64 && etat.chars().all(|c| c.is_ascii_lowercase() || c == '_')
 }
@@ -651,27 +685,47 @@ fn etat_lisible(etat: &str) -> bool {
 // ---- ce que l'app demande ----------------------------------------------------
 
 /// Un fichier déclaré : son MD5 et sa taille.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fichier {
     pub md5: String,
     pub octets: u64,
 }
 
-/// Ce qu'une intention chiffre, lu du dossier préparé. Pas de papier : le
-/// relais le fixe lui-même, et refuse une clé qu'il ne connaît pas.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+impl Fichier {
+    /// Le PDF du dossier préparé, lu une fois.
+    pub fn du_dossier(dossier: &Path) -> Result<Fichier, Erreur> {
+        let chemin = dossier.join(LIVRAISON_INTERIEUR);
+        let erreur = |e: String| Erreur::Fichier(format!("{LIVRAISON_INTERIEUR} : {e}"));
+        let octets = std::fs::metadata(&chemin)
+            .map_err(|e| erreur(e.to_string()))?
+            .len();
+        let md5 = md5_du_fichier(&chemin).map_err(|e| erreur(format!("{e:#}")))?;
+        Ok(Fichier { md5, octets })
+    }
+}
+
+/// Ce qu'une commande chiffre. Le relais refuse une clé qu'il ne connaît pas.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Demande {
     pub format: String,
+    pub finition: Finition,
+    /// Les pages du PDF ([`pages_du_pdf`]).
     pub pages: u32,
     pub pays: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub etat_region: Option<String>,
-    pub interieur: Fichier,
-    pub couverture: Fichier,
+    /// La langue de la page de paiement, deux lettres.
+    pub langue: String,
+    #[serde(flatten)]
+    pub fichier: Fichier,
     /// Les pages sous le plancher que l'auteur a acquittées en cochant la
     /// case (1.1-c). Absent quand il n'y en a pas.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acquittement: Option<Acquittement>,
+}
+
+/// Le relais compte les pages du PDF, première et quatrième comprises ;
+/// l'acheteur, celles qu'il feuillette.
+pub const fn pages_du_pdf(interieures: u32) -> u32 {
+    interieures + 2
 }
 
 /// La version du libellé de la case, archivé mot pour mot dans
@@ -679,11 +733,8 @@ pub struct Demande {
 /// version.
 pub const ACQUITTEMENT_VERSION: u32 = 1;
 
-/// Le plancher que le relais acquitte, le sien : le `min_ppi` de Cloudprinter.
+/// Le plancher que le relais acquitte : le `min_ppi` du profil Peecho.
 pub const SEUIL_PPI: u32 = 250;
-
-/// Le relais refuse un acquittement de plus de pages.
-pub const ACQUITTEMENT_MAX: usize = 200;
 
 /// Ce que l'auteur a reconnu en cochant : des pages du livre et leur ppi, le
 /// seuil, l'heure. Construit ici depuis le rapport de prévol relu sur le
@@ -702,8 +753,7 @@ pub struct Acquittement {
 }
 
 /// L'acquittement des `pages`, quand il y en a. Sans pages, rien, case cochée
-/// ou non. Avec, la case est exigée, et au-delà de [`ACQUITTEMENT_MAX`] la
-/// commande se refuse ici plutôt qu'au relais.
+/// ou non. Avec, la case est exigée.
 pub fn acquittement_pour(
     pages: &[PageSousSeuil],
     seuil_ppi: u32,
@@ -715,9 +765,6 @@ pub fn acquittement_pour(
     }
     if !acquitte {
         return Err(Erreur::AcquittementManquant);
-    }
-    if pages.len() > ACQUITTEMENT_MAX {
-        return Err(Erreur::AcquittementTropLong(pages.len()));
     }
     let de = |q: QuelFichier| {
         pages
@@ -740,50 +787,6 @@ pub fn coche_le_maintenant() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-impl Demande {
-    /// La demande pour le dossier préparé `dossier` : les MD5 et tailles de
-    /// ses deux fichiers, lus une fois. `papier` est celui du profil qui l'a
-    /// préparé ; un autre que [`PAPIER`] est refusé avant tout appel.
-    pub fn du_dossier(
-        dossier: &Path,
-        papier: Option<&str>,
-        format: &str,
-        pages: u32,
-        pays: &str,
-        etat_region: Option<String>,
-    ) -> Result<Demande, Erreur> {
-        if papier != Some(PAPIER) {
-            return Err(Erreur::Papier);
-        }
-        let fichier = |nom: &str| -> Result<Fichier, Erreur> {
-            let chemin = dossier.join(nom);
-            let octets = std::fs::metadata(&chemin)
-                .map_err(|e| Erreur::Fichier(format!("{nom} : {e}")))?
-                .len();
-            let md5 =
-                md5_du_fichier(&chemin).map_err(|e| Erreur::Fichier(format!("{nom} : {e:#}")))?;
-            Ok(Fichier { md5, octets })
-        };
-        Ok(Demande {
-            format: format.to_string(),
-            pages,
-            pays: pays.to_string(),
-            etat_region,
-            interieur: fichier(LIVRAISON_INTERIEUR)?,
-            couverture: fichier(LIVRAISON_COUVERTURE)?,
-            acquittement: None,
-        })
-    }
-}
-
-/// Lequel des deux fichiers, pour la progression.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Quel {
-    Interieur,
-    Couverture,
-}
-
 // ---- les appels ----------------------------------------------------------------
 
 /// Le relais à l'adresse `base`, et le transport qui le joint.
@@ -794,15 +797,21 @@ pub struct Relais<'a> {
 
 /// Le champ `erreur` d'un corps de refus, et rien d'autre.
 fn code_d_erreur(texte: &str) -> String {
+    champ(texte, "erreur").unwrap_or_else(|| "illisible".to_string())
+}
+
+/// Un mot court d'un corps de refus : lettres, chiffres, tirets bas, et ce
+/// qu'une date ISO demande en plus.
+fn champ(texte: &str, nom: &str) -> Option<String> {
     serde_json::from_str::<Value>(texte)
         .ok()
-        .and_then(|v| v["erreur"].as_str().map(str::to_string))
+        .and_then(|v| v[nom].as_str().map(str::to_string))
         .filter(|e| {
             !e.is_empty()
                 && e.len() <= 64
-                && e.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && e.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | ':' | '.'))
         })
-        .unwrap_or_else(|| "illisible".to_string())
 }
 
 fn lire<T: serde::de::DeserializeOwned>(texte: &str, secret: Option<&Secret>) -> Result<T, Erreur> {
@@ -845,70 +854,91 @@ impl Relais<'_> {
         )
     }
 
-    /// `GET /v1/countries` : les pays ouverts à la commande.
-    pub fn pays(&self) -> Result<Vec<Pays>, Erreur> {
+    /// `GET /v1/checkouts/countries` : les livres ouverts. Un relais qui ne
+    /// connaît pas la route (404) n'en ouvre aucun. Un livre que l'app ne sait
+    /// pas faire est ignoré, et les autres restent.
+    pub fn livres(&self) -> Result<Vec<LivreOuvert>, Erreur> {
         #[derive(Deserialize)]
         struct R {
-            pays: Vec<Pays>,
+            livres: Vec<Value>,
         }
-        Ok(lire::<R>(&self.get("/v1/countries", None)?, None)?.pays)
+        let texte = match self.get("/v1/checkouts/countries", None) {
+            Err(Erreur::Relais { statut: 404, .. }) => return Ok(vec![]),
+            r => r?,
+        };
+        Ok(lire::<R>(&texte, None)?
+            .livres
+            .into_iter()
+            .filter_map(|v| serde_json::from_value::<LivreOuvert>(v).ok())
+            .filter(|l| crate::livres::livre(&l.format, l.finition).is_some())
+            .collect())
     }
 
-    /// `POST /v1/orders` : la grille des prix, les deux URL de dépôt, et
-    /// l'identifiant et le secret de l'intention.
-    pub fn creer(&self, demande: &Demande) -> Result<Intention, Erreur> {
+    /// `POST /v1/checkouts/prices` : le prix d'un exemplaire de `pages` pages
+    /// de PDF.
+    pub fn prix(
+        &self,
+        format: &str,
+        finition: Finition,
+        pages: u32,
+        pays: &str,
+    ) -> Result<Prix, Erreur> {
+        let corps = json!({ "format": format, "finition": finition, "pages": pages, "pays": pays });
+        lire(&self.post("/v1/checkouts/prices", None, &corps)?, None)
+    }
+
+    /// `POST /v1/checkouts` : l'URL de dépôt, l'identifiant et le secret.
+    pub fn creer(&self, demande: &Demande) -> Result<Commande, Erreur> {
         let corps = serde_json::to_value(demande).map_err(|e| Erreur::Reponse(e.to_string()))?;
-        let texte = self.post("/v1/orders", None, &corps)?;
+        let texte = self.post("/v1/checkouts", None, &corps)?;
         // Le corps porte le secret : une erreur de lecture ne doit pas le
         // recopier, et on ne le connaît qu'une fois lu.
-        serde_json::from_str(&texte).map_err(|_| Erreur::Reponse("intention".into()))
+        serde_json::from_str(&texte).map_err(|_| Erreur::Reponse("commande".into()))
     }
 
-    /// `POST /v1/orders/{id}/files` : le relais vérifie et fige les
-    /// deux objets déposés. Rend le nouvel état.
-    pub fn fichiers(&self, id: &str, secret: &Secret) -> Result<String, Erreur> {
-        #[derive(Deserialize)]
-        struct R {
-            etat: String,
-        }
-        let texte = self.post(&format!("/v1/orders/{id}/files"), Some(secret), &json!({}))?;
-        Ok(lire::<R>(&texte, Some(secret))?.etat)
-    }
-
-    /// `POST /v1/orders/{id}/payment` : l'URL de la session Checkout du
-    /// niveau choisi. L'app la garde (`ouvrir_paiement`) et ne l'envoie qu'au
-    /// navigateur du système.
-    pub fn paiement(&self, id: &str, secret: &Secret, niveau: &str) -> Result<String, Erreur> {
+    /// `POST /v1/checkouts/{id}/page` : le relais fige le PDF et ouvre la page
+    /// de paiement. Le texte du dos et ses couleurs partent chez Peecho ici,
+    /// avant tout paiement.
+    pub fn page(
+        &self,
+        id: &str,
+        secret: &Secret,
+        dos: &DosFourni,
+        remplacer: bool,
+    ) -> Result<Page, Erreur> {
         #[derive(Deserialize)]
         struct R {
             url: String,
+            expire: String,
         }
-        let texte = self.post(
-            &format!("/v1/orders/{id}/payment"),
-            Some(secret),
-            &json!({ "niveau": niveau }),
-        )?;
-        Ok(lire::<R>(&texte, Some(secret))?.url)
+        let (statut, texte) = self
+            .transport
+            .post_json(
+                &self.url(&format!("/v1/checkouts/{id}/page")),
+                Some(secret),
+                &json!({ "dos": dos, "remplacer": remplacer }),
+            )
+            .map_err(|e| Erreur::Reseau(secret.masquer(&e)))?;
+        match (statut, code_d_erreur(&texte).as_str()) {
+            // Le corps porte l'adresse : l'erreur de lecture ne la cite pas.
+            (200, _) => serde_json::from_str::<R>(&texte)
+                .map(|R { url, expire }| Page::Ouverte { url, expire })
+                .map_err(|_| Erreur::Reponse("page".into())),
+            (409, "page_deja_ouverte") => Ok(Page::DejaOuverte {
+                expire: champ(&texte, "expire"),
+            }),
+            (422 | 503, "fichier") => Ok(Page::Fichier),
+            _ => Self::verdict(Ok((statut, texte)), Some(secret))
+                .and(Err(Erreur::Reponse(format!("page : statut {statut}")))),
+        }
     }
 
-    /// `GET /v1/orders/{id}` : l'état, le mode, le dernier code.
+    /// `GET /v1/checkouts/{id}` : l'état, le mode, les commandes payées.
     pub fn etat(&self, id: &str, secret: &Secret) -> Result<Etat, Erreur> {
         lire(
-            &self.get(&format!("/v1/orders/{id}"), Some(secret))?,
+            &self.get(&format!("/v1/checkouts/{id}"), Some(secret))?,
             Some(secret),
         )
-    }
-
-    /// `POST /v1/orders/{id}/cancel`. Rend le nouvel état
-    /// (`annulee`, ou `annulation_en_cours` quand le remboursement attend) ;
-    /// trop tard, le relais répond 409 `trop_tard`.
-    pub fn annuler(&self, id: &str, secret: &Secret) -> Result<String, Erreur> {
-        #[derive(Deserialize)]
-        struct R {
-            etat: String,
-        }
-        let texte = self.post(&format!("/v1/orders/{id}/cancel"), Some(secret), &json!({}))?;
-        Ok(lire::<R>(&texte, Some(secret))?.etat)
     }
 
     /// `POST /v1/waitlist` : une adresse et un pays hors des pays ouverts,
@@ -925,65 +955,48 @@ impl Relais<'_> {
         self.post("/v1/waitlist", None, &corps).map(|_| ())
     }
 
-    /// `POST /v1/orders/{id}/abandon` : le relais expire chez Stripe
-    /// toute session ouverte de l'intention, puis l'abandonne. Les quatre
-    /// réponses du contrat deviennent un [`Abandon`] ; un 200 qui ne dit ni
-    /// `abandonnee` ni `purgee`, un 409 qui n'est pas `avancee` avec un état
-    /// lisible, tout autre statut, sont des erreurs : rien n'y permet l'oubli.
+    /// `POST /v1/checkouts/{id}/abandon`. Un 200 qui ne dit pas `abandonnee`,
+    /// un 409 qui n'est pas `avancee` avec un état lisible, tout autre statut
+    /// sont des erreurs : rien n'y permet l'oubli.
     pub fn abandonner(&self, id: &str, secret: &Secret) -> Result<Abandon, Erreur> {
-        #[derive(Deserialize)]
-        struct R {
-            etat: String,
-        }
-        let masque = |t: &str| secret.masquer(t);
         let (statut, texte) = self
             .transport
             .post_json(
-                &self.url(&format!("/v1/orders/{id}/abandon")),
+                &self.url(&format!("/v1/checkouts/{id}/abandon")),
                 Some(secret),
                 &json!({}),
             )
-            .map_err(|e| Erreur::Reseau(masque(&e)))?;
+            .map_err(|e| Erreur::Reseau(secret.masquer(&e)))?;
         let hors_contrat = || Erreur::Reponse(format!("abandon : réponse hors contrat ({statut})"));
         match statut {
-            200 => {
-                let etat = lire::<R>(&texte, Some(secret))?.etat;
-                match etat.as_str() {
-                    "abandonnee" | "purgee" => Ok(Abandon::Fait(etat)),
-                    _ => Err(hors_contrat()),
-                }
-            }
-            409 if code_d_erreur(&texte) == "avancee" => {
-                let v: Value = serde_json::from_str(&texte).map_err(|_| hors_contrat())?;
-                match v["etat"].as_str() {
-                    Some(e) if etat_lisible(e) => Ok(Abandon::Avancee(e.to_string())),
-                    _ => Err(hors_contrat()),
-                }
-            }
-            502 if code_d_erreur(&texte) == "stripe_injoignable" => Ok(Abandon::StripeInjoignable),
+            200 if champ(&texte, "etat").as_deref() == Some("abandonnee") => Ok(Abandon::Fait {
+                expire: champ(&texte, "expire"),
+            }),
+            200 => Err(hors_contrat()),
+            409 if code_d_erreur(&texte) == "avancee" => champ(&texte, "etat")
+                .filter(|e| etat_lisible(e))
+                .map(Abandon::Avancee)
+                .ok_or_else(hors_contrat),
             404 => Ok(Abandon::Inconnue),
             _ => Err(Erreur::Relais {
                 statut,
-                erreur: masque(&code_d_erreur(&texte)),
+                erreur: secret.masquer(&code_d_erreur(&texte)),
             }),
         }
     }
 }
 
-/// Pose un fichier par son URL de dépôt et vérifie que l'ETag rendu est son
-/// MD5. Un écart est une erreur : le relais le refuserait de toute façon.
+/// Pose le PDF du dossier préparé par son URL de dépôt et vérifie que l'ETag
+/// rendu est son MD5. `progression` reçoit les octets partis.
 pub fn televerser(
     transport: &dyn Transport,
-    quel: Quel,
     t: &Televersement,
-    chemin: &Path,
+    dossier: &Path,
     fichier: &Fichier,
     progression: &dyn Fn(u64),
 ) -> Result<(), Erreur> {
-    let nom = match quel {
-        Quel::Interieur => LIVRAISON_INTERIEUR,
-        Quel::Couverture => LIVRAISON_COUVERTURE,
-    };
+    let nom = LIVRAISON_INTERIEUR;
+    let chemin = &dossier.join(nom);
     if !url_de_depot(&t.url) {
         return Err(Erreur::UrlDeDepot { fichier: nom });
     }
@@ -1034,37 +1047,6 @@ fn url_de_depot(url: &str) -> bool {
         && hote
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
-}
-
-/// Pose les deux fichiers du dossier préparé, le gros d'abord.
-/// `progression` reçoit le fichier, les octets partis et le total.
-pub fn envoyer(
-    transport: &dyn Transport,
-    televersements: &Televersements,
-    dossier: &Path,
-    demande: &Demande,
-    progression: &dyn Fn(Quel, u64, u64),
-) -> Result<(), Erreur> {
-    for (quel, t, nom, f) in [
-        (
-            Quel::Interieur,
-            &televersements.interieur,
-            LIVRAISON_INTERIEUR,
-            &demande.interieur,
-        ),
-        (
-            Quel::Couverture,
-            &televersements.couverture,
-            LIVRAISON_COUVERTURE,
-            &demande.couverture,
-        ),
-    ] {
-        progression(quel, 0, f.octets);
-        televerser(transport, quel, t, &dossier.join(nom), f, &|n| {
-            progression(quel, n, f.octets)
-        })?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -1188,40 +1170,42 @@ mod tests {
         Secret::new(SECRET)
     }
 
-    /// La réponse de création telle que la mesure S-s1 du 09/10 l'a relevée,
-    /// URL et secret remplacés.
+    /// La réponse de création du contrat, URL et secret remplacés.
     fn creation() -> String {
         format!(
             r#"{{"id": "zNRsXsjGDfnOhog10i579Q", "secret": "{SECRET}", "mode": "sandbox",
-              "televersements": {{
-                "interieur": {{"url": "https://compte.r2.cloudflarestorage.com/depot/i?X-Amz-Signature=aaa", "entetes": {{"content-md5": "J1lHtPmnlYKHgoufZHDT7A=="}}}},
-                "couverture": {{"url": "https://compte.r2.cloudflarestorage.com/depot/c?X-Amz-Signature=bbb", "entetes": {{"content-md5": "TrSodpp+zFUsU+pqsFGhqA=="}}}}
-              }},
-              "grille": [
-                {{"niveau": "cp_ground", "transporteur": "Fedex - Regional Economy", "prix_ttc_centimes": 4600, "delai_jours": 4}},
-                {{"niveau": "cp_fast", "transporteur": "FedEx - International Priority", "prix_ttc_centimes": 5250, "delai_jours": 4}}
-              ],
-              "expire": "2026-10-11T16:20:51.901047Z"}}"#
+              "televersement": {{"url": "https://compte.r2.cloudflarestorage.com/depot/i?X-Amz-Signature=aaa",
+                "entetes": {{"content-length": "94980105", "content-md5": "J1lHtPmnlYKHgoufZHDT7A=="}}}},
+              "televersement_expire": "2026-12-23T15:00:00.000Z",
+              "prix": {{"prix_ttc_centimes": 3415, "livre_ht_centimes": 2337, "port_ht_centimes": 900,
+                "tva_pb": 550, "devise": "EUR", "indicatif": true}}}}"#
         )
     }
 
     fn demande() -> Demande {
         Demande {
             format: "carre-21".into(),
-            pages: 96,
+            finition: Finition::Rigide,
+            pages: pages_du_pdf(48),
             pays: "FR".into(),
-            etat_region: None,
-            interieur: Fichier {
+            langue: "fr".into(),
+            fichier: Fichier {
                 md5: "275947b4f9a7958287828b9f6470d3ec".into(),
                 octets: 94_980_105,
-            },
-            couverture: Fichier {
-                md5: "4eb4a8769a7ecc552c53ea6bb051a1a8".into(),
-                octets: 4_870_674,
             },
             acquittement: None,
         }
     }
+
+    fn dos() -> DosFourni {
+        DosFourni {
+            texte: "Japon, juin 2019".into(),
+            fond: "#1a1a1a".into(),
+            encre: "#ffffff".into(),
+        }
+    }
+
+    const ADRESSE: &str = "https://test.www.peecho.com/checkout/print/fr/x?token=jeton-de-page";
 
     fn page(fichier: QuelFichier, page: u32, ppi: u32) -> PageSousSeuil {
         PageSousSeuil { fichier, page, ppi }
@@ -1229,11 +1213,11 @@ mod tests {
 
     /// L'acquittement (1.1-c) : des entiers et une date, rien d'autre ; rien
     /// sans case cochée quand il y a des pages ; rien du tout quand il n'y en
-    /// a pas ; refusé au-delà de 200 pages, avant le réseau.
+    /// a pas.
     #[test]
     fn l_acquittement_se_construit_des_pages_et_de_la_case() {
         // Le seuil du relais est le plancher du profil qu'il commande.
-        let cp = crate::printer::PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::PrinterProfile::par_id("peecho").unwrap();
         assert_eq!(cp.min_ppi, f64::from(SEUIL_PPI));
         let i = QuelFichier::Interieur;
         let c = QuelFichier::Couverture;
@@ -1251,12 +1235,9 @@ mod tests {
         );
         assert_eq!(acquittement_pour(&[], 250, false, "x"), Ok(None));
         assert_eq!(acquittement_pour(&[], 250, true, "x"), Ok(None));
-        let trop: Vec<PageSousSeuil> = (1..=201).map(|p| page(i, p, 100)).collect();
-        assert_eq!(
-            acquittement_pour(&trop, 250, true, "x"),
-            Err(Erreur::AcquittementTropLong(201))
-        );
-        assert!(acquittement_pour(&trop[..200], 250, true, "x")
+        // Un album entier sous le plancher passe : le relais n'a pas de borne.
+        let toutes: Vec<PageSousSeuil> = (1..=298).map(|p| page(i, p, 100)).collect();
+        assert!(acquittement_pour(&toutes, 250, true, "x")
             .unwrap()
             .is_some());
 
@@ -1362,17 +1343,15 @@ mod tests {
     }
 
     #[test]
-    fn abandonner_rend_les_quatre_reponses_de_la_route_et_une_erreur_pour_le_reste() {
+    fn abandonner_rend_les_reponses_de_la_route_et_une_erreur_pour_le_reste() {
         let t = Faux::new(&[
-            (200, r#"{"etat": "abandonnee"}"#),
-            (200, r#"{"etat": "purgee"}"#),
-            (409, r#"{"erreur": "avancee", "etat": "payee"}"#),
-            // Stripe refuse d'expirer une session complète : le webhook n'est
-            // pas encore passé, l'état rendu est encore `attente_paiement`.
-            (409, r#"{"erreur": "avancee", "etat": "attente_paiement"}"#),
-            (502, r#"{"erreur": "stripe_injoignable"}"#),
+            (
+                200,
+                r#"{"etat": "abandonnee", "expire": "2026-12-24T14:05:00.000Z"}"#,
+            ),
+            (200, r#"{"etat": "abandonnee", "expire": null}"#),
+            (409, r#"{"erreur": "avancee", "etat": "commandee"}"#),
             (404, r#"{"erreur": "introuvable"}"#),
-            (404, "pas de corps lisible"),
         ]);
         let r = Relais {
             base: BASE,
@@ -1381,80 +1360,41 @@ mod tests {
         let s = secret();
         assert_eq!(
             r.abandonner("abc", &s),
-            Ok(Abandon::Fait("abandonnee".into()))
+            Ok(Abandon::Fait {
+                expire: Some("2026-12-24T14:05:00.000Z".into())
+            })
         );
-        assert_eq!(r.abandonner("abc", &s), Ok(Abandon::Fait("purgee".into())));
+        assert_eq!(r.abandonner("abc", &s), Ok(Abandon::Fait { expire: None }));
         assert_eq!(
             r.abandonner("abc", &s),
-            Ok(Abandon::Avancee("payee".into()))
+            Ok(Abandon::Avancee("commandee".into()))
         );
-        assert_eq!(
-            r.abandonner("abc", &s),
-            Ok(Abandon::Avancee("attente_paiement".into()))
-        );
-        assert_eq!(r.abandonner("abc", &s), Ok(Abandon::StripeInjoignable));
-        assert_eq!(r.abandonner("abc", &s), Ok(Abandon::Inconnue));
         assert_eq!(r.abandonner("abc", &s), Ok(Abandon::Inconnue));
         let recu = t.recu.borrow();
+        assert_eq!(recu[0].1, "https://relais.exemple/v1/checkouts/abc/abandon");
         assert_eq!(
-            (recu[0].0.as_str(), recu[0].1.as_str()),
-            ("POST", "https://relais.exemple/v1/orders/abc/abandon")
+            (recu[0].2.as_deref(), &recu[0].3),
+            (Some(SECRET), &json!({}))
         );
-        assert_eq!(
-            recu[0].2.as_deref(),
-            Some(SECRET),
-            "le secret part en bearer"
-        );
-        assert_eq!(recu[0].3, json!({}), "corps vide");
-        drop(recu);
 
-        // Hors contrat : une erreur typée, jamais une variante qui permettrait
+        // Hors contrat : une erreur, jamais une variante qui permettrait
         // l'oubli.
-        let t = Faux::new(&[
-            (200, r#"{"etat": "attente_paiement"}"#),
+        let hors = [
+            (200, r#"{"etat": "page_ouverte"}"#),
             (200, r#"{"etat": 3}"#),
-            (409, r#"{"erreur": "etat", "etat": "payee"}"#),
+            (409, r#"{"erreur": "etat", "etat": "commandee"}"#),
             (409, r#"{"erreur": "avancee"}"#),
             (409, r#"{"erreur": "avancee", "etat": "payée <b>"}"#),
             (502, "<html>Bad gateway</html>"),
-            (500, r#"{"erreur": "interne"}"#),
-        ]);
-        let r = Relais {
-            base: BASE,
-            transport: &t,
-        };
-        assert!(matches!(r.abandonner("a", &s), Err(Erreur::Reponse(_))));
-        assert!(matches!(r.abandonner("a", &s), Err(Erreur::Reponse(_))));
-        assert_eq!(
-            r.abandonner("a", &s),
-            Err(Erreur::Relais {
-                statut: 409,
-                erreur: "etat".into()
-            })
-        );
-        assert!(matches!(r.abandonner("a", &s), Err(Erreur::Reponse(_))));
-        assert!(matches!(r.abandonner("a", &s), Err(Erreur::Reponse(_))));
-        assert_eq!(
-            r.abandonner("a", &s),
-            Err(Erreur::Relais {
-                statut: 502,
-                erreur: "illisible".into()
-            })
-        );
-        assert_eq!(
-            r.abandonner("a", &s),
-            Err(Erreur::Relais {
-                statut: 500,
-                erreur: "interne".into()
-            })
-        );
-        let coupe = Relais {
-            base: BASE,
-            transport: &Coupe,
-        };
-        let e = coupe.abandonner("a", &s).unwrap_err();
-        assert!(matches!(e, Erreur::Reseau(_)));
-        assert!(!e.to_string().contains(SECRET), "{e}");
+        ];
+        for cas in hors {
+            let t = Faux::new(&[cas]);
+            let r = Relais {
+                base: BASE,
+                transport: &t,
+            };
+            assert!(r.abandonner("a", &s).is_err(), "{cas:?}");
+        }
     }
 
     #[test]
@@ -1468,16 +1408,8 @@ mod tests {
         .unwrap();
         let d = demande();
         let mut f = Faux::new(&[]);
-        f.etag = Some(format!("\"{}\"", d.interieur.md5));
-        televerser(
-            &f,
-            Quel::Interieur,
-            &t,
-            Path::new("album-print.pdf"),
-            &d.interieur,
-            &|_| {},
-        )
-        .unwrap();
+        f.etag = Some(format!("\"{}\"", d.fichier.md5));
+        televerser(&f, &t, Path::new("/dossier"), &d.fichier, &|_| {}).unwrap();
         let recus: Vec<String> = f.puts.borrow()[0].1.keys().cloned().collect();
         assert_eq!(recus, ["content-md5", "content-type"]);
 
@@ -1494,15 +1426,7 @@ mod tests {
         ] {
             t.url = url.to_string();
             let f = Faux::new(&[]);
-            let e = televerser(
-                &f,
-                Quel::Interieur,
-                &t,
-                Path::new("album-print.pdf"),
-                &d.interieur,
-                &|_| {},
-            )
-            .unwrap_err();
+            let e = televerser(&f, &t, Path::new("/dossier"), &d.fichier, &|_| {}).unwrap_err();
             assert_eq!(
                 e,
                 Erreur::UrlDeDepot {
@@ -1515,24 +1439,81 @@ mod tests {
     }
 
     #[test]
-    fn les_pays_viennent_du_relais_sans_secret() {
-        let t = Faux::new(&[(
-            200,
-            r#"{"mode": "sandbox", "pays": [{"code": "FR", "nom": "France", "require_state": false}]}"#,
-        )]);
-        let p = Relais {
+    fn les_livres_viennent_du_relais_et_l_app_garde_ceux_qu_elle_sait_faire() {
+        let t = Faux::new(&[
+            (
+                200,
+                r#"{"mode": "sandbox", "livres": [
+                  {"format":"carre-21","finition":"rigide","mm":[210,210],"pages":{"min":24,"max":300},"pays":["FR","DE"]},
+                  {"format":"carre-21","finition":"souple-luxe","mm":[210,210],"pages":{"min":20,"max":300},"pays":["US"]},
+                  {"format":"carre-21","finition":"cuir","mm":[210,210],"pages":{"min":20,"max":300},"pays":["FR"]},
+                  {"format":"portrait-a4","finition":"a-plat","mm":[210,297],"pages":{"min":18,"max":122},"pays":["FR"]}]}"#,
+            ),
+            (200, r#"{"mode": "sandbox", "livres": []}"#),
+            (404, r#"{"erreur": "introuvable"}"#),
+            (503, r#"{"erreur": "indisponible"}"#),
+        ]);
+        let r = Relais {
             base: BASE,
             transport: &t,
-        }
-        .pays()
-        .unwrap();
-        assert_eq!(p[0].code, "FR");
-        assert!(p[0].etats.is_empty());
-        let r = t.recu.borrow();
+        };
+        let l = r.livres().unwrap();
+        assert_eq!(l.len(), 2);
         assert_eq!(
-            (r[0].0.as_str(), r[0].1.as_str(), r[0].2.as_deref()),
-            ("GET", "https://relais.exemple/v1/countries", None)
+            (l[0].finition, l[1].finition),
+            (Finition::Rigide, Finition::APlat)
         );
+        assert_eq!(l[0].pays, ["FR", "DE"]);
+        assert_eq!(l[0].pages, Bornes { min: 24, max: 300 });
+        assert_eq!(r.livres(), Ok(vec![]));
+        assert_eq!(r.livres(), Ok(vec![]), "un relais ancien n'ouvre rien");
+        assert!(r.livres().is_err());
+        let recu = t.recu.borrow();
+        assert_eq!(recu[0].1, "https://relais.exemple/v1/checkouts/countries");
+        assert_eq!(recu[0].2, None);
+    }
+
+    #[test]
+    fn un_prix_sans_ttc_reste_sans_ttc() {
+        let t = Faux::new(&[
+            (
+                200,
+                r#"{"prix_ttc_centimes":3415,"livre_ht_centimes":2337,"port_ht_centimes":900,"tva_pb":550,"devise":"EUR","indicatif":true}"#,
+            ),
+            (
+                200,
+                r#"{"prix_ttc_centimes":null,"livre_ht_centimes":2337,"port_ht_centimes":900,"tva_pb":null,"devise":"EUR","indicatif":true}"#,
+            ),
+        ]);
+        let r = Relais {
+            base: BASE,
+            transport: &t,
+        };
+        let p = r
+            .prix("carre-21", Finition::RigideLuxe, pages_du_pdf(48), "FR")
+            .unwrap();
+        assert_eq!((p.prix_ttc_centimes, p.tva_pb), (Some(3415), Some(550)));
+        let p = r.prix("carre-21", Finition::Rigide, 50, "IT").unwrap();
+        assert_eq!((p.prix_ttc_centimes, p.tva_pb), (None, None));
+        assert_eq!((p.livre_ht_centimes, p.port_ht_centimes), (2337, 900));
+        // Vers l'écran, l'absence reste un `null`, jamais un zéro.
+        assert!(serde_json::to_value(&p).unwrap()["prix_ttc_centimes"].is_null());
+        let recu = t.recu.borrow();
+        assert_eq!(recu[0].1, "https://relais.exemple/v1/checkouts/prices");
+        assert_eq!(
+            recu[0].3,
+            json!({"format": "carre-21", "finition": "rigide-luxe", "pages": 50, "pays": "FR"})
+        );
+    }
+
+    #[test]
+    fn les_pages_du_pdf_comptent_les_deux_faces_de_la_couverture() {
+        assert_eq!(pages_du_pdf(48), 50);
+        // La même conversion que le contrôle, pour chaque livre et ses bornes.
+        for l in crate::livres::tous() {
+            assert_eq!(l.profil.pages_fichier(22) as u32, pages_du_pdf(22));
+            assert!(l.profil.pagination_ok(l.profil.pages_max));
+        }
     }
 
     #[test]
@@ -1599,129 +1580,124 @@ mod tests {
         .unwrap();
         assert_eq!(i.id, "zNRsXsjGDfnOhog10i579Q");
         assert_eq!(i.mode, Mode::Sandbox);
-        assert_eq!(i.grille.len(), 2);
-        assert_eq!(i.grille[0].prix_ttc_centimes, 4600);
         let r = t.recu.borrow();
-        assert_eq!(r[0].1, "https://relais.exemple/v1/orders");
+        assert_eq!(r[0].1, "https://relais.exemple/v1/checkouts");
         assert_eq!(r[0].2, None, "la création n'a pas encore de secret");
-        // Exactement les clés que `lireDemande` du relais permet : il refuse
-        // toute autre, `papier` compris.
+        // Exactement les clés du contrat : le relais refuse toute autre.
         assert_eq!(
             r[0].3,
             json!({
-                "format": "carre-21", "pages": 96, "pays": "FR",
-                "interieur": {"md5": "275947b4f9a7958287828b9f6470d3ec", "octets": 94_980_105},
-                "couverture": {"md5": "4eb4a8769a7ecc552c53ea6bb051a1a8", "octets": 4_870_674}
+                "format": "carre-21", "finition": "rigide", "pages": 50, "pays": "FR",
+                "langue": "fr", "md5": "275947b4f9a7958287828b9f6470d3ec", "octets": 94_980_105
             })
         );
     }
 
     #[test]
     fn le_secret_part_en_bearer_jamais_dans_l_url() {
+        let ouverte = format!(
+            r#"{{"etat":"page_ouverte","url":"{ADRESSE}","expire":"2026-12-24T14:05:00.000Z"}}"#
+        );
         let t = Faux::new(&[
-            (200, r#"{"etat": "attente_paiement"}"#),
+            (200, &ouverte),
             (
                 200,
-                r#"{"url": "https://checkout.stripe.com/c/pay/cs_test_x"}"#,
+                r#"{"etat":"commandee","mode":"sandbox","expire":null,
+                    "commandes":[{"etat":"PAID","fichier":"en_attente","payee_le":"2026-12-23T14:20:00.000Z"},
+                                 {"etat":"CANCELLED","fichier":null,"payee_le":"2026-12-23T14:30:00.000Z"}]}"#,
             ),
-            (
-                200,
-                r#"{"etat": "commandee", "mode": "sandbox", "dernier_code": 501}"#,
-            ),
-            (200, r#"{"etat": "annulee"}"#),
         ]);
         let r = Relais {
             base: BASE,
             transport: &t,
         };
         let s = secret();
-        assert_eq!(r.fichiers("abc", &s).unwrap(), "attente_paiement");
         assert_eq!(
-            r.paiement("abc", &s, "cp_ground").unwrap(),
-            "https://checkout.stripe.com/c/pay/cs_test_x"
-        );
-        assert_eq!(
-            r.etat("abc", &s).unwrap(),
-            Etat {
-                etat: "commandee".into(),
-                mode: Mode::Sandbox,
-                dernier_code: Some(501)
+            r.page("abc", &s, &dos(), false).unwrap(),
+            Page::Ouverte {
+                url: ADRESSE.into(),
+                expire: "2026-12-24T14:05:00.000Z".into()
             }
         );
-        assert_eq!(r.annuler("abc", &s).unwrap(), "annulee");
+        let e = r.etat("abc", &s).unwrap();
+        assert_eq!(e.etat, "commandee");
+        assert_eq!(e.commandes[0].fichier.as_deref(), Some("en_attente"));
+        assert_eq!(e.commandes[1].fichier, None);
         let recu = t.recu.borrow();
-        let chemins: Vec<(&str, &str)> =
-            recu.iter().map(|x| (x.0.as_str(), x.1.as_str())).collect();
-        assert_eq!(
-            chemins,
-            [
-                ("POST", "https://relais.exemple/v1/orders/abc/files"),
-                ("POST", "https://relais.exemple/v1/orders/abc/payment"),
-                ("GET", "https://relais.exemple/v1/orders/abc"),
-                ("POST", "https://relais.exemple/v1/orders/abc/cancel"),
-            ]
-        );
+        assert_eq!(recu[0].1, "https://relais.exemple/v1/checkouts/abc/page");
+        assert_eq!(recu[1].1, "https://relais.exemple/v1/checkouts/abc");
         for x in recu.iter() {
             assert_eq!(x.2.as_deref(), Some(SECRET));
             assert!(!x.1.contains(SECRET));
         }
-        assert_eq!(recu[1].3, json!({"niveau": "cp_ground"}));
         assert_eq!(
             recu[0].3,
-            json!({}),
-            "un corps JSON vide : le relais exige le type"
+            json!({"dos": {"texte": "Japon, juin 2019", "fond": "#1a1a1a", "encre": "#ffffff"},
+                   "remplacer": false})
         );
+    }
+
+    #[test]
+    fn la_page_distingue_deja_ouverte_et_fichier_des_autres_refus() {
+        let t = Faux::new(&[
+            (
+                409,
+                r#"{"erreur":"page_deja_ouverte","expire":"2026-12-24T14:05:00.000Z"}"#,
+            ),
+            (422, r#"{"erreur":"fichier","raison":"absent"}"#),
+            (503, r#"{"erreur":"fichier","raison":"copie"}"#),
+            (409, r#"{"erreur":"essais_epuises"}"#),
+            (503, r#"{"erreur":"peecho_indisponible"}"#),
+            (200, "<html>"),
+        ]);
+        let r = Relais {
+            base: BASE,
+            transport: &t,
+        };
+        let s = secret();
+        let page = || r.page("a", &s, &dos(), true);
+        assert_eq!(
+            page(),
+            Ok(Page::DejaOuverte {
+                expire: Some("2026-12-24T14:05:00.000Z".into())
+            })
+        );
+        assert_eq!(page(), Ok(Page::Fichier));
+        assert_eq!(page(), Ok(Page::Fichier));
+        assert_eq!(page().unwrap_err().code(), Some("essais_epuises"));
+        assert_eq!(page().unwrap_err().code(), Some("peecho_indisponible"));
+        assert!(matches!(page(), Err(Erreur::Reponse(_))));
     }
 
     #[test]
     fn un_refus_devient_le_champ_erreur_du_relais_et_rien_d_autre() {
         let t = Faux::new(&[
-            (409, r#"{"erreur": "trop_tard"}"#),
-            (
-                422,
-                r#"{"erreur": "fichiers", "raison": "md5", "fichier": "interieur"}"#,
-            ),
-            (404, r#"{"erreur": "introuvable"}"#),
+            (400, r#"{"erreur": "livre_ferme", "detail": "autre chose"}"#),
             (502, "<html>Bad gateway</html>"),
         ]);
         let r = Relais {
             base: BASE,
             transport: &t,
         };
-        let s = secret();
         assert_eq!(
-            r.annuler("a", &s).unwrap_err(),
+            r.creer(&demande()).unwrap_err(),
             Erreur::Relais {
-                statut: 409,
-                erreur: "trop_tard".into()
+                statut: 400,
+                erreur: "livre_ferme".into()
             }
         );
         assert_eq!(
-            r.fichiers("a", &s).unwrap_err(),
-            Erreur::Relais {
-                statut: 422,
-                erreur: "fichiers".into()
-            }
-        );
-        assert_eq!(r.etat("a", &s).unwrap_err().code(), Some("introuvable"));
-        assert_eq!(
-            r.etat("a", &s).unwrap_err(),
+            r.etat("a", &secret()).unwrap_err(),
             Erreur::Relais {
                 statut: 502,
                 erreur: "illisible".into()
             }
         );
-        assert!(matches!(r.pays_avec(&Coupe), Err(Erreur::Reseau(_))));
-    }
-
-    impl Relais<'_> {
-        fn pays_avec(&self, t: &dyn Transport) -> Result<Vec<Pays>, Erreur> {
-            Relais {
-                base: self.base,
-                transport: t,
-            }
-            .pays()
-        }
+        let coupe = Relais {
+            base: BASE,
+            transport: &Coupe,
+        };
+        assert!(matches!(coupe.livres(), Err(Erreur::Reseau(_))));
     }
 
     #[test]
@@ -1749,7 +1725,7 @@ mod tests {
         let t = Faux::new(&[
             (400, &echo),
             (200, &format!("pas du json {SECRET}")),
-            (200, &format!(r#"{{"etat": 3, "x": "{SECRET}"}}"#)),
+            (200, &format!(r#"{{"url": "{ADRESSE}", "x": "{SECRET}"}}"#)),
             (200, &format!(r#"{{"id": "{SECRET}"}}"#)),
         ]);
         let r = Relais {
@@ -1759,7 +1735,7 @@ mod tests {
         let mut erreurs = vec![
             r.etat("a", &s).unwrap_err(),
             r.etat("a", &s).unwrap_err(),
-            r.fichiers("a", &s).unwrap_err(),
+            r.page("a", &s, &dos(), false).unwrap_err(),
             r.creer(&demande()).unwrap_err(),
         ];
         let coupe = Relais {
@@ -1767,21 +1743,24 @@ mod tests {
             transport: &Coupe,
         };
         erreurs.push(coupe.etat("a", &s).unwrap_err());
-        erreurs.push(coupe.paiement("a", &s, "cp_ground").unwrap_err());
-        let tv = i.televersements.interieur.clone();
+        erreurs.push(coupe.page("a", &s, &dos(), false).unwrap_err());
         erreurs.push(
             televerser(
                 &Coupe,
-                Quel::Interieur,
-                &tv,
-                Path::new("album-print.pdf"),
-                &demande().interieur,
+                &i.televersement,
+                Path::new("/d"),
+                &demande().fichier,
                 &|_| {},
             )
             .unwrap_err(),
         );
+        let ouverte = Page::Ouverte {
+            url: ADRESSE.into(),
+            expire: "x".into(),
+        };
+        assert!(!format!("{ouverte:?}").contains("jeton-de-page"));
         for e in &erreurs {
-            for interdit in [SECRET, "X-Amz-Signature"] {
+            for interdit in [SECRET, "X-Amz-Signature", "jeton-de-page"] {
                 assert!(!format!("{e:?}").contains(interdit), "{e:?}");
                 assert!(!e.to_string().contains(interdit), "{e}");
             }
@@ -1790,85 +1769,43 @@ mod tests {
 
     #[test]
     fn un_put_porte_les_entetes_rendus_et_sa_longueur_et_l_etag_est_compare() {
-        let i: Intention = serde_json::from_str(&creation()).unwrap();
+        let i: Commande = serde_json::from_str(&creation()).unwrap();
         let d = demande();
         let mut t = Faux::new(&[]);
-        t.etag = Some("\"275947B4F9A7958287828B9F6470D3EC\"".into());
-        let dossier = Path::new("/nulle/part");
-        televerser(
-            &t,
-            Quel::Interieur,
-            &i.televersements.interieur,
-            &dossier.join("album-print.pdf"),
-            &d.interieur,
-            &|_| {},
-        )
-        .unwrap();
-        let puts = t.puts.borrow();
-        assert_eq!(puts[0].0, "album-print.pdf");
-        assert_eq!(
-            puts[0].1.get("content-md5").map(String::as_str),
-            Some("J1lHtPmnlYKHgoufZHDT7A==")
-        );
-        assert_eq!(puts[0].2, 94_980_105);
-        drop(puts);
-
-        // Un autre ETag, ou aucun : refusé.
-        t.etag = Some("\"00000000000000000000000000000000\"".into());
-        let e = televerser(
-            &t,
-            Quel::Interieur,
-            &i.televersements.interieur,
-            dossier,
-            &d.interieur,
-            &|_| {},
-        )
-        .unwrap_err();
-        assert!(
-            matches!(
-                e,
-                Erreur::Etag {
-                    fichier: "album-print.pdf",
-                    ..
-                }
-            ),
-            "{e:?}"
-        );
-        t.etag = None;
-        assert!(matches!(
+        let poser = |t: &Faux| {
             televerser(
-                &t,
-                Quel::Couverture,
-                &i.televersements.couverture,
-                dossier,
-                &d.couverture,
-                &|_| {}
-            ),
-            Err(Erreur::Etag { etag: None, .. })
-        ));
-        // Un ETag de multipart, suffixé, n'est jamais un MD5.
-        t.etag = Some("\"275947b4f9a7958287828b9f6470d3ec-2\"".into());
-        assert!(televerser(
-            &t,
-            Quel::Interieur,
-            &i.televersements.interieur,
-            dossier,
-            &d.interieur,
-            &|_| {}
-        )
-        .is_err());
-        // Un refus du dépôt.
+                t,
+                &i.televersement,
+                Path::new("/nulle/part"),
+                &d.fichier,
+                &|_| {},
+            )
+        };
+        t.etag = Some("\"275947B4F9A7958287828B9F6470D3EC\"".into());
+        poser(&t).unwrap();
+        {
+            let puts = t.puts.borrow();
+            assert_eq!(puts[0].0, "album-print.pdf");
+            assert_eq!(
+                puts[0].1.get("content-md5").map(String::as_str),
+                Some("J1lHtPmnlYKHgoufZHDT7A==")
+            );
+            // La longueur part une fois, posée par le transport.
+            assert!(!puts[0].1.contains_key("content-length"));
+            assert_eq!(puts[0].2, 94_980_105);
+        }
+        // Un autre ETag, aucun, ou celui d'un multipart : refusé.
+        for etag in [
+            Some("\"00000000000000000000000000000000\""),
+            None,
+            Some("\"275947b4f9a7958287828b9f6470d3ec-2\""),
+        ] {
+            t.etag = etag.map(str::to_string);
+            assert!(matches!(poser(&t), Err(Erreur::Etag { .. })), "{etag:?}");
+        }
         t.statut_put = 403;
         assert_eq!(
-            televerser(
-                &t,
-                Quel::Interieur,
-                &i.televersements.interieur,
-                dossier,
-                &d.interieur,
-                &|_| {}
-            )
-            .unwrap_err(),
+            poser(&t).unwrap_err(),
             Erreur::Depot {
                 fichier: "album-print.pdf",
                 statut: 403
@@ -1876,99 +1813,22 @@ mod tests {
         );
     }
 
-    /// Le faux qui rend l'ETag du fichier qu'on lui pose, selon son nom.
-    struct DepotJuste(Faux);
-    impl Transport for DepotJuste {
-        fn get(&self, u: &str, b: Option<&Secret>) -> Result<(u16, String), String> {
-            self.0.get(u, b)
-        }
-        fn post_json(
-            &self,
-            u: &str,
-            b: Option<&Secret>,
-            c: &Value,
-        ) -> Result<(u16, String), String> {
-            self.0.post_json(u, b, c)
-        }
-        fn put_fichier(
-            &self,
-            e: &Envoi<'_>,
-            p: &dyn Fn(u64),
-        ) -> Result<(u16, Option<String>), String> {
-            self.0.put_fichier(e, p)?;
-            let d = demande();
-            let md5 = if e.chemin.ends_with("album-print.pdf") {
-                d.interieur.md5
-            } else {
-                d.couverture.md5
-            };
-            Ok((200, Some(format!("\"{md5}\""))))
-        }
-    }
-
     #[test]
-    fn le_gros_part_d_abord_et_la_progression_compte_des_octets() {
-        let i: Intention = serde_json::from_str(&creation()).unwrap();
-        let t = DepotJuste(Faux::new(&[]));
-        let vu = RefCell::new(vec![]);
-        envoyer(
-            &t,
-            &i.televersements,
-            Path::new("/dossier"),
-            &demande(),
-            &|q, n, total| vu.borrow_mut().push((q, n, total)),
-        )
-        .unwrap();
-        let noms: Vec<String> = t.0.puts.borrow().iter().map(|p| p.0.clone()).collect();
-        assert_eq!(noms, ["album-print.pdf", "album-cover.pdf"]);
-        assert_eq!(
-            vu.into_inner(),
-            [
-                (Quel::Interieur, 0, 94_980_105),
-                (Quel::Interieur, 94_980_105, 94_980_105),
-                (Quel::Couverture, 0, 4_870_674),
-                (Quel::Couverture, 4_870_674, 4_870_674),
-            ]
-        );
-    }
-
-    #[test]
-    fn la_demande_lit_les_deux_fichiers_et_refuse_un_autre_papier() {
+    fn le_fichier_declare_se_lit_du_dossier_prepare() {
         let dir =
             std::env::temp_dir().join(format!("booklibre-relais-demande-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        assert!(matches!(Fichier::du_dossier(&dir), Err(Erreur::Fichier(_))));
         std::fs::write(dir.join(LIVRAISON_INTERIEUR), b"abc").unwrap();
-        std::fs::write(dir.join(LIVRAISON_COUVERTURE), b"").unwrap();
-        let d = Demande::du_dossier(&dir, Some(PAPIER), "carre-21", 96, "FR", None).unwrap();
-        // Les vecteurs de la RFC 1321.
+        // Le vecteur de la RFC 1321.
         assert_eq!(
-            d.interieur,
+            Fichier::du_dossier(&dir).unwrap(),
             Fichier {
                 md5: "900150983cd24fb0d6963f7d28e17f72".into(),
                 octets: 3
             }
         );
-        assert_eq!(
-            d.couverture,
-            Fichier {
-                md5: "d41d8cd98f00b204e9800998ecf8427e".into(),
-                octets: 0
-            }
-        );
-        assert_eq!(
-            Demande::du_dossier(&dir, Some("pageblock_90"), "carre-21", 96, "FR", None),
-            Err(Erreur::Papier)
-        );
-        assert_eq!(
-            Demande::du_dossier(&dir, None, "carre-21", 96, "FR", None),
-            Err(Erreur::Papier)
-        );
-        std::fs::remove_file(dir.join(LIVRAISON_COUVERTURE)).unwrap();
-        assert!(matches!(
-            Demande::du_dossier(&dir, Some(PAPIER), "carre-21", 96, "FR", None),
-            Err(Erreur::Fichier(_))
-        ));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -2089,7 +1949,7 @@ mod tests {
                 .unwrap_or(0);
             let mut corps = vec![0u8; longueur];
             lecteur.read_exact(&mut corps).unwrap();
-            let reponse = r#"{"etat":"abandonnee"}"#;
+            let reponse = r#"{"etat":"abandonnee","expire":null}"#;
             let mut flux = flux;
             write!(
                 flux,
@@ -2107,9 +1967,9 @@ mod tests {
         }
         .abandonner("abc", &secret());
         let (recu, corps) = serveur.join().unwrap();
-        assert_eq!(rendu, Ok(Abandon::Fait("abandonnee".into())));
+        assert_eq!(rendu, Ok(Abandon::Fait { expire: None }));
         assert!(
-            recu[0].starts_with("POST /v1/orders/abc/abandon "),
+            recu[0].starts_with("POST /v1/checkouts/abc/abandon "),
             "{recu:?}"
         );
         assert!(
@@ -2126,158 +1986,25 @@ mod tests {
         assert_eq!(corps, "{}");
     }
 
-    /// Le banc du sandbox (`#[ignore]`), à la main : le parcours de l'app
-    /// contre le relais sandbox déployé, sur les deux PDF vérifiés de
-    /// `.albums/papier` (`BOOKLIBRE_PAPIER` pour un autre dossier). Intention,
-    /// les deux PUT (le gros d'abord) avec durée, octets et ETag, `fichiers`,
-    /// puis `paiement`, dont on ne garde que l'hôte de l'URL : la session
-    /// n'est **ni payée ni ouverte**. Puis deux abandons (S-s4b) : le relais
-    /// expire la session chez Stripe, rend 200 deux fois, et l'intention se
-    /// relit `abandonnee`. Aucune clé n'est lue.
-    /// La mesure, expurgée (ni secret ni URL), va dans `BOOKLIBRE_MESURE`.
+    /// Le banc du sandbox, à la main : les deux lectures seules, livres ouverts
+    /// et prix. Il ne crée rien, et ne doit pas en venir à le faire.
     #[test]
     #[ignore]
     fn banc_relais_sandbox() {
-        use crate::printer::PrinterProfile;
-        use std::time::Instant;
-        // Un build de release ne porte aucune adresse : le banc se lance en
-        // debug, ou `BOOKLIBRE_RELAIS` la donne.
-        let base = std::env::var("BOOKLIBRE_RELAIS")
-            .ok()
-            .or(RELAIS_URL.map(str::to_string))
-            .expect("aucune adresse de relais : build de debug, ou BOOKLIBRE_RELAIS");
-        let papier = std::env::var("BOOKLIBRE_PAPIER")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|_| {
-                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.albums/papier")
-            });
-        let profil = PrinterProfile::par_id("cloudprinter").unwrap();
-        let fiche = crate::prevol::prevol(&papier, profil).unwrap().fiche;
-        let format = crate::format::nom(crate::model::Size {
-            w: fiche.format_page_mm[0],
-            h: fiche.format_page_mm[1],
-        });
         let reseau = Reseau::default();
         let r = Relais {
-            base: &base,
+            base: SANDBOX,
             transport: &reseau,
         };
-        let ms = |t: Instant| t.elapsed().as_millis() as u64;
-        let debut = Instant::now();
-        let mut mesure = json!({
-            "date_utc": chrono::Utc::now().format("%Y-%m-%d").to_string(),
-            "session": "S-s4b, Commander dans l'app puis Abandonner (banc_relais_sandbox)",
-            "relais": base,
-            "client": "booklibre_core::relais, transport Reseau (ureq, rustls), comme l'app",
-            "expurgation": "aucun secret, aucune URL présignée ni de session ; seul l'hôte de l'URL de paiement est gardé ; l'identifiant d'intention reste (référence sandbox)",
-        });
-
-        let t = Instant::now();
-        let pays = r.pays().unwrap();
-        mesure["pays"] =
-            json!({"ms": ms(t), "codes": pays.iter().map(|p| p.code.clone()).collect::<Vec<_>>()});
-
-        let t = Instant::now();
-        let demande = Demande::du_dossier(
-            &papier,
-            profil.commande.map(|c| c.papier),
-            &format,
-            fiche.pages_fichier as u32,
-            "FR",
-            None,
-        )
-        .unwrap();
-        mesure["md5_ms"] = json!(ms(t));
-        let t = Instant::now();
-        let i = r.creer(&demande).unwrap();
-        mesure["intention"] = json!({
-            "ms": ms(t), "id": i.id, "mode": i.mode, "grille": i.grille, "expire": i.expire,
-            "demande": demande,
-            "entetes_a_envoyer": i.televersements.interieur.entetes.keys().collect::<Vec<_>>(),
-        });
-
-        for (quel, tv, nom, f) in [
-            (
-                Quel::Interieur,
-                &i.televersements.interieur,
-                LIVRAISON_INTERIEUR,
-                &demande.interieur,
-            ),
-            (
-                Quel::Couverture,
-                &i.televersements.couverture,
-                LIVRAISON_COUVERTURE,
-                &demande.couverture,
-            ),
-        ] {
-            let t = Instant::now();
-            let derniere = RefCell::new(0u64);
-            let paliers = RefCell::new(0u32);
-            televerser(&reseau, quel, tv, &papier.join(nom), f, &|n| {
-                *derniere.borrow_mut() = n;
-                *paliers.borrow_mut() += 1;
-            })
-            .unwrap();
-            // `televerser` a déjà refusé tout ETag autre que le MD5.
-            mesure["puts"][nom] = json!({
-                "duree_s": t.elapsed().as_secs_f64(),
-                "octets": f.octets,
-                "octets_signales": *derniere.borrow(),
-                "progressions": *paliers.borrow(),
-                "md5": f.md5,
-                "etag_egal_md5": true,
-            });
+        let livres = r.livres().unwrap();
+        println!("{livres:#?}");
+        for l in &livres {
+            for pays in &l.pays {
+                println!(
+                    "{pays} {:?}",
+                    r.prix(&l.format, l.finition, l.pages.min, pays)
+                );
+            }
         }
-
-        let t = Instant::now();
-        let etat = r.fichiers(&i.id, &i.secret).unwrap();
-        mesure["fichiers"] = json!({"ms": ms(t), "etat": etat});
-
-        let niveau = i.grille[0].niveau.clone();
-        let t = Instant::now();
-        let url = r.paiement(&i.id, &i.secret, &niveau).unwrap();
-        let hote = url
-            .strip_prefix("https://")
-            .and_then(|u| u.split('/').next())
-            .unwrap_or("")
-            .to_string();
-        mesure["paiement"] = json!({
-            "ms": ms(t), "niveau": niveau, "url_https": url.starts_with("https://"), "hote": hote,
-            "ouverte": false, "payee": false,
-        });
-        let t = Instant::now();
-        let apres = r.etat(&i.id, &i.secret).unwrap();
-        mesure["etat_apres"] = json!({"ms": ms(t), "etat": apres});
-
-        // L'abandon après le paiement ouvert (S-s4b) : le relais expire la
-        // session chez Stripe et rend 200 ; un second abandon rend 200 de
-        // nouveau ; l'état relu est `abandonnee`. Un 404 ici dit que la
-        // route n'est pas déployée : l'intention vient d'être créée.
-        let t = Instant::now();
-        let premier = r.abandonner(&i.id, &i.secret);
-        let premier_ms = ms(t);
-        let t = Instant::now();
-        let second = r.abandonner(&i.id, &i.secret);
-        let second_ms = ms(t);
-        let fin = r.etat(&i.id, &i.secret).unwrap();
-        mesure["abandon"] = json!({
-            "premier": {"ms": premier_ms, "rendu": format!("{premier:?}")},
-            "second": {"ms": second_ms, "rendu": format!("{second:?}")},
-            "etat_relu": fin.etat,
-        });
-        mesure["duree_s"] = json!(debut.elapsed().as_secs());
-
-        let mut texte = serde_json::to_string_pretty(&mesure).unwrap();
-        texte = texte.replace(&i.secret.0, "***").replace(&url, "***");
-        assert!(
-            !texte.contains("X-Amz-") && !texte.contains("cs_test_") && !texte.contains("cs_live_")
-        );
-        let sortie = std::env::var("BOOKLIBRE_MESURE").unwrap_or_else(|_| "/dev/null".into());
-        std::fs::write(&sortie, texte + "\n").unwrap();
-        assert_eq!(etat, "attente_paiement");
-        assert_eq!(hote, "checkout.stripe.com");
-        assert_eq!(premier, Ok(Abandon::Fait("abandonnee".into())));
-        assert_eq!(second, Ok(Abandon::Fait("abandonnee".into())));
-        assert_eq!(fin.etat, "abandonnee");
     }
 }

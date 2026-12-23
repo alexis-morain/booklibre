@@ -104,7 +104,7 @@ describe("repondre : ce qui demande le moteur", () => {
   });
 
   it("dit qu'il n'y a pas de relais plutôt que de répondre en erreur", () => {
-    expect(repondre(manifeste, "POST", url("/__dev/relais/pays"), "{}", etat(), "fr")).toMatchObject({
+    expect(repondre(manifeste, "POST", url("/__dev/relais/livres"), "{}", etat(), "fr")).toMatchObject({
       status: 200,
       corps: "null",
     });

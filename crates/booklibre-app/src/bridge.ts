@@ -15,7 +15,7 @@ import type { BilanComposition } from "./voyage";
 import { albumDOrigine, texteDemo } from "./demo";
 import { Dump, setGeometrie, setGeometrieFormat } from "./geometrie";
 import { Lang, langue, t } from "./i18n";
-import type { IntentionVue, Offre, Pays, Progres } from "./commande";
+import type { CommandeVue, Finition, LivreOuvert, Prix, Progres } from "./commande";
 import type { VueApercu } from "./apercu";
 import { saveurMas } from "./saveur";
 
@@ -1464,9 +1464,10 @@ export async function revealDataDir(): Promise<void> {
 }
 
 /** Preflight the saved album against one profile. Seconds on a big album:
- *  it reopens every original to measure the effective resolution. */
-export async function preflight(profil: string): Promise<PrevolReport> {
-  if (inTauri) return invoke<PrevolReport>("preflight", { profil });
+ *  it reopens every original to measure the effective resolution. `finition`:
+ *  the book being ordered, whose page bounds and spine differ. */
+export async function preflight(profil: string, finition: Finition | null = null): Promise<PrevolReport> {
+  if (inTauri) return invoke<PrevolReport>("preflight", { profil, finition });
   const res = await fetch(`/__dev/prevol?profil=${encodeURIComponent(profil)}`);
   const text = await res.text();
   try {
@@ -1482,9 +1483,11 @@ export type Preparation = {
   dossier: string;
   fichiers: string[];
   rapport: PrevolReport;
-  /** Préparé par « Faire imprimer », dans le dossier de données de l'app :
-   *  le parcours de commande s'ouvre de lui-même (A1). */
+  /** Préparé pour une commande, dans le dossier de données de l'app. */
   commande?: boolean;
+  /** Le dos de cette commande, préparée seulement : assez épais pour un
+   *  titre (`porte`), le titre de l'album, et les couleurs de Peecho. */
+  dos?: { porte: boolean; texte: string; fond: string; encre: string };
 };
 
 /** Prépare le dossier de la commande : la boîte native choisit un dossier,
@@ -1520,17 +1523,16 @@ export async function preparerDossier(
   }
 }
 
-/** « Faire imprimer » : le même dossier que `preparerDossier`, pour
- *  Cloudprinter, mais sans boîte. Le moteur l'écrit dans le dossier de
- *  données de l'app (`commandes/<nom>`), le remplace à chaque fois, et
- *  n'en rend que le nom. Au harnais, `/__dev/preparer-commande` fait de même
- *  dans le répertoire temporaire. */
+/** Le PDF d'une commande : un seul fichier, couverture comprise, pour la
+ *  reliure choisie, et sans boîte. Le moteur l'écrit dans le dossier de
+ *  données de l'app, le remplace à chaque fois, et n'en rend que le nom. */
 export async function preparerPourCommande(
   title: string,
+  finition: Finition,
   onProgress?: (done: number, total: number) => void,
 ): Promise<Preparation> {
   if (!inTauri) {
-    const res = await fetch("/__dev/preparer-commande", { method: "POST" });
+    const res = await fetch(`/__dev/preparer-commande?finition=${finition}`, { method: "POST" });
     const text = await res.text();
     if (!res.ok) throw new Error(text);
     return JSON.parse(text);
@@ -1541,7 +1543,7 @@ export async function preparerPourCommande(
     if (m && onProgress) onProgress(Number(m[1]), Number(m[2]));
   });
   try {
-    return await invoke<Preparation>("preparer_pour_commande", { titre: title });
+    return await invoke<Preparation>("preparer_pour_commande", { titre: title, finition });
   } finally {
     off();
   }
@@ -1587,11 +1589,12 @@ export async function exportPdf(
 // ---- Commander, par le relais (S-s3) ----------------------------------------
 //
 // Toutes les commandes passent par le moteur, qui seul parle au relais et
-// tient le secret de chaque intention dans `commande.json` : la fenêtre ne
-// reçoit qu'identifiant, mode, état, dernier code et grille. Au harnais,
+// tient dans `commande.json` le secret de chaque commande et l'adresse de sa
+// page de paiement : la fenêtre ne reçoit ni l'un ni l'autre. Les refus sont
+// des mots que `commande.ts::phraseErreur` traduit. Au harnais,
 // `/__dev/relais/*` rejoue un faux relais en mémoire, aucun réseau.
 
-export type Relu = { intentions: IntentionVue[]; erreur: string | null };
+export type Relu = { commandes: CommandeVue[]; erreur: string | null };
 
 async function relaisDev<T>(action: string, corps: object = {}): Promise<T> {
   const res = await fetch(`/__dev/relais/${action}`, {
@@ -1608,9 +1611,18 @@ function relaisAppel<T>(commande: string, action: string, args: Record<string, u
   return inTauri ? invoke<T>(commande, args) : relaisDev<T>(action, args);
 }
 
-/** Les pays ouverts à la commande, ou null quand ce build ne porte aucun
- *  relais : Commander ne s'affiche alors pas. */
-export const relaisPays = () => relaisAppel<Pays[] | null>("relais_pays", "pays");
+/** Les livres ouverts à la commande et leurs pays, ou null quand ce build ne
+ *  porte aucun relais : Commander ne s'affiche alors pas. */
+export const relaisLivres = () => relaisAppel<LivreOuvert[] | null>("relais_livres", "livres");
+
+/** Le prix d'un exemplaire livré dans ce pays. `pages` : les intérieures, le
+ *  moteur y ajoute les deux de la couverture. */
+export const relaisPrix = (format: string, finition: Finition, pages: number, pays: string) =>
+  relaisAppel<Prix>("relais_prix", "prix", { format, finition, pages, pays });
+
+/** Le titre du dos tient-il ? Null s'il tient. Rien ne sort de la machine. */
+export const verifierDos = (texte: string) =>
+  relaisAppel<"caracteres" | "longueur" | null>("verifier_dos", "dos", { texte });
 
 /** Inscrit une adresse et un pays à la liste d'attente hors de France. Le
  *  refus est un mot du moteur (`relais::code_d_attente`), lu par
@@ -1642,43 +1654,38 @@ export const tarifsOfferts = () => relaisAppel<boolean>("tarifs_offerts", "tarif
  *  « Par Booklibre » (`impression.ts`). */
 export const lireTarifs = () => relaisAppel<Tarifs | null>("tarifs_lire", "tarifs");
 
-/** Ouvre une intention pour le dossier préparé et rend sa grille.
- *  `acquitte` : la case qui nomme les pages sous le plancher est cochée ;
- *  les pages elles-mêmes, le moteur les lit dans le dossier préparé. */
-export const relaisCreer = (pays: string, etatRegion: string | null, acquitte: boolean) =>
-  relaisAppel<Offre>("relais_creer", "creer", { pays, etatRegion, acquitte });
+/** Crée la commande du dossier préparé. `acquitte` : la case qui nomme les
+ *  pages sous le plancher est cochée ; les pages, le moteur les lit dans le
+ *  dossier. Rien n'est envoyé encore. */
+export const relaisCreer = (pays: string, langue: string, dos: string, acquitte: boolean) =>
+  relaisAppel<CommandeVue>("relais_creer", "creer", { pays, langue, dos, acquitte });
 
-/** Envoie les deux PDF, le gros d'abord ; la progression arrive en octets. */
-export async function relaisEnvoyer(id: string, onProgres?: (p: Progres) => void): Promise<IntentionVue> {
-  if (!inTauri) return relaisDev<IntentionVue>("envoyer", { id });
+/** Envoie le PDF ; la progression arrive en octets. */
+export async function relaisEnvoyer(id: string, onProgres?: (p: Progres) => void): Promise<void> {
+  if (!inTauri) return relaisDev<void>("envoyer", { id });
   const { listen } = await import("@tauri-apps/api/event");
   const off = await listen<Progres>("relais:progres", (e) => onProgres?.(e.payload));
   try {
-    return await invoke<IntentionVue>("relais_envoyer", { id });
+    await invoke<void>("relais_envoyer", { id });
   } finally {
     off();
   }
 }
 
-/** Ouvre la page de paiement du niveau choisi dans le navigateur du
- *  système. L'URL ne passe jamais par la fenêtre. */
-export const ouvrirPaiement = (id: string, niveau: string) =>
-  relaisAppel<void>("ouvrir_paiement", "payer", { id, niveau });
+/** Ouvre la page de paiement dans le navigateur du système. Son adresse ne
+ *  passe jamais par la fenêtre. `remplacer`, après l'avertissement seulement. */
+export const ouvrirPaiement = (id: string, remplacer: boolean) =>
+  relaisAppel<void>("ouvrir_paiement", "payer", { id, remplacer });
 
-/** Garde le niveau choisi pour une intention, dès le choix. */
-export const relaisNiveau = (id: string, niveau: string) =>
-  relaisAppel<void>("relais_niveau", "niveau", { id, niveau });
+/** « Abandonner », au relais d'abord. Rend la liste, où la commande reste
+ *  tant que sa page peut encore être payée. */
+export const relaisAbandonner = (id: string) => relaisAppel<CommandeVue[]>("relais_abandonner", "abandonner", { id });
 
-/** « Abandonner » : le moteur demande l'abandon au relais (`/abandon`, qui
- *  expire chez Stripe toute page de paiement ouverte), puis oublie
- *  l'intention sur son 200 ou son 404. Rend la liste, ou le code du refus. */
-export const relaisOublier = (id: string) => relaisAppel<IntentionVue[]>("relais_oublier", "oublier", { id });
+/** Retire de la liste une commande finie, sur cette machine seulement. */
+export const relaisRetirer = (id: string) => relaisAppel<CommandeVue[]>("relais_retirer", "retirer", { id });
 
-/** Relit l'état d'une intention, ou de toutes celles qui bougent encore. */
+/** Relit l'état d'une commande, ou de toutes celles qui bougent encore. */
 export const relaisRelire = (id?: string) => relaisAppel<Relu>("relais_relire", "relire", { id: id ?? null });
-
-/** Annule une commande passée. Trop tard, l'erreur porte `trop_tard`. */
-export const relaisAnnuler = (id: string) => relaisAppel<Relu>("relais_annuler", "annuler", { id });
 
 
 // ---- L'aperçu partageable (A-s2) ---------------------------------------------

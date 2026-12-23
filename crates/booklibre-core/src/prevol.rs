@@ -751,6 +751,11 @@ pub fn check_mesure(
     if !profil.pagination_ok(pages_fichier) {
         let multiple = pages_fichier % profil.pas_pagination != 0;
         let decochable = page_decochable(album).filter(|_| profil.pagination_ok(pages_fichier - 2));
+        // Ses bornes comptent la couverture quand il relie un seul fichier ;
+        // les planches qu'on conseille, elles, n'en font pas partie.
+        let couverture = profil.pages_fichier(0);
+        let planches_min = (profil.pages_min - couverture).div_ceil(2);
+        let planches_max = (profil.pages_max - couverture) / 2;
         let mut valeurs = vec![
             ("pages", pages_fichier.to_string()),
             ("imprimeur", profil.nom.into()),
@@ -767,12 +772,12 @@ pub fn check_mesure(
             Some("de colophon") => "pagination.decocher_colophon",
             Some(_) => "pagination.decocher_garde",
             None if pages_fichier < profil.pages_min => {
-                valeurs.push(("planches_min", profil.pages_min.div_ceil(2).to_string()));
+                valeurs.push(("planches_min", planches_min.to_string()));
                 "pagination.ajouter"
             }
             None => {
-                valeurs.push(("planches_min", (profil.pages_min / 2).to_string()));
-                valeurs.push(("planches_max", (profil.pages_max / 2).to_string()));
+                valeurs.push(("planches_min", planches_min.to_string()));
+                valeurs.push(("planches_max", planches_max.to_string()));
                 "pagination.ajuster"
             }
         };
@@ -805,14 +810,11 @@ pub fn check_mesure(
                 // aéré pose moins de photos par planche, donc allonge le livre
                 // sans en ajouter une seule.
                 format!(
-                    "ajoutez des planches ou choisissez un rythme plus aéré : une planche vaut deux pages, il en faut au moins {}",
-                    profil.pages_min.div_ceil(2)
+                    "ajoutez des planches ou choisissez un rythme plus aéré : une planche vaut deux pages, il en faut au moins {planches_min}"
                 )
             } else {
                 format!(
-                    "ajoutez ou retirez des planches : une planche vaut deux pages, il en faut entre {} et {}",
-                    profil.pages_min / 2,
-                    profil.pages_max / 2
+                    "ajoutez ou retirez des planches : une planche vaut deux pages, il en faut entre {planches_min} et {planches_max}"
                 )
             },
             phrase: phrase(code_cause, code_remede, valeurs),
@@ -1545,8 +1547,8 @@ pub fn check_mesure(
                 case_idx: None,
                 src: None,
                 cause: format!(
-                    "le texte de la quatrième passe sous les codes que {} imprime dans les deux \
-                     coins du bas",
+                    "le texte de la quatrième passe sous les codes que {} imprime en bas \
+                     de page",
                     profil.nom
                 ),
                 remede: "raccourcissez le texte de la quatrième, ou réduisez sa taille".into(),
@@ -1565,7 +1567,7 @@ pub fn check_mesure(
                 case_idx: None,
                 src: None,
                 cause: format!(
-                    "{} imprime ses codes dans les deux coins du bas de la quatrième, et ils \
+                    "{} imprime ses codes en bas de la quatrième, et ils \
                      couvriront un coin de la photo",
                     profil.nom
                 ),
@@ -4043,10 +4045,10 @@ mod tests {
         assert!(d.cause.contains("page 41"), "{}", d.cause);
     }
 
-    /// Chez Peecho : le carré 21 seul, une couverture à montrer, et rien sous
+    /// Chez Peecho : trois formats, une couverture à montrer, et rien sous
     /// les codes qu'il imprime en bas de la quatrième.
     #[test]
-    fn peecho_garde_ses_codes_et_son_seul_format() {
+    fn peecho_garde_ses_codes_et_ses_formats() {
         use crate::model::{PhotoQuatrieme, PositionQuatrieme, Slot, TailleQuatrieme};
         let mut dims: HashMap<String, (u32, u32)> = (0..24)
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
@@ -4093,9 +4095,9 @@ mod tests {
         assert!(regles(&texte, pe).contains(&"quatrieme_codes"));
         assert!(!regles(&texte, cp).contains(&"quatrieme_codes"));
 
-        let mut a4 = a.clone();
-        a4.trim_mm = crate::model::Size { w: 210.0, h: 297.0 };
-        let r = check(&a4, pe, &dims, &FichiersPoses::default());
+        let mut ferme = a.clone();
+        ferme.trim_mm = crate::model::Size { w: 300.0, h: 300.0 };
+        let r = check(&ferme, pe, &dims, &FichiersPoses::default());
         assert!(!r.ok, "un format fermé bute");
 
         let mut nue = a.clone();

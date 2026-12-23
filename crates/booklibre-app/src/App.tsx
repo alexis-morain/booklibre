@@ -215,9 +215,9 @@ import { forgetPdfs } from "./raster";
 import { Tourneur } from "./Feuilletage";
 import { chargerReleve } from "./photos";
 import { LegendeQualite } from "./LegendeQualite";
-import { PrixLivre, QuestionAccueil } from "./ChoixImpression";
-import { chargerTarifs, pagesDuLivre, useLimitePages } from "./impression";
-import { BoutonCommander } from "./BoutonCommander";
+import { QuestionAccueil } from "./ChoixImpression";
+import { chargerTarifs } from "./impression";
+import type { Finition } from "./commande";
 import { demoRefus, premierCoupDOeil, prioriserVignettes, texteDemo } from "./demo";
 import { loadThumb, resetThumbs } from "./thumbs";
 import "./styles.css";
@@ -1117,11 +1117,11 @@ export default function App() {
   /** Prepare the order folder for a two-file supplier: the interior, the
    *  cover, their manifest and the sheet, then the check read again on the
    *  files written. The folder is chosen in the native dialog, and its path
-   *  never reaches this side. « Faire imprimer » (`commande`) skips the
-   *  dialog: the engine writes into the app's data folder, and Envoi opens
-   *  the order straight after. */
-  const preparer = useCallback(async (commande = false) => {
-    if (rendering || !hist || !(await ecrire())) return;
+   *  never reaches this side. An order (`livre`, its binding) skips the
+   *  dialog: the engine writes one PDF into the app's data folder, and the
+   *  order screen takes what it returns. Null when nothing was written. */
+  const preparer = useCallback(async (livre: Finition | null): Promise<Preparation | null> => {
+    if (rendering || !hist || !(await ecrire())) return null;
     setRendering(true);
     setStatus(t("export.rendu"));
     setProgresExport(null);
@@ -1136,22 +1136,28 @@ export default function App() {
         dernier = now;
         setStatus(t("export.progress", { done, total }));
       };
-      const p = commande
-        ? await preparerPourCommande(hist.album.title, progres)
+      const p = livre
+        ? await preparerPourCommande(hist.album.title, livre, progres)
         : await preparerDossier(hist.album.title, profil, progres);
       if (p === null) {
         setStatus(t("export.enregistrement.annule"));
-        return;
+        return null;
+      }
+      if (livre) {
+        setStatus(null);
+        return p;
       }
       setPreparation(p);
       setStatus(t("export.dossier", { dossier: p.dossier }));
       setExporte(true);
+      return p;
     } catch (e) {
       if (String(e).includes("export annulé")) {
         setStatus(t("export.annule"));
       } else {
         setError(fault(t("erreur.export"), e));
       }
+      return null;
     } finally {
       setRendering(false);
     }
@@ -2840,7 +2846,6 @@ export default function App() {
   }, [revue, view, album, curation, opened]);
 
   // Hook : avant tout return anticipé (règle des hooks, app-hooks.test.ts).
-  const limitePages = useLimitePages();
 
   // La touche Menu et Maj+F10 ouvrent le menu contextuel de la planche : sans
   // elle, « Couleur du fond… », « Ajouter un décor… » et le reste n'existaient
@@ -3335,7 +3340,6 @@ export default function App() {
         themes={themesDuMoteur}
         onExporter={() => gotoView("envoi")}
         onCommander={commanderOffert ? () => (import.meta.env.VITE_DEMO === "1" ? demoRefus("commande") : gotoView("envoi")) : undefined}
-        limitePages={limitePages}
       />
       {view === "tri" ? (
         <TriView
@@ -3387,7 +3391,8 @@ export default function App() {
           }
           reserveVide={entries.length === 0}
           onExport={() => void regenPdf()}
-          onPrepare={(commande) => void preparer(commande)}
+          onPrepare={() => void preparer(null)}
+          onPreparerLivre={preparer}
           preparation={preparation}
           exporting={rendering}
           exporte={exporte}
@@ -4004,7 +4009,6 @@ function Bar({
   themes,
   onExporter,
   onCommander,
-  limitePages,
 }: {
   album: Album;
   canUndo: boolean;
@@ -4026,7 +4030,6 @@ function Bar({
   /** Absent quand aucun relais n'est compilé : rien n'annonce la commande. */
   onCommander?: () => void;
   /** La limite de pages du relais, `null` tant que la table n'est pas lue. */
-  limitePages: number | null;
 }) {
   const fil: string[] =
     view === "livre"
@@ -4087,11 +4090,9 @@ function Bar({
       {view !== "envoi" && (
         <>
           {onCommander && (
-            <BoutonCommander
-              pages={pagesDuLivre(album)}
-              limite={limitePages}
-              onCommander={onCommander}
-            />
+            <button className="btn-second" onClick={onCommander} title={t("bar.commander.titre")}>
+              {t("bar.commander")}
+            </button>
           )}
           <button className="cta small" onClick={onExporter} title={t("bar.exporter.titre")}>
             {t("bar.exporter")}
@@ -4273,7 +4274,6 @@ function BookFoot({
             </span>
           )}
         </div>
-        <PrixLivre album={album} />
         <LegendeQualite album={album} index={index} onSeek={onSeek} />
       </div>
     </footer>
@@ -4329,7 +4329,6 @@ function PlanchesFoot({
         <p className="foot-line" role="status">
           {status ?? t("planches.hint")}
         </p>
-        <PrixLivre album={album} />
         <LegendeQualite album={album} index={index} onSeek={onSeek} />
       </div>
     </footer>

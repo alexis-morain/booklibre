@@ -130,27 +130,10 @@ describe("la question", () => {
   });
 });
 
-describe("lire une case", () => {
+describe("le livre de l'album", () => {
   it("deux pages par planche", async () => {
     const { pagesDuLivre } = await import("./impression");
     expect(pagesDuLivre({ spreads: new Array(13) as never })).toBe(26);
-  });
-
-  it("la case du nombre de pages, relevée au minimum du produit", async () => {
-    const { prixPour } = await import("./impression");
-    expect(prixPour(TABLE, "carre-21", "FR", 26)).toBe(4650);
-    expect(prixPour(TABLE, "carre-21", "FR", 2)).toBe(4600);
-    expect(prixPour(TABLE, "carre-21", "FR", 27)).toBe(4700);
-  });
-
-  it("rien au-delà de la table, sans prix, sans format ou sans pays livré", async () => {
-    const { prixPour } = await import("./impression");
-    expect(prixPour(TABLE, "carre-21", "FR", 30)).toBeNull();
-    expect(prixPour(TABLE, "carre-21", "FR", 202)).toBeNull();
-    expect(prixPour(TABLE, "carre-21", "BE", 26)).toBeNull();
-    expect(prixPour(TABLE, "paysage-28x21", "FR", 26)).toBeNull();
-    expect(prixPour(TABLE, null, "FR", 26)).toBeNull();
-    expect(prixPour(TABLE, "carre-21", null, 26)).toBeNull();
   });
 
   it("le format se lit par ses cotes", async () => {

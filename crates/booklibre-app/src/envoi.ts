@@ -13,7 +13,9 @@ import type { Relais } from "./commande";
 import { Cle, FR, langue, t } from "./i18n";
 import codes from "./moteur.codes.json";
 
-/** L'imprimeur que l'écran nomme et prépare. */
+/** Le profil dont la commande hérite (`livres.rs` y règle chaque reliure). */
+export const PROFIL_COMMANDE = "peecho";
+/** L'imprimeur que la porte PDF nomme et prépare. */
 export const PROFIL_ENVOI = "cloudprinter";
 /** Le PDF sans contrainte, derrière le lien « Un autre imprimeur ? ». */
 export const PROFIL_LIBRE = "generique";
@@ -50,21 +52,18 @@ export function porteEffective(choisie: Porte | null, relais: Relais | null): Po
   return relais?.etat === "joignable" ? "booklibre" : "pdf";
 }
 
-/** Le bouton de l'écran, qui suit la porte. Par la porte PDF il télécharge :
- *  chez qui relie deux fichiers, le dossier préparé dans une boîte qu'on
- *  choisit ; sinon un seul PDF. Par la porte Booklibre, chez Cloudprinter, il
- *  devient « Faire imprimer » : la préparation se fait sans boîte, dans le
- *  dossier de données, et mène droit à la commande (`commande`). */
-export function actionEnvoi(
-  p: Printer,
-  porte: Porte = "pdf",
-): { prepare: boolean; commande: boolean; texte: string; titre: string } {
-  if (porte === "booklibre" && p.id === PROFIL_ENVOI && p.fichiers === "deux") {
-    return { prepare: true, commande: true, texte: t("envoi.faire_imprimer"), titre: t("envoi.faire_imprimer.titre") };
-  }
+/** La porte ouverte à l'écran. Le PDF sans contrainte est une affaire de la
+ *  porte PDF : y être arrivé l'ouvre, tant qu'on n'a pas choisi l'autre. */
+export function porteOuverte(choisie: Porte | null, relais: Relais | null, profil: string): Porte {
+  return profil === PROFIL_LIBRE && choisie === null ? "pdf" : porteEffective(choisie, relais);
+}
+
+/** Le bouton de la porte PDF : chez qui relie deux fichiers, le dossier
+ *  préparé dans une boîte qu'on choisit ; sinon un seul PDF. */
+export function actionEnvoi(p: Printer): { prepare: boolean; texte: string; titre: string } {
   return p.fichiers === "deux"
-    ? { prepare: true, commande: false, texte: t("envoi.telecharger"), titre: t("envoi.preparer.titre") }
-    : { prepare: false, commande: false, texte: t("envoi.telecharger"), titre: t("envoi.exporter.titre") };
+    ? { prepare: true, texte: t("envoi.telecharger"), titre: t("envoi.preparer.titre") }
+    : { prepare: false, texte: t("envoi.telecharger"), titre: t("envoi.exporter.titre") };
 }
 
 /** Le format d'une page, en centimètres, à la virgule de la langue. */
@@ -74,29 +73,6 @@ export function formatEnCm([w, h]: [number, number]): string {
     return (Number.isInteger(v) ? String(v) : v.toFixed(1)).replace(".", langue() === "fr" ? "," : ".");
   };
   return `${cm(w)} × ${cm(h)} cm`;
-}
-
-const FINITIONS: Record<string, Cle> = {
-  cover_finish_matte: "envoi.papier.finition.matte",
-  cover_finish_gloss: "envoi.papier.finition.gloss",
-  cover_finish_soft_touch: "envoi.papier.finition.soft_touch",
-};
-
-/** Le papier en clair, tiré du profil et jamais de ses codes : le grammage
- *  de la fiche, « couverture rigide » quand le profil cartonne (un rempli
- *  autour des plats), et la finition quand l'app la connaît. Null pour un
- *  profil sans options de commande : c'est l'imprimeur choisi qui décide. */
-export function papierEnClair(p: Printer, grammage: number): string | null {
-  if (!p.commande) return null;
-  const papier = t("envoi.papier.grammage", { g: grammage });
-  if (p.rempli_mm <= 0) return papier;
-  const f = Object.prototype.hasOwnProperty.call(FINITIONS, p.commande.finition)
-    ? FINITIONS[p.commande.finition]
-    : null;
-  const couverture = f
-    ? t("envoi.papier.rigide.finition", { finition: t(f) })
-    : t("envoi.papier.rigide");
-  return `${papier}, ${couverture}`;
 }
 
 /** Une phrase : le dossier est prêt, ou ce que le contrôle relu sur ses
@@ -281,28 +257,14 @@ export function libelleAcquittement(pages: PageSousSeuil[]): string {
   return t(pages.length === 1 ? "envoi.acquittement.un" : "envoi.acquittement", { pages: pagesEnClair(pages) });
 }
 
-/** Une clé par liste de pages : la case se décoche quand elle change. */
-export function cleAcquittement(pages: PageSousSeuil[]): string {
-  return pages.map((p) => `${p.fichier}:${p.page}:${p.ppi}`).join(",");
-}
-
 /** Le verdict vert, avec le compte des photos à vous de voir. */
 export function verdictPret(aVoir: number): string {
   if (aVoir === 0) return t("envoi.pret");
   return aVoir === 1 ? t("envoi.pret.a_voir.un") : t("envoi.pret.a_voir", { n: aVoir });
 }
 
-/** Le bouton d'Envoi. Un refus de l'imprimeur le grise. Sinon, par la porte
- *  PDF, des pages sous le plancher demandent une confirmation qui les nomme ;
- *  par la porte Booklibre, la case qui les nomme doit être cochée. */
-export function boutonEnvoi(e: {
-  ok: boolean;
-  pages: PageSousSeuil[];
-  commande: boolean;
-  acquitte: boolean;
-}): { actif: boolean; confirmer: boolean } {
-  if (!e.ok) return { actif: false, confirmer: false };
-  if (e.pages.length === 0) return { actif: true, confirmer: false };
-  if (e.commande) return { actif: e.acquitte, confirmer: false };
-  return { actif: true, confirmer: true };
+/** Le bouton de la porte PDF. Un refus de l'imprimeur le grise ; des pages
+ *  sous le plancher demandent une confirmation qui les nomme. */
+export function boutonEnvoi(ok: boolean, pages: PageSousSeuil[]): { actif: boolean; confirmer: boolean } {
+  return { actif: ok, confirmer: ok && pages.length > 0 };
 }

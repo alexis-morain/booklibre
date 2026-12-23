@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 /**
  * C-s1 (plan du 15/12, D8) : l'édition Mac App Store commande aussi. Le
  * parcours Commander et la liste d'attente ne lisent jamais la saveur : ils
- * s'affichent dès que le shell rend un relais (`relais_pays`), et c'est
+ * s'affichent dès que le shell rend un relais (`relais_livres`), et c'est
  * `mas.sh` qui décide d'en compiler un. L'aperçu et les tarifs, eux, restent
  * gardés par `saveurMas()` dans `bridge.ts` et `impression.ts`.
  */
@@ -22,7 +22,7 @@ describe("Commander dans l'édition App Store", () => {
   it("les appels du relais ne lisent pas la saveur", () => {
     const src = lire("bridge.ts");
     const debut = src.indexOf("function relaisAppel");
-    const fin = src.indexOf("export const relaisAnnuler");
+    const fin = src.indexOf("export const relaisRelire");
     expect(debut).toBeGreaterThan(0);
     expect(fin).toBeGreaterThan(debut);
     const bloc = src.slice(debut, fin);

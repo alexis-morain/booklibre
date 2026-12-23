@@ -142,10 +142,10 @@ export const PHRASES_EN: Record<string, string> = {
   "quatrieme_deborde.raccourcir":
     "shorten the back-cover text, or make it or its photo smaller",
   quatrieme_codes:
-    "the back-cover text sits under the codes {imprimeur} prints in the two bottom corners",
+    "the back-cover text sits under the codes {imprimeur} prints at the foot of the page",
   "quatrieme_codes.raccourcir": "shorten the back-cover text, or make it smaller",
   quatrieme_codes_photo:
-    "{imprimeur} prints its codes in the two bottom corners of the back cover, and they will cover a corner of the photo",
+    "{imprimeur} prints its codes at the foot of the back cover, and they will cover a corner of the photo",
   "quatrieme_codes_photo.degager": "move the back-cover photo up, or make it smaller",
   quatrieme_zone_sure:
     "the back-cover text or photo enters the {sure_mm} mm safety margin {imprimeur} asks for",
