@@ -419,6 +419,73 @@ pub(crate) fn add_cover_page(
     Ok(())
 }
 
+/// La première de couverture seule, pour une vignette de l'accueil (i4a).
+///
+/// Le même dessin que la feuille imprimée ([`draw_front`]), avec la photo prise
+/// dans le cache de vignettes : aucun original n'est ouvert, donc dix albums se
+/// montrent sans lire dix photos de 12 Mpx, et une photo déplacée ne vide pas
+/// la liste. Sans vignette, le fond et le titre restent.
+///
+/// Un fichier par contenu, sous `.cache` : le nom porte
+/// [`crate::export::empreinte_album`], une retouche en écrit un autre et retire
+/// l'ancien. Rend le chemin du PDF ; la page garde son fond perdu.
+pub fn premiere_pdf(dir: &Path, album: &Album) -> Result<PathBuf> {
+    let cache = dir.join(".cache");
+    let nom = format!(
+        "{PREMIERE}{}.pdf",
+        crate::export::empreinte_album(album).replace(|c: char| !c.is_ascii_alphanumeric(), "")
+    );
+    let cible = cache.join(&nom);
+    if cible.is_file() {
+        return Ok(cible);
+    }
+    let profil = PrinterProfile::par_id("generique").context("profil generique")?;
+    let g = page_geometry(album, profil, Face::Premiere);
+    let cover = album.cover.clone().unwrap_or(Cover {
+        title: album.title.clone(),
+        ..Default::default()
+    });
+    let mut writer = PdfWriter::with_stamp(album, dir, crate::pdfx::stamp());
+    let mut content = String::new();
+    let mut xobjects = lopdf::dictionary! {};
+    let fond = cover.fond_rgb();
+    if let Some(rgb) = fond {
+        aplat(&mut content, &g, rgb);
+    }
+    if let Some(slot) = &cover.photo {
+        if let Some(asset) = crate::build::vignette_de(dir, album, slot) {
+            writer.draw_image(&mut content, &mut xobjects, 0, &asset, &leaf_photo_rect(&g));
+        }
+    }
+    draw_front(
+        &mut content,
+        &mut writer.ecrivain,
+        &g,
+        album,
+        &cover,
+        encre_sur(fond),
+    );
+    writer.add_page(
+        Boxes {
+            media: [g.media_w, g.media_h],
+            trim: g.trim(),
+        },
+        content,
+        xobjects,
+    );
+    std::fs::create_dir_all(&cache)?;
+    for e in std::fs::read_dir(&cache)?.flatten() {
+        if e.file_name().to_string_lossy().starts_with(PREMIERE) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+    writer.save(&cible)?;
+    Ok(cible)
+}
+
+/// Le début du nom des vignettes de couverture, dans `.cache`.
+const PREMIERE: &str = "premiere-";
+
 /// Type on the three panels. Sizes scale with the page so a 30 × 30 album
 /// does not wear a 21 × 21 album's title.
 ///
@@ -902,6 +969,33 @@ mod tests {
             });
         }
         a
+    }
+
+    /// La vignette de l'accueil se rend sans l'original, garde le titre du
+    /// livre, et ne se refait que si l'album change.
+    #[test]
+    fn la_premiere_se_rend_sans_l_original_et_suit_l_album() {
+        let dir = std::env::temp_dir().join(format!("booklibre-premiere-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let mut a = album_de(2);
+        a.cover = Some(Cover {
+            title: "Corse".into(),
+            fond: Some("#204060".into()),
+            photo: Some(crate::model::Slot::new("absente.jpg".into(), [0.5, 0.5])),
+            ..Default::default()
+        });
+        let un = premiere_pdf(&dir, &a).unwrap();
+        let octets = fs::read(&un).unwrap();
+        let doc = lopdf::Document::load_mem(&octets).unwrap();
+        assert_eq!(doc.get_pages().len(), 1);
+        assert_eq!(premiere_pdf(&dir, &a).unwrap(), un);
+
+        a.cover.as_mut().unwrap().title = "Corse, encore".into();
+        let deux = premiere_pdf(&dir, &a).unwrap();
+        assert_ne!(un, deux);
+        assert!(!un.exists(), "l'ancienne vignette s'en va");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// The sheet is twice the page, plus the spine, plus the two hinge

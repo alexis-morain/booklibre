@@ -290,6 +290,34 @@ pub fn abandonner(base: &Path, albums: &Path, dossier: &Path) -> io::Result<bool
     Ok(true)
 }
 
+/// Le dossier de copies que supprimer l'album `album` rend inutile, ou `None`
+/// s'il faut le garder.
+///
+/// La confirmation et l'effacement lisent tous deux cette réponse. Elle n'est
+/// jamais autre chose qu'un enfant direct de `base`, donc jamais un dossier
+/// que la personne a choisi ailleurs ; et un autre album qui y puise, ou dont
+/// on ne sait pas où sont les photos, suffit à le garder.
+pub fn copies_de(base: &Path, albums: &Path, album: &Path) -> Option<PathBuf> {
+    let reel = |p: &Path| fs::canonicalize(p).ok();
+    let base = reel(base)?;
+    let album = reel(album)?;
+    let d = reel(&crate::portable::racine_declaree(&album)?)?;
+    if d.parent() != Some(base.as_path()) || !d.is_dir() {
+        return None;
+    }
+    let sert_ailleurs = fs::read_dir(albums)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.join("album.json").is_file() && reel(p).as_ref() != Some(&album))
+        .any(|p| match crate::portable::racine_declaree(&p) {
+            None => true,
+            // Un dossier de photos qui n'existe plus ne sert à personne ici.
+            Some(r) => reel(&r).is_some_and(|r| r.starts_with(&d) || d.starts_with(&r)),
+        });
+    (!sert_ailleurs).then_some(d)
+}
+
 /// [`abandonner`] tous les dossiers que des choix sans suite ont laissés.
 pub fn balayer(base: &Path, albums: &Path) {
     for e in fs::read_dir(base)
@@ -338,6 +366,51 @@ mod tests {
     impl Drop for Bac {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Supprimer un album n'emporte ses copies que si rien d'autre n'y puise.
+    #[test]
+    fn les_copies_ne_partent_qu_avec_leur_dernier_album() {
+        let b = Bac::neuf("copies");
+        let copies = b.photos().join("2024-07");
+        fs::create_dir_all(&copies).unwrap();
+        let album = |nom: &str, racine: Option<&Path>| {
+            let d = b.albums().join(nom);
+            fs::create_dir_all(&d).unwrap();
+            let corps = match racine {
+                Some(r) => serde_json::json!({ "root": r }),
+                None => serde_json::json!({}),
+            };
+            fs::write(d.join("album.json"), corps.to_string()).unwrap();
+            d
+        };
+        let un = album("un", Some(&copies));
+        let attendu = fs::canonicalize(&copies).unwrap();
+        let copies_de = |a: &Path| super::copies_de(&b.photos(), &b.albums(), a);
+        assert_eq!(copies_de(&un), Some(attendu.clone()));
+
+        let deux = album("deux", Some(&copies));
+        assert_eq!(copies_de(&un), None, "un autre album y puise");
+        fs::remove_dir_all(&deux).unwrap();
+
+        let muet = album("muet", None);
+        assert_eq!(copies_de(&un), None, "un album qui ne dit pas ses photos");
+        fs::remove_dir_all(&muet).unwrap();
+
+        // Ailleurs que dans `Photos`, ou `Photos` lui-même : jamais.
+        let ailleurs = b.0.join("a-moi");
+        fs::create_dir_all(&ailleurs).unwrap();
+        fs::remove_dir_all(&un).unwrap();
+        assert_eq!(copies_de(&album("trois", Some(&ailleurs))), None);
+        fs::remove_dir_all(b.albums().join("trois")).unwrap();
+        assert_eq!(copies_de(&album("quatre", Some(&b.photos()))), None);
+        fs::remove_dir_all(b.albums().join("quatre")).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&ailleurs, b.photos().join("lien")).unwrap();
+            let lie = album("cinq", Some(&b.photos().join("lien")));
+            assert_eq!(copies_de(&lie), None, "un lien qui sort de Photos");
         }
     }
 
