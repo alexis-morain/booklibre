@@ -253,13 +253,23 @@ describe("ce que dit une commande", () => {
     const p = phraseCommande(ETATS[4], "fr");
     expect(p).toContain("En attente de la confirmation de Peecho");
     expect(p).toContain("24 décembre");
-    expect(p).toContain("support@peecho.com");
+    expect(p).toContain("orders@booklibre.app");
   });
 
-  it("sans signal, c'est l'e-mail de Peecho qui fait foi", () => {
-    setLangue("fr");
-    for (const k of [3, 4, 5, 6, 7, 9, 10, 11]) {
-      expect(phraseCommande(ETATS[k], "fr"), ETATS[k].etat).toContain("l’e-mail de Peecho fait foi");
+  it("n'envoie chez Peecho qu'une commande qu'on sait payée", () => {
+    for (const l of ["fr", "en"] as const) {
+      setLangue(l);
+      for (const c of ETATS) expect(phraseCommande(c, l), c.etat).not.toContain("peecho.com");
+      expect(phraseCommande(commande({ etat: "bloquee", suite: null }), l)).toContain("orders@booklibre.app");
+      const payees = [phraseCommande(commande({ etat: "arretee", suite: null }), l), phrasePayee(payee("CANCELLED")), phrasePayee(payee("REFUNDED"))];
+      for (const p of payees) expect(p).toContain("support@peecho.com");
+    }
+  });
+
+  it("sans signal, la preuve d'achat est l'e-mail de Peecho", () => {
+    for (const [l, dit] of [["fr", "l’e-mail de Peecho est votre preuve d’achat"], ["en", "Peecho’s email is your proof of purchase"]] as const) {
+      setLangue(l);
+      for (const k of [3, 5, 6, 7, 9, 10, 11]) expect(phraseCommande(ETATS[k], l), ETATS[k].etat).toContain(dit);
     }
   });
 

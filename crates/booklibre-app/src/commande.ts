@@ -252,7 +252,8 @@ const SUITES: Record<Suite, Cle> = {
 };
 
 /** Où en est une commande que personne n'a payée, à ce que dit le relais.
- *  Jamais « payée » : sans signal, c'est l'e-mail de Peecho qui fait foi. */
+ *  Jamais « payée » : sans signal, la preuve d'achat est l'e-mail de Peecho, et le contact
+ *  est Booklibre, qui ne sait rien du paiement. */
 export function phraseCommande(c: CommandeVue, langue: Lang): string {
   if (c.etat === "abandonnee") {
     return c.payable
