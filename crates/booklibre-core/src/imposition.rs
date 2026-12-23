@@ -139,6 +139,22 @@ pub fn page_simple(album: &Album, cote: Cote, pli_mm: f64) -> PageSimple {
     }
 }
 
+/// La feuille telle que ce fournisseur la reçoit : celle de [`page_simple`],
+/// ou la page finie seule quand il la veut à la rogne exacte. Lue par
+/// l'export et par le prévol, pour qu'ils parlent de la même.
+pub fn feuille(album: &Album, profil: &PrinterProfile, cote: Cote) -> PageSimple {
+    let f = page_simple(album, cote, pli_mm(profil));
+    if !profil.rogne_exacte {
+        return f;
+    }
+    let (w, h) = (album.trim_mm.w, album.trim_mm.h);
+    PageSimple {
+        media_w: w,
+        media_h: h,
+        trim: [0.0, 0.0, w, h],
+    }
+}
+
 /// Which page of the spread an object belongs to.
 ///
 /// By the centre of its box, which is unambiguous because nothing may cross
@@ -243,6 +259,32 @@ pub fn objets_a_gauche(scene: &Scene, g: &SpreadGeometry) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// La rogne exacte ne touche que Peecho : partout ailleurs la feuille est
+    /// celle de `page_simple`, débord compris.
+    #[test]
+    fn la_feuille_ne_perd_son_debord_que_chez_peecho() {
+        let a = Album::new(
+            "Corse",
+            std::path::Path::new("/photos"),
+            crate::model::Size { w: 210.0, h: 210.0 },
+        );
+        for p in PrinterProfile::tous() {
+            for cote in [Cote::Gauche, Cote::Droite] {
+                let f = feuille(&a, p, cote);
+                if p.id == "peecho" {
+                    assert_eq!((f.media_w, f.media_h), (210.0, 210.0));
+                    assert_eq!(f.trim, [0.0, 0.0, 210.0, 210.0]);
+                } else {
+                    let s = page_simple(&a, cote, pli_mm(p));
+                    assert_eq!(
+                        (f.media_w, f.media_h, f.trim),
+                        (s.media_w, s.media_h, s.trim)
+                    );
+                }
+            }
+        }
+    }
     use crate::model::{Size, Slot, Spread};
     use crate::pdf;
 

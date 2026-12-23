@@ -114,6 +114,10 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("quatrieme_deborde.raccourcir", &[]),
     ("quatrieme_zone_sure", &["imprimeur", "sure_mm"]),
     ("quatrieme_zone_sure.reduire", &[]),
+    ("quatrieme_codes", &["imprimeur"]),
+    ("quatrieme_codes.raccourcir", &[]),
+    ("quatrieme_codes_photo", &["imprimeur"]),
+    ("quatrieme_codes_photo.degager", &[]),
     (
         "quatrieme_resolution",
         &["src", "ppi", "imprimeur", "min_ppi"],
@@ -172,6 +176,8 @@ pub const REGLES: &[&str] = &[
     "objet_pli",
     "pagination",
     "police_desaccord",
+    "quatrieme_codes",
+    "quatrieme_codes_photo",
     "quatrieme_deborde",
     "quatrieme_resolution",
     "quatrieme_zone_sure",
@@ -699,12 +705,7 @@ pub fn check_mesure(
     // not have, and their bounds are written against that total. Two is also
     // the number that has to be declared at the order, and Prodigi puts an
     // order on hold when it disagrees with the file.
-    let pages_fichier = pages
-        + if profil.fichiers == Fichiers::Un {
-            2
-        } else {
-            0
-        };
+    let pages_fichier = profil.pages_fichier(pages);
 
     // 0. Le format. Chez qui l'app commande, un format sans produit ne se
     // relie nulle part : le 13/10 un 28 × 21 se préparait vert pour
@@ -712,10 +713,16 @@ pub fn check_mesure(
     // à retirer : le seul geste est de changer de format, et il se dit avant
     // tout le reste. Ailleurs on ne sait pas quels produits existent, donc on
     // se tait plutôt que d'inventer un refus.
+    let format = crate::format::nom(album.trim_mm);
     let produit = profil
         .commande
-        .and_then(|_| crate::commande::produit_pour(&crate::format::nom(album.trim_mm)));
-    if profil.commande.is_some() && produit.is_none() {
+        .and_then(|_| crate::commande::produit_pour(&format));
+    let refuse = if profil.commande.is_some() {
+        produit.is_none()
+    } else {
+        !profil.formats.is_empty() && !profil.formats.contains(&format.as_str())
+    };
+    if refuse {
         let (w, h) = (
             format!("{:.0}", album.trim_mm.w),
             format!("{:.0}", album.trim_mm.h),
@@ -1391,8 +1398,9 @@ pub fn check_mesure(
     // le raster : une couverture sans photo sort blanche, qu'elle ait un
     // titre ou non, et chez qui relie deux fichiers c'est un fichier qu'on
     // envoie. Ailleurs la couverture voyage dans l'intérieur, la même
-    // frontière que `fichier_couverture`.
-    if profil.fichiers == Fichiers::Deux {
+    // frontière que `fichier_couverture`, sauf chez qui une commande part
+    // avec elle.
+    if profil.se_prepare() {
         let photo = album.cover.as_ref().and_then(|c| c.photo.as_ref());
         if photo.is_none() {
             let titree = album
@@ -1431,35 +1439,37 @@ pub fn check_mesure(
     // 6 mm rate le pli de plus que sa propre hauteur. Un dos nu est un livre
     // légitime, donc c'est un avertissement ; le taire serait laisser partir
     // une tranche vide sans que personne l'ait choisi.
-    if profil.fichiers == Fichiers::Deux {
-        if let Some(spine) = &cg.spine {
-            if spine.w < cover::SPINE_TEXT_MIN_MM {
-                defauts.push(Defaut {
-                    regle: "dos_nu",
-                    bloquant: false,
-                    planche: None,
-                    case_idx: None,
-                    src: None,
-                    cause: format!(
-                        "le dos fait {:.1} mm : sous {:.0} mm il ne porte pas de titre, la tranche \
-                         sortira nue",
-                        spine.w,
-                        cover::SPINE_TEXT_MIN_MM
-                    ),
-                    remede: "ajoutez des planches : le dos s'épaissit avec le livre, et le \
-                             titre s'y pose tout seul"
-                        .into(),
-                    phrase: phrase(
-                        "dos_nu",
-                        "dos_nu.ajouter",
-                        vec![
-                            ("dos_mm", format!("{:.1}", spine.w)),
-                            ("min_mm", format!("{:.0}", cover::SPINE_TEXT_MIN_MM)),
-                        ],
-                    ),
-                });
-            }
-        }
+    // Chez qui fabrique le dos, il se lit dans ses propres relevés.
+    let dos = if profil.fichiers == Fichiers::Deux {
+        cg.spine.as_ref().map(|s| (s.w, cover::SPINE_TEXT_MIN_MM))
+    } else {
+        profil
+            .dos_mesure
+            .and_then(|d| Some((d.mm(pages_fichier)?, d.titre_min_mm)))
+    };
+    if let Some((dos_mm, min_mm)) = dos.filter(|(mm, min)| mm < min) {
+        defauts.push(Defaut {
+            regle: "dos_nu",
+            bloquant: false,
+            planche: None,
+            case_idx: None,
+            src: None,
+            cause: format!(
+                "le dos fait {dos_mm:.1} mm : sous {min_mm:.0} mm il ne porte pas de titre, la \
+                 tranche sortira nue"
+            ),
+            remede: "ajoutez des planches : le dos s'épaissit avec le livre, et le titre s'y pose \
+                     tout seul"
+                .into(),
+            phrase: phrase(
+                "dos_nu",
+                "dos_nu.ajouter",
+                vec![
+                    ("dos_mm", format!("{dos_mm:.1}")),
+                    ("min_mm", format!("{min_mm:.0}")),
+                ],
+            ),
+        });
     }
 
     // La quatrième (1.2-d) : sa photo, son texte, dans la page que ce
@@ -1518,6 +1528,52 @@ pub fn check_mesure(
                         ("imprimeur", profil.nom.into()),
                         ("sure_mm", format!("{:.1}", profil.safe_mm)),
                     ],
+                ),
+            });
+        }
+        // Les codes de l'imprimeur s'impriment par-dessus. Un texte qu'ils
+        // couvrent est perdu, donc la règle bute ; une photo reste une photo,
+        // un coin en moins, et c'est à l'auteur de voir.
+        let (texte, photo) = profil
+            .codes_quatrieme
+            .map_or((false, false), |z| q.sous_les_codes(&panneau, &z));
+        if texte {
+            defauts.push(Defaut {
+                regle: "quatrieme_codes",
+                bloquant: true,
+                planche: None,
+                case_idx: None,
+                src: None,
+                cause: format!(
+                    "le texte de la quatrième passe sous les codes que {} imprime dans les deux \
+                     coins du bas",
+                    profil.nom
+                ),
+                remede: "raccourcissez le texte de la quatrième, ou réduisez sa taille".into(),
+                phrase: phrase(
+                    "quatrieme_codes",
+                    "quatrieme_codes.raccourcir",
+                    vec![("imprimeur", profil.nom.into())],
+                ),
+            });
+        }
+        if photo {
+            defauts.push(Defaut {
+                regle: "quatrieme_codes_photo",
+                bloquant: false,
+                planche: None,
+                case_idx: None,
+                src: None,
+                cause: format!(
+                    "{} imprime ses codes dans les deux coins du bas de la quatrième, et ils \
+                     couvriront un coin de la photo",
+                    profil.nom
+                ),
+                remede: "remontez la photo de la quatrième, ou réduisez-la".into(),
+                phrase: phrase(
+                    "quatrieme_codes_photo",
+                    "quatrieme_codes_photo.degager",
+                    vec![("imprimeur", profil.nom.into())],
                 ),
             });
         }
@@ -1901,9 +1957,8 @@ fn pages_attendues(
         v.push(feuillet(cover::Face::Premiere));
     }
     if profil.pages_simples {
-        let pli = imposition::pli_mm(profil);
         let simple = |cote| {
-            let p = imposition::page_simple(album, cote, pli);
+            let p = imposition::feuille(album, profil, cote);
             [p.media_w, p.media_h]
         };
         for i in 0..album.spreads.len() {
@@ -3744,8 +3799,28 @@ mod tests {
         // 24 planches : 9,24 mm, le titre tient.
         assert!(nu(24).is_none());
 
-        // Et la question ne se pose pas chez qui fabrique son dos lui-même :
-        // il n'y a pas de feuille à plat à décrire.
+        // Chez qui fabrique le dos mais en donne l'épaisseur, l'avertissement
+        // suit ses relevés et son seuil : 8 mm compris chez Peecho, donc
+        // jamais dans les bornes du rigide.
+        let pe = PrinterProfile::par_id("peecho").unwrap();
+        let nu_pe = |p: &'static PrinterProfile, n: usize| {
+            check(&album_de(n, 3.0), p, &dims, &FichiersPoses::default())
+                .defauts
+                .into_iter()
+                .find(|d| d.regle == "dos_nu")
+        };
+        assert!(nu_pe(pe, 11).is_none(), "24 pages, 8 mm");
+        let mut mince = pe.clone();
+        mince.dos_mesure = Some(crate::printer::DosMesure {
+            points: &[(20, 7.0), (24, 8.0)],
+            titre_min_mm: 8.0,
+        });
+        let mince: &PrinterProfile = Box::leak(Box::new(mince));
+        let d = nu_pe(mince, 9).expect("20 pages, 7 mm");
+        assert!(!d.bloquant && d.cause.contains("7.0"), "{}", d.cause);
+        assert!(nu_pe(mince, 11).is_none());
+
+        // Et la question ne se pose pas chez qui n'en dit rien.
         let r = check(
             &album_de(12, 0.0),
             PrinterProfile::par_id("prodigi").unwrap(),
@@ -3966,6 +4041,66 @@ mod tests {
             .unwrap();
         assert!(d.bloquant);
         assert!(d.cause.contains("page 41"), "{}", d.cause);
+    }
+
+    /// Chez Peecho : le carré 21 seul, une couverture à montrer, et rien sous
+    /// les codes qu'il imprime en bas de la quatrième.
+    #[test]
+    fn peecho_garde_ses_codes_et_son_seul_format() {
+        use crate::model::{PhotoQuatrieme, PositionQuatrieme, Slot, TailleQuatrieme};
+        let mut dims: HashMap<String, (u32, u32)> = (0..24)
+            .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
+            .collect();
+        dims.insert("couverture.jpg".into(), (6000, 6000));
+        dims.insert("dos.jpg".into(), (6000, 6000));
+        let pe = PrinterProfile::par_id("peecho").unwrap();
+        let toutes = |a: &Album, p, bloquant| -> Vec<&'static str> {
+            check(a, p, &dims, &FichiersPoses::default())
+                .defauts
+                .into_iter()
+                .filter(|d| d.bloquant == bloquant)
+                .map(|d| d.regle)
+                .collect()
+        };
+        let regles = |a: &Album, p| toutes(a, p, true);
+        let mut a = album_de(24, 3.0);
+        let photo = |position| {
+            Some(PhotoQuatrieme {
+                photo: Slot::new("dos.jpg".into(), [0.5, 0.5]),
+                position,
+                taille: TailleQuatrieme::Grande,
+            })
+        };
+        a.cover.as_mut().unwrap().back_photo = photo(PositionQuatrieme::Haut);
+        assert!(regles(&a, pe).is_empty(), "{:?}", regles(&a, pe));
+
+        let mut bas = a.clone();
+        bas.cover.as_mut().unwrap().back_photo = photo(PositionQuatrieme::Bas);
+        assert!(regles(&bas, pe).is_empty(), "une photo reste possible");
+        assert!(toutes(&bas, pe, false).contains(&"quatrieme_codes_photo"));
+        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        assert!(!toutes(&bas, cp, false).contains(&"quatrieme_codes_photo"));
+
+        // Le texte par défaut, centré dans la page, reste loin des coins ; un
+        // long texte descend dessous, et lui bute.
+        let mut texte = album_de(24, 3.0);
+        let c = texte.cover.as_mut().unwrap();
+        c.back_photo = None;
+        c.back_text = "Trois semaines sur le sentier, puis la mer.".into();
+        assert!(regles(&texte, pe).is_empty());
+        texte.cover.as_mut().unwrap().back_text =
+            "Trois semaines sur le sentier, puis la mer. ".repeat(100);
+        assert!(regles(&texte, pe).contains(&"quatrieme_codes"));
+        assert!(!regles(&texte, cp).contains(&"quatrieme_codes"));
+
+        let mut a4 = a.clone();
+        a4.trim_mm = crate::model::Size { w: 210.0, h: 297.0 };
+        let r = check(&a4, pe, &dims, &FichiersPoses::default());
+        assert!(!r.ok, "un format fermé bute");
+
+        let mut nue = a.clone();
+        nue.cover = None;
+        assert!(regles(&nue, pe).contains(&"couverture_vide"));
     }
 
     /// La couverture ne se contrôle que chez qui en attend une. Chez un

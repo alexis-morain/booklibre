@@ -199,7 +199,7 @@ struct Recherche {
 struct Prevol {
     /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
-    /// Printer profile: cloudprinter (default), prodigi, lulu, generique.
+    /// Printer profile: cloudprinter (default), peecho, prodigi, lulu, generique.
     profile: Option<String>,
 }
 

@@ -58,6 +58,10 @@ pub const PHRASES_EN: &[(&str, &str)] = &[
     ("couverture_vide.choisir", "choose a photo in Cover"),
     ("quatrieme_deborde", "{n} line(s) of the back cover do not fit on the page: they leave the panel, run onto the photo or do not print"),
     ("quatrieme_deborde.raccourcir", "shorten the back-cover text, or make it or its photo smaller"),
+    ("quatrieme_codes", "the back-cover text sits under the codes {imprimeur} prints in the two bottom corners"),
+    ("quatrieme_codes.raccourcir", "shorten the back-cover text, or make it smaller"),
+    ("quatrieme_codes_photo", "{imprimeur} prints its codes in the two bottom corners of the back cover, and they will cover a corner of the photo"),
+    ("quatrieme_codes_photo.degager", "move the back-cover photo up, or make it smaller"),
     ("quatrieme_zone_sure", "the back-cover text or photo enters the {sure_mm} mm safety margin {imprimeur} asks for"),
     ("quatrieme_zone_sure.reduire", "make the back-cover text smaller, or break the overlong word"),
     ("quatrieme_resolution", "{src} would print at {ppi} ppi on the back cover, {imprimeur} requires {min_ppi}"),
@@ -98,6 +102,14 @@ pub const TEXTES_EN: &[(&str, &str)] = &[
     (
         "leur zone sûre est une recommandation à fourchette, « at least 7-10 mm », donnée à propos de la couverture : les 7 mm retenus en sont le bas, et aucun de leurs deux gabarits n'en dessine une",
         "their safe zone is a recommendation with a range, “at least 7-10 mm”, given about the cover: the 7 mm kept here is its low end, and neither of their two templates draws one",
+    ),
+    (
+        "aucun livre imprimé encore reçu de cet imprimeur : la rogne et le dos restent à juger sur un exemplaire",
+        "no printed book received from this printer yet: the trim and the spine are still to be judged on a copy",
+    ),
+    (
+        "il fabrique le dos lui-même : 8 mm à 24 pages, 10 à 48, 13 à 100, 28 à 300, mesurés dans son bac à sable",
+        "it makes the spine itself: 8 mm at 24 pages, 10 at 48, 13 at 100, 28 at 300, measured in its sandbox",
     ),
     (
         "profil non testé : aucune commande passée chez eux",

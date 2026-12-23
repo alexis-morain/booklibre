@@ -24,6 +24,10 @@ sur la page des releases.
 - Order in the Mac App Store edition: the Store version now has Order and the waiting list, on the
   same relay as the download, paid on Stripe Checkout in the browser (a printed book is a physical
   good, guideline 3.1.3(e)). The price table and the shareable preview stay out of the Store.
+- A `peecho` printer profile for the 21 × 21 cm hardcover, in the command line and the MCP server:
+  one PDF with the front cover first and the back cover last, every page at its exact trim, the
+  spine made by the printer. The preflight stops a back-cover text that would sit under the
+  printer's codes and warns when a photo does.
 - A waiting list for countries outside France: under the country choice in Order (and on its own
   when France is the only country), "Not in France? Leave your address and we will write when
   delivery opens in your country." opens a country list, an email field and a Send button. The

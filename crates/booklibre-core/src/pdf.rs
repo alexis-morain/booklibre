@@ -2063,13 +2063,26 @@ impl PdfWriter {
         spread: &Spread,
         assets: &[JpegAsset],
         cote: crate::imposition::Cote,
-        pli_mm: f64,
+        profil: &crate::printer::PrinterProfile,
     ) -> Result<()> {
+        let pli_mm = crate::imposition::pli_mm(profil);
         let scene = self.scene_de(spread);
         let objets = crate::imposition::page(&scene, cote, &self.geom, pli_mm);
         let f = crate::imposition::page_simple(album, cote, pli_mm);
         let fonds = Fonds::page(spread, cote, [f.media_w, f.media_h]);
-        let (content, xobjects) = self.dessiner(&objets, assets, &spread.objets, &fonds);
+        let (mut content, xobjects) = self.dessiner(&objets, assets, &spread.objets, &fonds);
+        // À la rogne exacte, la page est dessinée comme ailleurs puis glissée
+        // d'un bloc : le coin de la page finie vient à l'origine, et le débord
+        // tombe hors de la feuille, qui le coupe.
+        if profil.rogne_exacte {
+            let pt = |mm: f64| -mm * 72.0 / 25.4;
+            content = format!(
+                "q 1 0 0 1 {:.4} {:.4} cm\n{content}Q\n",
+                pt(f.trim[0]),
+                pt(f.trim[1])
+            );
+        }
+        let f = crate::imposition::feuille(album, profil, cote);
         self.add_page(
             Boxes {
                 media: [f.media_w, f.media_h],
@@ -2086,8 +2099,13 @@ impl PdfWriter {
     /// A page with no ink, and not the absence of a page: the block has to
     /// come out even, and a book whose last leaf is missing its back is a book
     /// bound one page short.
-    pub fn add_page_blanche(&mut self, album: &Album, cote: crate::imposition::Cote, pli_mm: f64) {
-        let f = crate::imposition::page_simple(album, cote, pli_mm);
+    pub fn add_page_blanche(
+        &mut self,
+        album: &Album,
+        cote: crate::imposition::Cote,
+        profil: &crate::printer::PrinterProfile,
+    ) {
+        let f = crate::imposition::feuille(album, profil, cote);
         self.add_page(
             Boxes {
                 media: [f.media_w, f.media_h],
@@ -3584,9 +3602,11 @@ mod tests {
         let stamp =
             chrono::TimeZone::with_ymd_and_hms(&chrono::Local, 2026, 11, 29, 11, 0, 0).unwrap();
         let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
+        let cp = crate::printer::PrinterProfile::par_id("cloudprinter").unwrap();
         let pli_mm = 3.0;
+        assert_eq!(crate::imposition::pli_mm(cp), pli_mm);
         for cote in [Cote::Gauche, Cote::Droite] {
-            w.add_page_simple(&album, &album.spreads[0], &[], cote, pli_mm)
+            w.add_page_simple(&album, &album.spreads[0], &[], cote, cp)
                 .unwrap();
         }
         let (flux, _) = ecrit_et_relit(w);

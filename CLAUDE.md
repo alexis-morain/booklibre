@@ -1034,6 +1034,20 @@ jamais dans un `match` sur l'identifiant. MD5 et SHA-256 sont écrits à la main
 crate de hachage et n'en gagne pas. Le chemin du dossier reste dans `AppState`
 (`montrer_dossier_prepare`), le front n'en reçoit que le nom.
 
+**Peecho est le profil d'un seul fichier** (`printer.rs`, `peecho` ; carré 21 seul, `formats`) :
+première page la couverture avant, dernière la quatrième, l'intérieur entre les deux, dos
+fabriqué par Peecho (`Dos::Fourni`, `cover::dos_fourni` rend son titre, son fond et son encre).
+`rogne_exacte` fait sortir **toutes** les pages à 210 × 210 mm, sans fond perdu ni décalage
+gauche/droite : `imposition::feuille` est la seule cote, lue par l'export et par le prévol.
+Les bornes de pages se comptent sur le fichier entier, couverture comprise. Règles à lui :
+`quatrieme_codes` bloque un texte sous les deux zones de codes-barres de la quatrième,
+`quatrieme_codes_photo` avertit pour la photo. Ses codes de la dernière page intérieure tombent
+sur notre blanche en queue. `dos_mesure` porte l'épaisseur relevée du dos, interpolée et jamais
+extrapolée, et son seuil de titre (8 mm compris, contre `SPINE_TEXT_MIN_MM` ailleurs).
+`preparer` lui écrit `album-print.pdf`, `export.json` et `fiche.txt`, sans `album-cover.pdf`.
+Un livre rigide de Peecho reçoit deux feuilles de garde blanches **qu'on ne met pas dans le PDF** :
+notre page 2 y tombe à droite, l'avant-dernière à gauche, c'est l'imposition de `ordre`.
+
 **Par la porte Booklibre, le bouton s'appelle « Faire imprimer »** (A1,
 `envoi.ts::actionEnvoi(p, "booklibre")`) : `preparer_pour_commande(titre)`, le même
 `export::preparer` sous Cloudprinter, **sans boîte ni Finder**, dans

@@ -848,6 +848,10 @@ export const FR = {
     "Le texte de la quatrième ne tient pas dans la page : raccourcissez-le, ou réduisez-le ou sa photo.",
   "envoi.simple.quatrieme_resolution":
     "La photo de la quatrième est trop petite pour son cadre : choisissez-en une autre, ou un cadre plus petit.",
+  "envoi.simple.quatrieme_codes":
+    "Le texte de la quatrième passe sous les codes de l’imprimeur : ils le couvriraient.",
+  "envoi.simple.quatrieme_codes_photo":
+    "Les codes de l’imprimeur couvriront un coin de la photo de la quatrième.",
   "envoi.simple.quatrieme_zone_sure":
     "Le texte de la quatrième frôle la coupe : il risque d’être rogné.",
   "envoi.simple.police_desaccord":
@@ -2442,6 +2446,10 @@ export const EN: Record<Cle, string> = {
     "The back-cover text does not fit on the page: shorten it, or make it or its photo smaller.",
   "envoi.simple.quatrieme_resolution":
     "The back-cover photo is too small for its frame: choose another one, or a smaller frame.",
+  "envoi.simple.quatrieme_codes":
+    "The back-cover text sits under the printer’s codes: they would cover it.",
+  "envoi.simple.quatrieme_codes_photo":
+    "The printer’s codes will cover a corner of the back-cover photo.",
   "envoi.simple.quatrieme_zone_sure": "The back-cover text sits close to the trim: it may be cut off.",
   "envoi.defaut.planche": "Spread {n}",
   "envoi.resolution.tete":

@@ -260,6 +260,111 @@
     {
       "panels": [
         [
+          0.0,
+          210.0
+        ],
+        [
+          210.0,
+          210.0
+        ]
+      ],
+      "photo": [
+        210.0,
+        210.0
+      ],
+      "profil": "peecho",
+      "profil_cotes": {
+        "bas": 0.0,
+        "debord": 0.0,
+        "dos": {
+          "mode": "fourni"
+        },
+        "ext": 0.0,
+        "fichiers": "un",
+        "haut": 0.0,
+        "mors": 0.0,
+        "rempli": 0.0
+      },
+      "sheet": [
+        420.0,
+        210.0
+      ],
+      "spine": 0.0,
+      "spreads": 12
+    },
+    {
+      "panels": [
+        [
+          0.0,
+          210.0
+        ],
+        [
+          210.0,
+          210.0
+        ]
+      ],
+      "photo": [
+        210.0,
+        210.0
+      ],
+      "profil": "peecho",
+      "profil_cotes": {
+        "bas": 0.0,
+        "debord": 0.0,
+        "dos": {
+          "mode": "fourni"
+        },
+        "ext": 0.0,
+        "fichiers": "un",
+        "haut": 0.0,
+        "mors": 0.0,
+        "rempli": 0.0
+      },
+      "sheet": [
+        420.0,
+        210.0
+      ],
+      "spine": 0.0,
+      "spreads": 48
+    },
+    {
+      "panels": [
+        [
+          0.0,
+          210.0
+        ],
+        [
+          210.0,
+          210.0
+        ]
+      ],
+      "photo": [
+        210.0,
+        210.0
+      ],
+      "profil": "peecho",
+      "profil_cotes": {
+        "bas": 0.0,
+        "debord": 0.0,
+        "dos": {
+          "mode": "fourni"
+        },
+        "ext": 0.0,
+        "fichiers": "un",
+        "haut": 0.0,
+        "mors": 0.0,
+        "rempli": 0.0
+      },
+      "sheet": [
+        420.0,
+        210.0
+      ],
+      "spine": 0.0,
+      "spreads": 96
+    },
+    {
+      "panels": [
+        [
           3.0,
           210.0
         ],

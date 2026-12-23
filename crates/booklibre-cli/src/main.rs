@@ -206,7 +206,8 @@ struct Cli {
     /// l'écran Envoi : album-print.pdf, album-cover.pdf, export.json et
     /// fiche.txt dans DOSSIER, jamais à côté de l'album, puis le prévol relu
     /// sur ces fichiers-là. Imprime le rapport, sort en échec sur un
-    /// bloquant. Seulement chez qui relie deux fichiers.
+    /// bloquant. Chez qui relie deux fichiers, et chez Peecho, sans
+    /// album-cover.pdf.
     #[arg(long, value_name = "DOSSIER")]
     preparer: Option<PathBuf>,
 
@@ -275,7 +276,7 @@ struct Cli {
     essai: bool,
 
     /// Printer profile the export and the preflight read: cloudprinter,
-    /// prodigi, lulu, generique.
+    /// peecho, prodigi, lulu, generique.
     #[arg(long, default_value = booklibre_core::printer::PROFIL_DEFAUT, value_name = "ID")]
     profil: String,
 

@@ -479,6 +479,52 @@ pub fn titre_du_livre(album: &Album) -> &str {
     }
 }
 
+/// Le dos que l'imprimeur compose lui-même : un titre, la couleur du dos et
+/// celle des lettres, toutes deux `#rrggbb`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct DosFourni {
+    pub texte: String,
+    pub fond: String,
+    pub encre: String,
+}
+
+/// Le dos chez qui le fabrique : le titre du livre en NFC, sans contrôle ni
+/// marque de sens d'écriture, espaces repliés, jamais coupé ; vide quand le
+/// dos est trop mince pour le porter. Le fond et l'encre sont ceux de la
+/// couverture ; sur un fond moyen où aucune des deux encres du livre ne tient
+/// le contraste, le noir ou le blanc, le plus lisible des deux.
+pub fn dos_fourni(album: &Album, profil: &PrinterProfile) -> DosFourni {
+    use unicode_normalization::UnicodeNormalization;
+    let propre: String = titre_du_livre(album)
+        .nfc()
+        .map(|c| if c.is_whitespace() { ' ' } else { c })
+        .filter(|c| {
+            !c.is_control()
+                && !matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}'
+                    | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .collect();
+    let replie = propre.split_whitespace().collect::<Vec<_>>().join(" ");
+    let pages = profil.pages_fichier(album.spreads.len() * 2);
+    let porte = profil.dos_mesure.is_none_or(|d| d.porte_titre(pages));
+    let (noir, blanc) = ([0.0; 3], [1.0; 3]);
+    let choisi = album.cover.as_ref().and_then(Cover::fond_rgb);
+    let fond = choisi.unwrap_or(blanc);
+    let mut encre = encre_sur(choisi);
+    if couleur::contraste(fond, encre) < couleur::CONTRASTE_MIN {
+        encre = couleur::encre_lisible(fond, noir, blanc);
+    }
+    let hex = |c: [f64; 3]| {
+        let [r, v, b] = c.map(|x| (x * 255.0).round() as u8);
+        format!("#{r:02x}{v:02x}{b:02x}")
+    };
+    DosFourni {
+        texte: if porte { replie } else { String::new() },
+        fond: hex(fond),
+        encre: hex(encre),
+    }
+}
+
 /// The title of the album, whether or not the cover editor has been opened.
 fn cover_title<'a>(album: &'a Album, cover: &'a Cover) -> &'a str {
     if cover.title.is_empty() {
@@ -672,6 +718,38 @@ impl Quatrieme {
             }
         }
         (dehors + self.coupees, zone)
+    }
+}
+
+impl Quatrieme {
+    /// Ce qui passe sous un des codes que l'imprimeur pose dans les coins du
+    /// bas : le texte, puis la photo.
+    pub fn sous_les_codes(
+        &self,
+        panneau: &Rect,
+        codes: &crate::printer::CodesQuatrieme,
+    ) -> (bool, bool) {
+        let mm = self.taille_pt * PT_TO_MM;
+        let touche = |x0: f64, x1: f64, y0: f64| {
+            let sous = |[w, h]: [f64; 2], gauche: bool| {
+                y0 < panneau.y + h
+                    && if gauche {
+                        x0 < panneau.x + w
+                    } else {
+                        x1 > panneau.x + panneau.w - w
+                    }
+            };
+            sous(codes.gauche_mm, true) || sous(codes.droite_mm, false)
+        };
+        (
+            self.lignes
+                .iter()
+                .filter(|l| !l.texte.is_empty())
+                .any(|l| touche(l.x, l.x + l.largeur, l.y - mm * ENCRE_BAS)),
+            self.cadre
+                .as_ref()
+                .is_some_and(|c| touche(c.x, c.x + c.w, c.y)),
+        )
     }
 }
 
@@ -902,6 +980,58 @@ mod tests {
             });
         }
         a
+    }
+
+    /// Le titre part tel que l'API de l'imprimeur l'accepte : composé, sans
+    /// contrôle ni marque de sens, et jamais coupé en silence.
+    #[test]
+    fn le_dos_fourni_porte_un_titre_propre() {
+        let pe = PrinterProfile::par_id("peecho").unwrap();
+        let mut a = album_de(12);
+        a.title = "  Ete\u{301}\n\u{202e}2013\u{7} ".into();
+        let d = dos_fourni(&a, pe);
+        assert_eq!(d.texte, "Eté 2013");
+        a.title = "é".repeat(80);
+        assert_eq!(dos_fourni(&a, pe).texte, a.title);
+    }
+
+    /// Le fond et l'encre du dos sont ceux de la couverture, muet compris ;
+    /// sur un fond moyen, l'encre passe au noir ou au blanc.
+    #[test]
+    fn le_dos_fourni_porte_un_fond_et_une_encre_lisible() {
+        let pe = PrinterProfile::par_id("peecho").unwrap();
+        let sur = |fond: Option<&str>| {
+            let mut a = album_de(12);
+            a.cover = Some(Cover {
+                fond: fond.map(Into::into),
+                ..Default::default()
+            });
+            let d = dos_fourni(&a, pe);
+            let c = |s: &str| couleur::parse(s).unwrap();
+            assert!(couleur::contraste(c(&d.fond), c(&d.encre)) >= couleur::CONTRASTE_MIN);
+            (d.fond, d.encre)
+        };
+        let paire = |f: &str, e: &str| (f.to_string(), e.to_string());
+        assert_eq!(sur(None), paire("#ffffff", "#333029"));
+        assert_eq!(sur(Some("#f3ead8")), paire("#f3ead8", "#333029"));
+        assert_eq!(sur(Some("#1a1a1a")), paire("#1a1a1a", "#fcf7f0"));
+        assert_eq!(sur(Some("#777777")), paire("#777777", "#000000"));
+    }
+
+    /// Le plus mince des rigides, 24 pages au fichier et 8 mm, porte son
+    /// titre ; hors des relevés, le dos part muet.
+    #[test]
+    fn le_dos_fourni_se_tait_quand_il_est_trop_mince() {
+        let pe = PrinterProfile::par_id("peecho").unwrap();
+        let a = |planches| {
+            let mut a = album_de(planches);
+            a.title = "Corse".into();
+            dos_fourni(&a, pe).texte
+        };
+        assert_eq!(a(11), "Corse");
+        assert_eq!(a(10), "");
+        assert_eq!(a(149), "Corse");
+        assert_eq!(a(150), "");
     }
 
     /// The sheet is twice the page, plus the spine, plus the two hinge

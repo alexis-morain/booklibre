@@ -176,6 +176,8 @@ export const DESTINATIONS: Record<string, Destination> = {
   police_desaccord: "ici",
   quatrieme_deborde: "couverture",
   quatrieme_resolution: "couverture",
+  quatrieme_codes: "couverture",
+  quatrieme_codes_photo: "couverture",
   quatrieme_zone_sure: "couverture",
   resolution: "planche",
   zone_sure: "planche",

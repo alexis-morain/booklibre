@@ -221,7 +221,7 @@ pub fn preparer(
     cancel: crate::print::CancelFlag,
 ) -> Result<Preparation> {
     anyhow::ensure!(
-        profil.fichiers == crate::printer::Fichiers::Deux,
+        profil.se_prepare(),
         "{} relie un seul fichier : le dossier prêt ne sert que chez qui attend deux fichiers",
         profil.nom
     );
@@ -236,15 +236,20 @@ pub fn preparer(
         cancel,
     )?;
     noter(dest, &album, LIVRAISON_INTERIEUR, profil.id)?;
-    progress("cover: couverture");
-    crate::cover::render_cover_pdf(dir, profil, &dest.join(LIVRAISON_COUVERTURE))
-        .context("couverture")?;
-    noter(dest, &album, LIVRAISON_COUVERTURE, profil.id)?;
+    let mut poses = vec![LIVRAISON_INTERIEUR];
+    // Chez qui relie un seul fichier, la couverture vient de partir dedans.
+    if profil.fichiers == crate::printer::Fichiers::Deux {
+        progress("cover: couverture");
+        crate::cover::render_cover_pdf(dir, profil, &dest.join(LIVRAISON_COUVERTURE))
+            .context("couverture")?;
+        noter(dest, &album, LIVRAISON_COUVERTURE, profil.id)?;
+        poses.push(LIVRAISON_COUVERTURE);
+    }
 
     let rapport = crate::prevol::prevol_dossier(dir, dest, profil)?;
 
     let mut livres = Vec::new();
-    for f in [LIVRAISON_INTERIEUR, LIVRAISON_COUVERTURE] {
+    for f in &poses {
         livres.push(empreintes_fichier(&dest.join(f), f)?);
     }
     let fiche = fiche_txt(&album, profil, &rapport, &livres);
@@ -252,9 +257,11 @@ pub fn preparer(
         .with_context(|| format!("écriture de {}", dest.join(FICHE).display()))?;
 
     Ok(Preparation {
-        fichiers: [LIVRAISON_INTERIEUR, LIVRAISON_COUVERTURE, NOM, FICHE]
+        fichiers: poses
+            .into_iter()
+            .chain([NOM, FICHE])
             .map(String::from)
-            .to_vec(),
+            .collect(),
         rapport,
     })
 }
@@ -1208,7 +1215,59 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// Préparer ne sert que chez qui relie deux fichiers : ailleurs, la
+    /// Chez Peecho, un seul PDF : première, intérieur, quatrième, et chaque
+    /// page à 210 × 210 mm exactement, rogne à l'origine. L'essai du
+    /// 23/12/2026 avait un intérieur à 213 × 216 et sa rogne décalée tantôt à
+    /// gauche, tantôt à droite.
+    #[test]
+    fn preparer_chez_peecho_pose_un_seul_pdf_a_la_rogne_exacte() {
+        let dir = album_imprimable("preparer-peecho");
+        let dest = dir.join("Corse – Peecho");
+        let pe = PrinterProfile::par_id("peecho").unwrap();
+        let p = preparer(&dir, pe, &dest, &|_| {}, &|| false).expect("le dossier se prépare");
+        assert_eq!(p.fichiers, ["album-print.pdf", "export.json", "fiche.txt"]);
+        assert!(!dest.join(LIVRAISON_COUVERTURE).exists());
+        assert!(p.rapport.ok, "{:?}", p.rapport.defauts);
+
+        let doc = lopdf::Document::load(dest.join(LIVRAISON_INTERIEUR)).unwrap();
+        let pages = doc.get_pages();
+        assert_eq!(pages.len(), 26, "24 pages et deux faces de couverture");
+        // Peecho ajoute une feuille de garde en tête et une en queue, jamais
+        // dans le PDF : sa page 2 tombe à droite, l'avant-dernière à gauche.
+        // Chaque planche de l'album porte sa photo à droite, donc les photos
+        // sont aux pages paires du fichier et la blanche du bloc à la 25.
+        let photos: Vec<u32> = pages
+            .iter()
+            .filter(|(_, id)| {
+                let page = doc.get_dictionary(**id).unwrap();
+                let res = page.get(b"Resources").unwrap().as_dict().unwrap();
+                !res.get(b"XObject").unwrap().as_dict().unwrap().is_empty()
+            })
+            .map(|(n, _)| *n)
+            .collect();
+        let mut attendues = vec![1];
+        attendues.extend((2..=24).step_by(2));
+        assert_eq!(photos, attendues, "recto seul en tête, blanche en queue");
+        for (n, id) in pages {
+            let page = doc.get_dictionary(id).unwrap();
+            for boite in [&b"MediaBox"[..], b"TrimBox"] {
+                let mm: Vec<f64> = page
+                    .get(boite)
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| f64::from(v.as_float().unwrap()) * 25.4 / 72.0)
+                    .collect();
+                for (lu, attendu) in mm.iter().zip([0.0, 0.0, 210.0, 210.0]) {
+                    assert!((lu - attendu).abs() < 0.01, "page {n} : {mm:?}");
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Préparer ne sert que chez qui une commande part ainsi : ailleurs, la
     /// couverture voyage dans l'intérieur et le dossier n'aurait pas de sens.
     #[test]
     fn preparer_refuse_un_profil_a_un_seul_fichier() {

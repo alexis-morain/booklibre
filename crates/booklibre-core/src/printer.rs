@@ -154,6 +154,13 @@ pub struct PrinterProfile {
     /// [`crate::imposition`]. The album is composed in spreads either way:
     /// what changes is the frame the emitter writes in, never the book.
     pub pages_simples: bool,
+    /// Chaque page du fichier mesure exactement la page finie.
+    ///
+    /// L'album garde ses trois millimètres de débord ; l'export les laisse
+    /// hors de la feuille ([`crate::imposition::feuille`]). Pour qui refuse
+    /// tout fond perdu **et** ne rogne rien : une feuille plus grande y
+    /// serait réduite, ou coupée d'un côté différent à chaque page.
+    pub rogne_exacte: bool,
     pub dos: Dos,
     pub pages_min: usize,
     pub pages_max: usize,
@@ -169,6 +176,48 @@ pub struct PrinterProfile {
     /// quand on les connaît. `fiche.txt` les recopie dans le dossier préparé,
     /// pour que la personne qui commande n'ait rien à deviner.
     pub commande: Option<OptionsCommande>,
+    /// Les formats ouverts chez un imprimeur sans codes de commande, sous
+    /// leur nom de [`crate::format::FORMATS`]. Vide : rien n'est dit, et le
+    /// prévol se tait sur le format.
+    pub formats: &'static [&'static str],
+    /// Les deux coins du bas de la quatrième où l'imprimeur pose ses codes.
+    pub codes_quatrieme: Option<CodesQuatrieme>,
+    /// Le dos mesuré chez qui le fabrique lui-même, quand on le connaît.
+    pub dos_mesure: Option<DosMesure>,
+}
+
+/// L'épaisseur du dos que l'imprimeur annonce, relevée à quelques comptes de
+/// pages. Entre deux relevés elle s'interpole ; au-delà, on ne sait pas.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct DosMesure {
+    /// `(pages du fichier, millimètres)`, par pages croissantes.
+    pub points: &'static [(usize, f64)],
+    /// L'épaisseur à partir de laquelle le titre s'y imprime, comprise.
+    pub titre_min_mm: f64,
+}
+
+impl DosMesure {
+    pub fn mm(&self, pages: usize) -> Option<f64> {
+        self.points.windows(2).find_map(|w| {
+            let ((p0, m0), (p1, m1)) = (w[0], w[1]);
+            (p0..=p1)
+                .contains(&pages)
+                .then(|| m0 + (m1 - m0) * (pages - p0) as f64 / (p1 - p0) as f64)
+        })
+    }
+
+    /// Hors des relevés, le dos sort nu : rien ne dit qu'un titre y tient.
+    pub fn porte_titre(&self, pages: usize) -> bool {
+        self.mm(pages).is_some_and(|mm| mm >= self.titre_min_mm)
+    }
+}
+
+/// Les coins du bas de la quatrième que l'imprimeur couvre, `[largeur,
+/// hauteur]` en millimètres depuis chaque coin de la page finie.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct CodesQuatrieme {
+    pub gauche_mm: [f64; 2],
+    pub droite_mm: [f64; 2],
 }
 
 /// Ce qu'un fournisseur demande de choisir à la commande, sous ses propres
@@ -202,9 +251,21 @@ impl PrinterProfile {
         }
     }
 
+    /// Les pages du fichier pour un intérieur de `pages` : la couverture en
+    /// ajoute deux chez qui relie un seul fichier.
+    pub fn pages_fichier(&self, pages: usize) -> usize {
+        pages + if self.fichiers == Fichiers::Un { 2 } else { 0 }
+    }
+
     /// Page count accepted by the binding, parity included.
     pub fn pagination_ok(&self, pages: usize) -> bool {
         pages >= self.pages_min && pages <= self.pages_max && pages % self.pas_pagination == 0
+    }
+
+    /// Une commande peut partir chez lui depuis un dossier préparé : il relie
+    /// deux fichiers, ou on lui connaît des formats ouverts.
+    pub fn se_prepare(&self) -> bool {
+        self.fichiers == Fichiers::Deux || !self.formats.is_empty()
     }
 
     pub fn tous() -> &'static [PrinterProfile] {
@@ -268,6 +329,7 @@ static PROFILS: &[PrinterProfile] = &[
         // 96 pages du PDF, et leur gabarit en est une. L'export découpe donc
         // chaque planche composée en deux à la sortie.
         pages_simples: true,
+        rogne_exacte: false,
         // Their own formula, docs.cloudprinter.com : gsm × main d'œuvre × (pages
         // / 2) / 1000 + 2 × épaisseur du carton. À 150 g/m² et main 0,90 (MCS,
         // le papier commandé), la feuille pèse 0,135 mm ; le carton fait 3 mm,
@@ -301,6 +363,9 @@ static PROFILS: &[PrinterProfile] = &[
             couverture: "cover_130mcg",
             finition: "cover_finish_matte",
         }),
+        formats: &[],
+        codes_quatrieme: None,
+        dos_mesure: None,
     },
     // Second supplier, and the only one that takes a single file and builds
     // the spine itself. That is why it is the fallback for the paper test.
@@ -323,6 +388,7 @@ static PROFILS: &[PrinterProfile] = &[
         safe_mm: 10.0,
         fichiers: Fichiers::Un,
         pages_simples: true,
+        rogne_exacte: false,
         dos: Dos::Fourni,
         // Bornes du SKU carré BOOK-FE-8_3-SQ-HARD-G (210 × 210), comptées sur
         // le PDF entier, couverture comprise.
@@ -338,6 +404,54 @@ static PROFILS: &[PrinterProfile] = &[
             "ils recommandent un contrôle X-4 en FOGRA39 tout en demandant des images RVB : notre intention de sortie reste sRGB",
         ],
         commande: None,
+        formats: &[],
+        codes_quatrieme: None,
+        dos_mesure: None,
+    },
+    // Carré rigide 21 × 21, un seul fichier, vendu par Peecho sur sa page de
+    // paiement. Cotes de sa notice et du bac à sable, le 23/12/2026.
+    PrinterProfile {
+        id: "peecho",
+        nom: "Peecho",
+        pdf_x: PdfX::X4,
+        espace: Espace::Rgb,
+        // Sa notice refuse le fond perdu et les traits de coupe.
+        bleed_mm: Bleed::aucun(),
+        rempli_mm: 0.0,
+        debord_mm: 0.0,
+        mors_mm: 0.0,
+        safe_mm: 10.0,
+        fichiers: Fichiers::Un,
+        pages_simples: true,
+        rogne_exacte: true,
+        // Il fabrique le dos et n'attend de nous qu'un titre et ses couleurs
+        // ([`crate::cover::dos_fourni`]).
+        dos: Dos::Fourni,
+        // Comptées sur le PDF entier, couverture comprise.
+        pages_min: 24,
+        pages_max: 300,
+        pas_pagination: 2,
+        // Il demande 300 ppi, la résolution de sortie (`print::PRINT_DPI`). Ce
+        // champ-ci est le plancher sous lequel l'auteur tranche, et il reste
+        // celui des autres : `build` choisit la couverture d'un album neuf sur
+        // le plus exigeant des profils, et 300 changerait la composition.
+        min_ppi: 250.0,
+        certitude: Certitude::Provisoire,
+        reserves: &[
+            "aucun livre imprimé encore reçu de cet imprimeur : la rogne et le dos restent à juger sur un exemplaire",
+            "il fabrique le dos lui-même : 8 mm à 24 pages, 10 à 48, 13 à 100, 28 à 300, mesurés dans son bac à sable",
+        ],
+        commande: None,
+        formats: &["carre-21"],
+        codes_quatrieme: Some(CodesQuatrieme {
+            gauche_mm: [20.0, 25.0],
+            droite_mm: [50.0, 25.0],
+        }),
+        // Le titre y tient dès 8 mm, donc dès le plus mince de ses livres.
+        dos_mesure: Some(DosMesure {
+            points: &[(24, 8.0), (48, 10.0), (100, 13.0), (300, 28.0)],
+            titre_min_mm: 8.0,
+        }),
     },
     // Kept as a comparison point: symmetric bleed and CMYK, the opposite of
     // Prodigi on every field, which is exactly why the profile is data.
@@ -355,6 +469,7 @@ static PROFILS: &[PrinterProfile] = &[
         safe_mm: 12.7,
         fichiers: Fichiers::Deux,
         pages_simples: false,
+        rogne_exacte: false,
         dos: Dos::Calcule {
             mm_par_feuille: 0.2,
             constante_mm: 0.0,
@@ -370,6 +485,9 @@ static PROFILS: &[PrinterProfile] = &[
             "cotes du cartonné inconnues : rempli, débord et mors sont à zéro faute de gabarit, donc la feuille sortie ici est une couverture souple à plat et non un boîtier",
         ],
         commande: None,
+        formats: &[],
+        codes_quatrieme: None,
+        dos_mesure: None,
     },
     // The one that owes nothing to anybody: the file you hand to the printer
     // down the street. Loosest constraints, no conformance demanded.
@@ -387,6 +505,7 @@ static PROFILS: &[PrinterProfile] = &[
         safe_mm: 5.0,
         fichiers: Fichiers::Un,
         pages_simples: false,
+        rogne_exacte: false,
         dos: Dos::Fourni,
         pages_min: 2,
         pages_max: 1000,
@@ -395,12 +514,29 @@ static PROFILS: &[PrinterProfile] = &[
         certitude: Certitude::Confirme,
         reserves: &[],
         commande: None,
+        formats: &[],
+        codes_quatrieme: None,
+        dos_mesure: None,
     },
 ];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Le dos relevé s'interpole entre deux points et ne s'extrapole jamais.
+    #[test]
+    fn le_dos_releve_s_interpole_et_ne_s_extrapole_pas() {
+        let d = PrinterProfile::par_id("peecho")
+            .unwrap()
+            .dos_mesure
+            .unwrap();
+        for (pages, mm) in [(24, 8.0), (36, 9.0), (48, 10.0), (100, 13.0), (300, 28.0)] {
+            assert!((d.mm(pages).unwrap() - mm).abs() < 1e-9, "{pages}");
+        }
+        assert_eq!((d.mm(22), d.mm(302)), (None, None));
+        assert!(d.porte_titre(24) && !d.porte_titre(22));
+    }
 
     /// Nothing about a supplier lives in code: every profile answers the
     /// same questions, and they genuinely disagree.

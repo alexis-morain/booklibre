@@ -382,7 +382,7 @@ pub fn render_print_pdf(
         }
         if profil.pages_simples {
             for cote in imposition::faces(i) {
-                writer.add_page_simple(&album, spread, &assets, *cote, pli)?;
+                writer.add_page_simple(&album, spread, &assets, *cote, profil)?;
             }
         } else {
             writer.add_spread(spread, &assets)?;
@@ -394,7 +394,7 @@ pub fn render_print_pdf(
     // loop above because it belongs to no spread: it is what makes the block
     // come out even once the first spread has given its recto alone.
     if profil.pages_simples && !album.spreads.is_empty() {
-        writer.add_page_blanche(&album, imposition::Cote::Gauche, pli);
+        writer.add_page_blanche(&album, imposition::Cote::Gauche, profil);
     }
 
     if couverture_incluse {
