@@ -221,6 +221,7 @@ mod tests {
             appareils: vec!["Canon EOS 550D".into()],
             compose_le: chrono::NaiveDate::from_ymd_opt(2026, 8, 17).unwrap(),
             carte: false,
+            noms_de_lieux: false,
         }
     }
 

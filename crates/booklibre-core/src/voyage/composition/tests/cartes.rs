@@ -113,9 +113,9 @@ fn plages(album: &Album) -> Vec<(usize, usize)> {
         .spreads
         .iter()
         .flat_map(|s| s.objets.iter())
-        .filter_map(|o| match o.contenu {
-            Contenu::Carte { debut, fin } => Some((debut, fin)),
-            _ => None,
+        .filter_map(|o| match o.contenu.plage_de_carte() {
+            Some(p) => Some(p),
+            None => None,
         })
         .collect()
 }
@@ -188,7 +188,7 @@ fn une_carte_garde_le_rapport_de_son_dessin_et_tient_dans_sa_page() {
         .iter()
         .flat_map(|s| s.objets.iter().map(move |o| (s, o)))
     {
-        let Contenu::Carte { debut, fin } = o.contenu else {
+        let Some((debut, fin)) = o.contenu.plage_de_carte() else {
             continue;
         };
         let d = crate::carte::dessiner(
@@ -261,7 +261,11 @@ fn la_carte_d_un_pays_ouvre_devant_la_premiere_etape_du_pays() {
         c.album
             .spreads
             .iter()
-            .position(|s| s.objets.iter().any(|o| matches!(o.contenu, Contenu::Carte { debut: d, fin: f } if (d, f) == (debut, fin))))
+            .position(|s| {
+                s.objets
+                    .iter()
+                    .any(|o| o.contenu.plage_de_carte() == Some((debut, fin)))
+            })
             .unwrap()
     };
     let titre = |nom: &str| {
@@ -341,7 +345,7 @@ fn une_recomposition_ne_remet_pas_une_carte_supprimee_par_l_utilisateur() {
         .find_map(|(si, s)| {
             s.objets
                 .iter()
-                .position(|o| matches!(o.contenu, Contenu::Carte { debut: 5, .. }))
+                .position(|o| o.contenu.plage_de_carte().is_some_and(|(d, _)| d == 5))
                 .map(|oi| (si, oi))
         })
         .unwrap();
@@ -375,7 +379,7 @@ fn une_recomposition_garde_une_carte_deplacee_et_ne_la_double_pas() {
         .find_map(|(si, s)| {
             s.objets
                 .iter()
-                .position(|o| matches!(o.contenu, Contenu::Carte { debut: 0, fin: 3 }))
+                .position(|o| o.contenu.plage_de_carte() == Some((0, 3)))
                 .map(|oi| (si, oi))
         })
         .unwrap();
@@ -395,7 +399,7 @@ fn une_recomposition_garde_une_carte_deplacee_et_ne_la_double_pas() {
         .spreads
         .iter()
         .flat_map(|s| s.objets.iter())
-        .find(|o| matches!(o.contenu, Contenu::Carte { debut: 0, fin: 3 }))
+        .find(|o| o.contenu.plage_de_carte() == Some((0, 3)))
         .unwrap();
     assert_eq!(
         *retrouvee, deplacee,

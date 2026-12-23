@@ -140,6 +140,12 @@ pub struct Page<'a> {
 }
 
 impl ReglagesCarte {
+    /// Rien n'est réglé : `{}`, la carte d'avant C-s3, et ce qui ne s'écrit
+    /// pas dans `album.json`.
+    pub fn est_defaut(&self) -> bool {
+        *self == ReglagesCarte::default()
+    }
+
     /// Les réglages des épingles que ceux-ci donnent.
     pub fn epingles(&self) -> ReglagesEpingles {
         ReglagesEpingles {

@@ -843,10 +843,7 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         .unwrap_or_default();
     // Les cartes que cette composition pose : celles de la règle ou de l'album
     // d'avant, moins celles qu'une planche gardée porte déjà (P-s5).
-    let plage_de_carte = |o: &model::Objet| match o.contenu {
-        model::Contenu::Carte { debut, fin } => Some((debut, fin)),
-        _ => None,
-    };
+    let plage_de_carte = |o: &model::Objet| o.contenu.plage_de_carte();
     let cartes_a_poser: Vec<crate::voyage::composition::PageDeCarte> = voyage
         .as_ref()
         .map(|v| {
@@ -978,7 +975,7 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
                         .iter()
                         .filter(|p| p.debut == etape_de_chapitre[k])
                     {
-                        flux.carte(&g, &mesure_face, *page, &mut resumes, &mut sp);
+                        flux.carte(&g, &mesure_face, page.clone(), &mut resumes, &mut sp);
                     }
                     let neuf = |placement| {
                         vc::Resume::neuf(&nom, recit.as_deref(), n1 + n2, placement, &mesure_face)
@@ -1155,11 +1152,32 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
             lieux.truncate(6);
             f.lieux = lieux;
         }
+        // La page « Destinations » (C-s5) : la carte des photos, pleine page,
+        // proposée à la première composition d'un album sans voyage quand ses
+        // photos placées donnent au moins deux lieux ; reposée par une
+        // recomposition seulement si l'album d'avant la portait. Elle ira
+        // juste après le faux-titre, posé plus bas.
+        let destinations = if voyage.is_none() {
+            destinations(&album, &opts.cartes, &opts.pinned, &base)
+        } else {
+            None
+        };
         if let Some(f) = album.colophon.as_mut() {
-            f.carte = album
-                .spreads
-                .iter()
-                .any(|s| s.objets.iter().any(|o| plage_de_carte(o).is_some()));
+            let cartes = || {
+                album
+                    .spreads
+                    .iter()
+                    .flat_map(|s| s.objets.iter())
+                    .chain(destinations.iter().flat_map(|s| s.objets.iter()))
+                    .filter_map(|o| match &o.contenu {
+                        model::Contenu::Carte { source, reglages } => Some((source, reglages)),
+                        _ => None,
+                    })
+            };
+            f.carte = cartes().next().is_some();
+            // Les noms d'une carte des photos viennent de GeoNames (CC BY) :
+            // le crédit est dû dès qu'une carte en écrit.
+            f.noms_de_lieux = cartes().any(|(s, r)| *s == model::SourceCarte::Photos && r.noms);
         }
         if let (true, Some(f)) = (opts.colophon, &album.colophon) {
             album.spreads.push(crate::colophon::spread(
@@ -1187,6 +1205,16 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
             let titre = crate::cover::titre_du_livre(&album).to_string();
             let garde = crate::garde::spread(&titre, f, crate::garde::place(&g), opts.langue);
             album.spreads.insert(0, garde);
+        }
+        if let Some(d) = destinations {
+            let apres_la_garde = usize::from(
+                opts.garde
+                    && album
+                        .spreads
+                        .first()
+                        .is_some_and(|s| s.template == crate::garde::TEMPLATE),
+            );
+            album.spreads.insert(apres_la_garde, d);
         }
 
         // La page 1 ne porte aucune photo : sans faux-titre, le livre s'ouvre
@@ -2007,6 +2035,12 @@ pub fn migrate_album_in_memory(dir: &Path) -> Result<Option<(model::Album, Migra
         0
     };
 
+    // Étape 7 → 8 (C-s3b), derrière la sienne : la carte des photos. Une
+    // estampille, comme 3 à 6.
+    if depuis < SCHEMA_DE_LA_CARTE_DES_PHOTOS {
+        etape_de_la_carte_des_photos(&mut album);
+    }
+
     // Estampiller même quand tout ne s'est pas résolu : ne pas le faire ferait
     // re-migrer au chargement suivant les slots déjà convertis, et une double
     // migration abîme ce qu'une simple réparait.
@@ -2021,6 +2055,16 @@ pub fn migrate_album_in_memory(dir: &Path) -> Result<Option<(model::Album, Migra
         },
     )))
 }
+
+/// Le schéma qui porte la source et les réglages d'une carte (C-s3b). Le 7
+/// est celui de l'album portable (S-s1) : cette étape vient après la sienne.
+const SCHEMA_DE_LA_CARTE_DES_PHOTOS: u32 = 8;
+
+/// L'étape vers [`SCHEMA_DE_LA_CARTE_DES_PHOTOS`] : **rien à convertir**. Une
+/// carte d'avant (`debut`, `fin`) se lit comme une source `Voyage` sans
+/// réglage, à l'octet ; ce que la montée achète est le refus nommé d'un build
+/// qui ne connaît pas `source` ni `reglages`.
+pub fn etape_de_la_carte_des_photos(_album: &mut model::Album) {}
 
 /// [`migrate_album_in_memory`], then the file rewritten.
 ///
@@ -2126,6 +2170,78 @@ fn focal_du_schema_1(dir: &Path, album: &mut model::Album) -> (usize, usize) {
     }
 
     (slots, irresolus)
+}
+
+/// La planche « Destinations » (C-s5) : la carte des photos de l'album, pleine
+/// page à droite (la page qui s'ouvre, comme le faux-titre), la gauche blanche.
+/// `None` quand la règle n'en pose pas : `cartes` ne la demande pas (une
+/// recomposition dont l'album ne la portait plus), une planche gardée la porte
+/// déjà, ou les photos placées ne donnent pas deux lieux. Les métadonnées sont
+/// celles de la composition (`base`), depuis les photos comme depuis les
+/// fiches : le dessin, lui, les relira sur le disque.
+fn destinations(
+    album: &model::Album,
+    cartes: &crate::voyage::composition::Cartes,
+    pinned: &[(model::Spread, Option<chrono::NaiveDateTime>)],
+    base: &[pipeline::Chapter],
+) -> Option<model::Spread> {
+    let reglages = cartes.des_photos()?;
+    let deja = pinned.iter().flat_map(|(s, _)| s.objets.iter()).any(|o| {
+        matches!(
+            &o.contenu,
+            model::Contenu::Carte {
+                source: model::SourceCarte::Photos,
+                ..
+            }
+        )
+    });
+    if deja {
+        return None;
+    }
+    let root = Path::new(&album.root);
+    let metas: std::collections::HashMap<String, &crate::meta::PhotoMeta> = base
+        .iter()
+        .flat_map(|c| c.photos.iter())
+        .map(|p| {
+            let rel = p.path.strip_prefix(root).unwrap_or(&p.path);
+            (rel.to_string_lossy().to_string(), &p.meta)
+        })
+        .collect();
+    let it = crate::carte::itineraire_des_photos(crate::carte::sources_placees(album), |src| {
+        metas
+            .get(src)
+            .and_then(|m| crate::carte::itineraire::PhotoSituee::de(m))
+    })
+    .ok()?;
+    let rapport = crate::carte::dessin_d_une_carte(
+        &it,
+        0..it.lieux.len(),
+        &reglages,
+        crate::carte::COTE_MM,
+        None,
+    )
+    .ok()?
+    .rapport();
+    let g = crate::pdf::geometry(album);
+    let pb = crate::pdf::page_box(true, &g);
+    let w = pb.w.min(pb.h * rapport);
+    let h = w / rapport;
+    Some(model::Spread {
+        objets: vec![model::Objet {
+            x: pb.x + (pb.w - w) / 2.0,
+            y: pb.y + (pb.h - h) / 2.0,
+            w,
+            h,
+            angle: 0.0,
+            contenu: model::Contenu::Carte {
+                source: model::SourceCarte::Photos,
+                reglages,
+            },
+            couleur: None,
+            police: None,
+        }],
+        ..model::Spread::vide()
+    })
 }
 
 /// La photo de couverture que le Composer pose quand personne n'en a choisi :
@@ -2514,6 +2630,152 @@ mod tests {
         );
     }
 
+    /// Quatre photos datées et situées par leur `.json` de Takeout : deux à
+    /// Calvi le premier jour, deux à Ajaccio le lendemain (deux lieux), ou
+    /// toutes à Calvi (`un_lieu`).
+    fn photos_situees(photos: &Path, un_lieu: bool) {
+        let lieux = [
+            (42.567, 8.757),
+            (42.568, 8.758),
+            (41.919, 8.738),
+            (41.92, 8.739),
+        ];
+        for (i, (lat, lon)) in lieux.iter().enumerate() {
+            let p = photos.join(format!("photo-{i}.jpg"));
+            jpeg_imprimable(&p, i as u32);
+            let (lat, lon) = if un_lieu { lieux[0] } else { (*lat, *lon) };
+            let ts = 1_589_112_000 + i as u64 * 43_200;
+            fs::write(
+                photos.join(format!("photo-{i}.jpg.json")),
+                format!(
+                    r#"{{"title":"x","photoTakenTime":{{"timestamp":"{ts}"}},"geoData":{{"latitude":{lat},"longitude":{lon},"altitude":0.0}}}}"#
+                ),
+            )
+            .unwrap();
+        }
+    }
+
+    fn cartes_des_photos(album: &model::Album) -> Vec<usize> {
+        album
+            .spreads
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| {
+                s.objets.iter().any(|o| {
+                    matches!(
+                        o.contenu,
+                        model::Contenu::Carte {
+                            source: model::SourceCarte::Photos,
+                            ..
+                        }
+                    )
+                })
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// **La page « Destinations » (C-s5).** À la première composition d'un
+    /// album sans voyage dont les photos donnent deux lieux, une planche porte
+    /// la carte des photos, pleine page à droite, juste après le faux-titre ;
+    /// le colophon crédite Natural Earth et GeoNames ; le PDF la dessine et le
+    /// prévol ne la dit pas vide.
+    #[test]
+    fn une_page_destinations_suit_le_faux_titre_quand_les_photos_ont_deux_lieux() {
+        let (photos, out) = dossier_test("destinations");
+        photos_situees(&photos, false);
+        let opts = BuildOptions {
+            garde: true,
+            ..options_datees()
+        };
+        let album = build_album(&photos, &out, opts).unwrap().album;
+        assert_eq!(album.spreads[0].template, crate::garde::TEMPLATE);
+        assert_eq!(cartes_des_photos(&album), vec![1], "après le faux-titre");
+        let planche = &album.spreads[1];
+        assert!(planche.slots.is_empty() && planche.objets.len() == 1);
+        let o = &planche.objets[0];
+        let g = crate::pdf::geometry(&album);
+        let droite = crate::pdf::page_box(true, &g);
+        assert!(o.x >= droite.x - 1e-9 && o.x + o.w <= droite.x + droite.w + 1e-9);
+        let f = album.colophon.as_ref().unwrap();
+        assert!(f.carte && f.noms_de_lieux);
+
+        // Le dessin relu sur le disque : deux épingles, des noms.
+        let dessins = crate::carte::dessins_de_l_album(&album);
+        assert_eq!(dessins.len(), 1);
+        assert_eq!(dessins[0].largeur_mm, o.w);
+        assert!(!dessins[0].dessin.textes.is_empty(), "les noms des lieux");
+
+        let rapport = crate::prevol::prevol_album(
+            &out,
+            crate::printer::PrinterProfile::par_id("generique").unwrap(),
+        )
+        .unwrap();
+        assert!(
+            rapport.defauts.iter().all(|d| d.regle != "carte_vide"),
+            "{:?}",
+            rapport.defauts
+        );
+    }
+
+    /// Sans faux-titre, la planche « Destinations » ouvre le livre : sa gauche,
+    /// collée dans la couverture chez qui relie page par page, est blanche, et
+    /// aucune autre planche vide ne s'ajoute devant elle.
+    #[test]
+    fn sans_faux_titre_la_page_destinations_ouvre_le_livre() {
+        let (photos, out) = dossier_test("destinations-sans-garde");
+        photos_situees(&photos, false);
+        let album = build_album(&photos, &out, options_datees()).unwrap().album;
+        assert_eq!(cartes_des_photos(&album), vec![0]);
+    }
+
+    /// Un seul lieu, ou aucune photo située : pas de page, et l'album est
+    /// celui d'avant à l'octet (les empreintes de composition ne bougent pas).
+    #[test]
+    fn un_seul_lieu_ne_pose_aucune_carte() {
+        let (photos, out) = dossier_test("destinations-un-lieu");
+        photos_situees(&photos, true);
+        let album = build_album(&photos, &out, options_datees()).unwrap().album;
+        assert!(cartes_des_photos(&album).is_empty());
+        assert!(!album.colophon.as_ref().unwrap().carte);
+    }
+
+    /// **Une carte supprimée ne revient pas** : la recomposition repose
+    /// exactement les cartes de l'album, réglages compris.
+    #[test]
+    fn la_recomposition_ne_remet_pas_une_carte_des_photos_supprimee() {
+        let (photos, out) = dossier_test("destinations-recompose");
+        photos_situees(&photos, false);
+        let sans = BuildOptions {
+            cartes: crate::voyage::composition::Cartes::Seulement(Vec::new()),
+            ..options_datees()
+        };
+        let album = build_album(&photos, &out, sans).unwrap().album;
+        assert!(cartes_des_photos(&album).is_empty());
+
+        let reglages = crate::carte::ReglagesCarte {
+            palette: crate::carte::Palette::Sepia,
+            ..Default::default()
+        };
+        let avec = BuildOptions {
+            cartes: crate::voyage::composition::Cartes::Seulement(vec![(
+                model::SourceCarte::Photos,
+                reglages.clone(),
+            )]),
+            ..options_datees()
+        };
+        let album = build_album(&photos, &out, avec).unwrap().album;
+        let i = cartes_des_photos(&album);
+        assert_eq!(i.len(), 1);
+        assert_eq!(
+            album.spreads[i[0]].objets[0].contenu,
+            model::Contenu::Carte {
+                source: model::SourceCarte::Photos,
+                reglages
+            }
+        );
+    }
+
     /// A throwaway photos folder and its (not yet created) output folder.
     fn dossier_test(name: &str) -> (PathBuf, PathBuf) {
         let base = std::env::temp_dir().join(format!("booklibre-{name}-{}", std::process::id()));
@@ -2892,7 +3154,7 @@ mod tests {
                     w: 100.0,
                     h: 60.0,
                     angle: -17.5,
-                    contenu: model::Contenu::Carte { debut: 2, fin: 9 },
+                    contenu: model::Contenu::carte_de_voyage(2, 9),
                 },
                 model::Objet {
                     couleur: Some("#336699".into()),
@@ -2942,10 +3204,10 @@ mod tests {
             relu.spreads[0].objets, album.spreads[0].objets,
             "objets intacts"
         );
-        assert!(matches!(
+        assert_eq!(
             relu.spreads[0].objets[0].contenu,
-            model::Contenu::Carte { debut: 2, fin: 9 }
-        ));
+            model::Contenu::carte_de_voyage(2, 9)
+        );
         assert!(
             migrate_album_folder(&out).unwrap().is_none(),
             "ne re-migre pas"
@@ -2981,7 +3243,7 @@ mod tests {
                 w: 100.0,
                 h: 60.0,
                 angle: 0.0,
-                contenu: model::Contenu::Carte { debut: 2, fin: 9 },
+                contenu: model::Contenu::carte_de_voyage(2, 9),
             }],
         });
         let json = out.join("album.json");
@@ -3094,6 +3356,55 @@ mod tests {
         assert_eq!(lu.spreads[0].template, "g_1x1c_1x1c_k4w5");
         assert_eq!(lu.spreads[0].slots[0].focal, [0.2, 0.8], "focal intact");
         assert!(migrate_album_folder(&out).unwrap().is_none());
+    }
+
+    /// **L'étape de la carte des photos (C-s3b) est une estampille.** Un album
+    /// d'avant elle, qui porte une carte de voyage, monte au schéma courant
+    /// sans qu'un octet d'autre ne bouge : la carte se relit `Voyage` sans
+    /// réglage et se réécrit comme elle était.
+    #[test]
+    fn un_album_d_avant_la_carte_des_photos_n_est_qu_estampille() {
+        let (_photos, out) = dossier_test("migration-carte-des-photos");
+        fs::create_dir_all(&out).unwrap();
+        let avant = SCHEMA_DE_LA_CARTE_DES_PHOTOS - 1;
+        let ecrit = format!(
+            r#"{{"version":{avant},"title":"t","root":".","trim_mm":{{"w":210.0,"h":210.0}},
+               "bleed_mm":3.0,"spreads":[{{"template":"vide","slots":[],"objets":[
+                 {{"x":1.0,"y":2.0,"w":3.0,"h":4.0,"type":"carte","debut":2,"fin":9}}]}}]}}"#
+        );
+        fs::write(out.join("album.json"), &ecrit).unwrap();
+        let m = migrate_album_folder(&out)
+            .unwrap()
+            .expect("il y avait à estampiller");
+        assert_eq!(avant, 7, "l'étape suit celle de l'album portable");
+        assert_eq!((m.depuis, m.slots, m.irresolus), (avant, 0, 0));
+        let relu = fs::read_to_string(out.join("album.json")).unwrap();
+        let lu: model::Album = serde_json::from_str(&relu).unwrap();
+        assert_eq!(lu.version, model::SCHEMA);
+        assert_eq!(
+            lu.spreads[0].objets[0].contenu,
+            model::Contenu::carte_de_voyage(2, 9)
+        );
+        assert!(
+            relu.contains(
+                r#""type": "carte",
+          "debut": 2,
+          "fin": 9
+        }"#
+            ),
+            "la carte s'écrit comme avant : {relu}"
+        );
+        assert!(migrate_album_folder(&out).unwrap().is_none());
+
+        // Et l'album d'avant que le build d'avant relirait est refusé par son
+        // nom s'il vient du schéma qui porte une carte des photos.
+        let futur = r#"{"version":99,"title":"t","root":".","trim_mm":{"w":210.0,"h":210.0},
+               "bleed_mm":3.0,"spreads":[{"template":"vide","slots":[],"objets":[
+                 {"x":1.0,"y":2.0,"w":3.0,"h":4.0,"type":"carte","source":"photos"}]}]}"#;
+        fs::write(out.join("album.json"), futur).unwrap();
+        assert!(migrate_album_folder(&out)
+            .unwrap_err()
+            .is::<SchemaTropRecent>());
     }
 
     /// **Un schéma futur est refusé par son nom, même quand il porte ce que ce
@@ -3414,6 +3725,84 @@ mod tests {
         let apres = out.join("apres.pdf");
         crate::print::render_print_pdf(&out, profil, &apres, &|_| {}, &|| false).unwrap();
         assert_eq!(pdf_sans_instant(&avant), pdf_sans_instant(&apres));
+    }
+
+    /// **Un album en 6 et un album en 7 s'ouvrent tous les deux en 8, et la
+    /// carte des photos y trouve ses lieux** alors que `root` n'est plus dans
+    /// `album.json` : l'itinéraire se lit sous la racine que la résolution a
+    /// posée. Le 6 passe par les deux étapes (identité, empreintes), le 7 par
+    /// la seule estampille. Puis le projet entier déménage, `lieu.json` ne dit
+    /// plus rien de vrai, et la carte se dessine encore, à l'identique.
+    #[test]
+    fn un_6_et_un_7_s_ouvrent_en_8_et_leur_carte_des_photos_se_dessine() {
+        for depuis in [6_u32, 7] {
+            let (photos, out) = dossier_test(&format!("vers-8-depuis-{depuis}"));
+            photos_situees(&photos, false);
+            build_album(&photos, &out, options_datees()).unwrap();
+            let json = out.join("album.json");
+
+            // L'album tel que ce schéma l'écrivait : sans carte des photos.
+            let mut avant = crate::portable::lire(&out).unwrap();
+            avant.version = depuis;
+            for s in &mut avant.spreads {
+                s.objets.clear();
+            }
+            if depuis == 6 {
+                avant.album_id.clear();
+                avant.photos.clear();
+                let _ = fs::remove_file(out.join(crate::portable::LIEU));
+                let _ = fs::remove_file(out.join(crate::portable::EMPREINTES));
+            }
+            let mut brut = serde_json::to_value(&avant).unwrap();
+            if depuis == 6 {
+                brut["root"] = photos.to_string_lossy().into_owned().into();
+            }
+            fs::write(&json, serde_json::to_string_pretty(&brut).unwrap()).unwrap();
+
+            let m = migrate_album_folder(&out).unwrap().expect("sous 8");
+            assert_eq!(m.depuis, depuis);
+            assert_eq!(m.empreintes, if depuis == 6 { 4 } else { 0 });
+            assert!(migrate_album_folder(&out).unwrap().is_none());
+            let mut album = crate::portable::lire(&out).unwrap();
+            assert_eq!(album.version, 8);
+            assert_eq!(album.photos.len(), 4);
+            if depuis == 7 {
+                assert_eq!(album.album_id, avant.album_id, "l'identité ne bouge pas");
+            }
+
+            album.spreads[0].objets.push(model::Objet {
+                x: 230.0,
+                y: 20.0,
+                w: 150.0,
+                h: 150.0,
+                angle: 0.0,
+                contenu: model::Contenu::carte_des_photos(),
+                police: None,
+                couleur: None,
+            });
+            write_album_json(&out, &album).unwrap();
+            crate::portable::tests::sans_chemin_absolu(&fs::read_to_string(&json).unwrap());
+            let dessin = |out: &Path| {
+                let d = crate::carte::dessins_de_l_album(&crate::portable::lire(out).unwrap());
+                assert_eq!(d.len(), 1, "depuis {depuis} : la carte se dessine");
+                assert!(!d[0].dessin.textes.is_empty(), "les noms des lieux");
+                serde_json::to_string(&d[0]).unwrap()
+            };
+            let ici = dessin(&out);
+
+            // Le projet déménage, album et photos ensemble.
+            let base = photos.parent().unwrap();
+            assert_eq!(out.parent(), Some(base));
+            let ailleurs = base.with_file_name(format!(
+                "{}-ailleurs",
+                base.file_name().unwrap().to_string_lossy()
+            ));
+            let _ = fs::remove_dir_all(&ailleurs);
+            fs::rename(base, &ailleurs).unwrap();
+            let out = ailleurs.join(out.file_name().unwrap());
+            assert_eq!(dessin(&out), ici, "depuis {depuis} : après le déménagement");
+            fs::remove_dir_all(&ailleurs).unwrap();
+        }
     }
 
     /// Chantier 6, the 16/08 case: three photos used to lose two to the

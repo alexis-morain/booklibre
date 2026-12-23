@@ -57,17 +57,21 @@ pub fn planches_gardees(album: &Album) -> usize {
     album.spreads.iter().filter(|s| s.pinned()).count()
 }
 
-/// Les plages de carte de l'album, dans l'ordre du livre, sans doublon.
-fn plages_de_cartes(album: &Album) -> Vec<(usize, usize)> {
-    let mut plages: Vec<(usize, usize)> = Vec::new();
+/// Les cartes de l'album (source et réglages), dans l'ordre du livre, sans
+/// doublon.
+fn cartes_de_l_album(
+    album: &Album,
+) -> Vec<(crate::model::SourceCarte, crate::carte::ReglagesCarte)> {
+    let mut cartes = Vec::new();
     for o in album.spreads.iter().flat_map(|s| s.objets.iter()) {
-        if let crate::model::Contenu::Carte { debut, fin } = o.contenu {
-            if !plages.contains(&(debut, fin)) {
-                plages.push((debut, fin));
+        if let crate::model::Contenu::Carte { source, reglages } = &o.contenu {
+            let c = (source.clone(), reglages.clone());
+            if !cartes.contains(&c) {
+                cartes.push(c);
             }
         }
     }
-    plages
+    cartes
 }
 
 /// Recompose l'album de `dir` depuis son dossier de photos, et l'écrit.
@@ -176,7 +180,7 @@ pub fn recomposer(dir: &Path, opts: Recomposition) -> Result<BuildReport> {
         legendes_de_voyage_par_defaut: false,
         // Les cartes de l'album, ni plus ni moins : une carte supprimée à la
         // main n'y est plus, et la machine ne la remet pas (P-s5).
-        cartes: crate::voyage::composition::Cartes::Seulement(plages_de_cartes(&album)),
+        cartes: crate::voyage::composition::Cartes::Seulement(cartes_de_l_album(&album)),
         // La page de chiffres, comme les cartes : celle de l'album, ni plus ni moins.
         chiffres: album.chiffres,
         // Le lien de l'aperçu : le jeton qui le gère n'est pas dans l'album.

@@ -17,8 +17,9 @@
 //!   données de l'étape, sans passer par le gazetteer.
 
 use super::{Etape, Voyage, FICHIER};
+use crate::carte::ReglagesCarte;
 use crate::layout::{Composer, TexteOuvert};
-use crate::model::{Alignement, Contenu, Legendes, Objet, Spread};
+use crate::model::{Alignement, Contenu, Legendes, Objet, SourceCarte, Spread};
 use crate::pdf::{self, SpreadGeometry};
 use crate::pipeline::Chapter;
 use chrono::NaiveDate;
@@ -394,15 +395,31 @@ impl Resume {
 // --- les cartes ---------------------------------------------------------------------
 
 /// Quelles cartes une composition pose (P-s5).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub enum Cartes {
     /// La première composition d'un voyage : la règle de [`plages_de_cartes`].
     #[default]
     ParDefaut,
     /// Exactement celles-ci, et aucune autre : une recomposition repose les
-    /// cartes que l'album portait, ni plus ni moins. Une carte que
-    /// l'utilisateur a supprimée n'y est plus, et la machine ne la remet pas.
-    Seulement(Vec<(usize, usize)>),
+    /// cartes que l'album portait (source et réglages), ni plus ni moins. Une
+    /// carte que l'utilisateur a supprimée n'y est plus, et la machine ne la
+    /// remet pas ; une carte des photos supprimée non plus (C-s5).
+    Seulement(Vec<(SourceCarte, ReglagesCarte)>),
+}
+
+impl Cartes {
+    /// La carte des photos est-elle à poser (C-s5) ? À la première composition
+    /// (la règle propose la page « Destinations ») ou si l'album d'avant la
+    /// portait, avec ses réglages.
+    pub fn des_photos(&self) -> Option<ReglagesCarte> {
+        match self {
+            Cartes::ParDefaut => Some(ReglagesCarte::default()),
+            Cartes::Seulement(l) => l
+                .iter()
+                .find(|(s, _)| *s == SourceCarte::Photos)
+                .map(|(_, r)| r.clone()),
+        }
+    }
 }
 
 /// Le code de pays d'une étape, quand il nomme un pays : jamais vide, jamais
@@ -451,19 +468,33 @@ pub fn pages_de_cartes(
     cartes: &Cartes,
     deja: &std::collections::HashSet<(usize, usize)>,
 ) -> Vec<PageDeCarte> {
-    let plages = match cartes {
-        Cartes::ParDefaut => plages_de_cartes(v),
-        Cartes::Seulement(l) => l.clone(),
+    let plages: Vec<((usize, usize), ReglagesCarte)> = match cartes {
+        Cartes::ParDefaut => plages_de_cartes(v)
+            .into_iter()
+            .map(|p| (p, ReglagesCarte::default()))
+            .collect(),
+        Cartes::Seulement(l) => l
+            .iter()
+            .filter_map(|(s, r)| s.plage().map(|p| (p, r.clone())))
+            .collect(),
     };
     let it = crate::carte::Itineraire::depuis_voyage(v);
     plages
         .into_iter()
-        .filter(|p| !deja.contains(p))
-        .filter_map(|(debut, fin)| {
-            let d = crate::carte::dessiner(&it, debut..fin).ok()?;
+        .filter(|(p, _)| !deja.contains(p))
+        .filter_map(|((debut, fin), reglages)| {
+            let d = crate::carte::dessin_d_une_carte(
+                &it,
+                debut..fin,
+                &reglages,
+                crate::carte::COTE_MM,
+                None,
+            )
+            .ok()?;
             (fin <= v.etapes.len() && debut < fin).then(|| PageDeCarte {
                 debut,
                 fin,
+                reglages,
                 rapport: d.rapport(),
             })
         })
@@ -488,10 +519,12 @@ pub struct Texte {
 /// Ce qu'une page de carte sait d'elle-même : la plage d'étapes qu'elle
 /// dessine (`fin` exclue) et le rapport largeur/hauteur de son dessin, dont la
 /// boîte garde la forme.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PageDeCarte {
     pub debut: usize,
     pub fin: usize,
+    /// Les réglages qu'une recomposition repose ; ceux par défaut sinon.
+    pub reglages: ReglagesCarte,
     pub rapport: f64,
 }
 
@@ -522,7 +555,7 @@ fn blocs_de(p: &[Texte]) -> Vec<Bloc> {
 }
 
 fn est_carte(p: &[Texte]) -> Option<PageDeCarte> {
-    p.iter().find_map(|t| t.carte)
+    p.iter().find_map(|t| t.carte.clone())
 }
 
 /// L'objet qui porte une carte sur une page : la boîte de la page, rétrécie
@@ -539,8 +572,11 @@ pub fn objet_de_carte(g: &SpreadGeometry, c: &PageDeCarte, droite: bool) -> Obje
         h,
         angle: 0.0,
         contenu: Contenu::Carte {
-            debut: c.debut,
-            fin: c.fin,
+            source: SourceCarte::Voyage {
+                debut: c.debut,
+                fin: c.fin,
+            },
+            reglages: c.reglages.clone(),
         },
         couleur: None,
         police: None,

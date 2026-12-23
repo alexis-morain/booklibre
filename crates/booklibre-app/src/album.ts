@@ -5,6 +5,7 @@
 // written here is the algorithmic residue the dump cannot carry (crop
 // windows, cover sheet, half-title layout), each pinned by the parity test.
 
+import type { ReglagesCarte, SourceCarte } from "./carte";
 import { geometrie, geometrieCourante, onGeometrie } from "./geometrie";
 
 export type Slot = {
@@ -90,11 +91,13 @@ export type ObjetContenu =
    *  are the drawing's own**, so `couleur` never applies. Mirror of
    *  `model.rs::Contenu::Sticker`. */
   | { type: "sticker"; pack: string; id: string }
-  /** The map of a voyage (P-s5): the steps `debut..fin` of the `voyage.json`
-   *  beside the photographs, `fin` excluded. **Only the range**: the drawing
-   *  is recomputed by the engine, from the voyage and the embedded asset, and
-   *  the screen reads it from `carte.ts`. Mirror of `model.rs::Contenu::Carte`. */
-  | { type: "carte"; debut: number; fin: number };
+  /** A map (P-s5, C-s3b): its source — the steps `debut..fin` of the
+   *  `voyage.json` beside the photographs (`fin` excluded), or `source:
+   *  "photos"`, the itinerary of the album's own photos — and its settings,
+   *  absent when nothing is set. **Never a drawing**: the engine recomputes it
+   *  and the screen reads it from `carte.ts`. Mirror of
+   *  `model.rs::Contenu::Carte`. */
+  | ({ type: "carte"; reglages?: ReglagesCarte } & SourceCarte);
 
 export type Alignement = "gauche" | "centre" | "droite";
 

@@ -21,6 +21,7 @@
 // not. The parity test converts the fixture once, in one place, and compares
 // everything else without touching it.
 
+import type { ReglagesCarte, SourceCarte } from "./carte";
 import {
   Alignement,
   captionAnchor,
@@ -130,11 +131,12 @@ export type Role =
    *  No `couleur` either — a sticker's colours are the drawing's own, never
    *  the object's, and no ink follows the ground of the page. */
   | { role: "sticker"; index: number; pack: string; id: string }
-  /** The map of a voyage, indexed into `spread.objets` like an ornament, and
-   *  for the same reason: **the scene does not know the paths**. It names the
-   *  range of steps and stops; `carte.ts` holds the drawing the engine
-   *  computed, and both renderers read it from there. */
-  | { role: "carte"; index: number; debut: number; fin: number };
+  /** A map, indexed into `spread.objets` like an ornament, and for the same
+   *  reason: **the scene does not know the paths**. It names the source (the
+   *  range of steps of a voyage, or the photos) and carries the settings that
+   *  find the drawing; `carte.ts` holds the drawing the engine computed, and
+   *  both renderers read it from there. */
+  | ({ role: "carte"; index: number; reglages?: ReglagesCarte } & SourceCarte);
 
 /** What a hand placed on a spread: a block, an ornament, a sticker, a map.
  *  One test for all of them, so a new content cannot be left out of a
@@ -828,7 +830,14 @@ function objetLibre(
       rect,
       angle: objet.angle ?? 0,
       reading,
-      role: { role: "carte", index, debut: objet.debut, fin: objet.fin },
+      role: {
+        role: "carte",
+        index,
+        ...("source" in objet && objet.source === "photos"
+          ? { source: "photos" as const }
+          : { debut: (objet as { debut: number }).debut, fin: (objet as { fin: number }).fin }),
+        ...(objet.reglages ? { reglages: objet.reglages } : {}),
+      },
     };
   }
   const tailleMm = objet.taille_pt * PT_MM;

@@ -1514,6 +1514,10 @@ pub fn render_template_sheets(album: &Album, dir: &Path) -> Result<Vec<std::path
     Ok(out)
 }
 
+/// Ce qui identifie le dessin d'une carte : sa source, ses réglages, la
+/// largeur de sa boîte.
+type CleCarte = (crate::model::SourceCarte, crate::carte::ReglagesCarte, f64);
+
 fn solid_jpeg(rgb: [u8; 3], w: u32, h: u32) -> Result<JpegAsset> {
     let img = image::RgbImage::from_pixel(w, h, image::Rgb(rgb));
     let mut data = Vec::new();
@@ -1547,14 +1551,13 @@ pub struct PdfWriter {
     /// `dessiner` n'a pas l'album sous la main.
     police_titres: Option<crate::model::Police>,
     geom: SpreadGeometry,
-    /// Le voyage de l'album, lu une fois et seulement si une planche porte une
-    /// carte : un album sans carte ne touche pas le disque ici.
-    voyage: Option<crate::carte::Itineraire>,
-    /// L'accent de l'album, pour la palette Thème (`carte::accent_de`).
-    accent_carte: Option<[f64; 3]>,
-    /// Les dessins déjà calculés, par plage : une carte posée sur deux
-    /// planches ne se dessine qu'une fois.
-    cartes: std::collections::HashMap<(usize, usize), Option<std::sync::Arc<crate::carte::Dessin>>>,
+    /// Les sources des cartes de l'album (le voyage, l'itinéraire des photos,
+    /// l'accent), lues une fois et seulement pour ce qu'une carte demande : un
+    /// album sans carte ne touche pas le disque ici.
+    sources_cartes: crate::carte::Sources,
+    /// Les dessins déjà calculés, par source, réglages et largeur : une carte
+    /// posée sur deux planches ne se dessine qu'une fois.
+    cartes: Vec<(CleCarte, Option<std::sync::Arc<crate::carte::Dessin>>)>,
     /// One `ICCBased` stream per distinct source profile, keyed by its bytes:
     /// 188 photos from one phone share one profile object.
     profils: std::collections::BTreeMap<std::sync::Arc<[u8]>, lopdf::ObjectId>,
@@ -1748,10 +1751,8 @@ impl PdfWriter {
             police_defaut: choix.defaut,
             police_titres: album.police_titres.clone(),
             geom: geometry(album),
-            voyage: crate::carte::voyage_de(album)
-                .map(|v| crate::carte::Itineraire::depuis_voyage(&v)),
-            accent_carte: crate::carte::accent_de(album),
-            cartes: std::collections::HashMap::new(),
+            sources_cartes: crate::carte::Sources::de(album),
+            cartes: Vec::new(),
             profils: std::collections::BTreeMap::new(),
             bleed_mm: album.bleed_mm,
             title: album.title.clone(),
@@ -1759,28 +1760,30 @@ impl PdfWriter {
         }
     }
 
-    /// Le dessin de rendu de la plage `debut..fin`, ou `None` quand l'album n'a
-    /// pas de voyage lisible ou que la plage n'y tient pas.
+    /// Le dessin de rendu d'une carte de l'album, ou `None` quand sa source ne
+    /// donne rien (voyage illisible, plage hors du voyage, photos sans
+    /// itinéraire) : le prévol le dit.
     fn dessin_de_carte(
         &mut self,
-        debut: usize,
-        fin: usize,
+        source: &crate::model::SourceCarte,
+        reglages: &crate::carte::ReglagesCarte,
+        largeur_mm: f64,
     ) -> Option<std::sync::Arc<crate::carte::Dessin>> {
-        let voyage = self.voyage.as_ref()?;
-        let accent = self.accent_carte;
+        if let Some((_, d)) = self
+            .cartes
+            .iter()
+            .find(|((s, r, w), _)| s == source && r == reglages && *w == largeur_mm)
+        {
+            return d.clone();
+        }
+        let d = self
+            .sources_cartes
+            .dessin(source, reglages, largeur_mm)
+            .ok()
+            .map(std::sync::Arc::new);
         self.cartes
-            .entry((debut, fin))
-            .or_insert_with(|| {
-                crate::carte::dessin_d_une_carte(
-                    voyage,
-                    debut..fin,
-                    &crate::carte::ReglagesCarte::default(),
-                    accent,
-                )
-                .ok()
-                .map(std::sync::Arc::new)
-            })
-            .clone()
+            .push(((source.clone(), reglages.clone(), largeur_mm), d.clone()));
+        d
     }
 
     /// `Some(code)` when the album named a face this document could not use
@@ -2026,8 +2029,13 @@ impl PdfWriter {
                 // photographs. A voyage that cannot be read, or a range it
                 // does not hold, draws nothing and fails nothing — the file is
                 // repairable by hand, and the preflight is where it is said.
-                Role::Carte { debut, fin, .. } => {
-                    if let Some(d) = self.dessin_de_carte(*debut, *fin) {
+                Role::Carte { index, .. } => {
+                    let Some(crate::model::Contenu::Carte { source, reglages }) =
+                        libres.get(*index).map(|o| &o.contenu)
+                    else {
+                        continue;
+                    };
+                    if let Some(d) = self.dessin_de_carte(source, reglages, object.rect.w) {
                         carte_op(&mut content, &d, &object.rect, object.angle);
                         carte_textes_op(
                             &mut content,
@@ -3719,7 +3727,7 @@ mod tests {
             w: 120.0,
             h: 80.0,
             angle,
-            contenu: crate::model::Contenu::Carte { debut: 0, fin },
+            contenu: crate::model::Contenu::carte_de_voyage(0, fin),
         }
     }
 
@@ -5021,7 +5029,8 @@ mod tests {
                 palette,
                 ..Default::default()
             };
-            let d = crate::carte::dessin_d_une_carte(&it, 0..2, &r, None).unwrap();
+            let d = crate::carte::dessin_d_une_carte(&it, 0..2, &r, crate::carte::COTE_MM, None)
+                .unwrap();
             let mut flux = String::new();
             carte_op(&mut flux, &d, &rect, 0.0);
             let lues: Vec<&str> = flux

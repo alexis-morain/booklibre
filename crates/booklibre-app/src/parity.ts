@@ -10,6 +10,7 @@
 // of the scene port — the order, the roles and the line breaking of what a
 // spread holds.
 
+import { cleReglages, cleSource, SourceCarte } from "./carte";
 import {
   boiteDePage,
   captionAnchor,
@@ -540,8 +541,8 @@ function objetProblems(
     }
     case "carte": {
       egal("index", want.role.index, got.role.index);
-      egal("première étape", want.role.debut, got.role.debut);
-      egal("fin de plage", want.role.fin, got.role.fin);
+      egal("source", cleSource(want.role as SourceCarte), cleSource(got.role));
+      egal("réglages", cleReglages(want.role.reglages), cleReglages(got.role.reglages));
       break;
     }
   }

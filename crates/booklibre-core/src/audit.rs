@@ -1152,6 +1152,7 @@ mod tests {
             appareils: Vec::new(),
             compose_le: chrono::NaiveDate::from_ymd_opt(2026, 8, 18).unwrap(),
             carte: false,
+            noms_de_lieux: false,
         };
         a.spreads = vec![
             crate::garde::spread("Corse", &faits, 190.0, crate::langue::Langue::Fr),

@@ -529,15 +529,22 @@ pub enum Role {
         pack: String,
         id: String,
     },
-    /// La carte d'un voyage, indexée dans `spread.objets` comme un ornement
-    /// et pour la même raison : **la scène ne connaît pas les chemins**. Elle
-    /// nomme la plage d'étapes (`debut..fin`) et s'arrête là ; le dessin se
-    /// recalcule de chaque côté depuis `voyage.json` et l'actif, et la parité
-    /// Rust/TypeScript porte sur la boîte, l'angle et l'identité.
+    /// Une carte, indexée dans `spread.objets` comme un ornement et pour la
+    /// même raison : **la scène ne connaît pas les chemins**. Elle nomme la
+    /// source (la plage d'étapes `debut..fin` d'un voyage, aplatie comme dans
+    /// `album.json`, ou `source: "photos"`) et s'arrête là ; le dessin se
+    /// recalcule de chaque côté depuis la source, les réglages de l'objet et
+    /// l'actif, et la parité Rust/TypeScript porte sur la boîte, l'angle et
+    /// l'identité.
     Carte {
         index: usize,
-        debut: usize,
-        fin: usize,
+        #[serde(flatten)]
+        source: crate::model::SourceCarte,
+        /// Ce qui retrouve le dessin que le moteur a calculé pour cet objet
+        /// (`carte.ts::carteDe`), jamais lu par la parité : absent quand rien
+        /// n'est réglé.
+        #[serde(skip_serializing_if = "crate::carte::ReglagesCarte::est_defaut")]
+        reglages: crate::carte::ReglagesCarte,
     },
 }
 
@@ -1018,15 +1025,15 @@ fn objet_libre(
         }
         // A map is laid out by nothing either: its box keeps the drawing's
         // aspect ratio, so the box is the ink.
-        crate::model::Contenu::Carte { debut, fin } => {
+        crate::model::Contenu::Carte { source, reglages } => {
             return Object {
                 rect,
                 angle: objet.angle,
                 reading,
                 role: Role::Carte {
                     index,
-                    debut: *debut,
-                    fin: *fin,
+                    source: source.clone(),
+                    reglages: reglages.clone(),
                 },
             };
         }

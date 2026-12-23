@@ -335,7 +335,7 @@ export function peindre(
       // à la chaîne près ; une plage sans dessin ne peint rien, le moteur non
       // plus.
       case "carte": {
-        const dessin = carteDe(role.debut, role.fin);
+        const dessin = carteDe(role, o.rect.w);
         if (!dessin) break;
         ctx.save();
         if (o.angle !== 0) {
