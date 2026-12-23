@@ -22,9 +22,12 @@ import { langue } from "./i18n";
 /** La phrase d'un format, après son nom (« Square 21 × 21 · … »). */
 export const FORMATS_EN: Record<string, string> = {
   "carre-21": "square 21 × 21, the usual album format",
+  "carre-29": "square 29 × 29, a large coffee-table format",
   "carre-30": "square 30 × 30, a large coffee-table format",
   "portrait-a4": "A4 portrait",
   "paysage-a4": "A4 landscape",
+  "portrait-lettre": "portrait 21.6 × 28, US Letter",
+  "paysage-lettre": "landscape 28 × 21.6, US Letter",
   "paysage-28x21": "landscape 28 × 21",
   "portrait-20x25": "portrait 20 × 25, close to 8 × 10 inches",
 };
@@ -189,8 +192,8 @@ export const TEXTES_EN: Record<string, string> = {
     "photo folder not found: the effective resolution could not be checked",
   "aucun livre imprimé encore reçu de cet imprimeur : la rogne et le dos restent à juger sur un exemplaire":
     "no printed book received from this printer yet: the trim and the spine are still to be judged on a copy",
-  "il fabrique le dos lui-même : 8 mm à 24 pages, 10 à 48, 13 à 100, 28 à 300, mesurés dans son bac à sable":
-    "it makes the spine itself: 8 mm at 24 pages, 10 at 48, 13 at 100, 28 at 300, measured in its sandbox",
+  "il fabrique le dos lui-même, d'une épaisseur propre à chaque livre, lue dans son API":
+    "it makes the spine itself, with a thickness of its own for each book, read from its API",
   "profil non testé : aucune commande passée chez eux":
     "untested profile: no order placed with them",
   "cotes du cartonné inconnues, faute de gabarit : la feuille sortie ici est une couverture souple à plat et non un boîtier":

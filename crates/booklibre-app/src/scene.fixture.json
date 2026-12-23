@@ -1101,6 +1101,1108 @@
    ]
   }
  ],
+ "carre-29": [
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 26.67291666666665,
+      "w": 53.91784999999999,
+      "x": 301.9,
+      "y": 183.99458333333337
+     },
+     "role": {
+      "at": {
+       "x": 301.9,
+       "y": 204.00000000000003
+      },
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 18.0,
+        "text": "Un été & deux hivers"
+       },
+       {
+        "dy_mm": 14.0,
+        "size_pt": 9.5,
+        "text": "Du 27 octobre au 3 novembre 2013"
+       },
+       {
+        "dy_mm": 19.0,
+        "size_pt": 9.5,
+        "text": "Calvi, Ajaccio, Bonifacio"
+       }
+      ],
+      "role": "text"
+     }
+    }
+   ]
+  },
+  {
+   "fond_gauche": "#1a1a1a",
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 300.0,
+      "w": 297.0,
+      "x": 297.0,
+      "y": 0.0
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "a.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 4.28625,
+      "w": 15.278099999999998,
+      "x": 14.172,
+      "y": 11.8475
+     },
+     "role": {
+      "at": {
+       "x": 14.172,
+       "y": 12.8
+      },
+      "role": "chapter_caption",
+      "text": "Corse, 2013"
+     }
+    }
+   ]
+  },
+  {
+   "fond_droite": "#f3ead8",
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 260.8,
+      "w": 272.5,
+      "x": 19.6,
+      "y": 19.6
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.3,
+       0.6
+      ],
+      "role": "photo",
+      "src": "b.jpg",
+      "zoom": 1.8
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 260.8,
+      "w": 272.5,
+      "x": 301.9,
+      "y": 19.6
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 3.3337499999999998,
+      "w": 8.082491666666666,
+      "x": 19.6,
+      "y": 15.45916666666667
+     },
+     "role": {
+      "at": {
+       "x": 19.6,
+       "y": 16.200000000000003
+      },
+      "cell": 0,
+      "role": "photo_caption",
+      "text": "la plage"
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 4.28625,
+      "w": 68.55142500000001,
+      "x": 14.172,
+      "y": 11.8475
+     },
+     "role": {
+      "at": {
+       "x": 14.172,
+       "y": 12.8
+      },
+      "role": "chapter_caption",
+      "text": "Une légende de chapitre assez longue pour mesurer"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 125.49999999999999,
+      "w": 167.33333333333331,
+      "x": 72.18333333333334,
+      "y": 154.9
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "d.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 125.49999999999999,
+      "w": 167.33333333333331,
+      "x": 354.48333333333335,
+      "y": 154.9
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "e.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 125.49999999999999,
+      "w": 167.33333333333331,
+      "x": 72.18333333333334,
+      "y": 19.60000000000001
+     },
+     "role": {
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "f.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 125.49999999999999,
+      "w": 167.33333333333331,
+      "x": 354.48333333333335,
+      "y": 19.60000000000001
+     },
+     "role": {
+      "cell": 3,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "g.jpg",
+      "zoom": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 300.0,
+      "w": 297.0,
+      "x": 0.0,
+      "y": 0.0
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "h.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 125.49999999999999,
+      "w": 167.33333333333331,
+      "x": 354.48333333333335,
+      "y": 154.9
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "i.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 4.28625,
+      "w": 29.45765,
+      "x": 301.9,
+      "y": 11.8475
+     },
+     "role": {
+      "at": {
+       "x": 301.9,
+       "y": 12.8
+      },
+      "role": "chapter_caption",
+      "text": "un trio tronqué à deux"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 121.5,
+      "w": 91.125,
+      "x": 392.5875,
+      "y": 158.9
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "j.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 121.5,
+      "w": 91.125,
+      "x": 392.5875,
+      "y": 27.6
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "k.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 4.28625,
+      "w": 26.184224999999998,
+      "x": 301.9,
+      "y": 23.247500000000002
+     },
+     "role": {
+      "at": {
+       "x": 301.9,
+       "y": 24.200000000000003
+      },
+      "role": "chapter_caption",
+      "text": "une bande déclarée"
+     }
+    }
+   ]
+  },
+  {
+   "fond_droite": "#102030",
+   "fond_gauche": "#102030",
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 24.43875,
+      "w": 82.08927222222223,
+      "x": 301.9,
+      "y": 165.63583333333335
+     },
+     "role": {
+      "at": {
+       "x": 301.9,
+       "y": 186.0
+      },
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 11.0,
+        "text": "Première ligne."
+       },
+       {
+        "dy_mm": 12.8,
+        "size_pt": 11.0,
+        "text": "Troisième ligne, après un blanc qui prend son tour."
+       },
+       {
+        "dy_mm": 19.200000000000003,
+        "size_pt": 11.0,
+        "text": "Quatrième."
+       }
+      ],
+      "role": "text"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 260.8,
+      "w": 272.5,
+      "x": 19.6,
+      "y": 19.6
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "l.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 4.28625,
+      "w": 20.828,
+      "x": 14.172,
+      "y": 11.8475
+     },
+     "role": {
+      "at": {
+       "x": 14.172,
+       "y": 12.8
+      },
+      "role": "chapter_caption",
+      "text": "le repli honnête"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 13.248125000000002,
+      "w": 38.9759472222222,
+      "x": 301.9,
+      "y": 79.90041666666666
+     },
+     "role": {
+      "at": {
+       "x": 301.9,
+       "y": 90.0
+      },
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 8.5,
+        "text": "Composé avec Colophon."
+       },
+       {
+        "dy_mm": 4.6,
+        "size_pt": 8.5,
+        "text": "98 photographies, 50 planches."
+       },
+       {
+        "dy_mm": 9.2,
+        "size_pt": 8.5,
+        "text": "sRGB, 300 ppi."
+       }
+      ],
+      "role": "text"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 260.8,
+      "w": 272.5,
+      "x": 19.6,
+      "y": 19.6
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.5
+      ],
+      "role": "photo",
+      "src": "objets/a.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 260.8,
+      "w": 272.5,
+      "x": 301.9,
+      "y": 19.6
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.5
+      ],
+      "role": "photo",
+      "src": "objets/b.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 4.28625,
+      "w": 21.3106,
+      "x": 14.172,
+      "y": 11.8475
+     },
+     "role": {
+      "at": {
+       "x": 14.172,
+       "y": 12.8
+      },
+      "role": "chapter_caption",
+      "text": "Les objets libres"
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 24.0,
+      "w": 35.0,
+      "x": 20.0,
+      "y": 30.0
+     },
+     "role": {
+      "align": "gauche",
+      "at": {
+       "x": 20.0,
+       "y": 50.11944444444445
+      },
+      "index": 0,
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 11.0,
+        "text": "un bloc droit qui"
+       },
+       {
+        "dy_mm": 5.23875,
+        "size_pt": 11.0,
+        "text": "revient à la ligne"
+       }
+      ],
+      "role": "free_text"
+     }
+    },
+    {
+     "angle": 17.5,
+     "reading": 4,
+     "rect": {
+      "h": 30.0,
+      "w": 60.0,
+      "x": 130.0,
+      "y": 120.0
+     },
+     "role": {
+      "align": "centre",
+      "at": {
+       "x": 130.0,
+       "y": 145.4138888888889
+      },
+      "index": 1,
+      "lines": [
+       {
+        "dx_mm": 23.547341666666668,
+        "dy_mm": 0.0,
+        "size_pt": 13.0,
+        "text": "tourné"
+       },
+       {
+        "dx_mm": 21.48359166666667,
+        "dy_mm": 7.0,
+        "size_pt": 13.0,
+        "text": "et centré"
+       }
+      ],
+      "role": "free_text"
+     }
+    },
+    {
+     "reading": 5,
+     "rect": {
+      "h": 12.0,
+      "w": 50.0,
+      "x": 240.0,
+      "y": 40.0
+     },
+     "role": {
+      "align": "droite",
+      "at": {
+       "x": 240.0,
+       "y": 48.47222222222222
+      },
+      "index": 2,
+      "lines": [
+       {
+        "dx_mm": 28.903888888888886,
+        "dy_mm": 0.0,
+        "size_pt": 10.0,
+        "text": "aligné à droite"
+       },
+       {
+        "dx_mm": 37.9985,
+        "dy_mm": 4.762499999999999,
+        "size_pt": 10.0,
+        "text": "sur trois"
+       },
+       {
+        "dx_mm": 19.516472222222223,
+        "dy_mm": 9.524999999999999,
+        "size_pt": 10.0,
+        "text": "lignes qui débordent"
+       }
+      ],
+      "overflow": true,
+      "role": "free_text"
+     }
+    },
+    {
+     "angle": -90.0,
+     "reading": 6,
+     "rect": {
+      "h": 20.0,
+      "w": 25.0,
+      "x": 320.0,
+      "y": 150.0
+     },
+     "role": {
+      "align": "gauche",
+      "at": {
+       "x": 320.0,
+       "y": 166.825
+      },
+      "index": 3,
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 9.0,
+        "text": "anticonstitutionnellement"
+       }
+      ],
+      "role": "free_text",
+      "trop_large": true
+     }
+    },
+    {
+     "reading": 7,
+     "rect": {
+      "h": 3.0,
+      "w": 60.0,
+      "x": 60.0,
+      "y": 180.0
+     },
+     "role": {
+      "id": "filet-losange",
+      "index": 4,
+      "pack": "colophon",
+      "role": "ornement"
+     }
+    },
+    {
+     "angle": -46.0,
+     "reading": 8,
+     "rect": {
+      "h": 4.5,
+      "w": 70.0,
+      "x": 200.0,
+      "y": 170.0
+     },
+     "role": {
+      "id": "filet-flare",
+      "index": 5,
+      "pack": "colophon",
+      "role": "ornement"
+     }
+    },
+    {
+     "angle": 23.0,
+     "reading": 9,
+     "rect": {
+      "h": 50.4,
+      "w": 84.0,
+      "x": 120.0,
+      "y": 40.0
+     },
+     "role": {
+      "debut": 2,
+      "fin": 9,
+      "index": 6,
+      "role": "carte"
+     }
+    },
+    {
+     "reading": 10,
+     "rect": {
+      "h": 35.2,
+      "w": 40.0,
+      "x": 30.0,
+      "y": 100.0
+     },
+     "role": {
+      "id": "coeur",
+      "index": 7,
+      "pack": "test",
+      "role": "sticker"
+     }
+    },
+    {
+     "angle": -30.0,
+     "reading": 11,
+     "rect": {
+      "h": 50.117,
+      "w": 25.0,
+      "x": 150.0,
+      "y": 110.0
+     },
+     "role": {
+      "id": "ballon-rouge",
+      "index": 8,
+      "pack": "test",
+      "role": "sticker"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 4.0,
+     "reading": 0,
+     "rect": {
+      "h": 226.0913589419418,
+      "w": 169.56851920645636,
+      "x": 71.06574039677182,
+      "y": 36.95432052902911
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c1.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -4.0,
+     "reading": 1,
+     "rect": {
+      "h": 226.0913589419418,
+      "w": 169.5685192064564,
+      "x": 353.3657403967718,
+      "y": 36.95432052902911
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 1,
+      "focal": [
+       0.3,
+       0.5
+      ],
+      "role": "photo",
+      "src": "c2.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 3.3337499999999998,
+      "w": 8.082491666666666,
+      "x": 58.04999999999996,
+      "y": 21.838007190283662
+     },
+     "role": {
+      "at": {
+       "x": 58.04999999999996,
+       "y": 22.578840523616996
+      },
+      "cell": 0,
+      "role": "photo_caption",
+      "text": "la plage"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 8.0,
+     "reading": 0,
+     "rect": {
+      "h": 91.80451569159018,
+      "w": 122.40602092212028,
+      "x": 94.64698953893986,
+      "y": 173.7477421542049
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c3.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -8.0,
+     "reading": 1,
+     "rect": {
+      "h": 91.80451569159023,
+      "w": 122.40602092212029,
+      "x": 94.64698953893985,
+      "y": 42.44774215420489
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c4.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": 8.0,
+     "reading": 2,
+     "rect": {
+      "h": 104.29645131025168,
+      "w": 104.29645131025171,
+      "x": 315.42677434487416,
+      "y": 101.85177434487417
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c5.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 4.28625,
+      "w": 15.278099999999998,
+      "x": 14.172,
+      "y": 23.24750000000001
+     },
+     "role": {
+      "at": {
+       "x": 14.172,
+       "y": 24.20000000000001
+      },
+      "role": "chapter_caption",
+      "text": "Corse, 2013"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 3.0,
+     "reading": 0,
+     "rect": {
+      "h": 247.5996258837753,
+      "w": 258.7074311860766,
+      "x": 26.496284406961713,
+      "y": 26.200187058112355
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c6.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -3.0,
+     "reading": 1,
+     "rect": {
+      "h": 247.5996258837753,
+      "w": 258.7074311860766,
+      "x": 308.7962844069617,
+      "y": 26.200187058112355
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c7.jpg",
+      "zoom": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 5.0,
+     "reading": 0,
+     "rect": {
+      "h": 101.13228742756884,
+      "w": 134.84304990342514,
+      "x": 88.42847504828742,
+      "y": 167.08385628621556
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c1.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -5.0,
+     "reading": 1,
+     "rect": {
+      "h": 101.13228742756885,
+      "w": 134.84304990342514,
+      "x": 88.42847504828742,
+      "y": 31.783856286215574
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 1,
+      "focal": [
+       0.3,
+       0.5
+      ],
+      "role": "photo",
+      "src": "c2.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": 5.0,
+     "reading": 2,
+     "rect": {
+      "h": 172.03738722279195,
+      "w": 229.3831829637226,
+      "x": 323.4584085181387,
+      "y": 63.98130638860403
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c3.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 4.28625,
+      "w": 15.573375000000002,
+      "x": 14.172,
+      "y": 11.8475
+     },
+     "role": {
+      "at": {
+       "x": 14.172,
+       "y": 12.8
+      },
+      "role": "chapter_caption",
+      "text": "Kyoto, 2019"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 3.0,
+     "reading": 0,
+     "rect": {
+      "h": 107.62746318286686,
+      "w": 143.5032842438225,
+      "x": 84.09835787808875,
+      "y": 163.83626840856655
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c1.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -3.0,
+     "reading": 1,
+     "rect": {
+      "h": 107.62746318286688,
+      "w": 143.5032842438225,
+      "x": 84.09835787808875,
+      "y": 28.536268408566563
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c2.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": 3.0,
+     "reading": 2,
+     "rect": {
+      "h": 82.36798456860899,
+      "w": 109.82397942481198,
+      "x": 312.663010287594,
+      "y": 108.81600771569552
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c3.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -3.0,
+     "reading": 3,
+     "rect": {
+      "h": 82.36798456860899,
+      "w": 109.82397942481198,
+      "x": 453.81301028759395,
+      "y": 108.81600771569552
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 3,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c4.jpg",
+      "zoom": 1.0
+     }
+    }
+   ]
+  }
+ ],
  "carre-30": [
   {
    "objects": [
@@ -4407,6 +5509,1108 @@
    ]
   }
  ],
+ "paysage-lettre": [
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 26.67291666666665,
+      "w": 53.91784999999999,
+      "x": 286.6,
+      "y": 130.95458333333335
+     },
+     "role": {
+      "at": {
+       "x": 286.6,
+       "y": 150.96
+      },
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 18.0,
+        "text": "Un été & deux hivers"
+       },
+       {
+        "dy_mm": 14.0,
+        "size_pt": 9.5,
+        "text": "Du 27 octobre au 3 novembre 2013"
+       },
+       {
+        "dy_mm": 19.0,
+        "size_pt": 9.5,
+        "text": "Calvi, Ajaccio, Bonifacio"
+       }
+      ],
+      "role": "text"
+     }
+    }
+   ]
+  },
+  {
+   "fond_gauche": "#1a1a1a",
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 222.0,
+      "w": 283.0,
+      "x": 283.0,
+      "y": 0.0
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "a.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 4.28625,
+      "w": 15.278099999999998,
+      "x": 11.208,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "Corse, 2013"
+     }
+    }
+   ]
+  },
+  {
+   "fond_droite": "#f3ead8",
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 193.2,
+      "w": 265.0,
+      "x": 14.4,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.3,
+       0.6
+      ],
+      "role": "photo",
+      "src": "b.jpg",
+      "zoom": 1.8
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 193.2,
+      "w": 265.0,
+      "x": 286.6,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 3.3337499999999998,
+      "w": 8.082491666666666,
+      "x": 14.4,
+      "y": 10.259166666666667
+     },
+     "role": {
+      "at": {
+       "x": 14.4,
+       "y": 11.0
+      },
+      "cell": 0,
+      "role": "photo_caption",
+      "text": "la plage"
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 4.28625,
+      "w": 68.55142500000001,
+      "x": 11.208,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "Une légende de chapitre assez longue pour mesurer"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 93.0,
+      "w": 124.0,
+      "x": 84.9,
+      "y": 114.60000000000001
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "d.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 93.0,
+      "w": 124.0,
+      "x": 357.1,
+      "y": 114.60000000000001
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "e.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 93.0,
+      "w": 124.0,
+      "x": 84.9,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "f.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 93.0,
+      "w": 124.0,
+      "x": 357.1,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 3,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "g.jpg",
+      "zoom": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 222.0,
+      "w": 283.0,
+      "x": 0.0,
+      "y": 0.0
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "h.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 93.0,
+      "w": 124.0,
+      "x": 357.1,
+      "y": 114.60000000000001
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "i.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 4.28625,
+      "w": 29.45765,
+      "x": 286.6,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 286.6,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "un trio tronqué à deux"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 89.0,
+      "w": 66.75,
+      "x": 385.725,
+      "y": 118.6
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "j.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 89.0,
+      "w": 66.75,
+      "x": 385.725,
+      "y": 22.4
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "k.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 4.28625,
+      "w": 26.184224999999998,
+      "x": 286.6,
+      "y": 18.0475
+     },
+     "role": {
+      "at": {
+       "x": 286.6,
+       "y": 19.0
+      },
+      "role": "chapter_caption",
+      "text": "une bande déclarée"
+     }
+    }
+   ]
+  },
+  {
+   "fond_droite": "#102030",
+   "fond_gauche": "#102030",
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 24.438750000000027,
+      "w": 82.08927222222223,
+      "x": 286.6,
+      "y": 117.27583333333331
+     },
+     "role": {
+      "at": {
+       "x": 286.6,
+       "y": 137.64
+      },
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 11.0,
+        "text": "Première ligne."
+       },
+       {
+        "dy_mm": 12.8,
+        "size_pt": 11.0,
+        "text": "Troisième ligne, après un blanc qui prend son tour."
+       },
+       {
+        "dy_mm": 19.200000000000003,
+        "size_pt": 11.0,
+        "text": "Quatrième."
+       }
+      ],
+      "role": "text"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 193.2,
+      "w": 265.0,
+      "x": 14.4,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "l.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 4.28625,
+      "w": 20.828,
+      "x": 11.208,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "le repli honnête"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 13.248124999999995,
+      "w": 38.9759472222222,
+      "x": 286.6,
+      "y": 56.50041666666666
+     },
+     "role": {
+      "at": {
+       "x": 286.6,
+       "y": 66.6
+      },
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 8.5,
+        "text": "Composé avec Colophon."
+       },
+       {
+        "dy_mm": 4.6,
+        "size_pt": 8.5,
+        "text": "98 photographies, 50 planches."
+       },
+       {
+        "dy_mm": 9.2,
+        "size_pt": 8.5,
+        "text": "sRGB, 300 ppi."
+       }
+      ],
+      "role": "text"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 193.2,
+      "w": 265.0,
+      "x": 14.4,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.5
+      ],
+      "role": "photo",
+      "src": "objets/a.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 193.2,
+      "w": 265.0,
+      "x": 286.6,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.5
+      ],
+      "role": "photo",
+      "src": "objets/b.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 4.28625,
+      "w": 21.3106,
+      "x": 11.208,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "Les objets libres"
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 24.0,
+      "w": 35.0,
+      "x": 20.0,
+      "y": 30.0
+     },
+     "role": {
+      "align": "gauche",
+      "at": {
+       "x": 20.0,
+       "y": 50.11944444444445
+      },
+      "index": 0,
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 11.0,
+        "text": "un bloc droit qui"
+       },
+       {
+        "dy_mm": 5.23875,
+        "size_pt": 11.0,
+        "text": "revient à la ligne"
+       }
+      ],
+      "role": "free_text"
+     }
+    },
+    {
+     "angle": 17.5,
+     "reading": 4,
+     "rect": {
+      "h": 30.0,
+      "w": 60.0,
+      "x": 130.0,
+      "y": 120.0
+     },
+     "role": {
+      "align": "centre",
+      "at": {
+       "x": 130.0,
+       "y": 145.4138888888889
+      },
+      "index": 1,
+      "lines": [
+       {
+        "dx_mm": 23.547341666666668,
+        "dy_mm": 0.0,
+        "size_pt": 13.0,
+        "text": "tourné"
+       },
+       {
+        "dx_mm": 21.48359166666667,
+        "dy_mm": 7.0,
+        "size_pt": 13.0,
+        "text": "et centré"
+       }
+      ],
+      "role": "free_text"
+     }
+    },
+    {
+     "reading": 5,
+     "rect": {
+      "h": 12.0,
+      "w": 50.0,
+      "x": 240.0,
+      "y": 40.0
+     },
+     "role": {
+      "align": "droite",
+      "at": {
+       "x": 240.0,
+       "y": 48.47222222222222
+      },
+      "index": 2,
+      "lines": [
+       {
+        "dx_mm": 28.903888888888886,
+        "dy_mm": 0.0,
+        "size_pt": 10.0,
+        "text": "aligné à droite"
+       },
+       {
+        "dx_mm": 37.9985,
+        "dy_mm": 4.762499999999999,
+        "size_pt": 10.0,
+        "text": "sur trois"
+       },
+       {
+        "dx_mm": 19.516472222222223,
+        "dy_mm": 9.524999999999999,
+        "size_pt": 10.0,
+        "text": "lignes qui débordent"
+       }
+      ],
+      "overflow": true,
+      "role": "free_text"
+     }
+    },
+    {
+     "angle": -90.0,
+     "reading": 6,
+     "rect": {
+      "h": 20.0,
+      "w": 25.0,
+      "x": 320.0,
+      "y": 150.0
+     },
+     "role": {
+      "align": "gauche",
+      "at": {
+       "x": 320.0,
+       "y": 166.825
+      },
+      "index": 3,
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 9.0,
+        "text": "anticonstitutionnellement"
+       }
+      ],
+      "role": "free_text",
+      "trop_large": true
+     }
+    },
+    {
+     "reading": 7,
+     "rect": {
+      "h": 3.0,
+      "w": 60.0,
+      "x": 60.0,
+      "y": 180.0
+     },
+     "role": {
+      "id": "filet-losange",
+      "index": 4,
+      "pack": "colophon",
+      "role": "ornement"
+     }
+    },
+    {
+     "angle": -46.0,
+     "reading": 8,
+     "rect": {
+      "h": 4.5,
+      "w": 70.0,
+      "x": 200.0,
+      "y": 170.0
+     },
+     "role": {
+      "id": "filet-flare",
+      "index": 5,
+      "pack": "colophon",
+      "role": "ornement"
+     }
+    },
+    {
+     "angle": 23.0,
+     "reading": 9,
+     "rect": {
+      "h": 50.4,
+      "w": 84.0,
+      "x": 120.0,
+      "y": 40.0
+     },
+     "role": {
+      "debut": 2,
+      "fin": 9,
+      "index": 6,
+      "role": "carte"
+     }
+    },
+    {
+     "reading": 10,
+     "rect": {
+      "h": 35.2,
+      "w": 40.0,
+      "x": 30.0,
+      "y": 100.0
+     },
+     "role": {
+      "id": "coeur",
+      "index": 7,
+      "pack": "test",
+      "role": "sticker"
+     }
+    },
+    {
+     "angle": -30.0,
+     "reading": 11,
+     "rect": {
+      "h": 50.117,
+      "w": 25.0,
+      "x": 150.0,
+      "y": 110.0
+     },
+     "role": {
+      "id": "ballon-rouge",
+      "index": 8,
+      "pack": "test",
+      "role": "sticker"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 4.0,
+     "reading": 0,
+     "rect": {
+      "h": 164.10557741560595,
+      "w": 123.07918306170447,
+      "x": 85.36040846914777,
+      "y": 28.947211292197018
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c1.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -4.0,
+     "reading": 1,
+     "rect": {
+      "h": 164.10557741560595,
+      "w": 123.07918306170447,
+      "x": 357.5604084691478,
+      "y": 28.947211292197018
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 1,
+      "focal": [
+       0.3,
+       0.5
+      ],
+      "role": "photo",
+      "src": "c2.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 3.3337499999999998,
+      "w": 8.082491666666666,
+      "x": 74.45000000000002,
+      "y": 15.376866907331307
+     },
+     "role": {
+      "at": {
+       "x": 74.45000000000002,
+       "y": 16.11770024066464
+      },
+      "cell": 0,
+      "role": "photo_caption",
+      "text": "la plage"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 8.0,
+     "reading": 0,
+     "rect": {
+      "h": 64.16451747818182,
+      "w": 85.5526899709091,
+      "x": 104.12365501454546,
+      "y": 131.01774126090908
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c3.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -8.0,
+     "reading": 1,
+     "rect": {
+      "h": 64.16451747818182,
+      "w": 85.5526899709091,
+      "x": 104.12365501454546,
+      "y": 34.81774126090909
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c4.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": 8.0,
+     "reading": 2,
+     "rect": {
+      "h": 102.1272369538747,
+      "w": 102.12723695387467,
+      "x": 299.9863815230627,
+      "y": 63.93638152306264
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c5.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 4.28625,
+      "w": 15.278099999999998,
+      "x": 11.208,
+      "y": 18.047500000000007
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 19.000000000000007
+      },
+      "role": "chapter_caption",
+      "text": "Corse, 2013"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 3.0,
+     "reading": 0,
+     "rect": {
+      "h": 180.4906774612667,
+      "w": 247.5674406171619,
+      "x": 23.116279691419045,
+      "y": 20.754661269366643
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c6.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -3.0,
+     "reading": 1,
+     "rect": {
+      "h": 180.4906774612667,
+      "w": 247.5674406171619,
+      "x": 295.3162796914191,
+      "y": 20.754661269366643
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c7.jpg",
+      "zoom": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 5.0,
+     "reading": 0,
+     "rect": {
+      "h": 71.91623996836442,
+      "w": 95.88831995781923,
+      "x": 98.95584002109038,
+      "y": 125.14188001581779
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c1.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -5.0,
+     "reading": 1,
+     "rect": {
+      "h": 71.91623996836444,
+      "w": 95.88831995781925,
+      "x": 98.95584002109038,
+      "y": 24.94188001581778
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 1,
+      "focal": [
+       0.3,
+       0.5
+      ],
+      "role": "photo",
+      "src": "c2.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": 5.0,
+     "reading": 2,
+     "rect": {
+      "h": 161.9915616733578,
+      "w": 215.98874889781044,
+      "x": 311.1056255510949,
+      "y": 30.00421916332109
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c3.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 4.28625,
+      "w": 15.573375000000002,
+      "x": 11.208,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "Kyoto, 2019"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 3.0,
+     "reading": 0,
+     "rect": {
+      "h": 77.20845234587262,
+      "w": 102.94460312783016,
+      "x": 95.42769843608492,
+      "y": 122.49577382706369
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c1.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -3.0,
+     "reading": 1,
+     "rect": {
+      "h": 77.20845234587263,
+      "w": 102.94460312783016,
+      "x": 95.42769843608492,
+      "y": 22.295773827063684
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c2.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": 3.0,
+     "reading": 2,
+     "rect": {
+      "h": 80.64814049436353,
+      "w": 107.53085399248468,
+      "x": 297.28457300375766,
+      "y": 70.67592975281823
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c3.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -3.0,
+     "reading": 3,
+     "rect": {
+      "h": 80.64814049436353,
+      "w": 107.53085399248468,
+      "x": 433.3845730037577,
+      "y": 70.67592975281823
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 3,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c4.jpg",
+      "zoom": 1.0
+     }
+    }
+   ]
+  }
+ ],
  "portrait-20x25": [
   {
    "objects": [
@@ -6595,6 +8799,1108 @@
       "w": 75.09950859242775,
       "x": 327.3252457037861,
       "y": 123.3376842778396
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 3,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c4.jpg",
+      "zoom": 1.0
+     }
+    }
+   ]
+  }
+ ],
+ "portrait-lettre": [
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 26.67291666666665,
+      "w": 53.917850000000016,
+      "x": 222.6,
+      "y": 174.47458333333336
+     },
+     "role": {
+      "at": {
+       "x": 222.6,
+       "y": 194.48000000000002
+      },
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 18.0,
+        "text": "Un été & deux hivers"
+       },
+       {
+        "dy_mm": 14.0,
+        "size_pt": 9.5,
+        "text": "Du 27 octobre au 3 novembre 2013"
+       },
+       {
+        "dy_mm": 19.0,
+        "size_pt": 9.5,
+        "text": "Calvi, Ajaccio, Bonifacio"
+       }
+      ],
+      "role": "text"
+     }
+    }
+   ]
+  },
+  {
+   "fond_gauche": "#1a1a1a",
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 286.0,
+      "w": 219.0,
+      "x": 219.0,
+      "y": 0.0
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "a.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 4.28625,
+      "w": 15.278099999999998,
+      "x": 11.208,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "Corse, 2013"
+     }
+    }
+   ]
+  },
+  {
+   "fond_droite": "#f3ead8",
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 257.2,
+      "w": 201.0,
+      "x": 14.4,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.3,
+       0.6
+      ],
+      "role": "photo",
+      "src": "b.jpg",
+      "zoom": 1.8
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 257.2,
+      "w": 201.0,
+      "x": 222.6,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 3.3337499999999998,
+      "w": 8.082491666666666,
+      "x": 14.4,
+      "y": 10.259166666666667
+     },
+     "role": {
+      "at": {
+       "x": 14.4,
+       "y": 11.0
+      },
+      "cell": 0,
+      "role": "photo_caption",
+      "text": "la plage"
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 4.28625,
+      "w": 68.55142500000001,
+      "x": 11.208,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "Une légende de chapitre assez longue pour mesurer"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 125.0,
+      "w": 166.66666666666666,
+      "x": 31.56666666666667,
+      "y": 146.6
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "d.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 125.0,
+      "w": 166.66666666666666,
+      "x": 239.76666666666665,
+      "y": 146.6
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "e.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 125.0,
+      "w": 166.66666666666666,
+      "x": 31.56666666666667,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "f.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 125.0,
+      "w": 166.66666666666666,
+      "x": 239.76666666666665,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 3,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "g.jpg",
+      "zoom": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 286.0,
+      "w": 219.0,
+      "x": 0.0,
+      "y": 0.0
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "h.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 125.0,
+      "w": 166.66666666666666,
+      "x": 239.76666666666665,
+      "y": 146.6
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "i.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 4.28625,
+      "w": 29.45765,
+      "x": 222.6,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 222.6,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "un trio tronqué à deux"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 121.0,
+      "w": 90.75,
+      "x": 277.725,
+      "y": 150.6
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "j.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 121.0,
+      "w": 90.75,
+      "x": 277.725,
+      "y": 22.4
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "k.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 4.28625,
+      "w": 26.184224999999998,
+      "x": 222.6,
+      "y": 18.0475
+     },
+     "role": {
+      "at": {
+       "x": 222.6,
+       "y": 19.0
+      },
+      "role": "chapter_caption",
+      "text": "une bande déclarée"
+     }
+    }
+   ]
+  },
+  {
+   "fond_droite": "#102030",
+   "fond_gauche": "#102030",
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 24.43875,
+      "w": 82.0892722222222,
+      "x": 222.6,
+      "y": 156.95583333333335
+     },
+     "role": {
+      "at": {
+       "x": 222.6,
+       "y": 177.32
+      },
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 11.0,
+        "text": "Première ligne."
+       },
+       {
+        "dy_mm": 12.8,
+        "size_pt": 11.0,
+        "text": "Troisième ligne, après un blanc qui prend son tour."
+       },
+       {
+        "dy_mm": 19.200000000000003,
+        "size_pt": 11.0,
+        "text": "Quatrième."
+       }
+      ],
+      "role": "text"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 257.2,
+      "w": 201.0,
+      "x": 14.4,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "l.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 4.28625,
+      "w": 20.828,
+      "x": 11.208,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "le repli honnête"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 13.248125000000002,
+      "w": 38.97594722222223,
+      "x": 222.6,
+      "y": 75.70041666666665
+     },
+     "role": {
+      "at": {
+       "x": 222.6,
+       "y": 85.8
+      },
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 8.5,
+        "text": "Composé avec Colophon."
+       },
+       {
+        "dy_mm": 4.6,
+        "size_pt": 8.5,
+        "text": "98 photographies, 50 planches."
+       },
+       {
+        "dy_mm": 9.2,
+        "size_pt": 8.5,
+        "text": "sRGB, 300 ppi."
+       }
+      ],
+      "role": "text"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "reading": 0,
+     "rect": {
+      "h": 257.2,
+      "w": 201.0,
+      "x": 14.4,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.5
+      ],
+      "role": "photo",
+      "src": "objets/a.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 1,
+     "rect": {
+      "h": 257.2,
+      "w": 201.0,
+      "x": 222.6,
+      "y": 14.4
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.5
+      ],
+      "role": "photo",
+      "src": "objets/b.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 4.28625,
+      "w": 21.3106,
+      "x": 11.208,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "Les objets libres"
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 24.0,
+      "w": 35.0,
+      "x": 20.0,
+      "y": 30.0
+     },
+     "role": {
+      "align": "gauche",
+      "at": {
+       "x": 20.0,
+       "y": 50.11944444444445
+      },
+      "index": 0,
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 11.0,
+        "text": "un bloc droit qui"
+       },
+       {
+        "dy_mm": 5.23875,
+        "size_pt": 11.0,
+        "text": "revient à la ligne"
+       }
+      ],
+      "role": "free_text"
+     }
+    },
+    {
+     "angle": 17.5,
+     "reading": 4,
+     "rect": {
+      "h": 30.0,
+      "w": 60.0,
+      "x": 130.0,
+      "y": 120.0
+     },
+     "role": {
+      "align": "centre",
+      "at": {
+       "x": 130.0,
+       "y": 145.4138888888889
+      },
+      "index": 1,
+      "lines": [
+       {
+        "dx_mm": 23.547341666666668,
+        "dy_mm": 0.0,
+        "size_pt": 13.0,
+        "text": "tourné"
+       },
+       {
+        "dx_mm": 21.48359166666667,
+        "dy_mm": 7.0,
+        "size_pt": 13.0,
+        "text": "et centré"
+       }
+      ],
+      "role": "free_text"
+     }
+    },
+    {
+     "reading": 5,
+     "rect": {
+      "h": 12.0,
+      "w": 50.0,
+      "x": 240.0,
+      "y": 40.0
+     },
+     "role": {
+      "align": "droite",
+      "at": {
+       "x": 240.0,
+       "y": 48.47222222222222
+      },
+      "index": 2,
+      "lines": [
+       {
+        "dx_mm": 28.903888888888886,
+        "dy_mm": 0.0,
+        "size_pt": 10.0,
+        "text": "aligné à droite"
+       },
+       {
+        "dx_mm": 37.9985,
+        "dy_mm": 4.762499999999999,
+        "size_pt": 10.0,
+        "text": "sur trois"
+       },
+       {
+        "dx_mm": 19.516472222222223,
+        "dy_mm": 9.524999999999999,
+        "size_pt": 10.0,
+        "text": "lignes qui débordent"
+       }
+      ],
+      "overflow": true,
+      "role": "free_text"
+     }
+    },
+    {
+     "angle": -90.0,
+     "reading": 6,
+     "rect": {
+      "h": 20.0,
+      "w": 25.0,
+      "x": 320.0,
+      "y": 150.0
+     },
+     "role": {
+      "align": "gauche",
+      "at": {
+       "x": 320.0,
+       "y": 166.825
+      },
+      "index": 3,
+      "lines": [
+       {
+        "dy_mm": 0.0,
+        "size_pt": 9.0,
+        "text": "anticonstitutionnellement"
+       }
+      ],
+      "role": "free_text",
+      "trop_large": true
+     }
+    },
+    {
+     "reading": 7,
+     "rect": {
+      "h": 3.0,
+      "w": 60.0,
+      "x": 60.0,
+      "y": 180.0
+     },
+     "role": {
+      "id": "filet-losange",
+      "index": 4,
+      "pack": "colophon",
+      "role": "ornement"
+     }
+    },
+    {
+     "angle": -46.0,
+     "reading": 8,
+     "rect": {
+      "h": 4.5,
+      "w": 70.0,
+      "x": 200.0,
+      "y": 170.0
+     },
+     "role": {
+      "id": "filet-flare",
+      "index": 5,
+      "pack": "colophon",
+      "role": "ornement"
+     }
+    },
+    {
+     "angle": 23.0,
+     "reading": 9,
+     "rect": {
+      "h": 50.4,
+      "w": 84.0,
+      "x": 120.0,
+      "y": 40.0
+     },
+     "role": {
+      "debut": 2,
+      "fin": 9,
+      "index": 6,
+      "role": "carte"
+     }
+    },
+    {
+     "reading": 10,
+     "rect": {
+      "h": 35.2,
+      "w": 40.0,
+      "x": 30.0,
+      "y": 100.0
+     },
+     "role": {
+      "id": "coeur",
+      "index": 7,
+      "pack": "test",
+      "role": "sticker"
+     }
+    },
+    {
+     "angle": -30.0,
+     "reading": 11,
+     "rect": {
+      "h": 50.117,
+      "w": 25.0,
+      "x": 150.0,
+      "y": 110.0
+     },
+     "role": {
+      "id": "ballon-rouge",
+      "index": 8,
+      "pack": "test",
+      "role": "sticker"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 4.0,
+     "reading": 0,
+     "rect": {
+      "h": 222.7903409908351,
+      "w": 167.0927557431263,
+      "x": 31.353622128436847,
+      "y": 31.604829504582447
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c1.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -4.0,
+     "reading": 1,
+     "rect": {
+      "h": 222.79034099083506,
+      "w": 167.09275574312628,
+      "x": 239.55362212843684,
+      "y": 31.60482950458246
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 1,
+      "focal": [
+       0.3,
+       0.5
+      ],
+      "role": "photo",
+      "src": "c2.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 2,
+     "rect": {
+      "h": 3.3337499999999998,
+      "w": 8.082491666666666,
+      "x": 18.450000000000017,
+      "y": 16.570845873440064
+     },
+     "role": {
+      "at": {
+       "x": 18.450000000000017,
+       "y": 17.311679206773398
+      },
+      "cell": 0,
+      "role": "photo_caption",
+      "text": "la plage"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 8.0,
+     "reading": 0,
+     "rect": {
+      "h": 91.37928494984544,
+      "w": 121.83904659979393,
+      "x": 53.98047670010303,
+      "y": 165.41035752507725
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c3.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -8.0,
+     "reading": 1,
+     "rect": {
+      "h": 91.37928494984544,
+      "w": 121.83904659979393,
+      "x": 53.98047670010303,
+      "y": 37.21035752507727
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c4.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": 8.0,
+     "reading": 2,
+     "rect": {
+      "h": 73.79464127874678,
+      "w": 73.79464127874678,
+      "x": 234.15267936062662,
+      "y": 110.1026793606266
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c5.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 4.28625,
+      "w": 15.278099999999998,
+      "x": 11.208,
+      "y": 18.047500000000014
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 19.000000000000014
+      },
+      "role": "chapter_caption",
+      "text": "Corse, 2013"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 3.0,
+     "reading": 0,
+     "rect": {
+      "h": 241.3666543677489,
+      "w": 188.626351197191,
+      "x": 20.586824401404492,
+      "y": 22.31667281612554
+     },
+     "role": {
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c6.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -3.0,
+     "reading": 1,
+     "rect": {
+      "h": 241.3666543677489,
+      "w": 188.62635119719104,
+      "x": 228.7868244014045,
+      "y": 22.31667281612554
+     },
+     "role": {
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c7.jpg",
+      "zoom": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 5.0,
+     "reading": 0,
+     "rect": {
+      "h": 100.68280977435032,
+      "w": 134.24374636580043,
+      "x": 47.77812681709978,
+      "y": 158.75859511282482
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c1.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -5.0,
+     "reading": 1,
+     "rect": {
+      "h": 100.68280977435035,
+      "w": 134.24374636580046,
+      "x": 47.77812681709977,
+      "y": 26.558595112824825
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 1,
+      "focal": [
+       0.3,
+       0.5
+      ],
+      "role": "photo",
+      "src": "c2.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": 5.0,
+     "reading": 2,
+     "rect": {
+      "h": 123.83090891510463,
+      "w": 165.10787855347286,
+      "x": 240.54606072326357,
+      "y": 81.08454554244769
+     },
+     "role": {
+      "bord_mm": 6.0,
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c3.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "reading": 3,
+     "rect": {
+      "h": 4.28625,
+      "w": 15.573375000000002,
+      "x": 11.208,
+      "y": 9.247499999999999
+     },
+     "role": {
+      "at": {
+       "x": 11.208,
+       "y": 10.2
+      },
+      "role": "chapter_caption",
+      "text": "Kyoto, 2019"
+     }
+    }
+   ]
+  },
+  {
+   "objects": [
+    {
+     "angle": 3.0,
+     "reading": 0,
+     "rect": {
+      "h": 107.15947840075926,
+      "w": 142.8793045343457,
+      "x": 43.46034773282715,
+      "y": 155.52026079962036
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 0,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c1.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -3.0,
+     "reading": 1,
+     "rect": {
+      "h": 107.15947840075928,
+      "w": 142.8793045343457,
+      "x": 43.46034773282715,
+      "y": 23.320260799620357
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 1,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c2.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": 3.0,
+     "reading": 2,
+     "rect": {
+      "h": 58.184870953198555,
+      "w": 77.57982793759807,
+      "x": 232.26008603120096,
+      "y": 113.90756452340072
+     },
+     "role": {
+      "bord_mm": 5.0,
+      "cell": 2,
+      "focal": [
+       0.5,
+       0.42
+      ],
+      "role": "photo",
+      "src": "c3.jpg",
+      "zoom": 1.0
+     }
+    },
+    {
+     "angle": -3.0,
+     "reading": 3,
+     "rect": {
+      "h": 58.184870953198555,
+      "w": 77.5798279375981,
+      "x": 336.360086031201,
+      "y": 113.90756452340072
      },
      "role": {
       "bord_mm": 5.0,

@@ -63,9 +63,12 @@ export async function listFormats(): Promise<FormatPreset[]> {
 
 const DEV_FORMATS: FormatPreset[] = [
   { name: "carre-21", w: 210, h: 210, about: "carré 21 × 21, le format d’album courant" },
+  { name: "carre-29", w: 294, h: 294, about: "carré 29 × 29, grand format de table" },
   { name: "carre-30", w: 300, h: 300, about: "carré 30 × 30, grand format de table" },
   { name: "portrait-a4", w: 210, h: 297, about: "A4 portrait" },
   { name: "paysage-a4", w: 297, h: 210, about: "A4 paysage" },
+  { name: "portrait-lettre", w: 216, h: 280, about: "portrait 21,6 × 28, le format Lettre" },
+  { name: "paysage-lettre", w: 280, h: 216, about: "paysage 28 × 21,6, le format Lettre" },
   { name: "paysage-28x21", w: 280, h: 210, about: "paysage 28 × 21" },
   { name: "portrait-20x25", w: 203.2, h: 254, about: "portrait 20 × 25, le 8 × 10 pouces" },
 ];
@@ -78,7 +81,14 @@ export async function formatsImprimables(): Promise<string[]> {
   return invoke<string[]>("formats_imprimables");
 }
 
-const DEV_IMPRIMABLES = ["carre-21", "portrait-a4", "paysage-a4"];
+const DEV_IMPRIMABLES = [
+  "carre-21",
+  "carre-29",
+  "portrait-a4",
+  "paysage-a4",
+  "portrait-lettre",
+  "paysage-lettre",
+];
 
 /** The miniature a photo embeds, oriented, as a data URL (`survol.rs`).
  *  Never the album's thumbnail cache, which does not exist yet. */

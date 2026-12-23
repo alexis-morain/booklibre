@@ -244,8 +244,9 @@ struct Composer {
     /// Where to write the album, inside a root. Default: a new folder named
     /// after the photo folder in the first root.
     out: Option<String>,
-    /// Page format: carre-21 (default), carre-30, portrait-20x25, portrait-a4,
-    /// paysage-a4, paysage-28x21, or WIDTHxHEIGHT in millimetres.
+    /// Page format: carre-21 (default), carre-29, carre-30, portrait-a4,
+    /// paysage-a4, portrait-lettre, paysage-lettre, paysage-28x21,
+    /// portrait-20x25, or WIDTHxHEIGHT in millimetres.
     format: Option<String>,
     /// Pace: aeree, equilibree (default), dense.
     density: Option<String>,

@@ -482,7 +482,8 @@ pub fn titre_propre(titre: &str) -> String {
 /// le contraste, le noir ou le blanc, le plus lisible des deux.
 pub fn dos_fourni(album: &Album, profil: &PrinterProfile) -> DosFourni {
     let pages = profil.pages_fichier(album.spreads.len() * 2);
-    let porte = profil.dos_mesure.is_none_or(|d| d.porte_titre(pages));
+    let porte =
+        crate::livres::dos_mesure(profil, album.trim_mm).is_none_or(|d| d.porte_titre(pages));
     let (noir, blanc) = ([0.0; 3], [1.0; 3]);
     let choisi = album.cover.as_ref().and_then(Cover::fond_rgb);
     let fond = choisi.unwrap_or(blanc);
@@ -967,7 +968,7 @@ mod tests {
     #[test]
     fn le_dos_fourni_porte_un_titre_propre() {
         let pe = PrinterProfile::par_id("peecho").unwrap();
-        let mut a = album_de(12);
+        let mut a = album_de(26);
         a.title = "  Ete\u{301}\n\u{202e}2013\u{7} ".into();
         let d = dos_fourni(&a, pe);
         assert_eq!(d.texte, "Eté 2013");
@@ -998,8 +999,8 @@ mod tests {
         assert_eq!(sur(Some("#777777")), paire("#777777", "#000000"));
     }
 
-    /// Le plus mince des rigides, 24 pages au fichier et 8 mm, porte son
-    /// titre ; hors des relevés, le dos part muet.
+    /// Le carré 21 rigide porte son titre à partir de 54 pages au fichier ;
+    /// dessous, et hors des relevés, le dos part muet.
     #[test]
     fn le_dos_fourni_se_tait_quand_il_est_trop_mince() {
         let pe = PrinterProfile::par_id("peecho").unwrap();
@@ -1008,8 +1009,8 @@ mod tests {
             a.title = "Corse".into();
             dos_fourni(&a, pe).texte
         };
-        assert_eq!(a(11), "Corse");
-        assert_eq!(a(10), "");
+        assert_eq!(a(26), "Corse");
+        assert_eq!(a(25), "");
         assert_eq!(a(149), "Corse");
         assert_eq!(a(150), "");
     }

@@ -659,8 +659,11 @@ function formatDe(album: Album): string {
 /** Le nom d'un format depuis la taille que l'album garde. */
 const FORMATS_PAR_TAILLE: Record<string, string> = {
   "210x210": "carre-21",
+  "294x294": "carre-29",
   "300x300": "carre-30",
   "210x297": "portrait-a4",
   "297x210": "paysage-a4",
+  "216x280": "portrait-lettre",
+  "280x216": "paysage-lettre",
   "203x254": "portrait-20x25",
 };

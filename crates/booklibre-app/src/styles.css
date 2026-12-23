@@ -7478,12 +7478,11 @@ html.iphone {
 .iphone-formats {
   /* Le plus grand côté des formats dessinés. */
   --cote: 3.6rem;
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  gap: 12px 4px;
 }
 .iphone-format {
-  flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -7686,10 +7685,9 @@ html.iphone {
 @container (max-width: 15.8rem) {
   .iphone-formats {
     --cote: 52px;
-    flex-direction: column;
+    grid-template-columns: 1fr;
   }
   .iphone-format {
-    flex: none;
     gap: 16px;
     flex-direction: row;
     min-height: 44px;

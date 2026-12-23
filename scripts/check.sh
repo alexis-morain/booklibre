@@ -196,7 +196,7 @@ done
 "$PY" scripts/petit-dossier.py "$FICHES/corse-2013.json" .albums/check/petit-dossier
 
 # PDF → PNG : le rendu réel de chaque gabarit, rasterisé et vérifié case
-# par case sur les six formats. macOS seulement (sips) et Pillow requis ;
+# par case sur tous les formats. macOS seulement (sips) et Pillow requis ;
 # ailleurs le test passe son tour en le disant.
 if command -v sips >/dev/null && "$PY" -c "import PIL" 2>/dev/null; then
   "$PY" scripts/pdf-png.py

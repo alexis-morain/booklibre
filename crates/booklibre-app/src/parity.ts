@@ -303,7 +303,7 @@ export function geometryProblems(dump: Dump, label: string): string[] {
 // the PDF. It declares no dimension of its own — every rectangle and anchor
 // it uses comes from the dump — so what can drift is an order, a role, a
 // reading rank or a line break. That is what the golden fixture pins, and
-// what this compares, object by object, on the six page shapes.
+// what this compares, object by object, on every page shape.
 
 /** One object as the engine serialises it: millimetres, origin bottom-left
  *  of the media box, type sizes in points. */

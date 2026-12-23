@@ -8,13 +8,15 @@ import { RecomposerView } from "./RecomposerView";
 
 const TOUS: FormatPreset[] = [
   { name: "carre-21", w: 210, h: 210, about: "" },
+  { name: "carre-29", w: 294, h: 294, about: "" },
   { name: "carre-30", w: 300, h: 300, about: "" },
   { name: "portrait-a4", w: 210, h: 297, about: "" },
   { name: "paysage-a4", w: 297, h: 210, about: "" },
+  { name: "portrait-lettre", w: 216, h: 280, about: "" },
   { name: "paysage-28x21", w: 280, h: 210, about: "" },
   { name: "portrait-20x25", w: 203.2, h: 254, about: "" },
 ];
-const IMPRIMABLES = ["carre-21", "carre-30", "portrait-a4", "paysage-a4", "portrait-20x25"];
+const IMPRIMABLES = ["carre-21", "carre-29", "portrait-a4", "paysage-a4", "portrait-lettre"];
 
 const album = (trim: { w: number; h: number }, densite?: Album["densite"]): Album =>
   ({
@@ -50,7 +52,7 @@ const pressees = (html: string) =>
 describe("le panneau Recomposer", () => {
   beforeEach(() => setLangue("fr"));
 
-  it("offre les cinq formats, le courant coché, et dit ce qu'il garde en chiffre", () => {
+  it("offre les formats imprimables, le courant coché, et dit ce qu'il garde en chiffre", () => {
     const html = rendu(album({ w: 210, h: 210 }));
     expect(html.match(/class="format-card( active)?"/g)).toHaveLength(5);
     expect(pressees(html)).toEqual(["Carré 21 × 21"]);

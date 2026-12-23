@@ -152,12 +152,14 @@ pub struct PrinterProfile {
     pub formats: &'static [&'static str],
     /// Les deux coins du bas de la quatrième où l'imprimeur pose ses codes.
     pub codes_quatrieme: Option<CodesQuatrieme>,
-    /// Le dos mesuré chez qui le fabrique lui-même, quand on le connaît.
+    /// Le dos mesuré chez qui le fabrique lui-même, quand on le connaît. `None`
+    /// chez Peecho : il dépend du livre ([`crate::livres::dos_mesure`]).
     pub dos_mesure: Option<DosMesure>,
 }
 
 /// L'épaisseur du dos que l'imprimeur annonce, relevée à quelques comptes de
-/// pages. Entre deux relevés elle s'interpole ; au-delà, on ne sait pas.
+/// pages. Entre deux relevés, la plus basse des deux : un titre ne part jamais sur
+/// un dos plus mince que prévu. Au-delà, on ne sait pas.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct DosMesure {
     /// `(pages du fichier, millimètres)`, par pages croissantes.
@@ -170,9 +172,11 @@ impl DosMesure {
     pub fn mm(&self, pages: usize) -> Option<f64> {
         self.points.windows(2).find_map(|w| {
             let ((p0, m0), (p1, m1)) = (w[0], w[1]);
-            (p0..=p1)
-                .contains(&pages)
-                .then(|| m0 + (m1 - m0) * (pages - p0) as f64 / (p1 - p0) as f64)
+            match pages {
+                p if p == p1 => Some(m1),
+                p if (p0..p1).contains(&p) => Some(if p == p0 { m0 } else { m0.min(m1) }),
+                _ => None,
+            }
         })
     }
 
@@ -315,18 +319,21 @@ static PROFILS: &[PrinterProfile] = &[
         certitude: Certitude::Provisoire,
         reserves: &[
             "aucun livre imprimé encore reçu de cet imprimeur : la rogne et le dos restent à juger sur un exemplaire",
-            "il fabrique le dos lui-même : 8 mm à 24 pages, 10 à 48, 13 à 100, 28 à 300, mesurés dans son bac à sable",
+            "il fabrique le dos lui-même, d'une épaisseur propre à chaque livre, lue dans son API",
         ],
-        formats: &["carre-21", "portrait-a4", "paysage-a4"],
+        formats: &[
+            "carre-21",
+            "carre-29",
+            "portrait-a4",
+            "paysage-a4",
+            "portrait-lettre",
+            "paysage-lettre",
+        ],
         codes_quatrieme: Some(CodesQuatrieme {
             gauche_mm: [20.0, 25.0],
             droite_mm: [50.0, 25.0],
         }),
-        // Le titre y tient dès 8 mm, donc dès le plus mince de ses livres.
-        dos_mesure: Some(DosMesure {
-            points: &[(24, 8.0), (48, 10.0), (100, 13.0), (300, 28.0)],
-            titre_min_mm: 8.0,
-        }),
+        dos_mesure: None,
     },
     // Kept as a comparison point: symmetric bleed and CMYK, the opposite of
     // Prodigi on every field, which is exactly why the profile is data.
@@ -415,20 +422,6 @@ pub fn formats_imprimables() -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Le dos relevé s'interpole entre deux points et ne s'extrapole jamais.
-    #[test]
-    fn le_dos_releve_s_interpole_et_ne_s_extrapole_pas() {
-        let d = PrinterProfile::par_id("peecho")
-            .unwrap()
-            .dos_mesure
-            .unwrap();
-        for (pages, mm) in [(24, 8.0), (36, 9.0), (48, 10.0), (100, 13.0), (300, 28.0)] {
-            assert!((d.mm(pages).unwrap() - mm).abs() < 1e-9, "{pages}");
-        }
-        assert_eq!((d.mm(22), d.mm(302)), (None, None));
-        assert!(d.porte_titre(24) && !d.porte_titre(22));
-    }
 
     /// Nothing about a supplier lives in code: every profile answers the
     /// same questions, and they genuinely disagree.

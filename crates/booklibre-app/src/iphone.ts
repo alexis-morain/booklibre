@@ -92,9 +92,12 @@ export function faitsDeComposition(lignes: string[]): Faits {
 
 const FORMATS: Record<string, Cle> = {
   "carre-21": "iphone.format.carre-21",
+  "carre-29": "iphone.format.carre-29",
   "carre-30": "iphone.format.carre-30",
   "portrait-a4": "iphone.format.portrait-a4",
   "paysage-a4": "iphone.format.paysage-a4",
+  "portrait-lettre": "iphone.format.portrait-lettre",
+  "paysage-lettre": "iphone.format.paysage-lettre",
   "portrait-20x25": "iphone.format.portrait-20x25",
 };
 

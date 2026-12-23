@@ -17,9 +17,12 @@ import { geometryProblems, PARITY_FORMATS, sceneProblems } from "./parity";
 /// The page shapes the raster gate walks, and the scene fixture with them.
 const SCENE_FORMATS = [
   "carre-21",
+  "carre-29",
   "carre-30",
   "portrait-a4",
   "paysage-a4",
+  "portrait-lettre",
+  "paysage-lettre",
   "paysage-28x21",
   "portrait-20x25",
 ];
@@ -74,7 +77,7 @@ describe.skipIf(!existsSync(BINARY))("geometry parity with the engine", () => {
 // The scene port, held to the same fixture. `scene.ts` assembles what a
 // spread holds so the renderer can draw it without asking the engine — and
 // an assembler that agrees with the engine on nine spreads' worth of order,
-// roles, reading ranks and line breaks, on six page shapes, is an assembler
+// roles, reading ranks and line breaks, on every page shape, is an assembler
 // whose renderer is drawing the book that will print.
 //
 // **If this diverges, it is the port that is wrong.** The engine writes the

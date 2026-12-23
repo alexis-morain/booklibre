@@ -1203,16 +1203,8 @@ mod tests {
     /// Not close — equal.
     #[test]
     fn les_rectangles_de_la_scene_sont_ceux_du_moteur() {
-        let formats: [(f64, f64); 6] = [
-            (210.0, 210.0),
-            (300.0, 300.0),
-            (280.0, 210.0),
-            (297.0, 210.0),
-            (200.0, 250.0),
-            (210.0, 297.0),
-        ];
         let mut compares = 0usize;
-        for (w, h) in formats {
+        for &(_, w, h, _) in crate::format::FORMATS {
             let mut a = Album::new("t", std::path::Path::new("."), Size { w, h });
             a.bleed_mm = 3.0;
             let g = pdf::geometry(&a);
@@ -1576,16 +1568,8 @@ mod tests {
             let top = (g.media_h - g.bleed) - (r.y + r.h);
             left.min(bottom).min(right).min(top)
         }
-        let formats: [(f64, f64); 6] = [
-            (210.0, 210.0),
-            (300.0, 300.0),
-            (280.0, 210.0),
-            (297.0, 210.0),
-            (200.0, 250.0),
-            (210.0, 297.0),
-        ];
         let mut compares = 0usize;
-        for (w, h) in formats {
+        for &(_, w, h, _) in crate::format::FORMATS {
             let mut a = Album::new("t", std::path::Path::new("."), Size { w, h });
             a.bleed_mm = 3.0;
             let g = pdf::geometry(&a);

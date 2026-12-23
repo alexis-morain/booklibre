@@ -2179,7 +2179,8 @@ async fn preparer_pour_commande(
         let album = booklibre_core::portable::lire(&dir).map_err(|e| format!("{e:#}"))?;
         let pages = profil.pages_fichier(album.spreads.len() * 2);
         let dos = DosPropose {
-            porte: profil.dos_mesure.is_none_or(|d| d.porte_titre(pages)),
+            porte: booklibre_core::livres::dos_mesure(profil, album.trim_mm)
+                .is_none_or(|d| d.porte_titre(pages)),
             dos: booklibre_core::cover::dos_fourni(&album, profil),
         };
         booklibre_core::export::preparer(

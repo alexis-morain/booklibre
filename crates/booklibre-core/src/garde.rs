@@ -33,7 +33,7 @@ pub const TITRE_PT: f64 = 18.0;
 /// And the floor it shrinks to when it does not: the colophon's own size,
 /// the quietest type the book ever prints. Only a title made of the widest
 /// glyph in the face reaches it; an ordinary title of [`TITRE_MAX`]
-/// characters never shrinks at all, on any of the six formats.
+/// characters never shrinks at all, on any format.
 pub const TITRE_PT_MIN: f64 = 8.5;
 
 /// The two quiet lines under the title: the dates, then the towns.
@@ -345,7 +345,7 @@ mod tests {
     /// accepts, set in the widest glyph the renderer can print, fits the
     /// narrowest format, and the two quiet lines fit under it with the
     /// longest town names the gazetteer holds. Measured with the face the
-    /// PDF embeds, on the six formats, at the margin, not at the trim.
+    /// PDF embeds, on every format, at the margin, not at the trim.
     #[test]
     fn the_longest_title_the_editor_accepts_fits_every_format() {
         // The widest printable character, taken from the face itself rather

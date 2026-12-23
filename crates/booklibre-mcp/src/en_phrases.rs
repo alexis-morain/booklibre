@@ -97,8 +97,8 @@ pub const TEXTES_EN: &[(&str, &str)] = &[
         "no printed book received from this printer yet: the trim and the spine are still to be judged on a copy",
     ),
     (
-        "il fabrique le dos lui-même : 8 mm à 24 pages, 10 à 48, 13 à 100, 28 à 300, mesurés dans son bac à sable",
-        "it makes the spine itself: 8 mm at 24 pages, 10 at 48, 13 at 100, 28 at 300, measured in its sandbox",
+        "il fabrique le dos lui-même, d'une épaisseur propre à chaque livre, lue dans son API",
+        "it makes the spine itself, with a thickness of its own for each book, read from its API",
     ),
     (
         "profil non testé : aucune commande passée chez eux",

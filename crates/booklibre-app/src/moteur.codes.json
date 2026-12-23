@@ -10,9 +10,12 @@
   ],
   "formats": [
     "carre-21",
+    "carre-29",
     "carre-30",
     "portrait-a4",
     "paysage-a4",
+    "portrait-lettre",
+    "paysage-lettre",
     "paysage-28x21",
     "portrait-20x25"
   ],
@@ -269,7 +272,7 @@
     ],
     "peecho": [
       "aucun livre imprimé encore reçu de cet imprimeur : la rogne et le dos restent à juger sur un exemplaire",
-      "il fabrique le dos lui-même : 8 mm à 24 pages, 10 à 48, 13 à 100, 28 à 300, mesurés dans son bac à sable"
+      "il fabrique le dos lui-même, d'une épaisseur propre à chaque livre, lue dans son API"
     ],
     "prodigi": [
       "bornes du SKU carré 210 × 210 : le 294 × 294 s'arrête à 298 pages, un autre produit aura d'autres bornes",

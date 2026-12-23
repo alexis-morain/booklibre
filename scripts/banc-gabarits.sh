@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The generated-template bench, end to end: compose the three reference sets
-# on the six page formats (with the two alternative proposals beside each
+# on every page format (with the two alternative proposals beside each
 # album), then let the linter judge every enumerated combination by
 # substitution (`--banc-gabarits`). The verdict lands in
 # .albums/banc/rapport.json; its `verts` array is what `gabarit::RETENUS`
@@ -17,7 +17,7 @@ FICHES="crates/booklibre-core/fiches"
 
 cargo build --release
 
-FORMATS="carre-21 carre-30 portrait-a4 paysage-a4 paysage-28x21 portrait-20x25"
+FORMATS="carre-21 carre-29 carre-30 portrait-a4 paysage-a4 portrait-lettre paysage-lettre paysage-28x21 portrait-20x25"
 DIRS=()
 for set in corse-2013 mauritanie-2019 random-2024; do
   # Sans les photos, le banc compose depuis leurs fiches (`--depuis-fiches`),

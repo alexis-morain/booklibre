@@ -12,7 +12,7 @@
 // comes from `album.ts`, which reads them from the engine's geometry dump.
 // What is written here is the order of the objects, their roles, and where
 // a block of text is cut into lines — and that is exactly what the golden
-// fixture pins, spread by spread, on the six page shapes.
+// fixture pins, spread by spread, on every page shape.
 //
 // **Two conventions differ from the Rust type, on purpose.** Rectangles are
 // millimetres with the origin at the *top left* of the media box, like every

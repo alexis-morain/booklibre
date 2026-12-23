@@ -150,7 +150,7 @@ struct Cli {
     ///
     /// Reads `album.json` from --out, or the file given here. `--format`
     /// applies: the same spreads are re-derived at that page shape, which is
-    /// how one committed album covers the six formats without being
+    /// how one committed album covers every format without being
     /// recomposed six times.
     #[arg(long, value_name = "ALBUM.JSON", num_args = 0..=1, default_missing_value = "")]
     dump_scene: Option<String>,

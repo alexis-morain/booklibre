@@ -631,7 +631,7 @@ function geometryParity(): Plugin {
 function relaisDev() {
   type Commande = Record<string, unknown> & { id: string; etat: string };
   const commandes: Commande[] = [];
-  let panne: { livres?: boolean; vide?: boolean; absent?: boolean; refus?: Record<string, string>; lent?: number } = {};
+  let panne: { livres?: boolean; vide?: boolean; absent?: boolean; horsTaxe?: boolean; refus?: Record<string, string>; lent?: number } = {};
   const vue = () => [...commandes].reverse();
   const trouver = (id: string) => {
     const c = commandes.find((x) => x.id === id);
@@ -644,9 +644,16 @@ function relaisDev() {
     ["carre-21", "rigide", 24, 300],
     ["carre-21", "rigide-luxe", 20, 480],
     ["carre-21", "souple", 20, 300],
-    ["carre-21", "a-plat", 18, 122],
+    ["carre-29", "rigide", 24, 300],
     ["portrait-a4", "rigide", 24, 300],
+    ["portrait-a4", "rigide-luxe", 24, 480],
+    ["portrait-a4", "souple", 20, 300],
+    ["portrait-a4", "souple-luxe", 20, 480],
     ["paysage-a4", "rigide", 24, 300],
+    ["paysage-a4", "rigide-luxe", 24, 480],
+    ["paysage-a4", "souple", 20, 300],
+    ["portrait-lettre", "rigide", 24, 300],
+    ["paysage-lettre", "rigide", 24, 300],
   ].map(([format, finition, min, max]) => ({ format, finition, pages: { min, max }, pays: PAYS }));
   let choix: Record<string, unknown> = {};
   const actions: Record<string, (b: any) => unknown> = {
@@ -659,7 +666,7 @@ function relaisDev() {
     prix: (b) => {
       choix = b;
       const livre = 1700 + b.pages * 14;
-      const tva = { FR: 550, DE: 700 }[b.pays as string] ?? null;
+      const tva = panne.horsTaxe ? null : ({ FR: 550, DE: 700 }[b.pays as string] ?? null);
       return {
         livre_ht_centimes: livre,
         port_ht_centimes: 900,

@@ -1134,8 +1134,8 @@ fn caption_candidates(g: &SpreadGeometry) -> [Point; 4] {
     // Measured from the trimmed edge, not from the media: a caption placed
     // 5 mm from the media edge comes back from the press 5 mm minus the bleed
     // from the cut, and every supplier's safe zone rejects it. Anchored here,
-    // the baseline clears half the margin — 7,00 mm on five formats, 6,75 on
-    // `portrait-20x25`, whose margin is 13,5 — short of
+    // the baseline clears half the margin — 7,00 mm on a 210 mm page, and
+    // in proportion on the others — short of
     // Peecho's and Prodigi's 10 and of Lulu's 12,7. Their
     // preflight says so, as a warning: a supplier's preference is not a defect
     // of the file, and the number that would move all three is this one, in a

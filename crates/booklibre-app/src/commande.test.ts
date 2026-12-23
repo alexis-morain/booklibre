@@ -46,9 +46,9 @@ import { setLangue } from "./i18n";
 afterEach(() => setLangue("en"));
 
 const RIGIDE: LivreOuvert = { format: "carre-21", finition: "rigide", pages: { min: 24, max: 300 }, pays: ["FR", "DE"] };
-const A_PLAT: LivreOuvert = { format: "carre-21", finition: "a-plat", pages: { min: 18, max: 122 }, pays: ["FR"] };
+const SOUPLE: LivreOuvert = { format: "carre-21", finition: "souple", pages: { min: 20, max: 300 }, pays: ["FR"] };
 const A4: LivreOuvert = { format: "portrait-a4", finition: "souple", pages: { min: 20, max: 300 }, pays: ["ES"] };
-const LIVRES = [A_PLAT, RIGIDE, A4];
+const LIVRES = [SOUPLE, RIGIDE, A4];
 
 const commande = (x: Partial<CommandeVue> = {}): CommandeVue => ({
   id: "0123456789abcdef",
@@ -81,7 +81,7 @@ describe("ce que le relais ouvre", () => {
   });
 
   it("ne garde que le format de l'album, et rien pour un format que personne n'imprime", () => {
-    expect(livresDuFormat(relaisDe(LIVRES), "carre-21")).toEqual([A_PLAT, RIGIDE]);
+    expect(livresDuFormat(relaisDe(LIVRES), "carre-21")).toEqual([SOUPLE, RIGIDE]);
     expect(livresDuFormat(relaisDe(LIVRES), "carre-30")).toEqual([]);
     expect(livresDuFormat({ etat: "injoignable" }, "carre-21")).toEqual([]);
     expect(livresDuFormat(null, "carre-21")).toEqual([]);
@@ -93,7 +93,7 @@ describe("ce que le relais ouvre", () => {
   });
 
   it("les reliures d'un pays, la plus courante d'abord", () => {
-    expect(livresPour(LIVRES, "FR").map((l) => l.finition)).toEqual(["rigide", "a-plat"]);
+    expect(livresPour(LIVRES, "FR").map((l) => l.finition)).toEqual(["rigide", "souple"]);
     expect(livresPour(LIVRES, "DE").map((l) => l.finition)).toEqual(["rigide"]);
   });
 
@@ -130,29 +130,34 @@ describe("les pages", () => {
 describe("le prix", () => {
   const HT = { livre_ht_centimes: 2372, port_ht_centimes: 900 };
 
-  it("est le TTC quand le relais le rend", () => {
+  it("est un total estimé quand le relais rend un TTC : la page de paiement a le dernier mot", () => {
+    const TTC = { ...HT, prix_ttc_centimes: 3452, tva_pb: 900 };
     setLangue("fr");
-    expect(prixEnClair({ ...HT, prix_ttc_centimes: 3452, tva_pb: 550 }, "fr").principal).toBe(
-      "34,52 € TTC, livraison comprise",
-    );
+    expect(prixEnClair(TTC, "fr")).toEqual({
+      principal: "Total estimé : 34,52 €, livraison et TVA comprises",
+      detail: "Le montant définitif est celui de la page de paiement.",
+    });
     setLangue("en");
-    expect(prixEnClair({ ...HT, prix_ttc_centimes: 3452, tva_pb: 550 }, "en").principal).toBe(
-      "€34.52 including VAT and delivery",
-    );
+    expect(prixEnClair(TTC, "en")).toEqual({
+      principal: "Estimated total: €34.52, delivery and VAT included",
+      detail: "The final amount is the one on the payment page.",
+    });
+    // Le montant est celui du relais, jamais refait depuis un taux.
+    expect(prixEnClair({ ...TTC, tva_pb: 0 }, "en").principal).toContain("€34.52");
   });
 
   it("sans TTC, dit les deux montants hors taxes et la TVA à venir : ni total, ni zéro", () => {
     setLangue("fr");
     const { principal, detail } = prixEnClair({ ...HT, prix_ttc_centimes: null, tva_pb: null }, "fr");
     expect(principal).toBe("Livre 23,72 € HT + livraison 9,00 € HT");
-    expect(detail).toBe("La TVA s’ajoute sur la page de paiement.");
-    expect(principal + detail).not.toMatch(/TTC|(^|\D)0,00|32,72/);
+    expect(detail).toBe("Ce n’est pas le total : la TVA s’ajoute sur la page de paiement.");
+    expect(principal + detail).not.toMatch(/TTC|estimé|(^|\D)0,00|32,72/);
     // Un taux connu n'autorise pas à calculer le total.
     expect(prixEnClair({ ...HT, prix_ttc_centimes: null, tva_pb: 2100 }, "fr").principal).toBe(principal);
     setLangue("en");
-    expect(prixEnClair({ ...HT, prix_ttc_centimes: null, tva_pb: null }, "en").principal).toBe(
-      "Book €23.72 + delivery €9.00, excluding VAT",
-    );
+    const en = prixEnClair({ ...HT, prix_ttc_centimes: null, tva_pb: null }, "en");
+    expect(en.principal).toBe("Book €23.72 + delivery €9.00, excluding VAT");
+    expect(en.detail).toBe("This is not the total: VAT is added on the payment page.");
   });
 });
 
@@ -355,9 +360,9 @@ describe("le parcours", () => {
 
   it("va du pays à la commande, une étape à la fois", () => {
     expect(depart).toEqual({ etape: "livraison", pays: "FR", finition: "rigide" });
-    let p: Parcours = avancer(depart, { type: "finition", finition: "a-plat" });
+    let p: Parcours = avancer(depart, { type: "finition", finition: "souple" });
     p = avancer(p, { type: "preparer" });
-    expect(p).toEqual({ etape: "preparation", pays: "FR", finition: "a-plat" });
+    expect(p).toEqual({ etape: "preparation", pays: "FR", finition: "souple" });
     p = avancer(p, { type: "prepare" });
     expect(p.etape).toBe("verification");
     p = avancer(p, { type: "creee", id: "x" });
@@ -366,13 +371,13 @@ describe("le parcours", () => {
   });
 
   it("change de reliure quand le pays ne reçoit pas celle qu'on avait", () => {
-    const aPlat = avancer(depart, { type: "finition", finition: "a-plat" });
-    expect(avancer(aPlat, { type: "pays", livres: LIVRES, code: "DE" })).toEqual({
+    const souple = avancer(depart, { type: "finition", finition: "souple" });
+    expect(avancer(souple, { type: "pays", livres: LIVRES, code: "DE" })).toEqual({
       etape: "livraison",
       pays: "DE",
       finition: "rigide",
     });
-    expect(avancer(aPlat, { type: "pays", livres: LIVRES, code: "XX" })).toBe(aPlat);
+    expect(avancer(souple, { type: "pays", livres: LIVRES, code: "XX" })).toBe(souple);
   });
 
   it("ignore un événement en retard, et ne se ferme pas pendant la préparation", () => {

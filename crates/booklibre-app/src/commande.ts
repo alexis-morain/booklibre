@@ -16,7 +16,7 @@ import { Cle, Lang, t } from "./i18n";
 export type Mode = "sandbox" | "reel";
 
 /** Les reliures que l'app sait nommer, de la plus courante à la plus rare. */
-export const FINITIONS = ["rigide", "rigide-luxe", "souple", "souple-luxe", "a-plat"] as const;
+export const FINITIONS = ["rigide", "rigide-luxe", "souple", "souple-luxe"] as const;
 export type Finition = (typeof FINITIONS)[number];
 
 /** Un livre ouvert à la commande. `pages` compte celles du PDF, première et

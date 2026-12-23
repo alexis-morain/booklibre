@@ -1000,7 +1000,7 @@ pub fn check_mesure(
     //
     // It had to change, and the measurement is what changed it. The caption's
     // baseline is `bleed + margin × CAPTION_SAFE`, half the margin of the
-    // format: 7,00 mm on five formats and 6,75 on `portrait-20x25`. Blocking,
+    // format: 7,00 mm on a 210 mm page, 9,80 on `carre-29`. Blocking,
     // it made every captioned album fail at Prodigi and at Lulu — 8 spreads of
     // `corse-2013`, on `main`, for a rule nobody could satisfy — and the only
     // way to keep it quiet was a `safe_mm` nobody had read off a
@@ -1415,8 +1415,7 @@ pub fn check_mesure(
     let dos = if profil.fichiers == Fichiers::Deux {
         cg.spine.as_ref().map(|s| (s.w, cover::SPINE_TEXT_MIN_MM))
     } else {
-        profil
-            .dos_mesure
+        crate::livres::dos_mesure(profil, album.trim_mm)
             .and_then(|d| Some((d.mm(pages_fichier)?, d.titre_min_mm)))
     };
     if let Some((dos_mm, min_mm)) = dos.filter(|(mm, min)| mm < min) {
@@ -3642,8 +3641,7 @@ mod tests {
         assert!(nu(24).is_none());
 
         // Chez qui fabrique le dos mais en donne l'épaisseur, l'avertissement
-        // suit ses relevés et son seuil : 8 mm compris chez Peecho, donc
-        // jamais dans les bornes du rigide.
+        // suit les relevés de son livre : 54 pages chez Peecho en carré 21.
         let pe = PrinterProfile::par_id("peecho").unwrap();
         let nu_pe = |p: &'static PrinterProfile, n: usize| {
             check(&album_de(n, 3.0), p, &dims, &FichiersPoses::default())
@@ -3651,7 +3649,9 @@ mod tests {
                 .into_iter()
                 .find(|d| d.regle == "dos_nu")
         };
-        assert!(nu_pe(pe, 11).is_none(), "24 pages, 8 mm");
+        assert!(nu_pe(pe, 26).is_none(), "54 pages");
+        let d = nu_pe(pe, 25).expect("52 pages, 6,76 mm");
+        assert!(!d.bloquant && d.cause.contains("6.8"), "{}", d.cause);
         let mut mince = pe.clone();
         mince.dos_mesure = Some(crate::printer::DosMesure {
             points: &[(20, 7.0), (24, 8.0)],
@@ -3877,7 +3877,7 @@ mod tests {
         assert!(d.cause.contains("page 41"), "{}", d.cause);
     }
 
-    /// Chez Peecho : trois formats, une couverture à montrer, et rien sous
+    /// Chez Peecho : ses formats, une couverture à montrer, et rien sous
     /// les codes qu'il imprime en bas de la quatrième.
     #[test]
     fn peecho_garde_ses_codes_et_ses_formats() {

@@ -1447,7 +1447,9 @@ mod tests {
                   {"format":"carre-21","finition":"rigide","mm":[210,210],"pages":{"min":24,"max":300},"pays":["FR","DE"]},
                   {"format":"carre-21","finition":"souple-luxe","mm":[210,210],"pages":{"min":20,"max":300},"pays":["US"]},
                   {"format":"carre-21","finition":"cuir","mm":[210,210],"pages":{"min":20,"max":300},"pays":["FR"]},
-                  {"format":"portrait-a4","finition":"a-plat","mm":[210,297],"pages":{"min":18,"max":122},"pays":["FR"]}]}"#,
+                  {"format":"portrait-a4","finition":"a-plat","mm":[210,297],"pages":{"min":18,"max":122},"pays":["FR"]},
+                  {"format":"carre-29","finition":"souple","mm":[294,294],"pages":{"min":24,"max":300},"pays":["FR"]},
+                  {"format":"carre-29","finition":"rigide","mm":[294,294],"pages":{"min":24,"max":300},"pays":["FR"]}]}"#,
             ),
             (200, r#"{"mode": "sandbox", "livres": []}"#),
             (404, r#"{"erreur": "introuvable"}"#),
@@ -1461,7 +1463,7 @@ mod tests {
         assert_eq!(l.len(), 2);
         assert_eq!(
             (l[0].finition, l[1].finition),
-            (Finition::Rigide, Finition::APlat)
+            (Finition::Rigide, Finition::Rigide)
         );
         assert_eq!(l[0].pays, ["FR", "DE"]);
         assert_eq!(l[0].pages, Bornes { min: 24, max: 300 });

@@ -1050,8 +1050,8 @@ gauche/droite : `imposition::feuille` est la seule cote, lue par l'export et par
 Les bornes de pages se comptent sur le fichier entier, couverture comprise. Règles à lui :
 `quatrieme_codes` bloque un texte sous les deux zones de codes-barres de la quatrième,
 `quatrieme_codes_photo` avertit pour la photo. Ses codes de la dernière page intérieure tombent
-sur notre blanche en queue. `dos_mesure` porte l'épaisseur relevée du dos, interpolée et jamais
-extrapolée, et son seuil de titre (8 mm compris, contre `SPINE_TEXT_MIN_MM` ailleurs).
+sur notre blanche en queue. `livres::dos_mesure` rend l'épaisseur relevée du dos, par
+finition et par taille (la plus basse des deux entre deux relevés, rien au-delà), et son seuil de titre (8 mm compris, contre `SPINE_TEXT_MIN_MM` ailleurs).
 `preparer` lui écrit `album-print.pdf`, `export.json` et `fiche.txt`, sans `album-cover.pdf`.
 Un livre rigide de Peecho reçoit deux feuilles de garde blanches **qu'on ne met pas dans le PDF** :
 notre page 2 y tombe à droite, l'avant-dernière à gauche, c'est l'imposition de `ordre`.

@@ -524,9 +524,7 @@ export function CommandeView({
                   ...(dit ? [dit.principal] : []),
                 ].join(" · ")}
               </p>
-              {cePrix?.prix && cePrix.prix.prix_ttc_centimes === null && (
-                <p className="envoi-sub">{t("commande.prix.ht.detail")}</p>
-              )}
+              {dit && <p className="envoi-sub">{dit.detail}</p>}
 
               {preparation?.dos && porteTitre ? (
                 <div className="commande-dos">
