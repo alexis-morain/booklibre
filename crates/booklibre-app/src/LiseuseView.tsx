@@ -513,6 +513,11 @@ export function Liseuse({
       : debout
         ? t("iphone.lire.page", { n: numeroDePage(lieu), total })
         : t("iphone.lire.planche", { n: lieu.planche + 1, total: album.spreads.length });
+  // Couché, le nombre se lit au-dessus de son total (3c).
+  const [nombre, ...surTotal] = ou.split(" ");
+  // VoiceOver part de l'endroit lu, pas d'un bouton disparu avec la fiche.
+  const titre = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titre.current?.focus({ preventScroll: true }), []);
   const chapitre = chapitreDe(chapitres(album), lieu.planche);
 
   // ---- la règle ------------------------------------------------------------
@@ -611,13 +616,20 @@ export function Liseuse({
           className="iphone-nav-bouton liseuse-fermer"
           aria-label={t("iphone.lire.fermer")}
           onClick={onFermer}
-          autoFocus
         >
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
             <path d="M 6 6 L 18 18 M 18 6 L 6 18" stroke="currentColor" strokeWidth="2" />
           </svg>
         </button>
-        <h1 className="liseuse-ou">{ou}</h1>
+        <h1 className="liseuse-ou" ref={titre} tabIndex={-1}>
+          {debout || lieu.planche < 0 ? (
+            ou
+          ) : (
+            <>
+              <strong>{nombre}</strong> <span>{surTotal.join(" ")}</span>
+            </>
+          )}
+        </h1>
         {debout && (
           <button
             className="iphone-nav-bouton"

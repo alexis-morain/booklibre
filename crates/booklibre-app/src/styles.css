@@ -7774,6 +7774,7 @@ html.iphone {
 }
 .liseuse-ou {
   margin: 0;
+  outline: none;
   font-size: 1rem;
   font-weight: 600;
   text-align: center;
@@ -7922,7 +7923,12 @@ html.iphone {
   max-width: 3.6rem;
   padding: 12px 0 0;
   font-size: 0.88rem;
+  font-weight: 400;
+  line-height: 1.25;
   text-align: right;
+}
+.liseuse-ou > * {
+  display: block;
 }
 /* La règle s'efface, son réglage reste à VoiceOver. */
 .couchee .liseuse-regle {
@@ -7938,11 +7944,11 @@ html.iphone {
 .couchee .liseuse-haut {
   opacity: 1;
 }
-.couchee.nue .liseuse-haut:not(:focus-within) {
+.couchee.nue .liseuse-haut:not(:has(button:focus-visible)) {
   opacity: 0;
   pointer-events: none;
 }
-.couchee.nue .liseuse-haut:not(:focus-within) > * {
+.couchee.nue .liseuse-haut:not(:has(button:focus-visible)) > * {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
