@@ -26,6 +26,7 @@ import {
 import { t } from "./i18n";
 import {
   faitsDeComposition,
+  formatParTaille,
   motifEnClair,
   nomCourt,
   noteDuTheme,
@@ -656,16 +657,4 @@ export function IphoneAlbum({
 const RIEN = () => {};
 
 /** Le nom court du format d'un album, ou sa taille. */
-function formatDe(album: Album): string {
-  const [w, h] = [Math.round(album.trim_mm.w), Math.round(album.trim_mm.h)];
-  return nomCourt(FORMATS_PAR_TAILLE[`${w}x${h}`] ?? "") || `${w} × ${h} mm`;
-}
-
-/** Le nom d'un format depuis la taille que l'album garde. */
-const FORMATS_PAR_TAILLE: Record<string, string> = {
-  "210x210": "carre-21",
-  "300x300": "carre-30",
-  "210x297": "portrait-a4",
-  "297x210": "paysage-a4",
-  "203x254": "portrait-20x25",
-};
+const formatDe = (album: Album) => formatParTaille([album.trim_mm.w, album.trim_mm.h]);

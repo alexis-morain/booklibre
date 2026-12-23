@@ -118,3 +118,18 @@ export function noteDuTheme(id: string | null): string | null {
   const cle = NOTES[id];
   return cle ? t(cle) : null;
 }
+
+/** Le nom d'un format depuis la taille que l'album garde. */
+const FORMATS_PAR_TAILLE: Record<string, string> = {
+  "210x210": "carre-21",
+  "300x300": "carre-30",
+  "210x297": "portrait-a4",
+  "297x210": "paysage-a4",
+  "203x254": "portrait-20x25",
+};
+
+/** Le nom court d'une taille en millimètres, ou la taille elle-même. */
+export function formatParTaille([largeur, hauteur]: [number, number]): string {
+  const [w, h] = [Math.round(largeur), Math.round(hauteur)];
+  return nomCourt(FORMATS_PAR_TAILLE[`${w}x${h}`] ?? "") || `${w} × ${h} mm`;
+}

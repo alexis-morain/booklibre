@@ -11,7 +11,7 @@ import { albumPdfBytes } from "./bridge";
  *  library is a megabyte: nobody who never opens the preview pays for it. */
 let pdfjs: Promise<typeof import("pdfjs-dist")> | null = null;
 
-async function lib() {
+export async function lib() {
   if (!pdfjs) {
     pdfjs = (async () => {
       const mod = await import("pdfjs-dist");
