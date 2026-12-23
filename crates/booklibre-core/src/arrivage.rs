@@ -1,0 +1,521 @@
+//! Les photos choisies sur l'iPhone (i3), rangées dans l'app.
+//!
+//! Sur un ordinateur, les photos ont un dossier avant Booklibre. Sur
+//! l'iPhone, elles n'en ont pas : le sélecteur du système rend des fichiers
+//! un par un. Le greffon Swift les copie dans un dossier d'attente, et ce
+//! module en fait un vrai dossier, `Documents/Photos/<dossier>`, que `scan`
+//! lit ensuite comme n'importe quel autre. Le moteur n'apprend rien
+//! d'Apple Photos, et tout se teste ici sans iPhone.
+//!
+//! Les fichiers sont **déplacés à l'octet**, jamais réencodés : un HEIC reste
+//! un HEIC, avec son EXIF. La date annoncée est relue par [`crate::meta`]
+//! dans le fichier rangé, pas reprise de ce que le système en disait.
+//!
+//! Un dossier rangé porte [`MARQUE`] tant qu'aucun album n'en est sorti : une
+//! app fermée entre le choix et la composition laisserait sinon des centaines
+//! de mégaoctets que personne ne réclame. [`balayer`] les retire au choix
+//! suivant ; [`adopter`] ôte la marque, et plus rien ici ne touche au dossier.
+
+use crate::langue::Langue;
+use chrono::{Datelike, NaiveDate};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// Le fichier caché d'un dossier rangé dont aucun album n'est encore sorti.
+/// `scan` ignore les fichiers cachés.
+pub const MARQUE: &str = ".arrivage";
+
+/// Le nom du dossier quand aucune photo ne porte de date sûre.
+const SANS_DATE: &str = "photos";
+
+/// La longueur, en octets, qu'un nom d'origine garde au plus : APFS refuse
+/// un nom de plus de 255 octets, et le rang et l'extension comptent aussi.
+const NOM_MAX: usize = 200;
+
+/// Une photo dans le dossier d'attente.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Arrivee {
+    /// Le fichier copié.
+    pub chemin: PathBuf,
+    /// Son nom dans la photothèque ou dans Fichiers, avec son extension.
+    pub nom: String,
+}
+
+/// Une photo choisie qui n'est pas dans le dossier, et pourquoi. Nommée,
+/// jamais seulement comptée : la personne croit l'avoir ajoutée.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Echec {
+    pub nom: String,
+    pub motif: String,
+}
+
+/// Le motif d'une photo d'un format que [`crate::scan`] n'admet pas. Un code,
+/// que l'interface traduit.
+pub const FORMAT_NON_LU: &str = "format-non-lu";
+
+/// Ce que l'écran « Quel livre ? » annonce, et le dossier à composer.
+#[derive(Debug, Clone, Serialize)]
+pub struct Arrivage {
+    pub dossier: PathBuf,
+    pub photos: usize,
+    /// « Juin 2019 », ou rien sans date sûre : l'interface dit alors le titre
+    /// par défaut.
+    pub titre: Option<String>,
+    /// « juin 2019 », le même, dans une phrase.
+    pub periode: Option<String>,
+    /// Combien de communes différentes les photos situées nomment.
+    pub lieux: usize,
+    /// Les photos dont la date vient de l'EXIF.
+    pub datees: usize,
+    pub echecs: Vec<Echec>,
+}
+
+/// Le nom d'un fichier importé : le rang, puis le nom d'origine.
+///
+/// `originalFilename` collisionne massivement dans une bibliothèque — dix ans
+/// d'iPhone rendent plusieurs `IMG_0001.HEIC` —, et un suffixe « (1) »
+/// rejouerait exactement le dégât que la session 5.1 passe son temps à
+/// réparer sur les exports Google. Le rang donne un ordre de chemin stable,
+/// aucune collision possible, et deux imports du même album rendent les mêmes
+/// noms.
+pub fn nom_de_fichier(rang: usize, nom_origine: &str) -> String {
+    // Le nom vient de la bibliothèque, donc d'ailleurs : un séparateur de
+    // chemin dedans écrirait hors du dossier d'import.
+    let propre: String = nom_origine
+        .chars()
+        .map(|c| {
+            if c == '/' || c == '\\' || c == '\0' {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let propre = propre.trim().trim_start_matches('.');
+    let propre = if propre.is_empty() {
+        "photo.jpg"
+    } else {
+        propre
+    };
+    format!("{:04}-{propre}", rang + 1)
+}
+
+/// Un nom trop long perd la fin de son radical, jamais son extension.
+fn raccourci(nom: &str) -> String {
+    if nom.len() <= NOM_MAX {
+        return nom.to_string();
+    }
+    let (radical, ext) = match nom.rsplit_once('.') {
+        Some((r, e)) if e.len() <= 10 => (r, format!(".{e}")),
+        _ => (nom, String::new()),
+    };
+    let mut fin = (NOM_MAX - ext.len()).min(radical.len());
+    while !radical.is_char_boundary(fin) {
+        fin -= 1;
+    }
+    format!("{}{ext}", &radical[..fin])
+}
+
+/// La période, dans une phrase : « juin 2019 », « juin – août 2019 »,
+/// « décembre 2019 – janvier 2020 ».
+fn periode(debut: NaiveDate, fin: NaiveDate, langue: Langue) -> String {
+    let (d, f) = (langue.mois(debut), langue.mois(fin));
+    if d == f {
+        d
+    } else if debut.year() == fin.year() {
+        let seul = d.rsplit_once(' ').map_or(d.as_str(), |(m, _)| m);
+        format!("{seul} \u{2013} {f}")
+    } else {
+        format!("{d} \u{2013} {f}")
+    }
+}
+
+fn majuscule(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|p| p.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// Crée `base/nom`, ou `base/nom-2`, `base/nom-3`… si le nom est pris. Jamais
+/// un dossier existant : deux choix du même mois sont deux dossiers, et un
+/// album ne reçoit pas les photos d'un autre.
+fn dossier_neuf(base: &Path, nom: &str) -> io::Result<PathBuf> {
+    fs::create_dir_all(base)?;
+    let mut n = 1usize;
+    loop {
+        let d = if n == 1 {
+            base.join(nom)
+        } else {
+            base.join(format!("{nom}-{n}"))
+        };
+        match fs::create_dir(&d) {
+            Ok(()) => return Ok(d),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Déplace, ou copie puis ôte quand l'attente est sur un autre volume.
+fn deplacer(de: &Path, vers: &Path) -> io::Result<()> {
+    if fs::rename(de, vers).is_ok() {
+        return Ok(());
+    }
+    if let Err(e) = fs::copy(de, vers) {
+        // Pas de moitié de photo dans le dossier.
+        let _ = fs::remove_file(vers);
+        return Err(e);
+    }
+    let _ = fs::remove_file(de);
+    Ok(())
+}
+
+/// Range les photos arrivées dans un dossier neuf de `base`
+/// (`Documents/Photos`), dans l'ordre du choix, et dit ce qu'elles sont.
+///
+/// Le dossier se nomme d'après la plus ancienne date sûre (`2019-06`) : un
+/// nom qui se trie, sans accent, le même dans les deux langues. Le titre du
+/// livre, lui, est rendu à part.
+///
+/// Une photo qui échoue est nommée et n'arrête pas les autres. `None` quand
+/// aucune n'est rangée : pas de dossier vide laissé derrière.
+pub fn ranger(
+    base: &Path,
+    arrivees: &[Arrivee],
+    mut echecs: Vec<Echec>,
+    langue: Langue,
+) -> io::Result<(Option<Arrivage>, Vec<Echec>)> {
+    let mut admises: Vec<(&Arrivee, crate::meta::PhotoMeta)> = Vec::new();
+    for a in arrivees {
+        // L'extension du nom rangé est celle que `scan` lira.
+        if crate::scan::admise(Path::new(&nom_de_fichier(0, &raccourci(&a.nom)))) {
+            admises.push((a, crate::meta::read(&a.chemin)));
+        } else {
+            echecs.push(Echec {
+                nom: a.nom.clone(),
+                motif: FORMAT_NON_LU.into(),
+            });
+        }
+    }
+    if admises.is_empty() {
+        return Ok((None, echecs));
+    }
+    let premiere = admises
+        .iter()
+        .filter(|(_, m)| m.taken_reliable)
+        .map(|(_, m)| m.taken.date())
+        .min();
+    let nom = premiere.map_or(SANS_DATE.to_string(), |d| d.format("%Y-%m").to_string());
+    let dossier = dossier_neuf(base, &nom)?;
+    fs::write(dossier.join(MARQUE), b"")?;
+
+    let mut rangees = Vec::new();
+    for (rang, (a, _)) in admises.iter().enumerate() {
+        let cible = dossier.join(nom_de_fichier(rang, &raccourci(&a.nom)));
+        match deplacer(&a.chemin, &cible) {
+            Ok(()) => rangees.push(cible),
+            Err(e) => echecs.push(Echec {
+                nom: a.nom.clone(),
+                motif: e.to_string(),
+            }),
+        }
+    }
+    if rangees.is_empty() {
+        fs::remove_dir_all(&dossier)?;
+        return Ok((None, echecs));
+    }
+
+    // Relu dans les fichiers rangés : c'est ce que le moteur composera.
+    let metas: Vec<_> = rangees.iter().map(|p| crate::meta::read(p)).collect();
+    let dates: Vec<NaiveDate> = metas
+        .iter()
+        .filter(|m| m.taken_reliable)
+        .map(|m| m.taken.date())
+        .collect();
+    let periode = dates
+        .iter()
+        .min()
+        .zip(dates.iter().max())
+        .map(|(d, f)| periode(*d, *f, langue));
+    let lieux: BTreeSet<&str> = metas
+        .iter()
+        .filter_map(|m| m.gps)
+        .filter_map(|(lat, lon)| crate::places::nearest(lat, lon))
+        .map(|(ville, _)| ville.name)
+        .collect();
+    let arrivage = Arrivage {
+        dossier,
+        photos: rangees.len(),
+        titre: periode.as_deref().map(majuscule),
+        periode,
+        lieux: lieux.len(),
+        datees: dates.len(),
+        echecs: echecs.clone(),
+    };
+    Ok((Some(arrivage), echecs))
+}
+
+/// Un album est sorti de ce dossier : ses photos sont à la personne, ce
+/// module n'y touchera plus.
+pub fn adopter(dossier: &Path) {
+    let _ = fs::remove_file(dossier.join(MARQUE));
+}
+
+/// Ôte un dossier rangé dont aucun album n'est sorti. Rend faux, sans rien
+/// ôter, pour tout ce qui n'est pas un enfant direct de `base` portant la
+/// marque, et pour un dossier qu'un album de `albums` déclare.
+pub fn abandonner(base: &Path, albums: &Path, dossier: &Path) -> io::Result<bool> {
+    let reel = |p: &Path| fs::canonicalize(p).ok();
+    let (Some(b), Some(d)) = (reel(base), reel(dossier)) else {
+        return Ok(false);
+    };
+    if d.parent() != Some(b.as_path()) || !d.join(MARQUE).is_file() {
+        return Ok(false);
+    }
+    let declare = fs::read_dir(albums)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|e| crate::portable::racine_declaree(&e.path()))
+        .any(|r| reel(&r).as_deref() == Some(d.as_path()));
+    if declare {
+        adopter(&d);
+        return Ok(false);
+    }
+    fs::remove_dir_all(&d)?;
+    Ok(true)
+}
+
+/// [`abandonner`] tous les dossiers que des choix sans suite ont laissés.
+pub fn balayer(base: &Path, albums: &Path) {
+    for e in fs::read_dir(base)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+    {
+        if let Err(err) = abandonner(base, albums, &e.path()) {
+            crate::log::line(&format!("photos sans album : {err}"));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(target_vendor = "apple")]
+    const HEIC: &[u8] = include_bytes!("../tests/fixtures/heic/iphone-orientation-6.heic");
+
+    struct Bac(PathBuf);
+    impl Bac {
+        fn neuf(nom: &str) -> Self {
+            let d = std::env::temp_dir()
+                .join(format!("booklibre-arrivage-{nom}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&d);
+            fs::create_dir_all(d.join("attente")).unwrap();
+            fs::create_dir_all(d.join("Albums")).unwrap();
+            Bac(d)
+        }
+        fn photos(&self) -> PathBuf {
+            self.0.join("Photos")
+        }
+        fn albums(&self) -> PathBuf {
+            self.0.join("Albums")
+        }
+        fn arrive(&self, i: usize, nom: &str, octets: &[u8]) -> Arrivee {
+            let chemin = self.0.join("attente").join(format!("{i}"));
+            fs::write(&chemin, octets).unwrap();
+            Arrivee {
+                chemin,
+                nom: nom.into(),
+            }
+        }
+    }
+    impl Drop for Bac {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn noms(d: &Path) -> Vec<String> {
+        crate::scan::scan(d)
+            .images
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn jpeg(date: &str) -> Vec<u8> {
+        use crate::meta::fixture::{jpeg_avec_exif, Ifd, Val};
+        jpeg_avec_exif(&[(Ifd::Exif, 0x9003, Val::Ascii(date.into()))])
+    }
+
+    fn j(a: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(a, m, d).unwrap()
+    }
+
+    /// Le cœur de i3 : le HEIC d'un iPhone arrive à l'octet, et le moteur lit
+    /// sa date dans le fichier rangé. Ailleurs que chez Apple, `scan` écarte
+    /// le HEIC, donc ce module aussi.
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn un_heic_arrive_a_l_octet_et_garde_sa_date() {
+        let b = Bac::neuf("heic");
+        let a = b.arrive(0, "IMG_4021.HEIC", HEIC);
+        let (r, echecs) = ranger(&b.photos(), &[a], vec![], Langue::Fr).unwrap();
+        let r = r.unwrap();
+        assert!(echecs.is_empty());
+        assert_eq!(r.dossier, b.photos().join("2024-07"));
+        let f = r.dossier.join("0001-IMG_4021.HEIC");
+        assert_eq!(fs::read(&f).unwrap(), HEIC);
+        let m = crate::meta::read(&f);
+        assert!(m.taken_reliable);
+        assert_eq!(
+            m.taken,
+            chrono::NaiveDateTime::parse_from_str("2024-07-14 18:42:07", "%Y-%m-%d %H:%M:%S")
+                .unwrap()
+        );
+        assert_eq!((r.photos, r.datees), (1, 1));
+        assert_eq!(r.titre.as_deref(), Some("Juillet 2024"));
+        assert_eq!(r.periode.as_deref(), Some("juillet 2024"));
+    }
+
+    /// Dix ans d'iPhone rendent plusieurs `IMG_0001` : chacune garde sa place,
+    /// et l'ordre est celui du choix.
+    #[test]
+    fn les_noms_qui_se_repetent_ne_s_ecrasent_pas() {
+        let b = Bac::neuf("noms");
+        let v = [
+            b.arrive(0, "IMG_0001.JPG", &jpeg("2019:06:08 10:00:00")),
+            b.arrive(1, "IMG_0001.JPG", &jpeg("2019:06:02 10:00:00")),
+        ];
+        let r = ranger(&b.photos(), &v, vec![], Langue::Fr)
+            .unwrap()
+            .0
+            .unwrap();
+        assert_eq!(noms(&r.dossier), ["0001-IMG_0001.JPG", "0002-IMG_0001.JPG"]);
+        assert!(!v[0].chemin.exists(), "déplacée, pas copiée");
+    }
+
+    /// Un second choix du même mois est un second dossier : le premier album
+    /// ne reçoit pas les photos du suivant.
+    #[test]
+    fn un_dossier_pris_n_est_jamais_repris() {
+        let b = Bac::neuf("pris");
+        for attendu in ["2019-06", "2019-06-2", "2019-06-3"] {
+            let a = b.arrive(0, "a.jpg", &jpeg("2019:06:08 10:00:00"));
+            let r = ranger(&b.photos(), &[a], vec![], Langue::Fr)
+                .unwrap()
+                .0
+                .unwrap();
+            assert_eq!(r.dossier, b.photos().join(attendu));
+        }
+    }
+
+    /// Une photo que le moteur ne lira pas, ou disparue de l'attente, est
+    /// nommée ; les autres passent. Aucune : pas de dossier vide.
+    #[test]
+    fn un_echec_se_nomme_et_n_arrete_rien() {
+        let b = Bac::neuf("echecs");
+        let perdue = Arrivee {
+            chemin: b.0.join("attente/perdue"),
+            nom: "perdue.jpg".into(),
+        };
+        let v = [
+            b.arrive(0, "anim.webp", b"RIFF"),
+            perdue.clone(),
+            b.arrive(2, "bonne.jpg", &jpeg("2019:06:08 10:00:00")),
+        ];
+        let avant = vec![Echec {
+            nom: "nuage.heic".into(),
+            motif: "réseau".into(),
+        }];
+        let (r, echecs) = ranger(&b.photos(), &v, avant, Langue::Fr).unwrap();
+        assert_eq!(r.unwrap().photos, 1);
+        let n: Vec<_> = echecs.iter().map(|e| e.nom.as_str()).collect();
+        assert_eq!(n, ["nuage.heic", "anim.webp", "perdue.jpg"]);
+        assert_eq!(echecs[1].motif, FORMAT_NON_LU);
+
+        let (r, _) = ranger(&b.0.join("Vide"), &[perdue], vec![], Langue::Fr).unwrap();
+        assert!(r.is_none());
+        assert_eq!(fs::read_dir(b.0.join("Vide")).unwrap().count(), 0);
+    }
+
+    /// Sans date sûre, aucun titre inventé depuis la date du fichier.
+    #[test]
+    fn sans_date_pas_de_titre() {
+        let b = Bac::neuf("sans-date");
+        let a = b.arrive(0, "capture.png", b"\x89PNG");
+        let r = ranger(&b.photos(), &[a], vec![], Langue::Fr)
+            .unwrap()
+            .0
+            .unwrap();
+        assert_eq!((r.titre, r.periode, r.datees), (None, None, 0));
+        assert_eq!(r.dossier, b.photos().join("photos"));
+    }
+
+    #[test]
+    fn la_periode_se_dit_dans_les_deux_langues() {
+        let p = |a, b, l| periode(a, b, l);
+        assert_eq!(p(j(2019, 6, 1), j(2019, 6, 30), Langue::Fr), "juin 2019");
+        assert_eq!(
+            p(j(2019, 6, 1), j(2019, 8, 3), Langue::Fr),
+            "juin \u{2013} août 2019"
+        );
+        assert_eq!(
+            p(j(2019, 12, 30), j(2020, 1, 2), Langue::En),
+            "December 2019 \u{2013} January 2020"
+        );
+        assert_eq!(majuscule("août 2019"), "Août 2019");
+    }
+
+    #[test]
+    fn un_nom_trop_long_garde_son_extension() {
+        let b = Bac::neuf("long");
+        let nom = format!("{}.jpg", "é".repeat(300));
+        let a = b.arrive(0, &nom, &jpeg("2019:06:08 10:00:00"));
+        let r = ranger(&b.photos(), &[a], vec![], Langue::Fr).unwrap().0;
+        let n = noms(&r.unwrap().dossier).remove(0);
+        assert!(n.len() <= 255 && n.ends_with("é.jpg"), "{n}");
+        // L'import de Photos sur Mac, qui partage cette règle, ne coupe rien.
+        assert!(nom_de_fichier(0, &nom).ends_with(&nom));
+    }
+
+    /// Un choix sans suite s'efface ; un dossier composé, un dossier posé par
+    /// la personne et un dossier d'ailleurs, jamais.
+    #[test]
+    fn seul_un_choix_sans_suite_s_efface() {
+        let b = Bac::neuf("abandon");
+        let un = || {
+            let a = b.arrive(0, "a.jpg", &jpeg("2019:06:08 10:00:00"));
+            ranger(&b.photos(), &[a], vec![], Langue::Fr)
+                .unwrap()
+                .0
+                .unwrap()
+                .dossier
+        };
+        let (sans_suite, compose, declare) = (un(), un(), un());
+        adopter(&compose);
+        let album = b.albums().join("x");
+        fs::create_dir_all(&album).unwrap();
+        crate::portable::ecrire_lieu(&album, "id", &declare).unwrap();
+        let a_la_main = b.photos().join("Vacances");
+        fs::create_dir_all(&a_la_main).unwrap();
+        let ailleurs = b.0.join("ailleurs");
+        fs::create_dir_all(&ailleurs).unwrap();
+        fs::write(ailleurs.join(MARQUE), b"").unwrap();
+
+        assert!(!abandonner(&b.photos(), &b.albums(), &ailleurs).unwrap());
+        assert!(!abandonner(&b.photos(), &b.albums(), &b.photos().join("../ailleurs")).unwrap());
+        assert!(!abandonner(&b.photos(), &b.albums(), &b.photos()).unwrap());
+        balayer(&b.photos(), &b.albums());
+        assert!(!sans_suite.exists());
+        for d in [&compose, &declare, &a_la_main, &ailleurs] {
+            assert!(d.exists(), "{d:?}");
+        }
+    }
+}

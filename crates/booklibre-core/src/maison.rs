@@ -7,7 +7,7 @@
 //! `getpwuid(getuid())->pw_dir` rend `/Users/<nom>` dans les deux saveurs.
 //! Hors bac à sable les deux coïncident, donc le DMG ne change pas.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Le dossier personnel tel que la base des comptes le connaît, `None` si
 /// elle ne le connaît pas. Ne lit jamais `$HOME`.
@@ -50,6 +50,53 @@ pub const IDENTIFIANT_APP: &str = "fr.morain.colophon";
 
 /// Le dossier des albums sur l'iPhone, dans `Documents/` (i2).
 pub const ALBUMS_IOS: &str = "Albums";
+
+/// Le dossier des photos choisies sur l'iPhone, dans `Documents/` (i3).
+pub const PHOTOS_IOS: &str = "Photos";
+
+/// `Documents/Photos` du conteneur : là où [`crate::arrivage`] range les
+/// photos choisies. À côté des albums, donc visible dans l'app Fichiers.
+#[cfg(target_os = "ios")]
+pub fn dossier_des_photos() -> Option<PathBuf> {
+    documents_de_l_app().map(|d| d.join(PHOTOS_IOS))
+}
+
+/// Un chemin écrit par cette app, tel qu'il est **aujourd'hui**.
+///
+/// Sur l'iPhone, le conteneur de l'app porte un identifiant qui change (mise
+/// à jour, restauration d'une sauvegarde) : le chemin absolu que `lieu.json`
+/// garde, ou qu'un album récent nomme, désigne alors un dossier qui n'existe
+/// plus, et toutes les photos paraissent perdues. Ses deux dossiers, eux, ne
+/// bougent pas sous `Documents/`. Partout ailleurs, le chemin est rendu tel
+/// quel.
+pub fn chemin_actuel(chemin: &Path) -> PathBuf {
+    #[cfg(target_os = "ios")]
+    if let Some(ici) = documents_de_l_app().and_then(|d| rebaser(chemin, &d)) {
+        return ici;
+    }
+    chemin.to_path_buf()
+}
+
+/// `…/Containers/Data/Application/<id>/Documents/{Albums,Photos}/…` ramené
+/// sous `documents`. `None` pour tout autre chemin, et pour un chemin qui
+/// remonte (`..`).
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+fn rebaser(chemin: &Path, documents: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+    let c: Vec<Component> = chemin.components().collect();
+    if c.contains(&Component::ParentDir) {
+        return None;
+    }
+    let est = |i: usize, nom: &str| c.get(i).is_some_and(|x| x.as_os_str() == nom);
+    let i = (0..c.len()).find(|&i| {
+        est(i, "Containers")
+            && est(i + 1, "Data")
+            && est(i + 2, "Application")
+            && est(i + 4, "Documents")
+            && (est(i + 5, ALBUMS_IOS) || est(i + 5, PHOTOS_IOS))
+    })?;
+    Some(documents.join(c[i + 5..].iter().collect::<PathBuf>()))
+}
 
 /// Les dossiers où l'app range les albums qu'elle compose : `<données>/albums`,
 /// où `<données>` est ce que Tauri appelle `app_data_dir`, soit le dossier de
@@ -144,6 +191,31 @@ mod tests {
             );
             assert!(d.is_absolute(), "{d:?}");
         }
+    }
+
+    /// Une mise à jour change l'identifiant du conteneur (i3) : le chemin
+    /// gardé suit, et rien d'autre ne bouge.
+    #[test]
+    fn un_chemin_du_conteneur_d_avant_se_retrouve_dans_l_actuel() {
+        let avant = "/var/mobile/Containers/Data/Application/AAAA/Documents";
+        let ici = Path::new("/private/var/mobile/Containers/Data/Application/BBBB/Documents");
+        let r = |s: &str| rebaser(Path::new(s), ici);
+        assert_eq!(
+            r(&format!("{avant}/Photos/2019-06")),
+            Some(ici.join("Photos").join("2019-06"))
+        );
+        assert_eq!(
+            r(&format!("{avant}/Albums/2019-06-ab")),
+            Some(ici.join("Albums").join("2019-06-ab"))
+        );
+        assert_eq!(r(&format!("{avant}/Photos/../../x")), None);
+        assert_eq!(r(&format!("{avant}/Autre/x")), None);
+        assert_eq!(r("/Users/a/Documents/Photos/2019"), None);
+        #[cfg(not(target_os = "ios"))]
+        assert_eq!(
+            chemin_actuel(Path::new(&format!("{avant}/Photos/x"))),
+            Path::new(&format!("{avant}/Photos/x"))
+        );
     }
 
     /// L'iPhone (i2) : un seul dossier, `Documents/Albums` sous `$HOME`, le

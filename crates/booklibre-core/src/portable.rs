@@ -99,7 +99,11 @@ pub struct Lieu {
 
 /// `lieu.json` lu, ou rien (absent, illisible, d'une version inconnue).
 pub fn lire_lieu(dir: &Path) -> Option<Lieu> {
-    let l: Lieu = serde_json::from_str(&fs::read_to_string(dir.join(LIEU)).ok()?).ok()?;
+    let mut l: Lieu = serde_json::from_str(&fs::read_to_string(dir.join(LIEU)).ok()?).ok()?;
+    // Sur l'iPhone, le conteneur a pu changer d'adresse depuis l'écriture.
+    l.racine = crate::maison::chemin_actuel(Path::new(&l.racine))
+        .to_string_lossy()
+        .into_owned();
     (l.version == 1 && !l.racine.is_empty()).then_some(l)
 }
 

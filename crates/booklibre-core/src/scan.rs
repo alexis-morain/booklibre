@@ -18,6 +18,18 @@ const IGNORED: [&str; 12] = [
     "mov", "mp4", "avi", "m4v", "mts", "3gp", "aae", "xmp", "json", "txt", "db", "ds_store",
 ];
 
+/// Si [`scan`] retiendrait un fichier de ce nom sur cette plate-forme.
+pub fn admise(nom: &Path) -> bool {
+    let ext = nom
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let ext = ext.as_str();
+    SUPPORTED.contains(&ext)
+        || (crate::heic::system().is_some()
+            && (HEIC.contains(&ext) || crate::heic::RAW.contains(&ext)))
+}
+
 pub fn scan(root: &Path) -> ScanResult {
     let mut images = Vec::new();
     let mut skipped_heic = 0;

@@ -276,6 +276,7 @@ dependencies = [
  "anyhow",
  "booklibre-core",
  "booklibre-mcp",
+ "booklibre-photos-ios",
  "cc",
  "serde",
  "serde_json",
@@ -331,6 +332,15 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "booklibre-photos-ios"
+version = "1.4.0"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

@@ -222,6 +222,106 @@ export async function albumExistant(photosDir: string): Promise<string | null> {
   return invoke<string | null>("album_existant", { photosDir });
 }
 
+/** Une photo choisie qui n'est pas arrivée dans l'app, et pourquoi. */
+export type EchecArrivage = { nom: string; motif: string };
+
+/** Les photos choisies sur l'iPhone, rangées dans un dossier de l'app
+ *  (`booklibre_core::arrivage`). `titre` : « Juin 2019 », `null` sans date. */
+export type Arrivage = {
+  dossier: string;
+  photos: number;
+  titre: string | null;
+  periode: string | null;
+  lieux: number;
+  datees: number;
+  echecs: EchecArrivage[];
+};
+
+/** `annule` : la personne a refermé le sélecteur, ou arrêté la copie. */
+export type ReponseArrivage = {
+  annule: boolean;
+  arrivage: Arrivage | null;
+  echecs: EchecArrivage[];
+};
+const CHOIX_ANNULE: ReponseArrivage = { annule: true, arrivage: null, echecs: [] };
+
+export type SourcePhotos = "phototheque" | "fichiers";
+
+const FAUX_ARRIVAGE: Arrivage = {
+  dossier: "__dev__",
+  photos: 89,
+  titre: "Juin 2019",
+  periode: "juin 2019",
+  lieux: 4,
+  datees: 89,
+  echecs: [],
+};
+let fauxAnnule = false;
+
+/** Montre le sélecteur du système, copie les originaux et les range. Au
+ *  harnais, 89 photos arrivent en deux secondes. */
+export async function arrivageChoisir(
+  source: SourcePhotos,
+  jeton: string,
+  progres: (fait: number, total: number) => void,
+): Promise<ReponseArrivage> {
+  if (!inTauri) {
+    fauxAnnule = false;
+    for (let i = 1; i <= FAUX_ARRIVAGE.photos; i += 1) {
+      if (fauxAnnule) return CHOIX_ANNULE;
+      progres(i, FAUX_ARRIVAGE.photos);
+      await new Promise((r) => setTimeout(r, 22));
+    }
+    return { annule: false, arrivage: FAUX_ARRIVAGE, echecs: [] };
+  }
+  return suivreCopie("arrivage_choisir", { source, langue: langue(), jeton }, progres);
+}
+
+/** La suite du choix `jeton`, lancé avant qu'iOS ne recharge la page. */
+export async function arrivageReprendre(
+  jeton: string,
+  progres: (fait: number, total: number) => void,
+): Promise<ReponseArrivage> {
+  if (!inTauri) return CHOIX_ANNULE;
+  return suivreCopie("arrivage_reprendre", { jeton }, progres);
+}
+
+/** Attend la fin d'une composition lancée avant qu'iOS ne recharge la page. */
+export async function compositionAttendre(): Promise<void> {
+  if (inTauri) await invoke("composition_attendre");
+}
+
+async function suivreCopie(
+  commande: string,
+  args: Record<string, unknown>,
+  progres: (fait: number, total: number) => void,
+): Promise<ReponseArrivage> {
+  const { listen } = await import("@tauri-apps/api/event");
+  const off = await listen<{ fait: number; total: number }>("arrivage:progres", (e) =>
+    progres(e.payload.fait, e.payload.total),
+  );
+  try {
+    return await invoke<ReponseArrivage>(commande, args);
+  } finally {
+    off();
+  }
+}
+
+/** Arrête la copie en cours ; `arrivageChoisir` rend alors un choix annulé. */
+export async function arrivageAnnuler(): Promise<void> {
+  if (!inTauri) {
+    fauxAnnule = true;
+    return;
+  }
+  await invoke("arrivage_annuler");
+}
+
+/** Efface les photos copiées d'un choix auquel on renonce avant de composer. */
+export async function arrivageAbandonner(dossier: string): Promise<void> {
+  if (!inTauri) return;
+  await invoke("arrivage_abandonner", { dossier });
+}
+
 /** Subscribe to the engine's progress lines. Returns the unsubscribe. */
 export async function onBuildProgress(
   cb: (line: string) => void,

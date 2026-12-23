@@ -620,7 +620,7 @@ function TrashGlyph() {
  * One spread at postage size: real geometry, real crops, images gated by
  * an IntersectionObserver so sixty planches cost only what is on screen.
  */
-function MiniSpread({
+export function MiniSpread({
   album,
   spread,
   onSombre,
