@@ -321,7 +321,9 @@ extension PhotosIosPlugin: UIDocumentPickerDelegate {
   }
 }
 
+// `public` : Xcode 27 rend locale, en release seulement, une entrée `@_cdecl`
+// qui ne l'est pas, et le Rust ne la trouve plus au lien.
 @_cdecl("init_plugin_photos_ios")
-func initPlugin() -> Plugin {
+public func initPlugin() -> Plugin {
   PhotosIosPlugin()
 }

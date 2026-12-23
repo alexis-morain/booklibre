@@ -4505,6 +4505,26 @@ mod tests {
         assert!(!"maj.json".starts_with("default"));
     }
 
+    /// Xcode 27 rend locale, en release seulement, une entrée `@_cdecl` qui
+    /// n'est pas `public` : le Rust ne la trouve plus au lien. Les essais au
+    /// simulateur et la CI construisent en debug et ne le voient pas.
+    #[test]
+    fn les_entrees_swift_du_greffon_sont_publiques() {
+        let swift = include_str!("../plugins/photos-ios/ios/Sources/PhotosIos.swift");
+        let lignes: Vec<&str> = swift.lines().collect();
+        let entrees: Vec<usize> = (0..lignes.len())
+            .filter(|&i| lignes[i].trim_start().starts_with("@_cdecl("))
+            .collect();
+        assert!(!entrees.is_empty(), "plus aucune entrée @_cdecl");
+        for i in entrees {
+            assert!(
+                lignes[i + 1].trim_start().starts_with("public func "),
+                "entrée non publique : {}",
+                lignes[i + 1]
+            );
+        }
+    }
+
     /// L'iPhone (i2) n'a ni updater ni plugin process : les capacités qui les
     /// nomment se limitent aux ordinateurs, sinon la construction iOS
     /// chercherait des permissions qu'aucun plugin ne déclare. Celle de
