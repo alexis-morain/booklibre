@@ -146,6 +146,12 @@ pub fn empreinte_album(album: &Album) -> String {
     // Publier un aperçu ne change rien de ce qui s'imprime : le lien n'est pas
     // le livre, et un export déjà rendu ne devient pas périmé pour autant.
     a.apercu = None;
+    // L'identité (schéma 7) non plus : `album_id` ne s'imprime pas, et la
+    // table des empreintes dit *quelles* photos, pas ce que le livre en montre.
+    // Les garder rendrait périmé, à la migration 6 → 7, tout export déjà fait
+    // d'un livre qui n'a pas changé d'un pixel.
+    a.album_id = String::new();
+    a.photos.clear();
     let octets = serde_json::to_vec(&a).expect("un album se sérialise toujours");
     hex(&empreinte(&octets))
 }
@@ -219,11 +225,7 @@ pub fn preparer(
         "{} relie un seul fichier : le dossier prêt ne sert que chez qui attend deux fichiers",
         profil.nom
     );
-    let json = dir.join("album.json");
-    let album: Album = serde_json::from_str(
-        &fs::read_to_string(&json).with_context(|| format!("lecture de {}", json.display()))?,
-    )
-    .context("album.json illisible")?;
+    let album: Album = crate::portable::lire(dir)?;
     fs::create_dir_all(dest).with_context(|| format!("création de {}", dest.display()))?;
 
     crate::print::render_print_pdf(
@@ -287,6 +289,22 @@ pub fn md5_du_fichier(chemin: &Path) -> Result<String> {
     let mut md5 = Md5::new();
     par_tranches(chemin, |t| md5.update(t))?;
     Ok(hex(&md5.finish()))
+}
+
+/// Le SHA-256 d'un fichier, en hexadécimal minuscule : l'empreinte d'une
+/// photo dans `album.json` (schéma 7, [`crate::portable`]). Le même hachage
+/// que la fiche d'une livraison, lu par les mêmes tranches.
+pub fn sha256_du_fichier(chemin: &Path) -> Result<String> {
+    let mut sha = Sha256::new();
+    par_tranches(chemin, |t| sha.update(t))?;
+    Ok(hex(&sha.finish()))
+}
+
+/// Le SHA-256 d'octets en mémoire, en hexadécimal minuscule.
+pub fn hex_sha256(octets: &[u8]) -> String {
+    let mut sha = Sha256::new();
+    sha.update(octets);
+    hex(&sha.finish())
 }
 
 /// Lit un fichier par tranches d'un mébioctet, jamais d'un bloc.
@@ -1081,11 +1099,7 @@ mod tests {
             fond: None,
             ..Default::default()
         });
-        fs::write(
-            dir.join("album.json"),
-            serde_json::to_string_pretty(&a).unwrap(),
-        )
-        .unwrap();
+        crate::build::write_album_json(&dir, &a).unwrap();
         dir
     }
 
@@ -1174,11 +1188,7 @@ mod tests {
         // après la préparation, les deux fichiers sont périmés.
         let mut retouche = album.clone();
         retouche.title = "Corse, 2013".into();
-        fs::write(
-            dir.join("album.json"),
-            serde_json::to_string_pretty(&retouche).unwrap(),
-        )
-        .unwrap();
+        crate::build::write_album_json(&dir, &retouche).unwrap();
         let r = crate::prevol::prevol_dossier(&dir, &dest, cp).unwrap();
         let perimes: Vec<_> = r
             .defauts

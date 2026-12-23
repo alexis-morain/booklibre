@@ -232,11 +232,7 @@ pub(crate) struct PhotoInfo {
 }
 
 pub fn audit(dir: &Path) -> Result<AuditReport> {
-    let album: Album = serde_json::from_str(
-        &fs::read_to_string(dir.join("album.json"))
-            .with_context(|| format!("lecture de {}", dir.join("album.json").display()))?,
-    )
-    .context("album.json illisible")?;
+    let album: Album = crate::portable::lire(dir)?;
 
     let root = PathBuf::from(&album.root);
     let root_ok = root.is_dir();
@@ -359,7 +355,11 @@ pub(crate) fn mesure_photos(
          résolution ne peut pas être mesurée, et un audit qui saute ce compteur \
          rend un vert qui ne vaut rien. Remettez le dossier de photos en place, \
          ou composez l'album depuis ses fiches (--depuis-fiches).",
-        root.display(),
+        if root.as_os_str().is_empty() {
+            "aucun connu sur cette machine".to_string()
+        } else {
+            root.display().to_string()
+        },
         crate::releve::FICHIER
     );
     let thumbs: HashMap<String, String> =
@@ -1393,7 +1393,7 @@ mod tests {
             fond_droite: None,
             objets: vec![bloc(20.0, nom), bloc(250.0, "objet-Disparue.ttf")],
         }];
-        fs::write(dir.join("album.json"), serde_json::to_string(&a).unwrap()).unwrap();
+        crate::build::write_album_json(&dir, &a).unwrap();
         fs::write(dir.join("thumbs.json"), "{}").unwrap();
 
         let rapport = audit(&dir).expect("une police absente ne fait pas échouer le linter");
@@ -1448,7 +1448,7 @@ mod tests {
             fond_droite: None,
             objets: Vec::new(),
         }];
-        fs::write(dir.join("album.json"), serde_json::to_string(&a).unwrap()).unwrap();
+        crate::build::write_album_json(&dir, &a).unwrap();
         fs::write(dir.join("thumbs.json"), "{}").unwrap();
 
         let c = audit(&dir).unwrap().compteurs.caractere_absent;
@@ -1463,7 +1463,7 @@ mod tests {
             postscript: "X".into(),
             nom: "X".into(),
         });
-        fs::write(dir.join("album.json"), serde_json::to_string(&a).unwrap()).unwrap();
+        crate::build::write_album_json(&dir, &a).unwrap();
         let c = audit(&dir).unwrap().compteurs.caractere_absent;
         assert_eq!(c.count, 2, "{:?}", c.details);
         assert!(

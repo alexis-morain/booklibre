@@ -256,11 +256,9 @@ fn charge_albums(dir: &Path) -> Result<Vec<(&'static str, Album)>> {
         if !path.is_file() {
             continue;
         }
-        let album: Album = serde_json::from_str(
-            &std::fs::read_to_string(&path)
-                .with_context(|| format!("lecture de {}", path.display()))?,
-        )
-        .with_context(|| format!("{} illisible", path.display()))?;
+        let mut album = crate::portable::lire_fichier(&path)
+            .with_context(|| format!("{} illisible", path.display()))?;
+        crate::portable::resoudre(dir, &mut album, &[]);
         out.push((nom, album));
     }
     if out.is_empty() {

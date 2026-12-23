@@ -24,6 +24,7 @@ use crate::pdf::{self, Boxes, PdfWriter, Rect};
 use crate::printer::{Fichiers, PrinterProfile, GRAMMAGE_DEFAUT};
 use crate::{couleur, meta, print};
 use anyhow::{Context, Result};
+#[cfg(test)]
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -167,11 +168,7 @@ fn render_cover_pdf_at(
     out: &Path,
     stamp: chrono::DateTime<chrono::Local>,
 ) -> Result<PathBuf> {
-    let json = dir.join("album.json");
-    let album: Album = serde_json::from_str(
-        &fs::read_to_string(&json).with_context(|| format!("lecture de {}", json.display()))?,
-    )
-    .context("album.json illisible")?;
+    let album: Album = crate::portable::lire(dir)?;
 
     let g = geometry(&album, profil);
     // An album composed before the cover editor has no cover: its title is
@@ -1340,11 +1337,7 @@ mod tests {
             back_taille_pt: Some(14.0),
             ..Default::default()
         });
-        fs::write(
-            dir.join("album.json"),
-            serde_json::to_string(&album).unwrap(),
-        )
-        .unwrap();
+        crate::build::write_album_json(&dir, &album).unwrap();
         let cp = PrinterProfile::par_id("cloudprinter").unwrap();
         let out = dir.join("album-cover.pdf");
         render_cover_pdf_at(&dir, cp, &out, instant()).expect("rendu");
@@ -1459,11 +1452,7 @@ mod tests {
                 }),
                 ..Default::default()
             });
-            fs::write(
-                dir.join("album.json"),
-                serde_json::to_string(&album).unwrap(),
-            )
-            .unwrap();
+            crate::build::write_album_json(&dir, &album).unwrap();
             let out = dir.join("album-cover.pdf");
             let err = render_cover_pdf(&dir, cp, &out).expect_err("couverture rendue");
             assert!(format!("{err:#}").contains("refusé"), "{err:#}");
@@ -1500,11 +1489,7 @@ mod tests {
             fond: None,
             ..Default::default()
         });
-        fs::write(
-            dir.join("album.json"),
-            serde_json::to_string(&album).unwrap(),
-        )
-        .unwrap();
+        crate::build::write_album_json(&dir, &album).unwrap();
 
         let cp = PrinterProfile::par_id("cloudprinter").unwrap();
         let out = dir.join("album-cover.pdf");
@@ -1652,11 +1637,7 @@ mod tests {
             fond: fond.map(str::to_string),
             ..Default::default()
         });
-        fs::write(
-            dir.join("album.json"),
-            serde_json::to_string(&album).unwrap(),
-        )
-        .unwrap();
+        crate::build::write_album_json(&dir, &album).unwrap();
         let out = dir.join("album-cover.pdf");
         render_cover_pdf_at(
             &dir,
@@ -1887,11 +1868,7 @@ mod tests {
             fond: None,
             ..Default::default()
         });
-        fs::write(
-            dir.join("album.json"),
-            serde_json::to_string(&album).unwrap(),
-        )
-        .unwrap();
+        crate::build::write_album_json(&dir, &album).unwrap();
 
         let largeurs = |profil: &'static PrinterProfile, nom: &str| -> Vec<f64> {
             let out = dir.join(format!("album-print-{nom}.pdf"));

@@ -23,7 +23,6 @@ const album = (fond?: string, back_text?: string) =>
   ({
     version: 3,
     title: "Corse",
-    root: "/p",
     trim_mm: { w: 210, h: 210 },
     bleed_mm: 3,
     spreads: [{ template: "solo", slots: [] } as unknown as Spread],

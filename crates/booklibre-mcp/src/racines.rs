@@ -370,11 +370,10 @@ impl Racines {
     }
 }
 
-/// Le dossier de photos qu'`album.json` nomme, sans rien d'autre lire.
+/// Le dossier de photos que cette machine a déclaré pour l'album, sans rien
+/// hacher (`lieu.json`, ou le `root` d'un album d'avant le schéma 7).
 fn root_de(album: &Path) -> Option<PathBuf> {
-    let texte = std::fs::read_to_string(album.join("album.json")).ok()?;
-    let v: serde_json::Value = serde_json::from_str(&texte).ok()?;
-    v.get("root")?.as_str().map(PathBuf::from)
+    booklibre_core::portable::racine_declaree(album)
 }
 
 /// Un nom de dossier tiré d'un nom de dossier de photos : ce qui n'est ni

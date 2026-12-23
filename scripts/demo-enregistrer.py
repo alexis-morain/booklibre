@@ -199,7 +199,8 @@ def main() -> None:
         # L'album d'ouverture : ni le dossier de la copie ni celui des photos.
         ouvert = json_de("/__dev/album")
         ouvert["dir"] = "demo"
-        ouvert["album"]["root"] = "demo"
+        ouvert["racine"] = "demo"
+        ouvert["album"].pop("root", None)
         poser_json("/__dev/album", {}, f"album-{l}.json", ouvert, l)
         for i, p in enumerate(ouvert["album"]["spreads"], 1):
             if p["slots"]:

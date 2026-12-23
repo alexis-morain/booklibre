@@ -17,7 +17,6 @@ function album(): Album {
   return {
     version: 3,
     title: "t",
-    root: "/p",
     trim_mm: fixture.trim_mm,
     bleed_mm: fixture.bleed_mm,
     spreads: [

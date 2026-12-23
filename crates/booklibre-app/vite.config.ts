@@ -26,6 +26,16 @@ const devPreparer: string =
  */
 function albumDevServer(dir: string): Plugin {
   const read = (...p: string[]) => readFileSync(join(dir, ...p));
+  // Le dossier des photos sur cette machine : `lieu.json` (schéma 7), sinon
+  // le `root` d'un album d'avant. Le moteur le résout de même
+  // (`booklibre_core::portable::racine_declaree`).
+  const racineDesPhotos = (): string => {
+    try {
+      return JSON.parse(read("lieu.json").toString()).racine;
+    } catch {
+      return JSON.parse(read("album.json").toString()).root ?? "";
+    }
+  };
   const engineBinary = join(__dirname, "../../target/release/booklibre");
   return {
     name: "booklibre-album-dev-server",
@@ -60,6 +70,7 @@ function albumDevServer(dir: string): Plugin {
             JSON.stringify({
               album,
               dir,
+              racine: racineDesPhotos(),
               root_present: true,
               dossier_a_revoir: false,
               thumb_srcs: Object.keys(thumbs),
@@ -460,10 +471,9 @@ function albumDevServer(dir: string): Plugin {
       // son `root`, et le moteur le lit comme la commande `survol_dossier`.
       server.middlewares.use("/__dev/survol", (_req, res) => {
         try {
-          const album = JSON.parse(read("album.json").toString());
           res.setHeader("Content-Type", "application/json");
           res.end(
-            execFileSync(engineBinary, ["--survol", album.root], {
+            execFileSync(engineBinary, ["--survol", racineDesPhotos()], {
               encoding: "utf8",
               maxBuffer: 16 * 1024 * 1024,
             }),

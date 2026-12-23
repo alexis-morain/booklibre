@@ -13,7 +13,7 @@ use crate::export::{Artefact, Manifeste, LIVRAISON_COUVERTURE, LIVRAISON_INTERIE
 use crate::model::Album;
 use crate::printer::{Certitude, Dos, Espace, Fichiers, PdfX, PrinterProfile, GRAMMAGE_DEFAUT};
 use crate::{cover, heic, imposition, meta, pdf, print, scene};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
@@ -466,11 +466,7 @@ pub fn prevol_album(dir: &Path, profil: &'static PrinterProfile) -> Result<Prevo
 
 /// `album.json` et les tailles de ses originaux.
 fn lire_album(dir: &Path) -> Result<(Album, HashMap<String, (u32, u32)>)> {
-    let json = dir.join("album.json");
-    let album: Album = serde_json::from_str(
-        &fs::read_to_string(&json).with_context(|| format!("lecture de {}", json.display()))?,
-    )
-    .context("album.json illisible")?;
+    let album: Album = crate::portable::lire(dir)?;
     let dims = original_dimensions(&album);
     Ok((album, dims))
 }

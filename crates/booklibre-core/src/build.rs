@@ -89,6 +89,11 @@ pub struct BuildOptions {
     /// le reporte, sinon elle l'effacerait d'`album.json` alors que le jeton
     /// qui le gère est resté dans les données de l'app.
     pub apercu: Option<model::Apercu>,
+    /// L'identité de l'album (schéma 7) : `None` à la création, qui en tire
+    /// une ; celle de l'album à la recomposition, qui ne la change jamais.
+    /// Toutes les propositions d'une même composition portent la même : ce
+    /// sont des versions du même album.
+    pub album_id: Option<String>,
 }
 
 impl Default for BuildOptions {
@@ -116,6 +121,7 @@ impl Default for BuildOptions {
             cartes: Default::default(),
             chiffres: false,
             apercu: None,
+            album_id: None,
         }
     }
 }
@@ -880,10 +886,16 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
             })
     };
 
+    let album_id = opts
+        .album_id
+        .clone()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(crate::portable::nouvel_id);
     let compose_une = |densite: layout::Densite,
                        cible: usize|
      -> (model::Album, Vec<model::Discard>, usize, Ecart) {
         let mut album = model::Album::new(&title, &root, opts.trim);
+        album.album_id = album_id.clone();
         album.cover = opts.cover.clone();
         album.densite = densite;
         album.reglages = opts.reglages.clone();
@@ -1457,6 +1469,12 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         }
     }
 
+    // La curation d'abord : `album.json` (schéma 7) porte l'empreinte de
+    // toute photo qu'elle cite, la réserve comprise.
+    fs::write(
+        out.join("curation.json"),
+        serde_json::to_string_pretty(&discards)?,
+    )?;
     let album_json = write_album_json(out, &album)?;
     // The composer's proposal, kept aside as the reference `--reprise`
     // measures against. Written once and never rewritten: a recomposition is
@@ -1467,10 +1485,6 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         fs::write(&origine, serde_json::to_string_pretty(&album)?)
             .with_context(|| format!("write {}", origine.display()))?;
     }
-    fs::write(
-        out.join("curation.json"),
-        serde_json::to_string_pretty(&discards)?,
-    )?;
 
     // The pixels resume here, and only here. A relevé read back from its
     // fiches stops at this line: it has an album, its proposal, its curation
@@ -1658,7 +1672,12 @@ pub fn poser_ouverture(dir: &Path) -> Result<()> {
 
 /// Write `album.json` atomically: temp file then rename, so a crash halfway
 /// never leaves a truncated album. The album is the user's work, not a cache.
+///
+/// Schéma 7 : l'identité et les empreintes sont complétées d'abord
+/// ([`crate::portable::preparer_ecriture`]), `lieu.json` est posé quand la
+/// racine est connue, et `root` ne sort jamais dans le fichier.
 pub fn write_album_json(dir: &Path, album: &model::Album) -> Result<PathBuf> {
+    let album = &crate::portable::preparer_ecriture(dir, album)?;
     let target = dir.join("album.json");
     let tmp = dir.join("album.json.tmp");
     fs::write(&tmp, serde_json::to_string_pretty(album)?)
@@ -1905,6 +1924,23 @@ pub struct Migration {
     /// Slots whose photo could not be resolved, and whose `focal` was
     /// therefore left as it stood. Approximate, and named as such.
     pub irresolus: usize,
+    /// Empreintes que l'étape 6 → 7 a calculées. Zéro pour toute autre étape.
+    pub empreintes: usize,
+}
+
+/// Refuse un `album.json` (déjà lu en JSON brut) écrit dans un schéma que ce
+/// build ne connaît pas, **avant** toute désérialisation. Voir
+/// [`SchemaTropRecent`].
+pub fn refuser_schema_futur(brut: &serde_json::Value) -> Result<()> {
+    if let Some(version) = brut.get("version").and_then(serde_json::Value::as_u64) {
+        if version > u64::from(model::SCHEMA) {
+            return Err(anyhow::Error::new(SchemaTropRecent {
+                version: u32::try_from(version).unwrap_or(u32::MAX),
+                connu: model::SCHEMA,
+            }));
+        }
+    }
+    Ok(())
 }
 
 /// Bring an album folder up to [`model::SCHEMA`], in place, and say what it
@@ -1939,14 +1975,7 @@ pub fn migrate_album_in_memory(dir: &Path) -> Result<Option<(model::Album, Migra
     // réécrit). Et pour ce qui se désérialise, serde le lirait sans broncher
     // en laissant tomber ce qu'il ne connaît pas, et la prochaine sauvegarde
     // écrirait la perte sur le disque.
-    if let Some(version) = brut.get("version").and_then(serde_json::Value::as_u64) {
-        if version > u64::from(model::SCHEMA) {
-            return Err(anyhow::Error::new(SchemaTropRecent {
-                version: u32::try_from(version).unwrap_or(u32::MAX),
-                connu: model::SCHEMA,
-            }));
-        }
-    }
+    refuser_schema_futur(&brut)?;
     let mut album: model::Album = serde_json::from_value(brut).context("album.json illisible")?;
     if album.version == model::SCHEMA {
         return Ok(None);
@@ -1960,12 +1989,24 @@ pub fn migrate_album_in_memory(dir: &Path) -> Result<Option<(model::Album, Migra
         (0, 0)
     };
 
-    // Étape 2 → 3 : rien à convertir, et c'est toute l'étape. Le schéma 3 ne
-    // veut dire qu'une chose, « ce fichier peut porter des objets libres », et
-    // les champs qui les portent sont additifs : un album de schéma 2 les lit
-    // déjà. Ce qui s'achète ici s'achète chez le build d'à côté, qui ne les
-    // connaît pas et qui refusera le fichier au lieu de les jeter.
-    //
+    // Étapes 2 → 3 jusqu'à 5 → 6 : rien à convertir, et c'est toute l'étape.
+    // Le schéma 3 ne veut dire qu'une chose, « ce fichier peut porter des
+    // objets libres », et les champs qui les portent sont additifs : un album
+    // de schéma 2 les lit déjà. Ce qui s'achète ici s'achète chez le build
+    // d'à côté, qui ne les connaît pas et qui refusera le fichier au lieu de
+    // les jeter. 4, 5 et 6 sont de la même espèce.
+
+    // Étape 6 → 7 (S-s1) : l'identité et les empreintes. `root` reste en
+    // mémoire — le fichier ne le portera plus — et c'est
+    // [`migrate_album_folder`] qui le recopie dans `lieu.json` avant
+    // d'écrire. Les empreintes se lisent sous ce `root` ; une photo absente
+    // reste sans, et la prochaine ouverture qui la trouve la calculera.
+    let empreintes = if depuis < 7 {
+        crate::portable::completer(dir, &mut album)
+    } else {
+        0
+    };
+
     // Estampiller même quand tout ne s'est pas résolu : ne pas le faire ferait
     // re-migrer au chargement suivant les slots déjà convertis, et une double
     // migration abîme ce qu'une simple réparait.
@@ -1976,18 +2017,26 @@ pub fn migrate_album_in_memory(dir: &Path) -> Result<Option<(model::Album, Migra
             depuis,
             slots,
             irresolus,
+            empreintes,
         },
     )))
 }
 
 /// [`migrate_album_in_memory`], then the file rewritten.
+///
+/// **`root` est recopié dans `lieu.json` avant d'être retiré** (Y3) : si
+/// cette écriture échoue, `album.json` n'est pas touché et l'album reste au
+/// schéma d'avant, avec son `root`. L'`album.json` d'avant survit en `.bak`,
+/// comme à chaque écriture.
 pub fn migrate_album_folder(dir: &Path) -> Result<Option<Migration>> {
     let Some((album, m)) = migrate_album_in_memory(dir)? else {
         return Ok(None);
     };
-    let json = dir.join("album.json");
-    fs::write(&json, serde_json::to_string_pretty(&album)?)
-        .with_context(|| format!("write {}", json.display()))?;
+    if !album.root.is_empty() {
+        crate::portable::ecrire_lieu(dir, &album.album_id, Path::new(&album.root))
+            .context("lieu.json : la racine des photos n'a pas pu être recopiée")?;
+    }
+    write_album_json(dir, &album)?;
     Ok(Some(m))
 }
 
@@ -2129,11 +2178,7 @@ fn rendre_apercu(dir: &Path, stamp: chrono::DateTime<chrono::Local>) -> Result<P
     // qui ne veulent plus ce qu'ils disent, et le rendre sans migrer le
     // recadrerait en silence.
     migrate_album_folder(dir)?;
-    let json = dir.join("album.json");
-    let album: model::Album = serde_json::from_str(
-        &fs::read_to_string(&json).with_context(|| format!("read {}", json.display()))?,
-    )
-    .context("album.json illisible")?;
+    let album: model::Album = crate::portable::lire(dir)?;
     let thumbs: std::collections::BTreeMap<String, String> =
         serde_json::from_str(&fs::read_to_string(dir.join("thumbs.json"))?)
             .context("thumbs.json illisible")?;
@@ -2325,9 +2370,20 @@ mod tests {
         chrono::Local.timestamp_opt(1_700_000_000, 0).unwrap()
     }
 
+    /// L'`album_id` qu'une migration a posé dans `json`, vérifié bien formé.
+    fn identite_ecrite(json: &Path) -> String {
+        let v: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(json).unwrap()).unwrap();
+        let id = v["album_id"].as_str().expect("album_id posé").to_string();
+        assert_eq!(id.len(), 36, "{id}");
+        id
+    }
+
     fn options_datees() -> BuildOptions {
         BuildOptions {
             aujourdhui: Some(jour_fixe()),
+            // Une identité fixe : deux compositions se comparent à l'octet.
+            album_id: Some("00000000-0000-4000-8000-000000000000".into()),
             ..Default::default()
         }
     }
@@ -2767,6 +2823,9 @@ mod tests {
 
         // Le fichier entier, à l'estampille près.
         album.version = model::SCHEMA;
+        // L'étape 6 → 7 tire l'identité (les photos de ces albums n'existent
+        // pas : aucune empreinte), et elle seule.
+        album.album_id = identite_ecrite(&json);
         assert_eq!(
             fs::read_to_string(&json).unwrap(),
             serde_json::to_string_pretty(&album).unwrap(),
@@ -2865,6 +2924,9 @@ mod tests {
             "l'étape 3 → 4 ne convertit rien"
         );
         album.version = model::SCHEMA;
+        // L'étape 6 → 7 tire l'identité (les photos de ces albums n'existent
+        // pas : aucune empreinte), et elle seule.
+        album.album_id = identite_ecrite(&json);
         assert_eq!(
             fs::read_to_string(&json).unwrap(),
             serde_json::to_string_pretty(&album).unwrap(),
@@ -2937,6 +2999,9 @@ mod tests {
         // Depuis C-s1 la marche s'arrête au 6 : les étapes 4 → 5 et 5 → 6 sont
         // deux estampilles, et rien d'autre que la version ne bouge.
         album.version = model::SCHEMA;
+        // L'étape 6 → 7 tire l'identité (les photos de ces albums n'existent
+        // pas : aucune empreinte), et elle seule.
+        album.album_id = identite_ecrite(&json);
         assert_eq!(
             fs::read_to_string(&json).unwrap(),
             serde_json::to_string_pretty(&album).unwrap(),
@@ -2959,7 +3024,11 @@ mod tests {
     #[test]
     fn un_album_qui_porte_un_sticker_est_estampille_5_et_se_relit() {
         let mut album = model::Album::new("t", Path::new("."), model::Size { w: 210.0, h: 210.0 });
-        assert_eq!(album.version, 6, "ce build écrit le schéma 6");
+        assert_eq!(
+            album.version,
+            model::SCHEMA,
+            "ce build écrit le schéma courant"
+        );
         album.spreads.push(model::Spread {
             objets: vec![model::Objet {
                 couleur: None,
@@ -3021,7 +3090,7 @@ mod tests {
         assert_eq!((m.depuis, m.slots, m.irresolus), (5, 0, 0));
         let lu: model::Album =
             serde_json::from_str(&fs::read_to_string(out.join("album.json")).unwrap()).unwrap();
-        assert_eq!(lu.version, 6);
+        assert_eq!(lu.version, model::SCHEMA);
         assert_eq!(lu.spreads[0].template, "g_1x1c_1x1c_k4w5");
         assert_eq!(lu.spreads[0].slots[0].focal, [0.2, 0.8], "focal intact");
         assert!(migrate_album_folder(&out).unwrap().is_none());
@@ -3203,6 +3272,148 @@ mod tests {
         let t = std::time::SystemTime::UNIX_EPOCH
             + std::time::Duration::from_secs(1_700_000_000 + u64::from(seed) * 3600);
         f.set_modified(t).unwrap();
+    }
+
+    /// Le PDF d'impression, sans ce qui n'est pas fonction de l'album :
+    /// `/Info`, le flux XMP et `/ID` portent l'instant du rendu.
+    fn pdf_sans_instant(path: &Path) -> Vec<(lopdf::ObjectId, String)> {
+        let doc = lopdf::Document::load(path).unwrap();
+        let info = doc
+            .trailer
+            .get(b"Info")
+            .and_then(lopdf::Object::as_reference)
+            .ok();
+        let meta = doc.catalog().ok().and_then(|c| {
+            c.get(b"Metadata")
+                .and_then(lopdf::Object::as_reference)
+                .ok()
+        });
+        doc.objects
+            .iter()
+            .filter(|(id, _)| Some(**id) != info && Some(**id) != meta)
+            .map(|(id, o)| {
+                let texte = match o {
+                    lopdf::Object::Stream(st) => {
+                        let mut dict = st.dict.clone();
+                        // Le flux des références croisées porte `/ID`.
+                        dict.remove(b"ID");
+                        let contenu = if dict.has_type(b"XRef") {
+                            Vec::new()
+                        } else {
+                            st.content.clone()
+                        };
+                        format!("{dict:?} {}", crate::export::hex_sha256(&contenu))
+                    }
+                    autre => format!("{autre:?}"),
+                };
+                (*id, texte)
+            })
+            .collect()
+    }
+
+    /// **Y3 : la migration 6 → 7, comparée sur le fichier entier, avec de
+    /// vraies photos.** L'album est composé par ce build, puis ramené à ce
+    /// qu'écrivait le schéma 6 (un `root` absolu, ni identité ni table) : sans
+    /// photos, l'étape n'aurait rien à hacher et le test passerait seul (le
+    /// piège du 05/09). La migration recopie `root` dans `lieu.json` **avant**
+    /// de le retirer, hache toute photo citée, la réserve comprise, et ne
+    /// touche à rien d'autre. Le PDF d'impression est le même à l'octet, hors
+    /// de l'instant du rendu.
+    #[test]
+    fn un_album_6_migre_en_7_fichier_entier_et_pdf_identique() {
+        let (photos, out) = dossier_test("migration-6-vers-7");
+        for i in 0..5 {
+            jpeg_imprimable(&photos.join(format!("photo-{i}.jpg")), i);
+        }
+        // Une photo trop petite : elle part en réserve, citée par curation.json.
+        jpeg_de(&photos.join("petite.jpg"), 9, 300);
+        build_album(&photos, &out, options_datees()).unwrap();
+        // Y1 sur une vraie composition : ni `root` ni aucun chemin absolu.
+        crate::portable::tests::sans_chemin_absolu(
+            &fs::read_to_string(out.join("album.json")).unwrap(),
+        );
+
+        // Le dossier tel que le schéma 6 le laissait.
+        let mut v6 = crate::portable::lire(&out).unwrap();
+        v6.version = 6;
+        v6.album_id.clear();
+        v6.photos.clear();
+        let mut brut = serde_json::to_value(&v6).unwrap();
+        brut["root"] = photos.to_string_lossy().into_owned().into();
+        let texte_v6 = serde_json::to_string_pretty(&brut).unwrap();
+        let json = out.join("album.json");
+        fs::write(&json, &texte_v6).unwrap();
+        for f in [crate::portable::LIEU, crate::portable::EMPREINTES] {
+            let _ = fs::remove_file(out.join(f));
+        }
+        let curation: Vec<model::Discard> =
+            serde_json::from_str(&fs::read_to_string(out.join("curation.json")).unwrap()).unwrap();
+        assert!(
+            curation.iter().any(|d| d.src == "petite.jpg"),
+            "la réserve doit citer une photo, sinon le test ne mord pas sur elle"
+        );
+
+        let profil = crate::printer::PrinterProfile::par_id("lulu").unwrap();
+        let avant = out.join("avant.pdf");
+        crate::print::render_print_pdf(&out, profil, &avant, &|_| {}, &|| false).unwrap();
+        assert_eq!(
+            fs::read_to_string(&json).unwrap(),
+            texte_v6,
+            "rendre n'écrit pas"
+        );
+
+        let m = migrate_album_folder(&out).unwrap().expect("6 est sous 7");
+        assert_eq!(m.depuis, 6);
+        assert_eq!(m.slots, 0);
+        assert_eq!(m.empreintes, 6, "cinq photos posées et une en réserve");
+
+        // `lieu.json` porte la racine d'avant.
+        let lieu = crate::portable::lire_lieu(&out).expect("lieu.json");
+        assert_eq!(PathBuf::from(&lieu.racine), photos);
+        // Le fichier entier : celui d'avant, estampillé, l'identité posée, la
+        // table des empreintes calculée ici, hors du code qui migre.
+        let mut attendu = v6.clone();
+        attendu.version = model::SCHEMA;
+        attendu.album_id = identite_ecrite(&json);
+        assert_eq!(lieu.album_id, attendu.album_id);
+        let mut srcs: Vec<String> = v6
+            .spreads
+            .iter()
+            .flat_map(|s| s.slots.iter().map(|sl| sl.src.clone()))
+            .chain(
+                v6.cover
+                    .iter()
+                    .filter_map(|c| c.photo.as_ref())
+                    .map(|p| p.src.clone()),
+            )
+            .chain(curation.iter().map(|d| d.src.clone()))
+            .collect();
+        srcs.sort();
+        srcs.dedup();
+        assert_eq!(srcs.len(), 6);
+        for src in srcs {
+            let sha = crate::export::sha256_du_fichier(&photos.join(&src)).unwrap();
+            attendu.photos.insert(src, sha);
+        }
+        let ecrit = fs::read_to_string(&json).unwrap();
+        assert_eq!(ecrit, serde_json::to_string_pretty(&attendu).unwrap());
+        assert!(
+            !ecrit.contains(&*photos.to_string_lossy()),
+            "root est parti"
+        );
+        assert_eq!(
+            fs::read_to_string(out.join("album.json.bak")).unwrap(),
+            texte_v6,
+            "l'album d'avant survit en .bak"
+        );
+        assert!(
+            migrate_album_folder(&out).unwrap().is_none(),
+            "ne re-migre pas"
+        );
+
+        let apres = out.join("apres.pdf");
+        crate::print::render_print_pdf(&out, profil, &apres, &|_| {}, &|| false).unwrap();
+        assert_eq!(pdf_sans_instant(&avant), pdf_sans_instant(&apres));
     }
 
     /// Chantier 6, the 16/08 case: three photos used to lose two to the

@@ -19,7 +19,7 @@ use crate::build::{build_album, BuildOptions, BuildReport};
 use crate::layout::Densite;
 use crate::model::{Album, Size};
 use crate::printer::PrinterProfile;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::path::{Path, PathBuf};
 
 /// Ce qu'une recomposition peut changer, et de quoi elle rend compte.
@@ -75,10 +75,7 @@ fn plages_de_cartes(album: &Album) -> Vec<(usize, usize)> {
 /// `album.origin.json` ne bouge pas (la composition ne l'écrit qu'une fois),
 /// et l'`album.json` d'avant survit en `.bak`, comme à chaque écriture.
 pub fn recomposer(dir: &Path, opts: Recomposition) -> Result<BuildReport> {
-    let json = dir.join("album.json");
-    let text =
-        std::fs::read_to_string(&json).with_context(|| format!("lecture de {}", json.display()))?;
-    let mut album: Album = serde_json::from_str(&text).context("album.json illisible")?;
+    let mut album: Album = crate::portable::lire(dir)?;
     let root = PathBuf::from(&album.root);
     if !root.is_dir() {
         anyhow::bail!(
@@ -128,6 +125,8 @@ pub fn recomposer(dir: &Path, opts: Recomposition) -> Result<BuildReport> {
 
     let build = BuildOptions {
         title: Some(album.title.clone()),
+        // L'identité ne change jamais : recomposer, c'est le même album.
+        album_id: Some(album.album_id.clone()),
         spreads: target,
         trim: album.trim_mm,
         progress: opts.progress,
@@ -270,7 +269,7 @@ mod tests {
     }
 
     fn lire(dir: &Path) -> Album {
-        serde_json::from_str(&fs::read_to_string(dir.join("album.json")).unwrap()).unwrap()
+        crate::portable::lire(dir).unwrap()
     }
 
     /// Verrouille une planche de photos sur deux, et l'écrit : les planches
@@ -355,6 +354,7 @@ mod tests {
         let target = album.spreads.len().saturating_sub(pinned.len()).max(4);
         BuildOptions {
             title: Some(album.title.clone()),
+            album_id: Some(album.album_id.clone()),
             spreads: target,
             trim: album.trim_mm,
             pinned,

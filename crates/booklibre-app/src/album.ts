@@ -151,7 +151,14 @@ export type Reglage = {
 export type Album = {
   version: number;
   title: string;
-  root: string;
+  /** L'identité de l'album (schéma 7, UUID v4), tirée par le moteur à la
+   *  première écriture. La fenêtre la garde telle quelle. */
+  album_id?: string;
+  /** L'empreinte SHA-256 de chaque photo citée, par src (schéma 7). Tenue par
+   *  le moteur à l'écriture ; la fenêtre ne la lit ni ne la calcule. Le
+   *  dossier des photos, lui, ne voyage pas dans l'album : il est propre à
+   *  chaque machine (`OpenedAlbum.racine`). */
+  photos?: Record<string, string>;
   trim_mm: { w: number; h: number };
   bleed_mm: number;
   spreads: Spread[];
@@ -219,6 +226,11 @@ export type Police = {
 export type OpenedAlbum = {
   album: Album;
   dir: string;
+  /** Le dossier des photos sur cette machine, tel que l'ouverture l'a résolu
+   *  (ou celui qu'on attendait, quand rien ne porte les photos). */
+  racine: string;
+  /** Les photos de l'album que la résolution n'a trouvées nulle part. */
+  manquantes?: number;
   root_present: boolean;
   /** Version App Store seulement : le bac à sable ne lit plus le dossier de
    *  photos, la personne doit le rechoisir (`racine.ts`). */

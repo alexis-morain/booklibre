@@ -78,7 +78,6 @@ function album(...spreads: Spread[]): Album {
   return {
     version: 1,
     title: "test",
-    root: "/tmp",
     trim_mm: { w: 210, h: 210 },
     bleed_mm: 3,
     spreads,

@@ -31,7 +31,7 @@ use crate::model::{Album, Size};
 use crate::pdf::{self, Rect, SpreadGeometry};
 use crate::print;
 use crate::printer::PrinterProfile;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::Serialize;
 use std::collections::{BTreeSet, HashMap};
 
@@ -193,12 +193,7 @@ pub fn bascule_dossier(
     profil: &PrinterProfile,
     ecrire: bool,
 ) -> Result<(Album, Bilan)> {
-    let path = dir.join("album.json");
-    let album: Album = serde_json::from_str(
-        &std::fs::read_to_string(&path)
-            .with_context(|| format!("lecture de {}", path.display()))?,
-    )
-    .context("album.json illisible")?;
+    let album: Album = crate::portable::lire(dir)?;
     let tailles = tailles_du_dossier(dir, &album)?;
     let (apres, bilan) = bascule(&album, trim, &tailles, profil);
     if ecrire {

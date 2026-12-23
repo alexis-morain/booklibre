@@ -26,7 +26,6 @@ const spread = (template: string, n: number): Spread => ({
 const album = (...spreads: Spread[]): Album => ({
   version: 3,
   title: "test",
-  root: "/tmp",
   trim_mm: { w: 210, h: 210 },
   bleed_mm: 3,
   spreads,

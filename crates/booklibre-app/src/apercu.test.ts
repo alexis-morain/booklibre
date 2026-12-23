@@ -42,7 +42,6 @@ const album = (n = 2): Album =>
   ({
     version: 3,
     title: "Corse",
-    root: "/p",
     trim_mm: { w: 210, h: 210 },
     bleed_mm: 3,
     spreads: Array.from({ length: n }, () => ({ template: "solo", slots: [] })),

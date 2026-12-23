@@ -20,7 +20,6 @@ const album = (trim: { w: number; h: number }, densite?: Album["densite"]): Albu
   ({
     version: 3,
     title: "Corse",
-    root: "/p",
     trim_mm: trim,
     bleed_mm: 3,
     spreads: [{ template: "solo", slots: [], locked: true } as unknown as Spread],

@@ -2918,12 +2918,11 @@ mod tests {
             album.spreads = trois_planches(|_, _| {});
             let t = crate::theme::par_id("mariage").unwrap();
             let faces = crate::theme::poser_polices(&dir, t, &[]).unwrap();
-            let album = crate::theme::appliquer_theme(&album, t, &faces);
-            std::fs::write(
-                dir.join("album.json"),
-                serde_json::to_string(&album).unwrap(),
-            )
-            .unwrap();
+            let mut album = crate::theme::appliquer_theme(&album, t, &faces);
+            // Schéma 7 : la racine des photos va dans `lieu.json`, pas dans
+            // `album.json` ; l'identité est fixe pour que le PDF le soit.
+            album.album_id = "00000000-0000-4000-8000-000000000001".into();
+            crate::build::write_album_json(&dir, &album).unwrap();
             let out = dir.join("album-print.pdf");
             let profil = crate::printer::PrinterProfile::par_id("generique").unwrap();
             crate::print::render_print_pdf(&dir, profil, &out, &|_| {}, &|| false).unwrap();

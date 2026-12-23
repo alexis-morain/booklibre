@@ -794,7 +794,7 @@ export default function App() {
     if (!opened) return;
     if (!(await ecrire())) return;
     try {
-      const result = await revoirDossier(opened.album.root);
+      const result = await revoirDossier(opened.racine);
       if (result === null) return;
       adopt(result);
       setCuration(await fetchCuration().catch(() => []));
@@ -3666,12 +3666,15 @@ export default function App() {
           onSeek={(i) => setIndex(Math.min(total - 1, Math.max(COVER, i)))}
         />
       )}
-      {opened && etatRacine(opened) === "introuvable" && (
-        <p className="warn">{t("racine.introuvable", { dossier: album.root })}</p>
-      )}
-      {opened && etatRacine(opened) === "a-revoir" && (
+      {opened && etatRacine(opened) !== "present" && (
         <p className="warn warn-action">
-          <span>{t("racine.a.revoir", { dossier: album.root })}</span>
+          <span>
+            {etatRacine(opened) === "a-revoir"
+              ? t("racine.a.revoir", { dossier: opened.racine })
+              : etatRacine(opened) === "incomplet"
+                ? t("racine.incomplet", { n: opened.manquantes ?? 0 })
+                : t("racine.introuvable", { dossier: opened.racine })}
+          </span>
           <button className="cta small" onClick={() => void revoir()}>
             {t("racine.a.revoir.bouton")}
           </button>
