@@ -260,9 +260,6 @@ export function geometryProblems(dump: Dump, label: string): string[] {
       {
         dos: p.dos,
         bleed_mm: { haut: p.haut, bas: p.bas, exterieur: p.ext },
-        rempli_mm: p.rempli,
-        debord_mm: p.debord,
-        mors_mm: p.mors,
       },
     );
     const tag = `${label} couverture ${c.profil} ${c.spreads}pl`;
@@ -280,9 +277,6 @@ export function geometryProblems(dump: Dump, label: string): string[] {
       {
         dos: p.dos,
         bleed_mm: { haut: p.haut, bas: p.bas, exterieur: p.ext },
-        rempli_mm: p.rempli,
-        debord_mm: p.debord,
-        mors_mm: p.mors,
         fichiers: p.fichiers,
       },
     );

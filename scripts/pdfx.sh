@@ -70,7 +70,7 @@ if [ "$FULL" = "full" ] && [ -d "$TESTSETS" ]; then
       ./target/release/booklibre --print -o "$dir" >/dev/null 2>&1
       check "$dir/album-print.pdf" "$set $f impression"
       # The cover travels as its own file at the suppliers that ask for two.
-      ./target/release/booklibre --cover --profil cloudprinter -o "$dir" \
+      ./target/release/booklibre --cover --profil lulu -o "$dir" \
         >/dev/null 2>&1
       check "$dir/album-cover.pdf" "$set $f couverture"
     done

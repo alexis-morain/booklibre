@@ -1,9 +1,9 @@
 # Security policy
 
 Booklibre runs offline: no server, no account, no telemetry, ever. The
-application, as published on the releases page, makes at most two network
-calls on its own, each only while you leave it on, and one more that you ask
-for with a click (sharing a preview, below).
+application, as published on the releases page, makes one network call on its
+own, only while you leave it on. The others follow something you do: opening
+the Send panel, ordering a book, sharing a preview (all below).
 At launch it asks whether a newer version exists: first
 `https://booklibre.app/latest.json`, a static file served by Cloudflare, then
 the releases feed on GitHub if the site does not answer. What goes out is an
@@ -12,19 +12,7 @@ IP address and user agent of that request, nothing of your photographs,
 nothing of your album, and no identifier Booklibre invents. Nothing is downloaded or installed
 without a click. Preferences (Cmd-comma) turns the check off.
 
-The second call exists only once you have answered "Through Booklibre" to
-"How will you print it?", on the welcome screen or in Preferences; until you
-answer, and if you answer "Myself", it never goes. Then, once each time the
-app opens, the Rust process asks the price server (`prices.booklibre.app`,
-a Cloudflare Worker) for its price table: one HTTPS GET for one file, with
-no identifier, no header of its own, and not even the country you picked,
-which stays on your machine. Cloudflare sees the IP address and user agent of
-that request; the Worker logs neither. Which price server a build talks to
-is fixed when it is compiled (`BOOKLIBRE_TARIFS_REEL`, a host alone; a debug
-build and a release built with `BOOKLIBRE_RELAIS_SANDBOX=1` use the test
-one); a build without one never asks the question. The Mac App Store version
-has neither the question nor the call. With both switched off, nothing
-leaves the machine at all.
+With that check off, nothing leaves the machine until you open the Send panel.
 
 Two things you can check rather than take on trust. The interface cannot
 reach the network whatever it tries: its content security policy allows
@@ -33,17 +21,7 @@ Rust process and nowhere else. And reporting a bug opens a
 prefilled GitHub page in your browser, on your click; the application uploads
 nothing, which is why the same screen offers to copy the report instead.
 
-The command line, built from source, can reach one more host, and only when
-you hand it your own key. Its hidden `--devis` flag asks Cloudprinter's API
-(`api.cloudprinter.com`) for a quote: what goes out is the key, read from the
-`CLOUDPRINTER_SANDBOX_API_KEY` environment variable, the product and paper
-codes, the page count, the number of copies and the delivery country, nothing
-of your photographs. For that, the engine carries an HTTP client, `ureq`.
-The engine also holds code that places the two PDFs on an S3 bucket you name
-and orders from Cloudprinter; no flag of the command line runs it, only a
-test you start by hand with your own keys.
-
-The source also holds a way to order a printed copy from inside the app,
+The application can order a printed copy from inside the app,
 through a relay: a small server that quotes, receives the PDF and creates the
 checkout page at Peecho, who sells, prints and ships the book, so that the app
 holds no key. Which
@@ -77,7 +55,7 @@ the exact shape of Peecho's. Never sent by the app: your card, your name, your
 address, your e-mail or phone number. You type those on Peecho's page, in your
 own browser.
 
-The third call is sharing a preview. In the Send panel, "Share a preview"
+The last one is sharing a preview. In the Send panel, "Share a preview"
 puts the spreads of your album online as JPEG images behind a link, on
 Booklibre's preview server (`share-api.booklibre.app`, a Cloudflare Worker,
 with the images kept in a Cloudflare R2 bucket). Nothing goes until you click

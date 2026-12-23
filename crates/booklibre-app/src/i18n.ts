@@ -395,25 +395,6 @@ export const FR = {
   "prefs.maj.note":
     "Au démarrage, Booklibre demande à son site, booklibre.app (servi par Cloudflare), s’il existe une version plus récente, puis à GitHub si le site ne répond pas. Ce qui part est une requête pour ce seul fichier ; ce que Cloudflare ou GitHub en voit est votre adresse IP et le nom de votre système, rien de vos photographies, rien de votre album, aucun identifiant que Booklibre fabriquerait. Rien ne s’installe sans un clic de votre part. Coupée, l’application ne joint plus ni son site ni GitHub, et les versions se téléchargent à la main depuis la page des versions.",
 
-  "prefs.impression": "Impression",
-  "prefs.impression.note":
-    "« Par Booklibre » : à chaque ouverture, Booklibre demande à prices.booklibre.app (servi par Cloudflare) la table de ses prix, pour vous dire pendant que vous composez combien coûtera le livre. Ce qui part est une requête pour ce seul fichier ; ce que Cloudflare en voit est votre adresse IP et le nom du logiciel qui la fait, rien de vos photographies, rien de votre album, aucun identifiant, et le pays choisi ne part pas. « Moi-même » : rien ne part, aucun prix ne s’affiche.",
-
-  // -- « Comment l’imprimer ? » et le prix pendant la construction (1.1-f)
-  "impression.question": "Comment comptez-vous l’imprimer ?",
-  "impression.moi": "Moi-même",
-  "impression.moi.note": "Vous téléchargez le PDF et le confiez à l’imprimeur de votre choix.",
-  "impression.booklibre": "Par Booklibre",
-  "impression.booklibre.note": "Booklibre le fait imprimer et vous le livre. Le prix s’affiche pendant que vous composez.",
-  "impression.pays": "Livraison en",
-  "impression.pays.autre": "Un autre pays",
-  "impression.pays.pas.livre": "Booklibre ne livre pas encore chez vous. Continuez : le PDF reste à vous, et le prix s’affichera le jour où votre pays ouvrira.",
-  "impression.lecture": "Lecture des tarifs…",
-  "impression.indisponible": "Les tarifs ne répondent pas pour l’instant. Le prix s’affichera à la prochaine ouverture.",
-  "impression.plus.tard": "Les Préférences gardent ce choix, et le changent.",
-  "prix.a.partir": "À partir de {prix} livré",
-  "prix.a.partir.titre": "{pages} pages. Le prix exact est celui de la commande, au moment de payer.",
-
   // -- création, composition, formats
   "setup.nouvel": "Nouvel album",
   "setup.changer.dossier": "Changer de dossier",
@@ -506,7 +487,6 @@ export const FR = {
   "export.pdf": "PDF enregistré : {nom}",
   "export.annule": "Export annulé, aucun fichier écrit",
   "export.annuler": "Annuler l’export",
-  "export.dossier": "Dossier préparé : {dossier}",
   "erreur.export": "Le rendu du PDF a échoué.",
 
   // -- gestes sur les planches et les photos
@@ -792,7 +772,6 @@ export const FR = {
   "envoi.geste.couverture": "Ouvrir la couverture",
   "envoi.geste.couverture.photo": "Choisir une autre photo",
   "envoi.geste.format": "Ouvrir Recomposer",
-  "envoi.geste.preparer": "Préparer à nouveau",
   "envoi.details": "Détails",
   // Les phrases simples d'Envoi, une par règle du prévol (`envoi.ts`) : ce
   // qui ne va pas et le geste, sans un chiffre. Le détail reste la phrase du
@@ -900,7 +879,7 @@ export const FR = {
   "envoi.fiche.interieur": "Intérieur",
   "envoi.fiche.interieur.v": "{planches} planches, {pages} pages",
   "envoi.fiche.fond": "Fond perdu",
-  "envoi.fiche.fond.v": "haut {haut}, bas {bas}, extérieur {ext}, dos {dos} mm",
+  "envoi.fiche.fond.v": "haut {haut}, bas {bas}, extérieur {ext} mm",
   "envoi.fiche.zone": "Zone sûre",
   "envoi.fiche.zone.v": "{mm} mm depuis la coupe",
   "envoi.fiche.espace": "Espace couleur",
@@ -929,13 +908,13 @@ export const FR = {
   "envoi.exporter.titre":
     "Un seul fichier, couverture comprise, enregistré où vous voulez",
   "envoi.exporter.bloque": "Corrigez d’abord ce qui bloque",
-  "envoi.preparer.titre":
-    "L’intérieur et la couverture, prêts à imprimer, dans un dossier que vous choisissez ; Booklibre les relit une fois écrits",
   "envoi.faire_imprimer": "Faire imprimer",
   "envoi.autre": "Un autre imprimeur ? PDF sans contrainte",
   "envoi.libre.tete":
-    "PDF sans contrainte, pour l’imprimeur de votre choix : un seul fichier, couverture comprise, sans dos ni feuille à plat. Le contrôle ne vise plus Cloudprinter.",
-  "envoi.libre.retour": "Revenir à Cloudprinter",
+    "PDF sans contrainte, pour l’imprimeur de votre choix : un seul fichier, couverture comprise, sans dos ni feuille à plat. Le contrôle ne vise plus Peecho.",
+  "envoi.libre.format":
+    "Ce format sort en PDF sans contrainte, pour l’imprimeur de votre choix : un seul fichier, couverture comprise, sans dos ni feuille à plat.",
+  "envoi.libre.retour": "Revenir à Peecho",
   // -- l'aperçu partageable (A-s2)
   "apercu.titre": "Partager un aperçu",
   "apercu.intro":
@@ -988,13 +967,6 @@ export const FR = {
   "apercu.erreur.reponse": "Le serveur a rendu une réponse inattendue. Rien n’est affiché.",
   "apercu.erreur.interrompu": "L’envoi a été interrompu. Réessayez.",
   "apercu.erreur.autre": "L’aperçu a échoué. Réessayez.",
-  "envoi.prepare.ok":
-    "Dossier « {dossier} » prêt : les deux PDF relus, rien ne s’oppose à l’impression.",
-  "envoi.prepare.ko.un":
-    "Dossier « {dossier} » écrit, mais le contrôle relu sur ses fichiers trouve un défaut : rien ne part en l’état.",
-  "envoi.prepare.ko":
-    "Dossier « {dossier} » écrit, mais le contrôle relu sur ses fichiers trouve {n} défauts : rien ne part en l’état.",
-  "envoi.prepare.montrer": "Montrer le dossier",
   // -- les deux portes, le livre et les replis (A2)
   "envoi.pret": "Votre livre est prêt.",
   "envoi.telecharger": "Télécharger le PDF",
@@ -2066,24 +2038,6 @@ export const EN: Record<Cle, string> = {
   "prefs.maj.note":
     "At startup, Booklibre asks its website, booklibre.app (served by Cloudflare), whether a newer version exists, then GitHub if the site does not answer. What goes out is a request for that one file; what Cloudflare or GitHub sees of it is your IP address and the name of your system, nothing of your photographs, nothing of your album, no identifier Booklibre would have made up. Nothing installs without a click from you. Turned off, the application reaches neither its website nor GitHub, and versions are downloaded by hand from the releases page.",
 
-  "prefs.impression": "Printing",
-  "prefs.impression.note":
-    "“Through Booklibre”: each time it opens, Booklibre asks prices.booklibre.app (served by Cloudflare) for its price table, so it can tell you while you compose what the book will cost. What goes out is a request for that one file; what Cloudflare sees of it is your IP address and the name of the software making it, nothing of your photographs, nothing of your album, no identifier, and the country you chose does not go out. “Myself”: nothing goes out, no price shows.",
-
-  "impression.question": "How will you print it?",
-  "impression.moi": "Myself",
-  "impression.moi.note": "You download the PDF and take it to the printer of your choice.",
-  "impression.booklibre": "Through Booklibre",
-  "impression.booklibre.note": "Booklibre has it printed and delivered to you. The price shows while you compose.",
-  "impression.pays": "Delivered to",
-  "impression.pays.autre": "Another country",
-  "impression.pays.pas.livre": "Booklibre does not deliver to you yet. Carry on: the PDF is yours, and the price will show the day your country opens.",
-  "impression.lecture": "Reading the prices…",
-  "impression.indisponible": "The prices are not answering right now. They will show at the next launch.",
-  "impression.plus.tard": "Preferences keep this choice, and change it.",
-  "prix.a.partir": "From {prix} delivered",
-  "prix.a.partir.titre": "{pages} pages. The exact price is the one of the order, when you pay.",
-
   "setup.nouvel": "New album",
   "setup.changer.dossier": "Change folder",
   "setup.titre": "title",
@@ -2172,7 +2126,6 @@ export const EN: Record<Cle, string> = {
   "export.pdf": "PDF saved: {nom}",
   "export.annule": "Export cancelled, no file written",
   "export.annuler": "Cancel the export",
-  "export.dossier": "Folder prepared: {dossier}",
   "erreur.export": "Rendering the PDF failed.",
 
   "repeche.place":
@@ -2434,7 +2387,6 @@ export const EN: Record<Cle, string> = {
   "envoi.geste.couverture": "Open the cover",
   "envoi.geste.couverture.photo": "Choose another photo",
   "envoi.geste.format": "Open Recompose",
-  "envoi.geste.preparer": "Prepare again",
   "envoi.details": "Details",
   "envoi.simple.conformite":
     "This printer requires a file standard Booklibre does not declare yet: ask them whether they accept a plain PDF.",
@@ -2531,7 +2483,7 @@ export const EN: Record<Cle, string> = {
   "envoi.fiche.interieur": "Interior",
   "envoi.fiche.interieur.v": "{planches} spreads, {pages} pages",
   "envoi.fiche.fond": "Bleed",
-  "envoi.fiche.fond.v": "top {haut}, bottom {bas}, outer {ext}, spine {dos} mm",
+  "envoi.fiche.fond.v": "top {haut}, bottom {bas}, outer {ext} mm",
   "envoi.fiche.zone": "Safe zone",
   "envoi.fiche.zone.v": "{mm} mm from the trim",
   "envoi.fiche.espace": "Colour space",
@@ -2559,13 +2511,13 @@ export const EN: Record<Cle, string> = {
   "envoi.exporter.titre":
     "One file, cover included, saved wherever you like",
   "envoi.exporter.bloque": "Fix what blocks first",
-  "envoi.preparer.titre":
-    "The interior and the cover, ready to print, in a folder you choose; Booklibre checks them again once written",
   "envoi.faire_imprimer": "Have it printed",
   "envoi.autre": "Another printer? A PDF without constraints",
   "envoi.libre.tete":
-    "A PDF without constraints, for the printer of your choice: one file, cover included, no spine and no flat sheet. The check no longer aims at Cloudprinter.",
-  "envoi.libre.retour": "Back to Cloudprinter",
+    "A PDF without constraints, for the printer of your choice: one file, cover included, no spine and no flat sheet. The check no longer aims at Peecho.",
+  "envoi.libre.format":
+    "This format comes out as a PDF without constraints, for the printer of your choice: one file, cover included, no spine and no flat sheet.",
+  "envoi.libre.retour": "Back to Peecho",
   // -- shareable preview (A-s2)
   "apercu.titre": "Share a preview",
   "apercu.intro":
@@ -2617,13 +2569,6 @@ export const EN: Record<Cle, string> = {
   "apercu.erreur.reponse": "The server gave an unexpected answer. Nothing is shown.",
   "apercu.erreur.interrompu": "The upload was interrupted. Try again.",
   "apercu.erreur.autre": "The preview failed. Try again.",
-  "envoi.prepare.ok":
-    "Folder “{dossier}” ready: both PDFs read again, nothing stands in the way of printing.",
-  "envoi.prepare.ko.un":
-    "Folder “{dossier}” written, but the check read on its files finds one defect: nothing leaves as it is.",
-  "envoi.prepare.ko":
-    "Folder “{dossier}” written, but the check read on its files finds {n} defects: nothing leaves as it is.",
-  "envoi.prepare.montrer": "Show the folder",
   // -- the two doors, the book and the folds (A2)
   "envoi.pret": "Your book is ready.",
   "envoi.telecharger": "Download the PDF",

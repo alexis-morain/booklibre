@@ -11,13 +11,6 @@ import { creerFauxApercu } from "./src/apercu-faux";
 const host = process.env.TAURI_DEV_HOST;
 // @ts-expect-error process is a nodejs global
 const devAlbum: string | undefined = process.env.BOOKLIBRE_ALBUM;
-// Où « Préparer » écrit au harnais : BOOKLIBRE_PREPARER quand il est posé,
-// sinon un dossier du répertoire temporaire du système. Jamais à côté de
-// l'album, jamais dans `.albums/`.
-const devPreparer: string =
-  // @ts-expect-error process is a nodejs global
-  process.env.BOOKLIBRE_PREPARER ??
-  join(tmpdir(), "booklibre-preparer", "Album – Peecho");
 
 /**
  * Dev-only album server. With BOOKLIBRE_ALBUM pointing at a folder built by the
@@ -106,7 +99,7 @@ function albumDevServer(dir: string): Plugin {
       server.middlewares.use("/__dev/prevol", (req, res) => {
         const profil =
           new URL(req.url ?? "", "http://x").searchParams.get("profil") ??
-          "cloudprinter";
+          "peecho";
         try {
           // Non-zero exit is the normal answer of a failing preflight: the
           // report is on stdout either way, and it is the report we want.
@@ -129,46 +122,9 @@ function albumDevServer(dir: string): Plugin {
           res.end(String(e));
         }
       });
-      // « Préparer pour Cloudprinter » au harnais : `booklibre --preparer`, le
-      // même `export::preparer` que la fenêtre, dans BOOKLIBRE_PREPARER. La
-      // réponse a la forme de la commande Tauri : le nom du dossier, jamais
-      // son chemin.
       server.middlewares.use("/__dev/relais", relaisDev());
       server.middlewares.use("/__dev/apercu", apercuDev());
-      server.middlewares.use("/__dev/preparer", (req, res) => {
-        if (req.method !== "POST") {
-          res.statusCode = 405;
-          res.end("POST seulement");
-          return;
-        }
-        console.log(`[preparer] ${devPreparer}`);
-        const profil =
-          new URL(req.url ?? "", "http://x").searchParams.get("profil") ??
-          "cloudprinter";
-        const repondre = (out: string) => {
-          const p = JSON.parse(out);
-          res.setHeader("Content-Type", "application/json");
-          res.end(JSON.stringify({ dossier: basename(devPreparer), ...p }));
-        };
-        try {
-          repondre(
-            execFileSync(
-              engineBinary,
-              ["--preparer", devPreparer, "--profil", profil, "-o", dir],
-              { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
-            ),
-          );
-        } catch (e: any) {
-          // Un bloquant sort en échec, le rapport est sur stdout quand même.
-          if (e?.stdout) {
-            repondre(e.stdout);
-            return;
-          }
-          res.statusCode = 500;
-          res.end(String(e?.stderr || e));
-        }
-      });
-      // Le PDF d'une commande au harnais : le même `--preparer`, sous le profil
+      // Le PDF d'une commande au harnais : `booklibre --preparer`, sous le profil
       // Peecho, dans un `commandes/` du répertoire temporaire vidé à chaque
       // fois, comme celui du dossier de données de la fenêtre. Le dos est
       // celui de la fenêtre à peu près : nu en souple sous 98 pages.
@@ -457,7 +413,7 @@ function albumDevServer(dir: string): Plugin {
           res.end();
           return;
         }
-        const profil = new URL(req.url ?? "", "http://x").searchParams.get("profil") ?? "cloudprinter";
+        const profil = new URL(req.url ?? "", "http://x").searchParams.get("profil") ?? "peecho";
         // Un identifiant de profil, jamais un drapeau qu'on glisserait au moteur.
         if (!/^[a-z0-9][a-z0-9_-]*$/.test(profil)) {
           res.statusCode = 400;
@@ -717,8 +673,6 @@ function relaisDev() {
       if (PAYS.includes(b.pays)) throw new Error("pays_ouvert");
       return null;
     },
-    "tarifs-offerts": () => false,
-    tarifs: () => null,
     panne: (b) => (panne = b),
     creer: (b) => {
       const c = {

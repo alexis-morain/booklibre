@@ -199,7 +199,7 @@ struct Recherche {
 struct Prevol {
     /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
-    /// Printer profile: cloudprinter (default), peecho, prodigi, lulu, generique.
+    /// Printer profile: peecho (default), prodigi, lulu, generique.
     profile: Option<String>,
 }
 
@@ -429,7 +429,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "A PNG of the whole cover sheet, flat (back cover, spine, front), as the printer would receive it: the real render, with the ink measured (cover_ink_percent) and a warning cover_nearly_blank under 5 %. Printer profile cloudprinter by default. Writes only a cache in the album's .booklibre-mcp folder."
+        description = "A PNG of the whole cover sheet, flat (back cover, spine, front), as the printer would receive it: the real render, with the ink measured (cover_ink_percent) and a warning cover_nearly_blank under 5 %. Printer profile peecho by default. Writes only a cache in the album's .booklibre-mcp folder."
     )]
     async fn view_cover(
         &self,
@@ -442,7 +442,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Preflight the album against a printer profile (default cloudprinter): blocking defects and warnings, spread and slot numbered from 1. Reads only."
+        description = "Preflight the album against a printer profile (default peecho): blocking defects and warnings, spread and slot numbered from 1. Reads only."
     )]
     async fn preflight(
         &self,

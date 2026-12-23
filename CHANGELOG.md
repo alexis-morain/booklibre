@@ -141,6 +141,18 @@ sur la page des releases.
   order picks up where it was after the app is closed. The price in the footer of the book is gone:
   it is read in Order, for the binding you choose. Orders started and never paid in an earlier
   version are no longer listed.
+- **Peecho is the default printer everywhere**: the app, the command line and the MCP server. The PDF
+  that Send downloads is made for Peecho, every page at its exact trim, with no bleed; "Another
+  printer?" writes one plain PDF with a 3 mm bleed. An album in a size Peecho does not sell keeps its
+  size and its pages, and exports that plain PDF. Lulu and Prodigi stay in the command line and the
+  MCP server.
+- New album offers the three sizes you can order: 21 cm square, A4 portrait and A4 landscape. The
+  others stay in the command line, and albums already made in them open and export as before.
+
+### Removed
+
+- The question "How will you print it?" and the price table read at launch.
+- "Prepare the folder" in Send, and `--devis` in the command line.
 - The linter measures a chapter's opening on the chapter's first photo, and in a
   trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
   albums are counted as before.

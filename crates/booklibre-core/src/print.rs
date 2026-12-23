@@ -11,8 +11,8 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Target output resolution. 300 dpi is what both Cloudprinter and Prodigi
-/// print at; above it the extra pixels are discarded by the RIP.
+/// Target output resolution. 300 dpi is what Peecho and Prodigi print
+/// at; above it the extra pixels are discarded by the RIP.
 pub const PRINT_DPI: f64 = 300.0;
 
 /// JPEG re-encode quality for downscaled images. 92 is visually lossless on
@@ -340,10 +340,6 @@ pub fn render_print_pdf(
         cover::add_cover_page(&mut writer, &album, profil, cover::Face::Premiere)?;
     }
 
-    // Nothing but zero for a supplier who imposes our spreads, so everything
-    // below reduces to what it was: same rectangles, same pixels, same bytes.
-    let pli = imposition::pli_mm(profil);
-
     for (i, spread) in album.spreads.iter().enumerate() {
         // How many pixels a photograph deserves is a question about the cell
         // it lands in, so it is a question about the scene.
@@ -361,16 +357,10 @@ pub fn render_print_pdf(
                 .chemin(src)
                 .with_context(|| format!("planche {}", i + 1))?;
             let orientation = meta::read(&path).orientation;
-            // The rectangle the press receives, which is the composed one
-            // widened by the fold bleed when this photograph runs to the fold.
-            // Resolving the original against the composed rectangle would
-            // downscale it to fill a cell three millimetres narrower than the
-            // one it lands in.
-            let rect = imposition::rect_exporte(object, &g, pli);
             let asset = print_asset(
                 &path,
                 orientation,
-                &rect,
+                &object.rect,
                 *focal,
                 *zoom,
                 album.reglages.get(src),
@@ -611,7 +601,7 @@ mod tests {
             std::os::unix::fs::symlink(&secret, src_dir.join("lien.jpg")).unwrap();
             srcs.push("lien.jpg".into());
         }
-        let profil = PrinterProfile::par_id("cloudprinter").unwrap();
+        let profil = crate::printer::relieur();
         for src in srcs {
             let mut album = Album::new("t", &src_dir, crate::model::Size { w: 210.0, h: 210.0 });
             album.spreads.push(crate::model::Spread {
@@ -667,7 +657,7 @@ mod tests {
 
         // A two-file supplier, so this test stays about the interior render
         // and nothing else.
-        let profil = PrinterProfile::par_id("cloudprinter").unwrap();
+        let profil = crate::printer::relieur();
         let out = dir.join("out.pdf");
         let err = render_print_pdf(&dir, profil, &out, &|_| {}, &|| true).unwrap_err();
         assert!(err.to_string().contains("annulé"), "{err}");
@@ -724,7 +714,7 @@ mod tests {
         crate::build::write_album_json(&dir, &album).unwrap();
 
         let out = dir.join("album-print.pdf");
-        let profil = PrinterProfile::par_id("cloudprinter").unwrap();
+        let profil = crate::printer::relieur();
         render_print_pdf(&dir, profil, &out, &|_| {}, &|| false).unwrap();
 
         let doc = lopdf::Document::load(&out).unwrap();
@@ -754,13 +744,13 @@ mod tests {
             "p4 porte du contenu : {contenu:?}"
         );
 
-        // Et chaque page est la feuille du gabarit : 216 × 216 avec la page
+        // Et chaque page est la feuille attendue : 213 × 216 avec la page
         // finie de 210 dedans.
         for (n, id) in &pages {
             let page = doc.get_object(*id).unwrap().as_dict().unwrap();
             let mm = |o: &lopdf::Object| f64::from(o.as_float().unwrap()) * 25.4 / 72.0;
             let media = page.get(b"MediaBox").unwrap().as_array().unwrap();
-            assert!((mm(&media[2]) - 216.0).abs() < 0.01, "p{n} : {:?}", media);
+            assert!((mm(&media[2]) - 213.0).abs() < 0.01, "p{n} : {:?}", media);
             assert!((mm(&media[3]) - 216.0).abs() < 0.01, "p{n} : {:?}", media);
             let trim = page.get(b"TrimBox").unwrap().as_array().unwrap();
             assert!(

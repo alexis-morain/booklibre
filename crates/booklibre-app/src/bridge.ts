@@ -70,7 +70,7 @@ const DEV_FORMATS: FormatPreset[] = [
   { name: "portrait-20x25", w: 203.2, h: 254, about: "portrait 20 × 25, le 8 × 10 pouces" },
 ];
 
-/** The formats Colophon can have printed (`commande::formats_imprimables`),
+/** The formats Booklibre can have printed (`printer::formats_imprimables`),
  *  the only ones the creation screen offers. Mirrored for the browser
  *  harness like the formats themselves. */
 export async function formatsImprimables(): Promise<string[]> {
@@ -78,7 +78,7 @@ export async function formatsImprimables(): Promise<string[]> {
   return invoke<string[]>("formats_imprimables");
 }
 
-const DEV_IMPRIMABLES = ["carre-21", "carre-30", "portrait-a4", "paysage-a4", "portrait-20x25"];
+const DEV_IMPRIMABLES = ["carre-21", "portrait-a4", "paysage-a4"];
 
 /** The miniature a photo embeds, oriented, as a data URL (`survol.rs`).
  *  Never the album's thumbnail cache, which does not exist yet. */
@@ -1099,12 +1099,7 @@ export type Printer = {
   nom: string;
   pdf_x: "x4" | "aucun";
   espace: "rgb" | "fogra39";
-  bleed_mm: { haut: number; bas: number; exterieur: number; dos: number };
-  /** Case-wrap cotes: turn-in, board overhang, hinge groove. Zero for every
-   *  supplier who does not wrap boards, and the sheet is then the flat one. */
-  rempli_mm: number;
-  debord_mm: number;
-  mors_mm: number;
+  bleed_mm: { haut: number; bas: number; exterieur: number };
   safe_mm: number;
   fichiers: "un" | "deux";
   /** The supplier reads one PDF page as one book page. The album is composed
@@ -1117,9 +1112,8 @@ export type Printer = {
   min_ppi: number;
   certitude: Certitude;
   reserves: string[];
-  /** Les options choisies à la commande, sous les codes du fournisseur
-   *  (`printer.rs::OptionsCommande`). Null chez qui ne commande rien. */
-  commande?: { papier: string; couverture: string; finition: string } | null;
+  /** Les formats qu'il fait, sous leur nom du moteur. Vide : rien n'est dit. */
+  formats: string[];
 };
 
 export type Certitude = "confirme" | "provisoire";
@@ -1150,14 +1144,12 @@ export type PhraseDefaut = {
 export type Fiche = {
   imprimeur: string;
   format_page_mm: [number, number];
-  /** Le produit de l'imprimeur à ces cotes, quand l'app sait le commander. */
-  produit?: string;
   planches: number;
   pages_interieur: number;
   /** Pages in the delivered PDF, cover leaves included when there is one
    *  file: the count to declare at the order. */
   pages_fichier: number;
-  fond_perdu_mm: { haut: number; bas: number; exterieur: number; dos: number };
+  fond_perdu_mm: { haut: number; bas: number; exterieur: number };
   zone_sure_mm: number;
   /** The flat cover sheet, when the supplier expects one from us. Absent when
    *  they bind a single file and build their own cover. */
@@ -1250,7 +1242,7 @@ export async function reportData(): Promise<ReportData> {
       "2026-08-16 10:02:11 démarrage, version dev",
       "2026-08-16 10:02:40 scan: 575 photos",
       "2026-08-16 10:02:44 layout: 48 planches",
-      "2026-08-16 10:03:02 export 300 dpi, profil cloudprinter",
+      "2026-08-16 10:03:02 export 300 dpi, profil peecho",
       "2026-08-16 10:05:19 export terminé",
     ].join("\n"),
     audit: {
@@ -1577,51 +1569,16 @@ export async function preflight(profil: string, finition: Finition | null = null
   }
 }
 
-/** Ce que « Préparer » a écrit : le nom du dossier (jamais son chemin), les
- *  fichiers posés, et le prévol relu sur ces fichiers-là. */
+/** Ce que la préparation d'une commande a écrit : le nom du dossier (jamais
+ *  son chemin), les fichiers posés, et le prévol relu sur eux. */
 export type Preparation = {
   dossier: string;
   fichiers: string[];
   rapport: PrevolReport;
-  /** Préparé pour une commande, dans le dossier de données de l'app. */
-  commande?: boolean;
-  /** Le dos de cette commande, préparée seulement : assez épais pour un
-   *  titre (`porte`), le titre de l'album, et les couleurs de Peecho. */
-  dos?: { porte: boolean; texte: string; fond: string; encre: string };
+  /** Le dos de cette commande : assez épais pour un titre (`porte`), le
+   *  titre de l'album, et les couleurs de Peecho. */
+  dos: { porte: boolean; texte: string; fond: string; encre: string };
 };
-
-/** Prépare le dossier de la commande : la boîte native choisit un dossier,
- *  le moteur y écrit l'intérieur, la couverture, `export.json` et
- *  `fiche.txt`, puis relit le prévol sur eux. Null quand la boîte est
- *  fermée. Le chemin reste côté moteur, comme pour `exportPdf`.
- *
- *  Au harnais, le serveur de dev appelle `booklibre --preparer` dans le
- *  dossier jetable que `BOOKLIBRE_PREPARER` nomme (le répertoire temporaire
- *  du système à défaut), jamais à côté de l'album. */
-export async function preparerDossier(
-  title: string,
-  profil: string,
-  onProgress?: (done: number, total: number) => void,
-): Promise<Preparation | null> {
-  if (!inTauri) {
-    const res = await fetch(`/__dev/preparer?profil=${encodeURIComponent(profil)}`, {
-      method: "POST",
-    });
-    const text = await res.text();
-    if (!res.ok) throw new Error(text);
-    return JSON.parse(text);
-  }
-  const { listen } = await import("@tauri-apps/api/event");
-  const off = await listen<string>("export:progress", (e) => {
-    const m = /^render: (\d+)\/(\d+)/.exec(e.payload);
-    if (m && onProgress) onProgress(Number(m[1]), Number(m[2]));
-  });
-  try {
-    return await invoke<Preparation | null>("preparer_dossier", { titre: title, profil });
-  } finally {
-    off();
-  }
-}
 
 /** Le PDF d'une commande : un seul fichier, couverture comprise, pour la
  *  reliure choisie, et sans boîte. Le moteur l'écrit dans le dossier de
@@ -1647,13 +1604,6 @@ export async function preparerPourCommande(
   } finally {
     off();
   }
-}
-
-/** Rouvre le dernier dossier préparé dans le Finder. Le moteur tient le
- *  chemin ; au harnais il n'y a pas de Finder, rien ne se passe. */
-export async function montrerDossierPrepare(): Promise<void> {
-  if (!inTauri) return;
-  return invoke("montrer_dossier_prepare");
 }
 
 /** Ask where to keep the PDF (Téléchargements by default), then render it
@@ -1729,30 +1679,6 @@ export const verifierDos = (texte: string) =>
  *  `commande.ts::motAttente`. */
 export const relaisAttente = (email: string, pays: string, langue: string) =>
   relaisAppel<void>("relais_attente", "attente", { email, pays, langue });
-
-/** Une ligne de la table des tarifs : le prix TTC en centimes de `de` pages
- *  à 200, de `pas` en `pas` ; null quand aucune livraison ne tient. */
-export type LigneTarifs = { de: number; pas: number; ttc_centimes: (number | null)[] };
-
-/** La table publiée par le Worker des tarifs (`core::tarifs`). */
-export type Tarifs = {
-  mode: "sandbox" | "reel";
-  genere_le: string;
-  devise: string;
-  pays: string[];
-  formats: Record<string, Record<string, LigneTarifs>>;
-  /** Le plus grand livre que le relais vend (`tarifs::PAGES_MAX`) : le moteur
-   *  l'ajoute à la table, l'écran n'en recopie aucune. */
-  pages_max: number;
-};
-
-/** Ce build a-t-il un Worker de tarifs ? Sans réseau. Faux dans la version
- *  App Store. */
-export const tarifsOfferts = () => relaisAppel<boolean>("tarifs_offerts", "tarifs-offerts");
-
-/** La table des tarifs, ou null sans Worker compilé. Ne s'appelle qu'après
- *  « Par Booklibre » (`impression.ts`). */
-export const lireTarifs = () => relaisAppel<Tarifs | null>("tarifs_lire", "tarifs");
 
 /** Crée la commande du dossier préparé. `acquitte` : la case qui nomme les
  *  pages sous le plancher est cochée ; les pages, le moteur les lit dans le

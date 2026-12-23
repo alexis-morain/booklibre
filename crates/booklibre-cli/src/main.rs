@@ -275,8 +275,8 @@ struct Cli {
     #[arg(long)]
     essai: bool,
 
-    /// Printer profile the export and the preflight read: cloudprinter,
-    /// peecho, prodigi, lulu, generique.
+    /// Printer profile the export and the preflight read: peecho,
+    /// prodigi, lulu, generique.
     #[arg(long, default_value = booklibre_core::printer::PROFIL_DEFAUT, value_name = "ID")]
     profil: String,
 
@@ -328,18 +328,6 @@ struct Cli {
     /// Tauri command takes the live album instead of the file.
     #[arg(long, hide = true)]
     remplir: bool,
-
-    /// Demande à Cloudprinter le devis d'un exemplaire de l'album ALBUM
-    /// (le compte de pages du prévol, les codes du profil cloudprinter),
-    /// livré dans --pays, et l'imprime en JSON. La clé vient de
-    /// CLOUDPRINTER_SANDBOX_API_KEY dans l'environnement, jamais d'un
-    /// argument : un devis ne dépense rien, mais la clé, si.
-    #[arg(long, value_name = "ALBUM", hide = true)]
-    devis: Option<PathBuf>,
-
-    /// Avec --devis : le pays de livraison, code ISO à deux lettres.
-    #[arg(long, value_name = "PAYS", default_value = "FR", hide = true)]
-    pays: String,
 
     /// Print the sheet of one photo of the album in --out, named by its
     /// src: the file, the shot, the place, the relevé's measures when the
@@ -742,34 +730,6 @@ fn main() -> Result<()> {
         let album: Album = booklibre_core::portable::lire(&cli.out)?;
         let r = booklibre_core::reserve::remplir(&cli.out, &album)?;
         println!("{}", serde_json::to_string(&r)?);
-        return Ok(());
-    }
-
-    if let Some(dir) = &cli.devis {
-        use booklibre_core::commande;
-        let profil = profil("cloudprinter")?;
-        let pages = booklibre_core::prevol::prevol(dir, profil)?
-            .fiche
-            .pages_fichier;
-        let livre = commande::Livre::pour(profil, u32::try_from(pages)?)
-            .context("le profil cloudprinter n'a pas de codes de commande")?;
-        let cle = std::env::var("CLOUDPRINTER_SANDBOX_API_KEY")
-            .context("--devis lit la clé dans CLOUDPRINTER_SANDBOX_API_KEY")?;
-        let compte = commande::Compte {
-            cle: commande::Cle::new(cle),
-            mode: commande::Mode::Sandbox,
-        };
-        let devis = commande::devis(&commande::Ureq::default(), &compte, &cli.pays, &livre)?;
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&serde_json::json!({
-                "mode": compte.mode,
-                "pays": cli.pays,
-                "pages": pages,
-                "livre": livre,
-                "devis": devis,
-            }))?
-        );
         return Ok(());
     }
 

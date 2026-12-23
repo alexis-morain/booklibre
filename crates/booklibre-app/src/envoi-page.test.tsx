@@ -29,14 +29,12 @@ const album = {
 const base = {
   pdf_x: "x4",
   espace: "rgb",
-  bleed_mm: { haut: 3, bas: 3, exterieur: 3, dos: 3 },
-  debord_mm: 3,
-  mors_mm: 5,
-  safe_mm: 7,
+  bleed_mm: { haut: 0, bas: 0, exterieur: 0 },
+  safe_mm: 10,
   pages_simples: true,
   dos: { mode: "fourni" },
   pages_min: 24,
-  pages_max: 800,
+  pages_max: 300,
   pas_pagination: 2,
   min_ppi: 250,
   certitude: "provisoire",
@@ -45,14 +43,13 @@ const base = {
 const PRINTERS: Printer[] = [
   {
     ...base,
-    id: "cloudprinter",
-    nom: "Cloudprinter",
-    rempli_mm: 18,
-    fichiers: "deux",
+    id: "peecho",
+    nom: "Peecho",
+    fichiers: "un",
     reserves: ["leur zone sûre est une recommandation à fourchette, avant commande"],
-    commande: { papier: "pageblock_150mcs", couverture: "cover_130mcg", finition: "cover_finish_matte" },
+    formats: ["carre-21", "portrait-a4", "paysage-a4"],
   },
-  { ...base, id: "generique", nom: "Imprimeur local", rempli_mm: 0, fichiers: "un", reserves: [], commande: null },
+  { ...base, id: "generique", nom: "Imprimeur local", fichiers: "un", reserves: [], formats: [] },
 ];
 
 // Un verdict vert, et l'avertissement qu'un album légendé porte toujours.
@@ -60,31 +57,30 @@ const zoneSure: Defaut = {
   regle: "zone_sure",
   bloquant: false,
   planche: 3,
-  cause: "la légende tombe à 7,0 mm de la coupe, sous la zone sûre de 7,0 mm",
+  cause: "la légende tombe à 7,0 mm de la coupe, sous la zone sûre de 10,0 mm",
   remede: "rentrez-la",
   phrase: { cause: "zone_sure.legende", remede: "zone_sure.rentrer", valeurs: { mm: "7,0" } },
 };
 
 const REPORT: PrevolReport = {
   album: "Corse",
-  profil: "cloudprinter",
+  profil: "peecho",
   ok: true,
   bloquants: 0,
   avertissements: 1,
   fiche: {
-    imprimeur: "Cloudprinter",
+    imprimeur: "Peecho",
     format_page_mm: [210, 210],
-    produit: "photobook_cw_s210_s_fc",
     planches: 48,
     pages_interieur: 96,
-    pages_fichier: 96,
-    fond_perdu_mm: { haut: 3, bas: 3, exterieur: 3, dos: 3 },
-    zone_sure_mm: 7,
-    feuille_couverture_mm: [490.48, 258],
+    pages_fichier: 98,
+    fond_perdu_mm: { haut: 0, bas: 0, exterieur: 0 },
+    zone_sure_mm: 10,
+    feuille_couverture_mm: [210, 210],
     espace: "rgb",
     output_intent: "sRGB IEC61966-2.1",
     conformite: "x4",
-    fichiers: "deux",
+    fichiers: "un",
     dos_mm: 12.48,
     grammage_g_m2: 150,
     resolution_cible_dpi: 300,
@@ -99,7 +95,7 @@ const LIVRES: LivreOuvert[] = [
 ];
 const FRANCE: Relais = { etat: "joignable", livres: LIVRES };
 
-const rendu = (lang: Lang, relais: Relais | null, porte: Porte | null, profil = "cloudprinter", extra: Partial<EnvoiPageProps> = {}) => {
+const rendu = (lang: Lang, relais: Relais | null, porte: Porte | null, profil = "peecho", extra: Partial<EnvoiPageProps> = {}) => {
   setLangue(lang);
   const props: EnvoiPageProps = {
     album,
@@ -114,8 +110,7 @@ const rendu = (lang: Lang, relais: Relais | null, porte: Porte | null, profil = 
     onRetirer: () => {},
     reserveVide: false,
     onExport: () => {},
-    onPrepare: () => {},
-    preparation: null,
+    exportSeul: false,
     exporting: false,
     exporte: false,
     dirty: false,
@@ -178,7 +173,7 @@ describe("Envoi, pour quelqu'un qui fait un album", () => {
     it(`garde la fiche sous « Pour les imprimeurs », fermé, et sous la porte PDF seulement (${lang})`, () => {
       const pdf = rendu(lang, FRANCE, "pdf");
       expect(pdf).toMatch(/<details class="envoi-imprimeurs"><summary>/);
-      expect(pdf).toContain("490,5");
+      expect(pdf).toMatch(lang === "fr" ? /extérieur 0,0 mm/ : /outer 0,0 mm/);
       expect(rendu(lang, FRANCE, "booklibre")).not.toContain("envoi-imprimeurs");
     });
   }
@@ -216,12 +211,23 @@ describe("Envoi, pour quelqu'un qui fait un album", () => {
   });
 
   it("un format que personne n'ouvre le dit, et mène au format et au PDF", () => {
-    const html = rendu("fr", FRANCE, "booklibre", "cloudprinter", { format: "carre-30", livres: [], finition: null });
+    const html = rendu("fr", FRANCE, "booklibre", "peecho", { format: "carre-30", livres: [], finition: null });
     const texte = visible(html);
     expect(texte).toContain("Ce format ne se commande pas en ce moment.");
     expect(texte).toContain("Changer de format");
     expect(bouton(html)).toBe("");
     expect(html).not.toContain('class="rassurance"');
+  });
+
+  it("un format hors du catalogue sort en PDF sans contrainte, sans retour à l'imprimeur", () => {
+    for (const lang of ["fr", "en"] as const) {
+      const retour = lang === "fr" ? "Revenir à Peecho" : "Back to Peecho";
+      const hors = rendu(lang, FRANCE, "pdf", "generique", { exportSeul: true });
+      expect(visible(hors)).toContain(lang === "fr" ? "Ce format sort en PDF sans contrainte" : "This format comes out as a PDF without constraints");
+      expect(hors).not.toContain(retour);
+      expect(bouton(hors)).not.toContain("disabled");
+      expect(rendu(lang, FRANCE, "pdf", "generique")).toContain(retour);
+    }
   });
 
   it("range les pages de début et de fin dans un repli", () => {
@@ -237,7 +243,7 @@ describe("Envoi, pour quelqu'un qui fait un album", () => {
       cause: "la couverture n'a pas de photo",
       remede: "choisissez-en une",
     };
-    const html = rendu("fr", FRANCE, "booklibre", "cloudprinter", {
+    const html = rendu("fr", FRANCE, "booklibre", "peecho", {
       report: { ...REPORT, ok: false, bloquants: 1, defauts: [resolution] },
     });
     expect(html.indexOf("envoi-defauts")).toBeGreaterThan(-1);
@@ -254,7 +260,7 @@ describe("à vous de voir", () => {
     planche: 3,
     case: 0,
     src: "3.jpg",
-    cause: "3.jpg imprimerait à 180 ppi dans cette case, Cloudprinter exige 250",
+    cause: "3.jpg imprimerait à 180 ppi dans cette case, Peecho exige 250",
     remede: "mettez-la dans une case plus petite, remplacez-la, ou retirez-la",
   };
   const AVEC: PrevolReport = {
@@ -265,14 +271,14 @@ describe("à vous de voir", () => {
   };
 
   it("dit le livre prêt, compte la photo à vous de voir, et la range sous sa tête", () => {
-    const texte = visible(rendu("fr", FRANCE, "pdf", "cloudprinter", { report: AVEC }));
+    const texte = visible(rendu("fr", FRANCE, "pdf", "peecho", { report: AVEC }));
     expect(texte).toContain("Votre livre est prêt. Une photo est à vous de voir.");
     expect(texte).toContain("À vous de voir");
   });
 
   it("par la porte PDF, laisse le bouton actif, et la confirmation nomme les pages", () => {
-    expect(bouton(rendu("fr", FRANCE, "pdf", "cloudprinter", { report: AVEC }))).not.toContain("disabled");
-    const html = rendu("fr", FRANCE, "pdf", "cloudprinter", { report: AVEC, confirmation: true });
+    expect(bouton(rendu("fr", FRANCE, "pdf", "peecho", { report: AVEC }))).not.toContain("disabled");
+    const html = rendu("fr", FRANCE, "pdf", "peecho", { report: AVEC, confirmation: true });
     expect(html).toContain('role="dialog"');
     const texte = visible(html);
     expect(texte).toContain("Ces pages risquent d’imprimer floues : la page 5.");
@@ -282,7 +288,7 @@ describe("à vous de voir", () => {
 
   it("grise toujours sur ce que l'imprimeur refuse", () => {
     const refus: Defaut = { regle: "format_sans_produit", bloquant: true, cause: "x", remede: "y" };
-    const html = rendu("fr", FRANCE, "pdf", "cloudprinter", {
+    const html = rendu("fr", FRANCE, "pdf", "peecho", {
       report: { ...AVEC, ok: false, bloquants: 1, defauts: [refus, sous] },
     });
     expect(bouton(html)).toContain("disabled");
@@ -366,8 +372,9 @@ describe("Envoi sans relais compilé", () => {
         const html = rendu(lang, relais, null);
         expect(html).not.toContain('role="radiogroup"');
         expect(html).not.toContain("Booklibre s");
-        expect(html).not.toContain("Cloudprinter.");
-        expect(html).not.toMatch(/Faire imprimer|Have it printed|Peecho|à partir de|from €/);
+        expect(html).not.toMatch(/Faire imprimer|Have it printed|à partir de|from €/);
+        // Le nom de l'imprimeur ne sort que dans la fiche technique, repliée.
+        expect(visible(html)).not.toContain("Peecho");
         expect(visible(html)).not.toMatch(lang === "fr" ? /command/i : /\border/i);
         expect(visible(html)).toContain(lang === "fr" ? "Télécharger le PDF" : "Download the PDF");
       });
@@ -395,7 +402,7 @@ describe("Envoi et l'aperçu partageable (A-s2)", () => {
 
   it("n'affiche rien sans adresse d'aperçu compilée, ni dans la version App Store", () => {
     for (const lang of ["fr", "en"] as const) {
-      const html = rendu(lang, FRANCE, "booklibre", "cloudprinter", { apercu: null });
+      const html = rendu(lang, FRANCE, "booklibre", "peecho", { apercu: null });
       expect(html).not.toContain("envoi-apercu");
       expect(visible(html)).not.toMatch(/Partager un aperçu|Share a preview/);
       expect(rendu(lang, FRANCE, "pdf")).not.toContain("envoi-apercu");
@@ -404,7 +411,7 @@ describe("Envoi et l'aperçu partageable (A-s2)", () => {
 
   it("affiche le bloc sous l'action, sur l'une ou l'autre porte", () => {
     for (const porte of ["booklibre", "pdf"] as const) {
-      const html = rendu("fr", FRANCE, porte, "cloudprinter", { apercu: controle({ genre: "aucun" }) });
+      const html = rendu("fr", FRANCE, porte, "peecho", { apercu: controle({ genre: "aucun" }) });
       expect(html).toContain('class="envoi-apercu"');
       expect(html.indexOf("envoi-actions")).toBeLessThan(html.indexOf("envoi-apercu"));
       expect(visible(html)).toContain("Partager un aperçu");
@@ -413,7 +420,7 @@ describe("Envoi et l'aperçu partageable (A-s2)", () => {
 
   it("le bloc n'ajoute aucun mot d'imprimeur à l'écran", () => {
     for (const lang of ["fr", "en"] as const) {
-      const texte = visible(rendu(lang, FRANCE, "booklibre", "cloudprinter", { apercu: controle({ genre: "aucun" }) }));
+      const texte = visible(rendu(lang, FRANCE, "booklibre", "peecho", { apercu: controle({ genre: "aucun" }) }));
       for (const mot of LISTE_NOIRE[lang]) expect(texte, String(mot)).not.toMatch(mot);
     }
   });

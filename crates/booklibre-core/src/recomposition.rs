@@ -668,7 +668,7 @@ mod tests {
         // Ce que la bascule seule ferait des planches gardées : la référence
         // du repli, calculée par le module qui en a la définition.
         let tailles = bascule::tailles_du_dossier(&dir, &avant).unwrap();
-        let profil = PrinterProfile::par_id("cloudprinter").unwrap();
+        let profil = crate::printer::relieur();
         let (basculee, bilan) = bascule::bascule(&avant, a4, &tailles, profil);
         assert!(
             bilan.epinglees_touchees.contains(&(editee + 1)),

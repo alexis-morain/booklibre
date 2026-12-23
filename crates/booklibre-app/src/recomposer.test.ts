@@ -18,7 +18,7 @@ const TOUS: FormatPreset[] = [
   { name: "paysage-28x21", w: 280, h: 210, about: "" },
   { name: "portrait-20x25", w: 203.2, h: 254, about: "" },
 ];
-const IMPRIMABLES = ["carre-21", "carre-30", "portrait-a4", "paysage-a4", "portrait-20x25"];
+const IMPRIMABLES = ["carre-21", "portrait-a4", "paysage-a4"];
 
 const planche = (srcs: string[], drapeaux: Partial<Spread> = {}): Spread =>
   ({ template: "x", slots: srcs.map((src) => ({ src, focal: [0.5, 0.5] })), ...drapeaux }) as Spread;
@@ -27,7 +27,7 @@ const album = (spreads: Spread[], trim = { w: 210, h: 210 }, densite?: string): 
   ({ version: 3, title: "t", trim_mm: trim, bleed_mm: 3, spreads, densite }) as Album;
 
 describe("les formats du panneau Recomposer", () => {
-  it("sont les cinq imprimables, le courant présélectionné", () => {
+  it("sont les imprimables, le courant présélectionné", () => {
     const r = formatsDeRecomposition(TOUS, IMPRIMABLES, { w: 210, h: 210 });
     expect(r.formats.map((f) => f.name)).toEqual(IMPRIMABLES);
     expect(r.formats.every((f) => f.imprimable)).toBe(true);
@@ -39,14 +39,14 @@ describe("les formats du panneau Recomposer", () => {
     expect(r.courant).toBe("paysage-28x21");
     const c = r.formats.find((f) => f.name === r.courant)!;
     expect(c.imprimable).toBe(false);
-    expect(r.formats.filter((f) => f.imprimable)).toHaveLength(5);
+    expect(r.formats.filter((f) => f.imprimable)).toHaveLength(3);
   });
 
   it("gardent une taille libre, nommée par ses cotes", () => {
     const r = formatsDeRecomposition(TOUS, IMPRIMABLES, { w: 240, h: 180 });
     const c = r.formats.find((f) => f.name === r.courant)!;
     expect(c).toMatchObject({ w: 240, h: 180, imprimable: false });
-    expect(r.formats).toHaveLength(6);
+    expect(r.formats).toHaveLength(4);
   });
 
   it("sans la liste du moteur, n'inventent rien : le courant seul", () => {

@@ -12,9 +12,9 @@ qui attend.
 Logiciel libre d'albums photo : un dossier en entrée, composition automatique, tout
 modifiable, PDF prêt à imprimer. Tauri 2 (Rust + React), GPL-3.0, version 1.4.0 : `release.yml` refuse un tag
 si les quatre fichiers de version ou la section `## [X.Y.Z]` du CHANGELOG manquent. Depuis la
-1.1, la release compile le relais réel et les tarifs (variables du dépôt
-`BOOKLIBRE_RELAIS_REEL` et `BOOKLIBRE_TARIFS_REEL`), depuis la 1.3 l'API de l'aperçu
-(`BOOKLIBRE_APERCU_REEL`) ; `mas.sh` les retire. Le tag `v1.0.0` (`b222272`) existe, ne sort jamais (import
+1.1, la release compile le relais réel (variable du dépôt
+`BOOKLIBRE_RELAIS_REEL`), depuis la 1.3 l'API de l'aperçu
+(`BOOKLIBRE_APERCU_REEL`), que `mas.sh` retire. Le tag `v1.0.0` (`b222272`) existe, ne sort jamais (import
 Photos cassé) et ne se repose pas ; au Mac App Store, la 1.0.0 (build 173) a été retirée de la revue et la 1.1.0 (build 198) y attend, sortie manuelle.
 
 **Le logiciel s'appelle Booklibre, le code aussi (N-s2).** Tout ce
@@ -123,12 +123,9 @@ comprises. Il commente, ne bloque rien et n'est pas un check requis ; le label
 
 **Les chantiers A à L du test à l'écran sont fusionnés (#55 à #77), avec #41 et #52.**
 Ce qu'ils ont posé, et qui se lit plus bas : la fiche d'une photo et son original
-(F-s1), l'alerte de qualité (G-s1), les dates dans les légendes (H-s1), Envoi pour
-Cloudprinter seul avec le dossier préparé et la couverture composée (K-s1), la sortie
-d'un export bloqué par la résolution et le glisser depuis la réserve (L-s1), lopdf 0.42
-(#41) et le passe-plat JPEG vérifié (#52). Le code de commande de K-s2 reste dans le
-moteur et la CLI ; l'écran de K-s3 est retiré de l'app (S-s3a), et Commander revient par le
-relais (S-s3), inerte dans un build de release publié.
+(F-s1), l'alerte de qualité (G-s1), les dates dans les légendes (H-s1), la couverture
+composée (K-s1), la sortie d'un export bloqué par la résolution et le glisser depuis la
+réserve (L-s1), lopdf 0.42 (#41) et le passe-plat JPEG vérifié (#52).
 Ce qui suit est l'état laissé par les vagues 2 à 6.
 
 **2.6, la page qui tourne, est close — et la vague 2 avec elle (28/08).** Session 1
@@ -207,41 +204,33 @@ l'écran, aucun seuil existant touché, et les trois jeux de référence rendent
 verdicts qu'avant, compteur par compteur.
 
 
-**L'intérieur sort page par page chez qui relie page par page (08/09).** La session B du
-plan Cloudprinter : `core::imposition` découpe une planche composée en deux pages, à la
-sortie et nulle part ailleurs (voir « L'imposition »). Cloudprinter passe en
-`pages_simples`, Prodigi redevient livrable, et le prévol perd `planches_doubles` et gagne
-`imposition`.
+**L'intérieur sort page par page chez qui relie page par page (08/09).** `core::imposition` découpe une planche composée en deux pages, à la
+sortie et nulle part ailleurs (voir « L'imposition »), chez Peecho comme chez Prodigi ; la
+règle du prévol est `imposition`.
 
-**Un seuil réglé pour taire une règle ne mesure rien (08/09).** La session C, qui clôt le
-plan Cloudprinter. **`zone_sure` avertit au lieu de bloquer**, et c'est la mesure qui l'a
+**Un seuil réglé pour taire une règle ne mesure rien (08/09).** **`zone_sure` avertit au lieu de bloquer**, et c'est la mesure qui l'a
 décidé : la ligne de base d'une légende vaut `bleed + marge × CAPTION_SAFE`, soit la
 moitié de la marge du format — 7,00 mm sur cinq formats, 6,75 sur `portrait-20x25` —, donc
 ni la raccourcir ni changer de gabarit ne la déplace, et le remède affiché était faux quoi
 qu'on décide du reste. Bloquante, la règle refusait **tout album légendé** chez Prodigi et
-Lulu, et le seul silence de Cloudprinter venait d'un `safe_mm` de 5 que rien chez eux
-n'écrit. Molle, les trois vrais chiffres entrent : **7,0 / 10 / 12,7**, le premier étant
-le bas de la fourchette de leur mail (« at least 7-10 mm »), et la fourchette voyage en
+Lulu. Molle, les vrais chiffres entrent (10 chez Peecho et Prodigi, 12,7 chez Lulu), et ce
+qu'un imprimeur nuance voyage en
 réserve. C'est la doctrine de 6.4 étendue d'un cran : le pli bute, la marge avertit. Le
 vrai correctif est en amont — légende à `max(0,5 × marge, plancher)` — il déplace toutes
 les légendes de tous les albums, donc c'est sa propre vague.
 
 **Et le prévol voit enfin la couverture.** La fiche porte la **feuille à plat** quand
-c'est nous qui la livrons (les trois cotes du cartonné vivaient dans le profil sans
-atteindre personne) ; `couverture_resolution` mesure la photo de couverture sur la
-surface de **ce** fournisseur — `cover::photo_rect_du_profil`, seule porte, parce qu'une
-feuille cartonnée fait 239 × 258 mm là où un feuillet volant fait 216 × 216 — et
-`dos_nu` prévient qu'un dos sous `SPINE_TEXT_MIN_MM` sortira sans titre. Mesuré sur
-`corse-2013` : une 12 Mpx tombe à **241 ppi** en couverture cartonnée et passe chez
-Prodigi, avec les mêmes pixels. Le verdict à trois est refait dans
-`docs/mesures/2026-09-08-le-verdict-a-trois.json` : **Prodigi livrable**, Lulu toujours
-dehors pour son CMJN, et plus un seul bloquant imputable à un profil chez Cloudprinter —
-ce qui reste est le plancher de 250 ppi de l'album, que le Composer n'a jamais garanti.
+c'est nous qui la livrons ; `couverture_resolution` mesure la photo de couverture sur la
+surface de **ce** fournisseur — `cover::photo_rect_du_profil`, seule porte —, et
+`dos_nu` prévient qu'un dos sous `SPINE_TEXT_MIN_MM` sortira sans titre. Le verdict par
+profil est dans `docs/mesures/2026-09-08-le-verdict-a-trois.json` : **Prodigi livrable**, Lulu
+dehors pour son CMJN ; chez les autres, ce qui reste est le plancher de 250 ppi de
+l'album, que le Composer n'a jamais garanti.
 
 **Le prévol regarde enfin les fichiers qu'on s'apprête à envoyer (08/09).** Il mesurait
 l'album contre un profil et n'avait jamais ouvert le dossier : le 08/09 la couverture
-posée pour la commande était le rendu `generique` — 426 × 216, sans dos, sans rempli —
-pendant que la fiche annonçait 490,48 × 258, et le rapport disait `ok: true`.
+posée pour la commande était le rendu `generique` — 426 × 216, sans dos —
+pendant que la fiche annonçait une autre feuille, et le rapport disait `ok: true`.
 **Quarante-quatre octets** séparaient les deux feuilles, sous le même nom, et ce qui a
 rattrapé l'erreur est une empreinte notée à la main dans un journal. Deux règles,
 `fichier_interieur` et `fichier_couverture` : **absent ne produit rien** — la plupart des
@@ -291,7 +280,7 @@ cas rare, donc une photo réécrite hors de Booklibre n'est pas vue, et un `root
 sur un autre dossier aux mêmes noms non plus. `octets` attrape le reste pour le prix d'un
 `stat`. **Deux appelants notent, par la même fonction `export::noter`** : la CLI
 (`main.rs`, après `--print` et après `--cover`) dans le dossier de l'album, et
-`export::preparer` dans le dossier préparé (K-s1, voir « Envoi, le dossier préparé et
+`export::preparer` dans le dossier préparé (voir « Envoi, le dossier préparé et
 la commande »). `export_pdf` de l'app, le PDF sans contrainte, écrit un seul fichier à
 la destination choisie et ne pose aucun manifeste.
 
@@ -379,9 +368,7 @@ L'iPhone a `Info.ios.plist` (nom, FR et EN, catégorie Photo, `ITSAppUsesNonExem
 faux, `UIFileSharingEnabled` et `LSSupportsOpeningDocumentsInPlace` vrais) ; aucune demande de
 photothèque. **Ce qui n'existe que sur ordinateur est sous `cfg(desktop)`** (la cfg de
 tauri-build) et en dépendances `cfg(not(any(ios, android)))` : updater, process, `booklibre-mcp`
-et `--mcp`, le pont et le marqueur `.booklibre-ouvert`, `mcp_chemin_serveur`, le choix d'un
-dossier (`choisir_un_dossier` : le greffon de dialogue compile sur iOS mais n'y choisit pas de
-dossier, `preparer_dossier` y refuse en le disant). Capacités : `default.json` (toutes
+et `--mcp`, le pont et le marqueur `.booklibre-ouvert`, `mcp_chemin_serveur`. Capacités : `default.json` (toutes
 plates-formes), `default-bureau.json` (quitter) et `maj.json` portent `"platforms"` d'ordinateur ;
 la saveur `mas` charge `default*.json`. **Les albums vivent dans `Documents/Albums`** du conteneur
 (`maison::dossiers_des_albums`, branche iOS sur `$HOME`, qui y est le conteneur ;
@@ -703,7 +690,7 @@ vaut 0 sur un tour du monde, et `00` n'est pas un pays). Une photo déjà là n'
 le trajet prévu (`future_directions`) n'est pas un trajet fait.
 **Absent de l'édition Mac App Store** : le module est dans le moteur, mais l'app ne l'appellera
 que derrière `cfg(not(feature = "mas"))` (P-s3), le linker ne garde rien de ce que personne n'appelle,
-et `mas.sh` refuse un binaire qui porte `api.polarsteps.com` (comme pour les tarifs). CLI :
+et `mas.sh` refuse un binaire qui porte `api.polarsteps.com`. CLI :
 `--voyage-importer <URL> --voyage-vers <DOSSIER>`, `--voyage-lire <DOSSIER>`. Mesure :
 `docs/mesures/2026-11-12-le-lien-polarsteps.json`.
 
@@ -1025,9 +1012,10 @@ moitié des originaux en HEIC (`sips`) : mêmes 469 appariés, 0 faux, que tout 
 (`envoi.ts::portesOffertes`, `porteEffective`) : « Télécharger le PDF » et « Faire imprimer
 par Booklibre ». **Sans relais compilé, la seconde n'existe pas** et la première n'est pas
 une carte : rien n'annonce la commande (test). Le bouton suit la porte
-(`actionEnvoi(p, porte)`) : « Télécharger le PDF » prépare le dossier Cloudprinter dans
-une boîte, ou le PDF libre sous « Un autre imprimeur ? » (profil `generique`, `export_pdf`,
-sans manifeste) ; « Faire imprimer » est A1 ci-dessous. Le « à partir de » de la porte
+(`actionEnvoi(p, porte)`) : « Télécharger le PDF » enregistre un seul PDF (`export_pdf`, sans
+manifeste) : celui de Peecho, sans fond perdu, ou sous « Un autre imprimeur ? » le PDF libre à
+3 mm (profil `generique`). Un album d'un format que Peecho ne vend pas (`envoi.ts::exportSeul`)
+sort toujours en `generique` ; « Faire imprimer » est A1 ci-dessous. Le « à partir de » de la porte
 vient de la dernière grille vue (`commande.ts::retenirPrix`, mémoire du processus) :
 **jamais une intention créée pour afficher un prix**, jamais un chiffre en dur. À droite,
 le livre en volume (`Livre3D.tsx`, A4, voir « Le livre en volume et son fond »), son
@@ -1038,25 +1026,26 @@ vient d'être rendu, sur la première planche sinon (`envoi.ts::ouvertureDuFeuil
 intent, imposition, prévol, profil ne s'affichent que dans un repli — la fiche sous
 « Pour les imprimeurs » (porte PDF seulement), faux-titre et colophon sous « Pages de
 début et de fin » (ouvert d'office quand un défaut y renvoie). Prodigi et Lulu restent
-dans `printer.rs` et la CLI (`--profil`). Cloudprinter relie de 24 à 800 pages. Au
+dans `printer.rs` et la CLI (`--profil`) ; Lulu y garde ses deux fichiers. Au
 harnais, `POST /__dev/relais/panne {"absent": true}` rejoue un build sans relais.
 
-**« Préparer pour Cloudprinter » est `export::preparer`** (commande `preparer_dossier`,
-CLI `--preparer`) : la boîte native choisit un dossier, l'app y crée
-`<Titre> – Cloudprinter` avec `album-print.pdf`, `album-cover.pdf`, `export.json` (par
-`export::noter`) et `fiche.txt`, puis relit le prévol **sur ces fichiers-là**
+**Le dossier préparé est `export::preparer`** (CLI `--preparer`, et Commander par
+`preparer_pour_commande`) : `<Titre> – <imprimeur>` avec `album-print.pdf`,
+`album-cover.pdf` chez qui prend deux fichiers, `export.json` (par
+`export::noter`) et `fiche.txt`, puis le prévol relu **sur ces fichiers-là**
 (`prevol::prevol_dossier(dir, fichiers, profil)`, dont `prevol(dir)` est le cas
-`dir, dir` ; `check()` reste pure). Les codes de papier et de finition vivent dans
-`PrinterProfile::commande` (`pageblock_150mcs`, `cover_130mcg`, `cover_finish_matte`),
-jamais dans un `match` sur l'identifiant. MD5 et SHA-256 sont écrits à la main dans
+`dir, dir` ; `check()` reste pure). **Un identifiant d'imprimeur inconnu, lu dans des
+données, retombe sur `printer::PROFIL_DEFAUT`** ; tapé à la main (`--profil`, MCP), il est refusé
+avec la liste. Un `export.json` au profil inconnu bloque par `fichier_profil`, sans le citer.
+MD5 et SHA-256 sont écrits à la main dans
 `export`, testés contre les vecteurs de la RFC 1321 et du NIST : le workspace n'a pas de
-crate de hachage et n'en gagne pas. Le chemin du dossier reste dans `AppState`
-(`montrer_dossier_prepare`), le front n'en reçoit que le nom.
+crate de hachage et n'en gagne pas.
 
-**Peecho est le profil d'un seul fichier** (`printer.rs`, `peecho` ; carré 21 seul, `formats`) :
+**Peecho est le profil d'un seul fichier** (`printer.rs`, `peecho`, le défaut de l'app, de la CLI et du MCP ;
+`formats` : carré 21, A4 portrait et paysage) :
 première page la couverture avant, dernière la quatrième, l'intérieur entre les deux, dos
 fabriqué par Peecho (`Dos::Fourni`, `cover::dos_fourni` rend son titre, son fond et son encre).
-`rogne_exacte` fait sortir **toutes** les pages à 210 × 210 mm, sans fond perdu ni décalage
+`rogne_exacte` fait sortir **toutes** les pages à la rogne exacte, sans fond perdu ni décalage
 gauche/droite : `imposition::feuille` est la seule cote, lue par l'export et par le prévol.
 Les bornes de pages se comptent sur le fichier entier, couverture comprise. Règles à lui :
 `quatrieme_codes` bloque un texte sous les deux zones de codes-barres de la quatrième,
@@ -1078,8 +1067,8 @@ dos est assez épais. Au harnais, `POST /__dev/preparer-commande`.
 (`build::photo_de_couverture`) : la mieux notée du quartile haut, paysage ou carrée,
 parmi les photos qui tiennent 250 ppi sur la feuille de couverture des quatre profils ;
 titre de l'album, sous-titre `garde::ligne_des_dates`. Une recomposition garde la
-couverture choisie. **`couverture_vide` bloque** chez `Fichiers::Deux` (Cloudprinter,
-Lulu) : c'est la planche blanche du 21/09. La date du colophon passe par
+couverture choisie. **`couverture_vide` bloque** chez `Fichiers::Deux` (Lulu) et chez qui a
+des `formats` : c'est la planche blanche du 21/09. La date du colophon passe par
 `BuildOptions.aujourdhui`, `None` lisant `pdfx::stamp()` : plus aucun `set_var` dans
 le dépôt.
 
@@ -1094,7 +1083,7 @@ planche, couverture (choix de photo ouvert), Format, « Préparer à nouveau » 
 dossier préparé, `ici` pour une page à décocher, `composition` pour le fond perdu — et
 une phrase simple sans chiffre, `envoi.simple.<règle>` dans `i18n.ts`, FR et EN. La
 phrase du moteur passe sous « Détails ». **`format_sans_produit` bloque** chez un
-profil à `commande` quand `commande::produit_pour` ne connaît pas le format. Avec `finition`,
+profil à `formats` quand l'album n'en est pas. Avec `finition`,
 `preflight` juge sous les bornes et le dos de cette reliure, pas sous ceux du profil.
 
 **Une photo sous 250 ppi a une sortie dans Envoi** (L-s1, `ResolutionLigne`,
@@ -1207,34 +1196,14 @@ Au harnais, `/__dev/relais/*` rejoue le relais en mémoire : `POST /__dev/relais
 (`{etat, payable, commandes, suite}`). `Rassurance` n'a **aucun lien vers Signaler** (A4) : il ouvre
 une issue GitHub publique, quelqu'un y citerait sa commande.
 
-### Le prix pendant la construction (1.1-f)
-
-**Le pied du livre ne dit plus de prix** : la table publiée par `booklibre-tarifs` porte ceux de
-Cloudprinter, que Commander ne vend plus. Le prix se lit dans Commander, pour la reliure et le pays
-choisis. La table ne sert plus qu'aux pays de la question ci-dessous.
-
-**L'appel ne part qu'après « Par Booklibre »** (revue 1.1-c-f, C59) : la question « Comment
-l'imprimer ? » (`QuestionAccueil`, sur l'accueil, puis les Préférences) est rangée dans
-`booklibre.impression` sur le modèle de `maj.ts`, et `impression.ts::appelPermis` décide. Une
-lecture par ouverture, en mémoire. « Moi-même » oublie la table. Le pays vient de la table
-(noms par `Intl.DisplayNames`), « Un autre pays » dit « pas encore livré » et continue ; il ne
-part jamais. **Jamais dans la version App Store** : `tarifs_offerts` et `tarifs_lire` y sont
-coupés par `cfg`, le front ne pose pas la question, `mas.sh` refuse un binaire qui porte
-`booklibre-tarifs` ou `/v1/prices`. **L'adresse est compilée comme celle du relais**
-(`tarifs::url_pour`) : le sandbox en debug ou avec `BOOKLIBRE_RELAIS_SANDBOX=1`, sinon
-`BOOKLIBRE_TARIFS_REEL` (hôte seul, `reel_valide`), posé par `release.yml` depuis la variable du
-dépôt du même nom, seulement si elle l'est. Sans adresse, ni question ni prix. Un GET nu par
-`relais::Transport`, sans bearer ni en-tête propre. Au harnais, `/__dev/relais/tarifs` rend une
-table fixe.
-
 ### Le livre en volume et son fond (A4)
 
 **`cover.fond`, un `#rrggbb` additif comme `album.police`, sans montée de schéma** : une
 version plus ancienne l'ignore et le perd à l'enregistrement, la couverture retombe en
 blanc. Il se lit par `Cover::fond_rgb` et rien d'autre ; une valeur hors grammaire vaut
 « pas de fond », se signale au journal (à l'ouverture dans `load_album`, au rendu) et
-n'empêche ni l'ouverture ni l'export. **L'aplat couvre la feuille entière** — fond perdu,
-rempli, mors et dos compris, une seule opération en tête du flux, arrondie au centième de
+n'empêche ni l'ouverture ni l'export. **L'aplat couvre la feuille entière** — fond perdu
+et dos compris, une seule opération en tête du flux, arrondie au centième de
 point par excès — sur la feuille à plat comme sur les feuillets d'un fournisseur à un
 fichier. **Sans fond, le PDF de couverture est celui d'avant à l'octet**
 (`sans_fond_la_feuille_est_celle_d_avant_a_l_octet`, empreinte relevée sur `main`). Le
@@ -1328,7 +1297,7 @@ Pas de test de clic (ni jsdom ni testing-library dans le dépôt) : les gestes s
 fonctions pures testées, le composant l'est en rendu statique. **Preuves au papier** : `scripts/fond-de-page.py`
 (`check.sh`, bloc `pdf-png`) lit le raster — aplat, fond perdu, pli, encre claire sur
 noir, mutant sans fond — et passe le fichier à veraPDF PDF/A-2b (sauté et annoncé si
-absent) ; le prévol Cloudprinter ne gagne aucun défaut à cause du fond.
+absent) ; le prévol Peecho ne gagne aucun défaut à cause du fond.
 
 ### Le thème (T-s1)
 
@@ -1499,28 +1468,6 @@ sort du panneau, monte sur la photo ou ne s'imprime pas), `quatrieme_zone_sure` 
 et `quatrieme_resolution` (bloque), mesurés par `check_mesure` dans la face que
 `prevol()` lit sur le disque ; `check()` mesure dans la face du projet. **L'encre se lit** :
 `scripts/couverture-encre.py --avec-mutant`, dans le bloc macOS de `check.sh`.
-
-**Le moteur et la CLI gardent CloudCore et S3.** `core::commande` parle à CloudCore
-(`devis`, `commander`, `etat`, `annuler`) derrière le trait `Http`, `Ureq` en vrai
-(rustls, 60 s), un faux en test ; `core::depot` pose les deux PDF sur un seau S3 par PUT
-présigné (`rusty-s3`, URL en chemin), lisible sept jours, clés d'objet limitées à
-`booklibre/<référence>/album-print.pdf` et `album-cover.pdf`. Le moteur reste synchrone,
-sans tokio ; les deux crates sont passés à l'audit de licence avant leur première ligne.
-Seul `--devis` les appelle depuis la CLI ; le dépôt et la commande ne tournent qu'au banc.
-`SECURITY.md` le dit : l'app fait un appel, la vérification de mise à jour, et la CLI
-joint `api.cloudprinter.com` avec la clé de qui la lance.
-
-Cinq choses à ne pas défaire. **Le secret ne fuit pas** : `Cle` et `Acces` rendent `***`
-en `Debug` et `Display`, sans `Serialize`, la clé n'entre que dans le corps par
-`commande::appeler`, et tout texte venu de dehors passe par un masque. **Le mode sandbox
-ou réel est déclaré**, CloudCore ne le dit jamais (seul l'état 501 le trahit). **Le devis
-et la commande nomment l'article pareil** (`commande::ARTICLE`), et `orders/info` met le
-numéro d'état dans `state`, pas dans `state_code`. **Le papier est figé** sur celui du
-dossier préparé : `passer` rend `PapierRefuse` avant tout dépôt. **Les objets se
-retirent** à 100, 500, 501 ou trente jours (`depot::a_retirer`), et une erreur à
-mi-chemin retire ce qui a été posé. Un produit par format (`commande::produit_pour`) :
-tous sauf `paysage-28x21`, qui passe par Quick order. Banc : `banc_commande_sandbox`
-(`#[ignore]`, `CLOUDPRINTER_SANDBOX_API_KEY` et `R2_*`).
 
 **lopdf est en 0.42** (#41, RUSTSEC-2026-0187) : la seule lecture de PDF en production
 est celle du prévol, sur des fichiers d'un dossier qui se partage, et un débordement de
@@ -2406,8 +2353,8 @@ se parcourt au clavier** (un arrêt de tabulation, flèches, verticales d'une ra
 et marque `edited`. Les badges de case sont l'alerte de qualité (voir plus bas).
 
 **L'écran Nouvel album n'offre que ce qui s'imprime, et ne laisse aucune colonne vide**
-(C1-C2). Cinq formats, ceux de `commande::formats_imprimables` (déduite de
-`produit_pour`, commande `formats_imprimables`) ; 28 × 21 et la taille libre restent à la
+(C1-C2). Trois formats, ceux de `printer::formats_imprimables` (les
+`formats` de Peecho, commande `formats_imprimables`) ; carré 30, 20 × 25, 28 × 21 et la taille libre restent à la
 CLI. Plus de rythme : `equilibree` part toujours, C3 rouvre le choix dans Recomposer. À
 droite, dès qu'un dossier est choisi : une couverture proposée (`nouvelAlbum.ts::couvertureProposee`,
 dite « aperçu », pas celle du Composer), la **visionneuse de format** et trois lignes
@@ -2565,17 +2512,8 @@ pas, l'éditeur ne bouge pas, **aucune fiche ne bouge**, et les deux fixtures se
 `--print` sous un profil qui relie des planches rend le fichier de `main` **à l'octet**,
 95 Mo de photographies comprises (`docs/mesures/2026-09-08-les-pages-simples.json`).
 
-Deux choses arrivent à un objet en chemin, et rien d'autre. **Une photo dont la case
-atteint le pli** en donne `pli_mm` de plus vers le pli, comme elle en donne déjà sur les
-trois autres bords — c'est tout le fond perdu intérieur. **Tout le reste est translaté**
-dans le repère de sa page. Ni un texte ni un objet posé à la main ne saigne : le pli est
-de la colle, et l'éditeur y bute exprès.
-
-Le fond perdu du pli est le seul endroit où un rectangle change, donc **le prévol mesure la
-résolution sur `rect_exporte`** et non sur la case composée : `s = max(w/iw, h/ih)`, donc
-élargir la case ne coûte un pixel qu'aux photos dont le recadrage est piloté par la
-largeur. Mesuré sur corse-2013 : 4 cases sur 17 perdent du ppi, 5 ppi au pire, aucune ne
-franchit le plancher de 250.
+Une seule chose arrive à un objet en chemin : il est **translaté** dans le repère de sa page.
+Rien ne saigne au pli : le pli est de la colle.
 
 **L'imposition est dans `faces`, et `ordre` en est le seul autre lecteur** : p1 = planche 1
 recto, p2k = planche k+1 gauche, p2k+1 = sa droite, p2n = blanche. La moitié gauche de la
@@ -2598,9 +2536,6 @@ n'ajoute de photo à la page 1 ; ce qu'un album d'avant y porte reste. `rescuePh
 L'éditeur grise la page collée (`scene.ts::gaucheCollee`, le prédicat du prévol, profil
 courant), refuse ce qu'on y lâche en le disant, pose bloc et ornement à droite
 (`pageDePose`), et la table grise la même moitié.
-
-**`Bleed::dos` a enfin un sens** : une planche n'a pas de bord au pli, une page simple en a
-un, et il ne se lit que par `imposition::pli_mm`.
 
 La sonde est `scripts/pages-simples.py` : elle rend les deux formes du même album, compare
 chaque page à la moitié de planche dont elle sort, et **se vérifie mordante** avec
@@ -2788,8 +2723,7 @@ Autres drapeaux : `--print`, `--cover`, `--prevol --profil <id>`, `--densite`,
 `--variantes`, `--legendes`, `--theme <id>`, `--reprise`, `--bascule <FORMAT> [--essai]`, `--dump-scene`,
 `--dump-geometry`, `--dump-ornements`, `--profils`, `--preparer <DOSSIER>`. Cachés :
 `--fiche`, `--releve-album`, `--dates`, `--reserve`, `--remplir`, `--cover --apercu`, `--recomposer [--vers <FORMAT>]
-[--rythme <ID>]`, `--devis <album> --pays FR` (le
-code de commande, clé lue dans `CLOUDPRINTER_SANDBOX_API_KEY`, jamais en argument).
+[--rythme <ID>]`.
 Scripts :
 `pdfx.sh full`, `install-app.sh`, `fixture-scene.sh`, `ornement-encre.py`, `notices.sh`,
 `apercu-fidele.py`, `pages-simples.py`,
@@ -2843,7 +2777,7 @@ Workspace Cargo. **`booklibre-core`** : `scan` → `meta` → `thumb` → `analy
 `imposition` (la découpe en pages simples), `export` (le manifeste `export.json`,
 l'empreinte d'un album, le dossier préparé, MD5 et SHA-256), `colophon` (la page),
 `fiche` (la fiche d'une photo), `qualite` (la mesure de l'alerte), `legende` (la
-proposition et les dates), `reserve`, `commande` (CloudCore), `depot` (le seau S3), `relais` (le client du relais
+proposition et les dates), `reserve`, `relais` (le client du relais
 marchand), `voyage` (le voyage neutre et le lecteur du lien), `carte` (le fond de carte d'un voyage).
 **`booklibre-cli`** : clap. **`booklibre-app`** : React et Vite (`bridge.ts` seule porte,
 `album.ts` géométries, `scene.ts` la scène et `hitTest`, `SceneCanvas.tsx` le peintre,
@@ -2888,7 +2822,7 @@ par fusion (`null`), et `mas.sh` le **prouve sur le binaire** (ni `latest.json` 
 (`BOOKLIBRE_RELAIS_REEL` de l'environnement, du `.env` de gestion ou de la variable du dépôt)
 et refuse de signer pour le Store sans lui ; `BOOKLIBRE_RELAIS_SANDBOX=1 mas.sh build --essai`
 branche le sandbox, jamais avec une signature App Store ; le binaire est prouvé porter l'hôte
-attendu et pas l'autre. Tarifs et aperçu restent dehors. `src-tauri/src/store.rs` tient que
+attendu et pas l'autre. L'aperçu reste dehors. `src-tauri/src/store.rs` tient que
 les commandes de Commander et `relais_attente` n'ont aucun `cfg` de saveur, et que
 `PrivacyInfo.xcprivacy` déclare les six types collectés de l'étiquette.
 Sous bac à sable, `$HOME` est le conteneur : tout dossier de la personne passe par
@@ -2914,8 +2848,7 @@ pour WebKit**, pas pour l'app : sans lui, sous bac à sable, WebContent meurt au
 fenêtre reste blanche (mesuré le 15/10). **Le dialogue d'enregistrement n'accorde que le fichier
 choisi**, jamais son dossier : un `.part` ou un second fichier d'à côté est refusé. D'où
 `print::poser_pdf` (repli par le dossier temporaire) et le dialogue propre à la couverture en `mas`
-(qu'aucun bouton n'atteint aujourd'hui : Cloudprinter passe par « Préparer », qui choisit un
-dossier, et « PDF sans contrainte » n'écrit qu'un fichier). La GPL tient par la
+(qu'aucun bouton n'atteint aujourd'hui : les deux PDF d'Envoi sont un seul fichier). La GPL tient par la
 permission additionnelle de `LICENSE-APPSTORE.md`.
 **`thumb::chemin` est la seule porte vers une vignette
 du cache**, six lecteurs y passent, un nom qui n'est pas un nom de fichier est refusé.

@@ -7,10 +7,10 @@
        D8) et en accord avec l'étiquette d'App Store Connect
        (docs/2026-12-15-etiquette-confidentialite-store-commander.md, côté
        gestion) : le nom, l'adresse postale, le téléphone et l'e-mail que
-       Stripe Checkout demande pour livrer, les photos de l'album dans les
-       deux PDF envoyés à l'imprimeur, la commande elle-même, et l'e-mail de
+       la page de Peecho demande pour livrer, les photos de l'album dans le
+       PDF envoyé à l'imprimeur, la commande elle-même, et l'e-mail de
        la liste d'attente hors de France (une seule annonce, quand la
-       livraison ouvre). Le paiement est saisi chez Stripe, hors de l'app,
+       livraison ouvre). Le paiement est saisi chez Peecho, hors de l'app,
        et ne nous parvient jamais : il n'est pas collecté. Une seule famille d'API à raison
        déclarée est appelée, les horodatages de fichiers (`stat`, par
        `std::fs::metadata(..).modified()`) : l'album déjà composé

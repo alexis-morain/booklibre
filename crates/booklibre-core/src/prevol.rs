@@ -146,6 +146,10 @@ pub const PHRASES: &[(&str, &[&str])] = &[
         "fichier_profil",
         &["fichier", "rendu", "profil", "imprimeur"],
     ),
+    (
+        "fichier_profil.inconnu",
+        &["fichier", "profil", "imprimeur"],
+    ),
     ("fichier_perime.album", &["fichier", "avant", "maintenant"]),
     ("fichier_perime.octets", &["fichier", "octets", "rendu"]),
     ("fichier.refaire", &["commande", "profil"]),
@@ -283,12 +287,6 @@ fn phrase(
 pub struct Fiche {
     pub imprimeur: &'static str,
     pub format_page_mm: [f64; 2],
-    /// Le produit de l'imprimeur pour ce format, quand l'app sait le
-    /// commander (Cloudprinter seul, `commande::produit_pour`). Absent sinon :
-    /// un 28 × 21 se prépare, mais aucun produit ne l'imprime à ses cotes, et
-    /// l'écran ne propose pas Commander.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub produit: Option<&'static str>,
     pub planches: usize,
     pub pages_interieur: usize,
     /// Pages in the delivered PDF: the interior, plus the two cover leaves
@@ -483,8 +481,8 @@ fn lire_album(dir: &Path) -> Result<(Album, HashMap<String, (u32, u32)>)> {
 /// Le même prévol, les fichiers lus dans `fichiers` plutôt qu'à côté
 /// d'`album.json`.
 ///
-/// C'est le dossier que « Préparer pour Cloudprinter » vient d'écrire hors du
-/// dossier de l'album : les deux PDF, leur `export.json`, la fiche. Le relire
+/// C'est le dossier qu'[`crate::export::preparer`] vient d'écrire hors du
+/// dossier de l'album : les PDF, leur `export.json`, la fiche. Le relire
 /// ici est ce qui fait mordre `fichier_interieur`, `fichier_couverture`,
 /// `fichier_profil` et `fichier_perime` sur les fichiers réellement écrits,
 /// et non sur ceux qu'un export d'avant aurait laissés à côté de l'album.
@@ -583,15 +581,14 @@ pub fn ppi_de(rect: &pdf::Rect, dims: (u32, u32), zoom: f64) -> f64 {
     print::PRINT_DPI / (print::print_scale(rect, dims.0, dims.1) * zoom.max(1.0))
 }
 
-/// Le ppi effectif de chaque case photo de la planche `i` (de 0), chez ce
-/// fournisseur, dans l'ordre des cases ; `None` quand l'original est introuvable.
-pub fn ppi_des_cases(album: &Album, profil: &'static PrinterProfile, i: usize) -> Vec<Option<f64>> {
+/// Le ppi effectif de chaque case photo de la planche `i` (de 0),
+/// dans l'ordre des cases ; `None` quand l'original est introuvable.
+pub fn ppi_des_cases(album: &Album, i: usize) -> Vec<Option<f64>> {
     let Some(spread) = album.spreads.get(i) else {
         return Vec::new();
     };
     let dims = original_dimensions_de(album, std::iter::once(i));
     let g = pdf::geometry(album);
-    let pli = imposition::pli_mm(profil);
     let scene = scene::Scene::of(spread, &g);
     let mut v = vec![None; spread.slots.len()];
     for (ci, object) in scene.objects.iter().enumerate() {
@@ -599,7 +596,7 @@ pub fn ppi_des_cases(album: &Album, profil: &'static PrinterProfile, i: usize) -
             continue;
         };
         if let (Some(&d), Some(c)) = (dims.get(src), v.get_mut(ci)) {
-            *c = Some(ppi_de(&imposition::rect_exporte(object, &g, pli), d, *zoom));
+            *c = Some(ppi_de(&object.rect, d, *zoom));
         }
     }
     v
@@ -696,9 +693,6 @@ pub fn check_mesure(
     let mut defauts: Vec<Defaut> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     let g = pdf::geometry(album);
-    // Zero unless the supplier cuts the block page by page, and then every
-    // rectangle below is the one the composition produced.
-    let pli = imposition::pli_mm(profil);
     let pages = album.spreads.len() * 2;
     // What the supplier counts is the file, not the book block. A supplier
     // who binds one file finds the cover in it, two pages the interior does
@@ -707,22 +701,13 @@ pub fn check_mesure(
     // order on hold when it disagrees with the file.
     let pages_fichier = profil.pages_fichier(pages);
 
-    // 0. Le format. Chez qui l'app commande, un format sans produit ne se
-    // relie nulle part : le 13/10 un 28 × 21 se préparait vert pour
-    // Cloudprinter, puis le relais refusait la commande. Rien à recadrer, rien
-    // à retirer : le seul geste est de changer de format, et il se dit avant
-    // tout le reste. Ailleurs on ne sait pas quels produits existent, donc on
-    // se tait plutôt que d'inventer un refus.
+    // 0. Le format. Chez qui l'app commande, un format qu'aucun de ses livres
+    // n'a ne se relie nulle part. Rien à recadrer, rien à retirer : le seul
+    // geste est de changer de format, et il se dit avant tout le reste.
+    // Ailleurs on ne sait pas quels livres existent, donc on se tait plutôt
+    // que d'inventer un refus.
     let format = crate::format::nom(album.trim_mm);
-    let produit = profil
-        .commande
-        .and_then(|_| crate::commande::produit_pour(&format));
-    let refuse = if profil.commande.is_some() {
-        produit.is_none()
-    } else {
-        !profil.formats.is_empty() && !profil.formats.contains(&format.as_str())
-    };
-    if refuse {
+    if !profil.formats.is_empty() && !profil.formats.contains(&format.as_str()) {
         let (w, h) = (
             format!("{:.0}", album.trim_mm.w),
             format!("{:.0}", album.trim_mm.h),
@@ -969,14 +954,8 @@ pub fn check_mesure(
             let Some(&(ow, oh)) = dims.get(src) else {
                 continue;
             };
-            // The rectangle **this supplier** receives. A photograph that runs
-            // to the fold gains the fold bleed on the way out, so it is
-            // cover-cropped a little wider for the same pixels: measuring the
-            // composed rectangle would promise 250 ppi where the press gets
-            // less. Identical to `object.rect` for everyone who binds spreads.
-            let rect = &imposition::rect_exporte(object, &g, pli);
             let slot = &spread.slots[ci];
-            let ppi = ppi_de(rect, (ow, oh), *zoom);
+            let ppi = ppi_de(&object.rect, (ow, oh), *zoom);
             if ppi < profil.min_ppi {
                 let page = 2 * si
                     + usize::from(imposition::cote_de(object, &g) == imposition::Cote::Droite);
@@ -1024,10 +1003,9 @@ pub fn check_mesure(
     // format: 7,00 mm on five formats and 6,75 on `portrait-20x25`. Blocking,
     // it made every captioned album fail at Prodigi and at Lulu — 8 spreads of
     // `corse-2013`, on `main`, for a rule nobody could satisfy — and the only
-    // thing keeping Cloudprinter quiet was a `safe_mm` of 5 that nobody had
-    // read off their specification. A threshold set to silence a rule measures
-    // nothing. Soft, the three real numbers can finally be carried: 7, 10 and
-    // 12,7, each the supplier's own.
+    // way to keep it quiet was a `safe_mm` nobody had read off a
+    // specification. A threshold set to silence a rule measures nothing. Soft,
+    // the real numbers can be carried, each the supplier's own.
     //
     // The real fix is upstream and is not this session's: a caption at
     // `max(0,5 × marge, plancher)` would move every caption of every album,
@@ -1343,14 +1321,8 @@ pub fn check_mesure(
 
     // 7. La couverture, mesurée sur la feuille que ce fournisseur reçoit.
     //
-    // Les trois cotes du cartonné — rempli, débord, mors — n'agrandissent pas
-    // le livre, elles agrandissent le carton autour de lui : chez Cloudprinter
-    // la première passe de 213 × 216 à 239 × 258 mm. La photo qu'on y pose
-    // remplit donc une surface un huitième plus grande avec les mêmes pixels,
-    // et son ppi effectif tombe d'autant. Mesuré en session A sur les 98
-    // photographies de corse-2013 : 2 étaient sous le plancher en couverture
-    // souple, 36 le sont en cartonné. C'est la page que tout le monde regarde,
-    // et le prévol n'en disait rien du tout.
+    // C'est la page que tout le monde regarde, et sa photo est la plus grande
+    // image du livre.
     //
     // Le rectangle vient de `cover`, jamais reconstruit ici : une feuille à
     // plat et un feuillet volant ne sont pas la même surface, et le prévol qui
@@ -1373,9 +1345,7 @@ pub fn check_mesure(
                          {} exige {:.0}",
                         slot.src, rect.w, rect.h, profil.nom, profil.min_ppi
                     ),
-                    remede: "choisissez une photo plus définie pour la couverture : la \
-                             feuille est plus grande que la page, elle en demande davantage"
-                        .into(),
+                    remede: "choisissez une photo plus définie pour la couverture".into(),
                     phrase: phrase(
                         "couverture_resolution",
                         "couverture_resolution.choisir",
@@ -1393,7 +1363,7 @@ pub fn check_mesure(
         }
     }
 
-    // La couverture vide. Le 21/09 la feuille partie chez Cloudprinter était
+    // La couverture vide. Le 21/09 la feuille partie chez l'imprimeur était
     // blanche : `album.json` n'avait pas de clé `cover`, le rendu est retombé
     // sur le nom du dossier sans photo, 0,12 % d'encre, aux cotes exactes et
     // au prévol vert. C'est l'imprimeur qui l'a vu. La règle lit l'album, pas
@@ -1646,8 +1616,8 @@ pub fn check_mesure(
     //
     // Le prévol mesurait l'album contre un profil et n'avait jamais regardé ce
     // qui dormait dans le dossier. Le 08/09 la couverture posée pour la
-    // commande était le rendu `generique` — 426 × 216, sans dos, sans rempli —
-    // pendant que la fiche annonçait la feuille de Cloudprinter, et le rapport
+    // commande était le rendu `generique` — 426 × 216, sans dos — pendant que
+    // la fiche annonçait celle d'un autre imprimeur, et le rapport
     // disait `ok: true`. Quarante-quatre octets séparaient les deux, sous le
     // même nom, et ce qui a rattrapé l'erreur est une empreinte notée à la
     // main dans un journal.
@@ -1784,16 +1754,12 @@ pub fn check_mesure(
         fiche: Fiche {
             imprimeur: profil.nom,
             format_page_mm: [album.trim_mm.w, album.trim_mm.h],
-            produit,
             planches: album.spreads.len(),
             pages_interieur: pages,
             pages_fichier,
             fond_perdu_mm: profil.bleed_mm,
             zone_sure_mm: profil.safe_mm,
-            // La feuille à plat, quand c'est nous qui la livrons. C'est la
-            // première question d'un imprimeur qui relie du cartonné, et
-            // jusqu'ici la fiche ne savait pas y répondre : les trois cotes
-            // vivaient dans le profil et n'atteignaient aucun humain. Absente
+            // La feuille à plat, quand c'est nous qui la livrons. Absente
             // chez qui relie un seul fichier, où la couverture est deux
             // feuillets de l'intérieur et n'a pas de feuille à elle.
             feuille_couverture_mm: (profil.fichiers == Fichiers::Deux)
@@ -2107,6 +2073,23 @@ fn confronter_manifeste(
         valeurs.push(("profil", profil.id.to_string()));
         phrase(code, "fichier.refaire", valeurs)
     };
+    // Un manifeste écrit par une autre version : son profil n'est plus (ou pas
+    // encore) un des nôtres, et son identifiant ne dirait rien à personne.
+    if PrinterProfile::par_id(&note.profil).is_none() && note.profil != profil.id {
+        return Some((
+            "fichier_profil",
+            format!(
+                "{fichier} a été rendu pour un autre imprimeur, et c'est {} ({}) qui attend \
+                 le fichier",
+                profil.id, profil.nom
+            ),
+            repare(),
+            refaire(
+                "fichier_profil.inconnu",
+                vec![("imprimeur", profil.nom.into())],
+            ),
+        ));
+    }
     if note.profil != profil.id {
         return Some((
             "fichier_profil",
@@ -2262,52 +2245,9 @@ mod tests {
         a
     }
 
-    /// La fiche nomme le produit Cloudprinter du format, et rien quand
-    /// l'imprimeur n'en a pas : c'est elle qui dit à l'écran si Commander a
-    /// un sens. Un 28 × 21 se prépare pour Cloudprinter, mais ne se vend pas.
-    #[test]
-    fn la_fiche_nomme_le_produit_du_format_ou_rien() {
-        let dims: HashMap<String, (u32, u32)> = (0..24)
-            .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
-            .collect();
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
-        let carre = album_de(12, 3.0);
-        assert_eq!(
-            check(&carre, cp, &dims, &FichiersPoses::default())
-                .fiche
-                .produit,
-            Some("photobook_cw_s210_s_fc")
-        );
-        let mut paysage = album_de(12, 3.0);
-        paysage.trim_mm = Size { w: 280.0, h: 210.0 };
-        assert_eq!(
-            check(&paysage, cp, &dims, &FichiersPoses::default())
-                .fiche
-                .produit,
-            None
-        );
-        let mut libre = album_de(12, 3.0);
-        libre.trim_mm = Size { w: 211.0, h: 211.0 };
-        assert_eq!(
-            check(&libre, cp, &dims, &FichiersPoses::default())
-                .fiche
-                .produit,
-            None
-        );
-        // Prodigi ne se commande pas depuis l'app : pas de produit, même carré.
-        let pr = PrinterProfile::par_id("prodigi").unwrap();
-        assert_eq!(
-            check(&carre, pr, &dims, &FichiersPoses::default())
-                .fiche
-                .produit,
-            None
-        );
-    }
-
     /// Un format que l'imprimeur commandé ne relie pas se dit au prévol, et
-    /// bloque. Le 13/10 un 28 × 21 se préparait vert pour Cloudprinter, puis
-    /// la commande tombait sur un refus du relais : aucun de ses livres n'a
-    /// ces cotes, même commandé à la main. Chez qui l'app ne commande pas, la
+    /// bloque : aucun de ses livres n'a ces cotes, et la commande tomberait
+    /// sur un refus du relais. Chez qui l'app ne commande pas, la
     /// règle se tait — leurs produits ne sont pas listés ici, et un silence
     /// vaut mieux qu'un refus inventé.
     #[test]
@@ -2315,7 +2255,7 @@ mod tests {
         let dims: HashMap<String, (u32, u32)> = (0..24)
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
             .collect();
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let pe = PrinterProfile::par_id("peecho").unwrap();
         let regle = |a: &Album, p: &'static PrinterProfile| {
             check(a, p, &dims, &FichiersPoses::default())
                 .defauts
@@ -2326,13 +2266,12 @@ mod tests {
 
         let mut paysage = album_de(12, 3.0);
         paysage.trim_mm = Size { w: 280.0, h: 210.0 };
-        let d = regle(&paysage, cp);
+        let d = regle(&paysage, pe);
         assert_eq!(d.len(), 1, "{d:?}");
         assert!(d[0].bloquant);
         assert_eq!(d[0].planche, None);
         assert!(
-            d[0].cause
-                .starts_with("Cloudprinter n'imprime pas ce format"),
+            d[0].cause.starts_with("Peecho n'imprime pas ce format"),
             "{}",
             d[0].cause
         );
@@ -2343,15 +2282,15 @@ mod tests {
         );
         assert_eq!(d[0].phrase.cause, "format_sans_produit");
         assert_eq!(d[0].phrase.remede, "format_sans_produit.choisir");
-        assert!(!check(&paysage, cp, &dims, &FichiersPoses::default()).ok);
+        assert!(!check(&paysage, pe, &dims, &FichiersPoses::default()).ok);
 
         // Une taille libre n'a pas de produit non plus.
         let mut libre = album_de(12, 3.0);
         libre.trim_mm = Size { w: 211.0, h: 211.0 };
-        assert_eq!(regle(&libre, cp).len(), 1);
+        assert_eq!(regle(&libre, pe).len(), 1);
 
         // Le carré se commande, et Prodigi ne se commande pas depuis l'app.
-        assert!(regle(&album_de(12, 3.0), cp).is_empty());
+        assert!(regle(&album_de(12, 3.0), pe).is_empty());
         let pr = PrinterProfile::par_id("prodigi").unwrap();
         assert!(regle(&paysage, pr).is_empty());
     }
@@ -2371,7 +2310,7 @@ mod tests {
         fs::write(dir.join("album.json"), serde_json::to_string(&a).unwrap()).unwrap();
         // La feuille d'un autre format, sous le nom de la livraison.
         pdf_d_une_page(&dir.join("album-cover.pdf"), 622.2, 306.0);
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
 
         let cli = prevol(&dir, cp).unwrap();
         assert!(
@@ -2422,7 +2361,7 @@ mod tests {
         // rien ne se perd.
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &dims,
             &FichiersPoses::default(),
         );
@@ -2435,7 +2374,7 @@ mod tests {
             .push(Slot::new("12.jpg".into(), [0.5, 0.5]));
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &dims,
             &FichiersPoses::default(),
         );
@@ -2469,7 +2408,7 @@ mod tests {
         assert!(
             check(
                 &b,
-                PrinterProfile::par_id("cloudprinter").unwrap(),
+                crate::printer::relieur(),
                 &dims,
                 &FichiersPoses::default()
             )
@@ -2490,69 +2429,6 @@ mod tests {
             r.defauts
         );
         assert!(r.ok, "{:?}", r.defauts);
-    }
-
-    /// Le piège du fond perdu intérieur, mesuré : une pleine page recadrée par
-    /// sa largeur tient les 250 ppi sur la planche composée et ne les tient
-    /// plus une fois qu'elle saigne trois millimètres de plus vers le pli. Le
-    /// prévol lit le rectangle que la presse reçoit, pas celui de la
-    /// composition, sinon il promet une résolution que personne n'imprime.
-    #[test]
-    fn le_fond_perdu_du_pli_fait_tomber_une_pleine_page_sous_le_plancher() {
-        let mut a = album_de(12, 3.0);
-        for s in &mut a.spreads {
-            s.template = "full1".into(); // page de gauche vide, pleine page à droite
-        }
-        // 2110 px de large pour 213 mm : 251 ppi. Pour 216 : 248. La hauteur
-        // ne gouverne rien ici, la photo étant nettement plus haute que large.
-        let dims: HashMap<String, (u32, u32)> = (0..12)
-            .map(|i| (format!("{i}.jpg"), (2110u32, 3000u32)))
-            .collect();
-
-        let r = check(
-            &a,
-            PrinterProfile::par_id("generique").unwrap(),
-            &dims,
-            &FichiersPoses::default(),
-        );
-        assert!(r.ok, "sur la planche composée elle passe : {:?}", r.defauts);
-
-        let r = check(
-            &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
-            &dims,
-            &FichiersPoses::default(),
-        );
-        let sous: Vec<&Defaut> = r
-            .defauts
-            .iter()
-            .filter(|d| d.regle == "resolution")
-            .collect();
-        assert_eq!(sous.len(), 12, "une par planche : {:?}", r.defauts);
-        assert!(sous[0].cause.contains("248 ppi"), "{}", sous[0].cause);
-
-        // Une case en marge n'atteint pas le pli, donc rien ne bouge pour
-        // elle : le rectangle d'export est le rectangle composé.
-        let mut b = album_de(12, 3.0);
-        for s in &mut b.spreads {
-            s.template = "solo".into();
-        }
-        let dims: HashMap<String, (u32, u32)> = (0..12)
-            .map(|i| (format!("{i}.jpg"), (2000u32, 3000u32)))
-            .collect();
-        let cp = check(
-            &b,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
-            &dims,
-            &FichiersPoses::default(),
-        );
-        let gen = check(
-            &b,
-            PrinterProfile::par_id("generique").unwrap(),
-            &dims,
-            &FichiersPoses::default(),
-        );
-        assert_eq!(cp.ok, gen.ok, "cp {:?} / gen {:?}", cp.defauts, gen.defauts);
     }
 
     /// Les défauts `legende_peu_contrastee` d'un album, par planche.
@@ -2951,27 +2827,16 @@ mod tests {
 
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &dims,
             &FichiersPoses::default(),
         );
         assert!(r.ok, "défauts : {:?}", r.defauts);
         assert_eq!(r.bloquants, 0);
-        // The spine is no longer announced: Cloudprinter wrote its bulk down,
-        // so the coefficient is theirs and the warning has nothing to warn
-        // about. What is still unknown about that spine — it varies between
-        // their production sites, by their own answer — is not a property of
-        // our arithmetic and travels in the profile's reserves, which the
-        // sheet carries and which the test below reads.
+        // A spine coefficient the supplier wrote down has nothing to warn
+        // about.
         assert_eq!(r.avertissements, 0, "{:?}", r.defauts);
         assert!(r.fiche.dos_mm.unwrap() > 0.0);
-        assert!(
-            r.reserves
-                .iter()
-                .any(|s| s.contains("varient d'un imprimeur")),
-            "la variance entre sites a quitté le rapport : {:?}",
-            r.reserves
-        );
         // And what the declaration rests on is said, not implied.
         assert!(
             r.notes.iter().any(|n| n.contains("PDF/A-2b")),
@@ -3004,10 +2869,10 @@ mod tests {
         assert!(r.ok, "{:?}", r.defauts);
         assert_eq!(r.bloquants, 0, "{:?}", r.defauts);
 
-        // Cloudprinter wants 3 mm of bleed we did not render: blocked.
+        // The binder wants 3 mm of bleed we did not render: blocked.
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &dims,
             &FichiersPoses::default(),
         );
@@ -3048,11 +2913,11 @@ mod tests {
             r.defauts
         );
 
-        // Cloudprinter binds the cover separately, so 22 stays 22, under its
+        // The binder takes the cover separately, so 22 stays 22, under its
         // own minimum of 24.
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &dims,
             &FichiersPoses::default(),
         );
@@ -3072,7 +2937,7 @@ mod tests {
             .collect();
         dims.insert("couverture.jpg".into(), (6000, 6000));
         dims.insert("dos.jpg".into(), (3000, 3000));
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         let regles_avec =
             |a: &Album, dims: &HashMap<String, (u32, u32)>| -> Vec<(&'static str, bool)> {
                 check(a, cp, dims, &FichiersPoses::default())
@@ -3140,7 +3005,7 @@ mod tests {
         a.bleed_mm = 3.0;
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &HashMap::new(),
             &FichiersPoses::default(),
         );
@@ -3159,7 +3024,7 @@ mod tests {
         let dims: HashMap<String, (u32, u32)> = (0..401)
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
             .collect();
-        let pr = PrinterProfile::par_id("cloudprinter").unwrap(); // 24 à 800 pages
+        let pr = crate::printer::relieur(); // 24 à 800 pages
 
         // 400 spreads = 800 pages, exactly the bound: nothing to report.
         let a = album_de(400, 3.0);
@@ -3234,7 +3099,7 @@ mod tests {
     /// rythme plus aéré pose moins de photos par planche.
     #[test]
     fn sous_le_plancher_le_remede_allonge_le_livre() {
-        let pr = PrinterProfile::par_id("cloudprinter").unwrap();
+        let pr = crate::printer::relieur();
         let d = check(
             &album_de(11, 3.0),
             pr,
@@ -3244,7 +3109,7 @@ mod tests {
         .defauts
         .into_iter()
         .find(|d| d.regle == "pagination")
-        .expect("22 pages, sous les 24 de Cloudprinter");
+        .expect("22 pages, sous les 24 du relieur");
         assert!(d.bloquant);
         assert!(
             d.remede
@@ -3261,7 +3126,7 @@ mod tests {
     /// fichier qu'on envoie : sans photo, elle bloque.
     #[test]
     fn une_couverture_sans_photo_bloque_chez_qui_en_attend_une() {
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         let vide = |a: &Album, p: &'static PrinterProfile| -> Vec<Defaut> {
             check(a, p, &HashMap::new(), &FichiersPoses::default())
                 .defauts
@@ -3305,7 +3170,7 @@ mod tests {
             let p = PrinterProfile::par_id(id).unwrap();
             assert!(vide(&sans, p).is_empty(), "{id}");
         }
-        // Lulu relie deux fichiers, comme Cloudprinter.
+        // Lulu relie deux fichiers, comme le relieur.
         assert_eq!(
             vide(&sans, PrinterProfile::par_id("lulu").unwrap()).len(),
             1
@@ -3323,7 +3188,7 @@ mod tests {
         dims.insert("3.jpg".into(), (600, 600)); // far under print need
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &dims,
             &FichiersPoses::default(),
         );
@@ -3362,7 +3227,7 @@ mod tests {
         for src in ["3.jpg", "5.jpg", "0.jpg", "7.jpg", "7b.jpg"] {
             dims.insert(src.into(), (600, 600));
         }
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         let r = check(&a, cp, &dims, &FichiersPoses::default());
         // La seule chose refusée est la photo de la moitié gauche de la
         // planche 1, et pour l'imposition, pas pour sa résolution.
@@ -3443,7 +3308,7 @@ mod tests {
         dims.insert("couverture.jpg".into(), (1200, 1200));
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &dims,
             &FichiersPoses::default(),
         );
@@ -3464,7 +3329,7 @@ mod tests {
         assert!(!json.contains("couverture.jpg"), "{json}");
         let propre = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &dims_de(24),
             &FichiersPoses::default(),
         );
@@ -3486,7 +3351,7 @@ mod tests {
         dims.insert("3.jpg".into(), (600, 600));
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            PrinterProfile::par_id("peecho").unwrap(),
             &dims,
             &FichiersPoses::default(),
         );
@@ -3500,7 +3365,7 @@ mod tests {
         let a = album_de(12, 3.0);
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &HashMap::new(),
             &FichiersPoses::default(),
         );
@@ -3563,7 +3428,7 @@ mod tests {
             .collect();
         // A photograph already under the floor before any bascule.
         dims.insert("3.jpg".into(), (600, 600));
-        let profil = PrinterProfile::par_id("cloudprinter").unwrap();
+        let profil = crate::printer::relieur();
 
         let avant = check(&a, profil, &dims, &FichiersPoses::default());
         assert!(
@@ -3571,9 +3436,6 @@ mod tests {
             "le cas doit avoir quelque chose à dire"
         );
 
-        // Vers le paysage A4, que Cloudprinter imprime : un 28 × 21 n'a pas de
-        // produit chez lui, et `format_sans_produit` y ajouterait un défaut
-        // qui ne vient pas de la bascule mais du format visé.
         let (basculee, _) = crate::bascule::bascule(&a, Size { w: 297.0, h: 210.0 }, &dims, profil);
         let apres = check(&basculee, profil, &dims, &FichiersPoses::default());
 
@@ -3591,13 +3453,12 @@ mod tests {
         assert_eq!(avant.notes, apres.notes);
 
         // The whole fiche, compared as data, with the legitimate moves
-        // asserted then masked. There are three, and all follow the page:
-        // a bascule changes the page, the cover sheet is built around the
-        // page, so a sheet that did **not** move would be the bug ; and the
-        // printer's product is the page's, so it changes with it.
+        // asserted then masked. There are two, and both follow the page:
+        // a bascule changes the page, and the cover sheet is built around
+        // it, so a sheet that did **not** move would be the bug.
         let mut fa = serde_json::to_value(&avant.fiche).unwrap();
         let mut fp = serde_json::to_value(&apres.fiche).unwrap();
-        for champ in ["format_page_mm", "feuille_couverture_mm", "produit"] {
+        for champ in ["format_page_mm", "feuille_couverture_mm"] {
             assert_ne!(fa[champ], fp[champ], "{champ}");
             fa[champ] = serde_json::Value::Null;
             fp[champ] = serde_json::Value::Null;
@@ -3648,12 +3509,12 @@ mod tests {
         assert!(!zs[0].remede.contains("raccourcissez"), "{}", zs[0].remede);
         assert!(zs[0].remede.contains("marge du format"), "{}", zs[0].remede);
 
-        // Cloudprinter porte enfin son vrai chiffre, et la légende tombe
+        // Le relieur demande 7 mm, et la légende tombe
         // exactement dessus : 7,00 mm contre 7,0 demandés, sur un format dont
         // la marge fait 14. Rien à dire, et rien qui ait été tu.
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &dims,
             &FichiersPoses::default(),
         );
@@ -3714,16 +3575,11 @@ mod tests {
         assert_eq!(n, usize::from(d < prodigi.safe_mm) * 23, "{:?}", r.defauts);
     }
 
-    /// La couverture se mesure sur la feuille que ce fournisseur reçoit, et
-    /// les deux feuilles n'ont pas la même taille : le carton habillé court
-    /// bien au-delà du livre, le feuillet volant s'arrête au fond perdu. Une
-    /// photographie peut donc être une couverture chez l'un et pas chez
-    /// l'autre, avec les mêmes pixels.
+    /// La photo de couverture se mesure sur la surface que ce fournisseur
+    /// reçoit, fond perdu compris, et un manque avertit sans bloquer.
     #[test]
     fn la_couverture_se_mesure_sur_la_feuille_du_fournisseur() {
         let mut a = album_de(24, 3.0);
-        // 2400 px : 282 ppi sur le feuillet de 216 mm de Prodigi, 255 sur les
-        // 239 mm de la feuille cartonnée. Les deux passent.
         a.cover = Some(crate::model::Cover {
             title: "t".into(),
             subtitle: String::new(),
@@ -3735,9 +3591,8 @@ mod tests {
         let mut dims: HashMap<String, (u32, u32)> = (0..24)
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
             .collect();
-        dims.insert("couv.jpg".into(), (2400, 2600));
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
-        let pr = PrinterProfile::par_id("prodigi").unwrap();
+        dims.insert("couv.jpg".into(), (2200, 2400));
+        let cp = crate::printer::relieur();
         let couv = |r: &PrevolReport| -> Option<String> {
             r.defauts
                 .iter()
@@ -3745,30 +3600,15 @@ mod tests {
                 .map(|d| d.cause.clone())
         };
         assert!(couv(&check(&a, cp, &dims, &FichiersPoses::default())).is_none());
-        assert!(couv(&check(&a, pr, &dims, &FichiersPoses::default())).is_none());
 
-        // 2100 px : 246 ppi sur le cartonné, 247 sur le feuillet. Le premier
-        // refuse, le second aussi — mais pas pour la même surface.
-        dims.insert("couv.jpg".into(), (2100, 2300));
-        let d = couv(&check(&a, cp, &dims, &FichiersPoses::default())).expect("le cartonné refuse");
-        assert!(d.contains("239 × 258"), "{d}");
+        // 2000 px : sous les 250 ppi.
+        dims.insert("couv.jpg".into(), (2000, 2200));
+        let d = couv(&check(&a, cp, &dims, &FichiersPoses::default())).expect("trop peu de pixels");
+        assert!(d.contains("213 × 216"), "{d}");
         assert!(check(&a, cp, &dims, &FichiersPoses::default())
             .defauts
             .iter()
             .any(|d| d.regle == "couverture_resolution" && !d.bloquant));
-
-        // Et la surface exacte est celle du fournisseur, pas une moyenne :
-        // 2200 px passent chez Prodigi et pas chez Cloudprinter, avec la même
-        // photographie et le même album.
-        dims.insert("couv.jpg".into(), (2200, 2400));
-        assert!(
-            couv(&check(&a, cp, &dims, &FichiersPoses::default())).is_some(),
-            "260 ppi sur 239 mm : non"
-        );
-        assert!(
-            couv(&check(&a, pr, &dims, &FichiersPoses::default())).is_none(),
-            "258 ppi sur 216 mm : oui"
-        );
 
         // Une couverture sans photo ne se mesure pas, et un album sans
         // couverture non plus.
@@ -3786,7 +3626,7 @@ mod tests {
         let dims: HashMap<String, (u32, u32)> = (0..24)
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
             .collect();
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         let nu = |n: usize| -> Option<Defaut> {
             let mut r = check(&album_de(n, 3.0), cp, &dims, &FichiersPoses::default());
             let i = r.defauts.iter().position(|d| d.regle == "dos_nu")?;
@@ -3845,7 +3685,7 @@ mod tests {
             .collect();
         let r = check(
             &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
+            crate::printer::relieur(),
             &dims,
             &FichiersPoses::default(),
         );
@@ -3855,16 +3695,11 @@ mod tests {
         assert_eq!(f.fichiers, Fichiers::Deux);
         assert_eq!(f.output_intent, "sRGB IEC61966-2.1");
         assert!(f.dos_mm.is_some());
-        // La première question d'un imprimeur qui relie du cartonné : de
-        // quelle taille est la feuille ? Les trois cotes vivaient dans le
-        // profil et n'atteignaient personne ; ici elles sortent en un nombre.
+        // De quelle taille est la feuille de couverture ?
         let dos = f.dos_mm.unwrap();
         assert_eq!(
             f.feuille_couverture_mm,
-            Some([
-                210.0 * 2.0 + dos + 5.0 * 2.0 + 24.0 * 2.0,
-                210.0 + 24.0 * 2.0
-            ])
+            Some([210.0 * 2.0 + dos + 3.0 * 2.0, 210.0 + 3.0 * 2.0])
         );
         // Et personne ne la donne à qui fabrique la sienne.
         let r = check(
@@ -3879,14 +3714,12 @@ mod tests {
     }
     /// L'incident du 08/09, rejoué. La couverture posée dans le dossier de
     /// commande était le rendu `generique` — 426 × 216, sans dos, sans rempli
-    /// — pendant que la fiche annonçait la feuille de Cloudprinter. Le prévol
+    /// — pendant que la fiche annonçait celle d'un autre imprimeur. Le prévol
     /// disait `ok: true` : il mesurait l'album contre un profil et n'avait
     /// jamais regardé les fichiers posés à côté. Quarante-quatre octets
     /// séparaient la bonne feuille de la mauvaise, sous le même nom.
     #[test]
     fn une_couverture_rendue_pour_un_autre_profil_est_bloquante() {
-        // Les 48 planches de l'album de la commande, pour que les deux
-        // feuilles soient celles du 08/09 au centième près.
         let mut a = album_de(48, 3.0);
         // La photo de `album_de` reste : une couverture sans photo bloque
         // depuis K-s1 (`couverture_vide`), et ce test regarde la géométrie.
@@ -3894,11 +3727,11 @@ mod tests {
         let dims: HashMap<String, (u32, u32)> = (0..48)
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
             .collect();
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         let gen = PrinterProfile::par_id("generique").unwrap();
 
         // La feuille que `--cover --profil generique` pose : deux panneaux et
-        // rien autour, là où le cartonné habille un carton.
+        // pas de dos, là où le relieur en attend un.
         let mauvaise = cover::geometry(&a, gen);
         let bonne = cover::geometry(&a, cp);
         assert!(
@@ -3911,8 +3744,8 @@ mod tests {
             "{}",
             mauvaise.media_h
         );
-        assert!((bonne.media_w - 490.48).abs() < 0.01, "{}", bonne.media_w);
-        assert!((bonne.media_h - 258.0).abs() < 0.01, "{}", bonne.media_h);
+        assert!((bonne.media_w - 438.48).abs() < 0.01, "{}", bonne.media_w);
+        assert!((bonne.media_h - 216.0).abs() < 0.01, "{}", bonne.media_h);
 
         let poses = FichiersPoses {
             manifeste: Manifeste::default(),
@@ -3931,10 +3764,10 @@ mod tests {
         // Les deux cotes, celle du fichier et celle attendue : sans les deux,
         // personne ne sait laquelle des deux feuilles il tient.
         assert!(d[0].cause.contains("426.00 × 216.00"), "{}", d[0].cause);
-        assert!(d[0].cause.contains("490.48 × 258.00"), "{}", d[0].cause);
+        assert!(d[0].cause.contains("438.48 × 216.00"), "{}", d[0].cause);
         // Et le remède nomme la commande qui répare.
         assert!(
-            d[0].remede.contains("--cover --profil cloudprinter"),
+            d[0].remede.contains("--cover --profil relieur"),
             "{}",
             d[0].remede
         );
@@ -3971,7 +3804,7 @@ mod tests {
         let dims: HashMap<String, (u32, u32)> = (0..48)
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
             .collect();
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         let lu = PrinterProfile::par_id("lulu").unwrap();
 
         // Une planche double de 426 × 216 : le fichier que Lulu attend.
@@ -3981,7 +3814,7 @@ mod tests {
             ..Default::default()
         };
 
-        // Chez Cloudprinter, qui relie page par page, il en faut 96.
+        // Chez le relieur, qui coupe page par page, il en faut 96.
         let r = check(&a, cp, &dims, &doubles);
         let d: Vec<&Defaut> = r
             .defauts
@@ -3993,7 +3826,7 @@ mod tests {
         assert!(d[0].cause.contains("48 page"), "{}", d[0].cause);
         assert!(d[0].cause.contains("96"), "{}", d[0].cause);
         assert!(
-            d[0].remede.contains("--print --profil cloudprinter"),
+            d[0].remede.contains("--print --profil relieur"),
             "{}",
             d[0].remede
         );
@@ -4008,11 +3841,10 @@ mod tests {
             r.defauts
         );
 
-        // Et le fichier de pages simples est le bon chez Cloudprinter : 96
-        // pages de 216 × 216.
-        let pli = imposition::pli_mm(cp);
-        let p = imposition::page_simple(&a, imposition::Cote::Droite, pli);
-        assert!((p.media_w - 216.0).abs() < 0.01, "{}", p.media_w);
+        // Et le fichier de pages simples est le bon chez le relieur : 96
+        // pages de 213 × 216.
+        let p = imposition::page_simple(&a, imposition::Cote::Droite);
+        assert!((p.media_w - 213.0).abs() < 0.01, "{}", p.media_w);
         let simples = FichiersPoses {
             interieur: pose(vec![[p.media_w, p.media_h]; 96]),
             ..Default::default()
@@ -4080,7 +3912,7 @@ mod tests {
         bas.cover.as_mut().unwrap().back_photo = photo(PositionQuatrieme::Bas);
         assert!(regles(&bas, pe).is_empty(), "une photo reste possible");
         assert!(toutes(&bas, pe, false).contains(&"quatrieme_codes_photo"));
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         assert!(!toutes(&bas, cp, false).contains(&"quatrieme_codes_photo"));
 
         // Le texte par défaut, centré dans la page, reste loin des coins ; un
@@ -4133,8 +3965,7 @@ mod tests {
 
         // Et l'intérieur de ce fournisseur-là porte ses deux feuillets de
         // couverture : 48 pages de livre et 50 dans le fichier.
-        let pli = imposition::pli_mm(pr);
-        let p = imposition::page_simple(&a, imposition::Cote::Droite, pli);
+        let p = imposition::page_simple(&a, imposition::Cote::Droite);
         let feuillet = cover::page_geometry(&a, pr, cover::Face::Premiere);
         let mut pages = vec![[feuillet.media_w, feuillet.media_h]];
         pages.extend(std::iter::repeat([p.media_w, p.media_h]).take(48));
@@ -4182,7 +4013,7 @@ mod tests {
         let dims: HashMap<String, (u32, u32)> = (0..24)
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
             .collect();
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         assert_eq!(cp.fichiers, Fichiers::Deux);
 
         let poses = FichiersPoses::lire(&dir);
@@ -4288,7 +4119,7 @@ mod tests {
     fn un_fichier_rendu_pour_un_autre_imprimeur_est_bloquant() {
         let a = album_de(24, 3.0);
         let dims = dims_de(24);
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         let empreinte = crate::export::empreinte_album(&a);
 
         let poses = FichiersPoses {
@@ -4317,9 +4148,9 @@ mod tests {
         assert!(!r.ok);
         // Les deux noms, sinon personne ne sait lequel des deux refaire.
         assert!(d[0].cause.contains("generique"), "{}", d[0].cause);
-        assert!(d[0].cause.contains("cloudprinter"), "{}", d[0].cause);
+        assert!(d[0].cause.contains("relieur"), "{}", d[0].cause);
         assert!(
-            d[0].remede.contains("--print --profil cloudprinter"),
+            d[0].remede.contains("--print --profil relieur"),
             "{}",
             d[0].remede
         );
@@ -4331,7 +4162,7 @@ mod tests {
                 octets: 4242,
             }),
             couverture: None,
-            manifeste: note(LIVRAISON_INTERIEUR, "cloudprinter", &empreinte, 4242),
+            manifeste: note(LIVRAISON_INTERIEUR, "relieur", &empreinte, 4242),
         };
         let r = check(&a, cp, &dims, &poses);
         assert!(r.ok, "{:?}", r.defauts);
@@ -4361,7 +4192,7 @@ mod tests {
     fn un_fichier_rendu_avant_une_retouche_est_perime() {
         let a = album_de(24, 3.0);
         let dims = dims_de(24);
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         let empreinte = crate::export::empreinte_album(&a);
         let pages = interieur_juste(&a, cp);
 
@@ -4375,7 +4206,7 @@ mod tests {
                 octets: 4242,
             }),
             couverture: None,
-            manifeste: note(LIVRAISON_INTERIEUR, "cloudprinter", &empreinte, 4242),
+            manifeste: note(LIVRAISON_INTERIEUR, "relieur", &empreinte, 4242),
         };
         let r = check(&apres, cp, &dims, &poses);
         assert!(
@@ -4399,7 +4230,7 @@ mod tests {
             d[0].cause
         );
         assert!(
-            d[0].remede.contains("--print --profil cloudprinter"),
+            d[0].remede.contains("--print --profil relieur"),
             "{}",
             d[0].remede
         );
@@ -4416,7 +4247,7 @@ mod tests {
                 octets: 4243,
             }),
             couverture: None,
-            manifeste: note(LIVRAISON_INTERIEUR, "cloudprinter", &empreinte, 4242),
+            manifeste: note(LIVRAISON_INTERIEUR, "relieur", &empreinte, 4242),
         };
         let r = check(&a, cp, &dims, &poses);
         let d = r
@@ -4430,6 +4261,28 @@ mod tests {
             "{}",
             d.cause
         );
+
+        // Un manifeste d'une autre version, au profil que celle-ci ne connaît
+        // pas : le fichier se refait, et la phrase ne répète pas l'identifiant.
+        let poses = FichiersPoses {
+            interieur: Some(Pose {
+                lecture: Lecture::Pages(interieur_juste(&a, cp)),
+                octets: 7,
+            }),
+            couverture: None,
+            manifeste: note(LIVRAISON_INTERIEUR, "imprimeur-parti", &empreinte, 7),
+        };
+        let r = check(&a, cp, &dims, &poses);
+        let d = r
+            .defauts
+            .iter()
+            .find(|d| d.regle == "fichier_profil")
+            .unwrap();
+        assert!(d.bloquant);
+        assert_eq!(d.phrase.cause, "fichier_profil.inconnu");
+        assert!(!serde_json::to_string(d)
+            .unwrap()
+            .contains("imprimeur-parti"));
 
         // Une entrée au manifeste sans le fichier qu'elle décrit ne dit rien :
         // il n'y a rien à envoyer, donc rien à refuser.
@@ -4449,7 +4302,7 @@ mod tests {
     fn le_manifeste_de_la_couverture_suit_la_frontiere_de_la_livraison() {
         let a = album_de(24, 3.0);
         let dims = dims_de(24);
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         let pr = PrinterProfile::par_id("prodigi").unwrap();
         let cg = cover::geometry(&a, cp);
         let empreinte = crate::export::empreinte_album(&a);
@@ -4472,7 +4325,7 @@ mod tests {
         assert!(d.bloquant);
         assert!(d.cause.contains(LIVRAISON_COUVERTURE), "{}", d.cause);
         assert!(
-            d.remede.contains("--cover --profil cloudprinter"),
+            d.remede.contains("--cover --profil relieur"),
             "{}",
             d.remede
         );
@@ -4523,12 +4376,7 @@ mod tests {
         let dims: HashMap<String, (u32, u32)> = (0..24)
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
             .collect();
-        let r = check(
-            &a,
-            PrinterProfile::par_id("cloudprinter").unwrap(),
-            &dims,
-            &poses,
-        );
+        let r = check(&a, crate::printer::relieur(), &dims, &poses);
         let d = r
             .defauts
             .iter()

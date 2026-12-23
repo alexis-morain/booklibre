@@ -131,7 +131,7 @@ export const PHRASES_EN: Record<string, string> = {
   couverture_resolution:
     "{src} would print at {ppi} ppi on the {w_mm} × {h_mm} mm cover, {imprimeur} requires {min_ppi}",
   "couverture_resolution.choisir":
-    "choose a higher-resolution photo for the cover: the sheet is larger than a page, so it needs more pixels",
+    "choose a higher-resolution photo for the cover",
   "couverture_vide.titre":
     "the cover has no photo: it would print blank, with only its title",
   "couverture_vide.dossier":
@@ -168,6 +168,8 @@ export const PHRASES_EN: Record<string, string> = {
     "{fichier}: page {page} measures {w_mm} × {h_mm} mm, {imprimeur} expects {attendu_w_mm} × {attendu_h_mm}",
   fichier_profil:
     "{fichier} was rendered for the {rendu} profile, but the file is expected by {profil} ({imprimeur}): it is another printer’s book",
+  "fichier_profil.inconnu":
+    "{fichier} was rendered for another printer, but the file is expected by {profil} ({imprimeur})",
   "fichier_perime.album":
     "{fichier} was rendered from another version of the album: fingerprint {avant} at render time, {maintenant} today",
   "fichier_perime.octets":
@@ -185,20 +187,14 @@ export const TEXTES_EN: Record<string, string> = {
     "PDF/X-4 conformance declared: fonts embedded, sRGB OutputIntent with its ICC profile, XMP and TrimBox checked at every export. The independent check available is PDF/A-2b (veraPDF), which covers the same ground; the PDF/X-4 verdict itself belongs to the printer’s own preflight.",
   "dossier de photos introuvable : la résolution effective n'a pas pu être vérifiée":
     "photo folder not found: the effective resolution could not be checked",
-  "leur documentation prévient que la main du papier et le format du carton varient d'un imprimeur à l'autre : le dos calculé ici est une moyenne":
-    "their documentation warns that paper bulk and board size vary from one printer to another: the spine calculated here is an average",
-  "et ils ont répondu qu'on ne peut ni épingler un site de production, ni interroger le dos d'un produit avant commande : l'écart se mesurera au pied à coulisse sur l'album reçu":
-    "and they answered that a production site cannot be pinned, nor a product’s spine looked up before ordering: the difference will be measured with calipers on the album received",
-  "leur zone sûre est une recommandation à fourchette, « at least 7-10 mm », donnée à propos de la couverture : les 7 mm retenus en sont le bas, et aucun de leurs deux gabarits n'en dessine une":
-    "their safe zone is a recommendation with a range, “at least 7-10 mm”, given about the cover: the 7 mm kept here is its low end, and neither of their two templates draws one",
   "aucun livre imprimé encore reçu de cet imprimeur : la rogne et le dos restent à juger sur un exemplaire":
     "no printed book received from this printer yet: the trim and the spine are still to be judged on a copy",
   "il fabrique le dos lui-même : 8 mm à 24 pages, 10 à 48, 13 à 100, 28 à 300, mesurés dans son bac à sable":
     "it makes the spine itself: 8 mm at 24 pages, 10 at 48, 13 at 100, 28 at 300, measured in its sandbox",
   "profil non testé : aucune commande passée chez eux":
     "untested profile: no order placed with them",
-  "cotes du cartonné inconnues : rempli, débord et mors sont à zéro faute de gabarit, donc la feuille sortie ici est une couverture souple à plat et non un boîtier":
-    "hardcover dimensions unknown: turn-in, overhang and hinge are zero for lack of a template, so the sheet produced here is a flat softcover, not a case",
+  "cotes du cartonné inconnues, faute de gabarit : la feuille sortie ici est une couverture souple à plat et non un boîtier":
+    "hardcover dimensions unknown, for lack of a template: the sheet produced here is a flat softcover, not a case",
   "bornes du SKU carré 210 × 210 : le 294 × 294 s'arrête à 298 pages, un autre produit aura d'autres bornes":
     "bounds of the square 210 × 210 SKU: the 294 × 294 stops at 298 pages, another product will have other bounds",
   "profil de repli, jamais commandé : l'intérieur sort désormais page par page, mais aucun album n'est encore passé par leur presse":

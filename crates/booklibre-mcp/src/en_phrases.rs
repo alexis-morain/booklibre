@@ -52,7 +52,7 @@ pub const PHRASES_EN: &[(&str, &str)] = &[
     ("sticker_inconnu", "sticker no. {n} (“{pack} / {id}”) does not exist in this Booklibre: it would not be printed"),
     ("sticker_inconnu.supprimer", "delete the sticker, or open this album with a newer Booklibre"),
     ("couverture_resolution", "{src} would print at {ppi} ppi on the {w_mm} × {h_mm} mm cover, {imprimeur} requires {min_ppi}"),
-    ("couverture_resolution.choisir", "choose a higher-resolution photo for the cover: the sheet is larger than a page, so it needs more pixels"),
+    ("couverture_resolution.choisir", "choose a higher-resolution photo for the cover"),
     ("couverture_vide.titre", "the cover has no photo: it would print blank, with only its title"),
     ("couverture_vide.dossier", "the cover has no photo: it would print blank, with only the folder’s name"),
     ("couverture_vide.choisir", "choose a photo in Cover"),
@@ -75,6 +75,7 @@ pub const PHRASES_EN: &[(&str, &str)] = &[
     ("fichier.pages", "{fichier} has {n} pages, {imprimeur} expects {attendues}"),
     ("fichier.taille", "{fichier}: page {page} measures {w_mm} × {h_mm} mm, {imprimeur} expects {attendu_w_mm} × {attendu_h_mm}"),
     ("fichier_profil", "{fichier} was rendered for the {rendu} profile, but the file is expected by {profil} ({imprimeur}): it is another printer’s book"),
+    ("fichier_profil.inconnu", "{fichier} was rendered for another printer, but the file is expected by {profil} ({imprimeur})"),
     ("fichier_perime.album", "{fichier} was rendered from another version of the album: fingerprint {avant} at render time, {maintenant} today"),
     ("fichier_perime.octets", "{fichier} is {octets} bytes, the render wrote {rendu}: the file has been replaced since"),
     ("fichier.refaire", "run {commande} --profil {profil} again to remake it, or remove it from the folder"),
@@ -92,18 +93,6 @@ pub const TEXTES_EN: &[(&str, &str)] = &[
         "photo folder not found: the effective resolution could not be checked",
     ),
     (
-        "leur documentation prévient que la main du papier et le format du carton varient d'un imprimeur à l'autre : le dos calculé ici est une moyenne",
-        "their documentation warns that paper bulk and board size vary from one printer to another: the spine calculated here is an average",
-    ),
-    (
-        "et ils ont répondu qu'on ne peut ni épingler un site de production, ni interroger le dos d'un produit avant commande : l'écart se mesurera au pied à coulisse sur l'album reçu",
-        "and they answered that a production site cannot be pinned, nor a product’s spine looked up before ordering: the difference will be measured with calipers on the album received",
-    ),
-    (
-        "leur zone sûre est une recommandation à fourchette, « at least 7-10 mm », donnée à propos de la couverture : les 7 mm retenus en sont le bas, et aucun de leurs deux gabarits n'en dessine une",
-        "their safe zone is a recommendation with a range, “at least 7-10 mm”, given about the cover: the 7 mm kept here is its low end, and neither of their two templates draws one",
-    ),
-    (
         "aucun livre imprimé encore reçu de cet imprimeur : la rogne et le dos restent à juger sur un exemplaire",
         "no printed book received from this printer yet: the trim and the spine are still to be judged on a copy",
     ),
@@ -116,8 +105,8 @@ pub const TEXTES_EN: &[(&str, &str)] = &[
         "untested profile: no order placed with them",
     ),
     (
-        "cotes du cartonné inconnues : rempli, débord et mors sont à zéro faute de gabarit, donc la feuille sortie ici est une couverture souple à plat et non un boîtier",
-        "hardcover dimensions unknown: turn-in, overhang and hinge are zero for lack of a template, so the sheet produced here is a flat softcover, not a case",
+        "cotes du cartonné inconnues, faute de gabarit : la feuille sortie ici est une couverture souple à plat et non un boîtier",
+        "hardcover dimensions unknown, for lack of a template: the sheet produced here is a flat softcover, not a case",
     ),
     (
         "bornes du SKU carré 210 × 210 : le 294 × 294 s'arrête à 298 pages, un autre produit aura d'autres bornes",

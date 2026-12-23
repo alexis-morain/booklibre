@@ -328,7 +328,7 @@ acceptés, 30 par défaut). Les noms V1 n'existent plus : la V1 n'a jamais été
 | `update_object` : taille finie et > 0 ; pli et marge n'avertissent que | serveur | `invalid_size`, avertissements |
 | `set_crop`, `set_adjustments`, `set_cover` : valeurs hors bornes refusées, pas rognées | serveur | `invalid_argument` |
 | `set_page_text` : seulement le gabarit `texte` | serveur | `not_a_text_page` |
-| `pages_simples` lu du profil d'imprimeur (`printer`, Cloudprinter par défaut) | serveur | `glued_page` |
+| `pages_simples` lu du profil d'imprimeur (`printer`, Peecho par défaut) | serveur | `glued_page` |
 
 ## Le correctif de rotation (commit « Rotation : un bloc tourné… »)
 
@@ -355,7 +355,7 @@ laissait un bloc qui en recouvrait une. Pas de migration : seules des positions 
   sur une photo, sur un texte qui déborde.
 - **21** (pack d'essai) : `add_sticker` passe par `poser_sticker`, qui refuse un identifiant inconnu et
   le pack d'essai.
-- **22** (`pages_simples`) : lu du profil d'imprimeur (`printer`, Cloudprinter par défaut).
+- **22** (`pages_simples`) : lu du profil d'imprimeur (`printer`, Peecho par défaut).
 - **9** (`insert_spread` en `isize`) : l'outil expose « après la planche N » (0 = en tête).
 
 ## Écarts nouveaux (suite de la numérotation)
@@ -453,7 +453,7 @@ l'empreinte d'`album.json` (`export::empreinte_album`) ; tout fichier d'une autr
 avec `render_into` et une transformation à nous (échelle × translation de la région × transformation
 initiale de la page), ce qui donne le zoom sans rendre la feuille entière puis la rogner : un détail de
 60 × 40 mm sort en 2000 × 1333 px sans passer par une image de 14 000 px. Le PNG n'est pas gardé.
-La couverture passe par `cover::render_cover_pdf` (profil au choix, Cloudprinter par défaut), mis en cache
+La couverture passe par `cover::render_cover_pdf` (profil au choix, Peecho par défaut), mis en cache
 sous l'empreinte et le profil ; l'encre de `export_pdf` se mesure sur `album-cover.pdf` qu'il vient
 d'écrire (800 px de large), ou, chez un imprimeur à un seul fichier, sur le rendu de la feuille à plat.
 

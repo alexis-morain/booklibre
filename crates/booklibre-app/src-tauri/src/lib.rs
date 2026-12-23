@@ -100,12 +100,11 @@ fn fermer_album(state: State<'_, AppState>) {
     changer_de_marqueur(&mut state.marque.lock().unwrap(), None);
 }
 
-/// Le dossier préparé, et ce que la commande en lit.
+/// Le dossier préparé, et ce que Commander vend de lui.
 #[derive(Clone)]
 struct Prepare {
     dossier: PathBuf,
-    /// Ce que Commander vend de lui ; rien pour un dossier préparé ailleurs.
-    vente: Option<Vente>,
+    vente: Vente,
 }
 
 /// Un livre préparé pour être commandé.
@@ -1236,10 +1235,10 @@ fn list_formats() -> Vec<FormatPreset> {
 }
 
 /// The formats the creation screen offers: those Booklibre can have printed
-/// (`commande::formats_imprimables`). The others stay with the CLI.
+/// (`printer::formats_imprimables`). The others stay with the CLI.
 #[tauri::command]
 fn formats_imprimables() -> Vec<&'static str> {
-    booklibre_core::commande::formats_imprimables()
+    booklibre_core::printer::formats_imprimables()
 }
 
 /// The creation screen's survol of a photo folder, before any composition:
@@ -1660,11 +1659,8 @@ fn nom_de_fichier_pdf(titre: &str) -> String {
     format!("{}.pdf", nom_propre(titre))
 }
 
-/// Le dossier que « Préparer » crée dans celui que la personne a choisi :
-/// `<Titre> – Cloudprinter`, le titre nettoyé comme pour un nom de PDF. Un
-/// dossier à lui, pour que les quatre fichiers ne se mêlent pas à ce que
-/// contient déjà Téléchargements, et qu'une seconde préparation remplace la
-/// première au lieu de s'empiler à côté.
+/// Le dossier d'une commande : `<Titre> – Peecho`, le titre nettoyé comme
+/// pour un nom de PDF.
 fn nom_du_dossier_prepare(titre: &str, imprimeur: &str) -> String {
     format!("{} – {imprimeur}", nom_propre(titre))
 }
@@ -2044,7 +2040,7 @@ async fn export_pdf(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let profil = printer_profile(&profil)?;
+    let profil = printer_profile(&profil);
     let nom = nom_de_fichier_pdf(&titre);
     let telechargements = app.path().download_dir().ok();
     let choisi = {
@@ -2140,95 +2136,19 @@ async fn export_pdf(
     .map_err(|e| e.to_string())?
 }
 
-/// Ce que « Préparer » rend à la fenêtre : le nom du dossier (jamais son
+/// Ce que la préparation d'une commande rend à la fenêtre : le nom du dossier (jamais son
 /// chemin), les fichiers posés et le prévol relu sur eux.
 #[derive(Serialize)]
 struct Preparation {
     dossier: String,
     fichiers: Vec<String>,
     rapport: booklibre_core::prevol::PrevolReport,
-    /// Préparé par « Faire imprimer » : le parcours de commande s'ouvre de
-    /// lui-même.
-    commande: bool,
-    /// Le dos proposé, quand le livre se prépare pour être commandé.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    dos: Option<DosPropose>,
+    dos: DosPropose,
 }
 
-/// La boîte native qui choisit un dossier, ouverte sur les Téléchargements ;
-/// `None` quand on la ferme.
-#[cfg(desktop)]
-async fn choisir_un_dossier(
-    app: &tauri::AppHandle,
-    titre: String,
-) -> Result<Option<PathBuf>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    let telechargements = app.path().download_dir().ok();
-    let app = app.clone();
-    let choisi = tauri::async_runtime::spawn_blocking(move || {
-        let mut boite = app.dialog().file().set_title(&titre);
-        if let Some(d) = telechargements {
-            boite = boite.set_directory(d);
-        }
-        boite.blocking_pick_folder()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    choisi
-        .map(|c| {
-            c.into_path()
-                .map_err(|e| format!("dossier illisible : {e}"))
-        })
-        .transpose()
-}
-
-/// Le greffon de dialogue ne choisit pas de dossier sur l'iPhone ; l'export
-/// y passera par la feuille de partage (i5).
-#[cfg(mobile)]
-async fn choisir_un_dossier(
-    _app: &tauri::AppHandle,
-    _titre: String,
-) -> Result<Option<PathBuf>, String> {
-    Err("préparer un dossier : pas encore sur l'iPhone".into())
-}
-
-/// Prépare le dossier de la commande : la boîte native choisit un dossier,
-/// l'app y crée `<Titre> – <Imprimeur>` et y écrit l'intérieur, la
-/// couverture, leur `export.json` et `fiche.txt` (`export::preparer`, la
-/// même fonction que `--preparer`), puis relit le prévol sur ces fichiers et
-/// ouvre le dossier dans le Finder. Vide quand la boîte est fermée.
-///
-/// Comme `export_pdf`, la destination se demande ici et jamais au front :
-/// rien de ce que la fenêtre envoie ne devient un chemin.
-#[tauri::command]
-async fn preparer_dossier(
-    app: tauri::AppHandle,
-    titre: String,
-    profil: String,
-    state: State<'_, AppState>,
-) -> Result<Option<Preparation>, String> {
-    let dir = {
-        let guard = state.open.lock().unwrap();
-        guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
-    };
-    let profil = printer_profile(&profil)?;
-    let nom = nom_du_dossier_prepare(&titre, profil.nom);
-    let titre_boite = format!("Où préparer le dossier pour {}", profil.nom);
-    let Some(choisi) = choisir_un_dossier(&app, titre_boite).await? else {
-        return Ok(None);
-    };
-    let dest = choisi.join(&nom);
-    let p = preparer_dans(&app, &state, dir, profil, dest.clone(), nom, None).await?;
-    // Le dossier s'ouvre de lui-même : c'est là que la personne va prendre
-    // les deux fichiers pour la commande. Un échec d'ouverture ne défait pas
-    // ce qui est écrit.
-    let _ = ouvrir_dossier(&dest);
-    Ok(Some(p))
-}
-
-/// Le PDF du livre choisi dans Commander : le même dossier que
-/// `preparer_dossier`, sans boîte et sans Finder, contrôlé avec les bornes et
-/// le dos de cette finition. Il s'écrit dans
+/// Le PDF du livre choisi dans Commander (`export::preparer`, la même
+/// fonction que `--preparer`), contrôlé avec les bornes et le dos de cette
+/// finition, la progression en `export:progress`. Il s'écrit dans
 /// `<données>/commandes/<Titre> – Peecho`, qui remplace la préparation
 /// précédente (`dossier_pour_commande`) ; le chemin reste dans `AppState`,
 /// et la fenêtre n'en reçoit que le nom.
@@ -2249,7 +2169,57 @@ async fn preparer_pour_commande(
             .ok_or("livre")?;
     let dest = dossier_pour_commande(&donnees(&app)?, &titre, livre.profil.nom)?;
     let nom = nom_du_dossier_prepare(&titre, livre.profil.nom);
-    preparer_dans(&app, &state, dir, &livre.profil, dest, nom, Some(livre)).await
+    let profil = &livre.profil;
+    state.cancel_export.store(false, Ordering::Relaxed);
+    let flag = state.cancel_export.clone();
+    let emetteur = app.clone();
+    let ecrit = dest.clone();
+    let (p, dos) = tauri::async_runtime::spawn_blocking(move || {
+        booklibre_core::log::line(&format!("préparation du dossier, profil {}", profil.id));
+        let album = booklibre_core::portable::lire(&dir).map_err(|e| format!("{e:#}"))?;
+        let pages = profil.pages_fichier(album.spreads.len() * 2);
+        let dos = DosPropose {
+            porte: profil.dos_mesure.is_none_or(|d| d.porte_titre(pages)),
+            dos: booklibre_core::cover::dos_fourni(&album, profil),
+        };
+        booklibre_core::export::preparer(
+            &dir,
+            profil,
+            &ecrit,
+            &|line| {
+                let _ = emetteur.emit("export:progress", line);
+            },
+            &move || flag.load(Ordering::Relaxed),
+        )
+        .map(|p| (p, dos))
+        .map_err(|e| {
+            booklibre_core::log::line(&format!("préparation en échec : {e:#}"));
+            format!("{e:#}")
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    booklibre_core::log::line("dossier préparé");
+    let fiche = &p.rapport.fiche;
+    let vente = Vente {
+        livre,
+        pages: u32::try_from(fiche.pages_interieur).unwrap_or(0),
+        pages_fichier: u32::try_from(fiche.pages_fichier).unwrap_or(0),
+        hauteur_mm: fiche.format_page_mm[1],
+        ok: p.rapport.ok,
+        dos: dos.clone(),
+        acquittement: p.rapport.acquittement.clone(),
+    };
+    *state.prepare.lock().unwrap() = Some(Prepare {
+        dossier: dest,
+        vente,
+    });
+    Ok(Preparation {
+        dossier: nom,
+        fichiers: p.fichiers,
+        rapport: p.rapport,
+        dos,
+    })
 }
 
 /// Où « Faire imprimer » écrit : `<données>/commandes/<nom>`, après avoir
@@ -2277,89 +2247,6 @@ fn dossier_pour_commande(donnees: &Path, titre: &str, imprimeur: &str) -> Result
     std::fs::create_dir_all(&commandes)
         .map_err(|e| format!("création de {} : {e}", commandes.display()))?;
     Ok(commandes.join(nom))
-}
-
-/// Ce que les deux préparations partagent : `export::preparer` dans `dest`,
-/// la progression en `export:progress`, puis le dossier retenu dans
-/// `AppState` pour Commander et « Montrer le dossier ».
-async fn preparer_dans(
-    app: &tauri::AppHandle,
-    state: &State<'_, AppState>,
-    dir: PathBuf,
-    profil: &'static booklibre_core::printer::PrinterProfile,
-    dest: PathBuf,
-    nom: String,
-    livre: Option<&'static booklibre_core::livres::Livre>,
-) -> Result<Preparation, String> {
-    state.cancel_export.store(false, Ordering::Relaxed);
-    let flag = state.cancel_export.clone();
-    let emetteur = app.clone();
-    let ecrit = dest.clone();
-    let (p, dos) = tauri::async_runtime::spawn_blocking(move || {
-        booklibre_core::log::line(&format!("préparation du dossier, profil {}", profil.id));
-        let dos = livre
-            .map(|_| {
-                let album = booklibre_core::portable::lire(&dir)?;
-                let pages = profil.pages_fichier(album.spreads.len() * 2);
-                anyhow::Ok(DosPropose {
-                    porte: profil.dos_mesure.is_none_or(|d| d.porte_titre(pages)),
-                    dos: booklibre_core::cover::dos_fourni(&album, profil),
-                })
-            })
-            .transpose()
-            .map_err(|e| format!("{e:#}"))?;
-        booklibre_core::export::preparer(
-            &dir,
-            profil,
-            &ecrit,
-            &|line| {
-                let _ = emetteur.emit("export:progress", line);
-            },
-            &move || flag.load(Ordering::Relaxed),
-        )
-        .map(|p| (p, dos))
-        .map_err(|e| {
-            booklibre_core::log::line(&format!("préparation en échec : {e:#}"));
-            format!("{e:#}")
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    booklibre_core::log::line("dossier préparé");
-    let fiche = &p.rapport.fiche;
-    let vente = livre.zip(dos.clone()).map(|(livre, dos)| Vente {
-        livre,
-        pages: u32::try_from(fiche.pages_interieur).unwrap_or(0),
-        pages_fichier: u32::try_from(fiche.pages_fichier).unwrap_or(0),
-        hauteur_mm: fiche.format_page_mm[1],
-        ok: p.rapport.ok,
-        dos,
-        acquittement: p.rapport.acquittement.clone(),
-    });
-    *state.prepare.lock().unwrap() = Some(Prepare {
-        dossier: dest,
-        vente,
-    });
-    Ok(Preparation {
-        dossier: nom,
-        fichiers: p.fichiers,
-        rapport: p.rapport,
-        commande: livre.is_some(),
-        dos,
-    })
-}
-
-/// Rouvre le dernier dossier préparé. Le chemin est celui que l'app a écrit,
-/// jamais un que la fenêtre envoie.
-#[tauri::command]
-fn montrer_dossier_prepare(state: State<'_, AppState>) -> Result<(), String> {
-    let dest = state
-        .prepare
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or("aucun dossier préparé")?;
-    ouvrir_dossier(&dest.dossier)
 }
 
 /// Ouvre un dossier dans le gestionnaire de fichiers du système.
@@ -2416,9 +2303,12 @@ fn list_printers() -> &'static [booklibre_core::printer::PrinterProfile] {
     booklibre_core::printer::PrinterProfile::tous()
 }
 
-fn printer_profile(id: &str) -> Result<&'static booklibre_core::printer::PrinterProfile, String> {
-    booklibre_core::printer::PrinterProfile::par_id(id)
-        .ok_or_else(|| format!("profil imprimeur inconnu : {id}"))
+/// Le profil de cet identifiant, ou celui par défaut quand le moteur ne le
+/// connaît pas (plus) : un album ou une fenêtre d'une autre version s'exporte
+/// quand même.
+fn printer_profile(id: &str) -> &'static booklibre_core::printer::PrinterProfile {
+    use booklibre_core::printer::PrinterProfile;
+    PrinterProfile::par_id(id).unwrap_or_else(PrinterProfile::defaut)
 }
 
 /// What the report panel cannot know by itself: version, platform, the
@@ -2628,53 +2518,10 @@ async fn relais_attente(email: String, pays: String, langue: String) -> Result<(
     .map_err(|_| "reseau".to_string())?
 }
 
-// ---- Les tarifs, pendant la construction (1.1-f) ---------------------------
-//
-// Un GET nu vers le Worker des tarifs, parti d'ici comme les appels au relais.
-// La fenêtre ne l'appelle qu'après « Par Booklibre » (`impression.ts`) ; la
-// version App Store n'a ni la question ni l'appel, et le binaire n'en porte
-// pas l'adresse (`mas.sh` le vérifie).
-
-/// Ce build sait-il lire des tarifs ? Sans réseau : c'est ce qui décide si la
-/// question « Comment l'imprimer ? » se pose.
-#[tauri::command]
-fn tarifs_offerts() -> bool {
-    #[cfg(feature = "mas")]
-    return false;
-    #[cfg(not(feature = "mas"))]
-    booklibre_core::tarifs::TARIFS_URL.is_some()
-}
-
-/// La table des tarifs, ou `None` sans Worker compilé. Une panne, un refus ou
-/// un instantané périmé sont des erreurs : la fenêtre n'affiche alors aucun
-/// prix.
-#[tauri::command]
-async fn tarifs_lire() -> Result<Option<booklibre_core::tarifs::Tarifs>, String> {
-    #[cfg(feature = "mas")]
-    return Ok(None);
-    #[cfg(not(feature = "mas"))]
-    {
-        let Some(base) = booklibre_core::tarifs::TARIFS_URL else {
-            return Ok(None);
-        };
-        tauri::async_runtime::spawn_blocking(move || {
-            let maintenant = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs() as i64);
-            let reseau = booklibre_core::relais::Reseau::default();
-            booklibre_core::tarifs::lire(base, &reseau, maintenant)
-                .map(Some)
-                .map_err(|e| e.to_string())
-        })
-        .await
-        .map_err(|e| e.to_string())?
-    }
-}
-
 /// Le livre préparé pour Commander.
 fn vente(state: &State<'_, AppState>) -> Result<(PathBuf, Vente), String> {
     let p = state.prepare.lock().unwrap().clone();
-    p.and_then(|p| Some((p.dossier, p.vente?)))
+    p.map(|p| (p.dossier, p.vente))
         .ok_or_else(|| "aucun livre préparé".into())
 }
 
@@ -3016,7 +2863,7 @@ async fn render_cover_preview(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let profil = printer_profile(&profil)?;
+    let profil = printer_profile(&profil);
     tauri::async_runtime::spawn_blocking(move || {
         let out = dir.join(APERCU_COUVERTURE);
         booklibre_core::cover::render_cover_pdf(&dir, profil, &out)
@@ -3345,7 +3192,7 @@ fn reveal_data_dir(app: tauri::AppHandle) -> Result<(), String> {
 ///
 /// L'album seul (`prevol_album`), jamais les PDF restés à côté : la fenêtre
 /// n'envoie que le dossier qu'elle prépare, et c'est là qu'ils se jugent
-/// (`preparer_dossier`, par `prevol_dossier`). `finition` : le livre qu'on
+/// (`preparer_pour_commande`, par `prevol_dossier`). `finition` : le livre qu'on
 /// commande, dont les bornes et le dos remplacent ceux du profil.
 #[tauri::command]
 async fn preflight(
@@ -3363,7 +3210,7 @@ async fn preflight(
     });
     let profil = match livre {
         Some(l) => &l.profil,
-        None => printer_profile(&profil)?,
+        None => printer_profile(&profil),
     };
     tauri::async_runtime::spawn_blocking(move || booklibre_core::prevol::prevol_album(&dir, profil))
         .await
@@ -3395,7 +3242,7 @@ async fn bascule_album(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
-    let profil = printer_profile(&profil)?;
+    let profil = printer_profile(&profil);
     let trim = booklibre_core::model::Size { w, h };
     tauri::async_runtime::spawn_blocking(move || {
         booklibre_core::bascule::bascule_dossier(&dir, trim, profil, false)
@@ -3620,9 +3467,7 @@ pub fn run() {
             album_ouverture,
             render_pdf,
             export_pdf,
-            preparer_dossier,
             preparer_pour_commande,
-            montrer_dossier_prepare,
             list_formats,
             formats_imprimables,
             survol_dossier,
@@ -3661,8 +3506,6 @@ pub fn run() {
             relais_prix,
             verifier_dos,
             relais_attente,
-            tarifs_offerts,
-            tarifs_lire,
             relais_creer,
             relais_envoyer,
             ouvrir_paiement,
@@ -4150,22 +3993,28 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[test]
+    fn un_imprimeur_inconnu_retombe_sur_celui_par_defaut() {
+        assert_eq!(
+            printer_profile("un-imprimeur-d-ailleurs").id,
+            booklibre_core::printer::PROFIL_DEFAUT
+        );
+        assert_eq!(printer_profile("lulu").id, "lulu");
+    }
+
     /// Le dossier préparé porte le titre et l'imprimeur, nettoyés de la même
     /// façon qu'un nom de PDF : un titre ne crée jamais un sous-dossier.
     #[test]
     fn le_dossier_prepare_porte_le_titre_et_l_imprimeur() {
         assert_eq!(
-            nom_du_dossier_prepare("Corse 2013", "Cloudprinter"),
-            "Corse 2013 – Cloudprinter"
+            nom_du_dossier_prepare("Corse 2013", "Peecho"),
+            "Corse 2013 – Peecho"
         );
         assert_eq!(
-            nom_du_dossier_prepare(" Été / mer ", "Cloudprinter"),
-            "Été - mer – Cloudprinter"
+            nom_du_dossier_prepare(" Été / mer ", "Peecho"),
+            "Été - mer – Peecho"
         );
-        assert_eq!(
-            nom_du_dossier_prepare("", "Cloudprinter"),
-            "album – Cloudprinter"
-        );
+        assert_eq!(nom_du_dossier_prepare("", "Peecho"), "album – Peecho");
     }
 
     /// « Faire imprimer » écrit dans `<données>/commandes/<nom>`, et nulle
@@ -4180,7 +4029,7 @@ mod tests {
         std::fs::create_dir_all(&donnees).unwrap();
         let commandes = donnees.join("commandes");
         for titre in ["Corse 2013", "..", "../../etc", "/", "a/b\\c:d", "", " . "] {
-            let dest = dossier_pour_commande(&donnees, titre, "Cloudprinter").unwrap();
+            let dest = dossier_pour_commande(&donnees, titre, "Peecho").unwrap();
             assert_eq!(
                 dest.parent(),
                 Some(commandes.as_path()),
@@ -4196,16 +4045,16 @@ mod tests {
         }
 
         // Une préparation d'avant, sous un autre titre, avec ses fichiers.
-        let vieille = commandes.join("Mauritanie – Cloudprinter");
+        let vieille = commandes.join("Mauritanie – Peecho");
         std::fs::create_dir_all(&vieille).unwrap();
         std::fs::write(vieille.join("album-print.pdf"), b"vieux").unwrap();
-        let meme = commandes.join("Corse 2013 – Cloudprinter");
+        let meme = commandes.join("Corse 2013 – Peecho");
         std::fs::create_dir_all(&meme).unwrap();
         std::fs::write(meme.join("album-cover.pdf"), b"vieux").unwrap();
         // Ce qui vit à côté de `commandes` n'est pas à elle.
         std::fs::write(donnees.join("commande.json"), b"{}").unwrap();
 
-        let dest = dossier_pour_commande(&donnees, "Corse 2013", "Cloudprinter").unwrap();
+        let dest = dossier_pour_commande(&donnees, "Corse 2013", "Peecho").unwrap();
         assert_eq!(dest, meme);
         assert!(!vieille.exists(), "la préparation d'un autre titre reste");
         assert!(

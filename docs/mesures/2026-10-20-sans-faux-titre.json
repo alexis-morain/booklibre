@@ -1,8 +1,8 @@
 {
   "date": "2026-10-20",
   "session": "1.1-d",
-  "objet": "Album neuf sans faux-titre : la première planche ne porte rien sur sa page gauche (collée dans la couverture chez Cloudprinter), le reste du livre est celui d'hier.",
-  "methode": "booklibre --depuis-fiches crates/colophon-core/fiches/<jeu>.json, SOURCE_DATE_EPOCH=1760000000 ; « avant » = --garde (le Composer ne force rien quand il y a un faux-titre, donc la composition d'hier), « après » = le défaut. Prévol : --prevol --profil cloudprinter --sans-fichiers. Audit : --audit.",
+  "objet": "Album neuf sans faux-titre : la première planche ne porte rien sur sa page gauche (collée dans la couverture chez l'imprimeur d'alors), le reste du livre est celui d'hier.",
+  "methode": "booklibre --depuis-fiches crates/colophon-core/fiches/<jeu>.json, SOURCE_DATE_EPOCH=1760000000 ; « avant » = --garde (le Composer ne force rien quand il y a un faux-titre, donc la composition d'hier), « après » = le défaut. Prévol : --prevol --profil <imprimeur d'alors> --sans-fichiers. Audit : --audit.",
   "preuve_inversee": {
     "corse-2013": {
       "planches_avant": 54,
@@ -20,7 +20,7 @@
       },
       "planches_suivantes_differentes": 0,
       "autres_champs_differents": [],
-      "prevol_cloudprinter_apres": []
+      "prevol_imprimeur_d_alors_apres": []
     },
     "mauritanie-2019": {
       "planches_avant": 59,
@@ -38,7 +38,7 @@
       },
       "planches_suivantes_differentes": 0,
       "autres_champs_differents": [],
-      "prevol_cloudprinter_apres": []
+      "prevol_imprimeur_d_alors_apres": []
     },
     "random-2024": {
       "planches_avant": 52,
@@ -56,7 +56,7 @@
       },
       "planches_suivantes_differentes": 0,
       "autres_champs_differents": [],
-      "prevol_cloudprinter_apres": []
+      "prevol_imprimeur_d_alors_apres": []
     }
   },
   "formats": {

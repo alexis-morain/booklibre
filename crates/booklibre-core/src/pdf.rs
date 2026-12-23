@@ -1038,9 +1038,6 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
                         "ext": p.bleed_mm.exterieur,
                         "haut": p.bleed_mm.haut,
                         "bas": p.bleed_mm.bas,
-                        "rempli": p.rempli_mm,
-                        "debord": p.debord_mm,
-                        "mors": p.mors_mm,
                         "fichiers": p.fichiers,
                     },
                     "sheet": [c.media_w, c.media_h],
@@ -1138,8 +1135,8 @@ fn caption_candidates(g: &SpreadGeometry) -> [Point; 4] {
     // 5 mm from the media edge comes back from the press 5 mm minus the bleed
     // from the cut, and every supplier's safe zone rejects it. Anchored here,
     // the baseline clears half the margin — 7,00 mm on five formats, 6,75 on
-    // `portrait-20x25`, whose margin is 13,5 — which lands exactly on
-    // Cloudprinter's 7 and short of Prodigi's 10 and Lulu's 12,7. Their
+    // `portrait-20x25`, whose margin is 13,5 — short of
+    // Peecho's and Prodigi's 10 and of Lulu's 12,7. Their
     // preflight says so, as a warning: a supplier's preference is not a defect
     // of the file, and the number that would move all three is this one, in a
     // wave of its own.
@@ -1228,11 +1225,10 @@ pub fn caption_height_of(
 }
 
 /// Share of the margin kept between a chapter caption and the trimmed edge.
-/// 7 mm on a 210 mm page: clear of Cloudprinter's 5 mm safe zone, the
-/// supplier the album is composed for. Stricter fallbacks (Prodigi at 10,
-/// Lulu at 12.7) are flagged by their own preflight instead: composing for
-/// the strictest profile of all would push every caption into the middle of
-/// the page.
+/// 7 mm on a 210 mm page: clear of a trimming tolerance, short of the zone
+/// the suppliers keep (Peecho and Prodigi 10, Lulu 12.7). Their preflight
+/// warns instead: composing for the strictest profile of all would push every
+/// caption into the middle of the page.
 pub const CAPTION_SAFE: f64 = 0.5;
 
 /// Photo captions: 7 pt, baseline this far under the slot's bottom edge.
@@ -2055,8 +2051,7 @@ impl PdfWriter {
     ///
     /// The album is composed exactly as it always was: the scene is the same
     /// scene, and [`crate::imposition`] cuts it. What lands here is the half
-    /// that belongs on this sheet, in the sheet's own coordinates, with the
-    /// fold bleed already added to whatever photograph runs to the fold.
+    /// that belongs on this sheet, in the sheet's own coordinates.
     pub fn add_page_simple(
         &mut self,
         album: &Album,
@@ -2065,10 +2060,9 @@ impl PdfWriter {
         cote: crate::imposition::Cote,
         profil: &crate::printer::PrinterProfile,
     ) -> Result<()> {
-        let pli_mm = crate::imposition::pli_mm(profil);
         let scene = self.scene_de(spread);
-        let objets = crate::imposition::page(&scene, cote, &self.geom, pli_mm);
-        let f = crate::imposition::page_simple(album, cote, pli_mm);
+        let objets = crate::imposition::page(&scene, cote, &self.geom);
+        let f = crate::imposition::page_simple(album, cote);
         let fonds = Fonds::page(spread, cote, [f.media_w, f.media_h]);
         let (mut content, xobjects) = self.dessiner(&objets, assets, &spread.objets, &fonds);
         // À la rogne exacte, la page est dessinée comme ailleurs puis glissée
@@ -3590,7 +3584,7 @@ mod tests {
     }
 
     /// Une imposition page par page : chaque page porte son aplat, sur toute
-    /// sa feuille — fond perdu du pli compris —, et son encre suit son fond.
+    /// sa feuille, et son encre suit son fond.
     #[test]
     fn en_pages_simples_chaque_page_porte_son_aplat_et_son_encre() {
         use crate::imposition::{page_simple, Cote};
@@ -3602,15 +3596,13 @@ mod tests {
         let stamp =
             chrono::TimeZone::with_ymd_and_hms(&chrono::Local, 2026, 11, 29, 11, 0, 0).unwrap();
         let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
-        let cp = crate::printer::PrinterProfile::par_id("cloudprinter").unwrap();
-        let pli_mm = 3.0;
-        assert_eq!(crate::imposition::pli_mm(cp), pli_mm);
+        let cp = crate::printer::PrinterProfile::par_id("prodigi").unwrap();
         for cote in [Cote::Gauche, Cote::Droite] {
             w.add_page_simple(&album, &album.spreads[0], &[], cote, cp)
                 .unwrap();
         }
         let (flux, _) = ecrit_et_relit(w);
-        let f = page_simple(&album, Cote::Gauche, pli_mm);
+        let f = page_simple(&album, Cote::Gauche);
         let (feuille, haut) = (f.media_w * MM_TO_PT, f.media_h * MM_TO_PT);
         for (i, (rgb, encre_attendue)) in [
             ([0.0; 3], encre(crate::cover::PAPER)),
@@ -3626,7 +3618,7 @@ mod tests {
             assert_eq!(aplats.len(), 1, "page {i} : {}", flux[i]);
             let a = &aplats[0];
             assert_eq!(a.rgb, rgb);
-            assert_eq!(a.x, 0.0, "toute la feuille, pli compris");
+            assert_eq!(a.x, 0.0, "toute la feuille");
             assert!(
                 a.w >= feuille && a.w - feuille < 0.02,
                 "{} contre {feuille}",

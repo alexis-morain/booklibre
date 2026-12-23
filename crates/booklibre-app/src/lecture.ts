@@ -51,21 +51,14 @@ export type Decoupe = { x: number; y: number; w: number; h: number };
  * feuille : le panneau avant, plus le fond perdu de l'album en haut, en bas et
  * au bord extérieur — si bien qu'il a exactement la forme d'une demi-planche
  * du PDF d'intérieur, et que le plat qui tourne se pose sur la page de droite
- * sans changer de taille. Ce qui se replie sur le carton (rempli, débord)
- * reste hors de la découpe ; la découpe reste dans la feuille.
+ * sans changer de taille. La découpe reste dans la feuille.
  */
 export function decoupeAvant(
   feuille: CoverSheet,
-  profil: {
-    bleed_mm: { haut: number; bas: number };
-    rempli_mm?: number;
-    debord_mm?: number;
-  },
+  profil: { bleed_mm: { haut: number; bas: number } },
   bleed: number,
 ): Decoupe {
-  const carton = (profil.rempli_mm ?? 0) + (profil.debord_mm ?? 0);
-  const haut = profil.bleed_mm.haut + carton;
-  const bas = profil.bleed_mm.bas + carton;
+  const { haut, bas } = profil.bleed_mm;
   const [x0, largeur] = feuille.front;
   const x1 = Math.min(feuille.w, x0 + largeur + bleed);
   const y0 = Math.max(0, haut - bleed);

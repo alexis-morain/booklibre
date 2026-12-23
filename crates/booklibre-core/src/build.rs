@@ -1239,7 +1239,7 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
 
         // La couverture, quand personne n'en a encore choisi. Sans elle,
         // `cover.rs` retombe sur le nom du dossier sans photo : c'est la
-        // planche blanche partie chez Cloudprinter le 21/09, 0,12 % d'encre.
+        // planche blanche partie à l'impression le 21/09, 0,12 % d'encre.
         // Une photo du livre, le titre de l'album, les dates de la page de
         // garde ; une main la change dans Couverture, et la recomposition
         // porte ensuite la sienne (`opts.cover`).
@@ -2255,9 +2255,8 @@ fn destinations(
 /// Avant tout cela, le plancher : une photo qui tomberait sous les 250 ppi
 /// sur la feuille de couverture d'un des profils ne se propose pas, et le
 /// quartile se compte sur celles qui restent. « Jamais de résolution sous
-/// 250 ppi » est une décision du projet, et la feuille cartonnée est la plus
-/// grande image du livre : sans ce filtre, corse-2013 en A4 portrait sortait
-/// une couverture à 221 ppi chez Cloudprinter. Quand aucune ne passe, la
+/// 250 ppi » est une décision du projet, et la couverture est la plus
+/// grande image du livre. Quand aucune ne passe, la
 /// règle s'applique à toutes, et le prévol le dira.
 ///
 /// `photos` porte, pour chaque photo du livre, sa source, sa note, ses
@@ -2856,7 +2855,7 @@ mod tests {
         }
     }
 
-    /// A tiny but valid JPEG: decodes fine, prints terribly. Striped so two
+    /// A tiny but valid JPEG: decodes fine, prints terribly. Banded so two
     /// of them never read as twins.
     fn petit_jpeg(path: &Path, seed: u32) {
         let img = image::RgbImage::from_fn(80, 80, |x, y| {
@@ -2997,17 +2996,17 @@ mod tests {
             model::point_from_room(r.w / r.h, ratio, avant, 1.0)
         };
         let souple = pour("generique");
-        let boitier = pour("cloudprinter");
+        let exacte = pour("peecho");
         assert!(
             (focal[0] - souple[0]).abs() < 1e-12 && (focal[1] - souple[1]).abs() < 1e-12,
             "{focal:?} au lieu de {souple:?}"
         );
-        let ecart = (souple[0] - boitier[0])
+        let ecart = (souple[0] - exacte[0])
             .abs()
-            .max((souple[1] - boitier[1]).abs());
+            .max((souple[1] - exacte[1]).abs());
         assert!(
             ecart > 1e-3,
-            "les deux profils rendent le même point : la sonde ne mord plus ({souple:?} vs {boitier:?})"
+            "les deux profils rendent le même point : la sonde ne mord plus ({souple:?} vs {exacte:?})"
         );
     }
 
@@ -3559,7 +3558,7 @@ mod tests {
     /// tiny grid: an 8 × 8 board of pseudo-random colour cells. Two boards
     /// from two seeds land ~32 dHash bits apart, beyond every duplicate
     /// threshold including the composer's own 24-bit rule. Anything with
-    /// repeated structure (stripes, bands) collapses to the same hash.
+    /// repeated structure (lines, bands) collapses to the same hash.
     /// Files are stamped an hour apart so they are not one burst.
     fn jpeg_imprimable(path: &Path, seed: u32) {
         jpeg_de(path, seed, 2000);
@@ -3991,12 +3990,12 @@ mod tests {
     /// Un album neuf n'a pas de faux-titre (1.1-d), et sa page 1 ne porte
     /// aucune photo : sa première planche est vide, la moitié gauche — collée
     /// dans la couverture chez qui relie page par page — comme la droite, et
-    /// le prévol de Cloudprinter n'a rien à en dire. Les faits que portait le faux-titre
+    /// le prévol n'a rien à en dire. Les faits que portait le faux-titre
     /// restent sur le colophon, et la couverture les lit dans les faits.
     ///
     /// Le prévol entier à zéro se mesure sur les jeux de référence : un
     /// dossier synthétique de douze photos n'a ni les 24 pages ni la
-    /// définition de couverture de Cloudprinter, et ces deux refus-là ne
+    /// définition de couverture d'un vrai livre, et ces deux refus-là ne
     /// disent rien de la première planche.
     #[test]
     fn un_album_neuf_s_ouvre_sur_une_page_blanche_et_le_prevol_est_a_zero() {
@@ -4041,7 +4040,7 @@ mod tests {
             "la couverture lit ses dates dans les faits, pas sur une planche"
         );
 
-        let cp = crate::printer::PrinterProfile::par_id("cloudprinter").unwrap();
+        let cp = crate::printer::relieur();
         let r = crate::prevol::prevol_album(&out, cp).unwrap();
         let propres_au_jeu = ["pagination", "couverture_resolution"];
         let reste: Vec<_> = r

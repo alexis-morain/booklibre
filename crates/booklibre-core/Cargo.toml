@@ -19,7 +19,6 @@ serde.workspace = true
 serde_json.workspace = true
 walkdir.workspace = true
 ureq.workspace = true
-rusty-s3.workspace = true
 jiff.workspace = true
 # Le jeton du pont vers l'app (`pont`) : l'aléa du système. Déjà dans le
 # Cargo.lock (0.3, MIT OR Apache-2.0) : aucune licence neuve.

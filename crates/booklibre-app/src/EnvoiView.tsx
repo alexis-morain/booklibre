@@ -37,16 +37,13 @@ import {
   Printer,
   PrevolReport,
   listFormats,
-  montrerDossierPrepare,
   openReportUrl,
   preflight,
 } from "./bridge";
 import {
-  PROFIL_COMMANDE,
   PROFIL_ENVOI,
   PROFIL_LIBRE,
   Porte,
-  actionEnvoi,
   ActionDefaut,
   Destination,
   actionsDefaut,
@@ -55,10 +52,11 @@ import {
   pagesEnClair,
   verdictPret,
   destinationDe,
+  formatDe,
   formatEnCm,
   imprimeurAffiche,
   libelleDestination,
-  phrasePreparation,
+  pagesDuLivre,
   phraseSimple,
   porteOuverte,
   portesOffertes,
@@ -66,7 +64,6 @@ import {
 } from "./envoi";
 import { type Finition, type LivreOuvert, type Relais, livresDuFormat, livresPour, nomFinition } from "./commande";
 import { t } from "./i18n";
-import { formatDe, pagesDuLivre } from "./impression";
 import { Livre3D } from "./Livre3D";
 import { PaletteFond } from "./PaletteFond";
 import { LazyThumb } from "./TriView";
@@ -95,15 +92,12 @@ export type EnvoiViewProps = {
   onRetirer: (planche: number, cell: number) => void;
   /** Aucune photo à proposer à la place : « Remplacer » ne s'offre pas. */
   reserveVide: boolean;
-  /** Le PDF sans contrainte : un fichier, où la boîte le pose. */
+  /** Ce format n'a que le PDF sans contrainte (`exportSeul`). */
+  exportSeul: boolean;
+  /** Un fichier, où la boîte le pose. */
   onExport: () => void;
-  /** Chez qui relie deux fichiers : le dossier, dans une boîte. */
-  onPrepare: () => void;
   /** Le PDF d'une commande, sans boîte ; null s'il n'a pas pu s'écrire. */
   onPreparerLivre: (finition: Finition) => Promise<Preparation | null>;
-  /** Ce que la dernière préparation de la porte PDF a écrit et ce que le
-   *  contrôle relu en dit. Null tant que rien n'a été préparé. */
-  preparation: Preparation | null;
   exporting: boolean;
   /** A print PDF was written for this album: the verdict form is offered. */
   exporte: boolean;
@@ -166,7 +160,7 @@ export function EnvoiView(props: EnvoiViewProps) {
 
   // Sous la porte Booklibre, le contrôle est celui du livre qu'on commande.
   const pourCommande = porteOuverte(porte, relais, profil) === "booklibre" && finition !== null;
-  const controle = pourCommande ? PROFIL_COMMANDE : profil;
+  const controle = pourCommande ? PROFIL_ENVOI : profil;
   const reliure = pourCommande ? finition : null;
 
   // Re-run on every profile change, on every arrival, and the moment the
@@ -253,10 +247,9 @@ export function EnvoiPage(props: EnvoiPageProps) {
     onRemplacer,
     onRetirer,
     reserveVide,
+    exportSeul,
     onExport,
-    onPrepare,
     onPreparerLivre,
-    preparation,
     exporting,
     exporte,
     colophonPossible,
@@ -289,7 +282,6 @@ export function EnvoiPage(props: EnvoiPageProps) {
   const libre = profil === PROFIL_LIBRE;
   const offertes = portesOffertes(relais);
   const ouverte = porteOuverte(porte, relais, profil);
-  const action = chosen ? actionEnvoi(chosen) : null;
   const choisir = (p: Porte) => {
     onPorte(p);
     // Le PDF sans contrainte ne se commande pas.
@@ -300,7 +292,6 @@ export function EnvoiPage(props: EnvoiPageProps) {
   // demande une confirmation qui les nomme ; une commande, une case cochée.
   const pagesSous = report?.acquittement ?? [];
   const bouton = boutonEnvoi(report?.ok === true, pagesSous);
-  const lancer = () => (action?.prepare ? onPrepare() : onExport());
   // Un défaut dont le geste est une case de « Pages de début et de fin »
   // ouvre ce repli : on ne cache pas ce qu'une ligne demande de décocher.
   const pagesOuvertes = (report?.defauts ?? []).some((d) => destinationDe(d) === "ici");
@@ -308,15 +299,8 @@ export function EnvoiPage(props: EnvoiPageProps) {
   // Un format que Peecho n'imprime pas : dit, avec les deux portes de sortie.
   const invendable = ouverte === "booklibre" && !indisponible && format !== null && finition === null;
   const papier = ouverte === "booklibre" && finition ? nomFinition(finition) : null;
-  // Ce que chaque destination fait d'un clic. « Préparer à nouveau » ne
-  // s'offre que sous le dossier préparé : les fichiers ne se jugent plus
-  // ailleurs, et avant lui le bouton du bas est déjà la porte.
-  const gestes = (preparer?: () => void): Gestes => ({
-    planche: onJump,
-    couverture: onCouverture,
-    format: onFormat,
-    preparer,
-  });
+  // Ce que chaque destination fait d'un clic.
+  const gestes: Gestes = { planche: onJump, couverture: onCouverture, format: onFormat };
   const ligne = (d: Defaut, key: string) => {
     const actions = actionsDefaut(d, album, reserveVide);
     return actions.length > 0 ? (
@@ -329,7 +313,7 @@ export function EnvoiPage(props: EnvoiPageProps) {
         onRetirer={onRetirer}
       />
     ) : (
-      <DefautLigne key={key} d={d} gestes={gestes()} />
+      <DefautLigne key={key} d={d} gestes={gestes} />
     );
   };
 
@@ -387,10 +371,12 @@ export function EnvoiPage(props: EnvoiPageProps) {
           )}
           {ouverte === "pdf" && libre && (
             <p className="envoi-libre">
-              {t("envoi.libre.tete")}{" "}
-              <button className="link" onClick={() => onProfil(PROFIL_ENVOI)}>
-                {t("envoi.libre.retour")}
-              </button>
+              {t(exportSeul ? "envoi.libre.format" : "envoi.libre.tete")}{" "}
+              {!exportSeul && (
+                <button className="link" onClick={() => onProfil(PROFIL_ENVOI)}>
+                  {t("envoi.libre.retour")}
+                </button>
+              )}
             </p>
           )}
         </section>
@@ -420,11 +406,11 @@ export function EnvoiPage(props: EnvoiPageProps) {
           ) : ouverte === "pdf" ? (
             <button
               className="envoi-exporter"
-              onClick={bouton.confirmer ? () => onConfirmation(true) : lancer}
-              disabled={exporting || !bouton.actif || !action}
-              title={report?.ok ? action?.titre : t("envoi.exporter.bloque")}
+              onClick={bouton.confirmer ? () => onConfirmation(true) : onExport}
+              disabled={exporting || !bouton.actif || !chosen}
+              title={t(report?.ok ? "envoi.exporter.titre" : "envoi.exporter.bloque")}
             >
-              {exporting ? t("envoi.exporter.rendu") : (action?.texte ?? t("envoi.telecharger"))}
+              {t(exporting ? "envoi.exporter.rendu" : "envoi.telecharger")}
             </button>
           ) : null}
           {confirmation && (
@@ -435,7 +421,7 @@ export function EnvoiPage(props: EnvoiPageProps) {
                   className="envoi-exporter"
                   onClick={() => {
                     onConfirmation(false);
-                    lancer();
+                    onExport();
                   }}
                 >
                   {t("envoi.confirmer.oui")}
@@ -445,25 +431,6 @@ export function EnvoiPage(props: EnvoiPageProps) {
                 </button>
               </div>
             </Dialogue>
-          )}
-          {ouverte === "pdf" && preparation && action?.prepare && (
-            <div className="envoi-prepare">
-              <p className={preparation.rapport.ok ? "envoi-prepare-ok" : "envoi-prepare-ko"}>
-                {phrasePreparation(preparation)}
-              </p>
-              {preparation.rapport.defauts.some((d) => d.bloquant) && (
-                <div className="envoi-defauts">
-                  {preparation.rapport.defauts
-                    .filter((d) => d.bloquant)
-                    .map((d, i) => (
-                      <DefautLigne key={i} d={d} gestes={gestes(onPrepare)} />
-                    ))}
-                </div>
-              )}
-              <button className="link" onClick={() => void montrerDossierPrepare()}>
-                {t("envoi.prepare.montrer")}
-              </button>
-            </div>
           )}
           <CommandeView
             offre={ouverte === "booklibre" && !indisponible && finition !== null}
@@ -628,7 +595,6 @@ function PourLesImprimeurs({ report, chosen }: { report: PrevolReport; chosen: P
               haut: mm(report.fiche.fond_perdu_mm.haut),
               bas: mm(report.fiche.fond_perdu_mm.bas),
               ext: mm(report.fiche.fond_perdu_mm.exterieur),
-              dos: mm(report.fiche.fond_perdu_mm.dos),
             })}
           </Ligne>
           <Ligne k={t("envoi.fiche.zone")}>{t("envoi.fiche.zone.v", { mm: mm(report.fiche.zone_sure_mm) })}</Ligne>
@@ -697,8 +663,6 @@ type Gestes = {
   planche: (n: number) => void;
   couverture: (choisir: boolean) => void;
   format: () => void;
-  /** Absent hors du dossier préparé. */
-  preparer?: () => void;
 };
 
 /** Le bouton d'une destination, ou rien quand le geste est ailleurs sur cet
@@ -716,8 +680,6 @@ function GesteDefaut({ d, dest, gestes }: { d: Defaut; dest: Destination | null;
         : bouton(t("envoi.geste.couverture"), () => gestes.couverture(false));
     case "format":
       return bouton(t("envoi.geste.format"), gestes.format);
-    case "preparer":
-      return gestes.preparer ? bouton(t("envoi.geste.preparer"), gestes.preparer) : null;
     default:
       return null;
   }

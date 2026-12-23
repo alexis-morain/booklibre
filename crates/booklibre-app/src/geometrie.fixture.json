@@ -41,120 +41,6 @@
     {
       "panels": [
         [
-          24.0,
-          210.0
-        ],
-        [
-          251.62,
-          210.0
-        ]
-      ],
-      "photo": [
-        239.0,
-        258.0
-      ],
-      "profil": "cloudprinter",
-      "profil_cotes": {
-        "bas": 3.0,
-        "debord": 3.0,
-        "dos": {
-          "certitude": "confirme",
-          "constante_mm": 6.0,
-          "mm_par_feuille": 0.135,
-          "mode": "calcule"
-        },
-        "ext": 3.0,
-        "fichiers": "deux",
-        "haut": 3.0,
-        "mors": 5.0,
-        "rempli": 18.0
-      },
-      "sheet": [
-        485.62,
-        258.0
-      ],
-      "spine": 7.62,
-      "spreads": 12
-    },
-    {
-      "panels": [
-        [
-          24.0,
-          210.0
-        ],
-        [
-          256.48,
-          210.0
-        ]
-      ],
-      "photo": [
-        239.00000000000003,
-        258.0
-      ],
-      "profil": "cloudprinter",
-      "profil_cotes": {
-        "bas": 3.0,
-        "debord": 3.0,
-        "dos": {
-          "certitude": "confirme",
-          "constante_mm": 6.0,
-          "mm_par_feuille": 0.135,
-          "mode": "calcule"
-        },
-        "ext": 3.0,
-        "fichiers": "deux",
-        "haut": 3.0,
-        "mors": 5.0,
-        "rempli": 18.0
-      },
-      "sheet": [
-        490.48,
-        258.0
-      ],
-      "spine": 12.48,
-      "spreads": 48
-    },
-    {
-      "panels": [
-        [
-          24.0,
-          210.0
-        ],
-        [
-          262.96,
-          210.0
-        ]
-      ],
-      "photo": [
-        239.0,
-        258.0
-      ],
-      "profil": "cloudprinter",
-      "profil_cotes": {
-        "bas": 3.0,
-        "debord": 3.0,
-        "dos": {
-          "certitude": "confirme",
-          "constante_mm": 6.0,
-          "mm_par_feuille": 0.135,
-          "mode": "calcule"
-        },
-        "ext": 3.0,
-        "fichiers": "deux",
-        "haut": 3.0,
-        "mors": 5.0,
-        "rempli": 18.0
-      },
-      "sheet": [
-        496.96,
-        258.0
-      ],
-      "spine": 18.96,
-      "spreads": 96
-    },
-    {
-      "panels": [
-        [
           0.0,
           210.0
         ],
@@ -170,15 +56,12 @@
       "profil": "prodigi",
       "profil_cotes": {
         "bas": 0.0,
-        "debord": 0.0,
         "dos": {
           "mode": "fourni"
         },
         "ext": 0.0,
         "fichiers": "un",
-        "haut": 0.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 0.0
       },
       "sheet": [
         420.0,
@@ -205,15 +88,12 @@
       "profil": "prodigi",
       "profil_cotes": {
         "bas": 0.0,
-        "debord": 0.0,
         "dos": {
           "mode": "fourni"
         },
         "ext": 0.0,
         "fichiers": "un",
-        "haut": 0.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 0.0
       },
       "sheet": [
         420.0,
@@ -240,15 +120,12 @@
       "profil": "prodigi",
       "profil_cotes": {
         "bas": 0.0,
-        "debord": 0.0,
         "dos": {
           "mode": "fourni"
         },
         "ext": 0.0,
         "fichiers": "un",
-        "haut": 0.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 0.0
       },
       "sheet": [
         420.0,
@@ -275,15 +152,12 @@
       "profil": "peecho",
       "profil_cotes": {
         "bas": 0.0,
-        "debord": 0.0,
         "dos": {
           "mode": "fourni"
         },
         "ext": 0.0,
         "fichiers": "un",
-        "haut": 0.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 0.0
       },
       "sheet": [
         420.0,
@@ -310,15 +184,12 @@
       "profil": "peecho",
       "profil_cotes": {
         "bas": 0.0,
-        "debord": 0.0,
         "dos": {
           "mode": "fourni"
         },
         "ext": 0.0,
         "fichiers": "un",
-        "haut": 0.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 0.0
       },
       "sheet": [
         420.0,
@@ -345,15 +216,12 @@
       "profil": "peecho",
       "profil_cotes": {
         "bas": 0.0,
-        "debord": 0.0,
         "dos": {
           "mode": "fourni"
         },
         "ext": 0.0,
         "fichiers": "un",
-        "haut": 0.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 0.0
       },
       "sheet": [
         420.0,
@@ -380,7 +248,6 @@
       "profil": "lulu",
       "profil_cotes": {
         "bas": 3.0,
-        "debord": 0.0,
         "dos": {
           "certitude": "provisoire",
           "constante_mm": 0.0,
@@ -389,9 +256,7 @@
         },
         "ext": 3.0,
         "fichiers": "deux",
-        "haut": 3.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 3.0
       },
       "sheet": [
         428.4,
@@ -418,7 +283,6 @@
       "profil": "lulu",
       "profil_cotes": {
         "bas": 3.0,
-        "debord": 0.0,
         "dos": {
           "certitude": "provisoire",
           "constante_mm": 0.0,
@@ -427,9 +291,7 @@
         },
         "ext": 3.0,
         "fichiers": "deux",
-        "haut": 3.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 3.0
       },
       "sheet": [
         435.6,
@@ -456,7 +318,6 @@
       "profil": "lulu",
       "profil_cotes": {
         "bas": 3.0,
-        "debord": 0.0,
         "dos": {
           "certitude": "provisoire",
           "constante_mm": 0.0,
@@ -465,9 +326,7 @@
         },
         "ext": 3.0,
         "fichiers": "deux",
-        "haut": 3.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 3.0
       },
       "sheet": [
         445.2,
@@ -494,15 +353,12 @@
       "profil": "generique",
       "profil_cotes": {
         "bas": 3.0,
-        "debord": 0.0,
         "dos": {
           "mode": "fourni"
         },
         "ext": 3.0,
         "fichiers": "un",
-        "haut": 3.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 3.0
       },
       "sheet": [
         426.0,
@@ -529,15 +385,12 @@
       "profil": "generique",
       "profil_cotes": {
         "bas": 3.0,
-        "debord": 0.0,
         "dos": {
           "mode": "fourni"
         },
         "ext": 3.0,
         "fichiers": "un",
-        "haut": 3.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 3.0
       },
       "sheet": [
         426.0,
@@ -564,15 +417,12 @@
       "profil": "generique",
       "profil_cotes": {
         "bas": 3.0,
-        "debord": 0.0,
         "dos": {
           "mode": "fourni"
         },
         "ext": 3.0,
         "fichiers": "un",
-        "haut": 3.0,
-        "mors": 0.0,
-        "rempli": 0.0
+        "haut": 3.0
       },
       "sheet": [
         426.0,

@@ -9,7 +9,6 @@
 /// Les commandes du parcours Commander, de la préparation au suivi.
 const COMMANDER: &[&str] = &[
     "preparer_pour_commande",
-    "montrer_dossier_prepare",
     "relais_livres",
     "relais_prix",
     "verifier_dos",
@@ -90,23 +89,6 @@ fn le_handler_de_l_edition_app_store_porte_commander() {
             lignes[entree - 1].trim(),
             HORS_STORE,
             "{nom} dans generate_handler!"
-        );
-    }
-}
-
-/// Les tarifs restent hors du Store (C59) : la question « Comment
-/// l'imprimer ? » et l'appel au Worker n'y existent pas, et `mas.sh` refuse
-/// un binaire qui porte son adresse.
-#[test]
-fn les_tarifs_restent_hors_de_l_edition_app_store() {
-    let lignes = source();
-    for nom in ["tarifs_offerts", "tarifs_lire"] {
-        let i = definition(&lignes, nom);
-        assert!(
-            corps(&lignes, i)
-                .iter()
-                .any(|l| l.trim() == r#"#[cfg(feature = "mas")]"#),
-            "{nom} doit rester muet dans l'édition App Store"
         );
     }
 }

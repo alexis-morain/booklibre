@@ -92,9 +92,6 @@ export type Dump = {
       ext: number;
       haut: number;
       bas: number;
-      rempli: number;
-      debord: number;
-      mors: number;
       fichiers: "un" | "deux";
     };
     sheet: [number, number];

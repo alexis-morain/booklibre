@@ -178,15 +178,14 @@ printer, or older than the album's last change, blocks too. A file that is
 not there says nothing.
 
 ```bash
-booklibre --prevol --profil cloudprinter -o my-album
+booklibre --prevol --profil peecho -o my-album
 ```
 
-Four profiles ship with the command line: Cloudprinter, Prodigi, Lulu, and a
+Four profiles ship with the command line: Peecho, Prodigi, Lulu, and a
 generic one for the shop down the road. They disagree on bleed, on file count
 and on colour space, which is exactly why the profile is data and not a rule
-in the code. In the app, Send prepares a folder for Cloudprinter (interior,
-cover, `export.json`, and a sheet of what the order form asks for), or writes
-one plain PDF for any other shop.
+in the code. In the app, Send writes the PDF for Peecho, or one plain PDF with
+bleed for any other shop.
 
 The app can also have the book printed: Send → Order quotes it for the countries
 the relay opens, uploads one PDF, and opens Peecho's checkout page in your
@@ -198,10 +197,9 @@ when, is in [SECURITY.md](SECURITY.md).
 The album is always composed as spreads — nothing crosses the fold, and the
 editor shows two facing pages — but the export writes whatever shape the
 profile asks for. A shop that imposes spreads gets them whole. A binder that
-reads one PDF page as one page of the book, as Cloudprinter and Prodigi do,
-gets the interior cut in two on the way out, with the bleed it wants at the
-fold, a blank page one, and a blank verso closing the block. Same
-album, same book, two files.
+reads one PDF page as one page of the book, as Peecho and Prodigi do, gets the
+interior cut in two on the way out, with a blank page one and a blank verso
+closing the block. Same album, same book, two shapes.
 
 ## Privacy
 
@@ -216,12 +214,10 @@ identifier. Nothing is downloaded or installed without a click, and
 Preferences turns the check off. For an application distributed outside any
 store, that question is how a fix reaches you, which is why it ships on.
 
-Two more requests happen only if you ask for them, in the macOS and Windows
-builds: if you choose to print through Booklibre, the app reads the price
-table from prices.booklibre.app once each time it opens; if you order the
-book, it sends the album's two PDFs to the relay at api.booklibre.app, which
-passes them to the printer and deletes them within 30 days. The Mac App Store
-version has neither. [SECURITY.md](SECURITY.md) lists every request.
+One more goes when you open Send, in a build that carries the relay: the app
+asks api.booklibre.app which books and countries are open, with nothing of
+your album. If you then order the book, it sends one PDF to that relay, which
+Peecho fetches to print it. [SECURITY.md](SECURITY.md) lists every request.
 
 Everything else is offline. Booklibre reads your photographs and never modifies
 them. The album lives in a single readable `album.json` you can repair with a
@@ -345,10 +341,9 @@ from source, but nobody has verified the app there yet, and a report either
 way would be a welcome contribution.
 
 **Can it do CMYK, layflat, hard covers?**
-Not CMYK, not layflat. Colour space and binding options live in the printer
-profile, so they arrive one profile at a time, when a real print shop demands
-them. The Cloudprinter profile renders the flat cover sheet of its hardcover,
-spine and board wrap included.
+Not CMYK: colour space lives in the printer profile, so it arrives when a real
+print shop demands it. Hardcover and layflat come through Send → Order, where
+the printer binds the book and makes the spine.
 
 ## Reporting a problem
 

@@ -118,6 +118,11 @@
       "profil",
       "imprimeur"
     ],
+    "fichier_profil.inconnu": [
+      "fichier",
+      "profil",
+      "imprimeur"
+    ],
     "fond_perdu": [
       "album_mm",
       "imprimeur",
@@ -257,15 +262,10 @@
     "zone_sure"
   ],
   "reserves": {
-    "cloudprinter": [
-      "leur documentation prévient que la main du papier et le format du carton varient d'un imprimeur à l'autre : le dos calculé ici est une moyenne",
-      "et ils ont répondu qu'on ne peut ni épingler un site de production, ni interroger le dos d'un produit avant commande : l'écart se mesurera au pied à coulisse sur l'album reçu",
-      "leur zone sûre est une recommandation à fourchette, « at least 7-10 mm », donnée à propos de la couverture : les 7 mm retenus en sont le bas, et aucun de leurs deux gabarits n'en dessine une"
-    ],
     "generique": [],
     "lulu": [
       "profil non testé : aucune commande passée chez eux",
-      "cotes du cartonné inconnues : rempli, débord et mors sont à zéro faute de gabarit, donc la feuille sortie ici est une couverture souple à plat et non un boîtier"
+      "cotes du cartonné inconnues, faute de gabarit : la feuille sortie ici est une couverture souple à plat et non un boîtier"
     ],
     "peecho": [
       "aucun livre imprimé encore reçu de cet imprimeur : la rogne et le dos restent à juger sur un exemplaire",

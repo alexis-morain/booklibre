@@ -842,7 +842,7 @@ mod tests {
             dir.join(FICHIER),
             format!(
                 r#"{{"intentions": [{{"id": "a", "secret": "{SECRET}", "mode": "sandbox",
-                    "date": "2026-10-10", "etat": "attente_paiement", "niveau": "cp_ground"}}]}}"#
+                    "date": "2026-10-10", "etat": "attente_paiement"}}]}}"#
             ),
         )
         .unwrap();
@@ -854,6 +854,26 @@ mod tests {
         })
         .unwrap();
         assert_eq!(Stock::lire(&dir).unwrap().livres.len(), 1);
+    }
+
+    #[test]
+    fn une_ancienne_commande_n_efface_pas_les_neuves_du_meme_fichier() {
+        let dir = donnees("mele", vec![a_payer("b")]);
+        let f = dir.join(FICHIER);
+        let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
+        v["intentions"] = serde_json::json!([{"id": "a", "etat": "attente_paiement"}]);
+        std::fs::write(&f, v.to_string()).unwrap();
+        let ids = || {
+            let s = Stock::lire(&dir).unwrap();
+            s.livres.into_iter().map(|c| c.id).collect::<Vec<_>>()
+        };
+        assert_eq!(ids(), ["b"]);
+        modifier(&Mutex::new(()), &dir, |s| {
+            s.livres.push(gardee("c", "attente_fichier"));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(ids(), ["b", "c"]);
     }
 
     #[test]

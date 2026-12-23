@@ -181,7 +181,7 @@ These hold for every tool and are the only place they are written down.
   for a spread that left the album.
 - **Printer profile.** Tools that need one (`preflight`, `export_pdf`, and the `printer` argument
   of the object tools, which decides whether the left page of spread 1 is glued inside the
-  cover) default to `cloudprinter`, like the preflight.
+  cover) default to `peecho`, like the preflight.
 - **The PDF is the reference.** `view_spread` and `view_cover` show the page rasterised from the PDF the engine writes (the real render); `export_pdf` writes the book itself. `view_spread` with `mode: "mockup"` is a quick sketch.
 
 ## Tools (52)
@@ -197,7 +197,7 @@ These hold for every tool and are the only place they are written down.
 | `view_album` | The whole album, or a range (`from`, `to`), as one contact sheet: reduced mockups four to a row, each numbered; 24 spreads per image, `page` picks the next image. Fast; `view_spread` shows the real page. |
 | `find_photos` | Photos by shooting date (`date_from`, `date_to`, YYYY-MM-DD), file name, caption or chapter title (filters combine); each hit says `where`: `{spread, slot}` or `{reserve: true}`. |
 | `view_cover` | A PNG of the whole cover sheet, flat (back cover, spine, front), as the printer receives it, with `cover_ink_percent`, `front_ink_percent`, `back_ink_percent` and the `cover_nearly_blank` warning. |
-| `preflight` | The preflight against a printer profile (`cloudprinter` by default; `peecho`, `prodigi`, `lulu`, `generique`): `defects` with `rule`, `blocking`, `spread`, `slot`, `cause`, `remedy` (in English; the remedies are worded for the app's screens). |
+| `preflight` | The preflight against a printer profile (`peecho` by default; `prodigi`, `lulu`, `generique`): `defects` with `rule`, `blocking`, `spread`, `slot`, `cause`, `remedy` (in English; the remedies are worded for the app's screens). |
 | `list_reserve` | The photos the album does not show, with the reason (left out by the composition, or `removed_by_hand`, read from the thumbnails and from the original composition, so it works without `thumbs.json`); with `spread`, the reserve ranked for that spread. |
 | `list_layouts` | What `change_layout` accepts for a spread: by default layouts with as many cells as photos, best fit first (`betrayal` 0 is perfect); `include_smaller` adds the ones that drop photos. Each layout says how many photos it puts on the left and right page (`left_page_photos`, `right_page_photos`, `pages_without_photo`). |
 | `list_decor` | The stickers and ornaments `add_sticker` and `add_ornament` take, with their themes. |
@@ -302,7 +302,7 @@ starts with `REAL RENDER` or `MOCKUP`.
 - **What is rendered.** One spread, not the album, as a one-page PDF with the photos downscaled to
   150 dpi (300 dpi when you pass `zoom`). The whole sheet is shown, never cut in two pages, whatever
   the printer's profile. `view_cover` renders the flat cover sheet of the printer profile
-  (`cloudprinter` by default), at the engine's 300 dpi, spine included.
+  (`peecho` by default), at the engine's 300 dpi, spine included.
 - **Cache.** The PDFs are kept in `.booklibre-mcp/cache/` inside the album folder, under the
   fingerprint of `album.json` (the engine's, the one that ignores `version` and `root`): an edit
   invalidates them all, so the folder holds one state at a time. The first look at a spread takes a
