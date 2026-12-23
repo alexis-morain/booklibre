@@ -2,6 +2,7 @@
 // Only the Tauri shell writes real paths; the browser harness's « __dev__ »
 // album never enters the list.
 
+import { surIphone } from "./iphone";
 import { RecentAlbum } from "./menu";
 import { lireCle } from "./stockage";
 
@@ -39,10 +40,16 @@ export function forgetRecent(id: string): RecentAlbum[] {
   return list;
 }
 
+/** iOS change l'adresse du conteneur à chaque installation : là-bas, tous les
+ *  albums sont dans un seul dossier, et leur nom suffit à les reconnaître. */
+export function memeAlbum(a: string, b: string, iphone = surIphone): boolean {
+  return iphone ? albumId(a) === albumId(b) : a === b;
+}
+
 export function pushRecent(entry: RecentAlbum): RecentAlbum[] {
   const list = [
     entry,
-    ...readRecents().filter((r) => r.dir !== entry.dir),
+    ...readRecents().filter((r) => !memeAlbum(r.dir, entry.dir)),
   ].slice(0, CAP);
   try {
     localStorage.setItem(KEY, JSON.stringify(list));

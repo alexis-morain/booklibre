@@ -4,6 +4,8 @@
 
 #[cfg(not(feature = "mas"))]
 mod apercu;
+#[cfg(target_os = "ios")]
+mod arrivage;
 mod commande;
 mod photos;
 // Le pont et le serveur MCP n'existent que sur ordinateur (i2) : sur
@@ -275,6 +277,10 @@ fn open_album(path: String, state: State<'_, AppState>) -> Result<OpenedAlbum, S
 /// de la même séance (recomposition, dossier revu) : la copie reste celle
 /// d'avant ces gestes-là.
 fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<OpenedAlbum, String> {
+    // Un album récent de l'iPhone nomme le conteneur d'avant la mise à jour.
+    let path = booklibre_core::maison::chemin_actuel(Path::new(&path))
+        .to_string_lossy()
+        .into_owned();
     // Sous le bac à sable, l'accès aux photos s'ouvre avant toute lecture, et
     // reste ouvert tant que l'album l'est. Ailleurs, `ouvrir` ne fait rien.
     let acces = signet::ouvrir(&dossier_de_l_album(Path::new(&path)));
@@ -1364,6 +1370,8 @@ async fn build_album_from_folder(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<BuiltAlbum, String> {
+    #[cfg(target_os = "ios")]
+    let _composition = arrivage::COMPOSITION.lock().await;
     let langue = langue_de(&langue)?;
     let theme = match theme {
         None => None,
@@ -1377,6 +1385,8 @@ async fn build_album_from_folder(
     let photos = PathBuf::from(&photos_dir);
     let racine = photos.clone();
     let out = album_out_dir(&app, &photos)?;
+    #[cfg(target_os = "ios")]
+    let neuf = !out.exists();
     let title = title
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty());
@@ -1440,6 +1450,18 @@ async fn build_album_from_folder(
     .map_err(|e| e.to_string())?
     .map_err(|e| {
         booklibre_core::log::line(&format!("composition en échec : {e:#}"));
+        // Annulée ou en échec, elle ne laisse rien sur l'iPhone, même arrêtée
+        // après l'écriture d'`album.json` : cet album-là n'a été montré à
+        // personne. `dossier_libre` garantit qu'aucun album n'était là ; un
+        // dossier d'avant garde ce qu'il portait d'autre.
+        #[cfg(target_os = "ios")]
+        let _ = if neuf {
+            std::fs::remove_dir_all(&out)
+        } else {
+            // `lieu.json` aussi : seul, il ferait croire que ces photos ont un album.
+            let _ = std::fs::remove_file(out.join("lieu.json"));
+            std::fs::remove_file(out.join("album.json"))
+        };
         format!("{e:#}")
     })?;
 
@@ -1449,6 +1471,9 @@ async fn build_album_from_folder(
     if let Err(e) = signet::poser(&out, &racine) {
         booklibre_core::log::line(&format!("marque-page : {e}"));
     }
+    // Les photos copiées sur l'iPhone ont leur album : plus rien ne les ôte.
+    #[cfg(target_os = "ios")]
+    booklibre_core::arrivage::adopter(&racine);
     let opened = open_album(out.to_string_lossy().to_string(), state)?;
     Ok(BuiltAlbum {
         opened,
@@ -1521,6 +1546,8 @@ async fn recompose_album(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<OpenedAlbum, String> {
+    #[cfg(target_os = "ios")]
+    let _composition = arrivage::COMPOSITION.lock().await;
     let langue = langue_de(&langue)?;
     let densite = match densite {
         None => None,
@@ -3543,6 +3570,8 @@ pub fn run() {
     // tient la vie de l'app (i2).
     #[cfg(desktop)]
     let constructeur = constructeur.plugin(tauri_plugin_process::init());
+    #[cfg(target_os = "ios")]
+    let constructeur = constructeur.plugin(booklibre_photos_ios::init());
     constructeur
         .setup(|app| {
             // L'updater, hors de la version App Store : la règle 2.4.5(vii)
@@ -3678,6 +3707,16 @@ pub fn run() {
             photos_demander,
             photos_dossier_propose,
             photos_importer,
+            #[cfg(target_os = "ios")]
+            arrivage::arrivage_choisir,
+            #[cfg(target_os = "ios")]
+            arrivage::arrivage_reprendre,
+            #[cfg(target_os = "ios")]
+            arrivage::composition_attendre,
+            #[cfg(target_os = "ios")]
+            arrivage::arrivage_annuler,
+            #[cfg(target_os = "ios")]
+            arrivage::arrivage_abandonner,
             voyage_chiffres,
             originaux_etat,
             originaux_remplacer,
@@ -4339,6 +4378,26 @@ mod tests {
         assert!(fichier("capabilities/maj.json").contains("\"updater:default\""));
         assert!(fichier("build.rs").contains("\"./capabilities/default*.json\""));
         assert!(!"maj.json".starts_with("default"));
+    }
+
+    /// Xcode 27 rend locale, en release seulement, une entrée `@_cdecl` qui
+    /// n'est pas `public` : le Rust ne la trouve plus au lien. Les essais au
+    /// simulateur et la CI construisent en debug et ne le voient pas.
+    #[test]
+    fn les_entrees_swift_du_greffon_sont_publiques() {
+        let swift = include_str!("../plugins/photos-ios/ios/Sources/PhotosIos.swift");
+        let lignes: Vec<&str> = swift.lines().collect();
+        let entrees: Vec<usize> = (0..lignes.len())
+            .filter(|&i| lignes[i].trim_start().starts_with("@_cdecl("))
+            .collect();
+        assert!(!entrees.is_empty(), "plus aucune entrée @_cdecl");
+        for i in entrees {
+            assert!(
+                lignes[i + 1].trim_start().starts_with("public func "),
+                "entrée non publique : {}",
+                lignes[i + 1]
+            );
+        }
     }
 
     /// L'iPhone (i2) n'a ni updater ni plugin process : les capacités qui les

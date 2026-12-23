@@ -1,0 +1,19 @@
+[package]
+# Le sélecteur de photos de l'iPhone (i3). Un greffon Tauri local, jamais
+# publié : Tauri 2 n'accroche du Swift à une app que par cette forme. Vide
+# sur ordinateur, où l'app n'en dépend pas.
+name = "booklibre-photos-ios"
+description = "Booklibre: the iPhone photo picker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+links = "booklibre-photos-ios"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+serde.workspace = true
+tauri = { version = "2", features = [] }

@@ -7328,3 +7328,423 @@ button.envoi-defaut-ou:focus-visible {
     opacity: 0.35;
   }
 }
+
+/* ---- l'iPhone (i3) -------------------------------------------------------
+   La racine prend la taille de texte choisie dans Réglages : 1 rem = 17 pt
+   par défaut, 28 en AX1, 40 en AX3, et tout ce bloc est en `rem`. Les autres
+   écrans restent en pixels jusqu'à i4. Les seuils de taille passent par une
+   requête de conteneur : la largeur, mesurée en caractères. */
+html.iphone {
+  font: -apple-system-body;
+  -webkit-text-size-adjust: 100%;
+}
+
+.iphone-ecran {
+  container-type: inline-size;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+}
+.iphone-ecran p {
+  margin: 0 0 12px;
+}
+.iphone-nav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+}
+.iphone-nav-titre {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  text-align: right;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.iphone-nav-bouton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-ctl);
+}
+.app-main > .iphone-retour {
+  flex: none;
+  align-self: flex-start;
+}
+.iphone-corps {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 20px 24px;
+}
+.iphone-bas {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+.iphone-bas > p {
+  margin: 0;
+}
+.iphone-titre {
+  margin: 4px 0 6px;
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  outline: none;
+}
+.iphone-titre.grand {
+  margin-bottom: 20px;
+  font-size: 2rem;
+}
+.iphone-accroche {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+  line-height: 1.25;
+}
+.iphone-section {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.iphone-doux,
+.iphone-note {
+  color: var(--ink-muted);
+}
+.iphone-note {
+  font-size: 0.8rem;
+}
+.iphone-cta {
+  width: 100%;
+  min-height: 50px;
+  padding: 8px 16px;
+  border-radius: var(--r-ctl);
+  background: var(--action);
+  color: var(--on-action);
+  font-weight: 600;
+}
+.iphone-cta:active {
+  background: var(--action-hover);
+}
+.iphone-lien {
+  min-height: 44px;
+  color: var(--link);
+}
+.iphone-cta:disabled,
+.iphone-lien:disabled {
+  opacity: 0.4;
+}
+.iphone-panne,
+.iphone-absentes,
+.iphone-encart {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--r-ctl);
+  font-size: 0.9rem;
+}
+.iphone-corps > .fault {
+  margin-bottom: 16px;
+}
+.iphone-panne {
+  background: var(--error-tint);
+}
+.iphone-encart {
+  background: var(--wash);
+}
+.iphone-absentes {
+  padding: 0 14px;
+  background: var(--qual);
+  color: var(--qual-ink);
+}
+.iphone-absentes summary {
+  padding: 12px 0;
+  min-height: 44px;
+  font-weight: 600;
+}
+.iphone-absentes ul {
+  margin: 0;
+  padding: 0 0 12px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+/* Les radios natifs portent l'état et les flèches ; on dessine le reste. */
+.iphone-format,
+.iphone-theme {
+  position: relative;
+}
+.iphone-format input,
+.iphone-theme input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+.iphone-format:has(:focus-visible),
+.iphone-theme:has(:focus-visible) {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+  border-radius: var(--r-ctl);
+}
+.iphone-formats {
+  /* Le plus grand côté des formats dessinés. */
+  --cote: 3.6rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.iphone-format {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.iphone-format-place {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: var(--cote);
+  height: var(--cote);
+}
+.iphone-format-page {
+  display: block;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--field-border);
+}
+.iphone-format-nom {
+  max-width: 4rem;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  text-align: center;
+}
+.iphone-format:has(:checked) .iphone-format-page {
+  box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink);
+}
+.iphone-format:has(:checked) .iphone-format-nom,
+.iphone-theme:has(:checked) .iphone-theme-nom {
+  color: var(--ink);
+  font-weight: 600;
+}
+.iphone-formats-note {
+  margin-top: 8px !important;
+}
+.iphone-theme {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 0;
+}
+.iphone-theme + .iphone-theme {
+  border-top: 1px solid var(--line);
+}
+.iphone-theme-vignette {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  background: var(--paper);
+}
+.iphone-theme-vignette img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.iphone-theme-vignette.carnet img {
+  width: 72%;
+  height: 68%;
+  margin: 15% 14%;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+  transform: rotate(-5deg);
+}
+.iphone-theme-texte {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.iphone-rond {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--field-border);
+}
+.iphone-theme:has(:checked) .iphone-rond {
+  box-shadow: inset 0 0 0 7px var(--action);
+}
+
+.iphone-sous {
+  margin-bottom: 20px !important;
+}
+.iphone-jauge-rail {
+  height: 6px;
+  margin-bottom: 10px;
+  border-radius: 3px;
+  background: var(--action-tint);
+  overflow: hidden;
+}
+.iphone-jauge-rail i {
+  display: block;
+  height: 100%;
+  background: var(--action);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .iphone-jauge-rail i {
+    transition: width 200ms ease-out;
+  }
+}
+.iphone-jauge-texte {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.iphone-faits {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.iphone-faits li {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  gap: 0 8px;
+  align-items: center;
+  padding: 5px 0;
+}
+.iphone-coche {
+  width: 20px;
+  height: 20px;
+  color: var(--pret-ink);
+}
+
+.iphone-recents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iphone-recents li + li {
+  border-top: 1px solid var(--line);
+}
+.iphone-recents button {
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  text-align: left;
+}
+
+.iphone-album-tete {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 16px;
+  align-items: start;
+  margin: 4px 0 18px;
+}
+.iphone-couverture .mini-cover {
+  position: relative;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.iphone-album-infos {
+  min-width: 0;
+}
+.iphone-planches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iphone-planches li {
+  min-width: 0;
+}
+.iphone-planches button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  text-align: left;
+}
+.iphone-planches .mini-spread {
+  box-shadow: 0 0 0 1px var(--line);
+}
+.iphone-planche-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.iphone-planche-tags .tag {
+  max-width: 100%;
+  font-size: 0.75rem;
+  white-space: normal;
+}
+
+/* AX1 et au-delà : une colonne partout, les comptes sous les libellés. */
+@container (max-width: 15.8rem) {
+  .iphone-formats {
+    --cote: 52px;
+    flex-direction: column;
+  }
+  .iphone-format {
+    flex: none;
+    gap: 16px;
+    flex-direction: row;
+    min-height: 44px;
+  }
+  .iphone-format-nom {
+    max-width: none;
+    text-align: left;
+  }
+  .iphone-faits li {
+    grid-template-columns: 20px 1fr;
+  }
+  .iphone-faits li > :nth-child(3) {
+    grid-column: 2;
+  }
+  .iphone-album-tete,
+  .iphone-planches {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .iphone-couverture {
+    max-width: 200px;
+  }
+}
+/* AX3 : la place va au texte. */
+@container (max-width: 11.2rem) {
+  .iphone-theme-vignette {
+    display: none;
+  }
+}

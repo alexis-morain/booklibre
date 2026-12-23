@@ -128,35 +128,9 @@ pub struct EchecPhoto {
     pub motif: String,
 }
 
-/// Le nom d'un fichier importé : le rang, puis le nom d'origine.
-///
-/// `originalFilename` collisionne massivement dans une bibliothèque — dix ans
-/// d'iPhone rendent plusieurs `IMG_0001.HEIC` —, et un suffixe « (1) »
-/// rejouerait exactement le dégât que la session 5.1 passe son temps à
-/// réparer sur les exports Google. Le rang donne un ordre de chemin stable,
-/// aucune collision possible, et deux imports du même album rendent les mêmes
-/// noms.
-pub fn nom_de_fichier(rang: usize, nom_origine: &str) -> String {
-    // Le nom vient de la bibliothèque, donc d'ailleurs : un séparateur de
-    // chemin dedans écrirait hors du dossier d'import.
-    let propre: String = nom_origine
-        .chars()
-        .map(|c| {
-            if c == '/' || c == '\\' || c == '\0' {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let propre = propre.trim().trim_start_matches('.');
-    let propre = if propre.is_empty() {
-        "photo.jpg"
-    } else {
-        propre
-    };
-    format!("{:04}-{propre}", rang + 1)
-}
+/// Le rang, puis le nom d'origine : la règle du moteur, que l'iPhone suit aussi.
+#[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
+pub use booklibre_core::arrivage::nom_de_fichier;
 
 /// Le dossier d'import proposé pour un album.
 ///
