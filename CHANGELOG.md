@@ -160,6 +160,9 @@ sur la page des releases.
 - The check before export and order now stops a free text block, a trip story for instance, whose
   lines run off the page, even when its frame stays inside. Before, the end of the text was lost in
   print without a word.
+- That check now also stops a caption that falls off the page, for instance one typed under a photo
+  that fills the page to its bottom edge. Before, it only warned, and the caption was missing from
+  the book: change the layout, or remove the caption.
 - **Opening an album in this version converts its file (`album.json`) at once to a new format that
   1.4.0 and earlier refuse to open**, even if you change nothing. From the command line, any command
   on the album does it; through an AI assistant, its first change or export does. The previous file

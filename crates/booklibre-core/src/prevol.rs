@@ -84,6 +84,8 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("zone_sure", &["marge_mm", "imprimeur", "sure_mm"]),
     ("zone_sure.retirer", &[]),
     ("zone_sure.gabarit", &[]),
+    ("legende_coupee", &["depasse_mm"]),
+    ("legende_coupee.gabarit", &[]),
     ("legende_reduite", &["corps_pt", "nominal_pt"]),
     ("legende_reduite.raccourcir", &[]),
     ("legende_peu_contrastee", &["n", "ratio"]),
@@ -179,6 +181,7 @@ pub const REGLES: &[&str] = &[
     "fond_perdu",
     "format_sans_produit",
     "imposition",
+    "legende_coupee",
     "legende_peu_contrastee",
     "legende_reduite",
     "objet_coupe",
@@ -1052,20 +1055,46 @@ fn check_faces(
         // measured at the chapter anchor it did not print. What is measured
         // stays the baseline, not the ink around it, and one warning per
         // spread names the closest.
-        let plus_proche = scene::Scene::of(spread, &g)
-            .objects
-            .iter()
-            .filter_map(|o| match &o.role {
-                scene::Role::PhotoCaption { at, .. } | scene::Role::ChapterCaption { at, .. } => {
-                    let de_photo = matches!(o.role, scene::Role::PhotoCaption { .. });
-                    Some((
-                        distance_au_rognage(at.x, at.y, &g, album.bleed_mm),
-                        de_photo,
-                    ))
-                }
-                _ => None,
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0));
+        //
+        // Sauf celle dont l'encre passe la coupe : ce n'est plus une
+        // préférence, le texte disparaît du livre, et cela bloque comme un
+        // bloc libre (`objet_coupe`), une ligne par légende.
+        let scene =
+            scene::Scene::of_avec_titres(spread, &g, faces.livre, faces.objet, Some(faces.titres));
+        let mut plus_proche: Option<(f64, bool)> = None;
+        for o in &scene.objects {
+            let (at, cell) = match &o.role {
+                scene::Role::PhotoCaption { at, cell, .. } => (at, Some(*cell)),
+                scene::Role::ChapterCaption { at, .. } => (at, None),
+                _ => continue,
+            };
+            let encre = scene::distance_to_trim(&o.rect, o.angle, &g);
+            if encre < 0.0 {
+                let depasse = format!("{:.1}", -encre);
+                defauts.push(Defaut {
+                    regle: "legende_coupee",
+                    bloquant: true,
+                    planche: Some(si + 1),
+                    case_idx: cell,
+                    src: cell.map(|c| spread.slots[c].src.clone()),
+                    cause: format!(
+                        "la légende dépasse la coupe de {depasse} mm : elle serait coupée, ou \
+                         absente du livre"
+                    ),
+                    remede: "changez de gabarit, ou retirez cette légende".into(),
+                    phrase: phrase(
+                        "legende_coupee",
+                        "legende_coupee.gabarit",
+                        vec![("depasse_mm", depasse)],
+                    ),
+                });
+                continue;
+            }
+            let marge = distance_au_rognage(at.x, at.y, &g, album.bleed_mm);
+            if plus_proche.is_none_or(|(m, _)| marge < m) {
+                plus_proche = Some((marge, cell.is_some()));
+            }
+        }
         let Some((marge, de_photo)) = plus_proche else {
             continue;
         };
@@ -3726,6 +3755,42 @@ mod tests {
             "{:?}",
             r.defauts
         );
+    }
+
+    /// **Une légende imprimée sous la coupe bloque, comme tout texte qui sort du
+    /// papier** : sous une pleine page, celle qu'on tape tombe 6,4 mm trop bas et
+    /// disparaissait du livre sur un simple avertissement. Entière sur le papier,
+    /// même tout près de la coupe, elle avertit seulement.
+    #[test]
+    fn une_legende_hors_du_papier_est_bloquante() {
+        let dims: HashMap<String, (u32, u32)> = (0..24)
+            .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
+            .collect();
+        let peecho = PrinterProfile::par_id("peecho").unwrap();
+        let trouve = |gabarit: &str, photo: Option<&str>, planche: Option<&str>| {
+            let mut a = album_de(24, 3.0);
+            a.spreads[3].template = gabarit.into();
+            a.spreads[3].slots.truncate(1);
+            a.spreads[3].slots[0].caption = photo.map(Into::into);
+            a.spreads[3].caption = planche.map(Into::into);
+            check(&a, peecho, &dims, &FichiersPoses::default())
+                .defauts
+                .into_iter()
+                .filter(|d| ["zone_sure", "legende_coupee"].contains(&d.regle))
+                .map(|d| (d.regle, d.bloquant, d.planche, d.case_idx))
+                .collect::<Vec<_>>()
+        };
+        let coupee = ("legende_coupee", true, Some(4), Some(0));
+        let pres = ("zone_sure", false, Some(4), None);
+        assert_eq!(trouve("full1", Some("Calvi"), None), [coupee]);
+        assert_eq!(trouve("full1", None, None), []);
+        // À 4,6 mm sous sa photo, à 7 mm pour celle de la planche.
+        assert_eq!(trouve("g_v_p_b8_verso", Some("Calvi"), None), [pres]);
+        assert_eq!(trouve("g_v_p_b8_verso", None, Some("Calvi")), [pres]);
+        // La coupée ne tait pas l'autre, et n'est pas dite deux fois.
+        let deux = trouve("full1", Some("Calvi"), Some("Corse"));
+        assert!(deux.contains(&coupee) && deux.contains(&pres), "{deux:?}");
+        assert_eq!(deux.len(), 2);
     }
 
     /// Une légende de photo se mesure à sa propre ligne de base, plus à

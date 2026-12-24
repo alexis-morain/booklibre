@@ -213,7 +213,9 @@ décidé : la ligne de base d'une légende vaut `bleed + marge × CAPTION_SAFE`,
 moitié de la marge du format — de 6,75 mm sur `portrait-20x25` à 10 sur `carre-30`, 7,00 sur le
 carré 21, les A4 et les A5 —, donc
 la raccourcir ne la déplace pas, et le remède affiché était faux quoi qu'on décide du reste. Celle
-d'une photo suit sa case : son remède à elle est de changer de gabarit (`zone_sure.gabarit`). Bloquante, la règle refusait **tout album légendé** chez Prodigi et
+d'une photo suit sa case : son remède à elle est de changer de gabarit (`zone_sure.gabarit`). **Une légende dont l'encre passe la coupe bloque**
+(`legende_coupee`, `distance_to_trim` sur le rectangle de la scène) : sous une pleine page, la légende tapée tombe
+hors du papier. Bloquante, la règle refusait **tout album légendé** chez Prodigi et
 Lulu. Molle, les vrais chiffres entrent (10 chez Peecho et Prodigi, 12,7 chez Lulu), et ce
 qu'un imprimeur nuance voyage en
 réserve. C'est la doctrine de 6.4 étendue d'un cran : le pli bute, la marge avertit. Le

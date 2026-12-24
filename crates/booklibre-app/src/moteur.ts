@@ -104,6 +104,9 @@ export const PHRASES_EN: Record<string, string> = {
     "remove this spread’s caption if you would rather not take the risk: its place comes from the format’s margin, so shortening it changes nothing and another layout hardly ever does",
   "zone_sure.gabarit":
     "change the layout or remove this caption: its photo’s place puts it there, and shortening it does not move it",
+  legende_coupee:
+    "the caption runs {depasse_mm} mm past the trim: it would be cut off, or missing from the book",
+  "legende_coupee.gabarit": "change the layout, or remove this caption",
   legende_reduite:
     "the caption is too long for its place: it prints at {corps_pt} pt instead of {nominal_pt}",
   "legende_reduite.raccourcir": "shorten this caption",

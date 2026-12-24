@@ -33,6 +33,8 @@ pub const PHRASES_EN: &[(&str, &str)] = &[
     ("zone_sure", "the caption sits {marge_mm} mm from the trim, {imprimeur} keeps {sure_mm} mm clear"),
     ("zone_sure.retirer", "remove this spread’s caption if you would rather not take the risk: its place comes from the format’s margin, so shortening it changes nothing and another layout hardly ever does"),
     ("zone_sure.gabarit", "change the layout or remove this caption: its photo’s place puts it there, and shortening it does not move it"),
+    ("legende_coupee", "the caption runs {depasse_mm} mm past the trim: it would be cut off, or missing from the book"),
+    ("legende_coupee.gabarit", "change the layout, or remove this caption"),
     ("legende_reduite", "the caption is too long for its place: it prints at {corps_pt} pt instead of {nominal_pt}"),
     ("legende_reduite.raccourcir", "shorten this caption"),
     ("legende_peu_contrastee", "{n} text(s) are hard to read on the page background: lowest contrast {ratio}:1, 4.5:1 expected"),

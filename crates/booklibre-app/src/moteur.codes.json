@@ -148,6 +148,10 @@
       "imprimeur",
       "objets"
     ],
+    "legende_coupee": [
+      "depasse_mm"
+    ],
+    "legende_coupee.gabarit": [],
     "legende_peu_contrastee": [
       "n",
       "ratio"
@@ -259,6 +263,7 @@
     "fond_perdu",
     "format_sans_produit",
     "imposition",
+    "legende_coupee",
     "legende_peu_contrastee",
     "legende_reduite",
     "objet_coupe",
