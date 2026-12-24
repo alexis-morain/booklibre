@@ -125,7 +125,8 @@ arrival; a name sent by the server never becomes a path without passing the
 same confinement as an album file. Photographs only travel to and from the
 service's own storage account, in the European Union, whatever address the
 server gives. A HEIC or RAW file announcing more than 178 million pixels is
-refused before it is decoded, as the other formats already are.
+refused by the synchronisation before it is decoded, as the other formats
+already are.
 
 The session token lives in the system's keychain and nowhere else: the login
 Keychain on macOS (not synchronised to iCloud), the Keychain on iOS (this

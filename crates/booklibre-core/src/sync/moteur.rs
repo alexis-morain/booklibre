@@ -43,6 +43,10 @@ const MARGE_DISQUE: u64 = 300_000_000;
 const PIXELS_MAX: u64 = 512 * 1024 * 1024 / 3;
 /// Un `.partiel` de cet âge n'est plus celui de personne.
 const PARTIEL_VIEUX: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+/// Un `.partiel` écrit depuis moins longtemps sert peut-être encore : sur un
+/// disque partagé, le processus qu'il nomme vit sur une autre machine. Le réseau
+/// muet se coupe bien avant.
+const PARTIEL_NEUF: std::time::Duration = std::time::Duration::from_secs(600);
 /// Les versions écartées gardées à côté de l'album. Au-delà, la plus vieille
 /// laisse la place.
 const COPIES_MAX: usize = 20;
@@ -274,13 +278,14 @@ pub fn photos_a_confirmer(dir: &Path) -> Res<BTreeMap<String, String>> {
 }
 
 /// Le fichier d'une de ces photos, pour la montrer. Aucune autre du dossier ne
-/// se demande par là.
+/// se demande par là, et une démesurée ne se décode pas pour être vue.
 pub fn photo_a_confirmer(dir: &Path, src: &str) -> Res<PathBuf> {
     let ici = lire_local(dir)?;
     ici.a_confirmer()?
         .contains_key(src)
         .then(|| Racine::new(Path::new(&ici.album.root)).chemin(src).ok())
         .flatten()
+        .filter(|p| !demesuree(p))
         .ok_or_else(|| Erreur::PhotosIntrouvables(vec![src.to_string()]))
 }
 
@@ -938,6 +943,14 @@ impl Client<'_> {
                     }
                 }
             };
+            // Déjà ici, aucun `installer` ne la jugera, et ses vignettes la
+            // décoderaient. Son fichier reste : il est peut-être à la personne.
+            if Racine::new(racine)
+                .chemin(&nom)
+                .is_ok_and(|p| demesuree(&p))
+            {
+                return Err(Erreur::ReponseDangereuse("photo démesurée".into()));
+            }
             pris.insert(cle(&nom));
             if &nom != src {
                 recu.renommees.push((src.clone(), nom.clone()));
@@ -1297,7 +1310,8 @@ fn partiel(racine: &Path, sha: &str) -> PathBuf {
 }
 
 /// Ôte ce qu'une réception tuée en route a laissé : personne ne le voit, et il
-/// peut peser 100 Mo. Celui d'un processus vivant reste, sauf trop vieux.
+/// peut peser 100 Mo. Celui d'un processus vivant reste, sauf trop vieux, et
+/// celui qui vient d'être écrit aussi.
 fn balayer_partiels(racine: &Path) {
     for e in fs::read_dir(racine).into_iter().flatten().flatten() {
         let nom = e.file_name();
@@ -1315,12 +1329,10 @@ fn balayer_partiels(racine: &Path) {
         if sha.len() != 16 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) || !m.is_file() {
             continue;
         }
-        let vieux = m
-            .modified()
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .is_some_and(|a| a > PARTIEL_VIEUX);
-        if vieux || !crate::ouvert::pid_vivant(pid) {
+        let Some(age) = m.modified().ok().and_then(|t| t.elapsed().ok()) else {
+            continue;
+        };
+        if age > PARTIEL_VIEUX || (age > PARTIEL_NEUF && !crate::ouvert::pid_vivant(pid)) {
             let _ = fs::remove_file(e.path());
         }
     }

@@ -472,3 +472,17 @@ fn lire_refuse_un_schema_futur_sans_ecrire() {
     assert_eq!(fs::read_to_string(b.join("album.json")).unwrap(), texte);
     assert!(!b.join(LIEU).exists());
 }
+
+/// Le dossier d'un album reçu porte son titre : le journal ne le répète pas.
+#[test]
+fn une_ecriture_ratee_ne_nomme_pas_l_album() {
+    let d = std::env::temp_dir().join("Anniversaire surprise de Mamie Lucette chez Bernadette");
+    let e = ecrire_atomique(&d, LIEU, "{}").unwrap_err();
+    assert!(format!("{e:#}").contains("Lucette"));
+    let dit = echec(LIEU, &e);
+    assert!(
+        dit.starts_with("lieu.json : écriture ratée (os error "),
+        "{dit}"
+    );
+    assert!(!dit.contains("Lucette") && !dit.contains("Anniversaire"));
+}

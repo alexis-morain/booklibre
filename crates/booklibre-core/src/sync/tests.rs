@@ -2655,6 +2655,47 @@ fn une_photo_demesuree_n_arrive_pas() {
     }
 }
 
+/// Celle qui est déjà dans le dossier, sous ce nom ou un autre, ne passe pas par
+/// le téléchargement : elle se juge quand même, et reste à la personne.
+#[cfg(target_vendor = "apple")]
+#[test]
+fn une_photo_demesuree_deja_la_ne_se_decode_pas() {
+    let (b, dir, photos, id) = album_ecrit("demesuree-la");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    let o = heic_annonce(14_000);
+    let sha = hex_sha256(&o);
+    f.n().photos.insert(sha.clone(), o.clone());
+    let avant = sha256_du_fichier(&photos.join("a.jpg")).unwrap();
+    f.autre_appareil(&id, |e| {
+        let t = e
+            .to_string()
+            .replace("a.jpg", "a.heic")
+            .replace(&avant, &sha);
+        *e = serde_json::from_str(&t).unwrap();
+    });
+    let la = b.join("la");
+    fs::create_dir_all(la.join("photos")).unwrap();
+    fs::write(la.join("photos/a.heic"), &o).unwrap();
+    assert_eq!(
+        c.recevoir(&id, &la, &la.join("photos"), &suivi())
+            .unwrap_err(),
+        Erreur::ReponseDangereuse("photo démesurée".into())
+    );
+    assert!(!la.join("album.json").exists());
+    assert_eq!(fs::read(la.join("photos/a.heic")).unwrap(), o);
+
+    // À confirmer, elle ne se décode pas non plus pour être montrée.
+    fs::write(photos.join("p.heic"), heic_annonce(100)).unwrap();
+    let mut a = crate::portable::lire(&dir).unwrap();
+    a.spreads[0].slots[0].src = "p.heic".into();
+    crate::build::write_album_json(&dir, &a).unwrap();
+    fs::write(photos.join("p.heic"), &o).unwrap();
+    assert!(photos_a_confirmer(&dir).unwrap().contains_key("p.heic"));
+    assert!(photo_a_confirmer(&dir, "p.heic").is_err());
+}
+
 /// Partie, elle ne se recevrait nulle part : la personne l'apprend ici.
 #[cfg(target_vendor = "apple")]
 #[test]
@@ -2703,6 +2744,8 @@ fn les_morceaux_abandonnes_sont_otes() {
     let sha = "0123456789abcdef";
     let vieux = nom("fedcba9876543210", vivant);
     let gardes = [
+        // Peut-être à une autre machine, sur un disque partagé.
+        nom("aaaaaaaaaaaaaaaa", mort),
         nom(sha, vivant),
         nom("pas-une-empreinte", mort),
         nom("0123", mort),
@@ -2711,12 +2754,18 @@ fn les_morceaux_abandonnes_sont_otes() {
     for p in gardes.iter().chain([&nom(sha, mort), &vieux]) {
         fs::write(p, b"x").unwrap();
     }
-    fs::File::options()
-        .write(true)
-        .open(&vieux)
-        .unwrap()
-        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600))
-        .unwrap();
+    for (p, age) in [
+        (&vieux, 25 * 3600),
+        (&nom(sha, mort), 700),
+        (&gardes[1], 700),
+    ] {
+        fs::File::options()
+            .write(true)
+            .open(p)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age))
+            .unwrap();
+    }
     c.recevoir(&id, &la, &ph, &suivi()).unwrap();
     assert!(!nom(sha, mort).exists() && !vieux.exists());
     assert!(gardes.iter().all(|p| p.exists()));

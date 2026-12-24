@@ -207,7 +207,7 @@ pub(crate) fn noter_changees<'a>(
     }
     if c != avant {
         if let Err(e) = c.ecrire(dir) {
-            crate::log::line(&format!("{CHANGEES} : {e:#}"));
+            crate::log::line(&echec(CHANGEES, &e));
         }
     }
 }
@@ -246,9 +246,18 @@ pub(crate) fn oublier_changees(dir: &Path, photos: &BTreeMap<String, String>) {
     }
     if c != avant {
         if let Err(e) = c.ecrire(dir) {
-            crate::log::line(&format!("{CHANGEES} : {e:#}"));
+            crate::log::line(&echec(CHANGEES, &e));
         }
     }
+}
+
+/// Une écriture ratée, pour le journal : l'erreur porte le chemin, et le dossier
+/// d'un album a souvent son titre.
+fn echec(fichier: &str, e: &anyhow::Error) -> String {
+    format!(
+        "{fichier} : écriture ratée{}",
+        crate::sync::cause(&format!("{e:#}"))
+    )
 }
 
 /// Un fichier temporaire **propre à cet appel** (processus, compteur), puis le
@@ -637,7 +646,7 @@ pub fn resoudre(dir: &Path, album: &mut Album, indiques: &[PathBuf]) -> Resoluti
             album.root = racine.to_string_lossy().into_owned();
             if !album.album_id.is_empty() {
                 if let Err(e) = ecrire_lieu(dir, &album.album_id, &racine) {
-                    crate::log::line(&format!("{LIEU} : {e:#}"));
+                    crate::log::line(&echec(LIEU, &e));
                 }
             }
             Resolution {

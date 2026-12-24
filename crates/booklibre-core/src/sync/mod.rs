@@ -173,7 +173,7 @@ impl std::fmt::Display for Erreur {
                 f.write_str("synchro : rien ne part sans l'accord donné pour ce compte")
             }
             Erreur::CodeInvalide => f.write_str("synchro : code faux ou expiré"),
-            Erreur::ConditionsAAccepter(v) => write!(f, "synchro : conditions {v} à accepter"),
+            Erreur::ConditionsAAccepter(_) => write!(f, "synchro : conditions à accepter"),
             Erreur::TropDeDemandes => {
                 f.write_str("synchro : trop de demandes, réessayer plus tard")
             }
@@ -207,7 +207,10 @@ impl std::fmt::Display for Erreur {
                 f,
                 "synchro : album refusé par le serveur ({})",
                 // Un code, pas une phrase qui recopierait l'album.
-                r.chars().take(40).collect::<String>()
+                r.chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || "_-.".contains(*c))
+                    .take(40)
+                    .collect::<String>()
             ),
             Erreur::ReponseDangereuse(r) => write!(f, "synchro : réponse du serveur refusée ({r})"),
             Erreur::OuvertAilleurs => f.write_str("synchro : album ouvert dans une autre fenêtre"),
