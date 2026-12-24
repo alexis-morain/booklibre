@@ -102,7 +102,7 @@ pub struct Effacement {
 pub fn effacement(base: &Path, albums: &Path, album: &Path) -> Effacement {
     let copies = crate::arrivage::copies_de(base, albums, album);
     let des_copies = copies
-        .and_then(|d| crate::arrivage::copies_rangees(&d).ok())
+        .map(|d| crate::arrivage::copies_rangees(&d))
         .unwrap_or_default();
     let poids = |f: &std::path::PathBuf| fs::metadata(f).map_or(0, |m| m.len());
     Effacement {
@@ -139,6 +139,7 @@ mod tests {
         fs::write(photos.join("0001-a.jpg"), [0; 10]).unwrap();
         fs::write(photos.join("0002-b.JPG"), [0; 10]).unwrap();
         fs::write(photos.join("notes.json"), "{}").unwrap();
+        crate::arrivage::noter_copies(&photos, &["0001-a.jpg", "0002-b.JPG"]).unwrap();
 
         let mut a: serde_json::Value =
             serde_json::from_str(include_str!("../../booklibre-app/src/scene.album.json")).unwrap();

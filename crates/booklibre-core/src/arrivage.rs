@@ -28,6 +28,11 @@ use std::path::{Path, PathBuf};
 /// `scan` ignore les fichiers cachés.
 pub const MARQUE: &str = ".arrivage";
 
+/// Le fichier caché qui nomme, en JSON, les copies que [`ranger`] a posées. Il
+/// reste après l'adoption : c'est lui, et jamais l'allure d'un nom, qui
+/// distingue une copie d'une photo que la personne a déposée à côté.
+const LISTE: &str = ".copies";
+
 /// Le nom du dossier quand aucune photo ne porte de date sûre.
 const SANS_DATE: &str = "photos";
 
@@ -212,10 +217,17 @@ pub fn ranger(
     let nom = premiere.map_or(SANS_DATE.to_string(), |d| d.format("%Y-%m").to_string());
     let dossier = dossier_neuf(base, &nom)?;
     fs::write(dossier.join(MARQUE), b"")?;
+    let noms: Vec<String> = admises
+        .iter()
+        .enumerate()
+        .map(|(rang, (a, _))| nom_de_fichier(rang, &raccourci(&a.nom)))
+        .collect();
+    // Avant la première photo : un arrêt au milieu laisse des copies connues.
+    noter_copies(&dossier, &noms)?;
 
     let mut rangees = Vec::new();
-    for (rang, (a, _)) in admises.iter().enumerate() {
-        let cible = dossier.join(nom_de_fichier(rang, &raccourci(&a.nom)));
+    for ((a, _), nom) in admises.iter().zip(&noms) {
+        let cible = dossier.join(nom);
         match deplacer(&a.chemin, &cible) {
             Ok(()) => rangees.push(cible),
             Err(e) => echecs.push(Echec {
@@ -265,31 +277,33 @@ pub fn adopter(dossier: &Path) {
     let _ = fs::remove_file(dossier.join(MARQUE));
 }
 
-/// Les copies que [`ranger`] a posées dans `d`, reconnues à leur nom : le rang,
-/// un tiret, une extension admise. Tout le reste est à la personne, qui voit
-/// ce dossier dans l'app Fichiers et peut y déposer ce qu'elle veut.
-pub fn copies_rangees(d: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut v = Vec::new();
-    for e in fs::read_dir(d)? {
-        let e = e?;
-        let nom = e.file_name();
-        let range = nom
-            .to_str()
-            .and_then(|n| n.split_once('-'))
-            .is_some_and(|(rang, _)| rang.len() >= 4 && rang.bytes().all(|b| b.is_ascii_digit()));
-        if range && e.file_type()?.is_file() && crate::scan::admise(Path::new(&nom)) {
-            v.push(e.path());
-        }
-    }
-    Ok(v)
+pub(crate) fn noter_copies<S: Serialize>(d: &Path, noms: &[S]) -> io::Result<()> {
+    fs::write(d.join(LISTE), serde_json::to_vec(noms)?)
 }
 
-/// Efface les copies de `d`, puis sa marque, puis `d` s'il est vide. Un arrêt
+/// Les copies que [`ranger`] a posées dans `d` et qui y sont encore, d'après
+/// [`LISTE`]. Tout le reste est à la personne, qui voit ce dossier dans l'app
+/// Fichiers et peut y déposer ce qu'elle veut. Sans liste lisible, aucune.
+pub fn copies_rangees(d: &Path) -> Vec<PathBuf> {
+    let noms: Vec<String> = fs::read(d.join(LISTE))
+        .ok()
+        .and_then(|o| serde_json::from_slice(&o).ok())
+        .unwrap_or_default();
+    noms.iter()
+        // Un nom, jamais un chemin : la liste est à portée de main.
+        .filter(|n| Path::new(n).file_name() == Some(n.as_ref()))
+        .map(|n| d.join(n))
+        .filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_file()))
+        .collect()
+}
+
+/// Efface les copies de `d`, puis leur liste, puis sa marque, puis `d` s'il est vide. Un arrêt
 /// au milieu laisse la marque : [`balayer`] finira.
 fn effacer_copies(d: &Path) -> io::Result<()> {
-    for f in copies_rangees(d)? {
+    for f in copies_rangees(d) {
         fs::remove_file(f)?;
     }
+    let _ = fs::remove_file(d.join(LISTE));
     adopter(d);
     // Refusé tant qu'il reste un fichier de la personne : c'est voulu.
     let _ = fs::remove_dir(d);
@@ -341,7 +355,8 @@ pub fn abandonner(base: &Path, albums: &Path, dossier: &Path) -> io::Result<bool
     let declare = tous_les_albums(albums)?
         .iter()
         .filter_map(|p| crate::portable::racine_declaree(p))
-        .any(|r| reel(&r).as_deref() == Some(d.as_path()));
+        .filter_map(|r| reel(&r))
+        .any(|r| r.starts_with(&d) || d.starts_with(&r));
     if declare {
         adopter(&d);
         return Ok(false);
@@ -511,6 +526,7 @@ mod tests {
         let copies = b.photos().join("2024-07");
         fs::create_dir_all(&copies).unwrap();
         fs::write(copies.join("0001-a.jpg"), b"a").unwrap();
+        noter_copies(&copies, &["0001-a.jpg"]).unwrap();
         for nom in ["un", "deux"] {
             let d = b.albums().join(nom);
             fs::create_dir_all(&d).unwrap();
@@ -540,7 +556,12 @@ mod tests {
             let d = b.photos().join("2024-07");
             fs::create_dir_all(d.join("a-moi")).unwrap();
             fs::write(d.join("0001-a.jpg"), b"a").unwrap();
+            fs::write(b.photos().join("voisine.jpg"), b"x").unwrap();
+            noter_copies(&d, &["0001-a.jpg", "../voisine.jpg", "a-moi"]).unwrap();
             let a_elle = [
+                "2024-07-14.jpg",
+                "20240714-plage.jpg",
+                "0005-x.jpg",
                 "notes.pdf",
                 "0002-notes.pdf",
                 "vacances.jpg",
@@ -566,7 +587,41 @@ mod tests {
             for f in a_elle {
                 assert!(d.join(f).is_file(), "{f}");
             }
-            assert!(!d.join(MARQUE).exists());
+            assert!(b.photos().join("voisine.jpg").is_file());
+            assert!(!d.join(MARQUE).exists() && !d.join(LISTE).exists());
+        }
+    }
+
+    /// Du choix à la suppression : les copies partent, une photo datée déposée
+    /// à côté reste, et un dossier sans liste ne perd rien.
+    #[test]
+    fn les_copies_rangees_partent_et_elles_seules() {
+        let b = Bac::neuf("liste");
+        for avec_liste in [true, false] {
+            let v = [
+                b.arrive(0, "a.jpg", &jpeg("2019:06:08 10:00:00")),
+                b.arrive(1, "b.jpg", &jpeg("2019:06:09 10:00:00")),
+            ];
+            let d = ranger(&b.photos(), &v, vec![], Langue::Fr)
+                .unwrap()
+                .0
+                .unwrap()
+                .dossier;
+            adopter(&d);
+            if !avec_liste {
+                fs::remove_file(d.join(LISTE)).unwrap();
+            }
+            fs::write(d.join("2019-06-14.jpg"), b"x").unwrap();
+            let album = b.albums().join("un");
+            fs::create_dir_all(&album).unwrap();
+            crate::portable::ecrire_lieu(&album, "id", &d).unwrap();
+            super::supprimer(&b.photos(), &b.albums(), &album).unwrap();
+            let attendu: &[&str] = if avec_liste {
+                &["2019-06-14.jpg"]
+            } else {
+                &["0001-a.jpg", "0002-b.jpg", "2019-06-14.jpg"]
+            };
+            assert_eq!(noms(&d), attendu);
         }
     }
 
@@ -578,6 +633,7 @@ mod tests {
         let d = b.photos().join("2024-07");
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("0001-a.jpg"), b"a").unwrap();
+        noter_copies(&d, &["0001-a.jpg"]).unwrap();
         let (un, y) = (b.albums().join("un"), b.albums().join("rangement/y"));
         for a in [&un, &y] {
             fs::create_dir_all(a).unwrap();
