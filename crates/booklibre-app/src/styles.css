@@ -8832,6 +8832,201 @@ html.iphone {
   object-fit: cover;
   background: var(--wash);
 }
+/* Une ligne et son verbe (i4c) : la valeur passe à la ligne, le verbe jamais. */
+.iphone-lignes > .iphone-ligne-action {
+  align-items: baseline;
+  padding: 4px 0;
+}
+.iphone-ligne-action dt {
+  padding: 8px 0;
+}
+.iphone-ligne-valeur {
+  min-width: 0;
+  max-width: 100%;
+  padding-top: 8px;
+}
+.iphone-ligne-extrait {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-line;
+}
+.iphone-ligne-verbes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 20px;
+}
+.iphone-ligne-verbes button,
+.iphone-objets li > button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--link);
+  font-weight: 600;
+  text-align: right;
+}
+.iphone-retouche-objet {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  border-radius: 0;
+  -webkit-touch-callout: none;
+}
+.iphone-objets li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+}
+.iphone-objets li > button {
+  flex: none;
+  width: auto;
+}
+.iphone-objets li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* La couverture, aux cotes du livre. */
+.iphone-couv-table {
+  display: grid;
+  place-items: center;
+}
+.iphone-couv-table .iphone-face {
+  width: min(64%, 260px);
+}
+.iphone-face {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  background: var(--paper);
+  box-shadow: var(--shadow-card, 0 1px 4px rgb(var(--ink-rgb) / 0.18));
+}
+.iphone-face svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.iphone-photo-cadree {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.iphone-photo-cadree img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.iphone-couv-verso {
+  margin: 28px 0 12px;
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.iphone-choix-photo .tri-thumb {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  background: var(--wash);
+}
+.iphone-choix-photo .tri-thumb img {
+  height: 100%;
+}
+.iphone-choix-photo button.prise {
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 2px var(--link);
+  font-weight: 700;
+}
+/* Écrire : la page prend ce que le champ et le clavier laissent. */
+.iphone-texte {
+  position: fixed;
+  left: 0;
+  right: 0;
+  background: var(--ground);
+}
+.iphone-texte .iphone-ecran {
+  height: 100%;
+  min-height: 0;
+}
+.iphone-texte .iphone-nav {
+  font-size: min(1rem, 24px);
+}
+.iphone-texte .iphone-corps {
+  display: flex;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--wash);
+}
+.iphone-texte .iphone-bas {
+  box-sizing: border-box;
+  flex: none;
+  gap: 4px;
+  max-height: calc(100% - var(--sur-haut) - 52px);
+  overflow-y: auto;
+  padding: 8px var(--marge-d) 12px var(--marge-g);
+}
+.iphone-texte-vue {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  margin: 12px 8px;
+  overflow: hidden;
+}
+.iphone-texte-page {
+  position: relative;
+  background: var(--paper);
+}
+.iphone-texte-page canvas {
+  display: block;
+}
+.iphone-texte-case {
+  position: absolute;
+  box-shadow:
+    0 0 0 2px var(--link),
+    0 0 0 3px var(--paper);
+}
+.iphone-texte-ou {
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+}
+.iphone-texte textarea {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  min-height: 48px;
+  max-height: 7.5rem;
+  padding: 10px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: max(16px, 1.15rem);
+  line-height: 1.35;
+  resize: none;
+}
+.iphone-texte textarea[aria-invalid] {
+  border-color: var(--danger, #b3261e);
+}
+.iphone-texte-place p {
+  margin: 0;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.iphone-texte-trop {
+  color: var(--danger, #b3261e);
+}
+.iphone-texte .iphone-second {
+  flex: none;
+  margin-top: 4px;
+}
+
 /* Recadrer : toujours sombre, la case ne bouge pas. */
 .iphone-recadrage {
   height: 100%;
@@ -8964,6 +9159,21 @@ html.iphone {
   .iphone-lignes dd {
     align-items: flex-start;
     text-align: left;
+  }
+  .iphone-ligne-verbes {
+    justify-content: flex-start;
+  }
+  .iphone-ligne-verbes button {
+    text-align: left;
+  }
+  .iphone-ligne-action dt,
+  .iphone-ligne-valeur {
+    padding: 0;
+  }
+  .iphone-objets li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
   }
   .raccourcis-panel.iphone-feuille {
     max-height: calc(100% - var(--sur-haut));

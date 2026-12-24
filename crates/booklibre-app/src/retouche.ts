@@ -11,12 +11,39 @@ import { placePhoto } from "./edits";
 import { ROOM_EPSILON } from "./photos";
 import { ZOOM_MAX, ZOOM_MIN, cropWindow, imageSpan, slidingRoom } from "./album";
 
-export type Outil = "permuter" | "recadrer" | "disposition" | "remplacer" | "plus";
+const SUR_LA_PLANCHE = [
+  "permuter",
+  "recadrer",
+  "disposition",
+  "remplacer",
+  "plus",
+  "legende",
+  "chapitre",
+  "page",
+  "objets",
+] as const;
 
-const OUTILS: readonly Outil[] = ["permuter", "recadrer", "disposition", "remplacer", "plus"];
+/** La couverture se retouche comme une planche, avant la première. */
+const SUR_LA_COUVERTURE = [
+  "couverture",
+  "titre",
+  "sousTitre",
+  "quatrieme",
+  "photoPremiere",
+  "photoQuatrieme",
+  "cadrePremiere",
+  "cadreQuatrieme",
+] as const;
+
+export type Outil = (typeof SUR_LA_PLANCHE)[number] | (typeof SUR_LA_COUVERTURE)[number];
+
+const OUTILS: readonly Outil[] = [...SUR_LA_PLANCHE, ...SUR_LA_COUVERTURE];
 
 /** Les outils qui n'ont de sens que sur une photo choisie. */
-const SUR_PHOTO: readonly Outil[] = ["permuter", "recadrer", "remplacer"];
+const SUR_PHOTO: readonly Outil[] = ["permuter", "recadrer", "remplacer", "legende"];
+
+export const surLaCouverture = (o: Outil | null): boolean =>
+  (SUR_LA_COUVERTURE as readonly (Outil | null)[]).includes(o);
 
 /** Où en est la retouche : la planche, la photo choisie, l'outil ouvert. */
 export interface Endroit {
@@ -28,6 +55,7 @@ export interface Endroit {
 /** Ramène un endroit à ce que l'album porte vraiment. Une annulation peut
  *  retirer la planche ou la photo qu'on tenait. */
 export function endroitValide(album: Album, e: Endroit): Endroit {
+  if (surLaCouverture(e.outil)) return { planche: 0, cell: null, outil: e.outil };
   const planche = Math.max(0, Math.min(album.spreads.length - 1, e.planche));
   const n = album.spreads[planche]?.slots.length ?? 0;
   const cell = planche === e.planche && e.cell !== null && e.cell < n ? e.cell : null;
@@ -72,7 +100,22 @@ export function relireRetouche(): { album: string; endroit: Endroit } | null {
 const NOMS = new WeakMap<Album, Pas>();
 
 /** Les gestes de la retouche, chacun un pas d'annulation. */
-export type Pas = "permuter" | "recadrer" | "disposition" | "remplacer" | "deplacer" | "retirer";
+export type Pas =
+  | "permuter"
+  | "recadrer"
+  | "disposition"
+  | "remplacer"
+  | "deplacer"
+  | "retirer"
+  | "legende"
+  | "chapitre"
+  | "page"
+  | "titre"
+  | "sousTitre"
+  | "quatrieme"
+  | "photoPremiere"
+  | "photoQuatrieme"
+  | "objets";
 
 export function nommerPas(album: Album, nom: Pas): Album {
   NOMS.set(album, nom);
@@ -157,3 +200,7 @@ export function plancheChangee(avant: Album, apres: Album): number | null {
   for (let i = 0; i < n; i++) if (avant.spreads[i] !== apres.spreads[i]) return i;
   return null;
 }
+
+/** Annuler a-t-il touché la couverture, ou le nom que l'album lui donne ? */
+export const couvertureChangee = (avant: Album, apres: Album) =>
+  avant.cover !== apres.cover || avant.title !== apres.title;

@@ -14,15 +14,26 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { carnetsFor, slotsFor, spreadGeometry, type Album, type Rect } from "./album";
+import { flushSync } from "react-dom";
+import {
+  carnetsFor,
+  GARDE_TEMPLATE,
+  slotsFor,
+  spreadGeometry,
+  titreDuLivre,
+  type Album,
+  type Rect,
+} from "./album";
 import {
   gabaritsCompatibles,
   photoFiche,
   reserveClassee,
   type Candidat,
   type FichePhoto,
+  type Printer,
 } from "./bridge";
 import { chapitreDe, chapitres } from "./chapitres";
+import { ChoixPhoto, CouvertureCorps } from "./CouvertureRetouche";
 import { Dialogue } from "./Dialogue";
 import {
   changeTemplate,
@@ -30,7 +41,9 @@ import {
   moveBlocker,
   movePhoto,
   photoEnPageUne,
+  removeObjet,
   removePhoto,
+  setCover,
   setSlotCrop,
   swapPhotos,
   templateChoices,
@@ -42,20 +55,27 @@ import { IcoAnnuler, IcoRetablir } from "./icons";
 import { corpsDuTexte, Ecran } from "./IphoneView";
 import { aideRetoucheVue, noterAideRetoucheVue } from "./TutoIphone";
 import { badgesDe, phraseDAlerte, useReleve } from "./photos";
+import { LigneAction } from "./LigneAction";
+import { nomDObjet, ObjetsPlanche } from "./ObjetsPlanche";
 import { MiniSpread } from "./PlanchesView";
+import { avecCadre, avecPhotoQuatrieme, cadreQuatrieme, sansPhotoQuatrieme } from "./quatrieme";
 import { Recadrage } from "./Recadrage";
 import { alerteDeCandidat, poser } from "./reserve";
 import {
   couperAuMilieu,
+  couvertureChangee,
   endroitValide,
   permuterEntre,
   plancheChangee,
+  surLaCouverture,
   type Endroit,
   type Outil,
   type Pas,
 } from "./retouche";
 import { emprise, largeurCollee, sceneOf } from "./scene";
 import { SceneCanvas } from "./SceneCanvas";
+import { chapitrePossible, cibleDe, couvertureDe, ecrireTexte, legendePossible, panneauDe } from "./textes";
+import { faceDe, TexteView } from "./TexteView";
 import { useVignette } from "./useVignette";
 
 const BANDEAU_MS = 4000;
@@ -67,6 +87,7 @@ type Bandeau = { texte: string; annulable: boolean; cle: number };
 
 export function RetoucheView({
   album,
+  cle,
   endroit: demande,
   profil,
   styleDuTheme,
@@ -80,8 +101,10 @@ export function RetoucheView({
   onOk,
 }: {
   album: Album;
+  /** Son dossier : la frappe en cours s'y rattache. */
+  cle: string;
   endroit: Endroit;
-  profil: { pages_simples: boolean } | null;
+  profil: Printer | null;
   styleDuTheme?: string | null;
   /** Le geste qu'annuler défait, celui que rétablir refait. */
   passe: Pas | "autre" | null;
@@ -122,7 +145,13 @@ export function RetoucheView({
   }, [bandeau, tenu]);
 
   // Sous une feuille, l'écran ne se voit ni ne se lit : le bandeau passe dedans.
-  const feuille = outil === "disposition" || outil === "plus" || outil === "remplacer";
+  const feuille =
+    outil === "disposition" ||
+    outil === "plus" ||
+    outil === "remplacer" ||
+    outil === "objets" ||
+    outil === "photoPremiere" ||
+    outil === "photoQuatrieme";
   // VoiceOver tait une zone née remplie : elle est montée avant, au-dessus de
   // l'écran et du recadrage, et ne reçoit la phrase qu'ensuite, une seule fois.
   const [annonce, setAnnonce] = useState<(Bandeau & { dedans: boolean }) | null>(null);
@@ -179,6 +208,10 @@ export function RetoucheView({
     const r = retour.current;
     if (!r || r.avant === album) return;
     retour.current = null;
+    if (couvertureChangee(r.avant, album)) {
+      onEndroit({ planche: 0, cell: null, outil: "couverture" });
+      return;
+    }
     onEndroit(
       endroitValide(album, {
         planche: plancheChangee(r.avant, album) ?? planche,
@@ -234,6 +267,78 @@ export function RetoucheView({
     setBandeau(null);
     aller({ outil: o });
   };
+
+  // Le clavier d'iOS ne monte que dans le geste qui le demande : l'écran du
+  // champ se monte donc avant que ce geste finisse.
+  const ouvrir = (o: Outil) => {
+    setBandeau(null);
+    flushSync(() => aller({ outil: o }));
+  };
+  const [objetVu, setObjetVu] = useState<number | null>(null);
+  const voirObjets = (i: number | null) => {
+    setObjetVu(i);
+    ouvrir("objets");
+  };
+  const face = useMemo(() => faceDe(album, profil), [album, profil]);
+
+  const cible = cibleDe(e);
+  // D'où l'on vient, où l'on retourne : la couverture, ou la planche.
+  const couverte = surLaCouverture(outil);
+  const revenir: Partial<Endroit> = { outil: couverte ? "couverture" : null };
+  if (cible) {
+    return (
+      <>
+        {zone(false)}
+        <TexteView
+          key={JSON.stringify(cible)}
+          album={album}
+          cle={cle}
+          cible={cible}
+          profil={profil}
+          onAnnuler={() => aller(revenir)}
+          onEcrire={(texte) => {
+            const edit = (a: Album) => ecrireTexte(a, cible, texte);
+            if (edit(album) === album || !faire(cible.quoi, edit, revenir)) aller(revenir);
+          }}
+        />
+      </>
+    );
+  }
+
+  const cover = couvertureDe(album);
+  const photoCouv =
+    outil === "cadrePremiere"
+      ? cover.photo && { slot: cover.photo, rect: panneauDe(album) }
+      : outil === "cadreQuatrieme" &&
+        cover.back_photo && {
+          slot: cover.back_photo.photo,
+          rect: cadreQuatrieme(panneauDe(album), cover.back_photo),
+        };
+  if (photoCouv) {
+    const premiere = outil === "cadrePremiere";
+    return (
+      <>
+        {zone(false)}
+        <Recadrage
+          key={photoCouv.slot.src}
+          slot={photoCouv.slot}
+          rect={photoCouv.rect}
+          onAnnuler={() => aller(revenir)}
+          onOk={(k) => {
+            const photo = { ...photoCouv.slot, focal: k.focal, zoom: k.zoom };
+            faire(
+              "recadrer",
+              (a) => {
+                const c = couvertureDe(a);
+                return setCover(a, premiere ? { ...c, photo } : avecCadre(c, { photo }));
+              },
+              revenir,
+            );
+          }}
+        />
+      </>
+    );
+  }
 
   if (outil === "recadrer" && slot && cell !== null) {
     const r = slotsFor(spread.template, spread.slots.length, geom)[cell];
@@ -321,6 +426,7 @@ export function RetoucheView({
         bas={
           <>
             {!feuille && leBandeau}
+            {!couverte && (
             <div className="iphone-outils" role="toolbar" aria-label={t("retouche.outils")}>
               <OutilBouton
                 nom={t("retouche.permuter")}
@@ -356,11 +462,37 @@ export function RetoucheView({
                 />
               )}
             </div>
+            )}
           </>
         }
       >
         {erreur}
-        <TitrePlanche n={montree + 1} />
+        <TitrePlanche>
+          {couverte ? t("couv.nom") : t("iphone.planche", { n: montree + 1 })}
+        </TitrePlanche>
+        {couverte ? (
+          <>
+            <CouvertureCorps
+              album={album}
+              profil={profil}
+              face={face}
+              onOutil={ouvrir}
+              onRetirerPhoto={() =>
+                faire(
+                  "photoQuatrieme",
+                  (a) => setCover(a, sansPhotoQuatrieme(couvertureDe(a))),
+                  revenir,
+                )
+              }
+            />
+            <nav className="iphone-voisines" aria-label={t("iphone.planches")}>
+              <button onClick={() => onEndroit({ planche: 0, cell: null, outil: null })}>
+                {t("couv.vers.planches")}
+              </button>
+            </nav>
+          </>
+        ) : (
+          <>
         {permute && (
           <p className="iphone-consigne">{t("retouche.permuter.consigne")}</p>
         )}
@@ -377,6 +509,7 @@ export function RetoucheView({
           }}
           onMenu={permute ? undefined : (c) => aller({ cell: c, outil: "plus" })}
           onGlisser={montree === planche ? (de, vers) => permuter(planche, vers, de) : undefined}
+          onObjet={permute ? undefined : voirObjets}
         />
         {permute ? (
           <>
@@ -399,13 +532,20 @@ export function RetoucheView({
                   : slotsFor(spread.template, spread.slots.length, geom)[cell]
               }
               styleDuTheme={styleDuTheme}
+              onOutil={ouvrir}
+              onObjets={() => voirObjets(null)}
             />
             <nav className="iphone-voisines" aria-label={t("iphone.planches")}>
               <button
-                disabled={planche === 0}
-                onClick={() => onEndroit({ planche: planche - 1, cell: null, outil: null })}
+                onClick={() =>
+                  onEndroit(
+                    planche === 0
+                      ? { planche: 0, cell: null, outil: "couverture" }
+                      : { planche: planche - 1, cell: null, outil: null },
+                  )
+                }
               >
-                {t("retouche.precedente")}
+                {t(planche === 0 ? "couv.nom" : "retouche.precedente")}
               </button>
               <button
                 disabled={planche >= album.spreads.length - 1}
@@ -416,7 +556,62 @@ export function RetoucheView({
             </nav>
           </>
         )}
+          </>
+        )}
       </Ecran>
+
+      {(outil === "photoPremiere" || outil === "photoQuatrieme") && (
+        <Feuille
+          titre={t(outil === "photoPremiere" ? "couv.choix" : "couv.choix.quatrieme")}
+          onFermer={() => aller(revenir)}
+        >
+          <ChoixPhoto
+            album={album}
+            profil={profil}
+            face={outil === "photoPremiere" ? "premiere" : "quatrieme"}
+            onPrendre={(src) => {
+              const premiere = outil === "photoPremiere";
+              if (src === (premiere ? cover.photo : cover.back_photo?.photo)?.src) {
+                aller(revenir);
+                return;
+              }
+              faire(
+                outil,
+                (a) => {
+                  const c = couvertureDe(a);
+                  return setCover(
+                    a,
+                    premiere
+                      ? { ...c, photo: { src, focal: [0.5, 0.42] } }
+                      : avecPhotoQuatrieme(c, src),
+                  );
+                },
+                revenir,
+              );
+            }}
+          />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
+
+      {outil === "objets" && (
+        <Feuille
+          titre={t("retouche.ligne.objets")}
+          onFermer={() => aller({ outil: null })}
+        >
+          <ObjetsPlanche
+            album={album}
+            planche={planche}
+            seul={objetVu}
+            onRetirer={(i) =>
+              faire("objets", (a) => removeObjet(a, planche, i), { outil: null })
+            }
+          />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
 
       {outil === "disposition" && (
         <Feuille titre={t("retouche.disposition")} onFermer={() => aller({ outil: null })}>
@@ -537,14 +732,14 @@ const porteUneCarte = (s: Album["spreads"][number]) =>
 
 /** Le numéro de la planche. Il prend le focus à l'arrivée et quand on change
  *  de planche, sans quoi VoiceOver resterait sur un bouton disparu. */
-function TitrePlanche({ n }: { n: number }) {
+function TitrePlanche({ children }: { children: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     ref.current?.focus({ preventScroll: true });
-  }, [n]);
+  }, [children]);
   return (
     <h1 ref={ref} className="iphone-retouche-titre" tabIndex={-1}>
-      {t("iphone.planche", { n })}
+      {children}
     </h1>
   );
 }
@@ -585,6 +780,7 @@ function Planche({
   onChoisir,
   onMenu,
   onGlisser,
+  onObjet,
 }: {
   album: Album;
   planche: number;
@@ -594,6 +790,8 @@ function Planche({
   onChoisir: (cell: number) => void;
   onMenu?: (cell: number) => void;
   onGlisser?: (de: number, vers: number) => void;
+  /** Toucher ce que l'ordinateur a posé : une feuille l'explique. */
+  onObjet?: (i: number) => void;
 }) {
   const boite = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -761,6 +959,23 @@ function Planche({
             />
           );
         })}
+        {onObjet &&
+          spread.objets?.map((o, i) =>
+            // Par-dessus une photo, il la rendrait intouchable : elle passe
+            // d'abord, et la ligne « Ajouts » mène à lui.
+            cache(o, boites) ? null : (
+              <button
+                key={`objet-${i}`}
+                className="iphone-retouche-objet"
+                style={{
+                  ...place(o),
+                  transform: o.angle ? `rotate(${-o.angle}deg)` : undefined,
+                }}
+                aria-label={t("objet.nom.mac", { nom: nomDObjet(o) })}
+                onClick={() => onObjet(i)}
+              />
+            ),
+          )}
         {vol && boites[vol.de] && (
           <PhotoEnVol
             src={spread.slots[vol.de].src}
@@ -771,6 +986,14 @@ function Planche({
     </div>
   );
 }
+
+/** Couvre-t-il le milieu d'une photo ? */
+const cache = (o: Rect, photos: readonly (Rect | null)[]) =>
+  photos.some((r) => {
+    if (!r) return false;
+    const [x, y] = [r.x + r.w / 2, r.y + r.h / 2];
+    return x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h;
+  });
 
 function PhotoEnVol({ src, style }: { src: string; style: CSSProperties }) {
   const url = useVignette(src);
@@ -1018,6 +1241,8 @@ function Lignes({
   rect,
   releve,
   styleDuTheme,
+  onOutil,
+  onObjets,
 }: {
   album: Album;
   planche: number;
@@ -1025,6 +1250,8 @@ function Lignes({
   rect?: Rect;
   releve: ReturnType<typeof useReleve>;
   styleDuTheme?: string | null;
+  onOutil: (o: Outil) => void;
+  onObjets: () => void;
 }) {
   const spread = album.spreads[planche];
   const slot = cell === null ? undefined : spread.slots[cell];
@@ -1053,13 +1280,70 @@ function Lignes({
   const nomPhoto = src?.split("/").pop() ?? "";
   return (
     <dl className="iphone-lignes">
-      <Ligne nom={t("retouche.ligne.chapitre")}>
-        {chapitre ? (
-          <span className="tag chap">{chapitre.titre}</span>
+      {slot &&
+        cell !== null &&
+        (slot.caption || legendePossible(album, planche, cell) ? (
+          <LigneAction
+            nom={t("texte.legende")}
+            verbe={t(slot.caption ? "retouche.modifier" : "retouche.ajouter")}
+            onAction={() => onOutil("legende")}
+          >
+            {slot.caption ? <span dir="auto">{slot.caption}</span> : t("retouche.ligne.aucune")}
+          </LigneAction>
         ) : (
-          t("retouche.ligne.aucun")
-        )}
-      </Ligne>
+          <Ligne nom={t("texte.legende")}>{t("texte.legende.sans.place")}</Ligne>
+        ))}
+      {spread.template === GARDE_TEMPLATE ? (
+        <LigneAction
+          nom={t("texte.titre")}
+          verbe={t("retouche.modifier")}
+          onAction={() => onOutil("couverture")}
+        >
+          <span dir="auto">{titreDuLivre(album)}</span>
+        </LigneAction>
+      ) : (
+        estPageDeTexte(spread) && (
+          <LigneAction
+            nom={t("texte.page")}
+            verbe={t(spread.text ? "retouche.modifier" : "retouche.ajouter")}
+            onAction={() => onOutil("page")}
+          >
+            {spread.text ? (
+              <span dir="auto" className="iphone-ligne-extrait">
+                {spread.text}
+              </span>
+            ) : (
+              t("retouche.ligne.aucun")
+            )}
+          </LigneAction>
+        )
+      )}
+      {chapitrePossible(album, planche) && (
+        <LigneAction
+          nom={t("retouche.ligne.chapitre")}
+          verbe={t(spread.caption ? "retouche.modifier" : "retouche.chapitre.commencer")}
+          onAction={() => onOutil("chapitre")}
+        >
+          {chapitre ? (
+            <span className="tag chap" dir="auto">
+              {chapitre.titre}
+            </span>
+          ) : (
+            t("retouche.ligne.aucun")
+          )}
+        </LigneAction>
+      )}
+      {(spread.objets?.length ?? 0) > 0 && (
+        <LigneAction
+          nom={t("retouche.ligne.objets")}
+          verbe={t("retouche.voir")}
+          onAction={onObjets}
+        >
+          {spread.objets!.length === 1
+            ? nomDObjet(spread.objets![0])
+            : t("retouche.objets.n", { n: spread.objets!.length })}
+        </LigneAction>
+      )}
       {spread.slots.length > 0 && (
         <Ligne nom={t("retouche.disposition")}>
           {disposition?.libelle ??

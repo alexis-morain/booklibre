@@ -31,6 +31,7 @@ import {
   setSpreadText,
 } from "./edits";
 import { ecartsQuatrieme, quatrieme, tailleQuatrieme, TITLE_INSET } from "./quatrieme";
+import type { Endroit } from "./retouche";
 import { emprise, legendeImprimee, replier, type Measure } from "./scene";
 
 /** Les corps de la première, à l'échelle d'un livre de 210 mm : ceux de
@@ -55,6 +56,23 @@ export interface Face {
   quatrieme?: string;
   /** La bande sûre de l'imprimeur, en millimètres. */
   sur: number;
+}
+
+/** Le texte qu'un outil de la retouche écrit, ou rien. */
+export function cibleDe(e: Endroit): Cible | null {
+  switch (e.outil) {
+    case "legende":
+      return e.cell === null ? null : { quoi: "legende", planche: e.planche, cell: e.cell };
+    case "chapitre":
+    case "page":
+      return { quoi: e.outil, planche: e.planche };
+    case "titre":
+    case "sousTitre":
+    case "quatrieme":
+      return { quoi: e.outil };
+    default:
+      return null;
+  }
 }
 
 /** Ces textes-là vont à la ligne ; les autres n'en ont qu'une. */
@@ -231,6 +249,15 @@ export function tient(album: Album, c: Cible, brut: string, face: Face): boolean
   return !!l && l.large <= l.place + 1e-6;
 }
 
+/** Ce que le champ écrira : une page de texte va d'abord à la ligne, le livre
+ *  ne le fait pas pour elle. */
+export function aEcrire(album: Album, c: Cible, brut: string, face: Face): string {
+  const texte = nettoyer(c, brut);
+  if (c.quoi !== "page" || tient(album, c, texte, face)) return texte;
+  const b = boitePage(spreadGeometry(album));
+  return replier(texte, b.place, TEXT_SIZE_MM, face.mesure).lignes.join("\n");
+}
+
 export interface Verdict {
   tient: boolean;
   /** Combien de lettres moyennes tiennent encore. Rien à dire d'un texte de
@@ -244,7 +271,7 @@ export interface Verdict {
 const PHRASE = "Le soir tombe sur la baie, nous marchons encore un peu";
 
 export function juger(album: Album, c: Cible, brut: string, face: Face): Verdict {
-  const texte = nettoyer(c, brut);
+  const texte = aEcrire(album, c, brut, face);
   const ok = tient(album, c, texte, face);
   const l = ligne(album, c, texte, face);
   const lettre = l ? face.mesure(PHRASE, l.corps, l.famille) / PHRASE.length : 0;
@@ -283,13 +310,8 @@ function quiTient(album: Album, c: Cible, texte: string, face: Face): string {
 /** Le texte ramené à ce qui tient : une page va d'abord à la ligne, puis la
  *  fin tombe, au dernier mot entier. */
 export function faireTenir(album: Album, c: Cible, brut: string, face: Face): string {
-  let texte = nettoyer(c, brut);
+  const texte = aEcrire(album, c, brut, face);
   if (tient(album, c, texte, face)) return texte;
-  if (c.quoi === "page") {
-    const b = boitePage(spreadGeometry(album));
-    texte = replier(texte, b.place, TEXT_SIZE_MM, face.mesure).lignes.join("\n");
-    if (tient(album, c, texte, face)) return texte;
-  }
   const garde = quiTient(album, c, texte, face);
   if (/\s/.test(texte[garde.length] ?? "")) return garde.trimEnd();
   const mot = garde.search(/\s\S*$/);
