@@ -16,11 +16,8 @@
 //! recomputing them would mean reopening every original, and none of them
 //! changes when the album is edited.
 //!
-//! The paper is the one figure that does not belong to the album. Today every
-//! profile reads [`crate::printer::GRAMMAGE_DEFAUT`], the same figure the
-//! preflight sheet declares, because no supplier has confirmed a grammage
-//! yet. [`texte`] takes it as an argument rather than reading it, so the day
-//! a profile carries its own the page follows the file being written.
+//! The paper is not named: no supplier has confirmed the grammage of the book
+//! being ordered, and a page that will be printed does not guess.
 
 use crate::langue::Langue;
 use crate::model::Size;
@@ -172,11 +169,7 @@ pub fn periode(
 
 /// The page as it prints, line by line. Blank lines separate the three
 /// blocks: what was kept, where and with what, and what the object is.
-///
-/// `grammage` comes from the supplier chosen at export time, which is why
-/// this takes it rather than reading it from the album: the paper named on
-/// the page is the paper of the file being written.
-pub fn texte(f: &Faits, trim: Size, grammage: f64, version: &str, langue: Langue) -> String {
+pub fn texte(f: &Faits, trim: Size, version: &str, langue: Langue) -> String {
     let mut l: Vec<String> = Vec::new();
     l.push("Colophon".into());
     l.push(String::new());
@@ -217,11 +210,7 @@ pub fn texte(f: &Faits, trim: Size, grammage: f64, version: &str, langue: Langue
         Langue::Fr => format!("Composé le {le} avec Booklibre {version}."),
         Langue::En => format!("Composed on {le} with Booklibre {version}."),
     });
-    let (w, h, g) = (arrondi(trim.w), arrondi(trim.h), arrondi(grammage));
-    l.push(match langue {
-        Langue::Fr => format!("{w} × {h} mm, papier {g} g/m\u{b2}."),
-        Langue::En => format!("{w} × {h} mm, {g} g/m\u{b2} paper."),
-    });
+    l.push(format!("{} × {} mm.", arrondi(trim.w), arrondi(trim.h)));
     if f.carte {
         l.push(match langue {
             Langue::Fr => "Cartes réalisées avec Natural Earth.".into(),
@@ -287,18 +276,12 @@ fn arrondi(v: f64) -> String {
 /// a late-bound flag on purpose: the page then counts in the pagination the
 /// suppliers sanction, shows up in the editor, and travels through the
 /// preflight, all without a single special case.
-pub fn spread(
-    f: &Faits,
-    trim: Size,
-    grammage: f64,
-    version: &str,
-    langue: Langue,
-) -> crate::model::Spread {
+pub fn spread(f: &Faits, trim: Size, version: &str, langue: Langue) -> crate::model::Spread {
     crate::model::Spread {
         template: TEMPLATE.into(),
         slots: Vec::new(),
         caption: None,
-        text: Some(texte(f, trim, grammage, version, langue)),
+        text: Some(texte(f, trim, version, langue)),
         edited: false,
         locked: false,
         fond_gauche: None,
@@ -331,13 +314,16 @@ mod tests {
 
     #[test]
     fn the_page_says_what_only_the_machine_knows() {
-        let t = texte(&faits_test(), trim(), 150.0, "0.9.0", Langue::Fr);
+        let t = texte(&faits_test(), trim(), "0.9.0", Langue::Fr);
         assert!(t.contains("152 photographies retenues sur 575"));
         assert!(t.contains("prises du 21 au 29 octobre 2013."), "{t}");
         assert!(t.contains("Porto-Vecchio et Bonifacio."));
         assert!(t.contains("Canon EOS 550D."));
         assert!(t.contains("Composé le 17 août 2026 avec Booklibre 0.9.0."));
-        assert!(t.contains("210 × 210 mm, papier 150 g/m²"));
+        // Aucun imprimeur n'a donné le papier du livre commandé : la page
+        // s'arrête au format.
+        assert!(t.contains("\n210 × 210 mm."), "{t}");
+        assert!(!t.contains("g/m") && !t.contains("papier"), "{t}");
     }
 
     /// Same forbidden list as the report channel. A page that leaked a path
@@ -347,12 +333,12 @@ mod tests {
     #[test]
     fn la_page_credite_natural_earth_seulement_avec_une_carte() {
         let mut f = faits_test();
-        let sans_fr = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
-        let sans_en = texte(&f, trim(), 150.0, "0.9.0", Langue::En);
+        let sans_fr = texte(&f, trim(), "0.9.0", Langue::Fr);
+        let sans_en = texte(&f, trim(), "0.9.0", Langue::En);
         assert!(!sans_fr.contains("Natural Earth") && !sans_en.contains("Natural Earth"));
         f.carte = true;
-        let fr = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
-        let en = texte(&f, trim(), 150.0, "0.9.0", Langue::En);
+        let fr = texte(&f, trim(), "0.9.0", Langue::Fr);
+        let en = texte(&f, trim(), "0.9.0", Langue::En);
         assert!(fr.ends_with("Cartes réalisées avec Natural Earth."), "{fr}");
         assert!(en.ends_with("Maps made with Natural Earth."), "{en}");
         assert_eq!(
@@ -367,11 +353,11 @@ mod tests {
     fn la_page_credite_geonames_quand_une_carte_ecrit_des_noms() {
         let mut f = faits_test();
         f.carte = true;
-        let sans = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let sans = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(!sans.contains("GeoNames"), "{sans}");
         f.noms_de_lieux = true;
-        let fr = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
-        let en = texte(&f, trim(), 150.0, "0.9.0", Langue::En);
+        let fr = texte(&f, trim(), "0.9.0", Langue::Fr);
+        let en = texte(&f, trim(), "0.9.0", Langue::En);
         assert!(
             fr.ends_with("Cartes réalisées avec Natural Earth.\nNoms de lieux : GeoNames, sous licence CC BY 4.0."),
             "{fr}"
@@ -386,7 +372,7 @@ mod tests {
     fn the_page_never_carries_a_path_a_coordinate_or_a_caption() {
         let mut f = faits_test();
         f.lieux = vec!["Bonifacio".into()];
-        let t = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let t = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(!t.contains('\\'), "{t}");
         for ext in [".jpg", ".JPG", ".png", ".heic", ".HEIC"] {
             assert!(!t.contains(ext), "{ext} dans la page : {t}");
@@ -394,10 +380,8 @@ mod tests {
         // A coordinate would print as a decimal degree pair; only the town
         // travels, and only from the gazetteer.
         assert!(!t.contains('\u{b0}'), "{t}");
-        // The one slash the page may hold is the one in « g/m² ». Any other
-        // is a path that escaped.
-        assert_eq!(t.matches('/').count(), 1, "{t}");
-        assert!(t.contains("g/m\u{b2}"), "{t}");
+        // A slash is a path that escaped.
+        assert!(!t.contains('/'), "{t}");
     }
 
     /// No trusted capture date anywhere: the page counts and stops rather
@@ -407,7 +391,7 @@ mod tests {
         let mut f = faits_test();
         f.debut = None;
         f.fin = None;
-        let t = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let t = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(t.contains("152 photographies retenues sur 575."));
         assert!(!t.contains("prises"));
     }
@@ -426,7 +410,7 @@ mod tests {
             carte: false,
             noms_de_lieux: false,
         };
-        let t = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let t = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(t.contains("1 photographie retenue sur 1, prises le 21 octobre 2013."));
         assert!(t.contains("Bonifacio."));
     }
@@ -438,24 +422,15 @@ mod tests {
         let mut f = faits_test();
         f.debut = chrono::NaiveDate::from_ymd_opt(2013, 12, 29);
         f.fin = chrono::NaiveDate::from_ymd_opt(2014, 1, 2);
-        let t = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let t = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(t.contains("du 29 décembre 2013 au 2 janvier 2014"), "{t}");
-    }
-
-    /// The paper is the supplier's, so it follows the profile and not the
-    /// album: two exports of the same book can name two papers.
-    #[test]
-    fn the_paper_follows_the_supplier() {
-        let f = faits_test();
-        assert!(texte(&f, trim(), 170.0, "0.9.0", Langue::Fr).contains("papier 170 g/m²"));
-        assert!(texte(&f, trim(), 115.0, "0.9.0", Langue::Fr).contains("papier 115 g/m²"));
     }
 
     /// The spread carries no photo and no caption: every geometry, every
     /// counter and every preflight already knows what to do with that.
     #[test]
     fn the_spread_holds_text_and_nothing_else() {
-        let s = spread(&faits_test(), trim(), 150.0, "0.9.0", Langue::Fr);
+        let s = spread(&faits_test(), trim(), "0.9.0", Langue::Fr);
         assert_eq!(s.template, TEMPLATE);
         assert!(s.slots.is_empty());
         assert!(s.caption.is_none());
@@ -498,13 +473,12 @@ mod tests {
                     std::path::Path::new("/p"),
                     Size { w: *w, h: *h },
                 );
-                a.spreads
-                    .push(spread(&plein, a.trim_mm, 150.0, "0.9.0", langue));
+                a.spreads.push(spread(&plein, a.trim_mm, "0.9.0", langue));
                 let g = crate::pdf::geometry(&a);
                 let at = crate::pdf::colophon_anchor(&g);
                 // From the first baseline to the trimmed edge of the recto page.
                 let place = g.media_w - g.bleed - at.x;
-                for ligne in texte(&plein, a.trim_mm, 150.0, "0.9.0", langue).lines() {
+                for ligne in texte(&plein, a.trim_mm, "0.9.0", langue).lines() {
                     let large = crate::font::text_width_mm(ligne, SIZE_PT);
                     assert!(
                         large <= place,
@@ -512,9 +486,7 @@ mod tests {
                     );
                 }
                 // And the block has to stop above the bottom of the page.
-                let lignes = texte(&plein, a.trim_mm, 150.0, "0.9.0", langue)
-                    .lines()
-                    .count();
+                let lignes = texte(&plein, a.trim_mm, "0.9.0", langue).lines().count();
                 // Seul l'A5 portrait replie une ligne, celle des villes.
                 assert_eq!(lignes, if *nom == "portrait-a5" { 9 } else { 8 }, "{nom}");
                 let bas = at.y - (lignes - 1) as f64 * LEADING_MM;
@@ -583,7 +555,7 @@ mod tests {
                         std::path::Path::new("/p"),
                         Size { w: *w, h: *h },
                     );
-                    a.spreads.push(spread(f, a.trim_mm, 150.0, "0.9.0", langue));
+                    a.spreads.push(spread(f, a.trim_mm, "0.9.0", langue));
                     let g = crate::pdf::geometry(&a);
                     for (face, police) in &faces {
                         let mesure = |s: &str, pt: f64| police.largeur_mm(s, pt);
@@ -633,7 +605,7 @@ mod tests {
     /// et rien du français ne traîne : ni « papier », ni « Composé », ni « et ».
     #[test]
     fn la_page_parle_la_langue_de_la_composition() {
-        let t = texte(&faits_test(), trim(), 150.0, "1.0.0", Langue::En);
+        let t = texte(&faits_test(), trim(), "1.0.0", Langue::En);
         assert!(t.starts_with("Colophon\n\n"), "{t}");
         assert!(
             t.contains("152 photographs kept out of 575, taken from 21 to 29 October 2013."),
@@ -646,7 +618,8 @@ mod tests {
         );
         // « Colophon » n'y est plus que le titre de la page, son nom de métier.
         assert_eq!(t.matches("Colophon").count(), 1, "{t}");
-        assert!(t.contains("210 × 210 mm, 150 g/m\u{b2} paper."), "{t}");
+        assert!(t.contains("\n210 × 210 mm."), "{t}");
+        assert!(!t.contains("g/m") && !t.contains("paper"), "{t}");
         for mot in [
             "papier",
             "Composé",
@@ -661,7 +634,7 @@ mod tests {
         un.photos_retenues = 1;
         un.debut = None;
         un.fin = None;
-        let t = texte(&un, trim(), 150.0, "1.0.0", Langue::En);
+        let t = texte(&un, trim(), "1.0.0", Langue::En);
         assert!(t.contains("1 photograph kept out of 575."), "{t}");
     }
 }

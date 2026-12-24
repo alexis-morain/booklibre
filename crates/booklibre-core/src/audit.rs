@@ -1159,7 +1159,7 @@ mod tests {
             planche(Some("Porto-Vecchio")),
             planche(None),
             planche(Some("Bonifacio")),
-            crate::colophon::spread(&faits, a.trim_mm, 150.0, "0.9.0", crate::langue::Langue::Fr),
+            crate::colophon::spread(&faits, a.trim_mm, "0.9.0", crate::langue::Langue::Fr),
         ];
         assert_eq!(premiere_photo(&a), Some(1));
         assert_eq!(chapter_ranges(&a), vec![1..3, 3..5]);

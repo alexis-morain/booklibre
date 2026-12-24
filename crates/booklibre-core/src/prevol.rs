@@ -306,7 +306,10 @@ pub struct Fiche {
     pub fichiers: Fichiers,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dos_mm: Option<f64>,
-    pub grammage_g_m2: f64,
+    /// L'hypothèse du calcul du dos, dite avec lui seulement : le papier d'un
+    /// livre dont l'imprimeur fait la couverture n'est pas connu.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grammage_g_m2: Option<f64>,
     pub resolution_cible_dpi: f64,
 }
 
@@ -1768,7 +1771,7 @@ pub fn check_mesure(
             conformite: profil.pdf_x,
             fichiers: profil.fichiers,
             dos_mm,
-            grammage_g_m2: GRAMMAGE_DEFAUT,
+            grammage_g_m2: dos_mm.map(|_| GRAMMAGE_DEFAUT),
             resolution_cible_dpi: print::PRINT_DPI,
         },
         reserves: profil.reserves.iter().map(|s| (*s).to_string()).collect(),
@@ -2836,6 +2839,13 @@ mod tests {
         // about.
         assert_eq!(r.avertissements, 0, "{:?}", r.defauts);
         assert!(r.fiche.dos_mm.unwrap() > 0.0);
+        // Le grammage n'est dit qu'avec le dos qu'il a servi à calculer.
+        let json = |p: &str| {
+            let p = PrinterProfile::par_id(p).unwrap();
+            serde_json::to_value(check(&a, p, &dims, &FichiersPoses::default()).fiche).unwrap()
+        };
+        assert_eq!(json("lulu")["grammage_g_m2"], 150.0);
+        assert!(json("peecho").get("grammage_g_m2").is_none());
         // And what the declaration rests on is said, not implied.
         assert!(
             r.notes.iter().any(|n| n.contains("PDF/A-2b")),
@@ -3049,7 +3059,6 @@ mod tests {
                 noms_de_lieux: false,
             },
             avec.trim_mm,
-            150.0,
             "0.9.0",
             crate::langue::Langue::Fr,
         ));

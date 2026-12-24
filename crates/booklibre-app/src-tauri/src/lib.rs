@@ -2892,7 +2892,6 @@ fn colophon_spread(
         booklibre_core::colophon::spread(
             f,
             album.trim_mm,
-            booklibre_core::printer::GRAMMAGE_DEFAUT,
             &app.package_info().version.to_string(),
             langue,
         )

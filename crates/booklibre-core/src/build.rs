@@ -1183,7 +1183,6 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
             album.spreads.push(crate::colophon::spread(
                 f,
                 opts.trim,
-                crate::printer::GRAMMAGE_DEFAUT,
                 env!("CARGO_PKG_VERSION"),
                 opts.langue,
             ));

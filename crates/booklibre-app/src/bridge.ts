@@ -1173,7 +1173,8 @@ export type Fiche = {
   conformite: "x4" | "aucun";
   fichiers: "un" | "deux";
   dos_mm?: number;
-  grammage_g_m2: number;
+  /** L'hypothèse du calcul du dos ; absente quand l'imprimeur fait le sien. */
+  grammage_g_m2?: number;
   resolution_cible_dpi: number;
 };
 
@@ -1407,10 +1408,10 @@ export async function colophonSpread(album: Album): Promise<Spread | null> {
         langue() === "en"
           ? "Colophon\n\n152 photographs kept out of 575, taken from 21 to 29 October 2013.\n" +
             "Porto-Vecchio and Bonifacio.\nCanon EOS 550D.\n\n" +
-            "Composed on 17 August 2026 with Booklibre dev.\n210 × 210 mm, 150 g/m² paper."
+            "Composed on 17 August 2026 with Booklibre dev.\n210 × 210 mm."
           : "Colophon\n\n152 photographies retenues sur 575, prises du 21 au 29 octobre 2013.\n" +
             "Porto-Vecchio et Bonifacio.\nCanon EOS 550D.\n\n" +
-            "Composé le 17 août 2026 avec Booklibre dev.\n210 × 210 mm, papier 150 g/m².",
+            "Composé le 17 août 2026 avec Booklibre dev.\n210 × 210 mm.",
     };
   }
   return invoke<Spread | null>("colophon_spread", { album, langue: langue() });

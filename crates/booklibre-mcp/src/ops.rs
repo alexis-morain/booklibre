@@ -1574,7 +1574,6 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
                 Some(booklibre_core::colophon::spread(
                     f,
                     album.trim_mm,
-                    booklibre_core::printer::GRAMMAGE_DEFAUT,
                     env!("CARGO_PKG_VERSION"),
                     langue,
                 ))

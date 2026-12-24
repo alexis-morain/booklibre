@@ -614,12 +614,12 @@ function PourLesImprimeurs({ report, chosen }: { report: PrevolReport; chosen: P
               {mm(report.fiche.feuille_couverture_mm[0])} × {mm(report.fiche.feuille_couverture_mm[1])} mm
             </Ligne>
           )}
-          {report.fiche.dos_mm !== undefined && (
+          {report.fiche.dos_mm !== undefined && report.fiche.grammage_g_m2 !== undefined && (
             <Ligne k={t("envoi.fiche.dos")}>
               {t("envoi.fiche.dos.v", {
                 mm: mm(report.fiche.dos_mm),
                 pages: report.fiche.pages_interieur,
-                g: report.fiche.grammage_g_m2 ?? 0,
+                g: report.fiche.grammage_g_m2,
               })}
             </Ligne>
           )}

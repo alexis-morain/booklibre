@@ -401,13 +401,7 @@ fn les_outils_de_lecture() {
     for cle in ["profil", "bloquants", "avertissements", "fiche", "defauts"] {
         assert!(rapport.get(cle).is_none(), "{cle} reste : {rapport}");
     }
-    for cle in [
-        "printer",
-        "page_size_mm",
-        "interior_pages",
-        "bleed_mm",
-        "paper_gsm",
-    ] {
+    for cle in ["printer", "page_size_mm", "interior_pages", "bleed_mm"] {
         assert!(rapport["summary"].get(cle).is_some(), "{cle} manque");
     }
     for d in rapport["defects"].as_array().unwrap() {
@@ -419,6 +413,12 @@ fn les_outils_de_lecture() {
         json!({"album": chemin(&album), "profile": "lulu"}),
     );
     assert_eq!(lulu["profile"], "lulu");
+    // Le grammage ne se dit qu'avec le dos calculé, jamais chez Peecho.
+    assert!(
+        lulu["report"]["summary"].get("paper_gsm").is_some(),
+        "{lulu}"
+    );
+    assert!(rapport["summary"].get("paper_gsm").is_none(), "{rapport}");
     let e = c
         .outil(
             "preflight",

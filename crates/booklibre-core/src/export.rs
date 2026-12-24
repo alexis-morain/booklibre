@@ -380,12 +380,11 @@ fn fiche_txt(album: &Album, profil: &PrinterProfile, r: &PrevolReport, livres: &
             mm(h, 2)
         ));
     }
-    if let Some(d) = f.dos_mm {
+    if let (Some(d), Some(g)) = (f.dos_mm, f.grammage_g_m2) {
         l.push(format!(
-            "Dos : {} mm pour {} pages à {} g/m²",
+            "Dos : {} mm pour {} pages à {g} g/m²",
             mm(d, 2),
-            f.pages_interieur,
-            f.grammage_g_m2
+            f.pages_interieur
         ));
     }
     l.push(format!(
@@ -1216,6 +1215,8 @@ mod tests {
         let pe = PrinterProfile::par_id("peecho").unwrap();
         let p = preparer(&dir, pe, &dest, &|_| {}, &|| false).expect("le dossier se prépare");
         assert_eq!(p.fichiers, ["album-print.pdf", "export.json", "fiche.txt"]);
+        let fiche = fs::read_to_string(dest.join(FICHE)).unwrap();
+        assert!(!fiche.contains("g/m"), "{fiche}");
         assert!(!dest.join(LIVRAISON_COUVERTURE).exists());
         assert!(p.rapport.ok, "{:?}", p.rapport.defauts);
 
