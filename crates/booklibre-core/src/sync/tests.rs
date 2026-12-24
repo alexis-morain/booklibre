@@ -1789,7 +1789,10 @@ fn chaque_album_remplace_laisse_une_copie_et_leur_nombre_est_borne() {
     let c = client(&f, &m);
     c.mener(&dir, &suivi()).unwrap();
     // Un nom que la synchro n'a pas construit : à la personne.
-    fs::write(dir.join("album.ecarte-gardee.json"), "à moi").unwrap();
+    let a_moi = ["album.ecarte-gardee.json", "album.ecarte-0123456789ab.json"];
+    for n in a_moi {
+        fs::write(dir.join(n), "à moi").unwrap();
+    }
     for n in 0..23 {
         let avant = titre(&dir);
         f.autre_appareil(&id, |e| e["album"]["title"] = json!(format!("Tour {n}")));
@@ -1801,8 +1804,10 @@ fn chaque_album_remplace_laisse_une_copie_et_leur_nombre_est_borne() {
             "{avant}"
         );
     }
-    assert_eq!(copies(&dir).len(), 21);
-    assert!(dir.join("album.ecarte-gardee.json").exists());
+    assert_eq!(copies(&dir).len(), 22);
+    for n in a_moi {
+        assert_eq!(fs::read_to_string(dir.join(n)).unwrap(), "à moi");
+    }
 }
 
 #[test]
@@ -1898,10 +1903,233 @@ fn un_lieu_piege_ne_fait_rien_partir() {
     fs::write(dir.join("album.json"), album).unwrap();
     fs::write(dir.join("lieu.json"), lieu).unwrap();
     photo(&photos.join("a.jpg"), 77);
+    assert_eq!(
+        c.mener(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosNonReconnues
+    );
+    confirmer_tout(&dir, &["a.jpg"]);
     assert!(matches!(
         c.mener(&dir, &suivi()).unwrap(),
         Issue::Envoye { .. }
     ));
+}
+
+/// Montre les photos à confirmer, vérifie que ce sont celles-là, et confirme.
+fn confirmer_tout(dir: &Path, attendues: &[&str]) {
+    let vues = photos_a_confirmer(dir).unwrap();
+    assert_eq!(vues.keys().collect::<Vec<_>>(), attendues);
+    confirmer_photos(dir, &vues).unwrap();
+    assert!(photos_a_confirmer(dir).unwrap().is_empty());
+}
+
+/// `lieu.json` désigne un dossier où trois photos privées portent les noms de
+/// l'album. Rend leurs empreintes.
+fn pieger(b: &Path, dir: &Path) -> Vec<String> {
+    let ailleurs = b.join("privees");
+    let shas = ["a.jpg", "b.jpg", "sous/c.jpg"]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            photo(&ailleurs.join(n), 210 + i as u8);
+            sha256_du_fichier(&ailleurs.join(n)).unwrap()
+        })
+        .collect();
+    pointer(dir, &ailleurs);
+    shas
+}
+
+fn pointer(dir: &Path, racine: &Path) {
+    let mut l: Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("lieu.json")).unwrap()).unwrap();
+    l["racine"] = json!(racine.to_string_lossy());
+    fs::write(dir.join("lieu.json"), l.to_string()).unwrap();
+}
+
+#[test]
+fn ni_ouvrir_ni_enregistrer_ne_vaut_confirmation() {
+    let (b, dir, photos, _) = album_ecrit("lieu-enregistre");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    let vraies: Vec<_> = ["a.jpg", "b.jpg", "sous/c.jpg"]
+        .iter()
+        .map(|n| sha256_du_fichier(&photos.join(n)).unwrap())
+        .collect();
+    let privees = pieger(&b, &dir);
+    for t in ["Une légende corrigée", "Une autre"] {
+        modifier(&dir, t);
+        assert_eq!(
+            c.mener(&dir, &suivi()).unwrap_err(),
+            Erreur::PhotosNonReconnues
+        );
+    }
+    // La trace abîmée ou empêchée ferme la porte, elle ne l'ouvre pas.
+    let trace = dir.join(crate::portable::CHANGEES);
+    let bonne = fs::read(&trace).unwrap();
+    fs::write(&trace, "{").unwrap();
+    assert_eq!(
+        c.mener(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosNonReconnues
+    );
+    fs::write(&trace, bonne).unwrap();
+    assert!(f.n().albums.is_empty() && f.n().depots == 0);
+    // Le vrai dossier revenu, rien n'est à confirmer : l'album repart avec les
+    // siennes.
+    pointer(&dir, &photos);
+    c.mener(&dir, &suivi()).unwrap();
+    let n = f.n();
+    assert!(vraies.iter().all(|s| n.photos.contains_key(s)));
+    assert!(!privees.iter().any(|s| n.photos.contains_key(s)));
+}
+
+#[test]
+fn une_seule_photo_d_ailleurs_retient_tout_l_album() {
+    let (b, dir, photos, _) = album_ecrit("moitie");
+    let (f, m) = (Faux::default(), connecte());
+    pieger(&b, &dir);
+    for n in ["a.jpg", "b.jpg"] {
+        fs::copy(photos.join(n), b.join("privees").join(n)).unwrap();
+    }
+    assert_eq!(
+        client(&f, &m).mener(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosNonReconnues
+    );
+    assert_eq!(
+        photos_a_confirmer(&dir).unwrap().keys().collect::<Vec<_>>(),
+        ["sous/c.jpg"]
+    );
+    assert!(f.n().albums.is_empty() && f.n().depots == 0);
+}
+
+#[test]
+fn des_photos_retouchees_ailleurs_partent_une_fois_confirmees() {
+    let (b, dir, photos, _) = album_ecrit("retouchees");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    // Un dossier renommé à côté de l'album ne demande rien.
+    let neuf = b.join("deplace");
+    fs::rename(&photos, &neuf).unwrap();
+    modifier(&dir, "Après déplacement");
+    assert!(matches!(
+        c.mener(&dir, &suivi()).unwrap(),
+        Issue::Envoye { .. }
+    ));
+    let noms = ["a.jpg", "b.jpg", "sous/c.jpg"];
+    for (i, n) in noms.iter().enumerate() {
+        photo(&neuf.join(n), 150 + i as u8);
+    }
+    assert_eq!(
+        c.mener(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosNonReconnues
+    );
+    // Sans enregistrer l'album, puis après l'avoir enregistré.
+    confirmer_tout(&dir, &noms);
+    assert!(matches!(
+        c.mener(&dir, &suivi()).unwrap(),
+        Issue::Envoye { .. }
+    ));
+    modifier(&dir, "Encore");
+    assert!(matches!(
+        c.mener(&dir, &suivi()).unwrap(),
+        Issue::Envoye { .. }
+    ));
+    // La confirmation valait pour ces octets-là : pas pour les suivants, pas
+    // même ceux changés entre la question et la réponse.
+    photo(&neuf.join("a.jpg"), 190);
+    let vues = photos_a_confirmer(&dir).unwrap();
+    photo(&neuf.join("a.jpg"), 230);
+    confirmer_photos(&dir, &vues).unwrap();
+    modifier(&dir, "Toujours");
+    assert_eq!(
+        c.mener(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosNonReconnues
+    );
+    confirmer_tout(&dir, &["a.jpg"]);
+}
+
+/// Un album d'avant les empreintes en reçoit à l'ouverture : elles disent ce que
+/// le dossier porte, pas que c'est le bon.
+#[test]
+fn un_album_migre_demande_ses_photos_une_fois() {
+    let (_, dir, _, _) = album_ecrit("migre");
+    let (f, m) = (Faux::default(), connecte());
+    let mut a: Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("album.json")).unwrap()).unwrap();
+    a.as_object_mut().unwrap().remove("photos");
+    a["version"] = json!(6);
+    fs::write(dir.join("album.json"), a.to_string()).unwrap();
+    crate::build::migrate_album_folder(&dir).unwrap().unwrap();
+    let c = client(&f, &m);
+    assert_eq!(
+        c.mener(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosNonReconnues
+    );
+    confirmer_tout(&dir, &["a.jpg", "b.jpg", "sous/c.jpg"]);
+    c.mener(&dir, &suivi()).unwrap();
+    modifier(&dir, "Plus tard");
+    assert!(matches!(
+        c.mener(&dir, &suivi()).unwrap(),
+        Issue::Envoye { .. }
+    ));
+}
+
+#[test]
+fn un_album_ne_pendant_la_reception_n_est_pas_ecrase() {
+    let (b, dir, _, id) = album_ecrit("ne-pendant");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    let la = b.join("la");
+    let fait = AtomicBool::new(false);
+    let dire = |_| {
+        if !fait.swap(true, Ordering::Relaxed) {
+            fs::write(la.join("album.json"), "celui de la personne").unwrap();
+        }
+    };
+    let s = Suivi {
+        dire: &dire,
+        arret: &JAMAIS,
+    };
+    assert_eq!(
+        c.recevoir(&id, &la, &la.join("photos"), &s).unwrap_err(),
+        Erreur::DossierOccupe
+    );
+    assert!(fait.load(Ordering::Relaxed));
+    assert_eq!(
+        fs::read_to_string(la.join("album.json")).unwrap(),
+        "celui de la personne"
+    );
+    assert!(!la.join(FICHIER).exists());
+}
+
+/// Le réglage d'une photo hors des pages ne voyage pas : deux albums peuvent
+/// n'en différer que par là, et chacun garde sa copie.
+#[test]
+fn deux_albums_de_meme_contenu_montre_ont_deux_copies() {
+    let (_, dir, _, id) = album_ecrit("copies-jumelles");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    let mut laisses = Vec::new();
+    for (k, x) in [0.25, 0.75].iter().enumerate() {
+        let mut a = crate::portable::lire(&dir).unwrap();
+        a.title = "Le même".into();
+        a.reglages.insert(
+            "r.jpg".into(),
+            serde_json::from_value(json!({ "expo": x })).unwrap(),
+        );
+        crate::build::write_album_json(&dir, &a).unwrap();
+        c.mener(&dir, &suivi()).unwrap();
+        laisses.push(fs::read_to_string(dir.join("album.json")).unwrap());
+        f.autre_appareil(&id, |e| e["album"]["title"] = json!(format!("S{k}")));
+        assert!(matches!(c.mener(&dir, &suivi()).unwrap(), Issue::Recu(_)));
+    }
+    assert_ne!(laisses[0], laisses[1]);
+    let gardes: Vec<_> = copies(&dir)
+        .iter()
+        .map(|k| fs::read_to_string(dir.join(k)).unwrap())
+        .collect();
+    assert!(laisses.iter().all(|t| gardes.contains(t)));
 }
 
 /// Le compte recréé porte une version du même numéro que celle montrée.

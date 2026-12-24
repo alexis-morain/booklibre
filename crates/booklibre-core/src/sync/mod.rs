@@ -125,9 +125,9 @@ pub enum Erreur {
     PhotosIntrouvables(Vec<String>),
     /// Des photos que le serveur refuse, et pourquoi.
     PhotosRefusees(Vec<(String, String)>),
-    /// Aucune photo du dossier n'a l'empreinte que l'album lui connaît : ce
-    /// n'est peut-être pas son dossier, et rien n'en part. Ouvrir puis
-    /// enregistrer l'album dans l'app le règle.
+    /// Une photo au moins n'est pas celle que l'album connaissait : retouchée
+    /// ailleurs, ou d'un autre dossier. Rien ne part avant que la personne ait
+    /// confirmé celles que [`moteur::photos_a_confirmer`] nomme.
     PhotosNonReconnues,
     /// Un album d'une version d'avant : l'ouvrir dans l'app le met à jour.
     AlbumAncien,
@@ -188,9 +188,9 @@ impl std::fmt::Display for Erreur {
                 write!(f, "synchro : {} photo(s) introuvable(s)", v.len())
             }
             Erreur::PhotosRefusees(v) => write!(f, "synchro : {} photo(s) refusée(s)", v.len()),
-            Erreur::PhotosNonReconnues => {
-                f.write_str("synchro : les photos du dossier ne sont pas celles de l'album")
-            }
+            Erreur::PhotosNonReconnues => f.write_str(
+                "synchro : des photos du dossier ne sont pas celles que l'album connaît",
+            ),
             Erreur::AlbumAncien => {
                 f.write_str("synchro : album d'une version d'avant, à ouvrir d'abord dans l'app")
             }

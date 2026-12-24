@@ -197,31 +197,57 @@ struct Local {
     enveloppe: Enveloppe,
     /// Les empreintes qu'`album.json` portait avant de regarder le dossier.
     ecrites: BTreeMap<String, String>,
+    /// Ce qui a changé depuis sans être confirmé. Illisible : `None`, et tout
+    /// est à confirmer.
+    changees: Option<crate::portable::Changees>,
 }
 
 impl Local {
-    /// Le dossier des photos est-il bien celui de l'album ? `lieu.json` peut
-    /// désigner n'importe quel dossier, et un nom courant (`IMG_0001.jpg`) s'y
-    /// trouve : sans cette question, les photos de quelqu'un d'autre
-    /// partiraient. La moitié au moins de celles qui sont là ont l'empreinte
-    /// que l'album leur connaît ; une photo retouchée ailleurs reste permise.
-    fn reconnu(&self) -> Res<()> {
+    /// Les photos présentes qui ne sont pas celles que l'album connaissait, avec
+    /// leur empreinte d'aujourd'hui. `lieu.json` peut désigner n'importe quel
+    /// dossier, et un nom courant (`IMG_0001.jpg`) s'y trouve : sans cette
+    /// question, les photos de quelqu'un d'autre partiraient. Ouvrir ou
+    /// enregistrer l'album n'y répond pas ([`crate::portable::Changees`]).
+    fn a_confirmer(&self) -> Res<BTreeMap<String, String>> {
         let racine = Racine::new(Path::new(&self.album.root));
-        let (mut la, mut bonnes) = (0, 0);
+        let mut v = BTreeMap::new();
         for (src, sha) in &self.enveloppe.photos {
             verifier_nom(src)?;
             if self.album.root.is_empty() || !racine.chemin(src).is_ok_and(|p| p.is_file()) {
                 continue;
             }
-            la += 1;
-            bonnes += usize::from(self.ecrites.get(src) == Some(sha));
+            let connue = self
+                .changees
+                .as_ref()
+                .is_some_and(|c| c.reconnait(src, self.ecrites.get(src), sha));
+            if !connue {
+                v.insert(src.clone(), sha.clone());
+            }
         }
-        if la == 0 || (bonnes > 0 && bonnes * 2 >= la) {
+        Ok(v)
+    }
+
+    fn reconnu(&self) -> Res<()> {
+        if self.a_confirmer()?.is_empty() {
             Ok(())
         } else {
             Err(Erreur::PhotosNonReconnues)
         }
     }
+}
+
+/// Les photos à montrer après [`Erreur::PhotosNonReconnues`] : leur nom, et
+/// l'empreinte qui vaudra confirmation.
+pub fn photos_a_confirmer(dir: &Path) -> Res<BTreeMap<String, String>> {
+    lire_local(dir)?.a_confirmer()
+}
+
+/// La personne a vu ces photos et dit que ce sont les siennes. `vues` est ce que
+/// [`photos_a_confirmer`] a rendu : une photo changée depuis se redemande.
+pub fn confirmer_photos(dir: &Path, vues: &BTreeMap<String, String>) -> Res<()> {
+    let _seul = verrouiller(dir)?;
+    let ici = lire_local(dir)?;
+    crate::portable::confirmer_changees(dir, &ici.album, vues).map_err(local)
 }
 
 /// L'album de la machine, tel qu'il partirait.
@@ -251,6 +277,8 @@ fn lire_local(dir: &Path) -> Res<Local> {
         album,
         enveloppe,
         ecrites,
+        // Après la résolution : elle vient peut-être d'y écrire.
+        changees: crate::portable::Changees::lire(dir).ok(),
     })
 }
 
@@ -693,13 +721,12 @@ impl Client<'_> {
     /// essai coupé se reprend dans le même dossier. `photos` est le dossier
     /// des originaux.
     pub fn recevoir(&self, id: &str, dir: &Path, photos: &Path, suivi: &Suivi) -> Res<Recu> {
-        if dir.join("album.json").symlink_metadata().is_ok() {
-            return Err(Erreur::DossierOccupe);
-        }
+        encore_libre(dir)?;
         fs::create_dir_all(dir).map_err(local)?;
         fs::create_dir_all(photos).map_err(local)?;
         let c = self.sous(suivi.arret)?;
         let _seul = verrouiller(dir)?;
+        encore_libre(dir)?;
         c.poser(id, None, dir, photos, None, suivi)
     }
 
@@ -770,8 +797,11 @@ impl Client<'_> {
         // Le plus long est fait, et rien de l'album d'ici n'a bougé. La suite
         // est courte, ne s'arrête plus, et se défait si elle rate.
         let la = ici.map(|i| encore(dir, i)).transpose()?;
-        if let Some(la) = &la {
-            mettre_de_cote(dir, &la.enveloppe.empreinte)?;
+        if la.is_some() {
+            mettre_de_cote(dir)?;
+        } else {
+            // Un album a pu naître ici pendant la réception.
+            encore_libre(dir)?;
         }
         let faces = [crate::font::POLICE_TTF, crate::font::POLICE_OTF]
             .map(|n| (n, fs::read(dir.join(n)).ok()));
@@ -797,6 +827,8 @@ impl Client<'_> {
                         neuf.reglages.entry(src).or_insert(r);
                     }
                 }
+            } else {
+                encore_libre(dir)?;
             }
             crate::build::write_album_json(dir, &neuf).map_err(local)?;
             Ok(absentes)
@@ -810,6 +842,7 @@ impl Client<'_> {
                 return Err(e);
             }
         }
+        crate::portable::oublier_changees(dir, &album.photos);
         if ici.is_some() {
             // Un index trop large ne gêne rien : l'album, lui, est en place.
             let _ = indexer(dir, racine, &[&album]);
@@ -988,23 +1021,29 @@ fn encore(dir: &Path, ici: &Local) -> Res<Local> {
     }
 }
 
+/// Le nom d'une copie : l'empreinte de son texte. Deux albums qui ne diffèrent
+/// que par ce qui ne voyage pas ont ainsi deux copies.
+fn nom_de_copie(texte: &[u8]) -> String {
+    format!("{COPIE}{}.json", &hex_sha256(texte)[..12])
+}
+
 /// Copie l'`album.json` d'ici sous le nom de son contenu, et ne garde que les
-/// [`COPIES_MAX`] dernières. Le nom est construit ici : aucun fichier de la
-/// personne n'a cette forme.
-fn mettre_de_cote(dir: &Path, empreinte: &str) -> Res<()> {
-    let nom = format!("{COPIE}{}.json", &empreinte[..12]);
+/// [`COPIES_MAX`] dernières. Un fichier dont le nom ne dit pas le contenu n'est
+/// pas à la synchro : elle ne le compte ni ne l'efface.
+fn mettre_de_cote(dir: &Path) -> Res<()> {
     let texte = fs::read_to_string(dir.join("album.json")).map_err(local)?;
+    let nom = nom_de_copie(texte.as_bytes());
     crate::portable::ecrire_atomique(dir, &nom, &texte).map_err(local)?;
     let mut autres: Vec<_> = fs::read_dir(dir)
         .map_err(local)?
         .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .filter(|e| {
             let n = e.file_name();
             let n = n.to_string_lossy();
             *n != *nom
-                && n.strip_prefix(COPIE)
-                    .and_then(|n| n.strip_suffix(".json"))
-                    .is_some_and(|h| h.len() == 12 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+                && n.starts_with(COPIE)
+                && fs::read(e.path()).is_ok_and(|t| *n == *nom_de_copie(&t))
         })
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
@@ -1014,6 +1053,15 @@ fn mettre_de_cote(dir: &Path, empreinte: &str) -> Res<()> {
         let _ = fs::remove_file(p);
     }
     Ok(())
+}
+
+/// Le dossier d'une réception ne porte toujours aucun album.
+fn encore_libre(dir: &Path) -> Res<()> {
+    if dir.join("album.json").symlink_metadata().is_ok() {
+        Err(Erreur::DossierOccupe)
+    } else {
+        Ok(())
+    }
 }
 
 /// La fin d'une réception a raté : l'album d'ici est resté, sa police et son
