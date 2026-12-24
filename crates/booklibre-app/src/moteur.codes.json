@@ -148,6 +148,10 @@
       "imprimeur",
       "objets"
     ],
+    "legende_deborde": [
+      "depasse_mm"
+    ],
+    "legende_deborde.raccourcir": [],
     "legende_peu_contrastee": [
       "n",
       "ratio"
@@ -252,6 +256,7 @@
     "fond_perdu",
     "format_sans_produit",
     "imposition",
+    "legende_deborde",
     "legende_peu_contrastee",
     "objet_coupe",
     "objet_pli",

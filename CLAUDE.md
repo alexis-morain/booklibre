@@ -1472,7 +1472,8 @@ du panneau, **à la taille d'impression** (règle des blocs libres), et le champ
 clic, à la même taille par `cqw`. Le prévol gagne `quatrieme_deborde` (bloque : une ligne
 sort du panneau, monte sur la photo ou ne s'imprime pas), `quatrieme_zone_sure` (avertit)
 et `quatrieme_resolution` (bloque), mesurés par `check_mesure` dans la face que
-`prevol()` lit sur le disque ; `check()` mesure dans la face du projet. **L'encre se lit** :
+`prevol()` lit sur le disque ; `check()` mesure dans la face du projet. `legende_deborde`
+(avertit) : la légende de planche tient sur une ligne et ne se replie pas, mesurée dans la face des titres. **L'encre se lit** :
 `scripts/couverture-encre.py --avec-mutant`, dans le bloc macOS de `check.sh`.
 
 **lopdf est en 0.42** (#41, RUSTSEC-2026-0187) : la seule lecture de PDF en production

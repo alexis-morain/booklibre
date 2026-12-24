@@ -32,6 +32,8 @@ pub const PHRASES_EN: &[(&str, &str)] = &[
     ("resolution.case", "put it in a smaller cell, replace it, or remove it"),
     ("zone_sure", "the caption sits {marge_mm} mm from the trim, {imprimeur} keeps {sure_mm} mm clear"),
     ("zone_sure.retirer", "remove this spread’s caption if you would rather not take the risk: its baseline comes from the format’s margin, and neither shortening it nor changing the layout moves it"),
+    ("legende_deborde", "the caption is too long for its page: it runs {depasse_mm} mm over, and its end would be cut off"),
+    ("legende_deborde.raccourcir", "shorten this spread’s caption"),
     ("legende_peu_contrastee", "{n} text(s) are hard to read on the page background: lowest contrast {ratio}:1, 4.5:1 expected"),
     ("legende_peu_contrastee.fond", "change the page background, or the colour of the text"),
     ("objet_coupe", "free object no. {n} runs {depasse_mm} mm past the trim: the cut goes through it"),

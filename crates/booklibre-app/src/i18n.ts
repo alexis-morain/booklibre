@@ -844,6 +844,8 @@ export const FR = {
     "Cette photo est trop petite pour sa case : elle risque d’imprimer floue. Mettez-la dans une case plus petite, remplacez-la, retirez-la, ou gardez-la.",
   "envoi.simple.zone_sure":
     "Une légende est près de la coupe : elle risque d’être rognée.",
+  "envoi.simple.legende_deborde":
+    "La légende est trop longue pour sa page : la fin serait coupée. Raccourcissez-la.",
   "envoi.simple.legende_peu_contrastee":
     "Un texte se lit mal sur le fond de sa page : changez le fond, ou la couleur du texte.",
   "envoi.defaut.planche": "Planche {n}",
@@ -2450,6 +2452,8 @@ export const EN: Record<Cle, string> = {
   "envoi.simple.resolution":
     "This photo is too small for its cell: it may print blurry. Put it in a smaller cell, replace it, remove it, or keep it.",
   "envoi.simple.zone_sure": "A caption sits close to the trim: it may be cut off.",
+  "envoi.simple.legende_deborde":
+    "The caption is too long for its page: its end would be cut off. Shorten it.",
   "envoi.simple.legende_peu_contrastee":
     "A text is hard to read on its page background: change the background, or the text colour.",
   "envoi.simple.quatrieme_deborde":

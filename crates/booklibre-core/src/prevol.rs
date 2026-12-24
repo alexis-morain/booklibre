@@ -83,6 +83,8 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("resolution.case", &[]),
     ("zone_sure", &["marge_mm", "imprimeur", "sure_mm"]),
     ("zone_sure.retirer", &[]),
+    ("legende_deborde", &["depasse_mm"]),
+    ("legende_deborde.raccourcir", &[]),
     ("legende_peu_contrastee", &["n", "ratio"]),
     ("legende_peu_contrastee.fond", &[]),
     ("objet_coupe", &["n", "depasse_mm"]),
@@ -175,6 +177,7 @@ pub const REGLES: &[&str] = &[
     "fond_perdu",
     "format_sans_produit",
     "imposition",
+    "legende_deborde",
     "legende_peu_contrastee",
     "objet_coupe",
     "objet_pli",
@@ -466,10 +469,20 @@ pub fn prevol(dir: &Path, profil: &'static PrinterProfile) -> Result<PrevolRepor
 /// terminal, ce dossier est celui qu'on envoie.
 pub fn prevol_album(dir: &Path, profil: &'static PrinterProfile) -> Result<PrevolReport> {
     let (album, dims) = lire_album(dir)?;
-    let face = face_de_la_quatrieme(dir, &album);
+    let quatrieme = album.cover.as_ref().and_then(|c| c.back_police.as_ref());
+    let face = face_propre(dir, &album, quatrieme);
     let mesure = |s: &str, pt: f64| face.largeur_mm(s, pt);
+    let titres = face_propre(dir, &album, album.police_titres.as_ref());
+    let mesure_titres = |s: &str, pt: f64| titres.largeur_mm(s, pt);
     Ok(avec_police(
-        check_mesure(&album, profil, &dims, &FichiersPoses::default(), &mesure),
+        check_mesure(
+            &album,
+            profil,
+            &dims,
+            &FichiersPoses::default(),
+            &mesure,
+            &mesure_titres,
+        ),
         defaut_de_police(dir, &album),
     ))
 }
@@ -496,8 +509,11 @@ pub fn prevol_dossier(
     profil: &'static PrinterProfile,
 ) -> Result<PrevolReport> {
     let (album, dims) = lire_album(dir)?;
-    let face = face_de_la_quatrieme(dir, &album);
+    let quatrieme = album.cover.as_ref().and_then(|c| c.back_police.as_ref());
+    let face = face_propre(dir, &album, quatrieme);
     let mesure = |s: &str, pt: f64| face.largeur_mm(s, pt);
+    let titres = face_propre(dir, &album, album.police_titres.as_ref());
+    let mesure_titres = |s: &str, pt: f64| titres.largeur_mm(s, pt);
     Ok(avec_police(
         check_mesure(
             &album,
@@ -505,19 +521,21 @@ pub fn prevol_dossier(
             &dims,
             &FichiersPoses::lire(fichiers),
             &mesure,
+            &mesure_titres,
         ),
         defaut_de_police(dir, &album),
     ))
 }
 
-/// La face où la quatrième s'imprime : la sienne si elle en a une et que le
-/// dossier la porte, celle du livre sinon — le repli de l'émetteur, mot pour
+/// La face où un texte s'imprime : la sienne, `police`, si elle existe et que
+/// le dossier la porte, celle du livre sinon — le repli de l'émetteur, mot pour
 /// mot.
-fn face_de_la_quatrieme(
+fn face_propre(
     dir: &Path,
     album: &Album,
+    police: Option<&crate::model::Police>,
 ) -> std::borrow::Cow<'static, crate::font::Embarquee> {
-    if let Some(p) = album.cover.as_ref().and_then(|c| c.back_police.as_ref()) {
+    if let Some(p) = police {
         let propre = crate::font::face_objet(dir, p);
         if propre.defaut.is_none() {
             return propre.face;
@@ -680,11 +698,13 @@ pub fn check(
     dims: &HashMap<String, (u32, u32)>,
     poses: &FichiersPoses,
 ) -> PrevolReport {
-    check_mesure(album, profil, dims, poses, &crate::font::text_width_mm)
+    let mesure = &crate::font::text_width_mm;
+    check_mesure(album, profil, dims, poses, mesure, mesure)
 }
 
-/// [`check`], la quatrième mesurée par `mesure` : dans la face où elle
-/// s'imprime, que [`face_de_la_quatrieme`] lit sur le disque. La mesure entre
+/// [`check`], la quatrième mesurée par `mesure` et les légendes de planche par
+/// `mesure_titres` : dans la face où elles s'impriment, que [`face_propre`] lit
+/// sur le disque. La mesure entre
 /// en valeur comme `dims`, et `check` reste une fonction de valeurs.
 pub fn check_mesure(
     album: &Album,
@@ -692,6 +712,7 @@ pub fn check_mesure(
     dims: &HashMap<String, (u32, u32)>,
     poses: &FichiersPoses,
     mesure: &dyn Fn(&str, f64) -> f64,
+    mesure_titres: &dyn Fn(&str, f64) -> f64,
 ) -> PrevolReport {
     let mut defauts: Vec<Defaut> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
@@ -1060,6 +1081,42 @@ pub fn check_mesure(
                         ("imprimeur", profil.nom.into()),
                         ("sure_mm", format!("{:.1}", profil.safe_mm)),
                     ],
+                ),
+            });
+        }
+    }
+
+    // 6 bis. La légende de planche tient sur une ligne, et une page ne montre
+    // rien de ce qui passe son bord : le pli pour celle de gauche, la coupe pour
+    // celle de droite.
+    for (si, spread) in album.spreads.iter().enumerate() {
+        let scene = scene::Scene::of(spread, &g);
+        let Some((text, at)) = scene.objects.iter().find_map(|o| match &o.role {
+            scene::Role::ChapterCaption { text, at } => Some((text, at)),
+            _ => None,
+        }) else {
+            continue;
+        };
+        let pli = g.media_w / 2.0;
+        let bord = if at.x < pli { pli } else { g.media_w - g.bleed };
+        let depasse = at.x + mesure_titres(text, pdf::SPREAD_CAPTION_SIZE_PT) - bord;
+        if depasse > 0.0 {
+            let depasse = format!("{depasse:.1}");
+            defauts.push(Defaut {
+                regle: "legende_deborde",
+                bloquant: false,
+                planche: Some(si + 1),
+                case_idx: None,
+                src: None,
+                cause: format!(
+                    "la légende est trop longue pour sa page : elle dépasse de {depasse} mm, \
+                     la fin serait coupée"
+                ),
+                remede: "raccourcissez la légende de cette planche".into(),
+                phrase: phrase(
+                    "legende_deborde",
+                    "legende_deborde.raccourcir",
+                    vec![("depasse_mm", depasse)],
                 ),
             });
         }
@@ -2431,6 +2488,39 @@ mod tests {
             r.defauts
         );
         assert!(r.ok, "{:?}", r.defauts);
+    }
+
+    /// **Une légende de planche plus longue que sa page est signalée, jamais
+    /// bloquante.** 107 signes sur un A5 portrait sortaient coupés, sans un mot.
+    /// Elle se mesure dans la face des titres, celle où elle s'imprime.
+    #[test]
+    fn une_legende_plus_longue_que_sa_page_avertit_sans_bloquer() {
+        let longue = "Mercredi 12 juin 2019 : Arashiyama, la montagne aux macaques, \
+                      Monkey Park et le grand marché, chez Yamamoto";
+        assert_eq!(longue.chars().count(), 107);
+        let mut a = album_de(12, 0.0);
+        a.trim_mm = Size { w: 148.0, h: 210.0 };
+        a.spreads[1].caption = Some(longue.into());
+        a.spreads[2].caption = Some("Kyoto, 9 juin 2019".into());
+        let trouve = |a: &Album, titres: &dyn Fn(&str, f64) -> f64| {
+            let r = check_mesure(
+                a,
+                PrinterProfile::par_id("peecho").unwrap(),
+                &HashMap::new(),
+                &FichiersPoses::default(),
+                &crate::font::text_width_mm,
+                titres,
+            );
+            r.defauts
+                .iter()
+                .filter(|d| d.regle == "legende_deborde")
+                .map(|d| (d.planche.unwrap(), d.bloquant))
+                .collect::<Vec<_>>()
+        };
+        let livre = crate::font::text_width_mm;
+        assert_eq!(trouve(&a, &livre), [(2, false)]);
+        // La même mesure dans une face deux fois plus étroite : elle tient.
+        assert!(trouve(&a, &|s, pt| livre(s, pt) / 2.0).is_empty());
     }
 
     /// Les défauts `legende_peu_contrastee` d'un album, par planche.
