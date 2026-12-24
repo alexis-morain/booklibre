@@ -367,12 +367,19 @@ export async function arrivageAnnuler(): Promise<void> {
   await invoke("arrivage_annuler");
 }
 
-let barre: Promise<unknown> = Promise.resolve();
+let ecran: Promise<unknown> = Promise.resolve();
 /** Cache ou rend la barre d'état de l'iPhone. À la file : deux demandes
  *  rapprochées (la page qui démarre, puis le feuilletage) gardent leur ordre. */
 export function barreEtat(cachee: boolean): void {
   if (!inTauri || !surIphone) return;
-  barre = barre.then(() => invoke("barre_etat", { cachee })).catch(() => {});
+  ecran = ecran.then(() => invoke("barre_etat", { cachee })).catch(() => {});
+}
+
+/** Laisse tourner l'écran de l'iPhone, ou le ramène debout. L'app n'a qu'un
+ *  écran qui tourne : le feuilletage. Même file que la barre d'état. */
+export function orientationLibre(libre: boolean): void {
+  if (!inTauri || !surIphone) return;
+  ecran = ecran.then(() => invoke("orientation", { libre })).catch(() => {});
 }
 
 /** Efface les photos copiées d'un choix auquel on renonce avant de composer. */

@@ -134,6 +134,10 @@ private struct BarreEtat: Decodable {
   let cachee: Bool
 }
 
+private struct Orientation: Decodable {
+  let libre: Bool
+}
+
 class PhotosIosPlugin: Plugin {
   // Tout ce qui suit ne se touche que sur le fil principal.
   private var invocation: Invoke?
@@ -178,6 +182,29 @@ class PhotosIosPlugin: Plugin {
         ecran.responds(to: NSSelectorFromString("setPrefersStatusBarHidden:"))
       {
         ecran.setValue(voulu.cachee, forKey: "prefersStatusBarHidden")
+      }
+      invoke.resolve()
+    }
+  }
+
+  /// L'app se tient debout ; seul le feuilletage tourne (`libre`).
+  ///
+  /// `Info.plist` déclare les trois sens, le contrôleur de tao restreint. Son
+  /// réglage ne demande la rotation que par une méthode dépréciée : on la
+  /// redemande ici, et la scène revient debout si l'iPhone est tenu couché.
+  @objc public func orientation(_ invoke: Invoke) throws {
+    let voulu = try invoke.parseArgs(Orientation.self)
+    DispatchQueue.main.async {
+      let sens: UIInterfaceOrientationMask = voulu.libre ? .allButUpsideDown : .portrait
+      guard let ecran = self.manager.viewController,
+        ecran.responds(to: NSSelectorFromString("setSupportedInterfaceOrientations:"))
+      else { return invoke.reject("pas de fenêtre à orienter") }
+      ecran.setValue(sens.rawValue, forKey: "supportedInterfaceOrientations")
+      ecran.setNeedsUpdateOfSupportedInterfaceOrientations()
+      if !voulu.libre {
+        ecran.view.window?.windowScene?.requestGeometryUpdate(
+          .iOS(interfaceOrientations: .portrait)
+        ) { NSLog("Booklibre : retour debout refusé, \($0.localizedDescription)") }
       }
       invoke.resolve()
     }
