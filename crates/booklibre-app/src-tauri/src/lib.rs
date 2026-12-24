@@ -3616,6 +3616,10 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             commande_ios::preparer_iphone_reprendre,
             #[cfg(target_os = "ios")]
+            commande_ios::creer_iphone,
+            #[cfg(target_os = "ios")]
+            commande_ios::creer_iphone_reprendre,
+            #[cfg(target_os = "ios")]
             commande_ios::envoyer_iphone,
             #[cfg(target_os = "ios")]
             commande_ios::relais_mode,

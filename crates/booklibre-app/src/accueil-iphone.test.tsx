@@ -184,6 +184,8 @@ describe("les commandes", () => {
     expect(terminee(c("payee", "DELIVERED", "PAID"))).toBe(false);
     expect(terminee({ ...c("abandonnee"), payable: "2026-12-24T10:30:00.000Z" })).toBe(false);
     expect(terminee(c("inedit"))).toBe(false);
+    // Le relais ne la suit plus, même restée à « expédiée ».
+    expect(terminee(c("terminee", "SHIPPED"))).toBe(true);
   });
 
   it("absentes, mènent aux albums ; pas encore lues, ne disent rien", () => {
@@ -211,13 +213,13 @@ describe("les commandes", () => {
 
   it("s'ouvrent sur leur suivi : la frise d'une payée, les gestes de celle qui attend", () => {
     const rien = () => undefined;
-    const suivi = (x: CommandeVue) =>
+    const suivi = (x: CommandeVue, occupe: string | null = null) =>
       renderToStaticMarkup(
         <SuiviIphoneVue
           c={x}
           panne={false}
-          gestes={{ occupe: null, envoi: null, erreur: null, continuer: rien, abandonner: rien, retirer: rien }}
-          onglets={null}
+          gestes={{ occupe, envoi: null, erreur: null, continuer: rien, abandonner: rien, retirer: async () => true }}
+          onglets={<nav>onglets</nav>}
           onRetour={rien}
         />,
       );
@@ -228,6 +230,12 @@ describe("les commandes", () => {
     const attente = suivi({ ...c("page_ouverte"), suite: "page" });
     expect(attente).not.toContain("jalons");
     expect(attente).toContain("commandes-gestes");
+    // Un envoi en cours ne se quitte pas : la page de paiement s'ouvre ici.
+    expect(attente).toContain("onglets</nav>");
+    expect(attente).toContain("iphone-retour");
+    const envoi = suivi({ ...c("attente_fichier"), suite: "deposer" }, "Envoi");
+    expect(envoi).not.toContain("onglets</nav>");
+    expect(envoi).not.toContain("iphone-retour");
   });
 });
 

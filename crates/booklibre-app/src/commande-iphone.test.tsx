@@ -11,9 +11,11 @@ import {
   envoyerEnReprenant,
   phraseErreurIphone,
   refusIphone,
+  phrasePreparation,
   relireCommande,
   retenirCommande,
 } from "./commande-iphone";
+import { DESTINATIONS } from "./envoi";
 import { phraseSurIphone } from "./export-iphone";
 import { type Cle, setLangue, t } from "./i18n";
 
@@ -180,7 +182,7 @@ describe("la commande créée", () => {
       <CommandeOuverteVue
         commande={commande}
         lue
-        g={{ occupe: null, envoi: null, erreur: null, continuer: () => undefined, abandonner: () => undefined, retirer: () => undefined, ...p }}
+        g={{ occupe: null, envoi: null, erreur: null, continuer: () => undefined, abandonner: () => undefined, retirer: async () => true, ...p }}
         onAlbum={rien}
       />,
     );
@@ -269,6 +271,8 @@ describe("la page rechargée par iOS", () => {
     };
     retenirCommande({ album: "/a", pays: "FR", finition: "rigide", jeton: "j" }, s);
     expect(relireCommande(s)).toMatchObject({ album: "/a", pays: "FR", finition: "rigide", jeton: "j", envoi: false });
+    retenirCommande({ album: "/a", jeton: "j", creation: true }, s);
+    expect(relireCommande(s)).toMatchObject({ jeton: "j", creation: true });
     retenirCommande({ album: "/a", id: "x", envoi: true }, s);
     expect(relireCommande(s)).toMatchObject({ id: "x", envoi: true });
     s.setItem("iphone.commande", '{"album":"/a","finition":"cuir"}');
@@ -299,6 +303,25 @@ describe("les phrases", () => {
       for (const dit of dites) expect(dit).not.toMatch(/Stripe|Cloudprinter/i);
       for (const dit of dites) expect(dit).not.toMatch(ORDINATEUR);
     }
+  });
+  it("aucune règle du contrôle ne demande une retouche que l'iPhone n'a pas", () => {
+    const RETOUCHE =
+      /disposition|raccourcissez|réduisez|glissez|rentrez|déplacez|cochez|supprimez|choisissez-en une(?! autre, ou composez)|layout|shorten|smaller, or|slide|bring it|\bmove it|\btick\b|delete|remove the|choose one/i;
+    // Ces deux-là ne visent que d'autres imprimeurs que ceux de l'iPhone.
+    const regles = Object.keys(DESTINATIONS).filter((r) => r !== "conformite" && r !== "espace");
+    for (const langue of ["fr", "en"] as const) {
+      setLangue(langue);
+      for (const regle of regles) {
+        const dit = phraseSurIphone({ regle, cause: "", remede: "", bloquant: true } as unknown as Defaut);
+        expect(dit, regle).not.toBe("");
+        expect(dit, regle).not.toMatch(RETOUCHE);
+        expect(dit, regle).not.toMatch(ORDINATEUR);
+      }
+    }
+  });
+  it("un envoi en cours donne la vraie raison du refus", () => {
+    expect(phrasePreparation("envoi_en_cours")).toContain("en train de partir");
+    expect(phrasePreparation("disque")).toContain("n’a pas pu être préparé");
   });
   it("les bornes de pages sont celles du livre qu'on feuillette", () => {
     const l = livre("rigide", 26, 42);

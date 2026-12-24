@@ -9,13 +9,14 @@ import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } 
 import type { Album } from "./album";
 import {
   cancelExport,
+  creerIphone,
+  creerIphoneReprendre,
   listFormats,
   type Preparation,
   preflight,
   preparerIphone,
   preparerIphoneReprendre,
   type PrevolReport,
-  relaisCreer,
   relaisPrix,
   verifierDos,
 } from "./bridge";
@@ -39,6 +40,7 @@ import {
   part,
 } from "./commande";
 import {
+  phrasePreparation,
   refusIphone,
   relireCommande,
   retenirCommande,
@@ -195,40 +197,76 @@ export function CommanderIphone({
     };
   }, [dos, verifiable]);
 
+  // Le moteur oublie une annulation demandée avant que le rendu commence : elle
+  // se redemande tant qu'il avance.
+  const annulee = useRef(false);
   const progres = useCallback((fait: number, total: number) => {
+    if (annulee.current) void cancelExport();
     if (vivant.current) setRendu((r) => ({ ...r, fait, total }));
   }, []);
 
-  const suivre = useCallback(async (attendue: Promise<Preparation | null>) => {
+  /** Vrai quand le livre est prêt à vérifier. */
+  const suivre = useCallback(async (attendue: Promise<Preparation | null>): Promise<boolean> => {
     try {
       const p = await attendue;
-      if (!vivant.current) return;
-      if (!p) return envoyer({ type: "revenir" });
+      if (!vivant.current) return false;
+      if (!p) {
+        envoyer({ type: "revenir" });
+        return false;
+      }
       if (!p.rapport.ok) {
         const quoi = p.rapport.defauts.filter((d) => d.bloquant).map(phraseSurIphone);
         setPanne([t("commande.err.controle"), ...quoi].join(" "));
-        return envoyer({ type: "revenir" });
+        envoyer({ type: "revenir" });
+        return false;
       }
       setPreparation(p);
       setAcquitte(false);
       setRefusDos(null);
       setDos(p.dos.texte);
       envoyer({ type: "prepare" });
+      return true;
     } catch (e) {
-      if (!vivant.current) return;
-      if (!estAnnule(e)) setPanne(t("iphone.commande.err.preparation"));
+      if (!vivant.current) return false;
+      if (!estAnnule(e)) setPanne(phrasePreparation(e));
       envoyer({ type: "revenir" });
+      return false;
     }
   }, []);
 
+  /** De la commande créée jusqu'à sa page de paiement. Ce qui se crée est noté
+   *  d'abord : une page rechargée le retrouve au lieu d'en créer une autre. */
+  const mener = (
+    ou: { pays?: string; finition?: Finition; jeton: string },
+    creer: () => Promise<CommandeVue | null>,
+  ) =>
+    g.tenter(t("commande.creation"), async () => {
+      retenirCommande({ album: dir, ...ou, creation: true });
+      const c = await creer().catch((e) => {
+        retenirCommande({ album: dir, ...ou });
+        throw e;
+      });
+      if (!c) return retenirCommande({ album: dir, ...ou });
+      retenirCommande({ album: dir, id: c.id, envoi: true });
+      g.ajouter(c);
+      envoyer({ type: "creee", id: c.id });
+      await g.poursuivre(c.id, c.suite);
+    });
+
   // Une page revenue reprend ce que le moteur faisait sans elle.
   const reprise = useRef(false);
+  const jeton = useRef("");
   useEffect(() => {
     if (reprise.current) return;
     reprise.current = true;
     const r = relireCommande();
-    if (parcours.etape === "preparation" && r?.jeton)
-      void suivre(preparerIphoneReprendre(r.jeton, progres));
+    if (parcours.etape === "preparation" && r?.jeton) {
+      const { pays, finition, jeton: j, creation } = r;
+      jeton.current = j;
+      void suivre(preparerIphoneReprendre(j, progres)).then((pret) => {
+        if (pret && creation) void mener({ pays, finition, jeton: j }, () => creerIphoneReprendre(j));
+      });
+    }
     if (parcours.etape !== "commande") return;
     const { id } = parcours;
     void g.relire(id).then((liste) => {
@@ -241,23 +279,20 @@ export function CommanderIphone({
     if (!choix) return;
     setPanne(null);
     retrait.oublier();
-    const jeton = crypto.randomUUID();
-    retenirCommande({ album: dir, pays, finition, jeton });
+    annulee.current = false;
+    jeton.current = crypto.randomUUID();
+    retenirCommande({ album: dir, pays, finition, jeton: jeton.current });
     setRendu({ fait: 0, total: 0, annule: false });
     envoyer({ type: "preparer" });
-    void suivre(preparerIphone(jeton, album.title, choix.finition, progres));
+    void suivre(preparerIphone(jeton.current, album.title, choix.finition, progres));
   };
 
   const commander = () => {
     if (parcours.etape !== "verification") return;
     const titre = preparation?.dos.porte ? dos : "";
-    void g.tenter(t("commande.creation"), async () => {
-      const c = await relaisCreer(parcours.pays, langue, titre, acquitte);
-      retenirCommande({ album: dir, id: c.id, envoi: true });
-      g.ajouter(c);
-      envoyer({ type: "creee", id: c.id });
-      await g.poursuivre(c.id, c.suite);
-    });
+    const { pays, finition } = parcours;
+    const j = jeton.current;
+    void mener({ pays, finition, jeton: j }, () => creerIphone(j, pays, langue, titre, acquitte));
   };
 
   const fermer = () => {
@@ -290,6 +325,7 @@ export function CommanderIphone({
             className="iphone-secondaire"
             disabled={rendu.annule}
             onClick={() => {
+              annulee.current = true;
               setRendu((r) => ({ ...r, annule: true }));
               void cancelExport();
             }}
@@ -357,11 +393,23 @@ export function CommanderIphone({
         setPanne(null);
         setEssai((n) => n + 1);
       }}
-      onPays={(code) => envoyer({ type: "pays", livres, code })}
-      onFinition={(f) => envoyer({ type: "finition", finition: f })}
+      onPays={(code) => {
+        setPanne(null);
+        envoyer({ type: "pays", livres, code });
+      }}
+      onFinition={(f) => {
+        setPanne(null);
+        envoyer({ type: "finition", finition: f });
+      }}
       onVoir={onVoir}
-      onRetirer={retrait.retirer}
-      onRemettre={retrait.remettre}
+      onRetirer={(planche, cellule) => {
+        setPanne(null);
+        retrait.retirer(planche, cellule);
+      }}
+      onRemettre={() => {
+        setPanne(null);
+        retrait.remettre();
+      }}
       onPreparer={preparer}
     />
   );
@@ -721,10 +769,7 @@ export function CommandeOuverteVue({
                 occupe={g.occupe !== null}
                 onSuite={() => g.continuer(c)}
                 onAbandonner={() => g.abandonner(c.id)}
-                onRetirer={() => {
-                  g.retirer(c.id);
-                  onAlbum();
-                }}
+                onRetirer={() => void g.retirer(c.id).then((fait) => fait && onAlbum())}
               />
             </ul>
           </div>

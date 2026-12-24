@@ -1820,7 +1820,38 @@ export const FR = {
   "iphone.commande.ko": "{n} défauts empêchent la commande.",
   "iphone.export.defaut.fichier": "Le fichier préparé ne correspond plus à l’album : préparez-le à nouveau.",
   "iphone.export.defaut.pagination": "Le nombre de pages ne convient pas à cette reliure : choisissez-en une autre, ou composez l’album avec plus ou moins de photos.",
-  "iphone.export.defaut.imposition": "La première page de gauche est collée dans la couverture et ne s’imprime pas, or elle porte quelque chose.",
+  "iphone.export.defaut.imposition":
+    "La première page de gauche est collée dans la couverture et ne s’imprime pas, or elle porte quelque chose.",
+  "iphone.export.defaut.legende_coupee":
+    "Une légende sort de la page : elle manquerait dans le livre.",
+  "iphone.export.defaut.couverture_vide":
+    "La couverture n’a pas de photo et sortirait blanche.",
+  "iphone.export.defaut.objet_coupe":
+    "Un élément dépasse le bord de la page et serait coupé.",
+  "iphone.export.defaut.objet_pli":
+    "Un élément est à cheval sur le pli et serait coupé en deux.",
+  "iphone.export.defaut.case_carnet":
+    "Une photo inclinée sort de sa page et serait coupée.",
+  "iphone.export.defaut.sticker_inconnu":
+    "Un sticker n’existe pas dans ce Booklibre et ne serait pas imprimé.",
+  "iphone.export.defaut.quatrieme_deborde":
+    "Le texte au dos du livre ne tient pas dans la page.",
+  "iphone.export.defaut.quatrieme_resolution":
+    "La photo au dos du livre est trop petite pour son cadre.",
+  "iphone.export.defaut.quatrieme_codes":
+    "Le texte au dos du livre passe sous les codes de l’imprimeur, qui le couvriraient.",
+  "iphone.export.defaut.couverture_resolution":
+    "Cette photo est petite pour la couverture : elle risque d’imprimer floue.",
+  "iphone.export.defaut.carte_vide":
+    "Une carte ne dessine rien : sa place restera vide.",
+  "iphone.export.defaut.legende_reduite":
+    "Une légende est trop longue pour sa place : elle s’imprime en plus petit.",
+  "iphone.export.defaut.legende_peu_contrastee":
+    "Un texte se lit mal sur le fond de sa page.",
+  "iphone.export.defaut.recomposer":
+    "Pour l’imprimer depuis cet iPhone, composez à nouveau un album depuis vos photos.",
+  "iphone.commande.err.envoi":
+    "Un autre livre est en train de partir. Attendez la fin de son envoi, puis réessayez.",
 } as const;
 
 export type Cle = keyof typeof FR;
@@ -3551,7 +3582,38 @@ export const EN: Record<Cle, string> = {
   "iphone.commande.ko": "{n} problems stop the order.",
   "iphone.export.defaut.fichier": "The prepared file no longer matches the album: prepare it again.",
   "iphone.export.defaut.pagination": "The number of pages does not suit this binding: choose another one, or compose the album with more or fewer photos.",
-  "iphone.export.defaut.imposition": "The first left-hand page is pasted inside the cover and is not printed, yet it holds something.",
+  "iphone.export.defaut.imposition":
+    "The first left-hand page is pasted inside the cover and is not printed, yet it holds something.",
+  "iphone.export.defaut.legende_coupee":
+    "A caption runs off the page: it would be missing from the book.",
+  "iphone.export.defaut.couverture_vide":
+    "The cover has no photo and would print blank.",
+  "iphone.export.defaut.objet_coupe":
+    "An item runs past the edge of the page and would be cut.",
+  "iphone.export.defaut.objet_pli":
+    "An item straddles the fold and would be cut in two.",
+  "iphone.export.defaut.case_carnet":
+    "A tilted photo runs off its page and would be cut.",
+  "iphone.export.defaut.sticker_inconnu":
+    "A sticker does not exist in this Booklibre and would not be printed.",
+  "iphone.export.defaut.quatrieme_deborde":
+    "The text on the back of the book does not fit on the page.",
+  "iphone.export.defaut.quatrieme_resolution":
+    "The photo on the back of the book is too small for its frame.",
+  "iphone.export.defaut.quatrieme_codes":
+    "The text on the back of the book runs under the printer’s codes, which would cover it.",
+  "iphone.export.defaut.couverture_resolution":
+    "This photo is small for the cover: it may print blurry.",
+  "iphone.export.defaut.carte_vide":
+    "A map draws nothing: its place will stay empty.",
+  "iphone.export.defaut.legende_reduite":
+    "A caption is too long for its place: it prints smaller.",
+  "iphone.export.defaut.legende_peu_contrastee":
+    "Some text is hard to read on its page background.",
+  "iphone.export.defaut.recomposer":
+    "To print from this iPhone, compose an album again from your photos.",
+  "iphone.commande.err.envoi":
+    "Another book is being sent. Wait until it has finished, then try again.",
 };
 
 const DICOS: Record<Lang, Record<Cle, string>> = { fr: FR, en: EN };

@@ -1876,6 +1876,22 @@ export async function preparerIphoneReprendre(
   );
 }
 
+/** Crée la commande de cette préparation ; redemandée, la même revient. */
+export const creerIphone = (
+  jeton: string,
+  pays: string,
+  langue: string,
+  dos: string,
+  acquitte: boolean,
+): Promise<CommandeVue> =>
+  inTauri
+    ? invoke<CommandeVue>("creer_iphone", { jeton, pays, langue, dos, acquitte })
+    : relaisCreer(pays, langue, dos, acquitte);
+
+/** Après un rechargement de la page : la commande qui se créait, ou `null`. */
+export const creerIphoneReprendre = async (jeton: string): Promise<CommandeVue | null> =>
+  inTauri ? invoke<CommandeVue | null>("creer_iphone_reprendre", { jeton }) : null;
+
 /** Le mode du relais compilé, `null` sans relais. Aucun appel au réseau. */
 export const relaisMode = async (): Promise<Mode | null> =>
   inTauri ? invoke<Mode | null>("relais_mode") : "sandbox";

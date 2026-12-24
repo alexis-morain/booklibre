@@ -114,13 +114,16 @@ export function useGestes(surEnvoi?: (id: string, part: boolean) => void) {
     };
   }, [enAttente, relire]);
 
-  const tenter = useCallback(async (quoi: string, geste: () => Promise<void>) => {
+  /** Vrai quand le geste a abouti ; sinon `erreur` dit pourquoi. */
+  const tenter = useCallback(async (quoi: string, geste: () => Promise<void>): Promise<boolean> => {
     setOccupe(quoi);
     setErreur(null);
     try {
       await geste();
+      return true;
     } catch (e) {
       setErreur(phraseErreurIphone(e));
+      return false;
     } finally {
       setOccupe(null);
     }
@@ -155,7 +158,7 @@ export function useGestes(surEnvoi?: (id: string, part: boolean) => void) {
     void tenter(t("commande.payer.encours"), () => poursuivre(c.id, c.suite));
 
   const retirer = (id: string) =>
-    void tenter(t("commandes.retirer"), async () => setCommandes(await relaisRetirer(id)));
+    tenter(t("commandes.retirer"), async () => setCommandes(await relaisRetirer(id)));
 
   const confirmer = () => {
     if (!question) return;

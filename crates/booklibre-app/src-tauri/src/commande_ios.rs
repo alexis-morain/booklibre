@@ -12,7 +12,7 @@ use tauri::{async_runtime::Mutex, AppHandle, Emitter, Manager};
 
 use crate::{export_ios::eveil, AppState};
 
-/// Ce que `preparer_pour_commande` a rendu, sous le jeton de sa page.
+/// Ce qu'un geste du comptoir a rendu, sous le jeton de sa page.
 struct Rendue {
     jeton: String,
     resultat: Result<serde_json::Value, String>,
@@ -20,6 +20,8 @@ struct Rendue {
 
 static PREPARATION: Mutex<Option<Rendue>> = Mutex::const_new(None);
 static ENVOI: Mutex<()> = Mutex::const_new(());
+/// La commande créée depuis cette préparation, sous le même jeton.
+static CREATION: Mutex<Option<Rendue>> = Mutex::const_new(None);
 
 /// Prépare le PDF de cette reliure, écran allumé.
 #[tauri::command]
@@ -54,6 +56,54 @@ pub async fn preparer_iphone(
 pub async fn preparer_iphone_reprendre(jeton: String) -> Result<Option<serde_json::Value>, String> {
     match PREPARATION.lock().await.as_ref() {
         Some(p) if p.jeton == jeton => p.resultat.clone().map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// Crée la commande du livre préparé sous `jeton`. Une préparation ne fait
+/// qu'une commande : redemandée, la même revient, sans second appel au relais.
+#[tauri::command]
+pub async fn creer_iphone(
+    app: AppHandle,
+    jeton: String,
+    pays: String,
+    langue: String,
+    dos: String,
+    acquitte: bool,
+) -> Result<serde_json::Value, String> {
+    let mut place = CREATION.lock().await;
+    if let Some(Rendue {
+        jeton: deja,
+        resultat: Ok(vue),
+    }) = place.as_ref()
+    {
+        if *deja == jeton {
+            return Ok(vue.clone());
+        }
+    }
+    let resultat = crate::relais_creer(
+        app.clone(),
+        app.state::<AppState>(),
+        pays,
+        langue,
+        dos,
+        acquitte,
+    )
+    .await
+    .and_then(|c| serde_json::to_value(c).map_err(|e| e.to_string()));
+    *place = Some(Rendue {
+        jeton,
+        resultat: resultat.clone(),
+    });
+    resultat
+}
+
+/// La création d'une page que le système a rechargée : attend sa réponse,
+/// `None` quand rien n'a été demandé sous ce jeton.
+#[tauri::command]
+pub async fn creer_iphone_reprendre(jeton: String) -> Result<Option<serde_json::Value>, String> {
+    match CREATION.lock().await.as_ref() {
+        Some(c) if c.jeton == jeton => c.resultat.clone().map(Some),
         _ => Ok(None),
     }
 }

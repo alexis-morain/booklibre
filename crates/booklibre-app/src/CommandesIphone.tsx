@@ -17,6 +17,8 @@ const PAYEES_FINIES = ["DELIVERED", "CANCELLED", "REFUNDED"];
  *  en cours : mieux vaut le montrer en haut que le ranger trop tôt. */
 export function terminee(c: CommandeVue): boolean {
   if (c.commandes.length === 0) return retirable(c);
+  // Le relais a cessé de la suivre, quel que soit le dernier état de Peecho.
+  if (c.payable === null && ["terminee", "arretee", "purgee"].includes(c.etat)) return true;
   return c.payable === null && c.commandes.every((p) => PAYEES_FINIES.includes(p.etat));
 }
 
@@ -150,9 +152,11 @@ export function SuiviIphoneVue({
 }) {
   return (
     <Ecran
-      gauche={<Retour vers={t("iphone.onglet.commandes")} onRetour={onRetour} />}
+      // Un geste en cours finit ici : la page de paiement s'ouvrirait sinon
+      // par-dessus un autre écran.
+      gauche={g.occupe ? undefined : <Retour vers={t("iphone.onglet.commandes")} onRetour={onRetour} />}
       titre={t("commande.etape.suivi")}
-      onglets={onglets}
+      onglets={g.occupe ? undefined : onglets}
     >
       <Titre>{t("iphone.commande.suivi")}</Titre>
       {panne && <Panne />}
@@ -165,7 +169,7 @@ export function SuiviIphoneVue({
             occupe={g.occupe !== null}
             onSuite={() => g.continuer(c)}
             onAbandonner={() => g.abandonner(c.id)}
-            onRetirer={() => g.retirer(c.id)}
+            onRetirer={() => void g.retirer(c.id)}
           />
         </ul>
       </div>

@@ -23,6 +23,8 @@ export interface CommandeRetenue {
   finition?: Finition;
   /** Le jeton de la préparation lancée. */
   jeton?: string;
+  /** La commande se créait : la page revenue attend sa réponse. */
+  creation?: boolean;
   /** La commande créée. */
   id?: string;
   /** Son fichier partait : la page revenue reprend l'envoi. */
@@ -52,6 +54,7 @@ export function relireCommande(ou?: Stockage): CommandeRetenue | null {
       pays: texte(lu.pays),
       finition: FINITIONS.find((f) => f === lu.finition),
       jeton: texte(lu.jeton),
+      creation: lu.creation === true,
       id: texte(lu.id),
       envoi: lu.envoi === true,
     };
@@ -104,6 +107,14 @@ function visible(page: Page): Promise<void> {
 export function phraseErreurIphone(e: unknown): string {
   return motErreur(e) === "navigateur" ? t("iphone.commande.err.page") : phraseErreur(e);
 }
+
+/** Pourquoi le livre n'a pas pu être préparé. */
+export const phrasePreparation = (e: unknown): string =>
+  t(
+    String(e).includes("envoi_en_cours")
+      ? "iphone.commande.err.envoi"
+      : "iphone.commande.err.preparation",
+  );
 
 /** Pourquoi cette reliure ne prend pas ce livre, avec un geste d'iPhone. */
 export function refusIphone(l: LivreOuvert, n: number): string | null {
