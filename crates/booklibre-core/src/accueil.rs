@@ -101,34 +101,25 @@ pub struct Effacement {
 /// Mesure ce que [`crate::arrivage::supprimer`] effacerait, sans rien ôter.
 pub fn effacement(base: &Path, albums: &Path, album: &Path) -> Effacement {
     let copies = crate::arrivage::copies_de(base, albums, album);
-    let (_, de_l_album) = peser(album);
-    let (n, des_copies) = copies.as_deref().map_or((0, 0), peser);
+    let des_copies = copies
+        .and_then(|d| crate::arrivage::copies_rangees(&d).ok())
+        .unwrap_or_default();
+    let poids = |f: &std::path::PathBuf| fs::metadata(f).map_or(0, |m| m.len());
     Effacement {
-        copies: n,
-        octets: de_l_album + des_copies,
+        copies: des_copies.len(),
+        octets: peser(album) + des_copies.iter().map(poids).sum::<u64>(),
     }
 }
 
-/// Les fichiers visibles d'un dossier hors `.json`, et tous ses octets.
-fn peser(dir: &Path) -> (usize, u64) {
-    let (mut n, mut octets) = (0, 0);
-    for e in fs::read_dir(dir)
+/// Tous les octets d'un dossier.
+fn peser(dir: &Path) -> u64 {
+    walkdir::WalkDir::new(dir)
         .into_iter()
-        .flatten()
         .filter_map(Result::ok)
-    {
-        let Ok(t) = e.file_type() else { continue };
-        if t.is_dir() {
-            let (sous, poids) = peser(&e.path());
-            n += sous;
-            octets += poids;
-        } else if t.is_file() {
-            octets += e.metadata().map_or(0, |m| m.len());
-            let nom = e.file_name().to_string_lossy().to_lowercase();
-            n += usize::from(!nom.starts_with('.') && !nom.ends_with(".json"));
-        }
-    }
-    (n, octets)
+        .filter(|e| e.file_type().is_file())
+        .filter_map(|e| e.metadata().ok())
+        .map(|m| m.len())
+        .sum()
 }
 
 #[cfg(test)]
@@ -145,9 +136,9 @@ mod tests {
             fs::create_dir_all(albums.join(d)).unwrap();
         }
         fs::create_dir_all(&photos).unwrap();
-        fs::write(photos.join("a.heic"), [0; 10]).unwrap();
-        fs::write(photos.join("b.jpg"), [0; 10]).unwrap();
-        fs::write(photos.join("arrivage.json"), "{}").unwrap();
+        fs::write(photos.join("0001-a.jpg"), [0; 10]).unwrap();
+        fs::write(photos.join("0002-b.JPG"), [0; 10]).unwrap();
+        fs::write(photos.join("notes.json"), "{}").unwrap();
 
         let mut a: serde_json::Value =
             serde_json::from_str(include_str!("../../booklibre-app/src/scene.album.json")).unwrap();
@@ -183,7 +174,7 @@ mod tests {
         fs::remove_dir_all(albums.join("casse")).unwrap();
         let e = effacement(&base.join("Photos"), &albums, &albums.join("bon"));
         assert_eq!(e.copies, 2);
-        assert_eq!(e.octets, avant.len() as u64 + 22);
+        assert_eq!(e.octets, avant.len() as u64 + 20);
         let _ = fs::remove_dir_all(&base);
     }
 

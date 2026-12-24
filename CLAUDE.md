@@ -427,7 +427,9 @@ les seuils AX1 et AX3 par requêtes de conteneur.
 couverture du moteur** (`cover::premiere_pdf`, photo prise dans le cache de vignettes, jamais un
 original), dessinée une fois et gardée par `premieres.ts` sous `id|modifie`. **Supprimer efface
 aussi les copies de photos que plus aucun album ne lit** (`arrivage::supprimer`, sous le verrou
-`COMPOSITION`) ; l'album ouvert refuse, et au harnais rien ne s'efface du disque.
+`COMPOSITION`) ; seules les copies rangées par l'app partent (`copies_rangees` : rang, tiret,
+extension admise), un fichier déposé par la personne reste ; l'album ouvert refuse, et au harnais
+rien ne s'efface du disque.
 **`LiseuseView.tsx` montre le PDF d'aperçu, jamais un second rendu** : une page debout, la planche
 couché (`liseuse.ts`, pur), trois pages montées au plus, canvas remis à zéro au démontage. Tourner
 l'appareil met fin au geste et garde la page ; l'endroit lu vit en `sessionStorage`
