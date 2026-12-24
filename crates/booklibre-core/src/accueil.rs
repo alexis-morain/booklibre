@@ -53,9 +53,8 @@ fn ligne(dir: &Path) -> Option<Ligne> {
                 .map(|c| c.title.trim())
                 .filter(|t| !t.is_empty())
                 .unwrap_or(a.title.trim());
-            if !titre.is_empty() {
-                l.titre = titre.to_string();
-            }
+            // Vide, il reste vide : l'écran a sa phrase, le nom du dossier n'en est pas une.
+            l.titre = titre.to_string();
             l.format = Some([a.trim_mm.w, a.trim_mm.h]);
             l.pages = 2 * a.spreads.len();
             l.photos = crate::carte::sources_placees(&a).len();
@@ -159,6 +158,13 @@ mod tests {
         let casse = l.iter().find(|l| l.id == "casse").unwrap();
         assert_eq!(casse.titre, "casse");
         assert!(casse.probleme.is_some());
+        let mut sans = a.clone();
+        sans["title"] = "".into();
+        sans["cover"]["title"] = " ".into();
+        let ailleurs = base.join("Sans titre");
+        fs::create_dir_all(ailleurs.join("x")).unwrap();
+        fs::write(ailleurs.join("x/album.json"), sans.to_string()).unwrap();
+        assert_eq!(lister(&ailleurs)[0].titre, "");
         assert_eq!(fs::read(albums.join("bon/album.json")).unwrap(), avant);
         assert_eq!(fs::read_dir(albums.join("bon")).unwrap().count(), 1);
 

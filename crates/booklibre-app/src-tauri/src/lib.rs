@@ -2,10 +2,10 @@
 //! stays in `booklibre-core`, the app only opens albums and serves the
 //! thumbnails the book view needs.
 
-#[cfg(not(feature = "mas"))]
-mod apercu;
 #[cfg(target_os = "ios")]
 mod accueil;
+#[cfg(not(feature = "mas"))]
+mod apercu;
 #[cfg(target_os = "ios")]
 mod arrivage;
 mod commande;

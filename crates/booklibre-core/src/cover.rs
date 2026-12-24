@@ -424,16 +424,31 @@ pub(crate) fn add_cover_page(
 /// Le même dessin que la feuille imprimée ([`draw_front`]), avec la photo prise
 /// dans le cache de vignettes : aucun original n'est ouvert, donc dix albums se
 /// montrent sans lire dix photos de 12 Mpx, et une photo déplacée ne vide pas
-/// la liste. Sans vignette, le fond et le titre restent.
+/// la liste. Sans vignette, le fond et le titre restent, dans l'encre d'une
+/// couverture sans photo ; ce rendu-là porte un autre nom, pour que la photo
+/// revienne dès que sa vignette est là.
 ///
 /// Un fichier par contenu, sous `.cache` : le nom porte
 /// [`crate::export::empreinte_album`], une retouche en écrit un autre et retire
 /// l'ancien. Rend le chemin du PDF ; la page garde son fond perdu.
 pub fn premiere_pdf(dir: &Path, album: &Album) -> Result<PathBuf> {
     let cache = dir.join(".cache");
+    let mut cover = album.cover.clone().unwrap_or(Cover {
+        title: album.title.clone(),
+        ..Default::default()
+    });
+    let photo = cover
+        .photo
+        .as_ref()
+        .and_then(|slot| crate::build::vignette_de(dir, album, slot));
     let nom = format!(
-        "{PREMIERE}{}.pdf",
-        crate::export::empreinte_album(album).replace(|c: char| !c.is_ascii_alphanumeric(), "")
+        "{PREMIERE}{}{}.pdf",
+        crate::export::empreinte_album(album).replace(|c: char| !c.is_ascii_alphanumeric(), ""),
+        if cover.photo.is_some() && photo.is_none() {
+            "-sans-photo"
+        } else {
+            ""
+        }
     );
     let cible = cache.join(&nom);
     if cible.is_file() {
@@ -441,10 +456,6 @@ pub fn premiere_pdf(dir: &Path, album: &Album) -> Result<PathBuf> {
     }
     let profil = PrinterProfile::par_id("generique").context("profil generique")?;
     let g = page_geometry(album, profil, Face::Premiere);
-    let cover = album.cover.clone().unwrap_or(Cover {
-        title: album.title.clone(),
-        ..Default::default()
-    });
     let mut writer = PdfWriter::with_stamp(album, dir, crate::pdfx::stamp());
     let mut content = String::new();
     let mut xobjects = lopdf::dictionary! {};
@@ -452,10 +463,11 @@ pub fn premiere_pdf(dir: &Path, album: &Album) -> Result<PathBuf> {
     if let Some(rgb) = fond {
         aplat(&mut content, &g, rgb);
     }
-    if let Some(slot) = &cover.photo {
-        if let Some(asset) = crate::build::vignette_de(dir, album, slot) {
-            writer.draw_image(&mut content, &mut xobjects, 0, &asset, &leaf_photo_rect(&g));
+    match &photo {
+        Some(asset) => {
+            writer.draw_image(&mut content, &mut xobjects, 0, asset, &leaf_photo_rect(&g))
         }
+        None => cover.photo = None,
     }
     draw_front(
         &mut content,
@@ -990,6 +1002,15 @@ mod tests {
         let doc = lopdf::Document::load_mem(&octets).unwrap();
         assert_eq!(doc.get_pages().len(), 1);
         assert_eq!(premiere_pdf(&dir, &a).unwrap(), un);
+        // Sans la photo, le titre prend l'encre d'une couverture nue, et ce
+        // rendu ne se fait pas passer pour celui qui aura la photo.
+        assert!(un.to_string_lossy().ends_with("-sans-photo.pdf"));
+        let mut nue = a.clone();
+        nue.cover.as_mut().unwrap().photo = None;
+        let dit = |d: &lopdf::Document| d.get_page_content(d.get_pages()[&1]).unwrap();
+        let sans = premiere_pdf(&dir.join("nue"), &nue).unwrap();
+        assert!(!sans.to_string_lossy().contains("sans-photo"));
+        assert_eq!(dit(&doc), dit(&lopdf::Document::load(&sans).unwrap()));
 
         a.cover.as_mut().unwrap().title = "Corse, encore".into();
         let deux = premiere_pdf(&dir, &a).unwrap();

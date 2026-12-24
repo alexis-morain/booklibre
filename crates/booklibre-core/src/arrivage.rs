@@ -453,9 +453,8 @@ mod tests {
             let corps = serde_json::json!({ "root": copies });
             fs::write(d.join("album.json"), corps.to_string()).unwrap();
         }
-        let supprimer = |nom: &str| {
-            super::supprimer(&b.photos(), &b.albums(), &b.albums().join(nom)).unwrap()
-        };
+        let supprimer =
+            |nom: &str| super::supprimer(&b.photos(), &b.albums(), &b.albums().join(nom)).unwrap();
 
         assert_eq!(supprimer("un"), None);
         assert!(!b.albums().join("un").exists());

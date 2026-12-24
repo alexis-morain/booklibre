@@ -71,6 +71,15 @@ describe("la liste des albums", () => {
     expect(html).not.toContain("12 photos");
   });
 
+  it("un album illisible en tête laisse l'honneur au premier qui s'ouvre", () => {
+    const html = liste([ligne({ id: "a", probleme: "x" }), ligne({ id: "b" }), ligne({ id: "c" })]);
+    expect(html.match(/<li class="[^"]*"/g)).toEqual([
+      '<li class="iphone-rang"',
+      '<li class="iphone-rang honneur"',
+      '<li class="iphone-rang"',
+    ]);
+  });
+
   it("donne à chaque titre son sens de lecture et nomme son bouton", () => {
     const html = liste([ligne({ titre: "رحلة" }), ligne({ id: "b", titre: "" })]);
     expect(html.match(/dir="auto"/g)).toHaveLength(2);

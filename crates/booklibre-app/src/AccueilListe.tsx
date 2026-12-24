@@ -192,6 +192,8 @@ export function ListeAlbums({
     }
   };
 
+  const premier = lignes.findIndex((l) => l.probleme === null);
+
   return (
     <>
       <ul className="iphone-liste">
@@ -199,7 +201,7 @@ export function ListeAlbums({
           <Ligne
             key={l.id}
             ligne={l}
-            honneur={i === 0 && l.probleme === null}
+            honneur={i === premier}
             onOuvrir={() => onOuvrir(l)}
             onSupprimer={() => demander(l)}
           />

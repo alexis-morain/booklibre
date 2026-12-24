@@ -8103,6 +8103,13 @@ html.iphone .app-main {
 .iphone-rang.honneur > * {
   pointer-events: auto;
 }
+/* Précédé d'un album illisible, il garde son écart et son filet. */
+.iphone-rang + .iphone-rang.honneur {
+  margin-top: 0;
+}
+.iphone-rang + .iphone-rang.honneur .iphone-rang-corps::before {
+  top: -16px;
+}
 .iphone-rang-ouvrir {
   flex: 1;
   min-width: 0;
@@ -8165,6 +8172,7 @@ html.iphone .app-main {
   overflow: hidden;
   font-weight: 600;
   line-height: 1.25;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 .honneur .iphone-rang-titre {
