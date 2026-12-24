@@ -1036,7 +1036,7 @@ fn check_faces(
     // a factor of two between the four profiles here.
     //
     // It had to change, and the measurement is what changed it. The caption's
-    // baseline is `bleed + margin × CAPTION_SAFE`, half the margin of the
+    // baseline was `bleed + margin × CAPTION_SAFE`, half the margin of the
     // format: 7,00 mm on a 210 mm page, 9,80 on `carre-29`. Blocking,
     // it made every captioned album fail at Prodigi and at Lulu — 8 spreads of
     // `corse-2013`, on `main`, for a rule nobody could satisfy — and the only
@@ -1044,9 +1044,10 @@ fn check_faces(
     // specification. A threshold set to silence a rule measures nothing. Soft,
     // the real numbers can be carried, each the supplier's own.
     //
-    // The real fix is upstream and is not this session's: a caption at
-    // `max(0,5 × marge, plancher)` would move every caption of every album,
-    // which is its own wave.
+    // A chapter caption now sits 10 mm from the trim (`pdf::caption_marge`),
+    // what Peecho and Prodigi ask. What still warns there: the one that came
+    // down to the old height to pass under a photo, the one a template puts in
+    // its own band, and a photo caption, which follows its cell.
     for (si, spread) in album.spreads.iter().enumerate() {
         // Every caption is measured at its own baseline, read off the scene:
         // the chapter line at its anchor, each photo caption — typed, or the
@@ -3703,7 +3704,8 @@ mod tests {
     /// La zone sûre avertit et ne bloque plus, et c'est la mesure qui l'a
     /// décidé : la ligne de base d'une légende vient de la marge du format,
     /// aucune main ne la déplace, et la règle refusait donc tout album légendé
-    /// chez deux fournisseurs sur quatre. Ce qui bloque est ce que la coupe
+    /// chez deux fournisseurs sur quatre. Depuis, la légende de planche garde les
+    /// 10 mm de Peecho et de Prodigi ; Lulu en demande 12,7. Ce qui bloque est ce que la coupe
     /// traverse ; ce qu'un imprimeur préfère voir plus loin du bord s'écrit et
     /// se lit — les trois chiffres vont du simple au double.
     #[test]
@@ -3719,10 +3721,10 @@ mod tests {
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
             .collect();
 
-        // Prodigi garde 10 mm, la légende passe à 7 : il le dit, et il livre.
+        // Lulu garde 12,7 mm, la légende passe à 10 : il le dit, et il livre.
         let r = check(
             &a,
-            PrinterProfile::par_id("prodigi").unwrap(),
+            PrinterProfile::par_id("lulu").unwrap(),
             &dims,
             &FichiersPoses::default(),
         );
@@ -3733,28 +3735,33 @@ mod tests {
             .collect();
         assert_eq!(zs.len(), 23, "une par planche légendée : {:?}", r.defauts);
         assert!(zs.iter().all(|d| !d.bloquant));
-        assert!(r.ok, "un album légendé reste livrable : {:?}", r.defauts);
-        assert_eq!(r.bloquants, 0);
+        // Lulu ne refuse que l'espace de couleur, qui n'a rien à voir.
+        assert!(
+            r.defauts.iter().all(|d| !d.bloquant || d.regle == "espace"),
+            "un album légendé reste livrable : {:?}",
+            r.defauts
+        );
 
         // Et le remède ne promet pas ce qu'il ne peut pas tenir : raccourcir
         // la légende d'une planche ne la déplace pas.
         assert!(!zs[0].remede.contains("raccourcissez"), "{}", zs[0].remede);
         assert!(zs[0].remede.contains("marge du format"), "{}", zs[0].remede);
 
-        // Le relieur demande 7 mm, et la légende tombe
-        // exactement dessus : 7,00 mm contre 7,0 demandés, sur un format dont
-        // la marge fait 14. Rien à dire, et rien qui ait été tu.
-        let r = check(
-            &a,
+        // Peecho et Prodigi demandent 10 mm, et la légende tombe exactement
+        // dessus ; le relieur, 7. Rien à dire, et rien qui ait été tu.
+        for profil in [
+            PrinterProfile::par_id("peecho").unwrap(),
+            PrinterProfile::par_id("prodigi").unwrap(),
             crate::printer::relieur(),
-            &dims,
-            &FichiersPoses::default(),
-        );
-        assert!(
-            !r.defauts.iter().any(|d| d.regle == "zone_sure"),
-            "{:?}",
-            r.defauts
-        );
+        ] {
+            let r = check(&a, profil, &dims, &FichiersPoses::default());
+            assert!(
+                !r.defauts.iter().any(|d| d.regle == "zone_sure"),
+                "{} : {:?}",
+                profil.nom,
+                r.defauts
+            );
+        }
     }
 
     /// **Une légende imprimée sous la coupe bloque, comme tout texte qui sort du
@@ -3766,29 +3773,32 @@ mod tests {
         let dims: HashMap<String, (u32, u32)> = (0..24)
             .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
             .collect();
-        let peecho = PrinterProfile::par_id("peecho").unwrap();
-        let trouve = |gabarit: &str, photo: Option<&str>, planche: Option<&str>| {
+        let trouve_chez = |id: &str, gabarit: &str, photo: Option<&str>, planche: Option<&str>| {
             let mut a = album_de(24, 3.0);
             a.spreads[3].template = gabarit.into();
             a.spreads[3].slots.truncate(1);
             a.spreads[3].slots[0].caption = photo.map(Into::into);
             a.spreads[3].caption = planche.map(Into::into);
-            check(&a, peecho, &dims, &FichiersPoses::default())
+            let profil = PrinterProfile::par_id(id).unwrap();
+            check(&a, profil, &dims, &FichiersPoses::default())
                 .defauts
                 .into_iter()
                 .filter(|d| ["zone_sure", "legende_coupee"].contains(&d.regle))
                 .map(|d| (d.regle, d.bloquant, d.planche, d.case_idx))
                 .collect::<Vec<_>>()
         };
+        let trouve = |gabarit: &str, photo, planche| trouve_chez("peecho", gabarit, photo, planche);
         let coupee = ("legende_coupee", true, Some(4), Some(0));
         let pres = ("zone_sure", false, Some(4), None);
         assert_eq!(trouve("full1", Some("Calvi"), None), [coupee]);
         assert_eq!(trouve("full1", None, None), []);
-        // À 4,6 mm sous sa photo, à 7 mm pour celle de la planche.
+        // À 4,6 mm sous sa photo ; à 7 mm pour celle de la planche, descendue
+        // sous une photo qui occupe les 10 mm, ou posée dans la bande du gabarit.
         assert_eq!(trouve("g_v_p_b8_verso", Some("Calvi"), None), [pres]);
+        assert_eq!(trouve("duo_etroit", None, Some("Calvi")), [pres]);
         assert_eq!(trouve("g_v_p_b8_verso", None, Some("Calvi")), [pres]);
         // La coupée ne tait pas l'autre, et n'est pas dite deux fois.
-        let deux = trouve("full1", Some("Calvi"), Some("Corse"));
+        let deux = trouve_chez("lulu", "full1", Some("Calvi"), Some("Corse"));
         assert!(deux.contains(&coupee) && deux.contains(&pres), "{deux:?}");
         assert_eq!(deux.len(), 2);
     }

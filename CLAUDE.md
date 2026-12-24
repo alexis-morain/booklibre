@@ -209,18 +209,18 @@ sortie et nulle part ailleurs (voir « L'imposition »), chez Peecho comme chez 
 règle du prévol est `imposition`.
 
 **Un seuil réglé pour taire une règle ne mesure rien (08/09).** **`zone_sure` avertit au lieu de bloquer**, et c'est la mesure qui l'a
-décidé : la ligne de base d'une légende vaut `bleed + marge × CAPTION_SAFE`, soit la
-moitié de la marge du format — de 6,75 mm sur `portrait-20x25` à 10 sur `carre-30`, 7,00 sur le
-carré 21, les A4 et les A5 —, donc
+décidé : la ligne de base d'une légende de planche vient de la marge du format
+(`pdf::caption_marge` : la moitié de la marge, jamais moins de 10 mm de la coupe ; 57 % et 10 mm sur le côté), donc
 la raccourcir ne la déplace pas, et le remède affiché était faux quoi qu'on décide du reste. Celle
 d'une photo suit sa case : son remède à elle est de changer de gabarit (`zone_sure.gabarit`). **Une légende dont l'encre passe la coupe bloque**
 (`legende_coupee`, `distance_to_trim` sur le rectangle de la scène) : sous une pleine page, la légende tapée tombe
 hors du papier. Bloquante, la règle refusait **tout album légendé** chez Prodigi et
 Lulu. Molle, les vrais chiffres entrent (10 chez Peecho et Prodigi, 12,7 chez Lulu), et ce
 qu'un imprimeur nuance voyage en
-réserve. C'est la doctrine de 6.4 étendue d'un cran : le pli bute, la marge avertit. Le
-vrai correctif est en amont — légende à `max(0,5 × marge, plancher)` — il déplace toutes
-les légendes de tous les albums, donc c'est sa propre vague.
+réserve. C'est la doctrine de 6.4 étendue d'un cran : le pli bute, la marge avertit. **Sous une
+photo qui occupe les 10 mm, la légende de planche reprend l'ancienne hauteur** (`bleed + marge × CAPTION_SAFE`,
+`caption_anchor_free`) avant d'essayer l'autre page : sans ce repli elle s'imprime sur la photo. Elle y garde
+l'avertissement.
 
 **Et le prévol voit enfin la couverture.** La fiche porte la **feuille à plat** quand
 c'est nous qui la livrons ; `couverture_resolution` mesure la photo de couverture sur la
@@ -1508,7 +1508,7 @@ sort du panneau, monte sur la photo ou ne s'imprime pas), `quatrieme_zone_sure` 
 et `quatrieme_resolution` (bloque), mesurés par `check_mesure` dans la face que
 `prevol()` lit sur le disque ; `check()` mesure dans la face du projet. `legende_reduite`
 (avertit) : une légende tient sur une ligne, ne se replie pas et rapetisse pour rester à 10 mm du pli et à
-`CAPTION_RETRAIT` × marge du bord extérieur (`pdf::caption_pose`, miroir `album.ts::captionPose`) ; celle de
+`caption_marge(CAPTION_RETRAIT)` du bord extérieur, 10 mm au moins (`pdf::caption_pose`, miroir `album.ts::captionPose`) ; celle de
 planche se mesure dans la face des titres. **L'encre se lit** :
 `scripts/couverture-encre.py --avec-mutant`, dans le bloc macOS de `check.sh`.
 
