@@ -7371,6 +7371,7 @@ html.iphone {
 .app-main > .iphone-retour {
   flex: none;
   align-self: flex-start;
+  margin: var(--sur-haut) 0 0 calc(var(--marge-g) - 12px);
 }
 .iphone-corps {
   flex: 1;

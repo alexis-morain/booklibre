@@ -216,10 +216,10 @@ export function Liseuse({
   }, []);
 
   const [pw, ph] = [album.trim_mm.w, album.trim_mm.h];
-  // Debout, 16 points de marge et la place de l'étiquette ; couché, la page
+  // Debout, la marge commune (20 de chaque côté) et la place de l'étiquette ; couché, la page
   // prend la hauteur, les commandes flottent dans les coins.
   const boite = debout
-    ? { l: Math.max(0, taille.l - 32), h: Math.max(0, taille.h - 56) }
+    ? { l: Math.max(0, taille.l - 40), h: Math.max(0, taille.h - 56) }
     : { l: Math.max(0, taille.l - 120), h: Math.max(0, taille.h - 24) };
   const tenir = (l: number, h: number) => {
     const k = Math.min(boite.l / l, boite.h / h);
