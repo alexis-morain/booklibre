@@ -8571,6 +8571,7 @@ html.iphone {
   border-top: 1px solid var(--line);
 }
 .iphone-voisines button {
+  text-align: start;
   padding-inline: 0;
   min-height: 44px;
   color: var(--link);
