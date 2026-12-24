@@ -8209,7 +8209,7 @@ html.iphone .app-main {
 }
 .iphone-rang-suppr {
   flex: none;
-  max-width: 60cqw;
+  max-width: 85cqw;
   padding: 0 20px;
   background: var(--error);
   color: var(--ground);
