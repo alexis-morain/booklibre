@@ -575,7 +575,9 @@ pub(crate) fn carte_textes_op(
         let p = crate::scene::tourner(
             Point {
                 x: rect.x + t.x * sx,
-                y: rect.y + t.y * sy,
+                // Le dessin descend, la page monte : le même retournement que
+                // `poser_dessin`.
+                y: rect.y + rect.h - t.y * sy,
             },
             centre,
             angle_deg,
@@ -5003,6 +5005,19 @@ mod tests {
                 .map(|(g, _)| format!("{g:04X}"))
                 .collect();
             assert!(b.contains(&format!("<{hex}> Tj")), "{} manque", t.texte);
+        }
+        // Le dessin compte ses y vers le bas, la page vers le haut : un nom
+        // tombe à la hauteur de son épingle, pas à son reflet.
+        let sy = rect.h / d.viewbox[3];
+        for (ligne, t) in b.split("BT ").skip(1).zip(&d.textes) {
+            let td = ligne.split(" Td").next().unwrap();
+            let y: f64 = td.rsplit(' ').next().unwrap().parse().unwrap();
+            let attendu = (rect.y + rect.h - t.y * sy) * 72.0 / 25.4;
+            assert!(
+                (y - attendu).abs() < 0.01,
+                "{} : {y} au lieu de {attendu}",
+                t.texte
+            );
         }
         // Le corps suit la boîte : à demi-largeur, deux fois plus petit.
         let demi = Rect {
