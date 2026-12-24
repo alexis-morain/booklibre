@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Plugin, ViteDevServer } from "vite";
 import { creerFauxApercu } from "./src/apercu-faux";
 
@@ -426,6 +426,40 @@ function albumDevServer(dir: string): Plugin {
             maxBuffer: 16 * 1024 * 1024,
           });
           res.end("ok");
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(String(e));
+        }
+      });
+      // L'accueil de l'iPhone : les albums rangés à côté de l'album servi, ou
+      // ceux de BOOKLIBRE_ALBUMS. En lecture seule : le harnais ne supprime
+      // rien sur le disque (`bridge.ts` retire la ligne en mémoire).
+      const albums = process.env.BOOKLIBRE_ALBUMS ?? dirname(dir);
+      server.middlewares.use("/__dev/accueil", (_req, res) => {
+        try {
+          res.setHeader("Content-Type", "application/json");
+          res.end(
+            execFileSync(engineBinary, ["--accueil", albums], {
+              encoding: "utf8",
+              maxBuffer: 16 * 1024 * 1024,
+            }),
+          );
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(String(e));
+        }
+      });
+      server.middlewares.use("/__dev/premiere", (req, res) => {
+        try {
+          const id = new URL(req.url ?? "", "http://x").searchParams.get("id") ?? "";
+          if (!id || basename(id) !== id || id === "..") throw new Error("album inconnu");
+          const pdf = execFileSync(
+            engineBinary,
+            ["--accueil-premiere", "-o", join(albums, id)],
+            { encoding: "utf8" },
+          ).trim();
+          res.setHeader("Content-Type", "application/pdf");
+          res.end(readFileSync(pdf));
         } catch (e) {
           res.statusCode = 500;
           res.end(String(e));

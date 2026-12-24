@@ -26,5 +26,13 @@
   <true/>
   <key>LSSupportsOpeningDocumentsInPlace</key>
   <true/>
+  <!-- Le cycle de vie par scène : sans ce manifeste, tao crée la fenêtre avant
+       sa scène et UIKit y garde les marges sûres du portrait une fois
+       l'appareil couché. Le délégué est donné par tao au lancement. -->
+  <key>UIApplicationSceneManifest</key>
+  <dict>
+    <key>UIApplicationSupportsMultipleScenes</key>
+    <false/>
+  </dict>
 </dict>
 </plist>

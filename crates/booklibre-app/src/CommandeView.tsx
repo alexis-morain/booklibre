@@ -76,7 +76,7 @@ import {
 import { type Cle, t, useLangue } from "./i18n";
 
 /** Trente secondes entre deux relectures de ce qui attend. */
-const RELECTURE_MS = 30_000;
+export const RELECTURE_MS = 30_000;
 /** Et cinq au moins entre deux retours sur la fenêtre. */
 const RETOUR_MS = 5_000;
 
@@ -674,26 +674,27 @@ const GESTES: Partial<Record<Suite, Cle>> = {
 /** Une commande, en carte : sa référence, sa date, « test » en sandbox, ce
  *  qu'elle est ; puis sa phrase et son geste tant que rien n'est payé, et une
  *  frise par paiement ensuite (la page laisse choisir la quantité, et une
- *  page restée ouverte peut être payée deux fois). */
+ *  page restée ouverte peut être payée deux fois). Sans gestes, elle se lit
+ *  seulement : c'est la carte de l'iPhone, d'où l'on ne commande pas encore. */
 export function CarteCommande({
   c,
-  envoi,
-  occupe,
+  envoi = null,
+  occupe = false,
   onSuite,
   onAbandonner,
   onRetirer,
 }: {
   c: CommandeVue;
   /** Son fichier part en ce moment. */
-  envoi: Progres | null;
-  occupe: boolean;
-  onSuite: () => void;
-  onAbandonner: () => void;
-  onRetirer: () => void;
+  envoi?: Progres | null;
+  occupe?: boolean;
+  onSuite?: () => void;
+  onAbandonner?: () => void;
+  onRetirer?: () => void;
 }) {
   const langue = useLangue();
   const date = dateDite(c.date, langue);
-  const geste = c.suite ? GESTES[c.suite] : undefined;
+  const geste = onSuite && c.suite ? GESTES[c.suite] : undefined;
   return (
     <li className="commande-carte">
       <div className="commande-carte-tete">
@@ -726,19 +727,19 @@ export function CarteCommande({
               {phraseCommande(c, langue)}
             </p>
           )}
-          {(geste || abandonnable(c) || retirable(c)) && (
+          {(geste || (onAbandonner && abandonnable(c)) || (onRetirer && retirable(c))) && (
             <span className="commandes-gestes">
               {geste && (
                 <button className="link" disabled={occupe} onClick={onSuite}>
                   {t(geste)}
                 </button>
               )}
-              {abandonnable(c) && (
+              {onAbandonner && abandonnable(c) && (
                 <button className="link" disabled={occupe} title={t("commandes.abandonner.note")} onClick={onAbandonner}>
                   {t("commandes.abandonner")}
                 </button>
               )}
-              {retirable(c) && (
+              {onRetirer && retirable(c) && (
                 <button className="link" disabled={occupe} onClick={onRetirer}>
                   {t("commandes.retirer")}
                 </button>

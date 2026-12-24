@@ -19,7 +19,7 @@
 use crate::langue::Langue;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -27,6 +27,12 @@ use std::path::{Path, PathBuf};
 /// Le fichier caché d'un dossier rangé dont aucun album n'est encore sorti.
 /// `scan` ignore les fichiers cachés.
 pub const MARQUE: &str = ".arrivage";
+
+/// Le fichier caché qui nomme, en JSON, les copies que [`ranger`] a posées, et
+/// leur taille : un fichier remplacé depuis n'est plus une copie. Il
+/// reste après l'adoption : c'est lui, et jamais l'allure d'un nom, qui
+/// distingue une copie d'une photo que la personne a déposée à côté.
+const LISTE: &str = ".copies";
 
 /// Le nom du dossier quand aucune photo ne porte de date sûre.
 const SANS_DATE: &str = "photos";
@@ -212,10 +218,20 @@ pub fn ranger(
     let nom = premiere.map_or(SANS_DATE.to_string(), |d| d.format("%Y-%m").to_string());
     let dossier = dossier_neuf(base, &nom)?;
     fs::write(dossier.join(MARQUE), b"")?;
+    let noms: Vec<String> = admises
+        .iter()
+        .enumerate()
+        .map(|(rang, (a, _))| nom_de_fichier(rang, &raccourci(&a.nom)))
+        .collect();
+    // Avant la première photo : un arrêt au milieu laisse des copies connues.
+    let tailles = admises.iter().map(|(a, _)| fs::metadata(&a.chemin));
+    let copies = noms.iter().zip(tailles);
+    let copies = copies.filter_map(|(n, m)| Some((n.as_str(), m.ok()?.len())));
+    noter_copies(&dossier, copies)?;
 
     let mut rangees = Vec::new();
-    for (rang, (a, _)) in admises.iter().enumerate() {
-        let cible = dossier.join(nom_de_fichier(rang, &raccourci(&a.nom)));
+    for ((a, _), nom) in admises.iter().zip(&noms) {
+        let cible = dossier.join(nom);
         match deplacer(&a.chemin, &cible) {
             Ok(()) => rangees.push(cible),
             Err(e) => echecs.push(Echec {
@@ -265,6 +281,78 @@ pub fn adopter(dossier: &Path) {
     let _ = fs::remove_file(dossier.join(MARQUE));
 }
 
+pub(crate) fn noter_copies<'a>(
+    d: &Path,
+    copies: impl IntoIterator<Item = (&'a str, u64)>,
+) -> io::Result<()> {
+    let liste: BTreeMap<_, _> = copies.into_iter().collect();
+    fs::write(d.join(LISTE), serde_json::to_vec(&liste)?)
+}
+
+/// Les copies que [`ranger`] a posées dans `d` et qui y sont encore, d'après
+/// [`LISTE`]. Tout le reste est à la personne, qui voit ce dossier dans l'app
+/// Fichiers et peut y déposer ce qu'elle veut. Sans liste lisible, aucune.
+pub fn copies_rangees(d: &Path) -> Vec<PathBuf> {
+    let liste: BTreeMap<String, u64> = fs::read(d.join(LISTE))
+        .ok()
+        .and_then(|o| serde_json::from_slice(&o).ok())
+        .unwrap_or_default();
+    liste
+        .iter()
+        // Un nom, jamais un chemin : la liste est à portée de main.
+        .filter(|(n, _)| Path::new(n).file_name() == Some(n.as_ref()))
+        .map(|(n, taille)| (d.join(n), *taille))
+        .filter(|(p, taille)| {
+            fs::symlink_metadata(p).is_ok_and(|m| m.is_file() && m.len() == *taille)
+        })
+        .map(|(p, _)| p)
+        .collect()
+}
+
+/// Efface les copies de `d`, puis leur liste, puis sa marque, puis `d` s'il est vide. Un arrêt
+/// au milieu laisse la marque : [`balayer`] finira.
+fn effacer_copies(d: &Path) -> io::Result<()> {
+    for f in copies_rangees(d) {
+        fs::remove_file(f)?;
+    }
+    let _ = fs::remove_file(d.join(LISTE));
+    adopter(d);
+    // Refusé tant qu'il reste un fichier de la personne : c'est voulu.
+    let _ = fs::remove_dir(d);
+    Ok(())
+}
+
+/// Les albums de `albums`, à toute profondeur : l'app Fichiers permet de les
+/// ranger dans des sous-dossiers, que la liste ne montre pas.
+fn tous_les_albums(albums: &Path) -> io::Result<Vec<PathBuf>> {
+    if !albums.exists() {
+        return Ok(Vec::new());
+    }
+    let mut v = Vec::new();
+    for e in walkdir::WalkDir::new(albums) {
+        let p = e?.into_path();
+        if p.join("album.json").is_file() || p.join(crate::portable::LIEU).is_file() {
+            v.push(p);
+        }
+    }
+    Ok(v)
+}
+
+/// Où sont les photos de `album`, ou `None` quand on ne le sait pas. Le
+/// `lieu.json` d'un autre album ne compte pas, comme à l'ouverture.
+fn racine_de(album: &Path) -> Option<PathBuf> {
+    if let Some(l) = crate::portable::lire_lieu(album) {
+        let id = fs::read_to_string(album.join("album.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .and_then(|v| Some(v.get("album_id")?.as_str()?.to_string()));
+        if id.is_some_and(|id| id != l.album_id) {
+            return None;
+        }
+    }
+    crate::portable::racine_declaree(album)
+}
+
 /// Ôte un dossier rangé dont aucun album n'est sorti. Rend faux, sans rien
 /// ôter, pour tout ce qui n'est pas un enfant direct de `base` portant la
 /// marque, et pour un dossier qu'un album de `albums` déclare.
@@ -276,18 +364,74 @@ pub fn abandonner(base: &Path, albums: &Path, dossier: &Path) -> io::Result<bool
     if d.parent() != Some(b.as_path()) || !d.join(MARQUE).is_file() {
         return Ok(false);
     }
-    let declare = fs::read_dir(albums)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter_map(|e| crate::portable::racine_declaree(&e.path()))
-        .any(|r| reel(&r).as_deref() == Some(d.as_path()));
+    let declare = tous_les_albums(albums)?
+        .iter()
+        .filter_map(|p| crate::portable::racine_declaree(p))
+        .filter_map(|r| reel(&r))
+        .any(|r| r.starts_with(&d) || d.starts_with(&r));
     if declare {
         adopter(&d);
         return Ok(false);
     }
-    fs::remove_dir_all(&d)?;
+    effacer_copies(&d)?;
     Ok(true)
+}
+
+/// Le dossier de copies que supprimer l'album `album` rend inutile, ou `None`
+/// s'il faut le garder.
+///
+/// La confirmation et l'effacement lisent tous deux cette réponse. Elle n'est
+/// jamais autre chose qu'un enfant direct de `base`, donc jamais un dossier
+/// que la personne a choisi ailleurs ; et un autre album qui y puise, ou dont
+/// on ne sait pas où sont les photos, suffit à le garder.
+pub fn copies_de(base: &Path, albums: &Path, album: &Path) -> Option<PathBuf> {
+    let reel = |p: &Path| fs::canonicalize(p).ok();
+    let base = reel(base)?;
+    let album = reel(album)?;
+    let d = reel(&racine_de(&album)?)?;
+    if d.parent() != Some(base.as_path()) || !d.is_dir() {
+        return None;
+    }
+    let sert_ailleurs = tous_les_albums(albums)
+        .ok()?
+        .iter()
+        .filter(|p| reel(p).as_ref() != Some(&album))
+        .any(|p| match racine_de(p) {
+            None => true,
+            // Un dossier de photos qui n'existe plus ne sert à personne ici.
+            Some(r) => reel(&r).is_some_and(|r| r.starts_with(&d) || d.starts_with(&r)),
+        });
+    (!sert_ailleurs).then_some(d)
+}
+
+/// Efface l'album `album`, et ses copies de photos si plus rien n'y puise
+/// ([`copies_de`]). Rend le dossier dont les copies sont parties avec lui. Un
+/// fichier que la personne y a déposé reste, et le dossier avec.
+///
+/// Les copies reprennent leur [`MARQUE`] avant que l'album parte : un arrêt
+/// entre les deux laisse un dossier que [`balayer`] saura ramasser, jamais un
+/// album sans ses photos.
+pub fn supprimer(base: &Path, albums: &Path, album: &Path) -> io::Result<Option<PathBuf>> {
+    let copies = copies_de(base, albums, album);
+    if let Some(d) = &copies {
+        fs::write(d.join(MARQUE), b"")?;
+    }
+    if let Err(e) = fs::remove_dir_all(album) {
+        if album.join("album.json").is_file() {
+            if let Some(d) = &copies {
+                adopter(d);
+            }
+        }
+        return Err(e);
+    }
+    if let Some(d) = &copies {
+        // L'album est parti : la suppression a eu lieu. La marque reste, et le
+        // prochain balayage reprend les copies.
+        if let Err(e) = effacer_copies(d) {
+            crate::log::line(&format!("copies de photos à reprendre : {e}"));
+        }
+    }
+    Ok(copies)
 }
 
 /// [`abandonner`] tous les dossiers que des choix sans suite ont laissés.
@@ -339,6 +483,215 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// Supprimer un album n'emporte ses copies que si rien d'autre n'y puise.
+    #[test]
+    fn les_copies_ne_partent_qu_avec_leur_dernier_album() {
+        let b = Bac::neuf("copies");
+        let copies = b.photos().join("2024-07");
+        fs::create_dir_all(&copies).unwrap();
+        let album = |nom: &str, racine: Option<&Path>| {
+            let d = b.albums().join(nom);
+            fs::create_dir_all(&d).unwrap();
+            let corps = match racine {
+                Some(r) => serde_json::json!({ "root": r }),
+                None => serde_json::json!({}),
+            };
+            fs::write(d.join("album.json"), corps.to_string()).unwrap();
+            d
+        };
+        let un = album("un", Some(&copies));
+        let attendu = fs::canonicalize(&copies).unwrap();
+        let copies_de = |a: &Path| super::copies_de(&b.photos(), &b.albums(), a);
+        assert_eq!(copies_de(&un), Some(attendu.clone()));
+
+        let deux = album("deux", Some(&copies));
+        assert_eq!(copies_de(&un), None, "un autre album y puise");
+        fs::remove_dir_all(&deux).unwrap();
+
+        let muet = album("muet", None);
+        assert_eq!(copies_de(&un), None, "un album qui ne dit pas ses photos");
+        fs::remove_dir_all(&muet).unwrap();
+
+        // Ailleurs que dans `Photos`, ou `Photos` lui-même : jamais.
+        let ailleurs = b.0.join("a-moi");
+        fs::create_dir_all(&ailleurs).unwrap();
+        fs::remove_dir_all(&un).unwrap();
+        assert_eq!(copies_de(&album("trois", Some(&ailleurs))), None);
+        fs::remove_dir_all(b.albums().join("trois")).unwrap();
+        assert_eq!(copies_de(&album("quatre", Some(&b.photos()))), None);
+        fs::remove_dir_all(b.albums().join("quatre")).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&ailleurs, b.photos().join("lien")).unwrap();
+            let lie = album("cinq", Some(&b.photos().join("lien")));
+            assert_eq!(copies_de(&lie), None, "un lien qui sort de Photos");
+        }
+    }
+
+    /// L'album part avec ses copies, sauf si un autre y puise : elles restent
+    /// alors entières, sans marque, donc hors d'atteinte du balayage.
+    #[test]
+    fn supprimer_emporte_les_copies_seulement_avec_le_dernier_album() {
+        let b = Bac::neuf("supprimer");
+        let copies = b.photos().join("2024-07");
+        fs::create_dir_all(&copies).unwrap();
+        fs::write(copies.join("0001-a.jpg"), b"a").unwrap();
+        noter_copies(&copies, [("0001-a.jpg", 1)]).unwrap();
+        for nom in ["un", "deux"] {
+            let d = b.albums().join(nom);
+            fs::create_dir_all(&d).unwrap();
+            let corps = serde_json::json!({ "root": copies });
+            fs::write(d.join("album.json"), corps.to_string()).unwrap();
+        }
+        let supprimer =
+            |nom: &str| super::supprimer(&b.photos(), &b.albums(), &b.albums().join(nom)).unwrap();
+
+        assert_eq!(supprimer("un"), None);
+        assert!(!b.albums().join("un").exists());
+        assert!(copies.join("0001-a.jpg").is_file());
+        balayer(&b.photos(), &b.albums());
+        assert!(copies.join("0001-a.jpg").is_file(), "« deux » y puise");
+
+        assert!(supprimer("deux").is_some());
+        assert!(!copies.exists());
+        assert!(b.photos().is_dir());
+    }
+
+    /// Ce que la personne a déposé dans le dossier par l'app Fichiers reste,
+    /// à la suppression comme au balayage, et n'est pas annoncé.
+    #[test]
+    fn un_fichier_de_la_personne_ne_part_jamais() {
+        let b = Bac::neuf("a-elle");
+        for par_balayage in [false, true] {
+            let d = b.photos().join("2024-07");
+            fs::create_dir_all(d.join("a-moi")).unwrap();
+            fs::write(d.join("0001-a.jpg"), b"a").unwrap();
+            fs::write(b.photos().join("voisine.jpg"), b"x").unwrap();
+            let taille_dossier = fs::metadata(d.join("a-moi")).unwrap().len();
+            let liste = [
+                ("0001-a.jpg", 1),
+                ("../voisine.jpg", 1),
+                ("a-moi", taille_dossier),
+            ];
+            noter_copies(&d, liste).unwrap();
+            let a_elle = [
+                "2024-07-14.jpg",
+                "20240714-plage.jpg",
+                "0005-x.jpg",
+                "notes.pdf",
+                "0002-notes.pdf",
+                "vacances.jpg",
+                "a-moi/0001-b.jpg",
+            ];
+            for f in a_elle {
+                fs::write(d.join(f), b"x").unwrap();
+            }
+            let album = b.albums().join("un");
+            fs::create_dir_all(&album).unwrap();
+            let corps = serde_json::json!({ "root": d });
+            fs::write(album.join("album.json"), corps.to_string()).unwrap();
+            let e = crate::accueil::effacement(&b.photos(), &b.albums(), &album);
+            assert_eq!(e.copies, 1);
+            if par_balayage {
+                fs::remove_dir_all(&album).unwrap();
+                fs::write(d.join(MARQUE), b"").unwrap();
+                balayer(&b.photos(), &b.albums());
+            } else {
+                super::supprimer(&b.photos(), &b.albums(), &album).unwrap();
+            }
+            assert!(!d.join("0001-a.jpg").exists());
+            for f in a_elle {
+                assert!(d.join(f).is_file(), "{f}");
+            }
+            assert!(b.photos().join("voisine.jpg").is_file());
+            assert!(!d.join(MARQUE).exists() && !d.join(LISTE).exists());
+        }
+    }
+
+    /// Du choix à la suppression : les copies partent, une photo datée déposée
+    /// à côté reste, et un dossier sans liste ne perd rien.
+    #[test]
+    fn les_copies_rangees_partent_et_elles_seules() {
+        let b = Bac::neuf("liste");
+        for avec_liste in [true, false] {
+            let v = [
+                b.arrive(0, "a.jpg", &jpeg("2019:06:08 10:00:00")),
+                b.arrive(1, "b.jpg", &jpeg("2019:06:09 10:00:00")),
+            ];
+            let d = ranger(&b.photos(), &v, vec![], Langue::Fr)
+                .unwrap()
+                .0
+                .unwrap()
+                .dossier;
+            adopter(&d);
+            if !avec_liste {
+                fs::remove_file(d.join(LISTE)).unwrap();
+            }
+            fs::write(d.join("2019-06-14.jpg"), b"x").unwrap();
+            let album = b.albums().join("un");
+            fs::create_dir_all(&album).unwrap();
+            crate::portable::ecrire_lieu(&album, "id", &d).unwrap();
+            super::supprimer(&b.photos(), &b.albums(), &album).unwrap();
+            let attendu: &[&str] = if avec_liste {
+                &["2019-06-14.jpg"]
+            } else {
+                &["0001-a.jpg", "0002-b.jpg", "2019-06-14.jpg"]
+            };
+            assert_eq!(noms(&d), attendu);
+        }
+    }
+
+    /// Une photo de la personne qui porte le nom d'une copie n'en est pas une :
+    /// ni celle qui en remplace une, ni celle qui prend la place d'une copie
+    /// jamais arrivée.
+    #[test]
+    fn un_fichier_au_nom_d_une_copie_reste() {
+        let b = Bac::neuf("remplacee");
+        let mut v = vec![
+            b.arrive(0, "a.jpg", &jpeg("2019:06:08 10:00:00")),
+            b.arrive(1, "b.jpg", &jpeg("2019:06:09 10:00:00")),
+            b.arrive(2, "c.jpg", b"c"),
+        ];
+        fs::remove_file(&v[2].chemin).unwrap();
+        v[2].nom = "absent.jpg".into();
+        let (r, echecs) = ranger(&b.photos(), &v, vec![], Langue::Fr).unwrap();
+        let d = r.unwrap().dossier;
+        assert_eq!(echecs.len(), 1);
+        assert_eq!(copies_rangees(&d).len(), 2);
+        fs::write(d.join("0001-a.jpg"), b"retouche").unwrap();
+        fs::write(d.join("0003-absent.jpg"), b"x").unwrap();
+        assert_eq!(copies_rangees(&d), [d.join("0002-b.jpg")]);
+        effacer_copies(&d).unwrap();
+        assert_eq!(noms(&d), ["0001-a.jpg", "0003-absent.jpg"]);
+    }
+
+    /// Un album rangé dans un sous-dossier d'`Albums` puise aussi, et un
+    /// `lieu.json` venu d'un autre album ne désigne aucune copie.
+    #[test]
+    fn un_album_en_sous_dossier_garde_ses_photos() {
+        let b = Bac::neuf("profond");
+        let d = b.photos().join("2024-07");
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("0001-a.jpg"), b"a").unwrap();
+        noter_copies(&d, [("0001-a.jpg", 1)]).unwrap();
+        let (un, y) = (b.albums().join("un"), b.albums().join("rangement/y"));
+        for a in [&un, &y] {
+            fs::create_dir_all(a).unwrap();
+            fs::write(a.join("album.json"), r#"{"album_id":"id"}"#).unwrap();
+            crate::portable::ecrire_lieu(a, "id", &d).unwrap();
+        }
+        assert_eq!(
+            super::supprimer(&b.photos(), &b.albums(), &un).unwrap(),
+            None
+        );
+        fs::write(d.join(MARQUE), b"").unwrap();
+        balayer(&b.photos(), &b.albums());
+        assert!(d.join("0001-a.jpg").is_file());
+        assert!(copies_de(&b.photos(), &b.albums(), &y).is_some());
+        crate::portable::ecrire_lieu(&y, "un-autre", &d).unwrap();
+        assert_eq!(copies_de(&b.photos(), &b.albums(), &y), None);
     }
 
     fn noms(d: &Path) -> Vec<String> {

@@ -64,6 +64,11 @@ pub struct Choix {
     pub echecs: Vec<Echec>,
 }
 
+#[derive(Serialize)]
+struct BarreEtat {
+    cachee: bool,
+}
+
 pub struct PhotosIos<R: Runtime>(PluginHandle<R>);
 
 impl<R: Runtime> PhotosIos<R> {
@@ -83,6 +88,14 @@ impl<R: Runtime> PhotosIos<R> {
                     progres,
                 },
             )
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// Cache ou rend la barre d'état du système (le feuilletage couché).
+    pub async fn barre_etat(&self, cachee: bool) -> Result<(), String> {
+        self.0
+            .run_mobile_plugin_async("barreEtat", BarreEtat { cachee })
             .await
             .map_err(|e| e.to_string())
     }

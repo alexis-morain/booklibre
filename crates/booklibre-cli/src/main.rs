@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 #[command(after_help = FORMAT_HELP.as_str())]
 struct Cli {
     /// Folder of photos to build the album from
-    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
+    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
     photos: Option<PathBuf>,
 
     /// Output directory (album.json, album.pdf, thumbnail cache)
@@ -347,6 +347,16 @@ struct Cli {
     /// server and the 300 ms measure.
     #[arg(long, value_name = "DIR", hide = true)]
     survol: Option<PathBuf>,
+
+    /// Print the album list the iPhone home shows for a folder of albums.
+    /// Reads each album.json and nothing else. Feeds the dev album server.
+    #[arg(long, value_name = "DIR", hide = true)]
+    accueil: Option<PathBuf>,
+
+    /// Render the front cover alone of the album in --out, from its cached
+    /// thumbnails, and print the path of the PDF. Feeds the dev album server.
+    #[arg(long, hide = true)]
+    accueil_premiere: bool,
 
     /// Print the trusted date of every placed photo of the album in --out,
     /// as a JSON object `{src: "28 octobre 2013"}`, worded like the caption
@@ -751,6 +761,19 @@ fn main() -> Result<()> {
             debut.elapsed().as_millis()
         );
         println!("{}", serde_json::to_string(&a)?);
+        return Ok(());
+    }
+
+    if let Some(dir) = &cli.accueil {
+        let lignes = booklibre_core::accueil::lister(dir);
+        println!("{}", serde_json::to_string(&lignes)?);
+        return Ok(());
+    }
+
+    if cli.accueil_premiere {
+        let album = booklibre_core::portable::lire_fichier(&cli.out.join("album.json"))?;
+        let pdf = booklibre_core::cover::premiere_pdf(&cli.out, &album)?;
+        println!("{}", pdf.display());
         return Ok(());
     }
 

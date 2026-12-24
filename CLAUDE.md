@@ -405,9 +405,31 @@ suivant ; `adopter` ôte la marque après la composition. **iOS change le chemin
 chaque mise à jour** : `maison::chemin_actuel` ramène au conteneur courant les chemins absolus de
 `lieu.json` et des albums. Les écrans vivent dans `IphoneView.tsx` (`surIphone`, jamais vrai
 pour la démo en ligne) : accueil, choix du livre, composition, fiche de l'album ; l'éditeur
-derrière reste celui de l'ordinateur jusqu'à i4, avec un bouton de retour vers la fiche.
+derrière « Retoucher » reste celui de l'ordinateur jusqu'à i4b, avec un bouton de retour vers la fiche.
 `html.iphone` prend `font: -apple-system-body` : les écrans sont en `rem` et suivent Dynamic Type,
 les seuils AX1 et AX3 par requêtes de conteneur.
+
+**L'accueil et le feuilletage de l'iPhone (i4a).** Trois onglets au premier niveau seulement
+(`OngletsIphone.tsx` : Albums, Commandes, Compte). La liste vient de `booklibre_core::accueil`
+(le harnais lit la même) ; un album illisible reste listé et supprimable. **Sa vignette est la
+couverture du moteur** (`cover::premiere_pdf`, photo prise dans le cache de vignettes, jamais un
+original), dessinée une fois et gardée par `premieres.ts` sous `id|modifie`. **Supprimer efface
+aussi les copies de photos que plus aucun album ne lit** (`arrivage::supprimer`, sous le verrou
+`COMPOSITION`) ; seules les copies rangées par l'app partent (`copies_rangees` : les noms
+que `ranger` a notés dans `.copies` avec leur taille, jamais l'allure d'un nom ; un fichier remplacé depuis reste ; sans liste, rien ne part), un fichier déposé par la personne reste ; l'album ouvert refuse, et au harnais
+rien ne s'efface du disque.
+**`LiseuseView.tsx` montre le PDF d'aperçu, jamais un second rendu** : une page debout, la planche
+couché (`liseuse.ts`, pur), trois pages montées au plus, canvas remis à zéro au démontage. Tourner
+l'appareil met fin au geste et garde la page ; l'endroit lu vit en `sessionStorage`
+(`iphone.lecture`), que relit une page rechargée par iOS. **Les marges sûres ne suivent la
+rotation que grâce à `UIApplicationSceneManifest`** (`Info.ios.plist`, sans
+`UISceneConfigurations`) : sans lui, `env(safe-area-inset-*)` garde les valeurs du portrait. Une
+seule marge, `--marge-g`/`--marge-d`. La barre d'état ne se cache qu'en feuilletage couché
+(`barre_etat`). **Toute retouche de ces écrans repasse `scripts/iphone-rotation-cdp.mjs`**
+(393 × 852 et 852 × 393, à la main : Chromium, le serveur de dev et un album ; il simule les
+marges sûres, donc ne voit pas un défaut des vraies) ; un balayage se mesure en release,
+`BOOKLIBRE_IOS_CONFIG=release scripts/ios-app.sh lancer`. Mesures :
+`docs/mesures/2026-12-24-ios-accueil-feuilletage.json`.
 
 **Le catalogue a un seuil d'entrée** : le banc (`scripts/banc-gabarits.sh`) a retenu 186
 générés sur 1893 dans `gabarit::RETENUS`, et 70 carnets sur 204 dans `RETENUS_CARNET` (C-s2, voir

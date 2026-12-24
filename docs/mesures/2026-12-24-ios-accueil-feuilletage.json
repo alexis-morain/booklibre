@@ -1,0 +1,30 @@
+{
+  "session": "i4a, l'accueil de l'iPhone et le feuilletage en plein écran : mémoire d'un album de 96 pages, temps par image d'un balayage, rotation",
+  "date_utc": "2026-12-24",
+  "machine": "Mac Apple Silicon, macOS 27.2.1, Xcode 27.3",
+  "simulateur": "iPhone 16, runtime iOS 26.5, app construite en release (BOOKLIBRE_IOS_CONFIG=release ./scripts/ios-app.sh lancer)",
+  "methode": "album mauritanie-2019 recomposé, 48 planches, schéma 8 ; gestes envoyés par axe, orientation par devicectl ; mémoire lue par footprint et ps sur le processus web ; temps par image lu par une sonde requestAnimationFrame posée le temps de la mesure, jamais commitée (un WKWebView release ne s'inspecte pas)",
+  "memoire_processus_web": {
+    "parcours": "48 planches, dans les deux sens",
+    "footprint_mo": { "min": 149, "max": 158, "au_repos": 155 },
+    "rss_mo": { "min": 546, "max": 590 },
+    "pages_montees_au_plus": 3
+  },
+  "temps_par_image": {
+    "balayages": 36,
+    "images": 1350,
+    "ms": { "mediane": 17, "p95": 18, "p99": 29, "max": 47 },
+    "au_dela_de_20_ms": 24,
+    "au_dela_de_34_ms": 2,
+    "balayages_rapides": "douze de suite, de la page 12 à la page 24, aucun perdu"
+  },
+  "rotation": {
+    "test": "scripts/iphone-rotation-cdp.mjs, Chromium à 393 x 852 et 852 x 393, marges sûres d'un iPhone 16 simulées",
+    "epreuves_tenues": "52/52",
+    "mordant": "44/48 avec la liseuse d'avant la correction (quatre épreuves ajoutées depuis)",
+    "simulateur": "portrait, paysage gauche, portrait, paysage droit, portrait, au repos et doigt posé : page 6 gardée, planche 4 sur 48 couché",
+    "marges_sures_css_px": { "portrait": "59 0 34 0", "paysages": "0 59 20 59" }
+  },
+  "page_tuee": "kill -9 du processus WebContent au milieu du feuilletage : l'album se rouvre à la page 6",
+  "non_couvert": "un vrai iPhone : le simulateur tourne sur le processeur du Mac et à 60 images par seconde, il ne dit rien de la chaleur ni de la limite mémoire ; VoiceOver à l'oreille ; le passage direct d'un paysage à l'autre ; en CI, le test de rotation ne tourne pas (il demande Chromium et un album)"
+}

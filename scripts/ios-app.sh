@@ -27,7 +27,15 @@ ACTION="${1:-}"
 APP_DIR=crates/booklibre-app
 APPLE="$APP_DIR/src-tauri/gen/apple"
 DERIVES="$PWD/target/ios-sim"
-PRODUIT="$DERIVES/Build/Products/debug-iphonesimulator/Booklibre.app"
+# `BOOKLIBRE_IOS_CONFIG=release` construit la version optimisée : c'est sur elle
+# que se mesure un balayage.
+CONFIG="${BOOKLIBRE_IOS_CONFIG:-debug}"
+case "$CONFIG" in
+  debug) OPTIONS_CLI=(--debug --open) ;;
+  release) OPTIONS_CLI=(--open) ;;
+  *) echo "BOOKLIBRE_IOS_CONFIG : debug ou release" >&2; exit 2 ;;
+esac
+PRODUIT="$DERIVES/Build/Products/$CONFIG-iphonesimulator/Booklibre.app"
 IDENTIFIANT=fr.morain.colophon
 RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-5
 TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-16
@@ -42,7 +50,7 @@ arreter_le_cli() {
   if [ -n "$CLI_PID" ]; then
     pkill -P "$CLI_PID" 2>/dev/null || true
     kill "$CLI_PID" 2>/dev/null || true
-    pkill -f "tauri ios build --target aarch64-sim --debug --open" 2>/dev/null || true
+    pkill -f "tauri ios build --target aarch64-sim ${OPTIONS_CLI[*]}" 2>/dev/null || true
     CLI_PID=""
   fi
   [ -z "$FAUX" ] || rm -rf "$FAUX"
@@ -66,7 +74,7 @@ construire() {
 
   echo "› le CLI Tauri : frontend, Info.plist, options ($journal)"
   (cd "$APP_DIR" && PATH="$FAUX:$PATH" CI=true \
-    npx tauri ios build --target aarch64-sim --debug --open) >"$journal" 2>&1 &
+    npx tauri ios build --target aarch64-sim "${OPTIONS_CLI[@]}") >"$journal" 2>&1 &
   CLI_PID=$!
 
   local i
@@ -79,7 +87,7 @@ construire() {
 
   echo "› xcodebuild, simulateur, sans signature ($DERIVES)"
   xcodebuild -project "$APPLE/booklibre-app.xcodeproj" -scheme booklibre-app_iOS \
-    -configuration debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+    -configuration "$CONFIG" -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
     -derivedDataPath "$DERIVES" CODE_SIGNING_ALLOWED=NO build -quiet
   arreter_le_cli
   [ -d "$PRODUIT" ] || { echo "Booklibre.app introuvable : $PRODUIT" >&2; exit 1; }

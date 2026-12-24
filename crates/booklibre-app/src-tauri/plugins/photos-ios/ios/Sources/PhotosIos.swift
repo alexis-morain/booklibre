@@ -130,6 +130,10 @@ final class Copie {
   }
 }
 
+private struct BarreEtat: Decodable {
+  let cachee: Bool
+}
+
 class PhotosIosPlugin: Plugin {
   // Tout ce qui suit ne se touche que sur le fil principal.
   private var invocation: Invoke?
@@ -159,6 +163,22 @@ class PhotosIosPlugin: Plugin {
   @objc public func annuler(_ invoke: Invoke) {
     DispatchQueue.main.async {
       self.copie?.annuler()
+      invoke.resolve()
+    }
+  }
+
+  /// La barre d'état passe sur la page quand on feuillette couché.
+  ///
+  /// Le contrôleur est celui de tao, qui tient déjà ce réglage et redemande
+  /// l'apparence ; ni Tauri ni wry n'en offrent la commande.
+  @objc public func barreEtat(_ invoke: Invoke) throws {
+    let voulu = try invoke.parseArgs(BarreEtat.self)
+    DispatchQueue.main.async {
+      if let ecran = self.manager.viewController,
+        ecran.responds(to: NSSelectorFromString("setPrefersStatusBarHidden:"))
+      {
+        ecran.setValue(voulu.cachee, forKey: "prefersStatusBarHidden")
+      }
       invoke.resolve()
     }
   }

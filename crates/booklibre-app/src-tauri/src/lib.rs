@@ -2,6 +2,8 @@
 //! stays in `booklibre-core`, the app only opens albums and serves the
 //! thumbnails the book view needs.
 
+#[cfg(target_os = "ios")]
+mod accueil;
 #[cfg(not(feature = "mas"))]
 mod apercu;
 #[cfg(target_os = "ios")]
@@ -1547,6 +1549,8 @@ async fn recompose_album(
 ) -> Result<OpenedAlbum, String> {
     #[cfg(target_os = "ios")]
     let _composition = arrivage::COMPOSITION.lock().await;
+    #[cfg(target_os = "ios")]
+    arrivage::echec_de_recomposition(None);
     let langue = langue_de(&langue)?;
     let densite = match densite {
         None => None,
@@ -1589,6 +1593,8 @@ async fn recompose_album(
     .map_err(|e| e.to_string())?
     .map_err(|e| {
         booklibre_core::log::line(&format!("recomposition en échec : {e:#}"));
+        #[cfg(target_os = "ios")]
+        arrivage::echec_de_recomposition(Some(format!("{e:#}")));
         format!("{e:#}")
     })?;
 
@@ -3551,6 +3557,14 @@ pub fn run() {
             photos_dossier_propose,
             photos_importer,
             #[cfg(target_os = "ios")]
+            accueil::accueil_lister,
+            #[cfg(target_os = "ios")]
+            accueil::accueil_premiere,
+            #[cfg(target_os = "ios")]
+            accueil::accueil_effacement,
+            #[cfg(target_os = "ios")]
+            accueil::accueil_supprimer,
+            #[cfg(target_os = "ios")]
             arrivage::arrivage_choisir,
             #[cfg(target_os = "ios")]
             arrivage::arrivage_reprendre,
@@ -3558,6 +3572,8 @@ pub fn run() {
             arrivage::composition_attendre,
             #[cfg(target_os = "ios")]
             arrivage::arrivage_annuler,
+            #[cfg(target_os = "ios")]
+            arrivage::barre_etat,
             #[cfg(target_os = "ios")]
             arrivage::arrivage_abandonner,
             voyage_chiffres,
