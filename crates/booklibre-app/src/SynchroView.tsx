@@ -27,6 +27,7 @@ import {
   type Cote,
   type EtatSynchro,
   type Passage,
+  type PhotosAVoir,
   type Refus,
   type Suite,
 } from "./synchro";
@@ -323,6 +324,99 @@ export function DeuxVersions({ p, occupe, onChoisir }: {
   );
 }
 
+/** Combien de photos se montrent d'un coup : chacune se décode. */
+const PAR_LOT = 12;
+
+function UnePhoto({ id, src }: { id: string; src: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let la = true;
+    let u: string | null = null;
+    synchro
+      .photoVue(id, src)
+      .then((o) => {
+        if (!la) return;
+        u = URL.createObjectURL(new Blob([o], { type: "image/jpeg" }));
+        setUrl(u);
+      })
+      // Sans image, il reste le nom.
+      .catch(() => {});
+    return () => {
+      la = false;
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [id, src]);
+  return (
+    <li>
+      {url ? <img src={url} alt="" /> : <span className="synchro-sans-image" />}
+      <span className="synchro-detail" dir="auto">{src}</span>
+    </li>
+  );
+}
+
+/** Les photos que l'album ne reconnaît pas. Elles se montrent, avec leur
+ *  dossier : un nom seul ne dit pas de qui elles sont. */
+export function PhotosAConfirmer({ id, titre, vues, occupe, onConfirmer }: {
+  id: string;
+  titre: string;
+  vues: PhotosAVoir;
+  occupe: boolean;
+  onConfirmer: () => void;
+}) {
+  const [montrees, setMontrees] = useState(PAR_LOT);
+  const noms = Object.keys(vues.photos);
+  const reste = noms.length - montrees;
+  return (
+    <section className="synchro-photos">
+      <h3>{t("synchro.photos.titre", { titre })}</h3>
+      <p>
+        {noms.length === 1 ? t("synchro.photos.une") : t("synchro.photos.corps", { n: nombre(noms.length) })}
+      </p>
+      {!surIphone && <p className="synchro-detail">{t("synchro.photos.dossier", { dossier: vues.dossier })}</p>}
+      <ul>
+        {noms.slice(0, montrees).map((src) => (
+          <UnePhoto key={src} id={id} src={src} />
+        ))}
+      </ul>
+      {reste > 0 && (
+        <button type="button" className="link" onClick={() => setMontrees(montrees + 2 * PAR_LOT)}>
+          {t("synchro.photos.autres", { n: nombre(reste) })}
+        </button>
+      )}
+      <p>{t("synchro.photos.sinon")}</p>
+      <button type="button" className="cta small" disabled={occupe} onClick={onConfirmer}>
+        {t("synchro.photos.oui")}
+      </button>
+    </section>
+  );
+}
+
+function PhotosInconnues({ p, occupe, onConfirmer }: {
+  p: Passage;
+  occupe: boolean;
+  onConfirmer: (vues: PhotosAVoir) => void;
+}) {
+  const [vues, setVues] = useState<PhotosAVoir | null>(null);
+  const [refus, setRefus] = useState<Refus | null>(null);
+  useEffect(() => {
+    let la = true;
+    synchro.photos(p.id).then(
+      (v) => la && setVues(v),
+      (e) => la && setRefus(enRefus(e)),
+    );
+    return () => {
+      la = false;
+    };
+  }, [p.id]);
+  if (refus) return <Alerte>{phraseDuRefus(refus)}</Alerte>;
+  if (!vues) return <p role="status">{t("synchro.photos.lecture", { titre: p.titre })}</p>;
+  // Le bon dossier est revenu depuis.
+  if (Object.keys(vues.photos).length === 0) return <p role="status">{t("synchro.photos.rien", { titre: p.titre })}</p>;
+  return (
+    <PhotosAConfirmer id={p.id} titre={p.titre} vues={vues} occupe={occupe} onConfirmer={() => onConfirmer(vues)} />
+  );
+}
+
 export function LigneAlbum({ a, p, garde, occupe, onActiver, onRetirer, onRenvoyer, onOuvrir }: {
   a: AlbumIci;
   p?: Passage;
@@ -613,6 +707,7 @@ export function SynchroContenu({ avant, onOuvrir, onRecu }: {
     );
 
   const choisis = etat.albums.some((a) => a.actif);
+  const inconnues = Object.values(suite.passages).filter((p) => p.refus?.code === "photos_non_reconnues");
   const conflits = Object.values(suite.passages).filter((p) => p.etat === "deux_versions");
 
   return (
@@ -649,6 +744,23 @@ export function SynchroContenu({ avant, onOuvrir, onRecu }: {
               {t("synchro.wifi")}
             </label>
           )}
+
+          {inconnues.map((p) => (
+            <PhotosInconnues
+              // Un passage de plus : les photos ont pu changer encore.
+              key={`${p.album_id} ${suite.tour}`}
+              p={p}
+              occupe={pris}
+              onConfirmer={(vues) =>
+                void transferer(async () => {
+                  await synchro.confirmer(p.id, vues.photos);
+                  return etat.albums.some((a) => a.id === p.id && a.actif)
+                    ? synchro.lancer()
+                    : [await synchro.renvoyer(p.id)];
+                })
+              }
+            />
+          ))}
 
           {conflits.map((p) => (
             <DeuxVersions

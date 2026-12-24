@@ -74,6 +74,18 @@ export const SYNCHRO_FR = {
   "synchro.etat.absent": "Le serveur n’a plus cet album. Il est entier ici.",
   "synchro.renvoyer": "Le renvoyer",
 
+  "synchro.photos.titre": "Ces photos sont-elles bien celles de « {titre} » ?",
+  "synchro.photos.corps":
+    "Booklibre ne reconnaît pas {n} photos de cet album. Elles ont pu être retouchées ou remplacées, ou le dossier n’est pas le bon. Rien ne part avant votre réponse.",
+  "synchro.photos.une":
+    "Booklibre ne reconnaît pas une photo de cet album. Elle a pu être retouchée ou remplacée, ou le dossier n’est pas le bon. Rien ne part avant votre réponse.",
+  "synchro.photos.dossier": "Dossier : {dossier}",
+  "synchro.photos.autres": "Voir les autres ({n})",
+  "synchro.photos.sinon": "Si ce ne sont pas les vôtres, ne confirmez pas : décochez l’album, ou remettez ses photos en place.",
+  "synchro.photos.oui": "Ce sont les bonnes, les envoyer",
+  "synchro.photos.lecture": "Lecture des photos de « {titre} »…",
+  "synchro.photos.rien": "Les photos de « {titre} » sont de nouveau les bonnes. Relancez la synchronisation.",
+
   "synchro.versions.titre": "« {titre} » a changé des deux côtés",
   "synchro.versions.ici": "Sur cet appareil",
   "synchro.versions.serveur": "Sur le serveur",
@@ -145,7 +157,7 @@ export const SYNCHRO_FR = {
   "synchro.refus.deja_en_cours": "Une synchronisation est déjà en cours.",
   "synchro.refus.compte_change": "Le compte connecté a changé en route. La synchronisation s’est arrêtée ; relancez-la.",
   "synchro.refus.photos_non_reconnues":
-    "Les photos du dossier ne sont pas celles que l’album connaît. Rien n’est parti. Ouvrez l’album, vérifiez ses photos, enregistrez-le, puis relancez.",
+    "Des photos ne sont pas celles que l’album connaissait. Rien n’est parti : regardez-les plus haut.",
   "synchro.refus.album_ancien": "Cet album date d’une version précédente de Booklibre. Ouvrez-le une fois, puis relancez.",
   "synchro.refus.disque_plein": "Il n’y a pas assez de place sur cet appareil pour recevoir cet album.",
   "synchro.refus.pas_en_wifi": "Cet iPhone n’est pas en Wi-Fi. Rien n’est parti.",
@@ -222,6 +234,18 @@ export const SYNCHRO_EN: Record<keyof typeof SYNCHRO_FR, string> = {
   "synchro.etat.absent": "The server no longer has this album. It is complete here.",
   "synchro.renvoyer": "Send it again",
 
+  "synchro.photos.titre": "Are these really the photos of “{titre}”?",
+  "synchro.photos.corps":
+    "Booklibre does not recognise {n} photos in this album. They may have been retouched or replaced, or this may be the wrong folder. Nothing is sent until you answer.",
+  "synchro.photos.une":
+    "Booklibre does not recognise one photo in this album. It may have been retouched or replaced, or this may be the wrong folder. Nothing is sent until you answer.",
+  "synchro.photos.dossier": "Folder: {dossier}",
+  "synchro.photos.autres": "See the others ({n})",
+  "synchro.photos.sinon": "If they are not yours, do not confirm: untick the album, or put its photos back.",
+  "synchro.photos.oui": "These are right, send them",
+  "synchro.photos.lecture": "Reading the photos of “{titre}”…",
+  "synchro.photos.rien": "The photos of “{titre}” are the right ones again. Run the sync again.",
+
   "synchro.versions.titre": "“{titre}” changed on both sides",
   "synchro.versions.ici": "On this device",
   "synchro.versions.serveur": "On the server",
@@ -293,7 +317,7 @@ export const SYNCHRO_EN: Record<keyof typeof SYNCHRO_FR, string> = {
   "synchro.refus.deja_en_cours": "A sync is already running.",
   "synchro.refus.compte_change": "The signed-in account changed along the way. The sync stopped; run it again.",
   "synchro.refus.photos_non_reconnues":
-    "The photos in the folder are not the ones this album knows. Nothing was sent. Open the album, check its photos, save it, then run the sync again.",
+    "Some photos are not the ones this album knew. Nothing was sent: look at them above.",
   "synchro.refus.album_ancien": "This album was made with an earlier version of Booklibre. Open it once, then run the sync again.",
   "synchro.refus.disque_plein": "There is not enough room on this device to receive this album.",
   "synchro.refus.pas_en_wifi": "This iPhone is not on Wi-Fi. Nothing was sent.",

@@ -983,6 +983,66 @@ pub async fn synchro_choisir(app: AppHandle, id: String, ici: bool) -> Rendu<Pas
     .await
 }
 
+/// Les photos que l'album ne reconnaît pas, et le dossier d'où elles partiraient.
+#[derive(Debug, Clone, Serialize)]
+pub struct PhotosAVoir {
+    dossier: String,
+    /// `src` → l'empreinte montrée, que [`synchro_confirmer`] attend en retour.
+    photos: BTreeMap<String, String>,
+}
+
+#[tauri::command]
+pub async fn synchro_photos(app: AppHandle, id: String) -> Rendu<PhotosAVoir> {
+    au_travail(app, move |p| {
+        let dir = p.dossier(&id)?;
+        let _acces = signet::ouvrir(&dir);
+        Ok(PhotosAVoir {
+            photos: moteur::photos_a_confirmer(&dir)?,
+            dossier: portable::lire(&dir).map_err(|e| format!("{e:#}"))?.root,
+        })
+    })
+    .await
+}
+
+/// La photo telle qu'elle est dans ce dossier aujourd'hui, en petit : un nom
+/// comme `IMG_0001.jpg` ne dit pas à qui elle est.
+#[tauri::command]
+pub async fn synchro_photo_vue(
+    app: AppHandle,
+    id: String,
+    src: String,
+) -> Rendu<tauri::ipc::Response> {
+    au_travail(app, move |p| {
+        let dir = p.dossier(&id)?;
+        let _acces = signet::ouvrir(&dir);
+        let racine = portable::lire(&dir).map_err(|e| format!("{e:#}"))?.root;
+        let photo = booklibre_core::confinement::dans(Path::new(&racine), &src)
+            .map_err(|e| e.to_string())?;
+        let cache = booklibre_core::thumb::ThumbCache::new(&dir).map_err(|e| format!("{e:#}"))?;
+        cache
+            .get(&photo, booklibre_core::meta::read(&photo).orientation)
+            .map_err(|e| format!("{e:#}"))?;
+        let octets = std::fs::read(cache.path_for(&photo)).map_err(|e| e.to_string())?;
+        Ok(tauri::ipc::Response::new(octets))
+    })
+    .await
+}
+
+/// La personne a vu ces photos et les reconnaît. Ne vaut que pour ces octets.
+#[tauri::command]
+pub async fn synchro_confirmer(
+    app: AppHandle,
+    id: String,
+    vues: BTreeMap<String, String>,
+) -> Rendu<()> {
+    au_travail(app, move |p| {
+        let dir = p.dossier(&id)?;
+        let _acces = signet::ouvrir(&dir);
+        Ok(moteur::confirmer_photos(&dir, &vues)?)
+    })
+    .await
+}
+
 /// Renvoie un album que le serveur n'a plus.
 #[tauri::command]
 pub async fn synchro_renvoyer(app: AppHandle, id: String) -> Rendu<Passage> {

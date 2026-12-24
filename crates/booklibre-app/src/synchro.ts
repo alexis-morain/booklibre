@@ -67,6 +67,9 @@ export type Passage = {
   gardee: boolean | null;
 };
 
+/** Les photos que l'album ne reconnaît pas : nom → empreinte montrée. */
+export type PhotosAVoir = { dossier: string; photos: Record<string, string> };
+
 export type Bilan = { passages: Passage[]; arret: Refus | null };
 export type Avance = { titre: string; envoi: boolean; photos: number; sur: number };
 
@@ -88,6 +91,9 @@ export const synchro = {
   wifi: (seulement: boolean) => appel<void>("synchro_wifi", { seulement }),
   lancer: () => appel<Bilan>("synchro_lancer"),
   choisir: (id: string, ici: boolean) => appel<Passage>("synchro_choisir", { id, ici }),
+  photos: (id: string) => appel<PhotosAVoir>("synchro_photos", { id }),
+  photoVue: (id: string, src: string) => appel<ArrayBuffer>("synchro_photo_vue", { id, src }),
+  confirmer: (id: string, vues: Record<string, string>) => appel<void>("synchro_confirmer", { id, vues }),
   renvoyer: (id: string) => appel<Passage>("synchro_renvoyer", { id }),
   recevoir: (albumId: string) => appel<Passage>("synchro_recevoir", { albumId }),
   retirer: (albumId: string | null) => appel<number>("synchro_retirer", { albumId }),

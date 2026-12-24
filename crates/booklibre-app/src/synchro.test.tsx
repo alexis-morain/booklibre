@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { FR, setLangue, type Cle } from "./i18n";
 import { chiffres, enRefus, phraseDuRefus, place, quand, type Passage } from "./synchro";
-import { Accord, DeuxVersions, LeCompte, LigneAlbum, phrasesDuPassage } from "./SynchroView";
+import { Accord, DeuxVersions, LeCompte, LigneAlbum, PhotosAConfirmer, phrasesDuPassage } from "./SynchroView";
 
 const passage = (p: Partial<Passage>): Passage => ({
   id: "corse",
@@ -109,6 +109,18 @@ it("deux versions : aucune n'est cochée d'avance, et le bouton attend", () => {
   expect(h).toContain("2 doubles pages diffèrent");
   expect(h).toContain("Titre : Corse 2013");
   expect(h).toContain("Autre appareil");
+});
+
+it("des photos inconnues : leur dossier, leurs noms, et combien ne se voient pas encore", () => {
+  const photos = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`IMG_${100 + i}.jpg`, "f".repeat(64)]));
+  const h = renderToStaticMarkup(
+    <PhotosAConfirmer id="corse" titre="Corse" vues={{ dossier: "/Users/x/Privé", photos }} occupe={false} onConfirmer={rien} />,
+  );
+  expect(h).toContain("/Users/x/Privé");
+  expect(h).toContain("IMG_100.jpg");
+  expect(h).not.toContain("IMG_129.jpg");
+  expect(h).toContain("Voir les autres (18)");
+  expect(h).toContain("Rien ne part avant votre réponse");
 });
 
 /** Y55 : ce qui part, où, combien de temps, comment l'effacer. */

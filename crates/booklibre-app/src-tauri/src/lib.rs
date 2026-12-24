@@ -1465,6 +1465,7 @@ async fn build_album_from_folder(
             // `lieu.json` aussi : seul, il ferait croire que ces photos ont un album.
             let _ = std::fs::remove_file(out.join("lieu.json"));
             let _ = std::fs::remove_file(out.join("synchro.json"));
+            let _ = std::fs::remove_file(out.join(booklibre_core::portable::CHANGEES));
             std::fs::remove_file(out.join("album.json"))
         };
         format!("{e:#}")
@@ -3728,6 +3729,9 @@ pub fn run() {
             synchro::synchro_wifi,
             synchro::synchro_lancer,
             synchro::synchro_choisir,
+            synchro::synchro_photos,
+            synchro::synchro_photo_vue,
+            synchro::synchro_confirmer,
             synchro::synchro_renvoyer,
             synchro::synchro_recevoir,
             synchro::synchro_retirer,
