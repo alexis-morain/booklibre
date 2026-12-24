@@ -26,7 +26,6 @@ import {
   Alignement,
   captionAnchor,
   CAPTION_SAFE,
-  colophonPose,
   COLOPHON_LEADING_MM,
   COLOPHON_SIZE_MM,
   COLOPHON_TEMPLATE,
@@ -46,7 +45,7 @@ import {
   SpreadGeometry,
   slotsFor,
   carnetsFor,
-  textAnchor,
+  textePose,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
 } from "./album";
@@ -767,20 +766,18 @@ function textBlock(
       .split("\n")
       .map((l, i): SceneLine => ({ text: l, sizeMm, dyMm: i * leading, dxMm: 0 }))
       .filter((l) => l.text !== "");
-    at = textAnchor(g);
-    if (colophon) {
-      const pose = colophonPose(
-        g,
-        lines[lines.length - 1]?.dyMm ?? 0,
-        Math.max(0, ...lines.map((l) => measure(l.text, sizeMm))),
-      );
-      at = pose.at;
-      lines = lines.map((l) => ({
-        ...l,
-        sizeMm: l.sizeMm * pose.echelle,
-        dyMm: l.dyMm * pose.echelle,
-      }));
-    }
+    const pose = textePose(
+      g,
+      colophon,
+      lines[lines.length - 1]?.dyMm ?? 0,
+      Math.max(0, ...lines.map((l) => measure(l.text, sizeMm))),
+    );
+    at = pose.at;
+    lines = lines.map((l) => ({
+      ...l,
+      sizeMm: l.sizeMm * pose.echelle,
+      dyMm: l.dyMm * pose.echelle,
+    }));
   }
 
   if (lines.length === 0) return null;

@@ -44,6 +44,7 @@ import {
   COLOPHON_SIZE_MM,
   COLOPHON_LEADING_MM,
   gardePlace,
+  textePlace,
   GARDE_TEMPLATE,
 } from "./album";
 import { captionSuggestion, detectedFocal, PoliceOfferte } from "./bridge";
@@ -366,12 +367,10 @@ export function SpreadView({
     const bloc = scene.objects.find((o) => o.role.role === "text");
     const lignes = bloc?.role.role === "text" ? bloc.role.lines : [];
     if (spread.template === "texte") {
-      const room = geom.w / 2 - geom.margin - geom.gutter / 2;
-      const over = lignes.filter((l) => measureMm(l.text, l.sizeMm) > room).length;
-      if (over > 0) {
-        problems.push(
-          over > 1 ? t("deborde.lignes", { n: over }) : t("deborde.ligne.une"),
-        );
+      // Rien n'y déborde, la page rapetisse ; un dixième ne se voit pas.
+      const corps = lignes[0]?.sizeMm ?? TEXT_SIZE_MM;
+      if (corps < TEXT_SIZE_MM * 0.9) {
+        problems.push(t("deborde.texte", { pt: Math.round(corps / PT_MM) }));
       }
     }
     // The half-title fits its title by shrinking it, and builds its town
@@ -767,7 +766,7 @@ export function SpreadView({
     return () => el.removeEventListener("wheel", surMolette);
   });
 
-  const roomMm = geom.w / 2 - geom.margin - geom.gutter / 2;
+  const roomMm = textePlace(geom);
   /** The lowest line a block of text may reach on screen: half a margin
    *  above the trimmed foot, where the chapter captions stop too. */
   const basDuTexteMm = geom.h - geom.bleed - geom.margin * 0.5;
@@ -833,7 +832,6 @@ export function SpreadView({
         text={spread.text ?? ""}
         at={role.at}
         mm={mm}
-        sizeMm={sizeMm}
         roomMm={roomMm}
         fontPx={corpsPx}
         leadPx={interlignePx}
@@ -1599,7 +1597,6 @@ export function SpreadView({
             text=""
             at={textAnchor(geom)}
             mm={mm}
-            sizeMm={TEXT_SIZE_MM}
             roomMm={roomMm}
             fontPx={Math.max(TEXT_SIZE_MM * mm * 1.35, 13)}
             leadPx={TEXT_LEADING_MM * mm * 1.35}
@@ -1826,7 +1823,6 @@ function TextBlock({
   text,
   at,
   mm,
-  sizeMm,
   fontPx,
   leadPx,
   roomMm,
@@ -1840,8 +1836,6 @@ function TextBlock({
   /** The block's first baseline, millimetres, top-left origin. */
   at: Point;
   mm: number;
-  /** Print size of a line, for the overflow measurement. */
-  sizeMm: number;
   fontPx: number;
   leadPx: number;
   roomMm: number;
@@ -1930,10 +1924,7 @@ function TextBlock({
         lines.map((l, i) => (
           <span
             key={i}
-            className={
-              "text-page-line" +
-              (measureMm(l, sizeMm) > roomMm ? " overflow" : "")
-            }
+            className="text-page-line"
           >
             {l || " "}
           </span>

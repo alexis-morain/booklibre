@@ -1,61 +1,30 @@
 {
   "anchors": {
     "colophon": [
-      216.5,
+      223.0,
       64.8
     ],
     "garde": [
-      216.5,
+      223.0,
       146.88000000000002
     ],
-    "garde_place": 195.5,
+    "garde_place": 189.0,
     "texte": [
-      216.5,
+      223.0,
       133.92
     ]
   },
   "bleed_mm": 3.0,
-  "colophon_samples": [
-    [
-      32.2,
-      90.0,
-      216.5,
-      64.8,
-      1.0
-    ],
-    [
-      46.0,
-      90.0,
-      216.5,
-      64.8,
-      1.0
-    ],
-    [
-      32.2,
-      400.0,
-      216.5,
-      64.8,
-      0.49125
-    ],
-    [
-      271.4,
-      20.0,
-      216.5,
-      200.82818301389173,
-      0.6897850548084145
-    ]
-  ],
   "constantes": {
     "back_text_pt_at_210": 10.5,
     "caption_safe": 0.5,
     "caption_size_mm": 3.1750019999999997,
     "colophon_leading_mm": 4.6,
-    "colophon_marge_mm": 10.0,
     "colophon_size_mm": 2.998611111111111,
     "garde_apres_titre_mm": 14.0,
     "garde_ligne_leading_mm": 5.0,
     "garde_ligne_mm": 3.351391,
-    "garde_titre_min_mm": 2.1872236,
+    "garde_titre_min_mm": 2.0813902,
     "garde_titre_mm": 6.350003999999999,
     "grammage_defaut": 150.0,
     "grammage_reference": 150.0,
@@ -65,7 +34,8 @@
     "spine_text_min_mm": 9.0,
     "subtitle_pt_at_210": 12.0,
     "text_leading_mm": 6.4,
-    "text_size_mm": 3.8805579999999997,
+    "text_size_mm": 3.880555555555555,
+    "texte_marge_mm": 10.0,
     "thumb_size": 1600,
     "title_inset": 0.09,
     "title_pt_at_210": 26.0,
@@ -651,14 +621,14 @@
           19.0
         ]
       ],
-      "place": 195.5,
+      "place": 189.0,
       "texte": "Corse\n\nDu 27 octobre au 3 novembre 2013\nCalvi, Bastia"
     },
     {
       "lignes": [
         [
           "Un titre bien trop long pour tenir sur la page de garde sans fondre",
-          14.58955223880597,
+          14.104477611940297,
           0.0
         ],
         [
@@ -667,7 +637,7 @@
           14.0
         ]
       ],
-      "place": 195.5,
+      "place": 189.0,
       "texte": "Un titre bien trop long pour tenir sur la page de garde sans fondre\n\nLigne"
     },
     {
@@ -678,7 +648,7 @@
           0.0
         ]
       ],
-      "place": 195.5,
+      "place": 189.0,
       "texte": "Seul"
     }
   ],
@@ -2839,6 +2809,72 @@
       14.0,
       195.5,
       188.0
+    ]
+  ],
+  "pose_samples": [
+    [
+      false,
+      32.2,
+      90.0,
+      223.0,
+      133.92,
+      1.0
+    ],
+    [
+      true,
+      32.2,
+      90.0,
+      223.0,
+      64.8,
+      1.0
+    ],
+    [
+      false,
+      46.0,
+      90.0,
+      223.0,
+      133.92,
+      1.0
+    ],
+    [
+      true,
+      46.0,
+      90.0,
+      223.0,
+      64.8,
+      1.0
+    ],
+    [
+      false,
+      32.2,
+      400.0,
+      223.0,
+      133.92,
+      0.475
+    ],
+    [
+      true,
+      32.2,
+      400.0,
+      223.0,
+      64.8,
+      0.475
+    ],
+    [
+      false,
+      271.4,
+      20.0,
+      223.0,
+      200.2015097908976,
+      0.6868162901979569
+    ],
+    [
+      true,
+      271.4,
+      20.0,
+      223.0,
+      200.82818301389173,
+      0.6897850548084145
     ]
   ],
   "premiere_samples": [

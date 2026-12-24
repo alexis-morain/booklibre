@@ -32,8 +32,8 @@ pub const TEMPLATE: &str = "garde";
 pub const TITRE_PT: f64 = 18.0;
 /// And the floor it shrinks to when it does not. Only a title made of the
 /// widest glyph in the face comes near it, and only on `portrait-a5`, whose
-/// page is 133 mm wide between its margins; the other formats stop at 8.5.
-pub const TITRE_PT_MIN: f64 = 6.2;
+/// page is 127 mm wide between the fold margin and its own; the others stop higher.
+pub const TITRE_PT_MIN: f64 = 5.9;
 
 /// The two quiet lines under the title: the dates, then the towns.
 pub const LIGNE_PT: f64 = 9.5;
@@ -53,21 +53,21 @@ pub const TITRE_MAX: usize = 64;
 /// where that stops being a title and starts being an itinerary.
 const MAX_LIEUX: usize = 3;
 
-/// Where the title's baseline sits: left margin of the recto page, in the
+/// Where the title's baseline sits: the text margin of the recto page, in the
 /// upper third. High on the page and ranged left, the way a half-title is
 /// set, rather than centred in the middle of nothing.
 pub fn anchor(g: &SpreadGeometry) -> Point {
     Point {
-        x: g.media_w / 2.0 + g.gutter / 2.0,
+        x: g.media_w / 2.0 + crate::pdf::MARGE_PLI_MM,
         y: g.media_h * 0.68,
     }
 }
 
-/// The room a line has on that page: the recto's margined box, edge to edge.
+/// The room a line has on that page, from there to the outer margin.
 /// Nothing here runs into the margin, which is what the colophon page allows
 /// itself at the foot of the book and a title page must not.
 pub fn place(g: &SpreadGeometry) -> f64 {
-    g.media_w / 2.0 - g.margin - g.gutter / 2.0
+    g.media_w / 2.0 - g.margin - crate::pdf::MARGE_PLI_MM
 }
 
 /// The page as it prints: the title, a blank, then what is known of the when
@@ -148,13 +148,14 @@ pub fn mise_en_page_avec(
     };
     let mut out = vec![Ligne {
         texte: titre.to_string(),
-        taille_pt: taille_titre_avec(titre, place_mm, &mesure),
+        taille_pt: taille_avec(titre, TITRE_PT, place_mm, &mesure),
         dy_mm: 0.0,
     }];
     for (i, l) in lignes.filter(|l| !l.trim().is_empty()).enumerate() {
         out.push(Ligne {
             texte: l.to_string(),
-            taille_pt: LIGNE_PT,
+            // Une ligne écrite pour une page plus large (un album d'avant).
+            taille_pt: taille_avec(l, LIGNE_PT, place_mm, &mesure),
             dy_mm: APRES_TITRE_MM + i as f64 * LIGNE_LEADING_MM,
         });
     }
@@ -168,15 +169,17 @@ pub fn mise_en_page_avec(
 /// A title is never cut and never wrapped: the whole of what somebody typed
 /// prints, or the page is not a title page.
 pub fn taille_titre(titre: &str, place_mm: f64) -> f64 {
-    taille_titre_avec(titre, place_mm, |s, pt| crate::font::text_width_mm(s, pt))
+    taille_avec(titre, TITRE_PT, place_mm, |s, pt| {
+        crate::font::text_width_mm(s, pt)
+    })
 }
 
-fn taille_titre_avec(titre: &str, place_mm: f64, mesure: impl Fn(&str, f64) -> f64) -> f64 {
-    let large = mesure(titre, TITRE_PT);
+fn taille_avec(texte: &str, nominal: f64, place_mm: f64, mesure: impl Fn(&str, f64) -> f64) -> f64 {
+    let large = mesure(texte, nominal);
     if large <= place_mm || large <= 0.0 {
-        return TITRE_PT;
+        return nominal;
     }
-    (TITRE_PT * place_mm / large).max(TITRE_PT_MIN)
+    (nominal * place_mm / large).max(TITRE_PT_MIN)
 }
 
 /// « Porto-Vecchio, Bonifacio ». Commas, not the colophon's « et »: this is

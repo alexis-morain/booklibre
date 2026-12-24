@@ -15,7 +15,7 @@ import {
   boiteDePage,
   captionAnchor,
   CAPTION_SIZE_MM,
-  colophonPose,
+  textePose,
   corpsPremiere,
   coverSheet,
   surfacePhotoCouverture,
@@ -235,13 +235,13 @@ export function geometryProblems(dump: Dump, label: string): string[] {
     }
   }
 
-  // La pose du colophon : la montée et la réduction, rejouées sur les
+  // La pose d'une page de texte et du colophon : la montée et la réduction, rejouées sur les
   // blocs du moteur.
-  for (const [dernier, large, x, y, echelle] of dump.colophon_samples) {
-    const got = colophonPose(g, dernier, large);
+  for (const [colophon, dernier, large, x, y, echelle] of dump.pose_samples) {
+    const got = textePose(g, colophon, dernier, large);
     if (!near(got.at.x, x) || !near(g.h - got.at.y, y) || !near(got.echelle, echelle)) {
       problems.push(
-        `${label} colophon ${dernier}×${large}: rust ${x}, ${y}, ${echelle}, ts ${JSON.stringify(got)}`,
+        `${label} pose ${colophon ? "colophon" : "texte"} ${dernier}×${large}: rust ${x}, ${y}, ${echelle}, ts ${JSON.stringify(got)}`,
       );
     }
   }

@@ -835,12 +835,12 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "caption_safe": CAPTION_SAFE,
         "photo_caption_size_mm": PHOTO_CAPTION_SIZE_PT * PT_MM,
         "photo_caption_drop_mm": PHOTO_CAPTION_DROP_MM,
-        "text_size_mm": TEXT_SIZE_PT * PT_MM,
+        // Exacts, pas arrondis : la page monte et rapetisse d'après eux.
+        "text_size_mm": TEXT_SIZE_PT * 25.4 / 72.0,
         "text_leading_mm": TEXT_LEADING_MM,
-        // Exact, pas arrondi : la page monte et rapetisse d'après lui.
         "colophon_size_mm": crate::colophon::SIZE_PT * 25.4 / 72.0,
         "colophon_leading_mm": crate::colophon::LEADING_MM,
-        "colophon_marge_mm": crate::colophon::MARGE_COUPE_MM,
+        "texte_marge_mm": crate::colophon::MARGE_COUPE_MM,
         "garde_titre_mm": crate::garde::TITRE_PT * PT_MM,
         "garde_titre_min_mm": crate::garde::TITRE_PT_MIN * PT_MM,
         "garde_ligne_mm": crate::garde::LIGNE_PT * PT_MM,
@@ -898,13 +898,16 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
     })
     .collect();
 
-    // La pose du colophon : bloc court, long, trop large, trop haut.
-    let colophon_samples: Vec<serde_json::Value> =
+    // La pose d'un bloc, page de texte et colophon : court, long, trop large,
+    // trop haut.
+    let pose_samples: Vec<serde_json::Value> =
         [(32.2, 90.0), (46.0, 90.0), (32.2, 400.0), (271.4, 20.0)]
             .iter()
-            .map(|&(dernier, large)| {
-                let (at, echelle) = crate::colophon::pose(&g, dernier, large);
-                serde_json::json!([dernier, large, at.x, at.y, echelle])
+            .flat_map(|&(dernier, large)| {
+                [false, true].map(|est_colophon| {
+                    let (at, echelle) = crate::colophon::pose(&g, est_colophon, dernier, large);
+                    serde_json::json!([est_colophon, dernier, large, at.x, at.y, echelle])
+                })
             })
             .collect();
 
@@ -1106,7 +1109,7 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "anchors": anchors,
         "constantes": constantes,
         "garde_samples": garde_samples,
-        "colophon_samples": colophon_samples,
+        "pose_samples": pose_samples,
         "premiere_samples": premiere_samples,
         "libre_samples": libre_samples,
         "quatrieme_samples": quatrieme_samples,
@@ -1407,11 +1410,16 @@ impl Fonds {
     }
 }
 
-/// Where a `texte` spread's first baseline sits: left margin of the recto
-/// page, at 62 % of the height. The editor mirrors this anchor.
+/// What a page of text keeps clear of the fold, on either page: a softcover is
+/// glued along it, and swallows more than the half gutter the photographs
+/// keep ([`page_box`], which this does not touch).
+pub const MARGE_PLI_MM: f64 = 10.0;
+
+/// Where a `texte` spread's first baseline sits: [`MARGE_PLI_MM`] into the
+/// recto page, at 62 % of the height. The editor mirrors this anchor.
 pub fn text_anchor(g: &SpreadGeometry) -> Point {
     Point {
-        x: g.media_w / 2.0 + g.gutter / 2.0,
+        x: g.media_w / 2.0 + MARGE_PLI_MM,
         y: g.media_h * 0.62,
     }
 }
@@ -1421,7 +1429,7 @@ pub fn text_anchor(g: &SpreadGeometry) -> Point {
 /// the book and it should read like it: quiet, at the foot, not a statement.
 pub fn colophon_anchor(g: &SpreadGeometry) -> Point {
     Point {
-        x: g.media_w / 2.0 + g.gutter / 2.0,
+        x: g.media_w / 2.0 + MARGE_PLI_MM,
         y: g.media_h * 0.30,
     }
 }
@@ -2727,7 +2735,8 @@ mod tests {
     }
 
     /// **Sans fond de page, le PDF est celui de `main`, à l'octet.** Le chiffre
-    /// est relevé sur `main` (d35e3fe), avant la première ligne de F-s1 : les
+    /// est relevé sur `main` (d35e3fe), avant la première ligne de F-s1, puis
+    /// repris quand la page de texte s'est écartée du pli ([`MARGE_PLI_MM`]) : les
     /// flux de trois planches (un duo légendé, une page de texte, un bloc et
     /// un ornement libres), plus la taille du fichier. Un album qui n'a pas
     /// choisi de couleur ne doit rien voir changer, et la planche à fond qui
@@ -2911,23 +2920,23 @@ mod tests {
     const EMPREINTES_THEMES: [(&str, &str); 5] = [
         (
             "anniversaire",
-            "f5c895e57a37d82f2a299209212113febebd776a42a44a472f3c0aab619cf7c3",
+            "517c7c7a336dcaddfc41d052fde7f8194c3d9a92da0858d79fd8613a13559094",
         ),
         (
             "famille",
-            "0fbb8ae9116b01965e847545ae66a8568929ca5583718d696c0a0a6ac4eac9b4",
+            "9d9b01d8eb75ab707cb7cab18ffd0425d2e79776d903f77e8ae259b863cda641",
         ),
         (
             "mariage",
-            "881503aca01ba93637901097572d2762421f7cd960440ddabaa8f8064357af6f",
+            "fd912fe720dd8ddeb0873a4f49e69679376a8160ec2f33cbd27ba54db0a83752",
         ),
         (
             "naissance",
-            "d6e6892a5dbd275b2db90865f98c75e339556ce5b0bdb3385df7cb5799d13949",
+            "051931ad52cf7a07f9f2c990ee26975a04b89f0f5023c743ff9e92c66e8378c4",
         ),
         (
             "vacances",
-            "9b33116f9c68e7ae39cfe8f4704e3f6e4f0d7ef5c43e7e0c6bc13a74c3a78c60",
+            "3f437fc33c2300b1b274453959ddc9cd65c3005b23981d86ce17b977dc53de22",
         ),
     ];
 
@@ -2958,7 +2967,7 @@ mod tests {
     /// celles des thèmes. Relevée sur le Mac ; la CI la tient sur les trois OS,
     /// `scripts/ios-test-core.sh` sur le simulateur iOS.
     const EMPREINTE_FIXTURE_I1: &str =
-        "3e060a3877475fa6e3bc5eab9f77c9ffb9a703e89c2531019cf9117880dffb3a";
+        "4be40e72d613c1268827511ddc9c1780b10a886a2898ca5a4105cdf8776e7264";
 
     /// **Le même album donne le même PDF partout, iOS compris** (i1). Un vrai
     /// export 300 dpi (`render_print_pdf`) d'un dossier d'album : deux photos
@@ -3689,7 +3698,7 @@ mod tests {
     }
 
     const EMPREINTE_FLUX_SANS_FOND: [u8; 16] = [
-        12, 155, 39, 86, 228, 111, 78, 125, 44, 27, 39, 1, 31, 4, 245, 154,
+        97, 105, 231, 230, 223, 144, 17, 89, 171, 138, 233, 101, 151, 212, 156, 46,
     ];
     const TAILLE_SANS_FOND: usize = 215_846;
 

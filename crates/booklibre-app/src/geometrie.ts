@@ -47,8 +47,9 @@ export type Dump = {
   }[];
   /** `cover::corps_premiere` : texte, corps à 210 mm, corps imprimé. */
   premiere_samples: [string, number, number][];
-  /** `colophon::pose` : descente, largeur, puis ancre et échelle. */
-  colophon_samples: [number, number, number, number, number][];
+  /** `colophon::pose` : colophon ou page de texte, descente, largeur, puis
+   *  ancre et échelle. */
+  pose_samples: [boolean, number, number, number, number, number][];
   /** Le repli d'un bloc libre sous la mesure synthétique. Là pour la même
    *  raison que `garde_samples` : où une ligne se coupe dépend de la face, et
    *  la parité tourne sans face — donc c'est l'algorithme qui voyage. */

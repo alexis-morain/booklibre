@@ -30,26 +30,32 @@ pub const TEMPLATE: &str = "colophon";
 /// Quieter than a text page (11 pt): this is the page nobody has to read.
 pub const SIZE_PT: f64 = 8.5;
 pub const LEADING_MM: f64 = 4.6;
-/// Ce que le bloc garde de blanc jusqu'aux trois bords de coupe : en haut, en
-/// bas et à droite. À gauche c'est le pli, et il garde la marge d'une page de
-/// texte ([`crate::pdf::colophon_anchor`]).
+/// Ce qu'un bloc de texte garde de blanc jusqu'aux trois bords de coupe : en
+/// haut, en bas et à droite. À gauche c'est le pli
+/// ([`crate::pdf::MARGE_PLI_MM`]).
 pub const MARGE_COUPE_MM: f64 = 10.0;
 
-/// Où le bloc se pose : sa première ligne de base, et l'échelle de son corps.
+/// Où se pose le bloc d'une page de texte ou du colophon : sa première ligne de
+/// base, et l'échelle de son corps.
 ///
 /// Il monte de ce qu'il faut pour garder [`MARGE_COUPE_MM`] sous lui, et ne
 /// rapetisse que si une ligne est trop large dans la face du livre ou la page
 /// trop courte. `dernier_mm` est la descente de sa dernière ligne, `large_mm`
 /// sa ligne la plus large, toutes deux au corps nominal. Un bloc qui tenait
-/// reste à [`crate::pdf::colophon_anchor`], à l'échelle 1.
+/// reste à son ancre, à l'échelle 1.
 pub fn pose(
     g: &crate::pdf::SpreadGeometry,
+    colophon: bool,
     dernier_mm: f64,
     large_mm: f64,
 ) -> (crate::pdf::Point, f64) {
-    let mut at = crate::pdf::colophon_anchor(g);
+    let (mut at, corps_pt) = if colophon {
+        (crate::pdf::colophon_anchor(g), SIZE_PT)
+    } else {
+        (crate::pdf::text_anchor(g), crate::pdf::TEXT_SIZE_PT)
+    };
     let marge = g.bleed + MARGE_COUPE_MM;
-    let corps = SIZE_PT * 25.4 / 72.0;
+    let corps = corps_pt * 25.4 / 72.0;
     let echelle = ((g.media_w - marge - at.x) / large_mm)
         .min((g.media_h - 2.0 * marge) / (dernier_mm + corps * 1.35))
         .min(1.0);
@@ -529,24 +535,7 @@ mod tests {
         plein.carte = true;
         plein.noms_de_lieux = true;
 
-        let mut faces = vec![(
-            "livre",
-            crate::font::Embarquee::depuis(crate::font::FONT_DATA.to_vec(), 0).unwrap(),
-        )];
-        for famille in [
-            "Cormorant Garamond",
-            "EB Garamond",
-            "Fraunces",
-            "Nunito",
-            "Caveat",
-            "Work Sans",
-        ] {
-            let octets = crate::theme::face_embarquee(famille).expect(famille);
-            faces.push((
-                famille,
-                crate::font::Embarquee::depuis(octets.to_vec(), 0).unwrap(),
-            ));
-        }
+        let faces = crate::theme::faces_des_tests();
         let mut fautes = Vec::new();
         let mut tenaient = 0;
         for (nom, w, h, _) in crate::format::FORMATS {
@@ -571,6 +560,10 @@ mod tests {
                         let crate::scene::Role::Text { at, lines } = &o.role else {
                             panic!("un bloc de texte");
                         };
+                        let pli = at.x - g.media_w / 2.0;
+                        if pli < 10.0 - 1e-9 {
+                            fautes.push(format!("{nom} {langue:?} {face} : {pli:.1} mm du pli"));
+                        }
                         // Le bloc tel qu'il s'est toujours posé : s'il tenait, il
                         // n'a pas bougé.
                         let texte = a.spreads[0].text.as_deref().unwrap();

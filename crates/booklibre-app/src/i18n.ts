@@ -1402,8 +1402,8 @@ export const FR = {
     "la légende de la case {i} tombe hors page sous une pleine page : retirez-la ou changez de gabarit",
   "deborde.legende.longue":
     "légende de la case {i} trop longue de {mm} mm : raccourcissez-la",
-  "deborde.lignes": "{n} lignes de texte dépassent la page : coupez-les",
-  "deborde.ligne.une": "1 ligne de texte dépasse la page : coupez-la",
+  "deborde.texte":
+    "le texte est trop long pour la page : il s'imprimera à {pt} pt, raccourcissez-le ou allez à la ligne",
   "deborde.garde":
     "la page de garde déborde : raccourcissez le titre de l’album",
 
@@ -3005,8 +3005,8 @@ export const EN: Record<Cle, string> = {
     "the caption of cell {i} falls off the page under a full bleed: remove it or change the template",
   "deborde.legende.longue":
     "caption of cell {i} too long by {mm} mm: shorten it",
-  "deborde.lignes": "{n} lines of text overflow the page: cut them",
-  "deborde.ligne.une": "1 line of text overflows the page: cut it",
+  "deborde.texte":
+    "the text is too long for the page: it will print at {pt} pt, shorten it or break its lines",
   "deborde.garde": "the half-title overflows: shorten the album title",
 
   "bilan.titre": "“{titre}” is composed",

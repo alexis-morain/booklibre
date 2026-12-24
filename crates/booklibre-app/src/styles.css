@@ -1150,11 +1150,6 @@ textarea {
   pointer-events: none;
 }
 
-.text-page-line.overflow {
-  color: var(--paper-warn);
-  border-bottom: 1px dashed var(--paper-warn);
-}
-
 .text-page-ghost {
   color: rgb(var(--paper-ink-rgb) / 0.42);
 }

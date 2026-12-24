@@ -936,21 +936,18 @@ fn text_block(
                 dx_mm: 0.0,
             })
             .collect::<Vec<_>>();
-        if !colophon {
-            (pdf::text_anchor(g), lines)
-        } else {
-            let large = lines.iter().map(|l| mesure(&l.text, size_pt));
-            let (at, echelle) = crate::colophon::pose(
-                g,
-                lines.last().map_or(0.0, |l| l.dy_mm),
-                large.fold(0.0, f64::max),
-            );
-            for l in &mut lines {
-                l.size_pt *= echelle;
-                l.dy_mm *= echelle;
-            }
-            (at, lines)
+        let large = lines.iter().map(|l| mesure(&l.text, size_pt));
+        let (at, echelle) = crate::colophon::pose(
+            g,
+            colophon,
+            lines.last().map_or(0.0, |l| l.dy_mm),
+            large.fold(0.0, f64::max),
+        );
+        for l in &mut lines {
+            l.size_pt *= echelle;
+            l.dy_mm *= echelle;
         }
+        (at, lines)
     };
 
     let rect = lines
@@ -1369,6 +1366,74 @@ mod tests {
             legendes_de(&Scene::of(&s, &g)),
             [(0, "la plage".to_string())]
         );
+    }
+
+    /// **Un texte ne commence jamais à moins de 10 mm du pli** : page de texte
+    /// et page de garde, dans tous les formats et toutes les faces, avec des
+    /// lignes taillées pour l'ancienne largeur (les albums déjà composés), une
+    /// ligne sans fin et une page trop longue. Rien ne sort de la page pour
+    /// autant, et un texte qui tient garde son corps.
+    #[test]
+    fn un_texte_reste_a_dix_millimetres_du_pli_et_dans_la_page() {
+        let mut fautes = Vec::new();
+        for (nom, w, h, _) in crate::format::FORMATS {
+            let trim = crate::model::Size { w: *w, h: *h };
+            let g = pdf::geometry(&crate::model::Album::new(
+                "t",
+                std::path::Path::new("/p"),
+                trim,
+            ));
+            for (face, police) in &crate::theme::faces_des_tests() {
+                let mesure = |s: &str, pt: f64| police.largeur_mm(s, pt);
+                // La ligne la plus longue qui tenait entre l'ancienne ancre et
+                // la marge, au corps donné.
+                let pleine = |pt: f64| {
+                    let place = g.media_w / 2.0 - g.margin - g.gutter / 2.0;
+                    let mut l = String::from("n");
+                    while mesure(&l, pt) <= place {
+                        l.push('n');
+                    }
+                    l.pop();
+                    l
+                };
+                let textes = [
+                    ("texte", "Deux lignes\ncourtes".to_string()),
+                    ("texte", pleine(pdf::TEXT_SIZE_PT)),
+                    ("texte", "mot ".repeat(90).trim_end().to_string()),
+                    ("texte", "ligne\n".repeat(60)),
+                    (crate::garde::TEMPLATE, "Un été\n\n2013\nCalvi".into()),
+                    (
+                        crate::garde::TEMPLATE,
+                        format!("{}\n\n{}", pleine(18.0), pleine(9.5)),
+                    ),
+                ];
+                for (i, (page, texte)) in textes.iter().enumerate() {
+                    let mut s = spread(page, 0);
+                    s.text = Some(texte.clone());
+                    let scene = Scene::of_avec(&s, &g, &mesure, &|_| None);
+                    let o = &scene.objects[0];
+                    let pli = o.rect.x - g.media_w / 2.0;
+                    let coupe = distance_to_trim(&o.rect, 0.0, &g);
+                    // La page de garde s'arrête à sa marge, les autres à 10 mm.
+                    let voulu = (g.margin - g.bleed).min(10.0);
+                    if pli < 10.0 - 1e-9 || coupe < voulu - 1e-9 {
+                        fautes.push(format!(
+                            "{nom} {face} {page} n° {i} : {pli:.1} mm du pli, {coupe:.1} de la coupe"
+                        ));
+                    }
+                    let Role::Text { lines, .. } = &o.role else {
+                        panic!("un bloc de texte");
+                    };
+                    if i == 0 {
+                        assert!(
+                            lines.iter().all(|l| l.size_pt == pdf::TEXT_SIZE_PT),
+                            "{nom}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
     }
 
     /// The three text pages are one role. The half-title keeps its two type

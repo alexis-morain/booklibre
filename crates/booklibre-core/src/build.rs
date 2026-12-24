@@ -978,7 +978,14 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
                         flux.carte(&g, &mesure_face, page.clone(), &mut resumes, &mut sp);
                     }
                     let neuf = |placement| {
-                        vc::Resume::neuf(&nom, recit.as_deref(), n1 + n2, placement, &mesure_face)
+                        vc::Resume::neuf(
+                            &g,
+                            &nom,
+                            recit.as_deref(),
+                            n1 + n2,
+                            placement,
+                            &mesure_face,
+                        )
                     };
                     if deja_ouvertes.contains(&nom) {
                         // Une planche gardée à la main porte le titre : elle est
@@ -992,7 +999,7 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
                         let placement = match &recit {
                             None => vc::Placement::PhotosSeules,
                             Some(_)
-                                if vc::poids(&bloc, &mesure_face)
+                                if vc::poids(&g, &bloc, &mesure_face)
                                     <= vc::lignes_pour_etre_court(&g) =>
                             {
                                 vc::Placement::ACote

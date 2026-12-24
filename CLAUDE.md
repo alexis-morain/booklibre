@@ -1145,7 +1145,12 @@ l'adresse de paiement y vivent aussi.
 
 **Les A5 gardent 14 mm de marge** (`pdf::geometry`) : en proportion ils tomberaient à 9,9 mm et leur
 légende à 4,9 mm de la coupe. Le colophon s'y replie entre deux mots (`colophon::replier`) et le titre
-de garde peut descendre à 6,2 pt ; aucun autre format n'y arrive.
+de garde peut descendre à 5,9 pt ; aucun autre format n'y arrive.
+
+**Le texte courant reste à 10 mm du pli** (`pdf::MARGE_PLI_MM`, une seule constante) : pages de texte
+et de chiffres, garde, colophon, récits de voyage. `gutter` ne règle que les photos et leurs légendes.
+Une page trop large pour la place rapetisse (`colophon::pose`), elle n'est jamais coupée. Les blocs
+d'un récit sont écrits dans `album.json` : un album déjà composé garde les siens.
 
 **Deux comptes de pages.** L'acheteur voit les pages intérieures ; le relais reçoit celles du PDF,
 couverture comprise (`relais::pages_du_pdf`, intérieures + 2) et ses bornes se lisent de même

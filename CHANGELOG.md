@@ -150,6 +150,10 @@ sur la page des releases.
   spine says so in Order and prints without one.
 - The price in Order is an estimate with shipping and tax included when the tax is known, and says
   so; otherwise it shows the price before tax and says that tax is added on the payment page.
+- Text pages, the title page and the colophon now start 10 mm from the fold instead of about 3.5 mm,
+  so the text is not lost in the binding. In albums you already made, that text shifts slightly at
+  the next export, and a page whose lines no longer fit is set smaller instead of being cut. Photos
+  do not move.
 
 ### Removed
 
