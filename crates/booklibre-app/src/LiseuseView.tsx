@@ -326,13 +326,23 @@ export function Liseuse({
   );
 
   // L'appareil tourne, ou la place change : la même page, sans animation.
-  useLayoutEffect(() => {
+  const recaler = useCallback(() => {
     if (taille.l <= 0) return;
     arreter();
+    // Un doigt resté posé mesurait l'ancienne largeur : son geste finit là.
+    geste.current = null;
+    doigts.current.clear();
+    clearTimeout(seulToucher.current);
     valeurs.current = { pos: vif.current.rang * taille.l, ...SANS_ZOOM };
     peindre();
     poser();
-  }, [taille.l, taille.h, debout, arreter, peindre, poser]);
+  }, [taille.l, arreter, peindre, poser]);
+  useLayoutEffect(recaler, [recaler, taille.h, debout]);
+  // D'un paysage à l'autre, ni la taille ni le sens ne changent.
+  useEffect(() => {
+    window.addEventListener("orientationchange", recaler);
+    return () => window.removeEventListener("orientationchange", recaler);
+  }, [recaler]);
   // La page courante change de nœud : elle reprend sa transformation.
   useLayoutEffect(peindre);
 

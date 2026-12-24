@@ -7799,6 +7799,8 @@ html.iphone .app-main {
 .liseuse-fermer {
   justify-content: center;
   padding: 0;
+  /* Icône de 24 px dans 44 : 10 px de retrait, la barre en rend 12. */
+  margin-left: 2px;
 }
 .liseuse-ou {
   margin: 0;
@@ -7948,6 +7950,8 @@ html.iphone .app-main {
 }
 .couchee .liseuse-ou {
   max-width: 3.6rem;
+  /* La barre déborde de 12 px pour l'icône de Fermer, pas pour le numéro. */
+  margin-right: 12px;
   padding: 12px 0 0;
   font-size: 0.88rem;
   font-weight: 400;
