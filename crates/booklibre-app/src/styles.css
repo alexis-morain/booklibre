@@ -9002,14 +9002,14 @@ html.iphone {
 }
 .iphone-texte-ou {
   color: var(--ink-muted);
-  font-size: 0.88rem;
+  font-size: min(0.88rem, 24px);
 }
 .iphone-texte textarea {
   box-sizing: border-box;
   flex: none;
   width: 100%;
   min-height: 48px;
-  max-height: 7.5rem;
+  max-height: min(7.5rem, calc(var(--vue, 100vh) * 0.4));
   padding: 10px 12px;
   border: 1px solid var(--field-border);
   border-radius: var(--r-ctl);
@@ -9024,7 +9024,7 @@ html.iphone {
 }
 .iphone-texte-place p {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: min(0.88rem, 24px);
   overflow-wrap: anywhere;
 }
 .iphone-texte-trop {
@@ -9167,6 +9167,13 @@ html.iphone {
   .iphone-lignes dd {
     align-items: flex-start;
     text-align: left;
+  }
+  /* Trop long : dire pourquoi et comment en sortir passe avant dire où. */
+  .iphone-texte-ou.trop {
+    display: none;
+  }
+  .iphone-texte .iphone-second {
+    font-size: min(1rem, 24px);
   }
   .iphone-ligne-verbes {
     justify-content: flex-start;

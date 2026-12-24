@@ -59,7 +59,7 @@ const mesurer = async (nom) => {
       const r=e.getBoundingClientRect();
       if(r.left<-1||r.right>innerWidth+1)l.push("sort "+e.tagName+"."+e.className+" "+e.textContent.slice(0,30));
       const st=getComputedStyle(e);
-      if(e.children.length===0&&e.tagName!=="TEXTAREA"&&e.textContent.trim()&&(e.scrollWidth>e.clientWidth+1||e.tagName==="BUTTON"&&e.scrollHeight>e.clientHeight+1)&&st.display!=="inline"&&st.textOverflow!=="ellipsis")
+      if(e.children.length===0&&e.tagName!=="TEXTAREA"&&e.textContent.trim()&&(e.scrollWidth>e.clientWidth+1||e.tagName==="BUTTON"&&e.scrollHeight>e.clientHeight+1)&&st.display!=="inline"&&st.textOverflow!=="ellipsis"&&st.webkitLineClamp==="none")
         l.push("coupe "+e.className+" "+e.textContent.slice(0,30));
     }
     for(const b of document.querySelectorAll("button")){const r=b.getBoundingClientRect();

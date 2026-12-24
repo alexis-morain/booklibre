@@ -69,7 +69,7 @@ function useAuDessusDuClavier(): CSSProperties {
   if (!vue) return { top: 0, height: "100%" };
   // Clavier sorti, la barre d'accueil est dessous : sa marge ne sert plus.
   const clavier = vue.height < window.innerHeight - 100;
-  return { ...vue, "--sous": clavier ? "0px" : undefined } as CSSProperties;
+  return { ...vue, "--vue": `${vue.height}px`, "--sous": clavier ? "0px" : undefined } as CSSProperties;
 }
 
 export function TexteView({
@@ -172,7 +172,7 @@ export function TexteView({
             {t("iphone.annuler")}
           </button>
         }
-        titre={nom}
+        titre={cible.quoi === "page" ? t("couv.texte") : nom}
         droite={
           <button className="iphone-nav-bouton iphone-nav-ok" disabled={!pret} onClick={finir}>
             {t("retouche.ok")}
@@ -180,7 +180,7 @@ export function TexteView({
         }
         bas={
           <>
-            <label className="iphone-texte-ou" htmlFor="iphone-texte-champ">
+            <label className={`iphone-texte-ou${v.tient ? "" : " trop"}`} htmlFor="iphone-texte-champ">
               {cible.quoi === "legende"
                 ? t("texte.legende.ou", { n: cible.cell + 1, planche: cible.planche + 1 })
                 : cible.quoi === "chapitre"
@@ -192,6 +192,7 @@ export function TexteView({
               ref={champ}
               className={surPlusieursLignes(cible) ? "long" : undefined}
               dir="auto"
+              aria-label={nom}
               rows={1}
               value={texte}
               style={{ fontFamily: pile(famille) }}

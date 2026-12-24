@@ -10,12 +10,14 @@ import { Dump, setGeometrie } from "./geometrie";
 import {
   boitePage,
   chapitrePossible,
+  cibleDe,
   ecrireTexte,
   faireTenir,
   juger,
   legendePossible,
   lireTexte,
   nettoyer,
+  placeDe,
   relireBrouillon,
   retenirBrouillon,
   SOUS_TITRE_PT_A_210,
@@ -38,6 +40,27 @@ const duo = (plus: Partial<Slot> = {}) => album([{ template: "duo_paysage", slot
 const legende: Cible = { quoi: "legende", planche: 0, cell: 0 };
 
 const LONGUE = "Le chemin des douaniers ".repeat(8).slice(0, 175);
+
+describe("ce que l'écran ouvre", () => {
+  it("la légende veut une photo, le reste non", () => {
+    expect(cibleDe({ planche: 3, cell: null, outil: "legende" })).toBeNull();
+    expect(cibleDe({ planche: 3, cell: 1, outil: "legende" })).toEqual({ quoi: "legende", planche: 3, cell: 1 });
+    expect(cibleDe({ planche: 0, cell: null, outil: "titre" })).toEqual({ quoi: "titre" });
+    expect(cibleDe({ planche: 0, cell: null, outil: "couverture" })).toBeNull();
+  });
+
+  it("cadre la ligne sous la photo, sans passer le pli", () => {
+    const a = duo();
+    const g = spreadGeometry(a);
+    const r = slotsFor("duo_paysage", 2, g)[0];
+    const p = placeDe(a, legende)!;
+    expect(p.y).toBeGreaterThan(r.y + r.h);
+    expect([p.x, p.w]).toEqual([r.x, r.w]);
+    const c = placeDe(a, { quoi: "chapitre", planche: 0 })!;
+    expect(c.x < g.w / 2 ? c.x + c.w < g.w / 2 : c.x + c.w < g.w).toBe(true);
+    expect(placeDe(a, { quoi: "titre" })).toBeNull();
+  });
+});
 
 describe("une légende", () => {
   it("a la largeur de sa case, pas un nombre de signes", () => {
