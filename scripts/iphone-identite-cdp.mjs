@@ -161,6 +161,24 @@ const GESTES = {
       await toucher(plus(`Déplacer vers la planche ${P + 2}`));
     },
   ],
+  remplacer: [
+    async () => {
+      await cliquer(await centre(0));
+      await cliquer(
+        await lire(`(()=>{const e=${bouton("Remplacer")};e.scrollIntoView({block:"center"});
+          const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`),
+      );
+      await pret(q(".choix-option"));
+      await lire(`${q(".choix-option")}.click()`);
+    },
+    async () => {
+      await toucher(`${cases}[0]`);
+      await toucher(bouton("Plus"));
+      await toucher(plus("Remplacer"));
+      await pret(q(".iphone-reserve button"));
+      await toucher(q(".iphone-reserve button"));
+    },
+  ],
   retirer: [
     async () => {
       await cliquer(await centre(0));

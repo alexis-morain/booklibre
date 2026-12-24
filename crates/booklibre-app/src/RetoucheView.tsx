@@ -125,6 +125,14 @@ export function RetoucheView({
   // l'écran et du recadrage, et ne reçoit la phrase qu'ensuite, une seule fois.
   const [annonce, setAnnonce] = useState<(Bandeau & { dedans: boolean }) | null>(null);
   useEffect(() => setAnnonce(bandeau && { ...bandeau, dedans: feuille }), [bandeau]);
+  // La consigne de « Permuter » passe par la même zone (numéro 0, qu'aucun
+  // bandeau ne porte) : dans son propre paragraphe, elle naîtrait remplie.
+  const consigne = outil === "permuter";
+  useEffect(() => {
+    if (consigne)
+      setAnnonce({ texte: t("retouche.permuter.consigne"), annulable: false, cle: 0, dedans: false });
+    else setAnnonce((a) => (a?.cle === 0 ? null : a));
+  }, [consigne]);
   const zone = (dedans: boolean) => (
     <div role="status" className="sr-seul">
       {annonce?.dedans === dedans && <span key={annonce.cle}>{annonce.texte}</span>}
@@ -348,9 +356,7 @@ export function RetoucheView({
         {erreur}
         <TitrePlanche n={montree + 1} />
         {permute && (
-          <p className="iphone-consigne" role="status">
-            {t("retouche.permuter.consigne")}
-          </p>
+          <p className="iphone-consigne">{t("retouche.permuter.consigne")}</p>
         )}
         <Planche
           key={montree}
