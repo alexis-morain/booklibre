@@ -1474,7 +1474,7 @@ mod tests {
             let trim = crate::model::Size { w: *w, h: *h };
             let g = pdf::geometry(&Album::new("t", std::path::Path::new("/p"), trim));
             let pli = g.media_w / 2.0;
-            let retrait = g.bleed + g.margin * pdf::CAPTION_RETRAIT;
+            let retrait = pdf::caption_marge(pdf::CAPTION_RETRAIT, &g);
             for (face, police) in &faces {
                 let mesure = |s: &str, pt: f64| police.largeur_mm(s, pt);
                 for (gab, capacite) in &gabarits {
@@ -1548,6 +1548,133 @@ mod tests {
         assert!(
             fautes.is_empty(),
             "{} fautes\n{}",
+            fautes.len(),
+            fautes[..fautes.len().min(40)].join("\n")
+        );
+    }
+
+    /// **La légende de planche garde les 10 mm de l'imprimeur**, en bas et sur le
+    /// côté ; sur un grand format, la marge en donne plus sur le côté. Quand une
+    /// photo occupe cette hauteur-là, elle reprend l'ancienne sur la même page
+    /// plutôt que de passer sur la photo ou de changer de page.
+    #[test]
+    fn la_legende_de_planche_est_a_dix_millimetres_de_la_coupe() {
+        let format = |nom: &str| {
+            let f = crate::format::FORMATS.iter().find(|f| f.0 == nom).unwrap();
+            let trim = crate::model::Size { w: f.1, h: f.2 };
+            pdf::geometry(&Album::new("t", std::path::Path::new("/p"), trim))
+        };
+        let de_la_coupe = |rects: &[Rect], g: &SpreadGeometry| {
+            let at = pdf::caption_anchor_free(rects, g).expect("une place libre");
+            (
+                ((at.x - g.bleed) * 100.0).round() / 100.0,
+                ((at.y - g.bleed) * 100.0).round() / 100.0,
+            )
+        };
+        let g = format("carre-21");
+        assert_eq!(de_la_coupe(&[], &g), (10.0, 10.0));
+        assert_eq!(de_la_coupe(&[], &format("carre-29")), (11.17, 10.0));
+        // Une photo à 11 mm du bas de la page de gauche.
+        let photo = Rect {
+            x: g.bleed + g.margin,
+            y: g.bleed + 11.0,
+            w: 180.0,
+            h: 180.0,
+        };
+        assert_eq!(de_la_coupe(&[photo], &g), (10.0, 7.0));
+    }
+
+    /// **À 10 mm de la coupe, aucune légende de planche ne passe sur une photo
+    /// qu'elle ne touchait pas à 7** : tous les gabarits, à tous leurs comptes de
+    /// photos, dans les 11 formats et les faces des thèmes.
+    #[test]
+    fn la_legende_de_planche_ne_monte_sur_aucune_photo() {
+        // L'ancre d'avant, gardée ici pour comparer.
+        let ancre_avant = |gab: &str, rects: &[Rect], g: &SpreadGeometry| {
+            let (gauche, droite) = (g.bleed + g.margin * 0.57, g.media_w / 2.0 + 10.0);
+            let (bas, haut) = (
+                g.bleed + g.margin * 0.5,
+                g.media_h - g.bleed - g.margin * 0.75,
+            );
+            let spec = gabarit::spec(gab);
+            let declaree = spec.map_or(0.0, |s| s.legende);
+            if declaree > 0.0 && !spec.is_some_and(|s| s.en_tete) && !rects.is_empty() {
+                let x = if rects.iter().all(|r| r.x >= g.media_w / 2.0) {
+                    droite
+                } else {
+                    gauche
+                };
+                let pied = rects.iter().map(|r| r.y).fold(f64::INFINITY, f64::min);
+                return (x, pied - pdf::PHOTO_CAPTION_DROP_MM);
+            }
+            let corps = pdf::CAPTION_SIZE_PT * 25.4 / 72.0;
+            let libre = |&(x, y): &(f64, f64)| {
+                let boite = Rect {
+                    x,
+                    y: y - corps * 0.3,
+                    w: g.margin * 3.5,
+                    h: corps * 1.35,
+                };
+                declaree < 0.0 || rects.iter().all(|r| !pdf::overlaps(r, &boite))
+            };
+            [(gauche, bas), (droite, bas), (gauche, haut), (droite, haut)]
+                .into_iter()
+                .find(libre)
+                .unwrap_or((gauche, bas))
+        };
+        let gabarits: Vec<(&str, usize)> = offered()
+            .into_iter()
+            .chain(gabarit::CARNETS_D_ESSAI.iter().map(|n| (*n, 4)))
+            .collect();
+        let mut fautes = Vec::new();
+        for (nom, w, h, _) in crate::format::FORMATS {
+            let trim = crate::model::Size { w: *w, h: *h };
+            let g = pdf::geometry(&Album::new("t", std::path::Path::new("/p"), trim));
+            let pli = g.media_w / 2.0;
+            for (face, police) in &crate::theme::faces_des_tests() {
+                let mesure = |s: &str, pt: f64| police.largeur_mm(s, pt);
+                for (gab, capacite) in &gabarits {
+                    for (n, texte) in (0..=*capacite).flat_map(|n| {
+                        [
+                            (n, "Calvi"),
+                            (n, "Corse, le cap et les villages, octobre 2013"),
+                        ]
+                    }) {
+                        let photos: Vec<Rect> = pdf::cases_for(gab, n, &g)
+                            .iter()
+                            .map(gabarit::Case::emprise)
+                            .collect();
+                        let mut s = spread(gab, n);
+                        s.caption = Some(texte.into());
+                        let scene = Scene::of_avec(&s, &g, &mesure, &|_| None);
+                        let apres = scene
+                            .objects
+                            .iter()
+                            .find(|o| matches!(o.role, Role::ChapterCaption { .. }))
+                            .expect("une légende de planche")
+                            .rect;
+                        let (x, y) = ancre_avant(gab, &photos, &g);
+                        let bord = if x < pli {
+                            pli - 10.0
+                        } else {
+                            g.media_w - g.bleed - g.margin * 0.57
+                        };
+                        let corps = pdf::SPREAD_CAPTION_SIZE_PT;
+                        let echelle = ((bord - x) / mesure(texte, corps)).min(1.0);
+                        let avant = ink_box(x, y, texte, corps * echelle, &mesure);
+                        if photos
+                            .iter()
+                            .any(|p| pdf::overlaps(p, &apres) && !pdf::overlaps(p, &avant))
+                        {
+                            fautes.push(format!("{nom} {face} {gab}/{n} « {} »", &texte[..5]));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            fautes.is_empty(),
+            "{} légendes passent sur une photo\n{}",
             fautes.len(),
             fautes[..fautes.len().min(40)].join("\n")
         );

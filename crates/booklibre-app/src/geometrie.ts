@@ -34,6 +34,8 @@ export type Dump = {
   templates: Record<string, DumpTemplate>;
   fallbacks: Record<string, [string, number]>;
   anchors: {
+    /** La légende d'un gabarit que le catalogue ne connaît pas. */
+    legende_inconnu: [number, number];
     texte: [number, number];
     colophon: [number, number];
     garde: [number, number];

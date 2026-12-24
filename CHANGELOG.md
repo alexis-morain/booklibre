@@ -154,9 +154,11 @@ sur la page des releases.
   so the text is not lost in the binding. In albums you already made, that text shifts slightly at
   the next export, and a page whose lines no longer fit is set smaller instead of being cut. Captions
   near the fold follow the same rule: they move away from it. Under a photo that runs off the side of
-  the page, a photo caption now starts, or stops, about 8 mm inside the trim on a 21 cm page; before,
-  its first or last words were cut off. A caption too long for its place prints smaller, with a warning
-  before export. Photos do not move.
+  the page, a photo caption now starts, or stops, at least 10 mm inside the trim; before, its first or
+  last words were cut off. The caption of a spread also sits at least 10 mm from the trim, as printers
+  ask, instead of about 7 mm, unless a photo takes that place: it then stays where it was, below the
+  photo. A caption too long for its place prints smaller, with a warning before export. Photos do not
+  move.
 - The check before export and order now stops a free text block, a trip story for instance, whose
   lines run off the page, even when its frame stays inside. Before, the end of the text was lost in
   print without a word.

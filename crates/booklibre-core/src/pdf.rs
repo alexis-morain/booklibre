@@ -824,7 +824,11 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
     let texte = text_anchor(&g);
     let colophon = colophon_anchor(&g);
     let garde = crate::garde::anchor(&g);
+    // La légende d'un gabarit que le catalogue ne connaît pas : sa seule case
+    // est celle de `slots_for`, quel que soit le nombre de photos.
+    let inconnu = caption_anchor("", &slots_for("", 1, &g), &g);
     let anchors = serde_json::json!({
+        "legende_inconnu": [inconnu.x, inconnu.y],
         "texte": [texte.x, texte.y],
         "colophon": [colophon.x, colophon.y],
         "garde": [garde.x, garde.y],
@@ -834,6 +838,7 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "caption_size_mm": CAPTION_SIZE_PT * PT_MM,
         "caption_safe": CAPTION_SAFE,
         "caption_retrait": CAPTION_RETRAIT,
+        "caption_marge_mm": CAPTION_MARGE_MM,
         "photo_caption_size_mm": PHOTO_CAPTION_SIZE_PT * PT_MM,
         "photo_caption_drop_mm": PHOTO_CAPTION_DROP_MM,
         // Exacts, pas arrondis : la page monte et rapetisse d'après eux.
@@ -1171,27 +1176,47 @@ fn caption_box(at: Point, g: &SpreadGeometry) -> Rect {
 /// The first caption spot no image covers, tried in reading order, or None
 /// when every candidate is covered. The linter counts the None case: it means
 /// the caption will print over a photo.
+///
+/// En bas, une photo peut occuper la hauteur que l'imprimeur demande : la
+/// légende reprend alors, sur la même page, la hauteur d'avant
+/// ([`CAPTION_SAFE`]), qui passe dessous. De même si la photo est plus loin sur
+/// la ligne que la boîte réservée : une longue légende l'atteindrait.
 pub fn caption_anchor_free(rects: &[Rect], g: &SpreadGeometry) -> Option<Point> {
-    caption_candidates(g).into_iter().find(|at| {
+    let libre = |at: &Point| {
         let b = caption_box(*at, g);
         rects.iter().all(|r| !overlaps(r, &b))
-    })
+    };
+    let ligne = |at: Point| Rect {
+        w: g.media_w / 2.0 - MARGE_PLI_MM - caption_marge(CAPTION_RETRAIT, g),
+        ..caption_box(at, g)
+    };
+    let en_bas = |at: Point| {
+        let repli = Point {
+            y: g.bleed + g.margin * CAPTION_SAFE,
+            ..at
+        };
+        let atteinte = rects
+            .iter()
+            .any(|r| overlaps(r, &ligne(at)) && !overlaps(r, &ligne(repli)));
+        [at, repli]
+            .into_iter()
+            .skip(usize::from(atteinte))
+            .find(libre)
+    };
+    let [gauche, droite, hauts @ ..] = caption_candidates(g);
+    en_bas(gauche)
+        .or_else(|| en_bas(droite))
+        .or_else(|| hauts.into_iter().find(libre))
 }
 
 fn caption_candidates(g: &SpreadGeometry) -> [Point; 4] {
     let half = g.media_w / 2.0;
     // Measured from the trimmed edge, not from the media: a caption placed
     // 5 mm from the media edge comes back from the press 5 mm minus the bleed
-    // from the cut, and every supplier's safe zone rejects it. Anchored here,
-    // the baseline clears half the margin — 7,00 mm on a 210 mm page, and
-    // in proportion on the others — short of
-    // Peecho's and Prodigi's 10 and of Lulu's 12,7. Their
-    // preflight says so, as a warning: a supplier's preference is not a defect
-    // of the file, and the number that would move all three is this one, in a
-    // wave of its own.
-    let low = g.bleed + g.margin * CAPTION_SAFE;
+    // from the cut, and every supplier's safe zone rejects it.
+    let low = caption_marge(CAPTION_SAFE, g);
     let high = g.media_h - g.bleed - g.margin * 0.75;
-    let left = g.bleed + g.margin * CAPTION_RETRAIT;
+    let left = caption_marge(CAPTION_RETRAIT, g);
     let right = half + MARGE_PLI_MM;
     [
         Point { x: left, y: low },
@@ -1202,9 +1227,9 @@ fn caption_candidates(g: &SpreadGeometry) -> [Point; 4] {
 }
 
 /// Où commence une légende, et l'échelle de son corps, pour qu'aucune encre ne
-/// passe à moins de [`MARGE_PLI_MM`] du pli, ni à moins de [`CAPTION_RETRAIT`]
-/// de marge du bord extérieur : sous une photo à fond perdu, le massicot
-/// emporterait son premier mot.
+/// passe à moins de [`MARGE_PLI_MM`] du pli, ni à moins de [`caption_marge`] du
+/// bord extérieur : sous une photo à fond perdu, le massicot emporterait son
+/// premier mot.
 ///
 /// La légende reste sur la page où elle commence. Son début ne recule que s'il
 /// est hors de cette bande ; alors sa fin ne passe ni là où elle finissait ni
@@ -1214,7 +1239,7 @@ fn caption_candidates(g: &SpreadGeometry) -> [Point; 4] {
 /// bande ne change pas ; celle de planche y est ancrée ([`caption_candidates`]).
 pub fn caption_pose(x: f64, large_mm: f64, limite_mm: f64, g: &SpreadGeometry) -> (f64, f64) {
     let pli = g.media_w / 2.0;
-    let retrait = g.bleed + g.margin * CAPTION_RETRAIT;
+    let retrait = caption_marge(CAPTION_RETRAIT, g);
     let (debut, bord) = if x <= pli - MARGE_PLI_MM {
         (x.max(retrait), pli - MARGE_PLI_MM)
     } else {
@@ -1303,16 +1328,25 @@ pub fn caption_height_of(
     }
 }
 
-/// Share of the margin kept between a chapter caption and the trimmed edge.
-/// 7 mm on a 210 mm page: clear of a trimming tolerance, short of the zone
-/// the suppliers keep (Peecho and Prodigi 10, Lulu 12.7). Their preflight
-/// warns instead: composing for the strictest profile of all would push every
-/// caption into the middle of the page.
+/// Share of the margin a text keeps, at the very least, from the trimmed edge:
+/// 7 mm on a 210 mm page, clear of a trimming tolerance. A chapter caption sits
+/// higher, at [`caption_marge`], and comes down to this line only to pass under
+/// a photo. Short of the zone the suppliers keep (Peecho and Prodigi 10, Lulu
+/// 12.7), so their preflight then warns.
 pub const CAPTION_SAFE: f64 = 0.5;
 
 /// Part de la marge gardée entre une légende et le bord extérieur de la page, à
-/// gauche comme à droite : 8 mm sur une page de 210.
+/// gauche comme à droite, sans descendre sous [`CAPTION_MARGE_MM`].
 pub const CAPTION_RETRAIT: f64 = 0.57;
+
+/// Ce que Peecho et Prodigi demandent de garder libre au bord de la page.
+pub const CAPTION_MARGE_MM: f64 = 10.0;
+
+/// La place d'une légende depuis le bord de la feuille : sa part de la marge du
+/// format, jamais moins que [`CAPTION_MARGE_MM`] à l'intérieur de la coupe.
+pub fn caption_marge(part: f64, g: &SpreadGeometry) -> f64 {
+    g.bleed + (g.margin * part).max(CAPTION_MARGE_MM)
+}
 
 /// Photo captions: 7 pt, baseline this far under the slot's bottom edge.
 pub const PHOTO_CAPTION_SIZE_PT: f64 = 7.0;
@@ -2774,8 +2808,8 @@ mod tests {
 
     /// **Sans fond de page, le PDF est celui de `main`, à l'octet.** Le chiffre
     /// est relevé sur `main` (d35e3fe), avant la première ligne de F-s1, puis
-    /// repris quand la page de texte s'est écartée du pli ([`MARGE_PLI_MM`]) : les
-    /// flux de trois planches (un duo légendé, une page de texte, un bloc et
+    /// repris quand la page de texte s'est écartée du pli ([`MARGE_PLI_MM`]), puis
+    /// quand la légende de planche s'est mise à 10 mm de la coupe : les flux de trois planches (un duo légendé, une page de texte, un bloc et
     /// un ornement libres), plus la taille du fichier. Un album qui n'a pas
     /// choisi de couleur ne doit rien voir changer, et la planche à fond qui
     /// suit le prouve mordante.
@@ -2958,23 +2992,23 @@ mod tests {
     const EMPREINTES_THEMES: [(&str, &str); 5] = [
         (
             "anniversaire",
-            "517c7c7a336dcaddfc41d052fde7f8194c3d9a92da0858d79fd8613a13559094",
+            "2741b2ad2e67e220a9d732a775325f2d661f50e524414b47171d928921e162cd",
         ),
         (
             "famille",
-            "9d9b01d8eb75ab707cb7cab18ffd0425d2e79776d903f77e8ae259b863cda641",
+            "809880106662c0ea6ac773399537f2244a1fd7e1ca15488571fb4cc1bec3a26e",
         ),
         (
             "mariage",
-            "fd912fe720dd8ddeb0873a4f49e69679376a8160ec2f33cbd27ba54db0a83752",
+            "e11b80f91f87e07ceddf2f00fd5292976d45a7a463d05c4ba9663d5f5c1d2300",
         ),
         (
             "naissance",
-            "051931ad52cf7a07f9f2c990ee26975a04b89f0f5023c743ff9e92c66e8378c4",
+            "80bff7067fd2fc1f5d32008fe98a0f8d3ce641bd87d82aeb361e3c59446f7b54",
         ),
         (
             "vacances",
-            "3f437fc33c2300b1b274453959ddc9cd65c3005b23981d86ce17b977dc53de22",
+            "36557eab4385b9ae6ff7671a64f6698979f1c70a205c0478d485dedc15b4b80b",
         ),
     ];
 
@@ -3005,7 +3039,7 @@ mod tests {
     /// celles des thèmes. Relevée sur le Mac ; la CI la tient sur les trois OS,
     /// `scripts/ios-test-core.sh` sur le simulateur iOS.
     const EMPREINTE_FIXTURE_I1: &str =
-        "4be40e72d613c1268827511ddc9c1780b10a886a2898ca5a4105cdf8776e7264";
+        "67f82f09f2b2c2a1d2ccf5543ac8bae2d23524bdab6fa7cb14efa76d21d6d4c1";
 
     /// **Le même album donne le même PDF partout, iOS compris** (i1). Un vrai
     /// export 300 dpi (`render_print_pdf`) d'un dossier d'album : deux photos
@@ -3736,9 +3770,9 @@ mod tests {
     }
 
     const EMPREINTE_FLUX_SANS_FOND: [u8; 16] = [
-        97, 105, 231, 230, 223, 144, 17, 89, 171, 138, 233, 101, 151, 212, 156, 46,
+        49, 152, 148, 203, 118, 252, 247, 71, 184, 72, 95, 81, 68, 179, 247, 224,
     ];
-    const TAILLE_SANS_FOND: usize = 215_846;
+    const TAILLE_SANS_FOND: usize = 215_842;
 
     /// The content stream of a spread that carries one free object, so a test
     /// can read what the emitter actually wrote.

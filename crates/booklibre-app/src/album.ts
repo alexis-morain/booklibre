@@ -333,13 +333,16 @@ export function spreadGeometry(album: Album): SpreadGeometry {
 }
 
 /**
- * Share of the margin kept between a chapter caption and the trimmed edge.
+ * Share of the margin a text keeps, at the very least, from the trimmed edge.
  * Hydrated from the dump, like every constant below.
  */
 export let CAPTION_SAFE = 0.5;
 
 /** Part de la marge gardée entre une légende et le bord extérieur (hydratée). */
 export let CAPTION_RETRAIT = 0.57;
+
+/** Ce qu'une légende garde au moins de blanc jusqu'à la coupe (hydraté). */
+export let CAPTION_MARGE_MM = 10;
 
 /** The trim behind a geometry: exact, because the media box was built from
  *  it by additions a subtraction undoes without loss. */
@@ -396,8 +399,7 @@ export let CAPTION_SIZE_MM = 9 * 0.352778;
  */
 export function captionAnchor(template: string, n: number, g: SpreadGeometry): Rect {
   const d = geometrie(trimOf(g), g.bleed);
-  const t = d.templates[template] ?? d.templates["vide"];
-  const caps = t.captions;
+  const caps = d.templates[template]?.captions ?? [d.anchors.legende_inconnu];
   const at = caps[Math.max(0, Math.min(n, caps.length - 1))];
   return { x: at[0], y: g.h - at[1], w: 0, h: 0 };
 }
@@ -514,7 +516,7 @@ export function captionPose(
   g: SpreadGeometry,
 ): { x: number; echelle: number } {
   const pli = g.w / 2;
-  const retrait = g.bleed + g.margin * CAPTION_RETRAIT;
+  const retrait = g.bleed + Math.max(g.margin * CAPTION_RETRAIT, CAPTION_MARGE_MM);
   const [debut, bord] =
     x <= pli - MARGE_PLI_MM
       ? [Math.max(x, retrait), pli - MARGE_PLI_MM]
@@ -782,6 +784,7 @@ onGeometrie((d) => {
   const c = d.constantes;
   CAPTION_SAFE = c.caption_safe;
   CAPTION_RETRAIT = c.caption_retrait;
+  CAPTION_MARGE_MM = c.caption_marge_mm;
   CAPTION_SIZE_MM = c.caption_size_mm;
   PHOTO_CAPTION_SIZE_MM = c.photo_caption_size_mm;
   PHOTO_CAPTION_DROP_MM = c.photo_caption_drop_mm;
