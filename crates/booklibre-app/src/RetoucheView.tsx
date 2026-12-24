@@ -638,6 +638,11 @@ export function RetoucheView({
             <li>
               <button onClick={() => prendre("recadrer")}>{t("retouche.recadrer")}</button>
             </li>
+            {(spread.slots[cell]?.caption || legendePossible(album, planche, cell)) && (
+              <li>
+                <button onClick={() => prendre("legende")}>{t("texte.legende")}</button>
+              </li>
+            )}
             <li>
               <button onClick={() => prendre("remplacer")}>{t("retouche.remplacer")}</button>
             </li>

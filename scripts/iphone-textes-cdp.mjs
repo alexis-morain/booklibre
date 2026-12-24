@@ -136,6 +136,13 @@ try {
     await toucher(ok);
     juge(nom("la légende s'écrit"), await attendreEcrit((a) => a.spreads[p].slots[n].caption === tenu), relire().spreads[p].slots[n].caption);
 
+    // Le menu de la photo mène au même écran.
+    await clavier(0);
+    await toucher(bouton(mot("Plus", "More")));
+    await toucher(`[...document.querySelectorAll(".iphone-menu button")].find(b=>b.textContent===${JSON.stringify(mot("Légende", "Caption"))})`);
+    juge(nom("« Plus » mène à la légende"), (await lire(`${champ}?.value ?? null`)) === tenu);
+    await toucher(bouton(mot("Annuler", "Cancel")));
+
     if (!cas) {
       // ---- légende vidée : plus de champ dans le fichier --------------------
       await toucher(ligne("Légende"));
