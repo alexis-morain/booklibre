@@ -416,8 +416,8 @@ le fichier rangé, déplacé à l'octet. Un dossier sans album porte `.arrivage`
 suivant ; `adopter` ôte la marque après la composition. **iOS change le chemin du conteneur à
 chaque mise à jour** : `maison::chemin_actuel` ramène au conteneur courant les chemins absolus de
 `lieu.json` et des albums. Les écrans vivent dans `IphoneView.tsx` (`surIphone`, jamais vrai
-pour la démo en ligne) : accueil, choix du livre, composition, fiche de l'album ; l'éditeur
-derrière « Retoucher » reste celui de l'ordinateur jusqu'à i4b, avec un bouton de retour vers la fiche.
+pour la démo en ligne) : accueil, choix du livre, composition, fiche de l'album ; la retouche
+a les siens (i4b, plus bas).
 `html.iphone` prend `font: -apple-system-body` : les écrans sont en `rem` et suivent Dynamic Type,
 les seuils AX1 et AX3 par requêtes de conteneur.
 
@@ -447,6 +447,18 @@ chargement, pour une page rechargée par iOS.
 marges sûres, donc ne voit pas un défaut des vraies) ; un balayage se mesure en release,
 `BOOKLIBRE_IOS_CONFIG=release scripts/ios-app.sh lancer`. Mesures :
 `docs/mesures/2026-12-24-ios-accueil-feuilletage.json`.
+
+**La retouche au doigt (i4b).** `RetoucheView.tsx` (planche, outils nommés, feuilles) et
+`Recadrage.tsx` ; la logique sans écran est dans `retouche.ts`. L'éditeur d'ordinateur n'est jamais
+rendu sur iPhone. **Aucune règle d'édition n'y vit** : un geste est un appel à `edits.ts` (ou à
+`reserve.ts::poser`), et l'`album.json` sort identique à l'octet à celui de l'ordinateur
+(`scripts/iphone-identite-cdp.mjs`). Un geste, un pas, nommé par `apply(edit, pas)`. Un refus se
+calcule avant `apply` et se dit au bandeau, qui passe **dans** la feuille quand il y en a une :
+dessous, tout est `inert`. Un geste coupé (app cachée, rotation, second doigt) n'a pas eu lieu.
+Cacher l'app écrit tout de suite, et une écriture ratée se dit et se retente. La planche et l'outil
+tiennent en `sessionStorage` (`retenirRetouche`), pour la page qu'iOS tue. Épreuves :
+`scripts/iphone-retouche-cdp.mjs` (gestes), `-tailles-` (petit iPhone, AX1, AX3, anglais),
+`-coupures-` (écriture ratée, focus, gestes coupés) ; toutes écrivent dans une copie jetable.
 
 **Le catalogue a un seuil d'entrée** : le banc (`scripts/banc-gabarits.sh`) a retenu 186
 générés sur 1893 dans `gabarit::RETENUS`, et 70 carnets sur 204 dans `RETENUS_CARNET` (C-s2, voir
