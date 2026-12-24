@@ -1717,6 +1717,70 @@ export async function exportPdf(
   }
 }
 
+// ---- L'export sur iPhone (i5) ------------------------------------------------
+//
+// Un seul PDF, dans le dossier temporaire de l'app, que la feuille de partage
+// du système emporte. Le jeton vit dans la fenêtre : iOS recharge parfois la
+// page pendant que le rendu continue, et la page revenue le redemande.
+
+/** Le PDF rendu, tel que l'écran le dit. */
+export interface Exporte {
+  nom: string;
+  octets: number;
+  secondes: number;
+}
+
+const FAUX_EXPORT: Exporte = { nom: "Album.pdf", octets: 48_300_000, secondes: 21 };
+
+async function suivreExport<T>(
+  onProgress: ((fait: number, total: number) => void) | undefined,
+  agir: () => Promise<T>,
+): Promise<T> {
+  const { listen } = await import("@tauri-apps/api/event");
+  const off = await listen<string>("export:progress", (e) => {
+    const m = /^render: (\d+)\/(\d+)/.exec(e.payload);
+    if (m && onProgress) onProgress(Number(m[1]), Number(m[2]));
+  });
+  try {
+    return await agir();
+  } finally {
+    off();
+  }
+}
+
+/** Rend le PDF de l'album ouvert. Rejette avec « export annulé » sur annulation. */
+export async function exporterIphone(
+  jeton: string,
+  titre: string,
+  onProgress?: (fait: number, total: number) => void,
+): Promise<Exporte> {
+  if (!inTauri) {
+    for (let i = 1; i <= 24; i++) {
+      await new Promise((r) => setTimeout(r, 60));
+      onProgress?.(i, 24);
+    }
+    return FAUX_EXPORT;
+  }
+  return suivreExport(onProgress, () => invoke<Exporte>("export_iphone", { jeton, titre }));
+}
+
+/** Après un rechargement de la page : attend le rendu en cours, ou `null`. */
+export async function exporterIphoneReprendre(
+  jeton: string,
+  onProgress?: (fait: number, total: number) => void,
+): Promise<Exporte | null> {
+  if (!inTauri) return null;
+  return suivreExport(onProgress, () =>
+    invoke<Exporte | null>("export_iphone_reprendre", { jeton }),
+  );
+}
+
+/** Ouvre la feuille de partage. `false` quand la personne l'a refermée. */
+export async function partagerExport(jeton: string): Promise<boolean> {
+  if (!inTauri) return true;
+  return invoke<boolean>("export_iphone_partager", { jeton });
+}
+
 // ---- Commander, par le relais (S-s3) ----------------------------------------
 //
 // Toutes les commandes passent par le moteur, qui seul parle au relais et

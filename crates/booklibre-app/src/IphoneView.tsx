@@ -114,7 +114,7 @@ export function sortiParLeHaut(visible: boolean, haut: number, ecran: number): b
 
 /** Le titre d'un écran qui en remplace un autre : il prend le focus, sans quoi
  *  VoiceOver resterait sur un bouton disparu. */
-function Titre({
+export function Titre({
   children,
   onVisible,
 }: {
@@ -141,7 +141,7 @@ function Titre({
   );
 }
 
-function Jauge({ pct, libelle, compte }: { pct: number; libelle: string; compte?: string }) {
+export function Jauge({ pct, libelle, compte }: { pct: number; libelle: string; compte?: string }) {
   const dit = compte ? `${libelle}, ${compte}` : libelle;
   const dernier = useRef(dit);
   dernier.current = dit;
@@ -666,6 +666,7 @@ export function IphoneAlbum({
   erreur,
   onAlbums,
   onFeuilleter,
+  onExporter,
   onPlanche,
 }: {
   album: Album;
@@ -678,6 +679,7 @@ export function IphoneAlbum({
   erreur: ReactNode;
   onAlbums: () => void;
   onFeuilleter: () => void;
+  onExporter: () => void;
   onPlanche: (i: number) => void;
 }) {
   const releve = useReleve();
@@ -737,6 +739,9 @@ export function IphoneAlbum({
           </p>
           <button className="iphone-cta" onClick={onFeuilleter}>
             {t("iphone.feuilleter")}
+          </button>
+          <button className="iphone-secondaire" onClick={onExporter}>
+            {t("iphone.export")}
           </button>
         </div>
       </div>
@@ -817,4 +822,4 @@ export function corpsDuTexte(texte: string, rapport: number): number {
 }
 
 /** Le nom court du format d'un album, ou sa taille. */
-const formatDe = (album: Album) => formatParTaille([album.trim_mm.w, album.trim_mm.h]);
+export const formatDe = (album: Album) => formatParTaille([album.trim_mm.w, album.trim_mm.h]);

@@ -8381,3 +8381,88 @@ html.iphone {
     display: none;
   }
 }
+
+/* L'export du PDF sur iPhone (i5). */
+.iphone-export-defaut {
+  display: flex;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 12px 16px 4px;
+  border-radius: var(--r-panel);
+  background: var(--qual);
+  color: var(--qual-ink);
+}
+.iphone-export-defaut > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.iphone-export-defaut p {
+  margin: 4px 0 0;
+}
+.iphone-export-vignette {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+}
+.iphone-export-vignette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.iphone-export-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+.iphone-export-gestes .iphone-lien {
+  padding-inline: 0;
+  color: inherit;
+  text-decoration: underline;
+}
+.iphone-export-retiree {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.iphone-export-coche {
+  display: flex;
+  gap: 12px;
+  min-height: 44px;
+  margin: 16px 0;
+}
+.iphone-export-coche input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+.iphone-export-remarques summary {
+  min-height: 44px;
+  align-content: center;
+}
+.iphone-export-remarques ul {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+.iphone-export-detail {
+  overflow-wrap: anywhere;
+}
+.iphone-export-faits {
+  margin: 16px 0;
+}
+.iphone-export-faits > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 12px 0;
+}
+.iphone-export-faits > div + div {
+  border-top: 1px solid var(--line);
+}
+.iphone-export-faits dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

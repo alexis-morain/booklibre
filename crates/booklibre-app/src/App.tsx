@@ -210,6 +210,8 @@ import { carnetAVenir, changerDeTheme, densiteChange, themeDe, type Theme } from
 import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
+import { ExportIphone } from "./ExportIphone";
+import { relireExport, retenirExport } from "./export-iphone";
 import { IphoneAccueil, IphoneAlbum, type Reprise } from "./IphoneView";
 import {
   annulationRetenue,
@@ -369,6 +371,8 @@ export default function App() {
     cle: number | null;
     couverture: boolean;
   } | null>(null);
+  /** L'écran d'export de l'iPhone, sous le feuilletage qu'il ouvre. */
+  const [exportIphone, setExportIphone] = useState(false);
   /** Ce qu'une page rechargée par iOS lisait, jusqu'à ce que ce soit rouvert. */
   const aReprendre = useRef(surIphone && !relireChoix() ? relireLecture() : null);
   const reprisePartie = useRef(false);
@@ -2461,6 +2465,7 @@ export default function App() {
     const l = aReprendre.current;
     aReprendre.current = null;
     setReouvre(false);
+    setExportIphone(l?.album === opened.dir && relireExport()?.album === opened.dir);
     if (l?.lieu && l.album === opened.dir) void feuilleter(l.lieu, opened.album, opened.dir);
     else retenirLecture({ album: opened.dir, lieu: null });
     // Un album qui s'ouvre, et lui seul.
@@ -3143,6 +3148,31 @@ export default function App() {
         />
       );
     }
+    if (exportIphone) {
+      return (
+        <ExportIphone
+          album={album}
+          dir={dir}
+          erreur={panne}
+          ecrire={ecrire}
+          onAlbum={() => {
+            retenirExport(null);
+            setExportIphone(false);
+          }}
+          onVoir={(planche) =>
+            void feuilleter(
+              planche === null
+                ? COUVERTURE_LUE
+                : { planche: planche - 1, cote: planche === 1 ? "droite" : "gauche" },
+              album,
+              dir,
+            )
+          }
+          sansPhoto={(planche, cellule) => removePhoto(album, planche - 1, cellule)}
+          appliquer={(suivant) => apply(() => suivant)}
+        />
+      );
+    }
     return (
       <IphoneAlbum
         album={album}
@@ -3152,6 +3182,7 @@ export default function App() {
         erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
         onAlbums={() => void closeAlbum()}
         onFeuilleter={() => void feuilleter(COUVERTURE_LUE, album, dir)}
+        onExporter={() => setExportIphone(true)}
         onPlanche={(i) =>
           void feuilleter({ planche: i, cote: i === 0 ? "droite" : "gauche" }, album, dir)
         }

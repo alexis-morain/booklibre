@@ -1,0 +1,167 @@
+// L'export du PDF sur iPhone : ce qu'il retient, ce qu'il dit, ce qu'il grise.
+
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Album } from "./album";
+import type { Defaut, PrevolReport } from "./bridge";
+import { type EtapeExport, ExportIphoneVue } from "./ExportIphone";
+import { estAnnule, phraseSurIphone, relireExport, retenirExport } from "./export-iphone";
+import { setLangue } from "./i18n";
+
+beforeEach(() => setLangue("fr"));
+afterEach(() => setLangue("en"));
+
+const album = {
+  version: 8,
+  title: "Corse",
+  trim_mm: { w: 210, h: 210 },
+  bleed_mm: 3,
+  spreads: [
+    { template: "vide", slots: [] },
+    { template: "solo", slots: [{ src: "a.jpg", focal: [0.5, 0.5] }] },
+  ],
+} as unknown as Album;
+
+const petite: Defaut = {
+  regle: "resolution",
+  bloquant: false,
+  planche: 2,
+  case: 0,
+  src: "a.jpg",
+  cause: "180 ppi",
+  remede: "remplacez-la",
+  phrase: { cause: "resolution.case", remede: "resolution.changer", valeurs: { ppi: "180" } },
+} as unknown as Defaut;
+
+const rapport = (r: Partial<PrevolReport>): PrevolReport =>
+  ({ ok: true, defauts: [], acquittement: [], ...r }) as unknown as PrevolReport;
+
+const rien = () => {};
+const rendre = (p: Partial<Parameters<typeof ExportIphoneVue>[0]> = {}) =>
+  renderToStaticMarkup(
+    <ExportIphoneVue
+      album={album}
+      etape={{ etape: "controle" } as EtapeExport}
+      report={rapport({})}
+      panne={null}
+      erreur={null}
+      coche={false}
+      retiree={null}
+      onCoche={rien}
+      onAlbum={rien}
+      onVoir={rien}
+      onRetirer={rien}
+      onRemettre={rien}
+      onReessayer={rien}
+      onExporter={rien}
+      onAnnuler={rien}
+      onPartager={rien}
+      {...p}
+    />,
+  );
+const bouton = (html: string) => html.match(/<button class="iphone-cta"[^>]*>/)?.[0] ?? "";
+
+describe("le contrôle", () => {
+  it("n'offre pas d'exporter tant qu'il n'a rien rendu", () => {
+    expect(bouton(rendre({ report: null }))).toContain("disabled");
+  });
+
+  it("vert, il ouvre l'export et ne demande rien", () => {
+    const html = rendre();
+    expect(bouton(html)).not.toContain("disabled");
+    expect(html).not.toContain('type="checkbox"');
+    expect(html).toContain("2 planches");
+  });
+
+  it("une photo trop petite se nomme, se voit, se retire, et demande la case", () => {
+    const report = rapport({
+      defauts: [petite],
+      acquittement: [{ fichier: "interieur", page: 3, ppi: 180 }],
+    });
+    const html = rendre({ report });
+    expect(html).toContain("Planche 2");
+    expect(html).toMatch(/aria-label="Voir[^"]*[Pp]lanche 2/);
+    expect(html).toMatch(/aria-label="Retirer[^"]*[Pp]lanche 2/);
+    expect(bouton(html)).toContain("disabled");
+    expect(bouton(html)).toContain('aria-describedby="export-requis"');
+    expect(html).toMatch(/type="checkbox"[\s\S]*page 3/);
+    expect(bouton(rendre({ report, coche: true }))).not.toContain("disabled");
+  });
+
+  it("un refus grise l'export, et aucune case ne le lève", () => {
+    const refus = { ...petite, regle: "objet_pli", bloquant: true, src: undefined } as Defaut;
+    const html = rendre({ report: rapport({ ok: false, defauts: [refus] }), coche: true });
+    expect(html).toContain("Un défaut empêche l’export.");
+    expect(bouton(html)).toContain("disabled");
+    expect(html).not.toContain('type="checkbox"');
+  });
+
+  it("arrêté, il dit pourquoi et se relance", () => {
+    const html = rendre({ report: null, panne: { titre: "Panne", detail: "disque plein" } });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("disque plein");
+    expect(bouton(html)).not.toContain("disabled");
+    expect(html).toContain("Réessayer");
+  });
+
+  it("une photo retirée se remet", () => {
+    expect(rendre({ retiree: 4 })).toContain("Photo retirée de la planche 4.");
+    expect(rendre()).not.toContain("Remettre");
+  });
+});
+
+describe("le rendu et le fichier", () => {
+  it("montre sa progression, et ne s'annule qu'une fois", () => {
+    const html = rendre({ etape: { etape: "rendu", fait: 12, total: 48 } });
+    expect(html).toContain('aria-valuenow="25"');
+    expect(html).toContain("Annuler");
+    const annule = rendre({ etape: { etape: "rendu", fait: 12, total: 48, annule: true } });
+    expect(annule).toMatch(/<button[^>]*disabled/);
+  });
+
+  it("ne dit « parti » qu'une fois partagé", () => {
+    const exporte = { nom: "Corse.pdf", octets: 95_000_000, secondes: 0 };
+    const html = rendre({ etape: { etape: "pret", exporte, partage: false } });
+    expect(html).toContain("Corse.pdf");
+    expect(html).toContain("1 s");
+    expect(html).not.toContain("est parti");
+    expect(rendre({ etape: { etape: "pret", exporte, partage: true } })).toContain("est parti");
+  });
+});
+
+describe("la page rechargée par iOS", () => {
+  const stock = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+  };
+  it("retrouve l'album et le jeton, et oublie ce qu'on lui dit d'oublier", () => {
+    const s = stock();
+    retenirExport({ album: "/a", jeton: "j" }, s);
+    expect(relireExport(s)).toEqual({ album: "/a", jeton: "j" });
+    retenirExport(null, s);
+    expect(relireExport(s)).toBeNull();
+    s.setItem("iphone.export", "{");
+    expect(relireExport(s)).toBeNull();
+  });
+});
+
+describe("les phrases", () => {
+  it("ne renvoient jamais à un geste d'ordinateur", () => {
+    for (const langue of ["fr", "en"] as const) {
+      setLangue(langue);
+      for (const regle of ["police_desaccord", "fond_perdu", "resolution", "objet_pli"]) {
+        expect(phraseSurIphone({ ...petite, regle } as Defaut)).not.toMatch(
+          /\bMac\b|ordinateur|computer|clic|click|menu/i,
+        );
+      }
+    }
+  });
+  it("une annulation n'est pas une panne", () => {
+    expect(estAnnule("export annulé")).toBe(true);
+    expect(estAnnule(new Error("disque plein"))).toBe(false);
+  });
+});

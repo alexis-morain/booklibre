@@ -144,6 +144,7 @@ describe("la fiche de l'album", () => {
         erreur={null}
         onAlbums={() => {}}
         onFeuilleter={() => {}}
+        onExporter={() => {}}
         onPlanche={() => {}}
       />,
     );
