@@ -2145,7 +2145,6 @@ fn une_photo_neuve_ne_demande_rien() {
             modifier(&dir, "Rouvert");
             poser_a_la_place_de_a(&dir, "n-bis.jpg");
         }
-        assert!(!dir.join(crate::portable::CHANGEES).exists(), "{cas}");
         assert!(photos_a_confirmer(&dir).unwrap().is_empty(), "{cas}");
         assert!(matches!(
             c.mener(&dir, &suivi()).unwrap(),
@@ -2171,6 +2170,43 @@ fn une_photo_de_la_reserve_remplacee_retient_l_album() {
         Erreur::PhotosNonReconnues
     );
     confirmer_tout(&dir, &["r.jpg"]);
+}
+
+/// Une photo quitte l'album, puis y revient : une proposition choisie, un ⌘Z.
+/// La même ne demande rien ; une autre sous son nom retient l'album.
+#[test]
+fn une_photo_retiree_puis_remise_garde_son_empreinte() {
+    for (remplacee, connue) in [(false, true), (true, true), (true, false)] {
+        let (_, dir, photos, _) = album_ecrit(&format!("remise-{remplacee}-{connue}"));
+        let (f, m) = (Faux::default(), connecte());
+        if !connue {
+            // Montrée sans empreinte, et absente à l'ouverture.
+            let mut a: Value =
+                serde_json::from_str(&fs::read_to_string(dir.join("album.json")).unwrap()).unwrap();
+            a["photos"].as_object_mut().unwrap().remove("a.jpg");
+            fs::write(dir.join("album.json"), a.to_string()).unwrap();
+            fs::remove_file(photos.join("a.jpg")).unwrap();
+        }
+        let ouvert = crate::portable::lire(&dir).unwrap();
+        if remplacee {
+            fs::write(photos.join("a.jpg"), b"celle d'un autre").unwrap();
+        }
+        let mut sans = ouvert.clone();
+        sans.spreads.remove(0);
+        crate::build::write_album_json(&dir, &sans).unwrap();
+        // Une proposition copie sa réserve après l'album, et se rouvre.
+        mettre_en_reserve(&dir, "a.jpg", "b.jpg");
+        let mut remise = crate::portable::lire(&dir).unwrap();
+        remise.spreads = ouvert.spreads.clone();
+        crate::build::write_album_json(&dir, &remise).unwrap();
+        let r = client(&f, &m).mener(&dir, &suivi());
+        if remplacee {
+            assert_eq!(r.unwrap_err(), Erreur::PhotosNonReconnues, "{connue}");
+            confirmer_tout(&dir, &["a.jpg"]);
+        } else {
+            assert!(matches!(r.unwrap(), Issue::Envoye { .. }));
+        }
+    }
 }
 
 #[test]

@@ -785,7 +785,7 @@ pub fn lire_fichier(json: &Path) -> Result<Album> {
 pub fn preparer_ecriture(dir: &Path, album: &Album) -> Result<Album> {
     let mut a = album.clone();
     completer(dir, &mut a);
-    noter_ce_que_l_ecriture_grave(dir, &a);
+    noter_ce_que_l_ecriture_efface(dir, &a);
     if !a.root.is_empty() {
         ecrire_lieu(dir, &a.album_id, Path::new(&a.root))
             .context("lieu.json : la racine des photos n'a pas pu être écrite")?;
@@ -793,25 +793,27 @@ pub fn preparer_ecriture(dir: &Path, album: &Album) -> Result<Album> {
     Ok(a)
 }
 
-/// Une photo que l'album du disque montrait déjà sans empreinte, ou connaissait
-/// sous une autre, en reçoit une ici : [`Changees`] le retient. Toute écriture
-/// passe par là, celle de l'app, du serveur MCP et des migrations. Une photo
-/// que l'album ne montrait pas, elle, vient d'y être mise. `curation.json` ne se
-/// lit pas : une recomposition l'écrit avant l'album, il parle déjà du neuf.
-fn noter_ce_que_l_ecriture_grave(dir: &Path, neuf: &Album) {
+/// Ce que l'album du disque savait d'une photo, et que cette écriture remplace ou
+/// oublie : [`Changees`] le retient. Une photo retirée garde ainsi son empreinte
+/// si elle revient (annuler, choisir une proposition), et ne se redemande que si
+/// son fichier a changé. Toute écriture passe par là, celle de l'app, du serveur
+/// MCP et des migrations. Une photo que l'album ne montrait ni ne connaissait
+/// vient d'y être mise. `curation.json` ne se lit pas : une recomposition l'écrit
+/// avant l'album, il parle déjà du neuf.
+fn noter_ce_que_l_ecriture_efface(dir: &Path, neuf: &Album) {
     let Ok(avant) = lire_fichier(&dir.join("album.json")) else {
         return;
     };
-    let montrees = photos_montrees(&avant);
+    let mut sues = photos_montrees(&avant);
+    sues.extend(avant.photos.keys().cloned());
     noter_changees(
         dir,
-        neuf.photos
-            .iter()
-            .filter(|(src, sha)| match avant.photos.get(*src) {
-                Some(d_avant) => d_avant != *sha,
-                None => montrees.contains(*src),
-            })
-            .map(|(src, _)| (src, avant.photos.get(src).cloned())),
+        sues.iter()
+            .map(|src| (src, avant.photos.get(src)))
+            // Montrée sans empreinte, elle n'a jamais été reconnue : la retirer
+            // n'y change rien.
+            .filter(|(src, sha)| sha.is_none() || neuf.photos.get(*src) != *sha)
+            .map(|(src, sha)| (src, sha.cloned())),
     );
 }
 

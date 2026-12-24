@@ -38,7 +38,8 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
 - Une photo que la personne ajoute, ou qu'une recomposition fait entrer, ne se redemande
   pas : elle vient d'apparaître dans le livre, sous ses yeux. De même une photo de la
   réserve posée sur une page, sauf si l'album en connaissait l'empreinte et qu'elle a
-  changé.
+  changé. Une photo retirée de l'album laisse donc son empreinte dans
+  `photos-changees.json` : remise telle quelle, elle ne demande rien.
 - Un album d'un schéma d'avant ne se synchronise pas (`AlbumAncien`) : l'ouvrir dans l'app
   le migre.
 - Une seule synchro à la fois par dossier, entre processus aussi (`DejaEnCours`).
