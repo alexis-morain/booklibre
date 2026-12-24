@@ -1105,7 +1105,10 @@ fn recevoir_ne_remplace_pas_un_album() {
 fn les_photos_de_l_enveloppe_sont_celles_que_l_album_cite() {
     let (_, dir, _, _) = album_ecrit("citees");
     let mut a: Album = crate::portable::lire(&dir).unwrap();
-    a.reglages.insert("r.jpg".into(), Default::default());
+    a.reglages.insert(
+        "r.jpg".into(),
+        serde_json::from_value(json!({"expo": 0.5, "contraste": 0.0, "nb": false})).unwrap(),
+    );
     fs::remove_file(dir.join("curation.json")).unwrap();
     crate::portable::completer(&dir, &mut a);
     let e = enveloppe::preparer(&a).unwrap();

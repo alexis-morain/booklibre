@@ -557,6 +557,11 @@ impl Client<'_> {
     ) -> Res<Recu> {
         let v = self.album(id, version)?;
         let mut album = enveloppe::ouvrir(&v.envelope, id)?;
+        // Tous les noms avant le premier octet : une réponse dangereuse ne
+        // laisse rien derrière elle.
+        for src in album.photos.keys() {
+            verifier_nom(src)?;
+        }
         let empreinte = enveloppe::preparer(&album)?.empreinte;
         let mut recu = Recu {
             version: v.version,
@@ -584,11 +589,6 @@ impl Client<'_> {
         recu: &mut Recu,
         suivi: &Suivi,
     ) -> Res<BTreeMap<String, String>> {
-        // Tous les noms avant le premier octet : une réponse dangereuse ne
-        // laisse rien derrière elle.
-        for src in photos.keys() {
-            verifier_nom(src)?;
-        }
         let mut noms = BTreeMap::new();
         let mut a_prendre: Vec<(String, String)> = Vec::new();
         for (src, sha) in photos {

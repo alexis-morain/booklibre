@@ -15,6 +15,7 @@ pub(super) fn montrees(a: &Album) -> BTreeSet<String> {
     let mut s = BTreeSet::new();
     let mut copie = a.clone();
     copie.reglages.clear();
+    copie.photos.clear();
     renommer(&mut copie, &mut |src| {
         s.insert(src.to_string());
         None
