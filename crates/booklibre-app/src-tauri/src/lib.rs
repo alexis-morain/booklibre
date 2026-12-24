@@ -9,6 +9,8 @@ mod apercu;
 #[cfg(target_os = "ios")]
 mod arrivage;
 mod commande;
+#[cfg(target_os = "ios")]
+mod export_ios;
 mod photos;
 // Le pont et le serveur MCP n'existent que sur ordinateur (i2) : sur
 // l'iPhone, aucune IA ne lance l'app en serveur.
@@ -3594,6 +3596,12 @@ pub fn run() {
             arrivage::orientation,
             #[cfg(target_os = "ios")]
             arrivage::arrivage_abandonner,
+            #[cfg(target_os = "ios")]
+            export_ios::export_iphone,
+            #[cfg(target_os = "ios")]
+            export_ios::export_iphone_reprendre,
+            #[cfg(target_os = "ios")]
+            export_ios::export_iphone_partager,
             voyage_chiffres,
             originaux_etat,
             originaux_remplacer,
