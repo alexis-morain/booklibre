@@ -47,6 +47,7 @@ import { type Onglet, OngletsIphone } from "./OngletsIphone";
 import { badgesDe, useReleve } from "./photos";
 import { MiniCouverture, MiniSpread } from "./PlanchesView";
 import { buildStage } from "./progression";
+import { largeurCollee } from "./scene";
 import type { Theme } from "./theme";
 import { nomDuTheme } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
@@ -58,6 +59,7 @@ const ANNONCE_MS = 5000;
 export function Ecran({
   gauche,
   titre,
+  titreRepete,
   droite,
   bas,
   onglets,
@@ -65,6 +67,8 @@ export function Ecran({
 }: {
   gauche?: ReactNode;
   titre?: string;
+  /** La barre redit le titre du corps, sorti par le haut : VoiceOver l'a déjà. */
+  titreRepete?: boolean;
   droite?: ReactNode;
   bas?: ReactNode;
   /** La barre d'onglets, au premier niveau seulement. */
@@ -75,7 +79,11 @@ export function Ecran({
     <main className={"iphone-ecran" + (onglets ? " a-onglets" : "")}>
       <header className="iphone-nav">
         {gauche}
-        {titre && <span className="iphone-nav-titre">{titre}</span>}
+        {titre && (
+          <span className="iphone-nav-titre" dir="auto" aria-hidden={titreRepete || undefined}>
+            {titre}
+          </span>
+        )}
         {droite && <span className="iphone-nav-fin">{droite}</span>}
       </header>
       <div className="iphone-corps">{children}</div>
@@ -99,9 +107,23 @@ export function Retour({ vers, onRetour }: { vers: string; onRetour: () => void 
 
 /** Le titre d'un écran qui en remplace un autre : il prend le focus, sans quoi
  *  VoiceOver resterait sur un bouton disparu. */
-function Titre({ children }: { children: ReactNode }) {
+function Titre({
+  children,
+  onVisible,
+}: {
+  children: ReactNode;
+  /** Le titre entre dans le corps qui défile, ou en sort. */
+  onVisible?: (visible: boolean) => void;
+}) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => ref.current?.focus(), []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !onVisible) return;
+    const io = new IntersectionObserver((es) => onVisible(es[es.length - 1].isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [onVisible]);
   return (
     <h1 ref={ref} tabIndex={-1} className="iphone-titre" dir="auto">
       {children}
@@ -298,7 +320,7 @@ export function Composition({
       <Titre>{titre}</Titre>
       <p className="iphone-doux iphone-sous">
         {sousTitre && `${sousTitre}.`}
-        {photos !== null && ` ${t(estDate ? "iphone.titre.note" : "iphone.titre.note.defaut")}`}
+        {photos !== null && estDate && ` ${t("iphone.titre.note")}`}
       </p>
       <Jauge pct={pct} libelle={label.charAt(0).toUpperCase() + label.slice(1)} />
       <ul className="iphone-faits">
@@ -517,9 +539,7 @@ export function IphoneAccueil({
         }
       >
         <Titre>{t("iphone.livre")}</Titre>
-        <p className="iphone-doux iphone-sous">
-          {phraseArrivage(arrivage)} {t("iphone.apres")}
-        </p>
+        <p className="iphone-doux iphone-sous">{phraseArrivage(arrivage)}</p>
         {erreur}
         <Absentes echecs={echecs} />
         <h2 className="iphone-section">{t("iphone.format")}</h2>
@@ -632,6 +652,7 @@ export function IphoneAlbum({
   album,
   dir,
   secondes,
+  profil,
   erreur,
   onAlbums,
   onFeuilleter,
@@ -641,6 +662,9 @@ export function IphoneAlbum({
   /** Son dossier : la couverture est celle de l'accueil, rendue par le moteur. */
   dir: string;
   secondes: number | null;
+  /** L'imprimeur : chez qui relie page par page, la première page de gauche
+   *  est collée dans la couverture. */
+  profil: { pages_simples: boolean } | null;
   erreur: ReactNode;
   onAlbums: () => void;
   onFeuilleter: () => void;
@@ -662,6 +686,12 @@ export function IphoneAlbum({
       vivant = false;
     };
   }, [dir, album]);
+  const [titreVu, setTitreVu] = useState(true);
+  const couverture = ligne ? (
+    <Couverture ligne={ligne} />
+  ) : ligne === null ? (
+    <MiniCouverture album={album} />
+  ) : null;
   // Les alertes que le relevé sait sans lire de pixels : trop petite, floue.
   const aVoir = album.spreads.map((s) => {
     const rects = slotsFor(s.template, s.slots.length, geom);
@@ -674,18 +704,16 @@ export function IphoneAlbum({
   return (
     <Ecran
       gauche={<Retour vers={t("iphone.albums")} onRetour={onAlbums} />}
+      titre={titreVu ? undefined : album.title}
+      titreRepete
     >
       {erreur}
       <div className="iphone-album-tete">
         <div className="iphone-couverture" aria-hidden="true">
-          {ligne ? (
-            <Couverture ligne={ligne} />
-          ) : ligne === null ? (
-            <MiniCouverture album={album} />
-          ) : null}
+          {couverture}
         </div>
         <div className="iphone-album-infos">
-          <Titre>{album.title}</Titre>
+          <Titre onVisible={setTitreVu}>{album.title}</Titre>
           <p className="iphone-doux">
             {formatDe(album)}
             {" · "}
@@ -708,15 +736,34 @@ export function IphoneAlbum({
         </p>
       )}
       <ul className="iphone-planches" aria-label={t("iphone.planches")}>
+        <li>
+          <button
+            onClick={onFeuilleter}
+            aria-label={t("iphone.lire.couverture.nom", { titre: album.title })}
+          >
+            <span
+              className="iphone-planche-couv"
+              style={{ aspectRatio: `${geom.w} / ${geom.h}` }}
+              aria-hidden="true"
+            >
+              {couverture}
+            </span>
+          </button>
+        </li>
         {album.spreads.map((s, i) => {
           const nom = s.caption
             ? t("iphone.planche.chapitre", { n: i + 1, chapitre: s.caption })
             : t("iphone.planche", { n: i + 1 });
           const voir = aVoir[i] > 0 ? t("iphone.avoir", { n: aVoir[i] }) : null;
           return (
-            <li key={i}>
+            <li key={i} className={(s.text?.length ?? 0) > TEXTE_LONG ? "texte-long" : undefined}>
               <button onClick={() => onPlanche(i)} aria-label={voir ? `${nom}, ${voir}` : nom}>
-                <MiniSpread album={album} spread={s} onSombre={RIEN} />
+                <MiniSpread
+                  album={album}
+                  spread={s}
+                  onSombre={RIEN}
+                  colleeMm={largeurCollee(i, profil, geom)}
+                />
                 {(s.caption || voir) && (
                   <span className="iphone-planche-tags">
                     {s.caption && <span className="tag chap">{s.caption}</span>}
@@ -733,6 +780,10 @@ export function IphoneAlbum({
 }
 
 const RIEN = () => {};
+
+/** Au-delà, une page de texte (le colophon) ne tient plus dans sa vignette au
+ *  corps du faux-titre : elle se dessine entière, en petit. */
+const TEXTE_LONG = 80;
 
 /** Le nom court du format d'un album, ou sa taille. */
 const formatDe = (album: Album) => formatParTaille([album.trim_mm.w, album.trim_mm.h]);
