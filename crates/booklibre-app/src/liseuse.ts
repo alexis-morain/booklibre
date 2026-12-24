@@ -52,6 +52,14 @@ export function numeroDePage(lieu: Lieu): number {
   return lieu.planche * 2 + (lieu.cote === "droite" ? 1 : 0);
 }
 
+/** Les numéros des pages qu'on a sous les yeux : une debout, deux couché. La
+ *  première planche n'en a qu'une, sa gauche est collée à la couverture. */
+export function pagesVues(lieu: Lieu, debout: boolean): [number] | [number, number] {
+  const n = numeroDePage(lieu);
+  if (debout || lieu.planche === 0) return [n];
+  return [lieu.planche * 2, lieu.planche * 2 + 1];
+}
+
 /** Au-delà de ce déplacement (en part de la largeur) ou de cette vitesse (en
  *  points par milliseconde), le balayage tourne ; en deçà, la page revient. */
 export const PART_DU_TOUR = 0.35;

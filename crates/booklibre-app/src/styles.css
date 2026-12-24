@@ -7877,6 +7877,10 @@ html.iphone {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Agrandie, la page passe sous l'étiquette : elle se tait le temps du zoom. */
+.liseuse-table[data-zoom] .liseuse-chapitre {
+  visibility: hidden;
+}
 .liseuse-regle {
   flex: none;
   position: relative;
@@ -7949,8 +7953,14 @@ html.iphone {
   line-height: 1.25;
   text-align: right;
 }
-.liseuse-ou > * {
+.liseuse-ou > :not(.sr-seul) {
   display: block;
+}
+/* « 112–113 » dépasse la colonne : il passe à la ligne après le tiret. */
+.couchee .liseuse-ou > strong {
+  max-width: min(3.4rem, 84px);
+  margin-left: auto;
+  white-space: normal;
 }
 /* La règle s'efface, son réglage reste à VoiceOver. */
 .couchee .liseuse-regle {

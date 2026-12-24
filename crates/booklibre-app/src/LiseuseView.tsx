@@ -18,6 +18,7 @@ import {
   SANS_ZOOM,
   lieuVu,
   numeroDePage,
+  pagesVues,
   pasDuBalayage,
   rangDe,
   rangSurLaRegle,
@@ -48,10 +49,11 @@ export function decrirePage(album: Album, lieu: Lieu, debout: boolean): string {
   if (lieu.planche < 0) return t("iphone.lire.couverture.nom", { titre: album.title });
   const g = spreadGeometry(album);
   const planche = album.spreads[lieu.planche];
+  const [n, suivante] = pagesVues(lieu, debout);
   const mots: string[] = [
-    debout
-      ? t("iphone.lire.page.nom", { n: numeroDePage(lieu) })
-      : t("iphone.lire.planche.nom", { n: lieu.planche + 1, total: album.spreads.length }),
+    suivante === undefined
+      ? t("iphone.lire.page.nom", { n })
+      : t("iphone.lire.pages.nom", { a: n, b: suivante }),
   ];
   const chapitre = chapitreDe(chapitres(album), lieu.planche);
   if (chapitre) mots.push(chapitre.titre);
@@ -250,6 +252,9 @@ export function Liseuse({
   const peindre = useCallback(() => {
     const { pos, e, x, y } = valeurs.current;
     if (rail.current) rail.current.style.transform = `translate3d(${-pos}px,0,0)`;
+    // L'étiquette du chapitre et la page agrandie se partageraient la place :
+    // `data-zoom` efface l'étiquette le temps du zoom.
+    table.current?.toggleAttribute("data-zoom", e > 1.01);
     const feuille = rail.current?.querySelector<HTMLElement>("[data-courante]");
     if (feuille) {
       feuille.style.transform = e === 1 ? "" : `translate3d(${x}px,${y}px,0) scale(${e})`;
@@ -534,14 +539,15 @@ export function Liseuse({
 
   // ---- ce qui se dit -------------------------------------------------------
   const total = numeroDePage({ planche: album.spreads.length - 1, cote: "droite" });
+  // Debout comme couché, on compte des pages : deux unités pour un même livre
+  // feraient deux longueurs.
+  const [n, suivante] = pagesVues(lieu, debout);
   const ou =
     lieu.planche < 0
       ? t("iphone.lire.couverture")
-      : debout
-        ? t("iphone.lire.page", { n: numeroDePage(lieu), total })
-        : t("iphone.lire.planche", { n: lieu.planche + 1, total: album.spreads.length });
-  // Couché, le nombre se lit au-dessus de son total (3c).
-  const [nombre, ...surTotal] = ou.split(" ");
+      : suivante === undefined
+        ? t("iphone.lire.page", { n, total })
+        : t("iphone.lire.pages", { a: n, b: suivante, total });
   // VoiceOver part de l'endroit lu, pas d'un bouton disparu avec la fiche.
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => titre.current?.focus({ preventScroll: true }), []);
@@ -653,7 +659,19 @@ export function Liseuse({
             ou
           ) : (
             <>
-              <strong>{nombre}</strong> <span>{surTotal.join(" ")}</span>
+              {/* Couché, la colonne est étroite : les nombres au-dessus de leur
+                  total (3c), la phrase entière pour VoiceOver. */}
+              <span className="sr-seul">{ou}</span>
+              <strong aria-hidden="true">
+                {n}
+                {suivante !== undefined && (
+                  <>
+                    –<wbr />
+                    {suivante}
+                  </>
+                )}
+              </strong>
+              <span aria-hidden="true">{t("iphone.lire.surtotal", { total })}</span>
             </>
           )}
         </h1>
