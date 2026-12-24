@@ -3366,15 +3366,36 @@ fn resolve_album_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Refuse un dossier d'album qui en contient un autre : la suppression les
+/// emporterait tous les deux, et la liste n'en montre qu'un.
+fn refuser_albums_dedans(dir: &Path) -> Result<(), String> {
+    match booklibre_core::arrivage::albums_dedans(dir) {
+        Ok(0) => Ok(()),
+        Ok(1) => Err(
+            "Un autre album est rangé dans le dossier de celui-ci. Sortez-le d’abord, puis recommencez."
+                .into(),
+        ),
+        Ok(n) => Err(format!(
+            "{n} autres albums sont rangés dans le dossier de celui-ci. Sortez-les d’abord, puis recommencez."
+        )),
+        Err(e) => Err(format!(
+            "Le dossier de cet album ne se lit pas en entier, il n’a pas été supprimé : {e}"
+        )),
+    }
+}
+
 /// Delete one album folder: the composition, its preview PDF and its cache.
 /// The photos it was composed from are not touched and cannot be, the folder
 /// this removes is the app's own.
 #[tauri::command]
-fn delete_album(
+async fn delete_album(
     app: tauri::AppHandle,
     id: String,
     state: State<'_, AppState>,
 ) -> Result<u64, String> {
+    // Rien ne s'efface sous une composition en cours.
+    #[cfg(target_os = "ios")]
+    let _composition = arrivage::COMPOSITION.lock().await;
     let dir = resolve_album_dir(&albums_dir(&app)?, &id)?;
     {
         let guard = state.open.lock().unwrap();
@@ -3388,6 +3409,7 @@ fn delete_album(
             }
         }
     }
+    refuser_albums_dedans(&dir)?;
     let freed = dir_size(&dir);
     std::fs::remove_dir_all(&dir).map_err(|e| format!("suppression de {id} : {e}"))?;
     booklibre_core::log::line(&format!("album supprimé, {freed} octets libérés"));
@@ -4401,6 +4423,21 @@ mod tests {
         let err = resolve_album_dir(&root, "piege").expect_err("le lien doit être refusé");
         assert!(err.contains("hors du dossier de données"), "{err}");
         assert!(base.join("photos-de-la-famille").is_dir());
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    /// Le panneau Stockage n'emporte jamais un album rangé dans un autre.
+    #[test]
+    fn le_stockage_refuse_un_album_qui_en_contient_un_autre() {
+        let base = albums_root("imbrique");
+        let dessus = base.join("albums/corse-2013-abcd1234");
+        std::fs::write(dessus.join("album.json"), "{}").unwrap();
+        assert_eq!(refuser_albums_dedans(&dessus), Ok(()));
+        let dedans = dessus.join("ranges/deux");
+        std::fs::create_dir_all(&dedans).unwrap();
+        std::fs::write(dedans.join("album.json"), "{}").unwrap();
+        let refus = refuser_albums_dedans(&dessus).expect_err("il en contient un autre");
+        assert!(refus.contains("Un autre album"), "{refus}");
         std::fs::remove_dir_all(&base).ok();
     }
 

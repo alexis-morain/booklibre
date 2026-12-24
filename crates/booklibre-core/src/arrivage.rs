@@ -406,12 +406,20 @@ pub fn copies_de(base: &Path, albums: &Path, album: &Path) -> Option<PathBuf> {
 
 /// Combien d'autres albums sont rangés dans le dossier de `album`. L'app
 /// Fichiers permet de glisser un album dans un autre, et la liste ne montre
-/// alors que celui du dessus.
+/// alors que celui du dessus. Un lien symbolique ne compte pas : effacer le
+/// dossier ôte le lien, jamais l'album qu'il désigne.
 pub fn albums_dedans(album: &Path) -> io::Result<usize> {
     Ok(tous_les_albums(album)?
         .iter()
-        .filter(|p| p.as_path() != album)
+        .filter(|p| p.as_path() != album && !passe_par_un_lien(album, p))
         .count())
+}
+
+/// Vrai si l'un des dossiers entre `album` (exclu) et `dedans` (compris), ou
+/// son `album.json`, est un lien symbolique.
+fn passe_par_un_lien(album: &Path, dedans: &Path) -> bool {
+    let lien = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.is_symlink());
+    lien(&dedans.join("album.json")) || dedans.ancestors().take_while(|p| *p != album).any(lien)
 }
 
 /// Efface l'album `album`, et ses copies de photos si plus rien n'y puise
@@ -593,7 +601,7 @@ mod tests {
         let corps = serde_json::json!({ "root": copies }).to_string();
         fs::write(dessus.join("album.json"), &corps).unwrap();
         fs::write(dedans.join("album.json"), &corps).unwrap();
-        let mesure = || crate::accueil::effacement(&b.photos(), &b.albums(), &dessus);
+        let mesure = || crate::accueil::effacement(&b.photos(), &b.albums(), &dessus).unwrap();
 
         assert_eq!(mesure().dedans, 1);
         assert!(supprimer(&b.photos(), &b.albums(), &dessus).is_err());
@@ -607,6 +615,52 @@ mod tests {
         assert!(supprimer(&b.photos(), &b.albums(), &dessus).is_ok());
         assert!(!dessus.exists());
         assert!(b.albums().join("deux/album.json").is_file());
+    }
+
+    /// Un lien vers un autre album n'est pas un album rangé là : la
+    /// suppression passe, ôte le lien, et laisse l'album qu'il désigne.
+    #[cfg(unix)]
+    #[test]
+    fn un_lien_vers_un_autre_album_ne_retient_pas_la_suppression() {
+        let b = Bac::neuf("lien-voisin");
+        let corps = serde_json::json!({ "root": b.photos().join("rien") }).to_string();
+        let (un, deux) = (b.albums().join("un"), b.albums().join("deux"));
+        for d in [&un, &deux] {
+            fs::create_dir_all(d).unwrap();
+            fs::write(d.join("album.json"), &corps).unwrap();
+        }
+        std::os::unix::fs::symlink(&deux, un.join("voisin")).unwrap();
+
+        assert_eq!(albums_dedans(&un).unwrap(), 0);
+        supprimer(&b.photos(), &b.albums(), &un).unwrap();
+        assert!(!un.exists());
+        assert_eq!(fs::read_to_string(deux.join("album.json")).unwrap(), corps);
+    }
+
+    /// Un sous-dossier illisible peut cacher un album : ni l'annonce ni la
+    /// suppression ne font comme s'il était vide.
+    #[cfg(unix)]
+    #[test]
+    fn un_sous_dossier_illisible_arrete_la_suppression() {
+        use std::os::unix::fs::PermissionsExt;
+        let b = Bac::neuf("illisible-dedans");
+        let un = b.albums().join("un");
+        let ferme = un.join("ferme");
+        fs::create_dir_all(&ferme).unwrap();
+        fs::write(un.join("album.json"), "{}").unwrap();
+        fs::set_permissions(&ferme, fs::Permissions::from_mode(0o000)).unwrap();
+        // Root lit tout : rien à prouver sous ce compte.
+        let mure = fs::read_dir(&ferme).is_err();
+        let annonce = crate::accueil::effacement(&b.photos(), &b.albums(), &un);
+        let ote = supprimer(&b.photos(), &b.albums(), &un);
+        if un.exists() {
+            fs::set_permissions(&ferme, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        if mure {
+            assert!(annonce.is_err());
+            assert!(ote.is_err());
+            assert!(un.join("album.json").is_file());
+        }
     }
 
     /// Ce que la personne a déposé dans le dossier par l'app Fichiers reste,
@@ -642,7 +696,7 @@ mod tests {
             fs::create_dir_all(&album).unwrap();
             let corps = serde_json::json!({ "root": d });
             fs::write(album.join("album.json"), corps.to_string()).unwrap();
-            let e = crate::accueil::effacement(&b.photos(), &b.albums(), &album);
+            let e = crate::accueil::effacement(&b.photos(), &b.albums(), &album).unwrap();
             assert_eq!(e.copies, 1);
             if par_balayage {
                 fs::remove_dir_all(&album).unwrap();
