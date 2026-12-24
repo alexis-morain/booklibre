@@ -8411,9 +8411,23 @@ html.iphone {
 }
 .couchee .liseuse-retoucher {
   position: absolute;
-  top: 56px;
+  /* Le coin du bas : à côté du livre, le mot est plus large que la colonne. */
+  position: fixed;
+  bottom: 0;
   left: calc(var(--marge-g) - 12px);
   font-size: min(0.88rem, 15px);
+}
+@container (max-width: 15.8rem) {
+  /* Fermer et Retoucher en haut, le numéro sous eux, entier. */
+  .liseuse:not(.couchee) .liseuse-haut:has(.liseuse-retoucher) > .liseuse-ou {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  .liseuse:not(.couchee) .liseuse-retoucher {
+    grid-row: 1;
+    grid-column: 3;
+  }
 }
 .iphone-retouche {
   height: 100%;
@@ -8657,14 +8671,14 @@ html.iphone {
 }
 .iphone-feuille .raccourcis-head h2 {
   min-width: 0;
-  font-size: 1rem;
+  font-size: min(1rem, 28px);
   overflow-wrap: anywhere;
 }
 .iphone-feuille .raccourcis-head button {
   flex: none;
   min-width: 44px;
   min-height: 44px;
-  font-size: 1rem;
+  font-size: min(1rem, 28px);
 }
 .iphone-feuille p {
   margin: 0 0 12px;
@@ -8827,6 +8841,10 @@ html.iphone {
   margin: 0 0 12px;
   text-align: center;
 }
+/* Trois mots sur une ligne : la barre plafonne, comme celle d'iOS. */
+.iphone-recadrage .iphone-nav {
+  font-size: min(1rem, 24px);
+}
 .iphone-recadrage-boutons {
   display: flex;
   gap: 12px;
@@ -8840,6 +8858,24 @@ html.iphone {
 }
 /* AX1 et au-delà. */
 @container (max-width: 15.8rem) {
+  /* La photo d'abord : l'aide et les boutons défilent sous elle. */
+  .iphone-recadrage .iphone-bas {
+    max-height: 48%;
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
+  .iphone-recadrage-bas {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 12px;
+  }
+  .iphone-recadrage-bas p {
+    margin: 0;
+  }
+  /* En colonne, un bouton garde la hauteur de ses deux lignes. */
+  .iphone-recadrage-boutons button {
+    flex: none;
+  }
   .iphone-lignes > div,
   .iphone-recadrage-boutons {
     flex-direction: column;

@@ -629,6 +629,13 @@ function Planche({
     height: pc(r.h, geom.h),
   });
 
+  // Changer de planche ou permuter depuis le bas de l'écran remonte à la
+  // planche. Des accolades : un moteur récent rend une promesse, que React
+  // prendrait pour un nettoyage.
+  useEffect(() => {
+    boite.current?.scrollIntoView({ block: "nearest" });
+  }, [cibles]);
+
   return (
     <div className="iphone-retouche-table">
       <div
@@ -699,10 +706,14 @@ function Ruban({
 }) {
   const geom = spreadGeometry(album);
   const ici = useRef<HTMLButtonElement>(null);
-  // Des accolades : un moteur récent rend une promesse, que React prendrait
-  // pour un nettoyage.
+  // Le ruban seul défile : `scrollIntoView` emporterait aussi l'écran, et la
+  // planche sortirait de la vue en très grand texte.
   useEffect(() => {
-    ici.current?.scrollIntoView({ inline: "center", block: "nearest" });
+    const b = ici.current;
+    const ruban = b?.closest("ul");
+    if (!b || !ruban) return;
+    const [r, u] = [b.getBoundingClientRect(), ruban.getBoundingClientRect()];
+    ruban.scrollLeft += r.left + r.width / 2 - (u.left + u.width / 2);
   }, []);
   return (
     <ul className="iphone-ruban" aria-label={t("iphone.planches")}>

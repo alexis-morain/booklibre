@@ -102,6 +102,8 @@ export const jusqua = async (expression, quoi) => {
 export const SENS = {
   portrait: { l: 393, h: 852, type: "portraitPrimary", angle: 0, haut: 59, bas: 34, cote: 0 },
   gauche: { l: 852, h: 393, type: "landscapePrimary", angle: 90, haut: 0, bas: 21, cote: 59 },
+  // Un iPhone SE : ni encoche, ni barre d'accueil.
+  petit: { l: 375, h: 667, type: "portraitPrimary", angle: 0, haut: 20, bas: 0, cote: 0 },
   droit: { l: 852, h: 393, type: "landscapeSecondary", angle: 270, haut: 0, bas: 21, cote: 59 },
 };
 export const tourner = async (nom) => {
@@ -146,14 +148,23 @@ export const capturer = async (nom) => {
   writeFileSync(join(CAPTURES, nom.replaceAll(" ", "-") + ".jpg"), Buffer.from(data, "base64"));
 };
 
+let corpsPose = null;
 /** L'app, comme un iPhone tenu debout l'ouvre. */
-export const ouvrirIphone = async () => {
+export const ouvrirIphone = async ({ sens = "portrait", langue = "fr-FR", corps = 17 } = {}) => {
+  // Le corps qu'iOS donne à `-apple-system-body` : 17 d'usine, 28 en AX1,
+  // 40 en AX3. Chromium ne connaît pas cette police.
+  if (corpsPose) await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier: corpsPose });
+  corpsPose = (
+    await cdp("Page.addScriptToEvaluateOnNewDocument", {
+      source: `document.addEventListener("DOMContentLoaded",()=>document.documentElement.style.setProperty("font-size","${corps}px","important"))`,
+    })
+  ).identifier;
   await cdp("Emulation.setUserAgentOverride", {
     userAgent:
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
-    acceptLanguage: "fr-FR",
+    acceptLanguage: langue,
   });
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await tourner("portrait");
+  await tourner(sens);
   await cdp("Page.navigate", { url: URL_APP });
 };

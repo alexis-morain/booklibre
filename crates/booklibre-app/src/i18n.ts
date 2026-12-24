@@ -1729,7 +1729,7 @@ export const FR = {
   "retouche.fait.retirer": "Photo retirée.",
   "retouche.permuter.consigne": "Touchez la photo qui prendra sa place",
   "retouche.permuter.ruban":
-    "Pour aller chercher une photo sur une autre planche, faites défiler les planches ci-dessous",
+    "Pour aller chercher une photo sur une autre planche, faites défiler les planches en dessous",
   "retouche.permuter.source": "{photo}, celle que vous déplacez. Toucher pour arrêter.",
   "retouche.permuter.cible": "Permuter avec : {photo}, planche {planche}",
   "retouche.recadrer.aide":
@@ -1768,7 +1768,7 @@ export const FR = {
   "retouche.retirer": "Retirer de la planche",
   "retouche.retirer.planche": "La planche, vide, part aussi.",
   "retouche.planche.partie": "La planche, vide, est partie aussi.",
-  "retouche.retirer.note": "La photo reste disponible dans « Remplacer… ».",
+  "retouche.retirer.note": "La photo reste disponible dans « Remplacer… ».",
   "retouche.ligne.chapitre": "Chapitre",
   "retouche.ligne.aucun": "aucun",
   "retouche.ligne.etat": "État",
