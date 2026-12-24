@@ -90,8 +90,8 @@ export const lire = async (expression) => {
     throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
   return r.result.value;
 };
-export const jusqua = async (expression, quoi) => {
-  for (let i = 0; i < 300; i++) {
+export const jusqua = async (expression, quoi, s = 60) => {
+  for (let i = 0; i < s * 5; i++) {
     if (await lire(expression)) return;
     await attendre(200);
   }
