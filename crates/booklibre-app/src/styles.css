@@ -8623,3 +8623,11 @@ html.iphone {
 .iphone-suivi .jalon:not(.atteint) .jalon-point {
   border-color: var(--field-border);
 }
+
+/* Un appui un peu long sur un bouton sélectionnait son texte au lieu d'agir. */
+.iphone-ecran button,
+.iphone-suppr button {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
