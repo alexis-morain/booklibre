@@ -59,6 +59,7 @@ pub mod scan;
 pub mod scene;
 pub mod sticker;
 pub mod survol;
+pub mod sync;
 pub mod tarifs;
 pub mod theme;
 pub mod thumb;

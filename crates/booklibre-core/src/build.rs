@@ -2370,7 +2370,7 @@ pub(crate) fn vignette_de(
 /// `.cache/thumbs`. Written next to album.json so the folder travels whole.
 /// Discarded photos are indexed too: the sorting view shows what was set
 /// aside, and their thumbnails already exist from the analysis pass.
-fn write_thumb_index(
+pub(crate) fn write_thumb_index(
     album: &model::Album,
     discards: &[model::Discard],
     root: &Path,

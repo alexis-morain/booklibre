@@ -42,4 +42,11 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_Security",
     "Win32_Security_Authorization",
+    # Le jeton de la synchro (`sync::coffre`) : le gestionnaire d'identifiants.
+    "Win32_Security_Credentials",
 ] }
+
+# Le trousseau du système, pour le jeton de la synchro (`sync::coffre`). Déjà
+# dans le Cargo.lock (3.7, MIT OR Apache-2.0) : aucune licence neuve.
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+security-framework = "3.7"
