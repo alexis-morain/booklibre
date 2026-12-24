@@ -45,6 +45,8 @@ export type Dump = {
     place: number;
     lignes: [string, number, number][];
   }[];
+  /** `cover::corps_premiere` : texte, corps à 210 mm, corps imprimé. */
+  premiere_samples: [string, number, number][];
   /** `colophon::pose` : descente, largeur, puis ancre et échelle. */
   colophon_samples: [number, number, number, number, number][];
   /** Le repli d'un bloc libre sous la mesure synthétique. Là pour la même

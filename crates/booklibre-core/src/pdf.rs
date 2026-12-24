@@ -848,6 +848,9 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "garde_apres_titre_mm": crate::garde::APRES_TITRE_MM,
         "titre_max": crate::garde::TITRE_MAX,
         "spine_text_min_mm": crate::cover::SPINE_TEXT_MIN_MM,
+        "title_pt_at_210": crate::cover::TITLE_PT_AT_210,
+        "subtitle_pt_at_210": crate::cover::SUBTITLE_PT_AT_210,
+        "title_inset": crate::cover::TITLE_INSET,
         "back_text_pt_at_210": crate::cover::BACK_TEXT_PT_AT_210,
         "grammage_reference": crate::printer::GRAMMAGE_REFERENCE,
         "grammage_defaut": crate::printer::GRAMMAGE_DEFAUT,
@@ -873,6 +876,25 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
                 .map(|l| serde_json::json!([l.texte, l.taille_pt, l.dy_mm]))
                 .collect();
         serde_json::json!({ "texte": text, "place": place, "lignes": lignes })
+    })
+    .collect();
+
+    // Le corps des lignes de la première : une qui tient, deux qui débordent.
+    let premiere_samples: Vec<serde_json::Value> = [
+        ("Corse", crate::cover::TITLE_PT_AT_210),
+        (
+            "Un titre de soixante signes qui ne tient pas sur une page",
+            crate::cover::TITLE_PT_AT_210,
+        ),
+        (
+            "Un sous-titre bien trop long pour la page, avec les prénoms de toute la bande",
+            crate::cover::SUBTITLE_PT_AT_210,
+        ),
+    ]
+    .iter()
+    .map(|&(texte, pt)| {
+        let corps = crate::cover::corps_premiere(pt, album.trim_mm.w, |t| garde_mesure(texte, t));
+        serde_json::json!([texte, pt, corps])
     })
     .collect();
 
@@ -1085,6 +1107,7 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "constantes": constantes,
         "garde_samples": garde_samples,
         "colophon_samples": colophon_samples,
+        "premiere_samples": premiere_samples,
         "libre_samples": libre_samples,
         "quatrieme_samples": quatrieme_samples,
         // La boîte de contenu de chaque page. L'éditeur y pose un bloc libre

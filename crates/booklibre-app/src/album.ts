@@ -520,6 +520,25 @@ export function colophonPose(
   return { at: { x, y: g.h - bas }, echelle };
 }
 
+/** La première de couverture (hydraté) : les corps à 210 mm de large, et le
+ *  retrait du bloc de titre en part de la page. */
+export let TITLE_PT_AT_210 = 26;
+export let SUBTITLE_PT_AT_210 = 12;
+export let TITLE_INSET = 0.09;
+
+/** Le corps, en millimètres, d'une ligne de la première : le miroir de
+ *  `cover::corps_premiere`. `mesure` rend sa largeur à un corps donné. */
+export function corpsPremiere(
+  ptAt210: number,
+  trimW: number,
+  mesure: (sizeMm: number) => number,
+): number {
+  const mm = ptAt210 * PT_MM * (trimW / 210);
+  const large = mesure(mm);
+  const place = trimW * (1 - 2 * TITLE_INSET);
+  return large <= place ? mm : (mm * place) / large;
+}
+
 /** The half-title spread: two sizes on one page, so it carries its own
  *  layout (`gardeLayout`), the algorithm pinned by the dump's samples. */
 export const GARDE_TEMPLATE = "garde";
@@ -732,6 +751,9 @@ onGeometrie((d) => {
   COLOPHON_SIZE_MM = c.colophon_size_mm;
   COLOPHON_LEADING_MM = c.colophon_leading_mm;
   COLOPHON_MARGE_MM = c.colophon_marge_mm;
+  TITLE_PT_AT_210 = c.title_pt_at_210;
+  SUBTITLE_PT_AT_210 = c.subtitle_pt_at_210;
+  TITLE_INSET = c.title_inset;
   GARDE_TITRE_MM = c.garde_titre_mm;
   GARDE_TITRE_MIN_MM = c.garde_titre_min_mm;
   GARDE_LIGNE_MM = c.garde_ligne_mm;

@@ -16,11 +16,13 @@ import {
   captionAnchor,
   CAPTION_SIZE_MM,
   colophonPose,
+  corpsPremiere,
   coverSheet,
   surfacePhotoCouverture,
   cropWindow,
   gardeLayout,
   PHOTO_CAPTION_SIZE_MM,
+  PT_MM as PT_MM_EXACT,
   Spread,
   spreadGeometry,
   SpreadGeometry,
@@ -222,6 +224,15 @@ export function geometryProblems(dump: Dump, label: string): string[] {
         problems.push(`${tag} ligne ${i} dy: rust ${dyMm}, ts ${l.dyMm}`);
       }
     });
+  }
+
+  // Le titre et le sous-titre de la première, réduits à leur place.
+  for (const [texte, pt, corps] of dump.premiere_samples) {
+    const large = (mm: number) => ([...texte].length * mm * 0.2) / PT_MM_EXACT;
+    const got = corpsPremiere(pt, dump.trim_mm.w, large) / PT_MM_EXACT;
+    if (!near(got, corps)) {
+      problems.push(`${label} première « ${texte} » : rust ${corps}, ts ${got}`);
+    }
   }
 
   // La pose du colophon : la montée et la réduction, rejouées sur les

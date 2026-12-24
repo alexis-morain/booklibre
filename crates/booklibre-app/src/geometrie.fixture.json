@@ -63,9 +63,12 @@
     "photo_caption_drop_mm": 3.4,
     "photo_caption_size_mm": 2.469446,
     "spine_text_min_mm": 9.0,
+    "subtitle_pt_at_210": 12.0,
     "text_leading_mm": 6.4,
     "text_size_mm": 3.8805579999999997,
     "thumb_size": 1600,
+    "title_inset": 0.09,
+    "title_pt_at_210": 26.0,
     "titre_max": 64
   },
   "covers": [
@@ -2836,6 +2839,23 @@
       14.0,
       195.5,
       188.0
+    ]
+  ],
+  "premiere_samples": [
+    [
+      "Corse",
+      26.0,
+      26.0
+    ],
+    [
+      "Un titre de soixante signes qui ne tient pas sur une page",
+      26.0,
+      15.105263157894738
+    ],
+    [
+      "Un sous-titre bien trop long pour la page, avec les prénoms de toute la bande",
+      12.0,
+      11.181818181818182
     ]
   ],
   "quatrieme_samples": [

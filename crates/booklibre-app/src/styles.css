@@ -4057,6 +4057,8 @@ kbd {
   position: relative;
   min-width: 0;
   overflow: hidden;
+  /* Le titre et le sous-titre se mesurent en part de la page. */
+  container-type: inline-size;
 }
 
 .cover-photo {
@@ -4151,12 +4153,7 @@ kbd {
 }
 
 .cover-title-input {
-  font-size: clamp(18px, 2.6vw, 34px);
   font-weight: 600;
-}
-
-.cover-subtitle-input {
-  font-size: clamp(11px, 1.3vw, 16px);
 }
 
 .cover-title-input:hover,
@@ -5115,6 +5112,7 @@ button.envoi-defaut-ou:focus-visible {
   position: relative;
   background: var(--livre-papier);
   overflow: hidden;
+  container-type: inline-size;
 }
 
 /* Le titre posé sur la photo est un objet imprimé, pas un texte de
@@ -5122,7 +5120,13 @@ button.envoi-defaut-ou:focus-visible {
    le thème. Sans photo, la règle de `.mini-cover` et l'encre du fond
    reprennent la main. */
 .livre3d-avant .mini-cover-title {
-  font-size: var(--fs-14);
+  left: 9%;
+  right: 9%;
+  bottom: 9%;
+  /* Le corps et la face que le PDF imprime (`premiere.ts`). */
+  font-family: var(--face-titre, var(--font-book));
+  font-size: var(--corps-titre);
+  text-overflow: clip;
   color: rgb(252 247 240);
   text-shadow: 0.5px 0.5px 0 rgb(23 20 15);
 }

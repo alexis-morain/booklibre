@@ -29,14 +29,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Title size on a 210 mm wide cover, scaled with the format from there.
-const TITLE_PT_AT_210: f64 = 26.0;
-const SUBTITLE_PT_AT_210: f64 = 12.0;
+pub const TITLE_PT_AT_210: f64 = 26.0;
+pub const SUBTITLE_PT_AT_210: f64 = 12.0;
 pub const BACK_TEXT_PT_AT_210: f64 = 10.5;
 const SPINE_PT_AT_210: f64 = 11.0;
 
 /// The title block sits this far in from the trim, as a share of the panel.
 /// Same 9 % the cover editor shows, so what is on screen is what prints.
-const TITLE_INSET: f64 = 0.09;
+pub const TITLE_INSET: f64 = 0.09;
 
 /// Below this, a spine is a fold and not a surface: nothing is printed on it.
 /// Type on a 6 mm spine misses the fold by more than its own height.
@@ -515,6 +515,20 @@ fn cover_title<'a>(album: &'a Album, cover: &'a Cover) -> &'a str {
     }
 }
 
+/// Le corps d'une ligne de la première sur une page de `trim_w` de large :
+/// `pt_at_210` à l'échelle du format quand elle tient entre les deux retraits,
+/// réduit à cette place sinon. Jamais coupée ni repliée, comme le titre de
+/// garde ; `album.ts::corpsPremiere` est le miroir.
+pub fn corps_premiere(pt_at_210: f64, trim_w: f64, mesure: impl Fn(f64) -> f64) -> f64 {
+    let pt = pt_at_210 * (trim_w / 210.0);
+    let (large, place) = (mesure(pt), trim_w * (1.0 - 2.0 * TITLE_INSET));
+    if large <= place {
+        pt
+    } else {
+        pt * place / large
+    }
+}
+
 /// Front: title block, bottom left, inside the trim by the same share the
 /// editor shows. Baselines stack upward from the subtitle.
 fn draw_front(
@@ -527,7 +541,9 @@ fn draw_front(
 ) {
     let scale = album.trim_mm.w / 210.0;
     let title_pt = TITLE_PT_AT_210 * scale;
-    let subtitle_pt = SUBTITLE_PT_AT_210 * scale;
+    let subtitle_pt = corps_premiere(SUBTITLE_PT_AT_210, g.front.w, |pt| {
+        ecrivain.largeur_mm(&cover.subtitle, pt)
+    });
     let over_photo = cover.photo.is_some();
 
     let x = g.front.x + g.front.w * TITLE_INSET;
@@ -557,6 +573,9 @@ fn draw_front(
     } else {
         ecrivain.ressource(album.police_titres.as_ref())
     };
+    let title_pt = corps_premiere(TITLE_PT_AT_210, g.front.w, |pt| {
+        ecrivain.largeur_mm_dans(face, title, pt)
+    });
     plate(
         content, ecrivain, face, x, title_y, title_pt, over_photo, encre, title,
     );
@@ -1246,6 +1265,61 @@ mod tests {
             "{avec}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **Le titre et le sous-titre de la première ne sortent jamais du bloc
+    /// de titre**, dans tous les formats et toutes les faces ; ceux qui
+    /// tenaient gardent leur taille exacte.
+    #[test]
+    fn le_titre_de_premiere_rapetisse_au_lieu_de_sortir() {
+        let ordinaire = "Notre grand voyage au Japon, de Tokyo à Kyoto, un beau printemps";
+        let large = "W".repeat(crate::garde::TITRE_MAX);
+        assert_eq!(ordinaire.chars().count(), crate::garde::TITRE_MAX);
+        let mut faces = vec![font::FONT_DATA.to_vec()];
+        for famille in [
+            "Cormorant Garamond",
+            "EB Garamond",
+            "Fraunces",
+            "Nunito",
+            "Caveat",
+            "Work Sans",
+        ] {
+            faces.push(crate::theme::face_embarquee(famille).unwrap().to_vec());
+        }
+        let mut fautes = Vec::new();
+        for (nom, w, h, _) in crate::format::FORMATS {
+            let mut album = album_de(12);
+            album.trim_mm = Size { w: *w, h: *h };
+            let g = geometry(&album, PrinterProfile::par_id("peecho").unwrap());
+            let place = g.front.w * (1.0 - 2.0 * TITLE_INSET);
+            for (i, octets) in faces.iter().enumerate() {
+                for titre in ["Corse", ordinaire, &large] {
+                    let cover = Cover {
+                        title: titre.into(),
+                        subtitle: titre.into(),
+                        ..Default::default()
+                    };
+                    let face = font::Embarquee::depuis(octets.clone(), 0).unwrap();
+                    let mut e = pdf::Ecrivain::depuis(std::borrow::Cow::Owned(face), None);
+                    let mut content = String::new();
+                    draw_front(&mut content, &mut e, &g, &album, &cover, pdf::TEXT_INK);
+                    let corps: Vec<f64> = content
+                        .lines()
+                        .map(|l| l.split(' ').nth(2).unwrap().parse().unwrap())
+                        .collect();
+                    let nominaux = [SUBTITLE_PT_AT_210, TITLE_PT_AT_210].map(|t| t * (w / 210.0));
+                    assert_eq!(corps.len(), 2, "{content}");
+                    for (pt, nominal) in corps.into_iter().zip(nominaux) {
+                        if e.largeur_mm(titre, nominal) <= place {
+                            assert_eq!(pt, nominal, "{nom} face {i} « {titre} »");
+                        } else if e.largeur_mm(titre, pt) > place + 1e-6 {
+                            fautes.push(format!("{nom} face {i} « {titre} » à {pt} pt"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
     }
 
     /// The quatrième's wrap, through the one [`crate::scene::replier`].
