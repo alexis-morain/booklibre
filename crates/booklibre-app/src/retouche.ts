@@ -7,8 +7,9 @@
  * qui rend l'`album.json` identique des deux côtés, à l'octet.
  */
 import type { Album } from "./album";
+import { placePhoto } from "./edits";
 import { ROOM_EPSILON } from "./photos";
-import { ZOOM_MAX, ZOOM_MIN, imageSpan, slidingRoom } from "./album";
+import { ZOOM_MAX, ZOOM_MIN, cropWindow, imageSpan, slidingRoom } from "./album";
 
 export type Outil = "permuter" | "recadrer" | "disposition" | "remplacer" | "plus";
 
@@ -68,14 +69,17 @@ export function relireRetouche(): { album: string; endroit: Endroit } | null {
 /** Ce que chaque état de l'album doit à son geste : « Photos permutées ».
  *  Posé sur l'album d'arrivée, donc lu tel quel par annuler et par rétablir,
  *  sans que l'historique change de forme. */
-const NOMS = new WeakMap<Album, string>();
+const NOMS = new WeakMap<Album, Pas>();
 
-export function nommerPas(album: Album, nom: string): Album {
+/** Les gestes de la retouche, chacun un pas d'annulation. */
+export type Pas = "permuter" | "recadrer" | "disposition" | "remplacer" | "deplacer" | "retirer";
+
+export function nommerPas(album: Album, nom: Pas): Album {
   NOMS.set(album, nom);
   return album;
 }
 
-export const nomDuPas = (album: Album | undefined): string | null =>
+export const nomDuPas = (album: Album | undefined): Pas | null =>
   (album && NOMS.get(album)) ?? null;
 
 /** Un nom de fichier trop long perd son milieu : son début dit l'appareil, sa
@@ -117,3 +121,39 @@ export const zoomer = (c: Cadre, facteur: number): Cadre => ({
 
 export const memeCadre = (a: Cadre, b: Cadre) =>
   a.zoom === b.zoom && a.focal[0] === b.focal[0] && a.focal[1] === b.focal[1];
+
+/** Ramène le point de cadrage où la fenêtre est vraiment : près d'un bord, il
+ *  vise au-delà, et le doigt tirerait dans le vide avant que la photo suive. */
+export function ramener(c: Cadre, r: Rect, iw: number, ih: number): Cadre {
+  const jeu = slidingRoom(r, iw, ih, c.zoom);
+  const [x0, y0, vw, vh] = cropWindow(r, iw, ih, c.focal, c.zoom);
+  return {
+    zoom: c.zoom,
+    focal: [
+      jeu.x > ROOM_EPSILON ? (x0 + vw / 2) / iw : c.focal[0],
+      jeu.y > ROOM_EPSILON ? (y0 + vh / 2) / ih : c.focal[1],
+    ],
+  };
+}
+
+type Case = { planche: number; cell: number };
+
+/** Permuter deux photos de deux planches : chacune se pose dans la case de
+ *  l'autre, par le geste qui pose déjà une photo. Si l'une des deux poses est
+ *  refusée (la photo est déjà sur cette planche), rien n'a lieu. */
+export function permuterEntre(album: Album, a: Case, b: Case): Album {
+  const pa = album.spreads[a.planche]?.slots[a.cell];
+  const pb = album.spreads[b.planche]?.slots[b.cell];
+  if (!pa || !pb || a.planche === b.planche) return album;
+  const un = placePhoto(album, b.planche, b.cell, pa);
+  if (un === album) return album;
+  const deux = placePhoto(un, a.planche, a.cell, pb);
+  return deux === un ? album : deux;
+}
+
+/** La première planche qui diffère, celle qu'une annulation doit montrer. */
+export function plancheChangee(avant: Album, apres: Album): number | null {
+  const n = Math.max(avant.spreads.length, apres.spreads.length);
+  for (let i = 0; i < n; i++) if (avant.spreads[i] !== apres.spreads[i]) return i;
+  return null;
+}
