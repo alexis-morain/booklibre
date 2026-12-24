@@ -61,7 +61,7 @@ export function Couverture({ ligne }: { ligne: LigneAccueil }) {
     return () => {
       vivant = false;
     };
-  }, [ligne.id, ligne.modifie]);
+  }, [ligne.id, ligne.modifie, ligne.vignette]);
   const [w, h] = ligne.format ?? [1, 1];
   return (
     <span
@@ -157,6 +157,23 @@ export function phraseEffacement(e: Effacement): string {
   });
 }
 
+/** Demande ce qu'une suppression emporte ; la fonction rendue fait taire la réponse. */
+export function mesurer(
+  id: string,
+  dire: (e: Effacement) => void,
+  rater: () => void,
+  demande: (id: string) => Promise<Effacement> = accueilEffacement,
+): () => void {
+  let vivant = true;
+  demande(id).then(
+    (e) => vivant && dire(e),
+    () => vivant && rater(),
+  );
+  return () => {
+    vivant = false;
+  };
+}
+
 export function ListeAlbums({
   lignes,
   onOuvrir,
@@ -175,8 +192,10 @@ export function ListeAlbums({
     setCible(l);
     setEfface(null);
     setErreur(false);
-    accueilEffacement(l.id).then(setEfface, () => setErreur(true));
   };
+  // La mesure peut arriver après « Annuler » : elle ne parle que de son album,
+  // jamais de celui qu'on a désigné entre-temps.
+  useEffect(() => (cible ? mesurer(cible.id, setEfface, () => setErreur(true)) : undefined), [cible]);
   const supprimer = async () => {
     if (!cible || court) return;
     setCourt(true);

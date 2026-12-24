@@ -304,6 +304,8 @@ export type LigneAccueil = {
   fond: string | null;
   /** Secondes depuis 1970. */
   modifie: number;
+  /** La photo de couverture a sa vignette : la première peut la montrer. */
+  vignette: boolean;
   probleme: string | null;
 };
 

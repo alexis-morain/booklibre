@@ -3,14 +3,14 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ListeAlbums, phraseEffacement, phrasePhotos, quand } from "./AccueilListe";
+import { ListeAlbums, mesurer, phraseEffacement, phrasePhotos, quand } from "./AccueilListe";
 import type { LigneAccueil } from "./bridge";
 import type { IntentionVue } from "./commande";
 import { CommandesIphoneVue, terminee } from "./CommandesIphone";
 import { CompteIphone } from "./CompteIphone";
 import { setLangue } from "./i18n";
 import { ongletVoisin, OngletsIphone } from "./OngletsIphone";
-import { coupeDeLaPremiere } from "./premieres";
+import { cleDeLaPremiere, coupeDeLaPremiere } from "./premieres";
 
 beforeEach(() => setLangue("fr"));
 afterEach(() => setLangue("en"));
@@ -27,6 +27,7 @@ const ligne = (p: Partial<LigneAccueil> = {}): LigneAccueil => ({
   photos: 89,
   fond: null,
   modifie: 1_766_500_000,
+  vignette: true,
   probleme: null,
   ...p,
 });
@@ -60,6 +61,31 @@ describe("les nombres et les dates", () => {
     expect(phraseEffacement({ copies: 0, octets: 0 })).toContain("restent sur l’iPhone");
     expect(plat(phraseEffacement({ copies: 1, octets: 20_000 }))).toContain("La copie de 1 photo faite pour lui s’efface aussi (1 Mo)");
     expect(plat(phraseEffacement({ copies: 1284, octets: 3.24e9 }))).toContain("1 284 photos faites pour lui s’effacent aussi (3,2 Go)");
+  });
+});
+
+describe("la confirmation de suppression", () => {
+  it("n'écoute plus la mesure d'un album qu'on a lâché", async () => {
+    const dits: string[] = [];
+    const rendre: Record<string, (copies: number) => void> = {};
+    const demande = (id: string) =>
+      new Promise<{ copies: number; octets: number }>((r) => {
+        rendre[id] = (copies) => r({ copies, octets: 0 });
+      });
+    const lacher = mesurer("a", (e) => dits.push(`a${e.copies}`), () => dits.push("a raté"), demande);
+    lacher();
+    mesurer("b", (e) => dits.push(`b${e.copies}`), () => dits.push("b raté"), demande);
+    rendre.b(2);
+    rendre.a(1);
+    await new Promise((r) => setTimeout(r));
+    expect(dits).toEqual(["b2"]);
+  });
+});
+
+describe("la première gardée", () => {
+  it("se refait quand l'album change ou quand sa vignette arrive", () => {
+    const cles = [ligne(), ligne({ modifie: 2 }), ligne({ vignette: false })].map(cleDeLaPremiere);
+    expect(new Set(cles).size).toBe(3);
   });
 });
 

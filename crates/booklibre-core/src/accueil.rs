@@ -23,6 +23,9 @@ pub struct Ligne {
     pub fond: Option<String>,
     /// Dernière écriture d'`album.json`, en secondes.
     pub modifie: u64,
+    /// La photo de couverture a sa vignette. Elle peut arriver sans qu'`album.json`
+    /// change, et la première change alors avec elle.
+    pub vignette: bool,
     pub probleme: Option<String>,
 }
 
@@ -43,6 +46,7 @@ fn ligne(dir: &Path) -> Option<Ligne> {
             .ok()
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_secs()),
+        vignette: false,
         probleme: None,
     };
     match crate::portable::lire_fichier(&json) {
@@ -59,6 +63,11 @@ fn ligne(dir: &Path) -> Option<Ligne> {
             l.pages = 2 * a.spreads.len();
             l.photos = crate::carte::sources_placees(&a).len();
             l.fond = a.cover.as_ref().and_then(|c| c.fond.clone());
+            l.vignette = a
+                .cover
+                .as_ref()
+                .and_then(|c| c.photo.as_ref())
+                .is_some_and(|slot| crate::build::vignette_de(dir, &a, slot).is_some());
         }
         Err(e) => l.probleme = Some(format!("{e:#}")),
     }
@@ -175,6 +184,28 @@ mod tests {
         let e = effacement(&base.join("Photos"), &albums, &albums.join("bon"));
         assert_eq!(e.copies, 2);
         assert_eq!(e.octets, avant.len() as u64 + 22);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn la_ligne_dit_quand_la_vignette_de_la_couverture_arrive() {
+        let base = std::env::temp_dir().join(format!("booklibre-premiere-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let album = base.join("a");
+        fs::create_dir_all(album.join(".cache/thumbs")).unwrap();
+        let mut a: serde_json::Value =
+            serde_json::from_str(include_str!("../../booklibre-app/src/scene.album.json")).unwrap();
+        a["cover"] = serde_json::json!({
+            "title": "Corse",
+            "photo": { "src": "a.jpg", "focal": [0.5, 0.5], "zoom": 1.0 },
+        });
+        fs::write(album.join("album.json"), a.to_string()).unwrap();
+        assert!(!lister(&base)[0].vignette);
+        image::RgbImage::new(8, 6)
+            .save(album.join(".cache/thumbs/v.jpg"))
+            .unwrap();
+        fs::write(album.join("thumbs.json"), r#"{"a.jpg":"v.jpg"}"#).unwrap();
+        assert!(lister(&base)[0].vignette);
         let _ = fs::remove_dir_all(&base);
     }
 

@@ -53,11 +53,16 @@ async function dessiner(l: LigneAccueil, format: [number, number]): Promise<stri
   }
 }
 
-/** L'image d'un album, redemandée seulement quand l'album a changé. */
+/** Ce qui fait qu'une image gardée vaut encore. La vignette de la couverture
+ *  peut arriver sans que l'album change (un dossier posé par Fichiers, qu'on
+ *  ouvre une fois) : sans elle dans la clé, la première resterait sans photo. */
+export const cleDeLaPremiere = (l: LigneAccueil) => `${l.id}|${l.modifie}|${l.vignette ? 1 : 0}`;
+
+/** L'image d'un album, redemandée seulement quand sa première a changé. */
 export function premiere(l: LigneAccueil): Promise<string> {
   const { format } = l;
   if (!format) return Promise.reject(new Error("format"));
-  const cle = `${l.id}|${l.modifie}`;
+  const cle = cleDeLaPremiere(l);
   const deja = gardees.get(cle);
   if (deja) return deja;
   for (const [autre, image] of gardees)

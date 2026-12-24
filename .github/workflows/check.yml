@@ -38,7 +38,8 @@ jobs:
       matrix:
         os: ${{ github.event_name == 'pull_request' && fromJSON('["macos-15", "ubuntu-24.04", "windows-2022"]') || fromJSON('["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Windows sans cache Rust prend de 42 à 45 min, contre 15 avec.
+    timeout-minutes: 75
 
     steps:
       - uses: actions/checkout@v4
