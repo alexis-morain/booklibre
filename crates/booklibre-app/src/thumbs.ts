@@ -57,52 +57,64 @@ function evict() {
 //
 // A cell of the phone's grid is 38 to 150 points wide. The cache holds one
 // size, 1600 px, some seven megabytes once decoded: three hundred of them on
-// one screen took the page past a gigabyte. The reduction happens here, in
-// memory: neither the cache on disk nor the other views change.
+// one screen took the page past a gigabyte. The reduction happens in a worker,
+// in memory: neither the cache on disk nor the other views change.
 
-/** The long side of a small thumbnail: 150 points at three pixels each. */
-export const PETITE_PX = 480;
 /** How many large images are ever decoded at the same time. */
 const DE_FRONT = 2;
 const PETITES_MAX = 1000;
 
 const petites = new Map<string, string>();
 const petitesEnCours = new Map<string, Promise<string>>();
-/** Last asked, first served: what was just scrolled to is on screen. */
-const file: (() => void)[] = [];
+/** Who waits for a turn, and how far from the screen it stands. */
+const file: { src: string; distance: () => number; tour: () => void }[] = [];
 let enTrain = 0;
 /** Bumped when another album opens: a late image is then thrown away. */
 let generation = 0;
 
-/** The size an image is reduced to, its shape kept, never enlarged. */
-export function taillePetite(w: number, h: number): [number, number] {
-  const k = Math.min(1, PETITE_PX / Math.max(w, h));
-  return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
-}
+let ouvrier: Worker | undefined;
+let numero = 0;
+const attendus = new Map<number, { oui: (b: Blob) => void; non: (e: Error) => void }>();
 
-async function reduire(bytes: ArrayBuffer): Promise<Blob> {
-  const image = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
-  const canvas = document.createElement("canvas");
-  try {
-    [canvas.width, canvas.height] = taillePetite(image.width, image.height);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("no 2d context for a small thumbnail");
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((oui, non) =>
-      canvas.toBlob((b) => (b ? oui(b) : non(new Error("empty thumbnail"))), "image/jpeg", 0.85),
-    );
-  } finally {
-    // Freed now, not when the collector gets to it.
-    image.close();
-    canvas.width = canvas.height = 0;
+/** The reduction, in a worker: nothing of it runs under the finger. */
+function reduireAilleurs(bytes: ArrayBuffer): Promise<Blob> {
+  if (!ouvrier) {
+    const w = new Worker(new URL("./petite.worker.ts", import.meta.url), { type: "module" });
+    w.onmessage = ({ data }: MessageEvent<{ id: number; blob?: Blob; erreur?: string }>) => {
+      const attendu = attendus.get(data.id);
+      attendus.delete(data.id);
+      if (data.blob) attendu?.oui(data.blob);
+      else attendu?.non(new Error(data.erreur ?? "empty thumbnail"));
+    };
+    // A dead worker answers nobody: free every place, the next one restarts it.
+    w.onerror = () => {
+      w.terminate();
+      ouvrier = undefined;
+      for (const a of attendus.values()) a.non(new Error("the thumbnail worker stopped"));
+      attendus.clear();
+    };
+    ouvrier = w;
   }
+  const w = ouvrier;
+  return new Promise((oui, non) => {
+    const id = numero++;
+    attendus.set(id, { oui, non });
+    w.postMessage({ id, bytes }, [bytes]);
+  });
 }
 
+/** Nearest to the screen first, judged when a place frees up and not when
+ *  the image was asked for: the page has scrolled since. */
 function avancer() {
   while (enTrain < DE_FRONT && file.length > 0) {
+    let choisi = 0;
+    let pres = Infinity;
+    file.forEach((f, i) => {
+      const d = f.distance();
+      if (d < pres) [choisi, pres] = [i, d];
+    });
     enTrain++;
-    file.pop()!();
+    file.splice(choisi, 1)[0].tour();
   }
 }
 
@@ -110,24 +122,33 @@ export function cachedPetite(src: string): string | undefined {
   return petites.get(src);
 }
 
-export function loadPetite(src: string): Promise<string> {
+export function loadPetite(src: string, distance: () => number = () => 0): Promise<string> {
   const hit = petites.get(src);
   if (hit) return Promise.resolve(hit);
   const inflight = petitesEnCours.get(src);
-  if (inflight) return inflight;
+  if (inflight) {
+    // Asked again by a cell that has just mounted: the nearest one counts.
+    const attend = file.find((f) => f.src === src);
+    if (attend) {
+      const avant = attend.distance;
+      attend.distance = () => Math.min(avant(), distance());
+    }
+    return inflight;
+  }
 
   const nee = generation;
   const perimee = () => {
     if (nee !== generation) throw new Error("another album is open");
   };
   const job = new Promise<void>((tour) => {
-    file.push(tour);
-    avancer();
+    file.push({ src, distance, tour });
+    // Every image of the screen asks in the same breath: wait for all of them.
+    queueMicrotask(avancer);
   })
     .then(async () => {
       try {
         perimee();
-        const blob = await reduire(await fetchThumb(src));
+        const blob = await reduireAilleurs(await fetchThumb(src));
         perimee();
         const url = URL.createObjectURL(blob);
         petites.set(src, url);

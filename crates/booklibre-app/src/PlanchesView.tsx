@@ -746,7 +746,8 @@ function MiniImg({
   rect?: { x: number; y: number; w: number; h: number };
   onSombre?: (sombre: boolean) => void;
 }) {
-  const [enCache, charger] = petite ? [cachedPetite, loadPetite] : [cachedThumb, loadThumb];
+  const enCache = petite ? cachedPetite : cachedThumb;
+  const repere = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState<string | undefined>(() => enCache(slot.src));
   // thumbCropStyle carries the photo's adjustment: follow it.
   useReglages();
@@ -775,7 +776,12 @@ function MiniImg({
   useEffect(() => {
     let alive = true;
     if (!enCache(slot.src)) setUrl(undefined);
-    charger(slot.src).then(
+    // Read when a place frees up: the page has scrolled since.
+    const distance = () => {
+      const r = repere.current?.parentElement?.getBoundingClientRect();
+      return r ? Math.abs((r.top + r.bottom - window.innerHeight) / 2) : Infinity;
+    };
+    (petite ? loadPetite(slot.src, distance) : loadThumb(slot.src)).then(
       (u) => alive && setUrl(u),
       () => {},
     );
@@ -784,6 +790,8 @@ function MiniImg({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slot.src, petite]);
-  return url ? <img ref={img} src={url} alt="" style={thumbCropStyle(slot)} /> : null;
+  if (url) return <img ref={img} src={url} alt="" style={thumbCropStyle(slot)} />;
+  // An empty mark until then: where the phone's queue reads its distance.
+  return petite ? <span ref={repere} hidden /> : null;
 }
 

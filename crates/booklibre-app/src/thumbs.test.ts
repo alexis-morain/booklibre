@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DARK_MEAN_LUMA, Rect, Reglage } from "./album";
 import { badgesDe } from "./photos";
 import { transfert } from "./reglage";
-import { PETITE_PX, cachedPetite, loadPetite, moyenneCorrigee, resetThumbs, taillePetite } from "./thumbs";
+import { PETITE_PX, taillePetite } from "./petite";
+import { cachedPetite, loadPetite, moyenneCorrigee, resetThumbs } from "./thumbs";
 
 const fetchThumb = vi.hoisted(() => vi.fn());
 vi.mock("./bridge", async (vrai) => ({ ...(await vrai<object>()), fetchThumb }));
@@ -173,15 +174,15 @@ describe("les petites vignettes de l'iPhone", () => {
           }),
         ),
     );
-    vi.stubGlobal("createImageBitmap", async () => ({ width: 1600, height: 1200, close() {} }));
-    vi.stubGlobal("document", {
-      createElement: () => ({
-        width: 0,
-        height: 0,
-        getContext: () => ({ drawImage() {} }),
-        toBlob: (rendre: (b: Blob) => void) => rendre(new Blob(["x"])),
-      }),
-    });
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage?: (e: { data: object }) => void;
+        postMessage({ id }: { id: number }) {
+          this.onmessage?.({ data: { id, blob: new Blob(["x"]) } });
+        }
+      },
+    );
   });
   // La file vit dans le module : on répond à tout, sinon la place reste prise
   // pour le test suivant.
@@ -200,14 +201,40 @@ describe("les petites vignettes de l'iPhone", () => {
     expect(taillePetite(5000, 1)).toEqual([PETITE_PX, 1]);
   });
 
-  it("deux de front, puis la dernière demandée d'abord", async () => {
-    for (const s of ["a", "b", "c", "d"]) void loadPetite(s);
+  it("deux de front, la plus proche de l'écran d'abord, là où il est rendu", async () => {
+    let ecran = 0;
+    // Dans l'ordre où React les monte : ce qui est hors de l'écran compris.
+    ["a", "b", "c", "d", "e"].forEach((s, i) => void loadPetite(s, () => Math.abs(i - ecran)));
     await souffler();
     expect(demandees()).toEqual(["a", "b"]);
+    ecran = 4; // la page a défilé
     demandes[0].rendre();
     await souffler();
     expect(cachedPetite("a")).toMatch(/^blob:/);
-    expect(demandees()).toEqual(["a", "b", "d"]);
+    expect(demandees()).toEqual(["a", "b", "e"]);
+  });
+
+  it("une planche démontée passe après celles qui sont à l'écran", async () => {
+    for (const s of ["a", "b"]) void loadPetite(s);
+    void loadPetite("partie", () => Infinity);
+    void loadPetite("là", () => 300);
+    await souffler();
+    demandes[0].rendre();
+    await souffler();
+    demandes[1].rendre();
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "là", "partie"]);
+  });
+
+  it("une planche remontée reprend son rang", async () => {
+    for (const s of ["a", "b"]) void loadPetite(s);
+    void loadPetite("revenue", () => Infinity);
+    void loadPetite("loin", () => 300);
+    void loadPetite("revenue", () => 0);
+    await souffler();
+    demandes[0].rendre();
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "revenue"]);
   });
 
   it("une même photo ne se demande qu'une fois", async () => {
