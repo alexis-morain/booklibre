@@ -8098,10 +8098,13 @@ html.iphone .app-main {
 .iphone-rang.honneur {
   margin: -16px 0 -44px;
   padding: 16px 0 44px;
-  pointer-events: none;
 }
-.iphone-rang.honneur > * {
-  pointer-events: auto;
+/* Cette place déborde sur les voisins, qui passent devant : la rendre
+   intouchable (`pointer-events: none`) empêcherait iOS de glisser la ligne. */
+.iphone-liste ~ *,
+.iphone-rang.honneur ~ .iphone-rang {
+  position: relative;
+  z-index: 1;
 }
 /* Précédé d'un album illisible, il garde son écart et son filet. */
 .iphone-rang + .iphone-rang.honneur {
@@ -8134,6 +8137,7 @@ html.iphone .app-main {
 .iphone-couv {
   flex: none;
   display: flex;
+  align-items: flex-start;
   justify-content: flex-start;
   width: 72px;
 }
@@ -8141,7 +8145,10 @@ html.iphone .app-main {
 .honneur .iphone-couv {
   width: calc(min(168px, 45cqw) * var(--part));
 }
+/* L'image est posée hors du flux : la feuille tient sa hauteur de son seul
+   format, sans que WebKit la reprenne de la hauteur de la ligne. */
 .iphone-couv-papier {
+  position: relative;
   display: block;
   width: calc(var(--part) * 100%);
   overflow: hidden;
@@ -8153,6 +8160,8 @@ html.iphone .app-main {
   box-shadow: 0 0 0 1px var(--line), var(--shadow-sheet);
 }
 .iphone-couv-papier img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;

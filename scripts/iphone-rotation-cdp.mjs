@@ -198,7 +198,7 @@ const LISTE = [
   id: "a" + i,
   dossier: "/nulle/part/a" + i,
   titre,
-  format: titre === "Album abîmé" ? null : i % 2 ? [297, 210] : [210, 210],
+  format: titre === "Album abîmé" ? null : [[210, 210], [297, 210], [203.2, 254]][i % 3],
   pages: i ? 48 : 200,
   photos: i === 1 ? 1 : 1284,
   fond: null,
@@ -315,6 +315,16 @@ for (const s of TOUR) {
   await tourner(s);
   await mesurer("accueil", s);
   await marge("accueil", s, [".iphone-ecran h1", ".iphone-rang.honneur .iphone-couv"]);
+  // Une couverture garde le format du livre : jamais étirée ni écrasée.
+  const rapports = await lire(
+    `[...document.querySelectorAll(".iphone-couv-papier")].map(e=>{const r=e.getBoundingClientRect();return r.width/r.height})`,
+  );
+  const faux = LISTE.map(({ id, format }, i) => ({
+    id,
+    vu: rapports[i],
+    attendu: format ? format[0] / format[1] : 1,
+  })).filter((c) => !(Math.abs(c.vu / c.attendu - 1) < 0.02));
+  juge(`accueil, ${s} : chaque couverture garde son format`, faux.length === 0, faux);
 }
 // La feuille de l'album d'honneur garde la place de son ombre sans prendre le
 // toucher de la ligne suivante.
