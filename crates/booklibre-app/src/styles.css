@@ -8130,16 +8130,19 @@ html.iphone .app-main {
   justify-content: flex-start;
   width: 72px;
 }
+/* L'album d'honneur n'aligne aucune colonne : un portrait rend sa place au texte. */
 .honneur .iphone-couv {
-  width: min(168px, 45cqw);
+  width: calc(min(168px, 45cqw) * var(--part));
 }
 .iphone-couv-papier {
   display: block;
+  width: calc(var(--part) * 100%);
   overflow: hidden;
   background: var(--paper);
   box-shadow: 0 0 0 1px var(--line);
 }
 .honneur .iphone-couv-papier {
+  width: 100%;
   box-shadow: 0 0 0 1px var(--line), var(--shadow-sheet);
 }
 .iphone-couv-papier img {

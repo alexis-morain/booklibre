@@ -4,7 +4,7 @@
 // défilement du système, donc il suit le doigt et s'interrompt. Le bouton « … »
 // fait la même chose pour qui ne balaie pas.
 
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   accueilEffacement,
@@ -64,12 +64,15 @@ export function Couverture({ ligne }: { ligne: LigneAccueil }) {
   }, [ligne.id, ligne.modifie]);
   const [w, h] = ligne.format ?? [1, 1];
   return (
-    <span className="iphone-couv" aria-hidden="true">
+    <span
+      className="iphone-couv"
+      aria-hidden="true"
+      style={{ "--part": Math.min(1, w / h) } as CSSProperties}
+    >
       <span
         className="iphone-couv-papier"
         style={{
           aspectRatio: `${w} / ${h}`,
-          width: `${Math.min(1, w / h) * 100}%`,
           background: ligne.fond ?? undefined,
         }}
       >
