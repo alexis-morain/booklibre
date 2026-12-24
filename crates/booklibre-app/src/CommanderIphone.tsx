@@ -301,7 +301,7 @@ export function CommanderIphone({
         <Titre key="preparation">{t("commande.preparation")}</Titre>
         <Jauge
           pct={rendu.total ? (100 * rendu.fait) / rendu.total : 0}
-          libelle={t("iphone.export.planches")}
+          libelle={t("iphone.export.photos")}
           compte={rendu.total ? t("iphone.compte", { i: rendu.fait, n: rendu.total }) : undefined}
         />
         <p className="iphone-doux">{t("iphone.commande.preparation.note")}</p>

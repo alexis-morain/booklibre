@@ -289,7 +289,7 @@ export function ExportIphoneVue({
         <Titre key="rendu">{t("iphone.export.rendu")}</Titre>
         <Jauge
           pct={total ? (100 * fait) / total : 0}
-          libelle={t("iphone.export.planches")}
+          libelle={t("iphone.export.photos")}
           compte={total ? t("iphone.compte", { i: fait, n: total }) : undefined}
         />
         <p className="iphone-doux">{t("iphone.export.rendu.note")}</p>
