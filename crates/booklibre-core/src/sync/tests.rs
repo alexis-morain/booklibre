@@ -510,6 +510,7 @@ fn suivi() -> Suivi<'static> {
     Suivi {
         dire: &|_| {},
         arret: &JAMAIS,
+        reserver: &|_| true,
     }
 }
 
@@ -1108,6 +1109,7 @@ fn arreter_arrete() {
             arret.store(true, Ordering::Relaxed);
         },
         arret: &arret,
+        reserver: &|_| true,
     };
     assert_eq!(
         client(&f, &m).mener(&dir, &s).unwrap_err(),
@@ -1222,6 +1224,7 @@ fn le_serveur_d_essai_de_bout_en_bout() {
             }
         },
         arret: &arret,
+        reserver: &|_| true,
     };
     assert_eq!(c.mener(&dir, &coupe).unwrap_err(), Erreur::Interrompu);
     assert!(c.albums().unwrap().albums.is_empty());
@@ -1642,6 +1645,7 @@ fn arreter_s_entend_pendant_une_demande_et_libere_la_connexion() {
         let suivi = Suivi {
             dire: &|_| {},
             arret: &arret,
+            reserver: &|_| true,
         };
         assert_eq!(c.mener(&dir, &suivi), Err(Erreur::Interrompu));
     });
@@ -2225,6 +2229,7 @@ fn un_album_ne_pendant_la_reception_n_est_pas_ecrase() {
     let s = Suivi {
         dire: &dire,
         arret: &JAMAIS,
+        reserver: &|_| true,
     };
     assert_eq!(
         c.recevoir(&id, &la, &la.join("photos"), &s).unwrap_err(),
@@ -2236,6 +2241,58 @@ fn un_album_ne_pendant_la_reception_n_est_pas_ecrase() {
         "celui de la personne"
     );
     assert!(!la.join(FICHIER).exists());
+}
+
+/// L'album s'ouvre dans l'app pendant que ses photos arrivent : l'éditeur en
+/// garde l'ancien contenu, que son prochain enregistrement graverait par-dessus
+/// la version reçue. Rien ne se remplace, et les deux versions se retrouvent.
+#[test]
+fn un_album_ouvert_pendant_sa_reception_ne_perd_rien() {
+    let (_, dir, _, id) = album_ecrit("ouvert-pendant");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    let neuve = b"une photo neuve".to_vec();
+    let sha = hex_sha256(&neuve);
+    f.n().photos.insert(sha.clone(), neuve);
+    f.autre_appareil(&id, |e| {
+        e["album"]["title"] = json!("Retouche faite ailleurs");
+        e["album"]["photos"]["a.jpg"] = json!(sha);
+    });
+    let ouvert = AtomicBool::new(false);
+    let editeur = Mutex::new(None);
+    let s = Suivi {
+        dire: &|p| {
+            if p.sens == Sens::Reception && !ouvert.swap(true, Ordering::Relaxed) {
+                *editeur.lock().unwrap() = Some(crate::portable::lire(&dir).unwrap());
+            }
+        },
+        arret: &JAMAIS,
+        reserver: &|_| !ouvert.load(Ordering::Relaxed),
+    };
+    assert_eq!(
+        c.synchroniser(&dir, &s).unwrap_err(),
+        Erreur::OuvertAilleurs
+    );
+    let mut a = editeur.lock().unwrap().take().expect("ouvert en route");
+    a.title = "Retouche faite ici".into();
+    crate::build::write_album_json(&dir, &a).unwrap();
+    let Issue::Conflit(d) = c.synchroniser(&dir, &suivi()).unwrap() else {
+        panic!("les deux retouches se montrent");
+    };
+    assert_eq!(
+        f.n().albums[&id].1["album"]["title"],
+        "Retouche faite ailleurs"
+    );
+    assert_eq!(
+        crate::portable::lire(&dir).unwrap().title,
+        "Retouche faite ici"
+    );
+    c.garder_serveur(&dir, &d, &suivi()).unwrap();
+    assert_eq!(
+        crate::portable::lire(&dir).unwrap().title,
+        "Retouche faite ailleurs"
+    );
 }
 
 /// Le réglage d'une photo hors des pages ne voyage pas : deux albums peuvent
@@ -2356,6 +2413,7 @@ fn une_seule_synchro_a_la_fois_par_dossier() {
             vus.lock().unwrap().push(c.synchroniser(&dir, &suivi()));
         },
         arret: &JAMAIS,
+        reserver: &|_| true,
     };
     c.mener(&dir, &s).unwrap();
     let vus = vus.into_inner().unwrap();

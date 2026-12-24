@@ -57,6 +57,10 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
 - Tout remplacement laisse l'album d'ici dans `album.ecarte-<empreinte de son texte>.json`,
   les vingt dernières copies au plus. Un fichier dont le nom ne dit pas le contenu n'est pas
   à la synchro, elle n'y touche pas.
+- Un album ouvert ne se remplace pas (`OuvertAilleurs`) : l'éditeur en tient une copie, que
+  son prochain enregistrement graverait par-dessus. `Suivi::reserver` le demande à l'appelant
+  avant de recevoir, puis juste avant d'écrire ; `.booklibre-ouvert` le dit des autres
+  processus.
 - `recevoir` ne remplace aucun album : l'absence d'`album.json` se revérifie sous le verrou,
   après les photos, et juste avant l'écriture (`DossierOccupe`). Restent les quelques
   instants entre ce dernier regard et le renommage.
@@ -90,7 +94,9 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
 
 ## À la charge de la coquille
 
-Demander l'accord et le garder avec la clé du compte ; donner un geste à `JamaisEnvoye` et à
+Répondre vrai à `reserver` seulement si l'album n'est pas ouvert, et refuser alors de l'ouvrir
+ou de l'enregistrer jusqu'à la fin du passage ; demander l'accord et le garder avec la clé du
+compte ; donner un geste à `JamaisEnvoye` et à
 `PhotosNonReconnues` ; enregistrer l'album ouvert avant de synchroniser et
 le recharger après une réception ; sur iPhone, noter `Recu.posees` dans `.copies`.
 

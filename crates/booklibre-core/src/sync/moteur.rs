@@ -88,9 +88,24 @@ pub struct Progres {
 pub struct Suivi<'a> {
     pub dire: &'a (dyn Fn(Progres) + Sync),
     pub arret: &'a AtomicBool,
+    /// Demandé avant de recevoir dans ce dossier, puis de nouveau juste avant
+    /// d'y écrire : l'appelant répond faux si l'album est ouvert chez lui, et
+    /// sinon n'en laisse plus rien ouvrir ni écrire jusqu'au retour. Le
+    /// marqueur d'[`crate::ouvert`] ne dit que les autres processus, et
+    /// l'iPhone n'en pose pas.
+    pub reserver: &'a (dyn Fn(&Path) -> bool + Sync),
 }
 
 impl Suivi<'_> {
+    /// Rien, ici ni ailleurs, ne tient cet album en mémoire.
+    fn remplacable(&self, dir: &Path) -> Res<()> {
+        if (self.reserver)(dir) && crate::ouvert::ouvert_ailleurs(dir).is_none() {
+            Ok(())
+        } else {
+            Err(Erreur::OuvertAilleurs)
+        }
+    }
+
     fn verifier(&self) -> Res<()> {
         if self.arret.load(Ordering::Relaxed) {
             Err(Erreur::Interrompu)
@@ -726,6 +741,7 @@ impl Client<'_> {
         fs::create_dir_all(photos).map_err(local)?;
         let c = self.sous(suivi.arret)?;
         let _seul = verrouiller(dir)?;
+        suivi.remplacable(dir)?;
         encore_libre(dir)?;
         c.poser(id, None, dir, photos, None, suivi)
     }
@@ -744,7 +760,7 @@ impl Client<'_> {
                 ici.enveloppe.photos.keys().cloned().collect(),
             ));
         }
-        encore_ouvrable(dir)?;
+        suivi.remplacable(dir)?;
         self.poser(
             &ici.album.album_id,
             Some(version),
@@ -796,7 +812,7 @@ impl Client<'_> {
         suivi.verifier()?;
         // Le plus long est fait, et rien de l'album d'ici n'a bougé. La suite
         // est courte, ne s'arrête plus, et se défait si elle rate.
-        let la = ici.map(|i| encore(dir, i)).transpose()?;
+        let la = ici.map(|i| encore(dir, i, suivi)).transpose()?;
         if la.is_some() {
             mettre_de_cote(dir)?;
         } else {
@@ -815,7 +831,7 @@ impl Client<'_> {
             indexer(dir, racine, &deux)?;
             let absentes = polices(dir, &album);
             // Poser une police a pu demander de lire toutes celles du système.
-            let la = ici.map(|i| encore(dir, i)).transpose()?;
+            let la = ici.map(|i| encore(dir, i, suivi)).transpose()?;
             let mut neuf = album.clone();
             if let Some(la) = la {
                 // Ce qui ne voyage pas : le lien d'aperçu, et les réglages des
@@ -828,6 +844,7 @@ impl Client<'_> {
                     }
                 }
             } else {
+                suivi.remplacable(dir)?;
                 encore_libre(dir)?;
             }
             crate::build::write_album_json(dir, &neuf).map_err(local)?;
@@ -1011,8 +1028,8 @@ fn memes(a: &VersionEnPlace, b: &VersionEnPlace) -> bool {
 
 /// L'album d'ici, s'il est toujours celui qu'on a lu au départ : la réception a
 /// pu durer, et ce qui a été tapé entre-temps ne se perd pas.
-fn encore(dir: &Path, ici: &Local) -> Res<Local> {
-    encore_ouvrable(dir)?;
+fn encore(dir: &Path, ici: &Local, suivi: &Suivi) -> Res<Local> {
+    suivi.remplacable(dir)?;
     let la = lire_local(dir)?;
     if la.enveloppe.empreinte == ici.enveloppe.empreinte {
         Ok(la)
@@ -1088,13 +1105,6 @@ fn verifier_album(ici: &Local, d: &Desaccord) -> Res<()> {
         Ok(())
     } else {
         Err(Erreur::DossierOccupe)
-    }
-}
-
-fn encore_ouvrable(dir: &Path) -> Res<()> {
-    match crate::ouvert::ouvert_ailleurs(dir) {
-        Some(_) => Err(Erreur::OuvertAilleurs),
-        None => Ok(()),
     }
 }
 
