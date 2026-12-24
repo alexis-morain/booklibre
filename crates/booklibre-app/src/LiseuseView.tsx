@@ -12,7 +12,7 @@ import type { Decoupe } from "./lecture";
 import { decoupeAvant, partDe } from "./lecture";
 import { barreEtat, orientationLibre } from "./bridge";
 import { t } from "./i18n";
-import { pagesDuLivre } from "./impression";
+import { pagesDuLivre } from "./envoi";
 import {
   ECHELLE_DOUBLE,
   ECHELLE_MAX,
