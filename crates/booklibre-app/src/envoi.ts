@@ -149,6 +149,7 @@ export const DESTINATIONS: Record<string, Destination> = {
   imposition: "planche",
   legende_deborde: "planche",
   legende_peu_contrastee: "planche",
+  legende_reduite: "planche",
   objet_coupe: "planche",
   objet_pli: "planche",
   pagination: "format",

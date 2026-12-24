@@ -85,6 +85,8 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("zone_sure.retirer", &[]),
     ("legende_deborde", &["depasse_mm"]),
     ("legende_deborde.raccourcir", &[]),
+    ("legende_reduite", &["corps_pt", "nominal_pt"]),
+    ("legende_reduite.raccourcir", &[]),
     ("legende_peu_contrastee", &["n", "ratio"]),
     ("legende_peu_contrastee.fond", &[]),
     ("objet_coupe", &["n", "depasse_mm"]),
@@ -179,6 +181,7 @@ pub const REGLES: &[&str] = &[
     "imposition",
     "legende_deborde",
     "legende_peu_contrastee",
+    "legende_reduite",
     "objet_coupe",
     "objet_pli",
     "pagination",
@@ -1086,38 +1089,57 @@ pub fn check_mesure(
         }
     }
 
-    // 6 bis. La légende de planche tient sur une ligne, et une page ne montre
-    // rien de ce qui passe son bord : le pli pour celle de gauche, la coupe pour
-    // celle de droite.
+    // 6 bis. Une légende tient sur une ligne. Près du pli elle rapetisse pour
+    // garder sa marge (`pdf::caption_pose`), et sous 90 % de son corps cela se
+    // voit ; plus à droite, celle d'une photo peut encore passer la coupe.
     for (si, spread) in album.spreads.iter().enumerate() {
-        let scene = scene::Scene::of(spread, &g);
-        let Some((text, at)) = scene.objects.iter().find_map(|o| match &o.role {
-            scene::Role::ChapterCaption { text, at } => Some((text, at)),
-            _ => None,
-        }) else {
-            continue;
-        };
-        let pli = g.media_w / 2.0;
-        let bord = if at.x < pli { pli } else { g.media_w - g.bleed };
-        let depasse = at.x + mesure_titres(text, pdf::SPREAD_CAPTION_SIZE_PT) - bord;
-        if depasse > 0.0 {
-            let depasse = format!("{depasse:.1}");
-            defauts.push(Defaut {
-                regle: "legende_deborde",
-                bloquant: false,
-                planche: Some(si + 1),
-                case_idx: None,
-                src: None,
-                cause: format!(
-                    "la légende est trop longue pour sa page : elle dépasse de {depasse} mm, \
-                     la fin serait coupée"
-                ),
-                remede: "raccourcissez la légende de cette planche".into(),
-                phrase: phrase(
+        let scene =
+            scene::Scene::of_avec_titres(spread, &g, mesure, &|_| None, Some(mesure_titres));
+        for o in &scene.objects {
+            let (cell, corps, nominal) = match &o.role {
+                scene::Role::PhotoCaption { cell, size_pt, .. } => {
+                    (Some(*cell), *size_pt, pdf::PHOTO_CAPTION_SIZE_PT)
+                }
+                scene::Role::ChapterCaption { size_pt, .. } => {
+                    (None, *size_pt, pdf::SPREAD_CAPTION_SIZE_PT)
+                }
+                _ => continue,
+            };
+            let depasse = o.rect.x + o.rect.w - (g.media_w - g.bleed);
+            let (regle, remede, cause, args) = if depasse > 0.0 {
+                let depasse = format!("{depasse:.1}");
+                (
                     "legende_deborde",
                     "legende_deborde.raccourcir",
+                    format!(
+                        "la légende est trop longue pour sa page : elle dépasse de {depasse} mm, \
+                         la fin serait coupée"
+                    ),
                     vec![("depasse_mm", depasse)],
-                ),
+                )
+            } else if corps < nominal * 0.9 {
+                let (corps, nominal) = (format!("{corps:.1}"), format!("{nominal:.0}"));
+                (
+                    "legende_reduite",
+                    "legende_reduite.raccourcir",
+                    format!(
+                        "la légende est trop longue pour sa place : elle s'imprime en {corps} \
+                         points au lieu de {nominal}"
+                    ),
+                    vec![("corps_pt", corps), ("nominal_pt", nominal)],
+                )
+            } else {
+                continue;
+            };
+            defauts.push(Defaut {
+                regle,
+                bloquant: false,
+                planche: Some(si + 1),
+                case_idx: cell,
+                src: cell.map(|c| spread.slots[c].src.clone()),
+                cause,
+                remede: "raccourcissez cette légende".into(),
+                phrase: phrase(regle, remede, args),
             });
         }
     }
@@ -2490,11 +2512,12 @@ mod tests {
         assert!(r.ok, "{:?}", r.defauts);
     }
 
-    /// **Une légende de planche plus longue que sa page est signalée, jamais
+    /// **Une légende trop longue pour sa place rapetisse et se signale, jamais
     /// bloquante.** 107 signes sur un A5 portrait sortaient coupés, sans un mot.
-    /// Elle se mesure dans la face des titres, celle où elle s'imprime.
+    /// Celle d'une planche se mesure dans la face des titres, où elle s'imprime ;
+    /// celle d'une photo loin du pli garde son corps, et la coupe la signale.
     #[test]
-    fn une_legende_plus_longue_que_sa_page_avertit_sans_bloquer() {
+    fn une_legende_trop_longue_avertit_sans_bloquer() {
         let longue = "Mercredi 12 juin 2019 : Arashiyama, la montagne aux macaques, \
                       Monkey Park et le grand marché, chez Yamamoto";
         assert_eq!(longue.chars().count(), 107);
@@ -2513,14 +2536,21 @@ mod tests {
             );
             r.defauts
                 .iter()
-                .filter(|d| d.regle == "legende_deborde")
-                .map(|d| (d.planche.unwrap(), d.bloquant))
+                .filter(|d| d.regle.starts_with("legende_"))
+                .map(|d| (d.regle, d.planche.unwrap(), d.case_idx, d.bloquant))
                 .collect::<Vec<_>>()
         };
         let livre = crate::font::text_width_mm;
-        assert_eq!(trouve(&a, &livre), [(2, false)]);
+        assert_eq!(trouve(&a, &livre), [("legende_reduite", 2, None, false)]);
         // La même mesure dans une face deux fois plus étroite : elle tient.
         assert!(trouve(&a, &|s, pt| livre(s, pt) / 2.0).is_empty());
+        // Sous une photo de la page de droite, loin du pli : la coupe.
+        a.spreads[1].caption = None;
+        a.spreads[1].template = "duo_etroit".into();
+        let photo = a.spreads[1].slots[0].clone();
+        a.spreads[1].slots = vec![photo.clone(), photo];
+        a.spreads[1].slots[1].caption = Some(longue.repeat(2));
+        assert_eq!(trouve(&a, &livre), [("legende_deborde", 2, Some(1), false)]);
     }
 
     /// Les défauts `legende_peu_contrastee` d'un album, par planche.

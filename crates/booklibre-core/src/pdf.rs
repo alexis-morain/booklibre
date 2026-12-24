@@ -840,6 +840,7 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "text_leading_mm": TEXT_LEADING_MM,
         "colophon_size_mm": crate::colophon::SIZE_PT * 25.4 / 72.0,
         "colophon_leading_mm": crate::colophon::LEADING_MM,
+        "marge_pli_mm": MARGE_PLI_MM,
         "texte_marge_mm": crate::colophon::MARGE_COUPE_MM,
         "garde_titre_mm": crate::garde::TITRE_PT * PT_MM,
         "garde_titre_min_mm": crate::garde::TITRE_PT_MIN * PT_MM,
@@ -1190,13 +1191,39 @@ fn caption_candidates(g: &SpreadGeometry) -> [Point; 4] {
     let low = g.bleed + g.margin * CAPTION_SAFE;
     let high = g.media_h - g.bleed - g.margin * 0.75;
     let left = g.bleed + g.margin * 0.57;
-    let right = half + g.gutter / 2.0;
+    let right = half + MARGE_PLI_MM;
     [
         Point { x: left, y: low },
         Point { x: right, y: low },
         Point { x: left, y: high },
         Point { x: right, y: high },
     ]
+}
+
+/// Où commence une légende, et l'échelle de son corps, pour qu'aucune encre ne
+/// passe à moins de [`MARGE_PLI_MM`] du pli.
+///
+/// Page de gauche, elle garde son début et s'arrête avant le pli. Page de
+/// droite, son début recule ; sa fin ne passe ni là où elle finissait ni
+/// `limite_mm` (le bord droit de sa photo), selon le plus loin des deux, pour ne
+/// pas entrer chez sa voisine, et reste dans la bande sûre de la coupe. Elle
+/// tient sur une ligne : ce qui ne tient pas rapetisse, et le prévol le dit
+/// (`legende_reduite`). Une légende de droite au-delà de la marge ne change pas.
+/// La légende de planche y est ancrée tout juste ([`caption_candidates`]).
+pub fn caption_pose(x: f64, large_mm: f64, limite_mm: f64, g: &SpreadGeometry) -> (f64, f64) {
+    let pli = g.media_w / 2.0;
+    let (debut, fin) = if x <= pli - MARGE_PLI_MM {
+        (x, pli - MARGE_PLI_MM)
+    } else if x <= pli + MARGE_PLI_MM {
+        let coupe = g.media_w - g.bleed - g.margin * CAPTION_SAFE;
+        (pli + MARGE_PLI_MM, limite_mm.max(x + large_mm).min(coupe))
+    } else {
+        return (x, 1.0);
+    };
+    if large_mm <= fin - debut {
+        return (debut, 1.0);
+    }
+    (debut, (fin - debut) / large_mm)
 }
 
 /// Where the chapter caption goes, driven by the template's signed caption
@@ -1462,7 +1489,7 @@ pub fn crop_window(
     (x0, y0, vw, vh)
 }
 
-fn overlaps(a: &Rect, b: &Rect) -> bool {
+pub(crate) fn overlaps(a: &Rect, b: &Rect) -> bool {
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
@@ -1964,14 +1991,16 @@ impl PdfWriter {
                 // Photo captions: 7 pt under the slot's bottom edge,
                 // left-aligned on the slot. Printed as typed, never
                 // truncated: the editor is the place that signals overflow.
-                Role::PhotoCaption { text, at, .. } => {
+                Role::PhotoCaption {
+                    text, at, size_pt, ..
+                } => {
                     text_op(
                         &mut content,
                         &mut self.ecrivain,
                         1,
                         at.x,
                         at.y,
-                        PHOTO_CAPTION_SIZE_PT,
+                        *size_pt,
                         fonds.encre(INK, milieu),
                         text,
                     );
@@ -1993,7 +2022,7 @@ impl PdfWriter {
                         );
                     }
                 }
-                Role::ChapterCaption { text, at } => {
+                Role::ChapterCaption { text, at, size_pt } => {
                     // La face des titres (T-s1) ; absente, celle du livre.
                     let face = if text.is_empty() {
                         1
@@ -2006,7 +2035,7 @@ impl PdfWriter {
                         face,
                         at.x,
                         at.y,
-                        SPREAD_CAPTION_SIZE_PT,
+                        *size_pt,
                         fonds.encre(INK, milieu),
                         text,
                     );

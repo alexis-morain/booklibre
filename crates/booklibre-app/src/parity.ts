@@ -14,14 +14,12 @@ import { cleReglages, cleSource, SourceCarte } from "./carte";
 import {
   boiteDePage,
   captionAnchor,
-  CAPTION_SIZE_MM,
   textePose,
   corpsPremiere,
   coverSheet,
   surfacePhotoCouverture,
   cropWindow,
   gardeLayout,
-  PHOTO_CAPTION_SIZE_MM,
   PT_MM as PT_MM_EXACT,
   Spread,
   spreadGeometry,
@@ -358,9 +356,9 @@ const NEAR_TEXTE_MM = 1e-4;
  *
  * **The measured ink is the one thing this cannot reproduce.** A width in
  * the embedded face needs the face, and Vitest runs without a document — so
- * both sides run the synthetic measure the half-title samples already use,
- * and the ink width is checked to be exactly what that measure returned,
- * rather than compared against a number obtained from a font file. The
+ * a caption is handed the width the engine read, because its place depends
+ * on it, and every other line runs the synthetic measure the half-title
+ * samples already use. The
  * browser hands `font.ts::measureMm` in its place, and the widths then are
  * the print's own.
  */
@@ -395,7 +393,17 @@ export function sceneProblems(
 
   scenes.forEach((attendu, i) => {
     const tag = `${label} planche ${i + 1}`;
-    const scene: Scene = sceneOf(spreads[i], g, mesureSynthetique);
+    // Une légende rapetisse selon la largeur que le moteur a lue dans la face :
+    // le port reçoit cette largeur, et doit en tirer la même place.
+    const largeurs = new Map(
+      attendu.objects
+        .filter((o) => ["photo_caption", "chapter_caption"].includes(o.role.role))
+        .map((o) => [o.role.text as string, o.rect.w / o.role.size_pt]),
+    );
+    const scene: Scene = sceneOf(spreads[i], g, (s, mm) => {
+      const parPoint = largeurs.get(s);
+      return parPoint === undefined ? mesureSynthetique(s, mm) : (parPoint * mm) / PT_MM;
+    });
     // Le fond de chaque page : lu de la même façon des deux côtés (`#rrggbb`
     // rangé en minuscules, une valeur illisible n'est pas un fond).
     for (const [quoi, moteur, port] of [
@@ -478,15 +486,9 @@ function objetProblems(
       if (got.role.role === "photo_caption") egal("case", want.role.cell, got.role.cell);
       egal("texte", want.role.text, got.role.text);
       ecart("ancre.x", want.role.at.x, got.role.at.x, NEAR_MM);
-      ecart("ancre.y", flipY(want.role.at.y), got.role.at.y, NEAR_MM);
-      const taille =
-        got.role.role === "photo_caption" ? PHOTO_CAPTION_SIZE_MM : CAPTION_SIZE_MM;
-      ecart(
-        "encre mesurée",
-        mesureSynthetique(got.role.text, taille),
-        got.rect.w,
-        NEAR_MM,
-      );
+      ecart("ancre.y", flipY(want.role.at.y), got.role.at.y, NEAR_TEXTE_MM);
+      ecart("corps", want.role.size_pt * PT_MM, got.role.sizeMm, NEAR_TEXTE_MM);
+      ecart("encre mesurée", want.rect.w, got.rect.w, NEAR_TEXTE_MM);
       break;
     }
     case "text": {

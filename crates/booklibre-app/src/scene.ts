@@ -25,6 +25,7 @@ import type { ReglagesCarte, SourceCarte } from "./carte";
 import {
   Alignement,
   captionAnchor,
+  captionPose,
   CAPTION_SAFE,
   COLOPHON_LEADING_MM,
   COLOPHON_SIZE_MM,
@@ -87,12 +88,13 @@ export type Role =
       bordMm?: number;
     }
   /** `at` is the baseline: a set line is placed by where it sits, and covers
-   *  the ink it happens to cover; neither derives from the other. */
-  | { role: "photo_caption"; cell: number; text: string; at: Point }
+   *  the ink it happens to cover; neither derives from the other. `sizeMm` is
+   *  the nominal size unless the line shrank to stay clear of the fold. */
+  | { role: "photo_caption"; cell: number; text: string; at: Point; sizeMm: number }
   /** `famille` : la face des titres (`album.police_titres`, T-s2), quand
    *  l'album en a une et que son fichier est chargé. Absente : la face du livre,
    *  comme le PDF. */
-  | { role: "chapter_caption"; text: string; at: Point; famille?: string }
+  | { role: "chapter_caption"; text: string; at: Point; sizeMm: number; famille?: string }
   /** The half-title, a text page, the colophon: one role, not three cases. */
   | { role: "text"; at: Point; lines: SceneLine[] }
   /** A block the reader placed and may have turned. `index` points into
@@ -577,6 +579,10 @@ function inkBox(
   };
 }
 
+/** Deux boîtes droites se recouvrent : `pdf::overlaps`. */
+const croise = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
 /** The union of two boxes. */
 function union(a: Rect, b: Rect): Rect {
   const x = Math.min(a.x, b.x);
@@ -587,6 +593,15 @@ function union(a: Rect, b: Rect): Rect {
     w: Math.max(a.x + a.w, b.x + b.w) - x,
     h: Math.max(a.y + a.h, b.y + b.h) - y,
   };
+}
+
+/** Une légende dont le corps a assez rapetissé pour que cela se voie : le seuil
+ *  de la règle `legende_reduite` du prévol. */
+export function legendeReduite(role: Role): boolean {
+  return (
+    (role.role === "photo_caption" && role.sizeMm < PHOTO_CAPTION_SIZE_MM * 0.9) ||
+    (role.role === "chapter_caption" && role.sizeMm < CAPTION_SIZE_MM * 0.9)
+  );
 }
 
 /** Ce qui sépare une légende de sa date, ici comme dans `edits.ts`. */
@@ -670,12 +685,15 @@ export function sceneOf(
     const rect = emprises[cell];
     const text = rect && legendeImprimee(slot, rect, g);
     if (!rect || !text) return;
-    const at = { x: rect.x, y: rect.y + rect.h + PHOTO_CAPTION_DROP_MM };
+    const large = measure(text, PHOTO_CAPTION_SIZE_MM);
+    const { x, echelle } = captionPose(rect.x, large, rect.x + rect.w, g);
+    const at = { x, y: rect.y + rect.h + PHOTO_CAPTION_DROP_MM };
+    const sizeMm = PHOTO_CAPTION_SIZE_MM * echelle;
     objects.push({
-      rect: inkBox(at.x, at.y, text, PHOTO_CAPTION_SIZE_MM, measure),
+      rect: inkBox(at.x, at.y, text, sizeMm, measure),
       angle: 0,
       reading,
-      role: { role: "photo_caption", cell, text, at },
+      role: { role: "photo_caption", cell, text, at, sizeMm },
     });
     reading += 1;
   });
@@ -690,21 +708,39 @@ export function sceneOf(
 
   if (spread.caption !== undefined && spread.caption !== null) {
     const anchor = captionAnchor(spread.template, spread.slots.length, g);
-    const at = { x: anchor.x, y: anchor.y };
+    const mesure: Measure = familleTitres ? (t, s) => measure(t, s, familleTitres) : measure;
+    const large = mesure(spread.caption, CAPTION_SIZE_MM);
+    const { x, echelle } = captionPose(anchor.x, large, Infinity, g);
+    const at = { x, y: anchor.y };
+    const sizeMm = CAPTION_SIZE_MM * echelle;
+    let rect = inkBox(at.x, at.y, spread.caption, sizeMm, mesure);
+    // Page de droite : sous la légende d'une photo posée sur la même ligne, si
+    // la place y est libre. Même règle que `Scene::of_avec_titres`.
+    const touche = (r: Rect) =>
+      Math.max(
+        ...objects.filter((o) => croise(o.rect, r)).map((o) => o.rect.y + o.rect.h),
+      );
+    const bas = at.x > g.w / 2 ? touche(rect) : -Infinity;
+    if (bas > -Infinity) {
+      const descente = bas - rect.y + 0.1;
+      const dessous = { ...rect, y: rect.y + descente };
+      if (
+        at.y + descente <= g.h - g.bleed - g.margin * CAPTION_SAFE &&
+        touche(dessous) === -Infinity
+      ) {
+        at.y += descente;
+        rect = dessous;
+      }
+    }
     objects.push({
-      rect: inkBox(
-        at.x,
-        at.y,
-        spread.caption,
-        CAPTION_SIZE_MM,
-        familleTitres ? (t, s) => measure(t, s, familleTitres) : measure,
-      ),
+      rect,
       angle: 0,
       reading,
       role: {
         role: "chapter_caption",
         text: spread.caption,
         at,
+        sizeMm,
         ...(familleTitres && spread.caption !== "" ? { famille: familleTitres } : {}),
       },
     });

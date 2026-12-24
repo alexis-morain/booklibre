@@ -350,7 +350,7 @@ mod tests {
             panic!("une légende")
         };
         assert!(
-            (at.x - (droite_avant.x - 213.0)).abs() < 1e-9,
+            (at.x - pdf::MARGE_PLI_MM).abs() < 1e-9,
             "l'ancre suit la boîte : {}",
             at.x
         );

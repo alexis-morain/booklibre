@@ -846,6 +846,8 @@ export const FR = {
     "Une légende est près de la coupe : elle risque d’être rognée.",
   "envoi.simple.legende_deborde":
     "La légende est trop longue pour sa page : la fin serait coupée. Raccourcissez-la.",
+  "envoi.simple.legende_reduite":
+    "La légende est trop longue pour sa place : elle s’imprime en plus petit. Raccourcissez-la.",
   "envoi.simple.legende_peu_contrastee":
     "Un texte se lit mal sur le fond de sa page : changez le fond, ou la couleur du texte.",
   "envoi.defaut.planche": "Planche {n}",
@@ -1166,6 +1168,7 @@ export const FR = {
   "table.couverture.titre": "Couverture · double-clic pour l’ouvrir",
 
   // -- la planche dans l'éditeur
+  "planche.legende.reduite": "Cette légende est trop longue pour sa place, elle s’imprime en plus petit : raccourcissez-la",
   "planche.legende.deborde": "Cette légende dépasse la photo : raccourcissez-la",
   "planche.chapitre.placeholder": "Titre de chapitre…",
   "planche.chapitre.ghost": "titre de chapitre",
@@ -1402,6 +1405,8 @@ export const FR = {
     "la légende de la case {i} tombe hors page sous une pleine page : retirez-la ou changez de gabarit",
   "deborde.legende.longue":
     "légende de la case {i} trop longue de {mm} mm : raccourcissez-la",
+  "deborde.legende.reduite":
+    "une légende est trop longue pour sa place : elle s’imprimera à {pt} pt, raccourcissez-la",
   "deborde.texte":
     "le texte est trop long pour la page : il s'imprimera à {pt} pt, raccourcissez-le ou allez à la ligne",
   "deborde.garde":
@@ -2454,6 +2459,8 @@ export const EN: Record<Cle, string> = {
   "envoi.simple.zone_sure": "A caption sits close to the trim: it may be cut off.",
   "envoi.simple.legende_deborde":
     "The caption is too long for its page: its end would be cut off. Shorten it.",
+  "envoi.simple.legende_reduite":
+    "The caption is too long for its place: it prints smaller. Shorten it.",
   "envoi.simple.legende_peu_contrastee":
     "A text is hard to read on its page background: change the background, or the text colour.",
   "envoi.simple.quatrieme_deborde":
@@ -2776,6 +2783,7 @@ export const EN: Record<Cle, string> = {
   "table.couverture": "Cover",
   "table.couverture.titre": "Cover · double-click to open it",
 
+  "planche.legende.reduite": "This caption is too long for its place and prints smaller: shorten it",
   "planche.legende.deborde": "This caption overflows the photo: shorten it",
   "planche.chapitre.placeholder": "Chapter title…",
   "planche.chapitre.ghost": "chapter title",
@@ -3005,6 +3013,8 @@ export const EN: Record<Cle, string> = {
     "the caption of cell {i} falls off the page under a full bleed: remove it or change the template",
   "deborde.legende.longue":
     "caption of cell {i} too long by {mm} mm: shorten it",
+  "deborde.legende.reduite":
+    "a caption is too long for its place: it will print at {pt} pt, shorten it",
   "deborde.texte":
     "the text is too long for the page: it will print at {pt} pt, shorten it or break its lines",
   "deborde.garde": "the half-title overflows: shorten the album title",

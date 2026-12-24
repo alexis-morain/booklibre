@@ -157,6 +157,11 @@
       "ratio"
     ],
     "legende_peu_contrastee.fond": [],
+    "legende_reduite": [
+      "corps_pt",
+      "nominal_pt"
+    ],
+    "legende_reduite.raccourcir": [],
     "objet_coupe": [
       "n",
       "depasse_mm"
@@ -258,6 +263,7 @@
     "imposition",
     "legende_deborde",
     "legende_peu_contrastee",
+    "legende_reduite",
     "objet_coupe",
     "objet_pli",
     "pagination",

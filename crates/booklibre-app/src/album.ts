@@ -498,6 +498,31 @@ export const COLOPHON_TEMPLATE = "colophon";
 export let COLOPHON_SIZE_MM = 8.5 * PT_MM;
 export let COLOPHON_LEADING_MM = 4.6;
 
+/** Ce qu'une ligne de texte garde de blanc jusqu'au pli (hydraté). */
+export let MARGE_PLI_MM = 10;
+
+/** Où commence une légende, et l'échelle de son corps, pour garder sa marge au
+ *  pli : le miroir de `pdf::caption_pose`, qui dit la règle. */
+export function captionPose(
+  x: number,
+  largeMm: number,
+  limiteMm: number,
+  g: SpreadGeometry,
+): { x: number; echelle: number } {
+  const pli = g.w / 2;
+  let debut = x;
+  let fin = pli - MARGE_PLI_MM;
+  if (x > pli - MARGE_PLI_MM) {
+    if (x > pli + MARGE_PLI_MM) return { x, echelle: 1 };
+    debut = pli + MARGE_PLI_MM;
+    fin = Math.min(
+      Math.max(limiteMm, x + largeMm),
+      g.w - g.bleed - g.margin * CAPTION_SAFE,
+    );
+  }
+  return { x: debut, echelle: largeMm <= fin - debut ? 1 : (fin - debut) / largeMm };
+}
+
 /** Ce qu'un bloc de texte garde de blanc jusqu'au bord de coupe (hydraté). */
 export let TEXTE_MARGE_MM = 10;
 
@@ -763,6 +788,7 @@ onGeometrie((d) => {
   TEXT_LEADING_MM = c.text_leading_mm;
   COLOPHON_SIZE_MM = c.colophon_size_mm;
   COLOPHON_LEADING_MM = c.colophon_leading_mm;
+  MARGE_PLI_MM = c.marge_pli_mm;
   TEXTE_MARGE_MM = c.texte_marge_mm;
   TITLE_PT_AT_210 = c.title_pt_at_210;
   SUBTITLE_PT_AT_210 = c.subtitle_pt_at_210;

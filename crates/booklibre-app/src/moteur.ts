@@ -105,6 +105,9 @@ export const PHRASES_EN: Record<string, string> = {
   legende_deborde:
     "the caption is too long for its page: it runs {depasse_mm} mm over, and its end would be cut off",
   "legende_deborde.raccourcir": "shorten this spread’s caption",
+  legende_reduite:
+    "the caption is too long for its place: it prints at {corps_pt} pt instead of {nominal_pt}",
+  "legende_reduite.raccourcir": "shorten this caption",
   legende_peu_contrastee:
     "{n} text(s) are hard to read on the page background: lowest contrast {ratio}:1, 4.5:1 expected",
   "legende_peu_contrastee.fond": "change the page background, or the colour of the text",

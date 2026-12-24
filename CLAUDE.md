@@ -1148,7 +1148,7 @@ légende à 4,9 mm de la coupe. Le colophon s'y replie entre deux mots (`colopho
 de garde peut descendre à 5,9 pt ; aucun autre format n'y arrive.
 
 **Le texte courant reste à 10 mm du pli** (`pdf::MARGE_PLI_MM`, une seule constante) : pages de texte
-et de chiffres, garde, colophon, récits de voyage. `gutter` ne règle que les photos et leurs légendes.
+et de chiffres, garde, colophon, récits de voyage. Les légendes gardent la même marge (`pdf::caption_pose`) : trop longues, elles rapetissent sur leur ligne et le prévol le dit (`legende_reduite`). `gutter` ne règle que les photos.
 Une page trop large pour la place rapetisse (`colophon::pose`), elle n'est jamais coupée. Les blocs
 d'un récit sont écrits dans `album.json` : un album déjà composé garde les siens.
 
