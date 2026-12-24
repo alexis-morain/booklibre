@@ -167,7 +167,7 @@ export function Liseuse({
   const [debout, setDebout] = useState(
     () => window.matchMedia("(orientation: portrait)").matches,
   );
-  const [taille, setTaille] = useState({ l: 0, h: 0 });
+  const [taille, setTaille] = useState({ l: 0, h: 0, cote: 0 });
   const [lieu, setLieu] = useState(depart);
   const [nu, setNu] = useState(false);
   const [nettete, setNettete] = useState(1);
@@ -202,7 +202,11 @@ export function Liseuse({
   useLayoutEffect(() => {
     const el = table.current;
     if (!el) return;
-    const mesurer = () => setTaille({ l: el.clientWidth, h: el.clientHeight });
+    const mesurer = () => {
+      const style = getComputedStyle(el);
+      const cote = Math.max(parseFloat(style.paddingLeft) || 0, parseFloat(style.paddingRight) || 0);
+      setTaille({ l: el.clientWidth, h: el.clientHeight, cote });
+    };
     mesurer();
     const vue = new ResizeObserver(mesurer);
     vue.observe(el);
@@ -216,11 +220,11 @@ export function Liseuse({
   }, []);
 
   const [pw, ph] = [album.trim_mm.w, album.trim_mm.h];
-  // Debout, la marge commune (20 de chaque côté) et la place de l'étiquette ; couché, la page
-  // prend la hauteur, les commandes flottent dans les coins.
+  // Debout, la marge commune (20 de chaque côté) et la place de l'étiquette ; couché, les
+  // commandes ont leur colonne de chaque côté (`.couchee .liseuse-table`), jamais la page.
   const boite = debout
     ? { l: Math.max(0, taille.l - 40), h: Math.max(0, taille.h - 56) }
-    : { l: Math.max(0, taille.l - 120), h: Math.max(0, taille.h - 24) };
+    : { l: Math.max(0, taille.l - 2 * taille.cote), h: Math.max(0, taille.h - 24) };
   const tenir = (l: number, h: number) => {
     const k = Math.min(boite.l / l, boite.h / h);
     return { l: Math.floor(l * k), h: Math.floor(h * k) };

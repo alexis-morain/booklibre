@@ -7926,10 +7926,12 @@ html.iphone .app-main {
   background: var(--ink);
 }
 
-/* Couché : la page prend tout, les commandes flottent dans les marges. */
+/* Couché : les commandes flottent dans deux colonnes que la page laisse libres.
+   `LiseuseView` lit cette marge intérieure pour tailler la double page. */
 .couchee .liseuse-table {
   position: absolute;
   inset: 0;
+  padding: 0 calc(var(--marge-d) + min(3.4rem, 84px)) 0 calc(var(--marge-g) + min(3.4rem, 84px));
 }
 .couchee .liseuse-place {
   padding-bottom: 0;
