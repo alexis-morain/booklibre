@@ -272,9 +272,8 @@ pub(crate) fn ecrire_atomique(dir: &Path, nom: &str, texte: &str) -> Result<()> 
     r
 }
 
-/// Toutes les photos que l'album cite : cases, couverture, quatrième,
-/// réglages, et ce que `curation.json` nomme (la réserve, les vainqueurs).
-pub fn photos_citees(dir: &Path, album: &Album) -> BTreeSet<String> {
+/// Les photos qu'on voit dans l'album : cases, couverture, quatrième.
+fn photos_montrees(album: &Album) -> BTreeSet<String> {
     let mut s = BTreeSet::new();
     for sl in album.spreads.iter().flat_map(|sp| &sp.slots) {
         s.insert(sl.src.clone());
@@ -287,6 +286,14 @@ pub fn photos_citees(dir: &Path, album: &Album) -> BTreeSet<String> {
             s.insert(q.photo.src.clone());
         }
     }
+    s.remove("");
+    s
+}
+
+/// Toutes les photos que l'album cite : celles qu'il montre, ses réglages, et
+/// ce que `curation.json` nomme (la réserve, les vainqueurs).
+pub fn photos_citees(dir: &Path, album: &Album) -> BTreeSet<String> {
+    let mut s = photos_montrees(album);
     s.extend(album.reglages.keys().cloned());
     let curation: Vec<crate::model::Discard> = fs::read_to_string(dir.join("curation.json"))
         .ok()
@@ -611,11 +618,15 @@ pub fn resoudre(dir: &Path, album: &mut Album, indiques: &[PathBuf]) -> Resoluti
 
     let res = match retenue {
         Some((racine, source, j)) => {
+            // Sans empreinte et hors des pages, une photo de la réserve n'a rien
+            // perdu : la poser sur une page, c'est l'ajouter.
+            let montrees = photos_montrees(album);
             noter_changees(
                 dir,
                 j.modifiees
                     .iter()
                     .chain(&j.recalculees)
+                    .filter(|s| montrees.contains(*s) || album.photos.contains_key(*s))
                     .map(|s| (s, att.get(s).cloned().flatten())),
             );
             for (src, sha) in &j.lues {
@@ -782,20 +793,24 @@ pub fn preparer_ecriture(dir: &Path, album: &Album) -> Result<Album> {
     Ok(a)
 }
 
-/// Une photo que l'album du disque montrait déjà, sans empreinte ou sous une
-/// autre, en reçoit une ici : [`Changees`] le retient. Toute écriture passe par
-/// là, celle de l'app, du serveur MCP et des migrations. Une photo que l'album
-/// ne montrait pas, elle, vient d'y être mise.
+/// Une photo que l'album du disque montrait déjà sans empreinte, ou connaissait
+/// sous une autre, en reçoit une ici : [`Changees`] le retient. Toute écriture
+/// passe par là, celle de l'app, du serveur MCP et des migrations. Une photo
+/// que l'album ne montrait pas, elle, vient d'y être mise. `curation.json` ne se
+/// lit pas : une recomposition l'écrit avant l'album, il parle déjà du neuf.
 fn noter_ce_que_l_ecriture_grave(dir: &Path, neuf: &Album) {
     let Ok(avant) = lire_fichier(&dir.join("album.json")) else {
         return;
     };
-    let citees = photos_citees(dir, &avant);
+    let montrees = photos_montrees(&avant);
     noter_changees(
         dir,
         neuf.photos
             .iter()
-            .filter(|(src, sha)| citees.contains(*src) && avant.photos.get(*src) != Some(*sha))
+            .filter(|(src, sha)| match avant.photos.get(*src) {
+                Some(d_avant) => d_avant != *sha,
+                None => montrees.contains(*src),
+            })
             .map(|(src, _)| (src, avant.photos.get(src).cloned())),
     );
 }

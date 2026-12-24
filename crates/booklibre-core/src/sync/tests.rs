@@ -2099,6 +2099,80 @@ fn des_empreintes_posees_apres_coup_demandent_une_fois() {
     }
 }
 
+/// Remplace `a.jpg`, sur sa page, par la photo `src`.
+fn poser_a_la_place_de_a(dir: &Path, src: &str) {
+    let mut a = crate::portable::lire(dir).unwrap();
+    let case = a.spreads.iter_mut().flat_map(|s| &mut s.slots);
+    let mut posees = 0;
+    for c in case.filter(|c| c.src == "a.jpg") {
+        c.src = src.into();
+        posees += 1;
+    }
+    assert_eq!(posees, 1);
+    crate::build::write_album_json(dir, &a).unwrap();
+}
+
+/// La réserve, telle que `curation.json` la nomme.
+fn mettre_en_reserve(dir: &Path, src: &str, gagnante: &str) {
+    let c = json!([{ "src": src, "reason": "doublon", "kept": gagnante }]);
+    fs::write(dir.join("curation.json"), c.to_string()).unwrap();
+}
+
+/// Une photo neuve n'a rien à confirmer, même si `curation.json` la nommait
+/// avant que l'album ne la montre.
+#[test]
+fn une_photo_neuve_ne_demande_rien() {
+    for cas in ["recomposition", "proposition"] {
+        let (_, dir, photos, _) = album_ecrit(&format!("neuve-{cas}"));
+        let (f, m) = (Faux::default(), connecte());
+        let c = client(&f, &m);
+        c.mener(&dir, &suivi()).unwrap();
+        fs::write(photos.join("n.jpg"), b"neuve").unwrap();
+        fs::write(photos.join("n-bis.jpg"), b"neuve, presque").unwrap();
+        mettre_en_reserve(&dir, "n-bis.jpg", "n.jpg");
+        if cas == "recomposition" {
+            // `build_album` écrit la réserve, puis l'album, sans rouvrir.
+            let mut a = crate::portable::lire_fichier(&dir.join("album.json")).unwrap();
+            a.root = photos.to_string_lossy().into_owned();
+            for c in a.spreads.iter_mut().flat_map(|s| &mut s.slots) {
+                if c.src == "a.jpg" {
+                    c.src = "n.jpg".into();
+                }
+            }
+            crate::build::write_album_json(&dir, &a).unwrap();
+        } else {
+            // La réserve arrive après l'album, qu'on rouvre et qu'on enregistre.
+            modifier(&dir, "Rouvert");
+            poser_a_la_place_de_a(&dir, "n-bis.jpg");
+        }
+        assert!(!dir.join(crate::portable::CHANGEES).exists(), "{cas}");
+        assert!(photos_a_confirmer(&dir).unwrap().is_empty(), "{cas}");
+        assert!(matches!(
+            c.mener(&dir, &suivi()).unwrap(),
+            Issue::Envoye { .. }
+        ));
+    }
+}
+
+/// Une photo de la réserve dont l'album connaît l'empreinte la défend aussi.
+#[test]
+fn une_photo_de_la_reserve_remplacee_retient_l_album() {
+    let (_, dir, photos, _) = album_ecrit("reserve-remplacee");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    fs::write(photos.join("r.jpg"), b"la bonne").unwrap();
+    mettre_en_reserve(&dir, "r.jpg", "b.jpg");
+    modifier(&dir, "Avec sa réserve");
+    c.mener(&dir, &suivi()).unwrap();
+    fs::write(photos.join("r.jpg"), b"celle d'un autre dossier").unwrap();
+    poser_a_la_place_de_a(&dir, "r.jpg");
+    assert_eq!(
+        c.mener(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosNonReconnues
+    );
+    confirmer_tout(&dir, &["r.jpg"]);
+}
+
 #[test]
 fn un_album_ne_pendant_la_reception_n_est_pas_ecrase() {
     let (b, dir, _, id) = album_ecrit("ne-pendant");
