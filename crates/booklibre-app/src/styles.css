@@ -7730,16 +7730,19 @@ html.iphone {
   background: var(--paper);
   box-shadow: 0 0 0 1px var(--line);
 }
-/* Le colophon entier, à la largeur de sa page : un décor, son texte se lit
-   dans la liseuse. */
-.texte-long .mini-spread {
+/* La page de titre et le colophon entiers, à la largeur de leur page : un
+   décor, leur texte se lit dans la liseuse. */
+.iphone-planches .mini-spread {
   container-type: inline-size;
 }
-.texte-long .mini-text {
+.iphone-planches .mini-text {
   left: 54%;
   right: 4%;
   top: 12%;
   max-height: 80%;
+  font-size: 4.2cqw;
+}
+.iphone-planches .texte-long .mini-text {
   font-size: 1.9cqw;
 }
 .iphone-planche-tags {
