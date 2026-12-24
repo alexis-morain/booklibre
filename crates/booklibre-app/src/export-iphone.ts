@@ -43,6 +43,7 @@ export function relireExport(ou?: Stockage): ExportRetenu | null {
 export function phraseSurIphone(d: Defaut): string {
   if (d.regle === "police_desaccord") return t("iphone.export.defaut.police");
   if (d.regle === "fond_perdu") return t("iphone.export.defaut.fond_perdu");
+  if (d.regle === "resolution") return t("iphone.export.defaut.resolution");
   return phraseSimple(d) ?? `${phraseDefaut(d, "cause")} ${phraseDefaut(d, "remede")}`.trim();
 }
 

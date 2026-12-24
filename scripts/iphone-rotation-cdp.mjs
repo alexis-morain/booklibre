@@ -240,6 +240,28 @@ for (const s of TOUR) {
   await marge("fiche", s, [".iphone-album-tete"]);
 }
 
+// ---- l'export --------------------------------------------------------------
+await toucher(bouton("Exporter"));
+await jusqua(`!!${q(".iphone-export-faits")}`, "le contrôle");
+await jusqua(`${q("h1")}.textContent!=="Contrôle du fichier…"`, "le verdict");
+await attendre(800);
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("export", s);
+}
+if (await lire(`!!${q(".iphone-export-coche input")}`)) {
+  juge("export : grisé tant que rien n'est coché", await lire(`${q(".iphone-cta")}.disabled`));
+  await toucher(q(".iphone-export-coche input"));
+}
+await toucher(bouton("Exporter le PDF"));
+await jusqua(`!!${bouton("Partager le PDF")}`, "le PDF prêt");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("export-pret", s);
+}
+await toucher(q(".iphone-retour"));
+await jusqua(`!!${bouton("Feuilleter")}`, "la fiche, après l'export");
+
 // ---- le feuilletage --------------------------------------------------------
 await toucher(bouton("Feuilleter"));
 await jusqua(`!!${q(".liseuse-feuille[data-courante] canvas")}`, "la page courante");

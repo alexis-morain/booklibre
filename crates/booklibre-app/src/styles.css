@@ -7668,6 +7668,9 @@ html.iphone {
   align-items: start;
   margin: 4px 0 20px;
 }
+.iphone-album-infos .iphone-cta + .iphone-secondaire {
+  margin-top: 10px;
+}
 .iphone-couverture .iphone-couv {
   width: 100%;
 }

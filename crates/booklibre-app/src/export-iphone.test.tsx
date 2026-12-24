@@ -155,7 +155,7 @@ describe("les phrases", () => {
       setLangue(langue);
       for (const regle of ["police_desaccord", "fond_perdu", "resolution", "objet_pli"]) {
         expect(phraseSurIphone({ ...petite, regle } as Defaut)).not.toMatch(
-          /\bMac\b|ordinateur|computer|clic|click|menu/i,
+          /\bMac\b|ordinateur|computer|clic|click|menu|case plus petite|remplacez|smaller cell|replace it/i,
         );
       }
     }

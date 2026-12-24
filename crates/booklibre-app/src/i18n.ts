@@ -1789,6 +1789,8 @@ export const FR = {
   "iphone.export.partage": "Le PDF est parti où vous l’avez envoyé.",
   "iphone.export.ou": "Enregistrez-le dans Fichiers, ou envoyez-le par AirDrop ou Mail.",
   "iphone.export.partage.echec": "Le PDF n’a pas pu être partagé.",
+  "iphone.export.defaut.resolution":
+    "Cette photo est trop petite pour sa case : elle risque d’imprimer floue. Retirez-la, ou gardez-la.",
   "iphone.export.defaut.police": "La police de ce livre ne correspond plus à son fichier : revenez à vos albums et rouvrez celui-ci, Booklibre la remet.",
   "iphone.export.defaut.fond_perdu": "Cet album n’a pas de marge de coupe : composez-le à nouveau depuis vos photos.",
 } as const;
@@ -3490,6 +3492,8 @@ export const EN: Record<Cle, string> = {
   "iphone.export.partage": "The PDF went where you sent it.",
   "iphone.export.ou": "Save it to Files, or send it with AirDrop or Mail.",
   "iphone.export.partage.echec": "The PDF could not be shared.",
+  "iphone.export.defaut.resolution":
+    "This photo is too small for its cell: it may print blurry. Remove it, or keep it.",
   "iphone.export.defaut.police": "This book’s font no longer matches its file: go back to your albums and open this one again, Booklibre restores it.",
   "iphone.export.defaut.fond_perdu": "This album has no trim margin: compose it again from your photos.",
 };
