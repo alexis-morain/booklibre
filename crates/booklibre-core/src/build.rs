@@ -2080,11 +2080,6 @@ pub fn migrate_album_folder(dir: &Path) -> Result<Option<Migration>> {
         crate::portable::ecrire_lieu(dir, &album.album_id, Path::new(&album.root))
             .context("lieu.json : la racine des photos n'a pas pu être recopiée")?;
     }
-    if m.depuis < 7 {
-        // Aucune empreinte n'existait : celles-ci disent ce que le dossier
-        // porte aujourd'hui, pas que c'est le bon.
-        crate::portable::noter_changees(dir, album.photos.keys().map(|s| (s, None)));
-    }
     write_album_json(dir, &album)?;
     Ok(Some(m))
 }

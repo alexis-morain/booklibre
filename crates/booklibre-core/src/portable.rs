@@ -774,11 +774,30 @@ pub fn lire_fichier(json: &Path) -> Result<Album> {
 pub fn preparer_ecriture(dir: &Path, album: &Album) -> Result<Album> {
     let mut a = album.clone();
     completer(dir, &mut a);
+    noter_ce_que_l_ecriture_grave(dir, &a);
     if !a.root.is_empty() {
         ecrire_lieu(dir, &a.album_id, Path::new(&a.root))
             .context("lieu.json : la racine des photos n'a pas pu être écrite")?;
     }
     Ok(a)
+}
+
+/// Une photo que l'album du disque montrait déjà, sans empreinte ou sous une
+/// autre, en reçoit une ici : [`Changees`] le retient. Toute écriture passe par
+/// là, celle de l'app, du serveur MCP et des migrations. Une photo que l'album
+/// ne montrait pas, elle, vient d'y être mise.
+fn noter_ce_que_l_ecriture_grave(dir: &Path, neuf: &Album) {
+    let Ok(avant) = lire_fichier(&dir.join("album.json")) else {
+        return;
+    };
+    let citees = photos_citees(dir, &avant);
+    noter_changees(
+        dir,
+        neuf.photos
+            .iter()
+            .filter(|(src, sha)| citees.contains(*src) && avant.photos.get(*src) != Some(*sha))
+            .map(|(src, _)| (src, avant.photos.get(src).cloned())),
+    );
 }
 
 /// Pose l'identité et complète la table des empreintes de `a`, en mémoire :

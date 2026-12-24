@@ -114,10 +114,12 @@ data and GPS position. Only the photographs shown on a page or on the cover go
 out: an adjustment naming another photograph of the folder is left out of the
 album sent, and dropped from an album received. Nothing is sent until you have
 agreed for this very account, and an album enters an account only when you ask
-for it, never on its own because you signed in. If even one photograph found in the
-folder is not the one the album knew, because it was retouched elsewhere or
-because the folder is another one, nothing leaves until you have confirmed it;
-opening or saving the album does not count as confirming. Each photograph is
+for it, never on its own because you signed in. If even one photograph the album
+already showed is no longer the file it knew, because it was retouched
+elsewhere or because the folder is another one, nothing leaves until you have
+confirmed it; opening or saving the album does not count as confirming. A
+photograph you add, or that a new composition brings in, is not asked about
+again: you have just seen it enter the book. Each photograph is
 named by its SHA-256 fingerprint, checked again just before it leaves and on
 arrival; a name sent by the server never becomes a path without passing the
 same confinement as an album file.

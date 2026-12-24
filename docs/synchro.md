@@ -24,14 +24,19 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
   `CompteChange`, et tout s'arrête.
 - Seules les photos **montrées** (pages, couverture) voyagent. Le réglage d'une photo hors
   des pages ne part pas, est retiré d'un album reçu, et reste ici quand on en reçoit un.
-- `lieu.json` peut désigner n'importe quel dossier. Une seule photo présente qui n'est pas
-  celle que l'album connaissait, et rien ne part (`PhotosNonReconnues`). Ouvrir l'album pose
-  la nouvelle empreinte et l'enregistrer la grave : ce n'est pas une réponse.
-  `photos-changees.json`, à côté d'`album.json`, retient donc l'empreinte d'avant ; illisible,
-  il arrête tout envoi. La coquille montre `photos_a_confirmer`, puis appelle
+- `lieu.json` peut désigner n'importe quel dossier. Une seule photo que l'album montrait
+  déjà et dont le fichier n'est plus celui qu'il connaissait, et rien ne part
+  (`PhotosNonReconnues`). Ouvrir l'album pose la nouvelle empreinte et l'enregistrer la
+  grave : ce n'est pas une réponse. `photos-changees.json`, à côté d'`album.json`, retient
+  donc l'empreinte d'avant, à la résolution (`resoudre`) et à chaque écriture
+  (`preparer_ecriture`) ; illisible, il arrête tout envoi. Un dossier à ce nom empêche aussi
+  de confirmer : il s'ôte à la main. Impossible à écrire, la trace manque et seul le journal
+  le dit. La coquille montre `photos_a_confirmer`, puis appelle
   `confirmer_photos` avec ce qu'elle a montré : la réponse vaut pour ces octets-là. Un album
-  d'avant le schéma 7 n'avait pas d'empreintes, il demande une fois. `photos-changees.json`
-  ne voyage pas.
+  sans empreintes, comme avant le schéma 7, demande une fois. `photos-changees.json` ne
+  voyage pas.
+- Une photo que la personne ajoute, ou qu'une recomposition fait entrer, ne se redemande
+  pas : elle vient d'apparaître dans le livre, sous ses yeux.
 - Un album d'un schéma d'avant ne se synchronise pas (`AlbumAncien`) : l'ouvrir dans l'app
   le migre.
 - Une seule synchro à la fois par dossier, entre processus aussi (`DejaEnCours`).
@@ -50,10 +55,11 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
   les vingt dernières copies au plus. Un fichier dont le nom ne dit pas le contenu n'est pas
   à la synchro, elle n'y touche pas.
 - `recevoir` ne remplace aucun album : l'absence d'`album.json` se revérifie sous le verrou,
-  après les photos, et juste avant l'écriture (`DossierOccupe`).
+  après les photos, et juste avant l'écriture (`DossierOccupe`). Restent les quelques
+  instants entre ce dernier regard et le renommage.
 - `If-Match` ne porte que le numéro, et cela suffit : un album supprimé puis renvoyé
-  garde sa numérotation tant que le serveur a ses versions (30 jours), et recréer un compte coupe toutes ses sessions, donc celle
-  du choix en cours.
+  garde sa numérotation tant que le serveur a ses versions (30 jours), et recréer un compte
+  coupe toutes ses sessions, donc celle du choix en cours.
 - À la réception : photos, vignettes, index, polices, puis `album.json`, puis `synchro.json`.
   La fin ratée, la police et l'index d'ici reviennent. Sans
   `thumbs.json` l'app refuse d'ouvrir l'album : `album.json` ne s'écrit donc qu'après lui.

@@ -2047,30 +2047,56 @@ fn des_photos_retouchees_ailleurs_partent_une_fois_confirmees() {
     confirmer_tout(&dir, &["a.jpg"]);
 }
 
-/// Un album d'avant les empreintes en reçoit à l'ouverture : elles disent ce que
-/// le dossier porte, pas que c'est le bon.
+/// Un album sans empreintes en reçoit à l'ouverture ou à l'écriture : elles
+/// disent ce que le dossier porte, pas que c'est le bon.
 #[test]
-fn un_album_migre_demande_ses_photos_une_fois() {
-    let (_, dir, _, _) = album_ecrit("migre");
-    let (f, m) = (Faux::default(), connecte());
-    let mut a: Value =
-        serde_json::from_str(&fs::read_to_string(dir.join("album.json")).unwrap()).unwrap();
-    a.as_object_mut().unwrap().remove("photos");
-    a["version"] = json!(6);
-    fs::write(dir.join("album.json"), a.to_string()).unwrap();
-    crate::build::migrate_album_folder(&dir).unwrap().unwrap();
-    let c = client(&f, &m);
-    assert_eq!(
-        c.mener(&dir, &suivi()).unwrap_err(),
-        Erreur::PhotosNonReconnues
-    );
-    confirmer_tout(&dir, &["a.jpg", "b.jpg", "sous/c.jpg"]);
-    c.mener(&dir, &suivi()).unwrap();
-    modifier(&dir, "Plus tard");
-    assert!(matches!(
-        c.mener(&dir, &suivi()).unwrap(),
-        Issue::Envoye { .. }
-    ));
+fn des_empreintes_posees_apres_coup_demandent_une_fois() {
+    // Par la migration de l'app, puis par une écriture sans résolution (MCP).
+    for (version, seule, par_mcp) in [
+        (6, false, false),
+        (7, false, false),
+        (7, true, false),
+        (6, false, true),
+        (7, false, true),
+        (8, false, true),
+        (8, true, true),
+    ] {
+        let (_, dir, _, _) = album_ecrit(&format!("migre-{version}-{seule}-{par_mcp}"));
+        let (f, m) = (Faux::default(), connecte());
+        let mut a: Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("album.json")).unwrap()).unwrap();
+        if seule {
+            a["photos"].as_object_mut().unwrap().remove("b.jpg");
+        } else {
+            a.as_object_mut().unwrap().remove("photos");
+        }
+        a["version"] = json!(version);
+        fs::write(dir.join("album.json"), a.to_string()).unwrap();
+        if par_mcp {
+            let a = match crate::build::migrate_album_in_memory(&dir).unwrap() {
+                Some((a, _)) => a,
+                None => crate::portable::lire_fichier(&dir.join("album.json")).unwrap(),
+            };
+            crate::build::write_album_json(&dir, &a).unwrap();
+        } else {
+            crate::build::migrate_album_folder(&dir).unwrap().unwrap();
+        }
+        modifier(&dir, "Enregistré");
+        let c = client(&f, &m);
+        assert_eq!(
+            c.mener(&dir, &suivi()).unwrap_err(),
+            Erreur::PhotosNonReconnues,
+            "{version} {seule} {par_mcp}"
+        );
+        let toutes = ["a.jpg", "b.jpg", "sous/c.jpg"];
+        confirmer_tout(&dir, if seule { &toutes[1..2] } else { &toutes });
+        c.mener(&dir, &suivi()).unwrap();
+        modifier(&dir, "Plus tard");
+        assert!(matches!(
+            c.mener(&dir, &suivi()).unwrap(),
+            Issue::Envoye { .. }
+        ));
+    }
 }
 
 #[test]
