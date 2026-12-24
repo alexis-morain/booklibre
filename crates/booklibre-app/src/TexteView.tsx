@@ -89,9 +89,32 @@ export function TexteView({
   onEcrire: (texte: string) => void;
 }) {
   const depart = lireTexte(album, cible);
-  const [texte, setTexte] = useState(() => relireBrouillon(cle, cible) ?? depart);
+  const [texte, setTexte] = useState(() => relireBrouillon(cle, album, cible) ?? depart);
   const champ = useRef<HTMLTextAreaElement>(null);
-  const face = useMemo(() => faceDe(album, profil), [album, profil]);
+  // Ce que la police du livre ne sait pas écrire s'imprime « ? » : le moteur le
+  // dit de chaque signe nouveau, et la place se mesure sur ce qu'il imprimera.
+  const [connus, setConnus] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  useEffect(() => {
+    const neufs = [...new Set(texte)].filter((c) => !connus.has(c));
+    if (neufs.length === 0) return;
+    let vivant = true;
+    policeAbsents(ecrireTexte(album, cible, texte)).then(
+      (l) => vivant && setConnus((m) => new Map([...m, ...neufs.map((c) => [c, l.includes(c)] as const)])),
+      () => {},
+    );
+    return () => {
+      vivant = false;
+    };
+  }, [album, texte, connus]);
+  const imprime = useMemo(
+    () => (s: string) => [...s].map((c) => (connus.get(c) ? "?" : c)).join(""),
+    [connus],
+  );
+  const absents = [...new Set(texte)].filter((c) => connus.get(c));
+  const face = useMemo((): Face => {
+    const f = faceDe(album, profil);
+    return { ...f, mesure: (s, mm, famille) => f.mesure(imprime(s), mm, famille) };
+  }, [album, profil, imprime]);
   const v = useMemo(() => juger(album, cible, texte, face), [album, cible, texte, face]);
   const inchange = texte === depart;
   const vide = nettoyer(cible, texte) === "";
@@ -101,11 +124,11 @@ export function TexteView({
 
   const changer = (s: string) => {
     setTexte(s);
-    retenirBrouillon(cle, cible, s === depart ? null : s);
+    retenirBrouillon(cle, album, cible, s === depart ? null : s);
   };
   const finir = () => {
     if (!pret) return;
-    retenirBrouillon(cle, cible, null);
+    retenirBrouillon(cle, album, cible, null);
     if (inchange) onAnnuler();
     else onEcrire(aEcrire(album, cible, texte, face));
   };
@@ -126,26 +149,10 @@ export function TexteView({
     el.style.height = `${el.scrollHeight + 2}px`;
   }, [texte, cadre.height]);
 
-  // Ce que la police du livre ne sait pas écrire s'imprimerait « ? ».
-  const [absents, setAbsents] = useState<string[]>([]);
-  useEffect(() => {
-    let vivant = true;
-    const m = window.setTimeout(() => {
-      policeAbsents(ecrireTexte(album, cible, texte)).then(
-        (l) => vivant && setAbsents(l.filter((c) => texte.includes(c))),
-        () => {},
-      );
-    }, 250);
-    return () => {
-      vivant = false;
-      window.clearTimeout(m);
-    };
-  }, [album, texte]);
-
   const vu = useDeferredValue(texte);
   const essai = useMemo(
-    () => ecrireTexte(album, cible, aEcrire(album, cible, vu, face)),
-    [album, cible, vu, face],
+    () => ecrireTexte(album, cible, imprime(aEcrire(album, cible, vu, face))),
+    [album, cible, vu, face, imprime],
   );
   const mention =
     cible.quoi === "legende" ? album.spreads[cible.planche]?.slots[cible.cell]?.mention : undefined;
@@ -165,7 +172,7 @@ export function TexteView({
           <button
             className="iphone-nav-bouton"
             onClick={() => {
-              retenirBrouillon(cle, cible, null);
+              retenirBrouillon(cle, album, cible, null);
               onAnnuler();
             }}
           >

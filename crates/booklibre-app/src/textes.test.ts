@@ -215,22 +215,52 @@ describe("le brouillon", () => {
     });
   });
   it("revient au même texte du même album, et nulle part ailleurs", () => {
-    retenirBrouillon("corse", legende, "Bonif");
-    expect(relireBrouillon("corse", legende)).toBe("Bonif");
-    expect(relireBrouillon("corse", { ...legende, cell: 1 })).toBeNull();
-    expect(relireBrouillon("japon", legende)).toBeNull();
-    retenirBrouillon("corse", legende, null);
-    expect(relireBrouillon("corse", legende)).toBeNull();
+    retenirBrouillon("corse", duo(), legende, "Bonif");
+    expect(relireBrouillon("corse", duo(), legende)).toBe("Bonif");
+    expect(relireBrouillon("corse", duo(), { ...legende, cell: 1 })).toBeNull();
+    expect(relireBrouillon("japon", duo(), legende)).toBeNull();
+    retenirBrouillon("corse", duo(), legende, null);
+    expect(relireBrouillon("corse", duo(), legende)).toBeNull();
   });
   it("vide reste un brouillon : on a tout effacé", () => {
-    retenirBrouillon("corse", legende, "");
-    expect(relireBrouillon("corse", legende)).toBe("");
+    retenirBrouillon("corse", duo(), legende, "");
+    expect(relireBrouillon("corse", duo(), legende)).toBe("");
   });
   it("illisible ou sans stockage, ne casse rien", () => {
     boite.set("iphone.brouillon", "{");
-    expect(relireBrouillon("corse", legende)).toBeNull();
+    expect(relireBrouillon("corse", duo(), legende)).toBeNull();
     vi.stubGlobal("sessionStorage", undefined);
-    expect(() => retenirBrouillon("corse", legende, "x")).not.toThrow();
-    expect(relireBrouillon("corse", legende)).toBeNull();
+    expect(() => retenirBrouillon("corse", duo(), legende, "x")).not.toThrow();
+    expect(relireBrouillon("corse", duo(), legende)).toBeNull();
   });
+  it("ne va ni à une autre photo, ni à un texte changé entre-temps", () => {
+    retenirBrouillon("corse", duo(), legende, "Pour A");
+    const permute = album([{ template: "duo_paysage", slots: [slot("b"), slot("a")] }]);
+    expect(relireBrouillon("corse", permute, legende)).toBeNull();
+    expect(relireBrouillon("corse", duo({ caption: "Autre" }), legende)).toBeNull();
+    expect(relireBrouillon("corse", duo(), legende)).toBe("Pour A");
+  });
+});
+
+describe("sous une photo à fond perdu", () => {
+  const pleine = (n: number) => album([{ template: "g_v_p_b8", slots: Array.from({ length: n }, () => slot("a")) }]);
+  it("la légende s'arrête à la marge, et ne commence jamais dans la coupe", () => {
+    const a = pleine(2);
+    const g = spreadGeometry(a);
+    const rs = slotsFor("g_v_p_b8", 2, g);
+    let vues = 0;
+    rs.forEach((r, cell) => {
+      const p = placeDe(a, { ...legende, cell } as Cible)!;
+      expect(p.x + p.w).toBeLessThanOrEqual(g.w - g.bleed - g.margin + 1e-9);
+      if (r.x < g.bleed) expect(legendePossible(a, 0, cell)).toBe(false);
+      if (r.x < g.bleed || r.x + r.w > g.w - g.bleed) vues++;
+    });
+    expect(vues).toBeGreaterThan(0);
+  });
+});
+
+it("un titre fait d'un signe invisible est vide", () => {
+  const a = duo();
+  expect(nettoyer({ quoi: "titre" }, "\u200B")).toBe("");
+  expect(ecrireTexte(a, { quoi: "titre" }, " \u200B")).toBe(a);
 });

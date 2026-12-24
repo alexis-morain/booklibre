@@ -7771,6 +7771,12 @@ html.iphone {
   margin-top: 8px;
 }
 .iphone-planche-tags .tag {
+  /* Un chapitre écrit sur ordinateur peut être un paragraphe. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   max-width: 100%;
   font-size: 0.75rem;
   white-space: normal;

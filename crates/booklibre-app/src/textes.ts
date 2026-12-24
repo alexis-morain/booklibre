@@ -97,12 +97,15 @@ export function lireTexte(album: Album, c: Cible): string {
   }
 }
 
+/** Un collage fait des seuls signes de largeur nulle est un texte vide. */
+const INVISIBLE = /^[\s\p{Cf}]+$/u;
+
 /** Le texte tel qu'il s'écrira : une dictée ou un collage apporte des retours
  *  à la ligne là où le livre n'a qu'une ligne. */
 export const nettoyer = (c: Cible, texte: string): string =>
   surPlusieursLignes(c)
-    ? texte.replace(/\r\n?|[\u2028\u2029]/g, "\n").trimEnd()
-    : texte.replace(/\s*[\r\n\u2028\u2029]+\s*/g, " ").trim();
+    ? texte.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(INVISIBLE, "").trimEnd()
+    : texte.replace(/\s*[\r\n\u2028\u2029]+\s*/g, " ").replace(INVISIBLE, "").trim();
 
 /** Un texte rendu tel quel ne change rien, même s'il porte des blancs venus
  *  d'ailleurs. */
@@ -151,11 +154,12 @@ export function emprises(album: Album, planche: number, g: SpreadGeometry): (Rec
 }
 
 /** Une légende s'imprime-t-elle sous cette photo ? Au bord de la page, elle
- *  partirait à la coupe : la règle de `SpreadView`. */
+ *  partirait à la coupe : la règle de `SpreadView`. À fond perdu à gauche, elle
+ *  commencerait dans le papier coupé : on ne la propose pas. */
 export function legendePossible(album: Album, planche: number, cell: number): boolean {
   const g = spreadGeometry(album);
   const r = emprises(album, planche, g)[cell];
-  return !!r && r.y + r.h + PHOTO_CAPTION_DROP_MM <= g.h - 4;
+  return !!r && r.x >= g.bleed && r.y + r.h + PHOTO_CAPTION_DROP_MM <= g.h - 4;
 }
 
 /** Un chapitre peut-il commencer ici ? Les deux pages que le moteur écrit
@@ -177,10 +181,11 @@ function ligne(
     case "legende": {
       const r = emprises(album, c.planche, g)[c.cell];
       const slot = album.spreads[c.planche]?.slots[c.cell];
-      if (!r || !slot) return null;
+      const ou = placeDe(album, c);
+      if (!r || !slot || !ou) return null;
       const dit = legendeImprimee({ ...slot, caption: texte || undefined }, r, g) ?? "";
       const corps = PHOTO_CAPTION_SIZE_MM;
-      return { large: face.mesure(dit, corps), place: r.w, corps };
+      return { large: face.mesure(dit, corps), place: ou.w, corps };
     }
     case "chapitre": {
       const ou = placeDe(album, c);
@@ -213,7 +218,10 @@ export function placeDe(album: Album, c: Cible): { x: number; y: number; w: numb
   const g = spreadGeometry(album);
   if (c.quoi === "legende") {
     const r = emprises(album, c.planche, g)[c.cell];
-    return r && { x: r.x, y: r.y + r.h + PHOTO_CAPTION_DROP_MM, w: r.w };
+    if (!r) return null;
+    // Sous une photo à fond perdu, la marge du bord et non la coupe.
+    const fin = Math.min(r.x + r.w, g.w - g.bleed - g.margin);
+    return { x: r.x, y: r.y + r.h + PHOTO_CAPTION_DROP_MM, w: fin - r.x };
   }
   const s = c.quoi === "chapitre" ? album.spreads[c.planche] : undefined;
   if (!s) return null;
@@ -334,22 +342,30 @@ export function faireTenir(album: Album, c: Cible, brut: string, face: Face): st
 // ---- la frappe en cours --------------------------------------------------
 
 const CLE = "iphone.brouillon";
-const nomDe = (c: Cible) => JSON.stringify(c, ["quoi", "planche", "cell"]);
+/** La place, et ce qu'elle porte : une photo permutée ou un texte changé
+ *  entre-temps ne reçoit pas la phrase commencée pour un autre. */
+const nomDe = (album: Album, c: Cible) =>
+  JSON.stringify([
+    c.quoi,
+    "planche" in c ? c.planche : null,
+    c.quoi === "legende" ? [c.cell, album.spreads[c.planche]?.slots[c.cell]?.src] : null,
+    lireTexte(album, c),
+  ]);
 
 /** iOS tue la page sans prévenir : la phrase commencée revient avec elle. */
-export function retenirBrouillon(album: string, c: Cible, texte: string | null) {
+export function retenirBrouillon(cle: string, album: Album, c: Cible, texte: string | null) {
   try {
     if (texte === null) sessionStorage.removeItem(CLE);
-    else sessionStorage.setItem(CLE, JSON.stringify({ album, cible: nomDe(c), texte }));
+    else sessionStorage.setItem(CLE, JSON.stringify({ album: cle, cible: nomDe(album, c), texte }));
   } catch {
     // Sans stockage, on repart du texte écrit.
   }
 }
 
-export function relireBrouillon(album: string, c: Cible): string | null {
+export function relireBrouillon(cle: string, album: Album, c: Cible): string | null {
   try {
     const lu = JSON.parse(sessionStorage.getItem(CLE) ?? "null");
-    return lu?.album === album && lu.cible === nomDe(c) && typeof lu.texte === "string"
+    return lu?.album === cle && lu.cible === nomDe(album, c) && typeof lu.texte === "string"
       ? lu.texte
       : null;
   } catch {
