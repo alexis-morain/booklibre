@@ -211,6 +211,8 @@ import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
 import { ExportIphone } from "./ExportIphone";
+import { CommanderIphone } from "./CommanderIphone";
+import { relireCommande, retenirCommande } from "./commande-iphone";
 import { relireExport, retenirExport } from "./export-iphone";
 import { IphoneAccueil, IphoneAlbum, type Reprise } from "./IphoneView";
 import {
@@ -373,6 +375,8 @@ export default function App() {
   } | null>(null);
   /** L'écran d'export de l'iPhone, sous le feuilletage qu'il ouvre. */
   const [exportIphone, setExportIphone] = useState(false);
+  /** Son écran Commander, de même. */
+  const [commandeIphone, setCommandeIphone] = useState(false);
   /** Ce qu'une page rechargée par iOS lisait, jusqu'à ce que ce soit rouvert. */
   const aReprendre = useRef(surIphone && !relireChoix() ? relireLecture() : null);
   const reprisePartie = useRef(false);
@@ -2466,6 +2470,7 @@ export default function App() {
     aReprendre.current = null;
     setReouvre(false);
     setExportIphone(l?.album === opened.dir && relireExport()?.album === opened.dir);
+    setCommandeIphone(l?.album === opened.dir && relireCommande()?.album === opened.dir);
     if (l?.lieu && l.album === opened.dir) void feuilleter(l.lieu, opened.album, opened.dir);
     else retenirLecture({ album: opened.dir, lieu: null });
     // Un album qui s'ouvre, et lui seul.
@@ -3148,28 +3153,33 @@ export default function App() {
         />
       );
     }
+    const sortie = {
+      album,
+      dir,
+      erreur: panne,
+      ecrire,
+      onVoir: (planche: number | null) =>
+        void feuilleter(
+          planche === null
+            ? COUVERTURE_LUE
+            : { planche: planche - 1, cote: planche === 1 ? "droite" : "gauche" },
+          album,
+          dir,
+        ),
+      sansPhoto: (planche: number, cellule: number) => removePhoto(album, planche - 1, cellule),
+      appliquer: (suivant: Album) => apply(() => suivant),
+    };
+    if (commandeIphone) {
+      return <CommanderIphone {...sortie} onAlbum={() => setCommandeIphone(false)} />;
+    }
     if (exportIphone) {
       return (
         <ExportIphone
-          album={album}
-          dir={dir}
-          erreur={panne}
-          ecrire={ecrire}
+          {...sortie}
           onAlbum={() => {
             retenirExport(null);
             setExportIphone(false);
           }}
-          onVoir={(planche) =>
-            void feuilleter(
-              planche === null
-                ? COUVERTURE_LUE
-                : { planche: planche - 1, cote: planche === 1 ? "droite" : "gauche" },
-              album,
-              dir,
-            )
-          }
-          sansPhoto={(planche, cellule) => removePhoto(album, planche - 1, cellule)}
-          appliquer={(suivant) => apply(() => suivant)}
         />
       );
     }
@@ -3183,6 +3193,10 @@ export default function App() {
         onAlbums={() => void closeAlbum()}
         onFeuilleter={() => void feuilleter(COUVERTURE_LUE, album, dir)}
         onExporter={() => setExportIphone(true)}
+        onCommander={() => {
+          retenirCommande({ album: dir });
+          setCommandeIphone(true);
+        }}
         onPlanche={(i) =>
           void feuilleter({ planche: i, cote: i === 0 ? "droite" : "gauche" }, album, dir)
         }

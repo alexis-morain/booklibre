@@ -10,6 +10,8 @@ mod apercu;
 mod arrivage;
 mod commande;
 #[cfg(target_os = "ios")]
+mod commande_ios;
+#[cfg(target_os = "ios")]
 mod export_ios;
 mod photos;
 // Le pont et le serveur MCP n'existent que sur ordinateur (i2) : sur
@@ -2714,7 +2716,14 @@ async fn relais_envoyer(app: tauri::AppHandle, id: String) -> Result<(), String>
 /// seulement (`commande::Comptoir::payer`). Pas de plugin opener.
 #[tauri::command]
 async fn ouvrir_paiement(app: tauri::AppHandle, id: String, remplacer: bool) -> Result<(), String> {
-    au_comptoir(&app, move |c| c.payer(&id, remplacer, navigateur)).await
+    #[cfg(target_os = "ios")]
+    let ouvrir = {
+        let app = app.clone();
+        move |url: &str| commande_ios::page_de_paiement(&app, url)
+    };
+    #[cfg(not(target_os = "ios"))]
+    let ouvrir = navigateur;
+    au_comptoir(&app, move |c| c.payer(&id, remplacer, ouvrir)).await
 }
 
 /// « Abandonner » la commande `id`, au relais d'abord. Rend la liste, où elle
@@ -3602,6 +3611,14 @@ pub fn run() {
             export_ios::export_iphone_reprendre,
             #[cfg(target_os = "ios")]
             export_ios::export_iphone_partager,
+            #[cfg(target_os = "ios")]
+            commande_ios::preparer_iphone,
+            #[cfg(target_os = "ios")]
+            commande_ios::preparer_iphone_reprendre,
+            #[cfg(target_os = "ios")]
+            commande_ios::envoyer_iphone,
+            #[cfg(target_os = "ios")]
+            commande_ios::relais_mode,
             voyage_chiffres,
             originaux_etat,
             originaux_remplacer,

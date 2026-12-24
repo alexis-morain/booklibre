@@ -151,7 +151,7 @@ pub async fn export_iphone_partager(app: AppHandle, jeton: String) -> Result<boo
         .await
 }
 
-async fn eveil(app: &AppHandle, garde: bool) {
+pub(crate) async fn eveil(app: &AppHandle, garde: bool) {
     if let Err(e) = app.state::<PhotosIos<tauri::Wry>>().eveil(garde).await {
         booklibre_core::log::line(&format!("veille de l'écran : {e}"));
     }

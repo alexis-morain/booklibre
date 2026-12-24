@@ -15,7 +15,7 @@ import type { BilanComposition } from "./voyage";
 import { albumDOrigine, texteDemo } from "./demo";
 import { Dump, setGeometrie, setGeometrieFormat } from "./geometrie";
 import { Lang, langue, t } from "./i18n";
-import type { CommandeVue, Finition, LivreOuvert, Prix, Progres } from "./commande";
+import type { CommandeVue, Finition, LivreOuvert, Mode, Prix, Progres } from "./commande";
 import type { VueApercu } from "./apercu";
 import { saveurMas } from "./saveur";
 import { surIphone } from "./iphone";
@@ -1837,7 +1837,7 @@ export async function relaisEnvoyer(id: string, onProgres?: (p: Progres) => void
   const { listen } = await import("@tauri-apps/api/event");
   const off = await listen<Progres>("relais:progres", (e) => onProgres?.(e.payload));
   try {
-    await invoke<void>("relais_envoyer", { id });
+    await invoke<void>(surIphone ? "envoyer_iphone" : "relais_envoyer", { id });
   } finally {
     off();
   }
@@ -1851,6 +1851,42 @@ export const ouvrirPaiement = (id: string, remplacer: boolean) =>
 /** « Abandonner », au relais d'abord. Rend la liste, où la commande reste
  *  tant que sa page peut encore être payée. */
 export const relaisAbandonner = (id: string) => relaisAppel<CommandeVue[]>("relais_abandonner", "abandonner", { id });
+
+/** Prépare le PDF d'une commande sur iPhone, écran allumé. */
+export async function preparerIphone(
+  jeton: string,
+  titre: string,
+  finition: Finition,
+  onProgress?: (fait: number, total: number) => void,
+): Promise<Preparation> {
+  if (!inTauri) return preparerPourCommande(titre, finition, onProgress);
+  return suivreExport(onProgress, () =>
+    invoke<Preparation>("preparer_iphone", { jeton, titre, finition }),
+  );
+}
+
+/** Après un rechargement de la page : attend la préparation en cours, ou `null`. */
+export async function preparerIphoneReprendre(
+  jeton: string,
+  onProgress?: (fait: number, total: number) => void,
+): Promise<Preparation | null> {
+  if (!inTauri) return null;
+  return suivreExport(onProgress, () =>
+    invoke<Preparation | null>("preparer_iphone_reprendre", { jeton }),
+  );
+}
+
+/** Le mode du relais compilé, `null` sans relais. Aucun appel au réseau. */
+export const relaisMode = async (): Promise<Mode | null> =>
+  inTauri ? invoke<Mode | null>("relais_mode") : "sandbox";
+
+/** Prévient quand la page de paiement se referme, même si iOS a rechargé
+ *  l'écran entre-temps. Rend de quoi ne plus écouter. */
+export async function surPaiementFerme(fait: () => void): Promise<() => void> {
+  if (!inTauri) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen("paiement:ferme", fait);
+}
 
 /** Retire de la liste une commande finie, sur cette machine seulement. */
 export const relaisRetirer = (id: string) => relaisAppel<CommandeVue[]>("relais_retirer", "retirer", { id });

@@ -44,6 +44,10 @@ export function phraseSurIphone(d: Defaut): string {
   if (d.regle === "police_desaccord") return t("iphone.export.defaut.police");
   if (d.regle === "fond_perdu") return t("iphone.export.defaut.fond_perdu");
   if (d.regle === "resolution") return t("iphone.export.defaut.resolution");
+  if (d.regle === "format_sans_produit") return t("iphone.commande.format");
+  if (d.regle.startsWith("fichier_")) return t("iphone.export.defaut.fichier");
+  if (d.regle === "pagination") return t("iphone.export.defaut.pagination");
+  if (d.regle === "imposition") return t("iphone.export.defaut.imposition");
   return phraseSimple(d) ?? `${phraseDefaut(d, "cause")} ${phraseDefaut(d, "remede")}`.trim();
 }
 

@@ -16,6 +16,21 @@ private struct Eveil: Decodable {
   let garde: Bool
 }
 
+/// Le sursis en arrière-plan. Le système tue une app qui ne le rend pas.
+private enum Sursis {
+  static var tache = UIBackgroundTaskIdentifier.invalid
+
+  static func demander() {
+    tache = UIApplication.shared.beginBackgroundTask(withName: "livre") { rendre() }
+  }
+
+  static func rendre() {
+    guard tache != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(tache)
+    tache = .invalid
+  }
+}
+
 extension PhotosIosPlugin {
   /// Montre la feuille de partage sur un fichier. `parti` est faux quand la
   /// feuille se referme sans que rien ne soit choisi.
@@ -43,11 +58,14 @@ extension PhotosIosPlugin {
     }
   }
 
-  /// Garde l'écran allumé le temps d'un long travail.
+  /// Garde l'écran allumé le temps d'un long travail, et demande au système le
+  /// sursis qu'il accorde (une trentaine de secondes) si l'app est quittée.
   @objc public func eveil(_ invoke: Invoke) throws {
     let voulu = try invoke.parseArgs(Eveil.self)
     DispatchQueue.main.async {
       UIApplication.shared.isIdleTimerDisabled = voulu.garde
+      Sursis.rendre()
+      if voulu.garde { Sursis.demander() }
       invoke.resolve()
     }
   }

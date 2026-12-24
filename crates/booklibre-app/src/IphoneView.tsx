@@ -27,6 +27,7 @@ import {
   type SourcePhotos,
 } from "./bridge";
 import { Couverture, ListeAlbums } from "./AccueilListe";
+import { useVentes } from "./GestesCommande";
 import { t } from "./i18n";
 import { pagesDuLivre } from "./envoi";
 import {
@@ -667,6 +668,7 @@ export function IphoneAlbum({
   onAlbums,
   onFeuilleter,
   onExporter,
+  onCommander,
   onPlanche,
 }: {
   album: Album;
@@ -680,9 +682,11 @@ export function IphoneAlbum({
   onAlbums: () => void;
   onFeuilleter: () => void;
   onExporter: () => void;
+  onCommander: () => void;
   onPlanche: (i: number) => void;
 }) {
   const releve = useReleve();
+  const ventes = useVentes();
   const themes = useThemes();
   const geom = spreadGeometry(album);
   const theme = themes.find((x) => x.id === album.theme);
@@ -740,6 +744,11 @@ export function IphoneAlbum({
           <button className="iphone-cta" onClick={onFeuilleter}>
             {t("iphone.feuilleter")}
           </button>
+          {ventes !== null && (
+            <button className="iphone-secondaire" onClick={onCommander}>
+              {t("iphone.commande.bouton")}
+            </button>
+          )}
           <button className="iphone-secondaire" onClick={onExporter}>
             {t("iphone.export")}
           </button>

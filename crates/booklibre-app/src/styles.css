@@ -7345,6 +7345,10 @@ html.iphone {
   /* Les boutons portent 12 px : leur texte tombe sur la marge. */
   padding: var(--sur-haut) calc(var(--marge-d) - 12px) 0 calc(var(--marge-g) - 12px);
 }
+/* Un titre sans retour à côté garde la hauteur de la barre. */
+.iphone-nav:has(.iphone-nav-titre) {
+  min-height: calc(44px + var(--sur-haut));
+}
 .iphone-nav > * {
   grid-row: 1;
 }
@@ -7668,6 +7672,7 @@ html.iphone {
   align-items: start;
   margin: 4px 0 20px;
 }
+.iphone-album-infos .iphone-secondaire + .iphone-secondaire,
 .iphone-album-infos .iphone-cta + .iphone-secondaire {
   margin-top: 10px;
 }
@@ -8468,4 +8473,88 @@ html.iphone {
 .iphone-export-faits dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Commander sur iPhone (i6). */
+.iphone-commande-pays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 52px;
+  border-block: 1px solid var(--line);
+}
+.iphone-commande-pays select {
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.iphone-commande-livre {
+  margin: 0;
+}
+.iphone-reliure {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 0;
+}
+.iphone-reliure + .iphone-reliure {
+  border-top: 1px solid var(--line);
+}
+.iphone-reliure input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+.iphone-reliure:has(:checked) .iphone-reliure-nom {
+  font-weight: 600;
+}
+.iphone-commande-prix {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: var(--r-panel);
+  background: var(--wash);
+}
+.iphone-commande-prix p {
+  margin: 0;
+}
+.iphone-commande-montant {
+  font-weight: 600;
+}
+.iphone-commande-dos {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0;
+}
+.iphone-commande-dos input {
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 1rem;
+}
+.iphone-commande-dos p {
+  margin: 0;
+}
+.iphone-commandes .commandes-gestes .link {
+  min-height: 44px;
+}
+.iphone-commandes .commandes-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+/* Le geste qui fait avancer la commande, à côté de celui qui l'arrête. */
+.iphone-commandes .commandes-gestes .link:first-child:not(:only-child) {
+  padding: 0 16px;
+  border-radius: var(--r-ctl);
+  background: var(--action);
+  color: var(--on-action);
+}
+.iphone-commandes + .iphone-doux {
+  margin-top: 16px;
 }

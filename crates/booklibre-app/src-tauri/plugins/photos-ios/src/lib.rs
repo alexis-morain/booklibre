@@ -89,6 +89,11 @@ struct Eveil {
     garde: bool,
 }
 
+#[derive(Serialize)]
+struct Page<'a> {
+    url: &'a str,
+}
+
 pub struct PhotosIos<R: Runtime>(PluginHandle<R>);
 
 impl<R: Runtime> PhotosIos<R> {
@@ -138,7 +143,17 @@ impl<R: Runtime> PhotosIos<R> {
             .map_err(|e| e.to_string())
     }
 
-    /// Garde l'écran allumé, ou le rend à sa veille.
+    /// Montre la page de paiement par-dessus l'app ; rend la main quand la
+    /// personne la referme.
+    pub async fn paiement(&self, url: &str) -> Result<(), String> {
+        self.0
+            .run_mobile_plugin_async("paiement", Page { url })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// Garde l'écran allumé et demande un sursis en arrière-plan, ou rend les
+    /// deux.
     pub async fn eveil(&self, garde: bool) -> Result<(), String> {
         self.0
             .run_mobile_plugin_async("eveil", Eveil { garde })

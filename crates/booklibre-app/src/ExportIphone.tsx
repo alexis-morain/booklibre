@@ -60,6 +60,33 @@ export interface ExportIphoneProps {
  *  « Remettre » aurait disparu au retour du feuilletage. */
 let derniereRetiree: { dir: string; avant: Album; planche: number } | null = null;
 
+/** Retirer une photo que le contrôle signale, et la remettre. */
+export function useRetrait({
+  album,
+  dir,
+  sansPhoto,
+  appliquer,
+}: Pick<ExportIphoneProps, "album" | "dir" | "sansPhoto" | "appliquer">) {
+  const [retiree, poser] = useState(() => (derniereRetiree?.dir === dir ? derniereRetiree : null));
+  const noter = (r: typeof derniereRetiree) => {
+    derniereRetiree = r;
+    poser(r);
+  };
+  return {
+    /** La planche dont une photo vient d'être retirée. */
+    planche: retiree?.planche ?? null,
+    retirer: (planche: number, cellule: number) => {
+      noter({ dir, avant: album, planche });
+      appliquer(sansPhoto(planche, cellule));
+    },
+    remettre: () => {
+      if (retiree) appliquer(retiree.avant);
+      noter(null);
+    },
+    oublier: () => noter(null),
+  };
+}
+
 export function ExportIphone({
   album,
   dir,
@@ -76,13 +103,7 @@ export function ExportIphone({
   const [report, setReport] = useState<PrevolReport | null>(null);
   const [panne, setPanne] = useState<{ titre: string; detail: string } | null>(null);
   const [coche, setCoche] = useState(false);
-  const [retiree, poserRetiree] = useState(() =>
-    derniereRetiree?.dir === dir ? derniereRetiree : null,
-  );
-  const setRetiree = (r: { avant: Album; planche: number } | null) => {
-    derniereRetiree = r && { dir, ...r };
-    poserRetiree(derniereRetiree);
-  };
+  const retrait = useRetrait({ album, dir, sansPhoto, appliquer });
   const jeton = useRef<string | null>(null);
   const vivant = useRef(true);
   useEffect(() => {
@@ -167,7 +188,7 @@ export function ExportIphone({
 
   const exporter = () => {
     setPanne(null);
-    setRetiree(null);
+    retrait.oublier();
     jeton.current = crypto.randomUUID();
     retenirExport({ album: dir, jeton: jeton.current });
     setEtape({ etape: "rendu", fait: 0, total: 0 });
@@ -182,21 +203,15 @@ export function ExportIphone({
       panne={panne}
       erreur={erreur}
       coche={coche}
-      retiree={retiree?.planche ?? null}
+      retiree={retrait.planche}
       onCoche={setCoche}
       onAlbum={() => {
-        derniereRetiree = null;
+        retrait.oublier();
         onAlbum();
       }}
       onVoir={onVoir}
-      onRetirer={(planche, cellule) => {
-        setRetiree({ avant: album, planche });
-        appliquer(sansPhoto(planche, cellule));
-      }}
-      onRemettre={() => {
-        if (retiree) appliquer(retiree.avant);
-        setRetiree(null);
-      }}
+      onRetirer={retrait.retirer}
+      onRemettre={retrait.remettre}
       onReessayer={() => {
         setPanne(null);
         setEssai((n) => n + 1);
@@ -310,7 +325,7 @@ export function ExportIphoneVue({
     );
   }
 
-  const { refuses, aVoir, avertissements } = groupesDefauts(report?.defauts ?? []);
+  const { refuses, aVoir } = groupesDefauts(report?.defauts ?? []);
   const pages = report?.acquittement ?? [];
   const bouton = boutonEnvoi(report?.ok === true, pages);
   const aCocher = bouton.confirmer && !coche;
@@ -354,6 +369,55 @@ export function ExportIphoneVue({
       <Titre key="controle">{titre}</Titre>
       {erreur}
       {alerte}
+      <DefautsIphone
+        defauts={report?.defauts ?? []}
+        album={album}
+        retiree={retiree}
+        onVoir={onVoir}
+        onRetirer={onRetirer}
+        onRemettre={onRemettre}
+      />
+      {bouton.actif && bouton.confirmer && (
+        <label className="iphone-export-coche">
+          <input type="checkbox" checked={coche} onChange={(e) => onCoche(e.target.checked)} />
+          <span>{libelleAcquittement(pages)}</span>
+        </label>
+      )}
+      <dl className="iphone-export-faits">
+        <Fait nom={t("iphone.export.format")}>
+          {formatDe(album)}
+          <br />
+          <span className="iphone-doux">{formatEnCm([album.trim_mm.w, album.trim_mm.h])}</span>
+        </Fait>
+        <Fait nom={t("iphone.export.interieur")}>
+          {t("iphone.export.compte", { n: album.spreads.length, p: pagesDuLivre(album) })}
+        </Fait>
+        <Fait nom={t("iphone.export.fichier")}>{t("iphone.export.un_pdf")}</Fait>
+      </dl>
+    </Ecran>
+  );
+}
+
+/** Ce que le contrôle a trouvé, avec les gestes qu'un iPhone offre. */
+export function DefautsIphone({
+  defauts,
+  album,
+  retiree,
+  onVoir,
+  onRetirer,
+  onRemettre,
+}: {
+  defauts: Defaut[];
+  album: Album;
+  /** La planche dont une photo vient d'être retirée. */
+  retiree: number | null;
+  onVoir: (planche: number | null) => void;
+  onRetirer: (planche: number, cellule: number) => void;
+  onRemettre: () => void;
+}) {
+  const { refuses, aVoir, avertissements } = groupesDefauts(defauts);
+  return (
+    <>
       {retiree !== null && (
         <div className="iphone-encart iphone-export-retiree" role="status">
           <span>{t("iphone.export.retiree", { n: retiree })}</span>
@@ -388,28 +452,11 @@ export function ExportIphoneVue({
           </ul>
         </details>
       )}
-      {bouton.actif && bouton.confirmer && (
-        <label className="iphone-export-coche">
-          <input type="checkbox" checked={coche} onChange={(e) => onCoche(e.target.checked)} />
-          <span>{libelleAcquittement(pages)}</span>
-        </label>
-      )}
-      <dl className="iphone-export-faits">
-        <Fait nom={t("iphone.export.format")}>
-          {formatDe(album)}
-          <br />
-          <span className="iphone-doux">{formatEnCm([album.trim_mm.w, album.trim_mm.h])}</span>
-        </Fait>
-        <Fait nom={t("iphone.export.interieur")}>
-          {t("iphone.export.compte", { n: album.spreads.length, p: pagesDuLivre(album) })}
-        </Fait>
-        <Fait nom={t("iphone.export.fichier")}>{t("iphone.export.un_pdf")}</Fait>
-      </dl>
-    </Ecran>
+    </>
   );
 }
 
-function Fait({ nom, children }: { nom: string; children: ReactNode }) {
+export function Fait({ nom, children }: { nom: string; children: ReactNode }) {
   return (
     <div>
       <dt>{nom}</dt>

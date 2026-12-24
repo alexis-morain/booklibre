@@ -96,8 +96,8 @@ const lire = async (expression) => {
     throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
   return r.result.value;
 };
-const jusqua = async (expression, quoi) => {
-  for (let i = 0; i < 100; i++) {
+const jusqua = async (expression, quoi, s = 20) => {
+  for (let i = 0; i < s * 5; i++) {
     if (await lire(expression)) return;
     await attendre(200);
   }
@@ -261,6 +261,47 @@ for (const s of TOUR) {
 }
 await toucher(q(".iphone-retour"));
 await jusqua(`!!${bouton("Feuilleter")}`, "la fiche, après l'export");
+
+// ---- la commande, contre le faux relais du harnais ---------------------------
+const relais = (action, corps) =>
+  lire(`fetch("/__dev/relais/${action}",{method:"POST",body:${JSON.stringify(JSON.stringify(corps))}}).then(r=>r.status)`);
+await tourner("portrait");
+await relais("panne", { livres: true });
+await toucher(bouton("Commander le livre"));
+await jusqua(`!!${bouton("Réessayer")}`, "le relais injoignable");
+await mesurer("commande-injoignable", "portrait");
+await relais("panne", { lent: 6000 });
+await toucher(bouton("Réessayer"));
+await jusqua(`!!${q(".iphone-commande-montant")}`, "le prix");
+await jusqua(`!${q(".iphone-cta")}.disabled`, "la préparation offerte");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-livraison", s);
+}
+await toucher(q(".iphone-cta"));
+await jusqua(`!!${bouton("Envoyer et ouvrir le paiement")}`, "la vérification", 400); // un vrai rendu
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-verification", s);
+}
+if (await lire(`!!${q(".iphone-export-coche input")}`)) {
+  juge("commande : grisée tant que rien n'est coché", await lire(`${q(".iphone-cta")}.disabled`));
+  await toucher(q(".iphone-export-coche input"));
+}
+await toucher(bouton("Envoyer et ouvrir le paiement"));
+await jusqua(`!!${q("[role=progressbar]")}`, "l'envoi");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-envoi", s);
+}
+await jusqua(`!!${q(".iphone-commandes li button")}`, "la commande et ses gestes");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-ouverte", s);
+}
+await relais("panne", {});
+await toucher(q(".iphone-retour"));
+await jusqua(`!!${bouton("Feuilleter")}`, "la fiche, après la commande");
 
 // ---- le feuilletage --------------------------------------------------------
 await toucher(bouton("Feuilleter"));
