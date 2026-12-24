@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import {
+  COUVERTURE_LUE,
+  SANS_ZOOM,
+  lieuVu,
+  numeroDePage,
+  pasDuBalayage,
+  rangDe,
+  rangSurLaRegle,
+  relireLecture,
+  resistance,
+  retenir,
+  retenirLecture,
+  vues,
+  zoomerSur,
+} from "./liseuse";
+
+describe("les vues du livre", () => {
+  it("debout, 48 planches font la couverture et les pages 1 à 95", () => {
+    const s = vues(48, true);
+    expect(s).toHaveLength(96);
+    expect(s[0]).toEqual(COUVERTURE_LUE);
+    expect(s.slice(1).map(numeroDePage)).toEqual(Array.from({ length: 95 }, (_, i) => i + 1));
+  });
+
+  it("couché, une vue par planche après la couverture", () => {
+    expect(vues(48, false)).toHaveLength(49);
+  });
+
+  it("la page collée ne se lit que si elle porte quelque chose", () => {
+    expect(vues(2, true).some((v) => v.planche === 0 && v.cote === "gauche")).toBe(false);
+    expect(vues(2, true, true)[1]).toEqual({ planche: 0, cote: "gauche" });
+  });
+
+  it("un album sans planche n'a que sa couverture", () => {
+    expect(vues(0, true)).toEqual([COUVERTURE_LUE]);
+  });
+
+  it("tourner l'appareil garde la page, aller et retour", () => {
+    const debout = vues(10, true);
+    const couche = vues(10, false);
+    for (const page of debout) {
+      const vue = couche[rangDe(couche, page, false)];
+      expect(vue.planche).toBe(page.planche);
+      const garde = lieuVu(vue, page, false);
+      expect(debout[rangDe(debout, garde, true)]).toEqual(page);
+    }
+  });
+
+  it("un endroit disparu rend la vue la plus proche", () => {
+    const s = vues(3, true);
+    expect(rangDe(s, { planche: 40, cote: "gauche" }, true)).toBe(s.length - 1);
+    expect(s[rangDe(s, { planche: 0, cote: "gauche" }, true)]).toEqual({
+      planche: 0,
+      cote: "droite",
+    });
+  });
+});
+
+describe("le balayage", () => {
+  it("un coup sec tourne, même court", () => {
+    expect(pasDuBalayage(-30, -0.9, 390)).toBe(1);
+    expect(pasDuBalayage(30, 0.9, 390)).toBe(-1);
+  });
+  it("ramené d'un coup sec, il revient", () => {
+    expect(pasDuBalayage(-250, 0.9, 390)).toBe(0);
+  });
+  it("lent, c'est la distance qui décide", () => {
+    expect(pasDuBalayage(-100, 0, 390)).toBe(0);
+    expect(pasDuBalayage(-200, 0, 390)).toBe(1);
+  });
+  it("au bout, la page résiste et ne part jamais", () => {
+    expect(resistance(100, 390)).toBeGreaterThan(0);
+    expect(resistance(100, 390)).toBeLessThan(100);
+    expect(Math.abs(resistance(-4000, 390))).toBeLessThan(390 / 3);
+  });
+});
+
+describe("l'agrandissement", () => {
+  const page = { l: 390, h: 390 };
+  const ecran = { l: 390, h: 700 };
+  it("laisse immobile le point sous les doigts", () => {
+    const z = zoomerSur(SANS_ZOOM, 2, 100, -50);
+    // Le point de la page sous (100, -50) y reste.
+    expect((100 - z.x) / z.e).toBeCloseTo(100);
+    expect((-50 - z.y) / z.e).toBeCloseTo(-50);
+  });
+  it("ne découvre jamais le vide à côté de la page", () => {
+    expect(retenir({ e: 2, x: 900, y: 900 }, page, ecran)).toEqual({ e: 2, x: 195, y: 40 });
+  });
+  it("sous la taille d'origine, revient à la taille d'origine", () => {
+    expect(retenir({ e: 0.6, x: 20, y: 9 }, page, ecran)).toEqual(SANS_ZOOM);
+  });
+});
+
+it("la règle va d'un bout à l'autre du livre", () => {
+  expect(rangSurLaRegle(-5, 300, 49)).toBe(0);
+  expect(rangSurLaRegle(150, 300, 49)).toBe(24);
+  expect(rangSurLaRegle(400, 300, 49)).toBe(48);
+  expect(rangSurLaRegle(10, 0, 49)).toBe(0);
+});
+
+describe("la lecture retenue", () => {
+  const stock = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+  };
+  it("se relit telle quelle, puis s'oublie", () => {
+    const s = stock();
+    retenirLecture({ album: "a", lieu: { planche: 7, cote: "gauche" } }, s);
+    expect(relireLecture(s)).toEqual({ album: "a", lieu: { planche: 7, cote: "gauche" } });
+    retenirLecture(null, s);
+    expect(relireLecture(s)).toBeNull();
+  });
+  it("un texte gâté ne vaut rien, un endroit gâté ramène à l'album", () => {
+    const s = stock();
+    s.setItem("iphone.lecture", "{");
+    expect(relireLecture(s)).toBeNull();
+    s.setItem("iphone.lecture", '{"album":"a","lieu":{"planche":"x"}}');
+    expect(relireLecture(s)).toEqual({ album: "a", lieu: null });
+  });
+});

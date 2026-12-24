@@ -20,11 +20,20 @@ static CHOIX: Mutex<Option<(String, Result<Reponse, String>)>> = Mutex::const_ne
 /// Tenu pendant une composition ou une recomposition : rien n'efface alors de dossier de photos.
 pub static COMPOSITION: Mutex<()> = Mutex::const_new(());
 
+/// Pourquoi la dernière recomposition a échoué : la page qui l'attendait a pu
+/// mourir, et rouvrir l'album d'avant sans un mot passerait pour une réussite.
+static ECHEC: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub fn echec_de_recomposition(raison: Option<String>) {
+    *ECHEC.lock().unwrap() = raison;
+}
+
 /// Chaque choix a son dossier d'attente : une copie annulée qui finit en
 /// retard n'écrit pas dans celui du suivant.
 static NUMERO: AtomicU32 = AtomicU32::new(0);
 
-fn dossiers() -> Result<(PathBuf, PathBuf), String> {
+/// Les photos, puis les albums.
+pub fn dossiers() -> Result<(PathBuf, PathBuf), String> {
     let photos = maison::dossier_des_photos().ok_or("dossier des photos introuvable")?;
     let albums = maison::dossiers_des_albums()
         .into_iter()
@@ -78,11 +87,12 @@ pub async fn arrivage_reprendre(jeton: String) -> Result<Reponse, String> {
 }
 
 /// Attend la fin de la composition ou de la recomposition qu'une page
-/// rechargée par iOS avait lancée. Rend la main aussitôt s'il n'y en a pas.
+/// rechargée par iOS avait lancée. Rend la main aussitôt s'il n'y en a pas,
+/// avec la raison d'une recomposition qui a échoué, dite une seule fois.
 #[tauri::command]
-pub async fn composition_attendre() -> Result<(), String> {
+pub async fn composition_attendre() -> Result<Option<String>, String> {
     let _finie = COMPOSITION.lock().await;
-    Ok(())
+    Ok(ECHEC.lock().unwrap().take())
 }
 
 async fn choisir(source: Source, langue: String, app: AppHandle) -> Result<Reponse, String> {
@@ -165,6 +175,14 @@ async fn choisir(source: Source, langue: String, app: AppHandle) -> Result<Repon
 #[tauri::command]
 pub async fn arrivage_annuler(app: AppHandle) -> Result<(), String> {
     app.state::<PhotosIos<tauri::Wry>>().annuler().await
+}
+
+/// La barre d'état du système, cachée tant qu'on feuillette couché.
+#[tauri::command]
+pub async fn barre_etat(app: AppHandle, cachee: bool) -> Result<(), String> {
+    app.state::<PhotosIos<tauri::Wry>>()
+        .barre_etat(cachee)
+        .await
 }
 
 /// La personne renonce avant de composer : les photos copiées s'effacent.

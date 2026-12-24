@@ -13,16 +13,11 @@
 // mesures de `scripts/mesure-rendu.md`.
 
 import { Dialogue } from "./Dialogue";
-import { Lang, setLangue, t, useLangue } from "./i18n";
+import { LANGUES, setLangue, t, useLangue } from "./i18n";
 import { Veille, majPossible, setVeille, useVeille } from "./maj";
 import { ChoixImpression } from "./ChoixImpression";
 import { useOffre } from "./impression";
 import { saveurMas } from "./saveur";
-
-const LANGES: [Lang, string][] = [
-  ["fr", "Français"],
-  ["en", "English"],
-];
 
 export function PrefsView({ onClose }: { onClose: () => void }) {
   const lang = useLangue();
@@ -37,7 +32,7 @@ export function PrefsView({ onClose }: { onClose: () => void }) {
 
         <h3>{t("prefs.langue")}</h3>
         <div className="prefs-langues" role="radiogroup" aria-label={t("prefs.langue")}>
-          {LANGES.map(([id, nom]) => (
+          {LANGUES.map(([id, nom]) => (
             <button
               key={id}
               role="radio"

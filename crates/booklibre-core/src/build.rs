@@ -2310,30 +2310,7 @@ fn rendre_apercu(dir: &Path, stamp: chrono::DateTime<chrono::Local>) -> Result<P
         let assets: Vec<pdf::JpegAsset> = spread
             .slots
             .iter()
-            .filter_map(|slot| {
-                let name = thumbs.get(&slot.src)?;
-                let data = fs::read(crate::thumb::chemin(dir, name)?).ok()?;
-                // The faithful preview and the page turn both read this PDF:
-                // an adjusted photo shows adjusted there too, the cache file
-                // itself staying pixel-for-pixel what the analysis measured.
-                // Read before an adjustment re-encodes the bytes without it.
-                let icc = crate::icc::du_jpeg(&data);
-                let (data, w, h) = match album.reglages.get(&slot.src) {
-                    Some(r) => crate::reglage::regler_jpeg(&data, r, 92).ok()?,
-                    None => {
-                        let (w, h) = jpeg_dimensions(&data)?;
-                        (data, w, h)
-                    }
-                };
-                Some(pdf::JpegAsset {
-                    data,
-                    width: w,
-                    height: h,
-                    focal: slot.focal,
-                    zoom: slot.zoom,
-                    icc,
-                })
-            })
+            .filter_map(|slot| vignette(dir, &album, &thumbs, slot))
             .collect();
         anyhow::ensure!(
             assets.len() == spread.slots.len(),
@@ -2345,6 +2322,48 @@ fn rendre_apercu(dir: &Path, stamp: chrono::DateTime<chrono::Local>) -> Result<P
     let pdf_path = dir.join("album.pdf");
     writer.save(&pdf_path)?;
     Ok(pdf_path)
+}
+
+/// La vignette d'une case, réglée, prête pour le PDF ; `None` si le cache ne
+/// l'a pas.
+fn vignette(
+    dir: &Path,
+    album: &model::Album,
+    thumbs: &std::collections::BTreeMap<String, String>,
+    slot: &model::Slot,
+) -> Option<pdf::JpegAsset> {
+    let name = thumbs.get(&slot.src)?;
+    let data = fs::read(crate::thumb::chemin(dir, name)?).ok()?;
+    // The faithful preview and the page turn both read this PDF:
+    // an adjusted photo shows adjusted there too, the cache file
+    // itself staying pixel-for-pixel what the analysis measured.
+    // Read before an adjustment re-encodes the bytes without it.
+    let icc = crate::icc::du_jpeg(&data);
+    let (data, w, h) = match album.reglages.get(&slot.src) {
+        Some(r) => crate::reglage::regler_jpeg(&data, r, 92).ok()?,
+        None => {
+            let (w, h) = jpeg_dimensions(&data)?;
+            (data, w, h)
+        }
+    };
+    Some(pdf::JpegAsset {
+        data,
+        width: w,
+        height: h,
+        focal: slot.focal,
+        zoom: slot.zoom,
+        icc,
+    })
+}
+
+/// [`vignette`] pour une seule case, l'index lu sur le disque.
+pub(crate) fn vignette_de(
+    dir: &Path,
+    album: &model::Album,
+    slot: &model::Slot,
+) -> Option<pdf::JpegAsset> {
+    let thumbs = serde_json::from_str(&fs::read_to_string(dir.join("thumbs.json")).ok()?).ok()?;
+    vignette(dir, album, &thumbs, slot)
 }
 
 /// `thumbs.json`: slot source to cached thumbnail filename, relative to

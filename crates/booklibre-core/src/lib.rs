@@ -2,6 +2,7 @@
 //! album lives here: scanning, metadata, curation, layout, PDF. The CLI and
 //! the desktop app are both thin shells over this crate.
 
+pub mod accueil;
 pub mod analyze;
 pub mod apercu;
 pub mod arrivage;

@@ -16,6 +16,7 @@ export const surIphone =
   estIphone(navigator.userAgent);
 
 const CLE_CHOIX = "iphone.choix";
+const CLE_ANNULE = "iphone.annule";
 type Stockage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /** Où en est la création : la copie court, le livre se choisit, il se compose ;
@@ -39,9 +40,41 @@ export function retenirChoix(c: ChoixRetenu | null, ou: Stockage = globalThis.se
   try {
     if (c) ou.setItem(CLE_CHOIX, JSON.stringify(c));
     else ou.removeItem(CLE_CHOIX);
+    // Une annulation ne vaut que pour la composition en cours.
+    if (c?.etape !== "composition" && c?.etape !== "recomposition") ou.removeItem(CLE_ANNULE);
   } catch {
     // Sans stockage, un rechargement redemande les photos.
   }
+}
+
+/** « Annuler », touché juste avant qu'iOS ne recharge la page : la page revenue
+ *  ne doit pas prendre l'album absent pour une panne. */
+export function retenirAnnulation(ou: Stockage = globalThis.sessionStorage): void {
+  try {
+    ou.setItem(CLE_ANNULE, "1");
+  } catch {
+    // Au pire, la page revenue dit que l'album n'est pas là.
+  }
+}
+
+export function annulationRetenue(ou?: Stockage): boolean {
+  try {
+    return (ou ?? globalThis.sessionStorage).getItem(CLE_ANNULE) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Ce qu'une page rechargée doit dire de la composition qu'elle a attendue. */
+export function issueDeReprise(r: {
+  echec: string | null;
+  trouve: boolean;
+  annulee: boolean;
+}): "reussie" | "annulee" | "echec" | "introuvable" {
+  if (r.echec?.includes("annulée")) return "annulee";
+  if (r.echec) return "echec";
+  if (r.trouve) return "reussie";
+  return r.annulee ? "annulee" : "introuvable";
 }
 
 export function relireChoix(ou: Stockage = globalThis.sessionStorage): ChoixRetenu | null {
@@ -117,4 +150,19 @@ export function noteDuTheme(id: string | null): string | null {
   if (id === null) return t("theme.aucun.note");
   const cle = NOTES[id];
   return cle ? t(cle) : null;
+}
+
+/** Le nom d'un format depuis la taille que l'album garde. */
+const FORMATS_PAR_TAILLE: Record<string, string> = {
+  "210x210": "carre-21",
+  "300x300": "carre-30",
+  "210x297": "portrait-a4",
+  "297x210": "paysage-a4",
+  "203x254": "portrait-20x25",
+};
+
+/** Le nom court d'une taille en millimètres, ou la taille elle-même. */
+export function formatParTaille([largeur, hauteur]: [number, number]): string {
+  const [w, h] = [Math.round(largeur), Math.round(hauteur)];
+  return nomCourt(FORMATS_PAR_TAILLE[`${w}x${h}`] ?? "") || `${w} × ${h} mm`;
 }

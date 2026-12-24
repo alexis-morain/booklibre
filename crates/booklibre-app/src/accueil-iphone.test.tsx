@@ -1,0 +1,192 @@
+// Les trois onglets de l'iPhone (i4a) : la liste, les commandes, le compte. En
+// rendu statique, plus la logique pure qui les nourrit.
+
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ListeAlbums, mesurer, phraseEffacement, phrasePhotos, quand } from "./AccueilListe";
+import type { LigneAccueil } from "./bridge";
+import type { IntentionVue } from "./commande";
+import { CommandesIphoneVue, terminee } from "./CommandesIphone";
+import { CompteIphone } from "./CompteIphone";
+import { setLangue } from "./i18n";
+import { ongletVoisin, OngletsIphone } from "./OngletsIphone";
+import { cleDeLaPremiere, coupeDeLaPremiere } from "./premieres";
+
+beforeEach(() => setLangue("fr"));
+afterEach(() => setLangue("en"));
+
+/** Les espaces insécables d'`Intl` changent d'une version d'ICU à l'autre. */
+const plat = (s: string) => s.replace(/[\u00a0\u202f]/g, " ");
+
+const ligne = (p: Partial<LigneAccueil> = {}): LigneAccueil => ({
+  id: "a",
+  dossier: "/a",
+  titre: "Kyoto",
+  format: [210, 210],
+  pages: 48,
+  photos: 89,
+  fond: null,
+  modifie: 1_766_500_000,
+  vignette: true,
+  probleme: null,
+  ...p,
+});
+const liste = (lignes: LigneAccueil[]) =>
+  plat(renderToStaticMarkup(<ListeAlbums lignes={lignes} onOuvrir={() => {}} onSupprime={() => {}} />));
+
+describe("les nombres et les dates", () => {
+  it("s'accordent et se séparent comme dans la langue", () => {
+    expect([0, 1, 2, 1284].map((n) => plat(phrasePhotos(n)))).toEqual([
+      "0 photo",
+      "1 photo",
+      "2 photos",
+      "1 284 photos",
+    ]);
+    setLangue("en");
+    expect([0, 1, 1284].map(phrasePhotos)).toEqual(["0 photos", "1 photo", "1,284 photos"]);
+  });
+
+  it("comptent les jours du calendrier, pas des tranches de 24 heures", () => {
+    const maintenant = new Date(2026, 11, 24, 0, 30).getTime();
+    const le = (...d: [number, number, number, number]) => new Date(...d).getTime() / 1000;
+    expect(quand(le(2026, 11, 24, 0), maintenant)).toBe("aujourd’hui");
+    expect(quand(le(2026, 11, 23, 23), maintenant)).toBe("hier");
+    expect(plat(quand(le(2026, 11, 18, 12), maintenant))).toBe("il y a 6 jours");
+    expect(quand(le(2026, 11, 17, 12), maintenant)).toBe("17 décembre 2026");
+    // Une horloge en avance donne une date, jamais « dans 2 jours ».
+    expect(quand(le(2026, 11, 26, 12), maintenant)).toBe("26 décembre 2026");
+  });
+
+  it("disent ce qui s'efface, copies comprises", () => {
+    expect(phraseEffacement({ copies: 0, octets: 0 })).toContain("restent sur l’iPhone");
+    expect(plat(phraseEffacement({ copies: 1, octets: 20_000 }))).toContain("La copie de 1 photo faite pour lui s’efface aussi (1 Mo)");
+    expect(plat(phraseEffacement({ copies: 1284, octets: 3.24e9 }))).toContain("1 284 photos faites pour lui s’effacent aussi (3,2 Go)");
+  });
+});
+
+describe("la confirmation de suppression", () => {
+  it("n'écoute plus la mesure d'un album qu'on a lâché", async () => {
+    const dits: string[] = [];
+    const rendre: Record<string, (copies: number) => void> = {};
+    const demande = (id: string) =>
+      new Promise<{ copies: number; octets: number }>((r) => {
+        rendre[id] = (copies) => r({ copies, octets: 0 });
+      });
+    const lacher = mesurer("a", (e) => dits.push(`a${e.copies}`), () => dits.push("a raté"), demande);
+    lacher();
+    mesurer("b", (e) => dits.push(`b${e.copies}`), () => dits.push("b raté"), demande);
+    rendre.b(2);
+    rendre.a(1);
+    await new Promise((r) => setTimeout(r));
+    expect(dits).toEqual(["b2"]);
+  });
+});
+
+describe("la première gardée", () => {
+  it("se refait quand l'album change ou quand sa vignette arrive", () => {
+    const cles = [ligne(), ligne({ modifie: 2 }), ligne({ vignette: false })].map(cleDeLaPremiere);
+    expect(new Set(cles).size).toBe(3);
+  });
+});
+
+describe("la liste des albums", () => {
+  it("met le premier en grand et ne donne le compte des photos qu'à lui", () => {
+    const html = liste([ligne(), ligne({ id: "b", titre: "Corse", photos: 12 })]);
+    expect(html.match(/iphone-rang honneur/g)).toHaveLength(1);
+    expect(html).toContain("89 photos");
+    expect(html).not.toContain("12 photos");
+  });
+
+  it("un album illisible en tête laisse l'honneur au premier qui s'ouvre", () => {
+    const html = liste([ligne({ id: "a", probleme: "x" }), ligne({ id: "b" }), ligne({ id: "c" })]);
+    expect(html.match(/<li class="[^"]*"/g)).toEqual([
+      '<li class="iphone-rang"',
+      '<li class="iphone-rang honneur"',
+      '<li class="iphone-rang"',
+    ]);
+  });
+
+  it("donne à chaque titre son sens de lecture et nomme son bouton", () => {
+    const html = liste([ligne({ titre: "رحلة" }), ligne({ id: "b", titre: "" })]);
+    expect(html.match(/dir="auto"/g)).toHaveLength(2);
+    expect(html).toContain('aria-label="Actions pour رحلة"');
+    expect(html).not.toContain('aria-label="Actions pour "');
+  });
+
+  it("garde un album illisible : il ne s'ouvre pas, il se supprime", () => {
+    const html = liste([ligne({ probleme: "illisible", format: null })]);
+    expect(html).toContain("Cet album ne s’ouvre pas");
+    expect(html).toMatch(/class="iphone-rang-ouvrir" disabled=""/);
+    expect(html).toContain("Supprimer…");
+    expect(html).not.toContain("honneur");
+  });
+});
+
+it("la première se coupe à sa taille finie, quel que soit le fond perdu", () => {
+  const c = coupeDeLaPremiere([216, 303], [210, 297]);
+  expect(c.w * 216).toBeCloseTo(210);
+  expect(c.h * 303).toBeCloseTo(297);
+  expect(c.x * 216).toBeCloseTo(3);
+  expect(c.y * 303).toBeCloseTo(3);
+  expect(coupeDeLaPremiere([210, 210], [210, 210])).toEqual({ x: 0, y: 0, w: 1, h: 1 });
+});
+
+describe("la barre d'onglets", () => {
+  it("se parcourt aux flèches, en boucle, et laisse les autres touches", () => {
+    expect(ongletVoisin("albums", "ArrowRight")).toBe("commandes");
+    expect(ongletVoisin("albums", "ArrowLeft")).toBe("compte");
+    expect(ongletVoisin("compte", "ArrowRight")).toBe("albums");
+    expect(ongletVoisin("commandes", "Home")).toBe("albums");
+    expect(ongletVoisin("commandes", "End")).toBe("compte");
+    expect(ongletVoisin("commandes", "Enter")).toBeNull();
+  });
+
+  it("n'a qu'un onglet choisi et un seul arrêt de tabulation", () => {
+    const html = renderToStaticMarkup(<OngletsIphone actif="commandes" onChoisir={() => {}} />);
+    expect(html.match(/role="tab"/g)).toHaveLength(3);
+    expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
+    expect(html.match(/tabindex="0"/gi)).toHaveLength(1);
+  });
+});
+
+describe("les commandes", () => {
+  const i = (etat: string, dernier_code: number | null = null, id = etat) =>
+    ({ id, mode: "reel", etat, dernier_code, niveau: null, date: "2026-12-20T10:00:00Z" }) as unknown as IntentionVue;
+  const vue = (intentions: IntentionVue[] | null, panne = false) =>
+    renderToStaticMarkup(
+      <CommandesIphoneVue intentions={intentions} panne={panne} onglets={null} onAlbums={() => {}} />,
+    );
+
+  it("sont finies quand plus rien ne peut leur arriver, et un état inconnu ne l'est pas", () => {
+    expect(["echec_remboursee", "annulee", "purgee", "abandonnee"].map((e) => terminee(i(e)))).toEqual(Array(4).fill(true));
+    expect([100, 500, 501].map((c) => terminee(i("commandee", c)))).toEqual([true, true, true]);
+    expect([i("commandee"), i("commandee", 30), i("payee"), i("inedit")].map(terminee)).toEqual(Array(4).fill(false));
+  });
+
+  it("absentes, mènent aux albums ; pas encore lues, ne disent rien", () => {
+    expect(vue([])).toContain("Voir mes albums");
+    expect(vue(null)).not.toContain("Aucune commande");
+    // Une panne n'est pas « aucune commande ».
+    expect(vue([], true)).not.toContain("Aucune commande");
+    expect(vue([], true)).toContain('role="alert"');
+  });
+
+  it("se rangent en deux sections, une section vide n'existe pas", () => {
+    const deux = vue([i("payee"), i("annulee")]);
+    expect(deux.indexOf("En cours")).toBeGreaterThan(-1);
+    expect(deux.indexOf("Terminées")).toBeGreaterThan(deux.indexOf("En cours"));
+    expect(vue([i("payee")])).not.toContain("Terminées");
+    expect(vue([i("payee")])).toContain("depuis cet iPhone");
+  });
+});
+
+it("le compte ne promet ni synchronisation ni e-mail", () => {
+  for (const lang of ["fr", "en"] as const) {
+    setLangue(lang);
+    const html = renderToStaticMarkup(<CompteIphone onglets={null} onPanneau={() => {}} />);
+    expect(html).not.toMatch(/synchro|sync|e-mail|<input/i);
+    expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
+    // Aucune clé brute : une phrase manquante se verrait ici.
+    expect(html).not.toContain("iphone.compte.");
+  }
+});

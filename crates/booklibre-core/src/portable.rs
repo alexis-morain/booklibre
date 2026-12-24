@@ -567,7 +567,7 @@ pub fn racine_declaree(dir: &Path) -> Option<PathBuf> {
     let v: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(dir.join("album.json")).ok()?).ok()?;
     let r = v.get("root")?.as_str()?;
-    (!r.is_empty()).then(|| PathBuf::from(r))
+    (!r.is_empty()).then(|| crate::maison::chemin_actuel(Path::new(r)))
 }
 
 /// Pose [`Album::root`] d'un album **reçu en valeur** (de la fenêtre, du pont)
