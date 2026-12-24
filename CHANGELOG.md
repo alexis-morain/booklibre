@@ -155,6 +155,14 @@ sur la page des releases.
   the next export, and a page whose lines no longer fit is set smaller instead of being cut. Captions
   near the fold follow the same rule: they move away from it, and one too long for its place prints
   smaller, with a warning before export. Photos do not move.
+- The check before export and order now stops a free text block, a trip story for instance, whose
+  lines run off the page, even when its frame stays inside. Before, the end of the text was lost in
+  print without a word.
+- **Opening an album in this version converts its file (`album.json`) at once to a new format that
+  1.4.0 and earlier refuse to open**, even if you change nothing. From the command line, any command
+  on the album does it; through an AI assistant, its first change or export does. The previous file
+  is kept beside it as `album.json.bak`, but only until the next save, which replaces it: to keep
+  an album usable in 1.4.0, copy its folder before opening it here.
 
 ### Removed
 
