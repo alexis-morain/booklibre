@@ -18,7 +18,7 @@ use booklibre_core::sync::coffre::Trousseau;
 use booklibre_core::sync::moteur::{self, Desaccord, Issue, Progres, Recu, Sens, Suivi};
 use booklibre_core::sync::transport::Reseau;
 use booklibre_core::sync::{enveloppe, Erreur, SYNC_MODE, SYNC_URL};
-use booklibre_core::{model::Album, portable};
+use booklibre_core::{chrono, model::Album, portable};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -270,7 +270,6 @@ pub struct Cote {
 #[derive(Debug, Clone, Serialize)]
 pub struct DeuxVersions {
     ici: Cote,
-    /// `None` : le serveur n'a pas pu la montrer.
     serveur: Cote,
     /// Combien de doubles pages n'ont pas le même contenu.
     differentes: usize,
@@ -415,7 +414,12 @@ fn albums_ici(base: &Path) -> Vec<(PathBuf, String, Album)> {
             let json = dir.join("album.json");
             let album = portable::lire_fichier(&json).ok()?;
             let quand = json.metadata().and_then(|m| m.modified()).ok()?;
-            Some((quand, dir, e.file_name().to_string_lossy().into_owned(), album))
+            Some((
+                quand,
+                dir,
+                e.file_name().to_string_lossy().into_owned(),
+                album,
+            ))
         })
         .collect();
     v.sort_by(|a, b| b.0.cmp(&a.0));
@@ -496,9 +500,13 @@ impl Poste<'_> {
 
     /// Lit, change et réécrit les réglages du compte connecté.
     fn regler<T>(&self, f: impl FnOnce(&mut Reglages) -> T) -> Rendu<T> {
-        let compte = self.client.cle_du_compte()?;
+        let compte = moteur::cle_du_compte(&self.client)?;
         let etat = self.tenu();
-        let _tenu = etat.synchro.reglages.lock().unwrap_or_else(|e| e.into_inner());
+        let _tenu = etat
+            .synchro
+            .reglages
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let avant = Reglages::lire(&self.donnees);
         let mut r = avant.clone().pour(&compte);
         let rendu = f(&mut r);
@@ -560,7 +568,8 @@ impl Poste<'_> {
         self.pas_ouvert_sur_iphone(&dir)?;
         // Sous le bac à sable, l'accès aux photos dure autant que le passage.
         let _acces = signet::ouvrir(&dir);
-        let album = portable::lire_fichier(&dir.join("album.json")).map_err(|e| format!("{e:#}"))?;
+        let album =
+            portable::lire_fichier(&dir.join("album.json")).map_err(|e| format!("{e:#}"))?;
         let mut p = vide(id, &dir, &album, "refus");
         let (issue, gardee) = match self.suivre(&album.title, |s| geste(&dir, s)) {
             Ok(r) => r,
@@ -640,7 +649,8 @@ fn noter_les_copies(dir: &Path, r: &Recu) -> Rendu<()> {
     if r.posees.is_empty() {
         return Ok(());
     }
-    let photos = portable::racine_declaree(dir).ok_or_else(|| "dossier de photos inconnu".to_string())?;
+    let photos =
+        portable::racine_declaree(dir).ok_or_else(|| "dossier de photos inconnu".to_string())?;
     booklibre_core::arrivage::ajouter_copies(&photos, &r.posees).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -689,7 +699,9 @@ async fn au_transfert<T: Send + 'static>(
 ) -> Rendu<T> {
     #[cfg(target_os = "ios")]
     let _composition = crate::arrivage::COMPOSITION.lock().await;
-    au_travail(app, move |p| {
+    #[cfg(target_os = "ios")]
+    let garde = garde_du_wifi(&app).await?;
+    let rendu = au_travail(app, move |p| {
         let etat = p.tenu();
         let _seul = etat
             .synchro
@@ -699,7 +711,37 @@ async fn au_transfert<T: Send + 'static>(
         etat.synchro.arret.store(false, Ordering::Relaxed);
         f(p)
     })
-    .await
+    .await;
+    #[cfg(target_os = "ios")]
+    if let Some(g) = garde {
+        g.abort();
+    }
+    rendu
+}
+
+/// « Wi-Fi seulement » : refuse de commencer sans Wi-Fi, et arrête le passage
+/// si l'iPhone le quitte en route.
+#[cfg(target_os = "ios")]
+async fn garde_du_wifi(app: &AppHandle) -> Rendu<Option<tauri::async_runtime::JoinHandle<()>>> {
+    if !Reglages::lire(&crate::donnees(app)?).wifi_seulement {
+        return Ok(None);
+    }
+    if !crate::arrivage::en_wifi(app).await? {
+        return Err(Refus::simple("pas_en_wifi"));
+    }
+    let app = app.clone();
+    Ok(Some(tauri::async_runtime::spawn(async move {
+        loop {
+            let _ = tauri::async_runtime::spawn_blocking(|| {
+                std::thread::sleep(std::time::Duration::from_secs(3))
+            })
+            .await;
+            if matches!(crate::arrivage::en_wifi(&app).await, Ok(false)) {
+                booklibre_core::log::line("synchro : Wi-Fi quitté, passage arrêté");
+                synchro_arreter(app.clone());
+            }
+        }
+    })))
 }
 
 // ---- les commandes ---------------------------------------------------------------------
@@ -1069,7 +1111,8 @@ mod tests {
     const ID: &str = "3f2a9c1e-7b64-4d0a-9e55-0c1d2e3f4a5b";
 
     fn dossier(nom: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("booklibre-synchro-{nom}-{}", std::process::id()));
+        let d =
+            std::env::temp_dir().join(format!("booklibre-synchro-{nom}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -1080,8 +1123,21 @@ mod tests {
     #[test]
     fn un_titre_recu_ne_sort_pas_de_son_dossier() {
         for t in [
-            "../../etc", "..", ".", "", "/abs", "C:\\Windows", "a/b", "~", ".cache", "\0", "CON",
-            "nul.txt", "été : l’île", "\u{202e}gpj", "a\nb",
+            "../../etc",
+            "..",
+            ".",
+            "",
+            "/abs",
+            "C:\\Windows",
+            "a/b",
+            "~",
+            ".cache",
+            "\0",
+            "CON",
+            "nul.txt",
+            "été : l’île",
+            "\u{202e}gpj",
+            "a\nb",
         ] {
             let n = nom_de_dossier(t, ID);
             let p = Path::new(&n);
@@ -1090,7 +1146,10 @@ mod tests {
             assert!(!n.contains(['/', '\\', ':', '\0', '\n']) && !n.contains(".."));
             assert!(n.ends_with("-3f2a9c1e"), "{n:?}");
         }
-        assert_eq!(nom_de_dossier("Japon, juin 2019", ID), "Japon juin 2019-3f2a9c1e");
+        assert_eq!(
+            nom_de_dossier("Japon, juin 2019", ID),
+            "Japon juin 2019-3f2a9c1e"
+        );
         assert!(nom_de_dossier(&"é".repeat(500), ID).len() < 200);
     }
 
@@ -1145,6 +1204,9 @@ mod tests {
             assert!(!Refus::from(e).arrete_tout());
         }
         let r = Refus::from(Erreur::PhotosRefusees(vec![("a.jpg".into(), "x".into())]));
-        assert_eq!((r.code, r.n, r.texte.as_deref()), ("photos_refusees", Some(1), Some("a.jpg")));
+        assert_eq!(
+            (r.code, r.n, r.texte.as_deref()),
+            ("photos_refusees", Some(1), Some("a.jpg"))
+        );
     }
 }

@@ -19,6 +19,7 @@ pub mod serveur_mcp;
 mod signet;
 #[cfg(test)]
 mod store;
+mod synchro;
 
 use booklibre_core::model::Album;
 use serde::Serialize;
@@ -73,6 +74,8 @@ struct AppState {
     /// Le dossier où cette fenêtre a posé `.booklibre-ouvert` : l'album
     /// ouvert, que le serveur MCP n'écrit pas tant qu'il porte le marqueur.
     marque: Mutex<Option<PathBuf>>,
+    /// La synchro : le passage en cours et les choix qu'il attend.
+    synchro: synchro::Tenu,
 }
 
 /// Passer le marqueur d'album ouvert de l'album tenu à `nouveau` : celui
@@ -1461,6 +1464,7 @@ async fn build_album_from_folder(
         } else {
             // `lieu.json` aussi : seul, il ferait croire que ces photos ont un album.
             let _ = std::fs::remove_file(out.join("lieu.json"));
+            let _ = std::fs::remove_file(out.join("synchro.json"));
             std::fs::remove_file(out.join("album.json"))
         };
         format!("{e:#}")
@@ -3714,6 +3718,24 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_album,
             fermer_album,
+            synchro::synchro_offerte,
+            synchro::synchro_etat,
+            synchro::synchro_code,
+            synchro::synchro_connecter,
+            synchro::synchro_compte,
+            synchro::synchro_accorder,
+            synchro::synchro_activer,
+            synchro::synchro_wifi,
+            synchro::synchro_lancer,
+            synchro::synchro_choisir,
+            synchro::synchro_renvoyer,
+            synchro::synchro_recevoir,
+            synchro::synchro_retirer,
+            synchro::synchro_arreter,
+            synchro::synchro_deconnecter,
+            synchro::synchro_suppression_code,
+            synchro::synchro_supprimer_compte,
+            synchro::synchro_page,
             #[cfg(desktop)]
             pont::mcp_repondre,
             theme_faces,
