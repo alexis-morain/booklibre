@@ -50,7 +50,7 @@ import { MiniCouverture, MiniSpread } from "./PlanchesView";
 import { buildStage } from "./progression";
 import { largeurCollee } from "./scene";
 import type { Theme } from "./theme";
-import { TutoIphone, tutoAMontrer, tutoVu } from "./TutoIphone";
+import { TutoIphone, noterTutoVu, tutoAMontrer, tutoVu } from "./TutoIphone";
 import { nomDuTheme } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
 
@@ -416,7 +416,17 @@ export function IphoneAccueil({
   const [statut, setStatut] = useState("");
   const lister = useCallback(() => {
     setListePanne(false);
-    accueilLister().then(setLignes, () => setListePanne(true));
+    accueilLister().then(
+      (ls) => {
+        setLignes(ls);
+        // Qui a déjà un album n'est plus nouveau, même s'il supprime le dernier.
+        if (ls.length > 0) {
+          noterTutoVu();
+          setPresente(true);
+        }
+      },
+      () => setListePanne(true),
+    );
   }, []);
   useEffect(lister, [lister, revision]);
 
@@ -594,7 +604,7 @@ export function IphoneAccueil({
   };
   if (relecture) return <TutoIphone relecture onFin={finTuto(".iphone-relire")} />;
   // Une panne ou une copie en cours passent avant la présentation.
-  if (onglet === "albums" && !erreur && !panne && !copie && tutoAMontrer(presente, lignes?.length ?? null))
+  if (onglet === "albums" && !erreur && !panne && !listePanne && !copie && tutoAMontrer(presente, lignes?.length ?? null))
     return <TutoIphone onFin={finTuto(".iphone-cta")} />;
 
   const barre = <OngletsIphone actif={onglet} onChoisir={setOnglet} />;

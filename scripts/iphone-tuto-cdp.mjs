@@ -117,6 +117,20 @@ try {
   await lire(`localStorage.clear()`);
   await accueil({});
   juge("pas à qui a déjà un album", !(await lire(tuto)));
+  // Supprimer son dernier album ne fait pas de lui un nouveau.
+  await toucher(q(".iphone-rang-suppr"));
+  await jusqua(`!!${q(".iphone-suppr-oui")}&&!${q(".iphone-suppr-oui")}.disabled`, "le dialogue");
+  await toucher(q(".iphone-suppr-oui"));
+  await jusqua(`!${q(".iphone-suppr")}&&!${q(".iphone-rang-suppr")}`, "la suppression");
+  await attendre(400);
+  juge("pas après son dernier album supprimé", !(await lire(tuto)));
+  juge(
+    "la suppression se dit",
+    await lire(`[...document.querySelectorAll("[role=status]")].some(e=>/Album supprimé/.test(e.textContent))`),
+  );
+  liste = [];
+  await accueil({});
+  juge("ni à l'ouverture suivante", !(await lire(tuto)));
 
   // ---- l'aide de la première retouche ----
   const consigne = `${q(".iphone-consigne")}?.textContent??""`;

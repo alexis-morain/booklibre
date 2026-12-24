@@ -9,12 +9,15 @@ import { Ecran, Retour } from "./IphoneView";
 const CLE_TUTO = "booklibre.tuto";
 const CLE_AIDE = "booklibre.aide-retouche";
 
+/** Sans stockage qui s'écrive, on ne saurait pas s'en souvenir : mieux vaut se
+ *  taire que de revenir à chaque ouverture. */
 function lu(cle: string): boolean {
   try {
-    return localStorage.getItem(cle) !== null;
+    if (localStorage.getItem(cle) !== null) return true;
+    localStorage.setItem(`${cle}.essai`, "vu");
+    localStorage.removeItem(`${cle}.essai`);
+    return false;
   } catch {
-    // Sans stockage, on ne saurait pas s'en souvenir : mieux vaut se taire que
-    // de le remontrer à chaque ouverture.
     return true;
   }
 }
@@ -23,7 +26,7 @@ function noter(cle: string) {
   try {
     localStorage.setItem(cle, "vu");
   } catch {
-    /* un stockage plein ne coûte que le souvenir */
+    /* rien à faire : `lu` se taira à la prochaine ouverture */
   }
 }
 

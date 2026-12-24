@@ -32,12 +32,14 @@ describe("la présentation", () => {
     vi.stubGlobal("localStorage", {
       getItem: (k: string) => m.get(k) ?? null,
       setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
     });
     expect([tutoVu(), aideRetoucheVue()]).toEqual([false, false]);
     noterTutoVu();
     expect([tutoVu(), aideRetoucheVue()]).toEqual([true, false]);
     noterAideRetoucheVue();
     expect(aideRetoucheVue()).toBe(true);
+    expect([...m.keys()]).toEqual(["booklibre.tuto", "booklibre.aide-retouche"]);
   });
 
   it("se tait quand le stockage refuse", () => {
@@ -47,6 +49,16 @@ describe("la présentation", () => {
       },
     });
     expect(tutoVu()).toBe(true);
+  });
+
+  it("se tait quand le stockage se lit sans s'écrire", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("plein");
+      },
+    });
+    expect([tutoVu(), aideRetoucheVue()]).toEqual([true, true]);
   });
 
   it("montre toujours une sortie, et se referme depuis Compte", () => {
