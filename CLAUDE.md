@@ -2830,7 +2830,7 @@ et refuse de signer pour le Store sans lui ; `BOOKLIBRE_RELAIS_SANDBOX=1 mas.sh 
 branche le sandbox, jamais avec une signature App Store ; le binaire est prouvé porter l'hôte
 attendu et pas l'autre. L'aperçu reste dehors. `src-tauri/src/store.rs` tient que
 les commandes de Commander et `relais_attente` n'ont aucun `cfg` de saveur, et que
-`PrivacyInfo.xcprivacy` déclare les six types collectés de l'étiquette.
+`PrivacyInfo.xcprivacy` déclare les sept types collectés de l'étiquette.
 Sous bac à sable, `$HOME` est le conteneur : tout dossier de la personne passe par
 `core::maison::vrai_dossier_personnel` (getpwuid), et `~/Library/Fonts` n'est pas listé
 (`font::installed_avec`). `album.root` se rouvre par un **marque-page de sécurité**,

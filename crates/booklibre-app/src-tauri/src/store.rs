@@ -94,7 +94,7 @@ fn le_handler_de_l_edition_app_store_porte_commander() {
 }
 
 /// Le manifeste de confidentialité du Store dit ce que Commander collecte, et
-/// ce que dira l'étiquette d'App Store Connect : six types, liés à
+/// ce que dira l'étiquette d'App Store Connect : sept types, liés à
 /// l'identité, aucun pistage, et pas le paiement (saisi chez Peecho).
 #[test]
 fn le_manifeste_de_confidentialite_declare_commander() {
@@ -107,6 +107,7 @@ fn le_manifeste_de_confidentialite_declare_commander() {
         "PhysicalAddress",
         "PhotosorVideos",
         "PurchaseHistory",
+        "OtherUserContent",
     ] {
         let cle = format!("<string>NSPrivacyCollectedDataType{t}</string>");
         assert_eq!(m.matches(&cle).count(), 1, "{t}");
@@ -114,12 +115,12 @@ fn le_manifeste_de_confidentialite_declare_commander() {
     assert_eq!(
         m.matches("<key>NSPrivacyCollectedDataTypeLinked</key>\n      <true/>")
             .count(),
-        6
+        7
     );
     assert_eq!(
         m.matches("<key>NSPrivacyCollectedDataTypeTracking</key>\n      <false/>")
             .count(),
-        6
+        7
     );
     assert!(m.contains("<key>NSPrivacyTracking</key>\n  <false/>"));
     assert!(!m.contains("NSPrivacyCollectedDataTypePaymentInfo"));

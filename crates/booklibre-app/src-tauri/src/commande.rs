@@ -1229,4 +1229,60 @@ mod tests {
         let ids: Vec<_> = s.livres.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, ["commandee", "page_ouverte", "attente_fichier"]);
     }
+
+    /// L'essai du sandbox, à la main : un livre préparé (`--preparer`) y prend
+    /// le chemin de Commander, de la création à la page de paiement, dont
+    /// l'adresse va dans `BOOKLIBRE_ESSAI_PAGE`. Rien n'est payé ici.
+    #[test]
+    #[ignore]
+    fn essai_sandbox_jusqu_a_la_page_de_paiement() {
+        use booklibre_core::relais::{Demande, Fichier, Reseau, RELAIS_MODE, RELAIS_URL};
+        let var = |n: &str| std::env::var(n).unwrap_or_else(|_| panic!("{n} manque"));
+        assert_eq!(RELAIS_MODE, SBX, "jamais contre le relais réel");
+        let livre = PathBuf::from(var("BOOKLIBRE_ESSAI_LIVRE"));
+        let (dir, nom) = (
+            livre.parent().unwrap().parent().unwrap().to_path_buf(),
+            livre.file_name().unwrap().to_string_lossy().to_string(),
+        );
+        let reseau = Reseau::default();
+        let e = Etats::default();
+        let mut k = e.comptoir(&dir, &reseau);
+        k.relais.base = RELAIS_URL.unwrap();
+        let demande = Demande {
+            format: var("BOOKLIBRE_ESSAI_FORMAT"),
+            finition: serde_json::from_value(json!(var("BOOKLIBRE_ESSAI_FINITION"))).unwrap(),
+            pages: var("BOOKLIBRE_ESSAI_PAGES_PDF").parse().unwrap(),
+            pays: "FR".into(),
+            langue: "fr".into(),
+            fichier: Fichier::du_dossier(&livre).unwrap(),
+            acquittement: None,
+        };
+        let c = k.relais.creer(&demande).unwrap();
+        let id = c.id.clone();
+        let mut g = gardee(&id, "attente_fichier");
+        g.secret = c.secret;
+        g.format = demande.format;
+        g.finition = demande.finition;
+        g.pages = demande.pages - 2;
+        g.dos.texte = var("BOOKLIBRE_ESSAI_DOS");
+        g.depot = Some(Depot {
+            dossier: nom,
+            fichier: demande.fichier,
+            televersement: c.televersement,
+            expire: c.televersement_expire,
+        });
+        modifier(k.verrou, &dir, |s| {
+            s.livres.push(g);
+            Ok(())
+        })
+        .unwrap();
+        k.deposer(&id, &|_, _| {}).unwrap();
+        let sortie = var("BOOKLIBRE_ESSAI_PAGE");
+        k.payer(&id, false, |url| {
+            std::fs::write(&sortie, url).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert_eq!(k.relire(Some(&id)), Ok(None));
+        println!("{id} : {}", lue(&dir, &id).unwrap().etat);
+    }
 }
