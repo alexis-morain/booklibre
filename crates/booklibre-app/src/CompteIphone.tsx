@@ -13,12 +13,21 @@ const LIGNES: { id: PanneauIphone; cle: Cle }[] = [
   { id: "apropos", cle: "iphone.compte.apropos" },
 ];
 
+const Chevron = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m9 6 6 6-6 6" />
+  </svg>
+);
+
 export function CompteIphone({
   onglets,
   onPanneau,
+  onPresentation,
 }: {
   onglets: ReactNode;
   onPanneau: (p: PanneauIphone) => void;
+  /** Relire les trois écrans de la première ouverture. */
+  onPresentation: () => void;
 }) {
   const lang = useLangue();
   return (
@@ -43,13 +52,17 @@ export function CompteIphone({
         ))}
       </div>
       <ul className="iphone-reglages">
+        <li>
+          <button className="iphone-relire" onClick={onPresentation}>
+            <span>{t("iphone.compte.tuto")}</span>
+            <Chevron />
+          </button>
+        </li>
         {LIGNES.map(({ id, cle }) => (
           <li key={id}>
             <button onClick={() => onPanneau(id)}>
               <span>{t(cle)}</span>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="m9 6 6 6-6 6" />
-              </svg>
+              <Chevron />
             </button>
           </li>
         ))}

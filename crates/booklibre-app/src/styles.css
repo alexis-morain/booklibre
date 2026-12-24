@@ -8392,6 +8392,51 @@ html.iphone {
   color: var(--ink-muted);
 }
 
+/* La présentation : un dessin, un titre, une phrase. */
+.iphone-tuto {
+  max-width: 34rem;
+  margin: auto;
+}
+.iphone-tuto-dessin {
+  display: block;
+  width: 100%;
+  max-height: 34vh;
+  margin: 8px 0 20px;
+}
+.iphone-tuto-dessin .photo {
+  fill: var(--ink-muted);
+  opacity: 0.55;
+}
+.iphone-tuto-dessin .vide {
+  fill: var(--wash);
+  stroke: var(--line);
+}
+.iphone-tuto-dessin .page {
+  fill: var(--paper);
+  stroke: var(--line);
+}
+.iphone-tuto-dessin .pli {
+  stroke: var(--line);
+}
+.iphone-tuto-dessin .marque {
+  fill: var(--link);
+}
+.iphone-tuto-dessin .coche {
+  fill: none;
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+.iphone-tuto-dessin .choisie {
+  fill: none;
+  stroke: var(--link-paper);
+  stroke-width: 3;
+}
+.iphone-tuto-dessin .doigt {
+  fill: var(--paper);
+  stroke: var(--link-paper);
+  stroke-width: 2;
+}
+
 /* AX1 : l'album d'honneur passe à la verticale, les vignettes s'effacent ; dans
    le feuilletage debout, le numéro de page cesse de grandir. */
 @container (max-width: 15.8rem) {

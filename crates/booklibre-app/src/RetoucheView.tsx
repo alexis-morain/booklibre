@@ -40,6 +40,7 @@ import { choixOfferts, cleDeForme, faceFor, formeDe, styleCarnetDe, type Choix }
 import { langue, t } from "./i18n";
 import { IcoAnnuler, IcoRetablir } from "./icons";
 import { corpsDuTexte, Ecran } from "./IphoneView";
+import { aideRetoucheVue, noterAideRetoucheVue } from "./TutoIphone";
 import { badgesDe, phraseDAlerte, useReleve } from "./photos";
 import { MiniSpread } from "./PlanchesView";
 import { Recadrage } from "./Recadrage";
@@ -107,6 +108,7 @@ export function RetoucheView({
   // ---- le bandeau ----
   const [bandeau, setBandeau] = useState<Bandeau | null>(null);
   const [tenu, setTenu] = useState(false);
+  const [aide, setAide] = useState(() => !aideRetoucheVue());
   const dire = useCallback((texte: string, annulable = false) => {
     // Le bouton du bandeau d'avant s'en va avec lui, sans dire qu'il perd le
     // focus : le nouveau bandeau repart de zéro.
@@ -157,6 +159,10 @@ export function RetoucheView({
       return false;
     }
     onGeste(pas, edit);
+    if (aide) {
+      noterAideRetoucheVue();
+      setAide(false);
+    }
     // Une planche vidée s'en va : la suivante prend son numéro, il faut le dire.
     const partie = apres.spreads.length < album.spreads.length;
     const otees = pas === "retirer" ? compter(album) - compter(apres) : 1;
@@ -380,7 +386,7 @@ export function RetoucheView({
         ) : (
           <>
             {!sansPhoto && cell === null && (
-              <p className="iphone-consigne">{t("retouche.choisir")}</p>
+              <p className="iphone-consigne">{t(aide ? "tuto.aide" : "retouche.choisir")}</p>
             )}
             <Lignes
               album={album}
