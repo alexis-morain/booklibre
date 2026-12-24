@@ -53,8 +53,108 @@ function evict() {
   }
 }
 
+// ---- the phone's small thumbnails -------------------------------------------
+//
+// A cell of the phone's grid is 38 to 150 points wide. The cache holds one
+// size, 1600 px, some seven megabytes once decoded: three hundred of them on
+// one screen took the page past a gigabyte. The reduction happens here, in
+// memory: neither the cache on disk nor the other views change.
+
+/** The long side of a small thumbnail: 150 points at three pixels each. */
+export const PETITE_PX = 480;
+/** How many large images are ever decoded at the same time. */
+const DE_FRONT = 2;
+const PETITES_MAX = 1000;
+
+const petites = new Map<string, string>();
+const petitesEnCours = new Map<string, Promise<string>>();
+/** Last asked, first served: what was just scrolled to is on screen. */
+const file: (() => void)[] = [];
+let enTrain = 0;
+/** Bumped when another album opens: a late image is then thrown away. */
+let generation = 0;
+
+/** The size an image is reduced to, its shape kept, never enlarged. */
+export function taillePetite(w: number, h: number): [number, number] {
+  const k = Math.min(1, PETITE_PX / Math.max(w, h));
+  return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
+}
+
+async function reduire(bytes: ArrayBuffer): Promise<Blob> {
+  const image = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+  const canvas = document.createElement("canvas");
+  try {
+    [canvas.width, canvas.height] = taillePetite(image.width, image.height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no 2d context for a small thumbnail");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((oui, non) =>
+      canvas.toBlob((b) => (b ? oui(b) : non(new Error("empty thumbnail"))), "image/jpeg", 0.85),
+    );
+  } finally {
+    // Freed now, not when the collector gets to it.
+    image.close();
+    canvas.width = canvas.height = 0;
+  }
+}
+
+function avancer() {
+  while (enTrain < DE_FRONT && file.length > 0) {
+    enTrain++;
+    file.pop()!();
+  }
+}
+
+export function cachedPetite(src: string): string | undefined {
+  return petites.get(src);
+}
+
+export function loadPetite(src: string): Promise<string> {
+  const hit = petites.get(src);
+  if (hit) return Promise.resolve(hit);
+  const inflight = petitesEnCours.get(src);
+  if (inflight) return inflight;
+
+  const nee = generation;
+  const perimee = () => {
+    if (nee !== generation) throw new Error("another album is open");
+  };
+  const job = new Promise<void>((tour) => {
+    file.push(tour);
+    avancer();
+  })
+    .then(async () => {
+      try {
+        perimee();
+        const blob = await reduire(await fetchThumb(src));
+        perimee();
+        const url = URL.createObjectURL(blob);
+        petites.set(src, url);
+        if (petites.size > PETITES_MAX) {
+          const [vieille, son] = petites.entries().next().value!;
+          URL.revokeObjectURL(son);
+          petites.delete(vieille);
+        }
+        return url;
+      } finally {
+        enTrain--;
+        avancer();
+      }
+    })
+    .finally(() => {
+      if (petitesEnCours.get(src) === job) petitesEnCours.delete(src);
+    });
+  petitesEnCours.set(src, job);
+  return job;
+}
+
 /** Drop everything: called when another album is opened. */
 export function resetThumbs() {
+  generation++;
+  for (const url of petites.values()) URL.revokeObjectURL(url);
+  petites.clear();
+  petitesEnCours.clear();
   for (const url of urls.values()) URL.revokeObjectURL(url);
   urls.clear();
   pending.clear();

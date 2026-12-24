@@ -8,11 +8,14 @@
 // samples a canvas — so this file lends it one. Vitest runs in node here: no
 // DOM, no canvas package, and a stub of twenty lines is cheaper than either.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DARK_MEAN_LUMA, Rect, Reglage } from "./album";
 import { badgesDe } from "./photos";
 import { transfert } from "./reglage";
-import { moyenneCorrigee, resetThumbs } from "./thumbs";
+import { PETITE_PX, cachedPetite, loadPetite, moyenneCorrigee, resetThumbs, taillePetite } from "./thumbs";
+
+const fetchThumb = vi.hoisted(() => vi.fn());
+vi.mock("./bridge", async (vrai) => ({ ...(await vrai<object>()), fetchThumb }));
 
 const IDENTITE: Reglage = { expo: 0, contraste: 0, nb: false };
 
@@ -146,5 +149,98 @@ describe("le badge « sombre »", () => {
     expect(badgeSombre("jour.jpg", { expo: -0.2, contraste: 0, nb: false })).toBe(
       false,
     );
+  });
+});
+
+// ---- the phone's small thumbnails ----------------------------------------
+
+describe("les petites vignettes de l'iPhone", () => {
+  /** Ce qui a été demandé au disque, dans l'ordre, et de quoi y répondre. */
+  let demandes: { src: string; rendre: () => void; rater: () => void }[];
+  const demandees = () => demandes.map((d) => d.src);
+  const souffler = () => new Promise((r) => setTimeout(r, 0));
+
+  beforeEach(() => {
+    resetThumbs();
+    demandes = [];
+    fetchThumb.mockImplementation(
+      (src: string) =>
+        new Promise<ArrayBuffer>((oui, non) =>
+          demandes.push({
+            src,
+            rendre: () => oui(new ArrayBuffer(4)),
+            rater: () => non(new Error("illisible")),
+          }),
+        ),
+    );
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 1600, height: 1200, close() {} }));
+    vi.stubGlobal("document", {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage() {} }),
+        toBlob: (rendre: (b: Blob) => void) => rendre(new Blob(["x"])),
+      }),
+    });
+  });
+  // La file vit dans le module : on répond à tout, sinon la place reste prise
+  // pour le test suivant.
+  afterEach(async () => {
+    for (let i = 0; i < demandes.length; i++) {
+      demandes[i].rendre();
+      await souffler();
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("gardent la forme de la photo et n'agrandissent jamais", () => {
+    expect(taillePetite(1600, 1200)).toEqual([PETITE_PX, 360]);
+    expect(taillePetite(1200, 1600)).toEqual([360, PETITE_PX]);
+    expect(taillePetite(300, 200)).toEqual([300, 200]);
+    expect(taillePetite(5000, 1)).toEqual([PETITE_PX, 1]);
+  });
+
+  it("deux de front, puis la dernière demandée d'abord", async () => {
+    for (const s of ["a", "b", "c", "d"]) void loadPetite(s);
+    await souffler();
+    expect(demandees()).toEqual(["a", "b"]);
+    demandes[0].rendre();
+    await souffler();
+    expect(cachedPetite("a")).toMatch(/^blob:/);
+    expect(demandees()).toEqual(["a", "b", "d"]);
+  });
+
+  it("une même photo ne se demande qu'une fois", async () => {
+    expect(loadPetite("a")).toBe(loadPetite("a"));
+    await souffler();
+    demandes[0].rendre();
+    await souffler();
+    await loadPetite("a");
+    expect(demandees()).toEqual(["a"]);
+  });
+
+  it("une photo illisible laisse la place, et peut se redemander", async () => {
+    const a = loadPetite("a");
+    void loadPetite("b");
+    void loadPetite("c");
+    await souffler();
+    demandes[0].rater();
+    await expect(a).rejects.toThrow("illisible");
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "c"]);
+    demandes[1].rendre();
+    await souffler();
+    void loadPetite("a");
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "c", "a"]);
+  });
+
+  it("une image de l'album quitté n'entre pas dans le suivant", async () => {
+    const a = loadPetite("a");
+    await souffler();
+    resetThumbs();
+    demandes[0].rendre();
+    await expect(a).rejects.toThrow();
+    expect(cachedPetite("a")).toBeUndefined();
   });
 });

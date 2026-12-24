@@ -29,7 +29,7 @@ import { Alerte, badgesDe, useReleve } from "./photos";
 import { legendeQualite, motDeLigne } from "./qualite";
 import { reglagePose, useReglages } from "./reglages";
 import { thumbCropStyle } from "./SpreadView";
-import { cachedThumb, loadThumb } from "./thumbs";
+import { cachedPetite, loadPetite, cachedThumb, loadThumb } from "./thumbs";
 import { cibleSous, RectCellule, seuilFranchi } from "./planches";
 
 /** Un appui sur une planche, qui deviendra peut-être un glisser. */
@@ -626,16 +626,19 @@ export function MiniSpread({
   onSombre,
   colleeMm = 0,
   fonds = false,
+  legere = false,
 }: {
   album: Album;
   spread: Spread;
+  /** L'iPhone : petites vignettes, et rien de monté loin de l'écran. */
+  legere?: boolean;
   /** La page collée dans la couverture, en millimètres depuis la gauche :
    *  zéro partout sauf sur la première planche chez qui relie page par page. */
   colleeMm?: number;
   /** Peindre le fond de chaque page, et l'encre qui va avec. */
   fonds?: boolean;
   /** Une vignette décodée dit si sa case est sombre. */
-  onSombre: (cell: number, sombre: boolean) => void;
+  onSombre?: (cell: number, sombre: boolean) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -647,16 +650,20 @@ export function MiniSpread({
     if (!el) return;
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
+        if (legere) {
+          setVisible(entries[entries.length - 1].isIntersecting);
+        } else if (entries.some((e) => e.isIntersecting)) {
           setVisible(true);
           io.disconnect();
         }
       },
-      { rootMargin: "300px" },
+      // Une marge ne compte qu'autour de la racine : sur iPhone, c'est la
+      // page qui défile, pas la fenêtre.
+      legere ? { root: el.closest(".iphone-corps"), rootMargin: "600px 0px" } : { rootMargin: "300px" },
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [legere]);
 
   return (
     <div
@@ -692,7 +699,12 @@ export function MiniSpread({
             }}
           >
             {visible && (
-              <MiniImg slot={slot} rect={r} onSombre={(v) => onSombre(i, v)} />
+              <MiniImg
+                slot={slot}
+                rect={r}
+                petite={legere}
+                onSombre={onSombre && ((v) => onSombre(i, v))}
+              />
             )}
           </span>
         );
@@ -724,15 +736,18 @@ export function MiniSpread({
 function MiniImg({
   slot,
   rect,
+  petite = false,
   onSombre,
 }: {
+  petite?: boolean;
   slot: { src: string; focal: [number, number]; zoom?: number };
   /** La case, pour une planche ; la couverture n'en passe pas, son
    *  alerte n'est pas de ce chantier. */
   rect?: { x: number; y: number; w: number; h: number };
   onSombre?: (sombre: boolean) => void;
 }) {
-  const [url, setUrl] = useState<string | undefined>(() => cachedThumb(slot.src));
+  const [enCache, charger] = petite ? [cachedPetite, loadPetite] : [cachedThumb, loadThumb];
+  const [url, setUrl] = useState<string | undefined>(() => enCache(slot.src));
   // thumbCropStyle carries the photo's adjustment: follow it.
   useReglages();
   const img = useRef<HTMLImageElement>(null);
@@ -759,15 +774,16 @@ function MiniImg({
   }, [url, releve, cle, slot.src]);
   useEffect(() => {
     let alive = true;
-    if (!cachedThumb(slot.src)) setUrl(undefined);
-    loadThumb(slot.src).then(
+    if (!enCache(slot.src)) setUrl(undefined);
+    charger(slot.src).then(
       (u) => alive && setUrl(u),
       () => {},
     );
     return () => {
       alive = false;
     };
-  }, [slot.src]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slot.src, petite]);
   return url ? <img ref={img} src={url} alt="" style={thumbCropStyle(slot)} /> : null;
 }
 
