@@ -1398,6 +1398,8 @@ async fn build_album_from_folder(
     let photos = PathBuf::from(&photos_dir);
     let racine = photos.clone();
     let out = album_out_dir(&app, &photos)?;
+    // Une réception ne choisit pas ce même dossier neuf pendant le calcul.
+    let prise = state.synchro.ouvrir(&out)?;
     #[cfg(target_os = "ios")]
     let neuf = !out.exists();
     let title = title
@@ -1489,6 +1491,7 @@ async fn build_album_from_folder(
     // Les photos copiées sur l'iPhone ont leur album : plus rien ne les ôte.
     #[cfg(target_os = "ios")]
     booklibre_core::arrivage::adopter(&racine);
+    drop(prise);
     let opened = open_album(out.to_string_lossy().to_string(), state)?;
     Ok(BuiltAlbum {
         opened,
@@ -1584,6 +1587,9 @@ async fn recompose_album(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
+    // Le calcul dure, et l'album peut se fermer pendant : ce qu'il a lu ne
+    // s'écrit pas par-dessus une version reçue entre-temps.
+    let prise = state.synchro.ouvrir(&dir)?;
 
     state.cancel_build.store(false, Ordering::Relaxed);
     let flag = state.cancel_build.clone();
@@ -1614,6 +1620,7 @@ async fn recompose_album(
         format!("{e:#}")
     })?;
 
+    drop(prise);
     ouvrir(dir.to_string_lossy().to_string(), state, false)
 }
 

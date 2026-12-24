@@ -406,7 +406,7 @@ export function PhotosAConfirmer({ id, titre, vues, occupe, onConfirmer }: {
             : t("synchro.photos.illisibles", { n: nombre(illisibles) })}
         </p>
       )}
-      {reste > 0 && <p>{t("synchro.photos.reste", { vues: nombre(la.length), n })}</p>}
+      {reste > 0 && <p>{t("synchro.photos.reste", { vues: nombre(la.length - illisibles), n })}</p>}
       <p>{t("synchro.photos.sinon")}</p>
       <button
         type="button"
@@ -415,10 +415,10 @@ export function PhotosAConfirmer({ id, titre, vues, occupe, onConfirmer }: {
         disabled={occupe || la.some((src) => lues[src] === undefined)}
         onClick={onConfirmer}
       >
-        {reste > 0
-          ? t("synchro.photos.oui.reste", { n, reste: nombre(reste) })
-          : noms.length === 1
-            ? t("synchro.photos.oui.un")
+        {noms.length === 1
+          ? t("synchro.photos.oui.un")
+          : reste + illisibles > 0
+            ? t("synchro.photos.oui.reste", { n, reste: nombre(reste + illisibles) })
             : t("synchro.photos.oui", { n })}
       </button>
     </section>

@@ -466,11 +466,14 @@ async function devBuild(): Promise<BuiltAlbum> {
   };
 }
 
+/** L'album qu'une synchro est en train de remplacer ne s'ouvre pas. */
+function enReception(e: unknown): never {
+  throw e === "refus-ouvrir:reception" ? t("synchro.ouvrir.reception") : e;
+}
+
 export async function openAlbum(path: string): Promise<OpenedAlbum> {
   if (inTauri) {
-    const opened = await invoke<OpenedAlbum>("open_album", { path }).catch((e) => {
-      throw e === "refus-ouvrir:reception" ? t("synchro.ouvrir.reception") : e;
-    });
+    const opened = await invoke<OpenedAlbum>("open_album", { path }).catch(enReception);
     await chargeGeometrie();
     return opened;
   }
@@ -826,7 +829,7 @@ export async function recomposeAlbum(
     langue: langue(),
     format: choix.format ?? null,
     densite: choix.densite ?? null,
-  });
+  }).catch(enReception);
   // The geometry of the album as recomposed, which may be another format:
   // a page whose dump nobody loaded does not draw, it throws, and without an
   // error boundary over the tree that is a blank window.

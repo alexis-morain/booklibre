@@ -78,9 +78,25 @@ impl Drop for Ouverture<'_> {
     }
 }
 
-/// Le même dossier a plusieurs noms : un lien, `/var` et `/private/var`.
+/// Ce que `Suivi::reserver` a pris se rend en tombant, même sur une panique :
+/// sinon l'album ne s'ouvrirait plus.
+struct Reservation<'a>(&'a Tenu);
+
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) {
+        self.0.prises().recoit = None;
+    }
+}
+
+/// Le même dossier a plusieurs noms : un lien, `/var` et `/private/var`. Celui
+/// d'un album à naître se lit par son parent.
 fn vrai_dossier(dir: &Path) -> PathBuf {
-    dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf())
+    dir.canonicalize()
+        .or_else(|e| match (dir.parent(), dir.file_name()) {
+            (Some(p), Some(n)) => p.canonicalize().map(|p| p.join(n)),
+            _ => Err(e),
+        })
+        .unwrap_or_else(|_| dir.to_path_buf())
 }
 
 impl Tenu {
@@ -102,7 +118,8 @@ impl Tenu {
     }
 
     /// `Suivi::reserver` : vrai si l'album n'est ni ouvert ni en train de
-    /// s'ouvrir, et il ne s'ouvrira plus avant [`Tenu::liberer`].
+    /// s'ouvrir, et il ne s'ouvrira plus avant la fin de la
+    /// [`Reservation`].
     fn reserver(&self, dir: &Path, ouvert: &Mutex<Option<PathBuf>>) -> bool {
         let dir = vrai_dossier(dir);
         let mut p = self.prises();
@@ -114,8 +131,28 @@ impl Tenu {
         true
     }
 
-    fn liberer(&self) {
-        self.prises().recoit = None;
+    /// Une synchro à la fois. Une panique passée ne bloque pas les suivantes.
+    fn seul(&self) -> Rendu<std::sync::MutexGuard<'_, ()>> {
+        match self.travail.try_lock() {
+            Ok(g) => Ok(g),
+            Err(std::sync::TryLockError::Poisoned(e)) => Ok(e.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => Err(Refus::simple("deja_en_cours")),
+        }
+    }
+
+    /// Un geste du client, qui ne remplace aucun album ouvert.
+    fn suivre<T>(
+        &self,
+        ouvert: &Mutex<Option<PathBuf>>,
+        dire: &(dyn Fn(Progres) + Sync),
+        f: impl FnOnce(&Suivi) -> T,
+    ) -> T {
+        let _rendue = Reservation(self);
+        f(&Suivi {
+            dire,
+            arret: &self.arret,
+            reserver: &|dir| self.reserver(dir, ouvert),
+        })
     }
 }
 
@@ -619,13 +656,7 @@ impl Poste<'_> {
                 },
             );
         };
-        let rendu = f(&Suivi {
-            dire: &dire,
-            arret: &etat.synchro.arret,
-            reserver: &|dir| etat.synchro.reserver(dir, &etat.marque),
-        });
-        etat.synchro.liberer();
-        rendu
+        etat.synchro.suivre(&etat.marque, &dire, f)
     }
 
     /// Un geste sur un album d'ici, du dossier au bilan.
@@ -779,11 +810,7 @@ async fn au_transfert<T: Send + 'static>(
     let garde = garde_du_wifi(&app).await?;
     let rendu = au_travail(app, move |p| {
         let etat = p.tenu();
-        let _seul = etat
-            .synchro
-            .travail
-            .try_lock()
-            .map_err(|_| Refus::simple("deja_en_cours"))?;
+        let _seul = etat.synchro.seul()?;
         etat.synchro.arret.store(false, Ordering::Relaxed);
         f(p)
     })
@@ -954,22 +981,15 @@ pub async fn synchro_activer(app: AppHandle, id: String, actif: bool) -> Rendu<(
         if album.album_id.is_empty() {
             // D'avant le schéma 7 : son identité se pose une fois.
             let etat = p.tenu();
-            let _seul = etat
-                .synchro
-                .travail
-                .try_lock()
-                .map_err(|_| Refus::simple("deja_en_cours"))?;
+            let _seul = etat.synchro.seul()?;
+            let _rendue = Reservation(&etat.synchro);
             if booklibre_core::ouvert::ouvert_ailleurs(&dir).is_some()
                 || !etat.synchro.reserver(&dir, &etat.marque)
             {
                 return Err(Refus::simple("ouvert"));
             }
-            let ecrit = portable::lire(&dir).and_then(|a| {
-                booklibre_core::build::write_album_json(&dir, &a)?;
-                Ok(a)
-            });
-            etat.synchro.liberer();
-            album = ecrit.map_err(|e| format!("{e:#}"))?;
+            album = portable::lire(&dir).map_err(|e| format!("{e:#}"))?;
+            booklibre_core::build::write_album_json(&dir, &album).map_err(|e| format!("{e:#}"))?;
         }
         p.regler(|r| {
             if actif {
@@ -1172,7 +1192,11 @@ pub async fn synchro_recevoir(app: AppHandle, album_id: String) -> Rendu<Passage
             booklibre_core::log::line(&format!("marque-page : {e}"));
         }
         noter_les_copies(&dir, &recu);
-        p.regler(|r| r.albums.insert(album_id.clone()))?;
+        // L'album est là : un réglage qui ne s'écrit pas le laisse seulement
+        // hors de la synchro, sa ligne le montre.
+        if p.regler(|r| r.albums.insert(album_id.clone())).is_err() {
+            booklibre_core::log::line("synchro : album reçu, réglage non écrit");
+        }
         p.noter_la_vie();
         let album =
             portable::lire_fichier(&dir.join("album.json")).map_err(|e| format!("{e:#}"))?;
@@ -1367,7 +1391,7 @@ mod tests {
         assert!(t.reserver(&d, &marque) && t.reserver(&d, &marque));
         assert_eq!(t.ouvrir(&detour).err().as_deref(), Some(EN_RECEPTION));
         assert!(t.ouvrir(&autre).is_ok());
-        t.liberer();
+        drop(Reservation(&t));
         assert!(t.ouvrir(&d).is_ok());
 
         // En train de s'ouvrir, puis ouvert : rien ne s'y reçoit.
@@ -1379,6 +1403,59 @@ mod tests {
         *marque.lock().unwrap() = None;
         assert!(t.reserver(&d, &marque));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Le geste du client réserve pour de vrai, et rend l'album même s'il
+    /// panique : sinon il ne s'ouvrirait ni ne se synchroniserait plus.
+    #[test]
+    fn un_passage_reserve_puis_rend_l_album() {
+        let d = dossier("passage");
+        let (t, marque) = (Tenu::default(), Mutex::new(Some(d.clone())));
+        t.suivre(&marque, &|_| {}, |s| assert!(!(s.reserver)(&d), "ouvert"));
+        *marque.lock().unwrap() = None;
+        t.suivre(&marque, &|_| {}, |s| {
+            assert!((s.reserver)(&d) && t.ouvrir(&d).is_err());
+        });
+        assert!(t.ouvrir(&d).is_ok());
+
+        let casse = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _seul = t.seul().unwrap();
+            t.suivre(&marque, &|_| {}, |s| {
+                assert!((s.reserver)(&d));
+                panic!("exprès");
+            })
+        }));
+        assert!(casse.is_err() && t.ouvrir(&d).is_ok() && t.seul().is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Tout ce qui lit un album pour l'éditeur, ou l'écrit, se déclare avant :
+    /// une réception ne passe ni dessous ni entre les deux.
+    #[test]
+    fn ce_qui_ouvre_ou_ecrit_un_album_se_declare() {
+        let source = include_str!("lib.rs").replace("\r\n", "\n");
+        let source = source.split("\nmod tests {").next().unwrap();
+        let gestes = [
+            "load_album(",
+            "write_album_json(",
+            "enregistrer(",
+            "recomposition::recomposer(",
+            "booklibre_core::build_album(",
+        ];
+        let mut vus = 0;
+        for f in source.split("\n}\n") {
+            // L'aide que `save_album` et `ecrire_album` appellent, et la lecture.
+            if f.contains("\nfn enregistrer(") || f.contains("\nfn load_album(") {
+                continue;
+            }
+            let Some(geste) = gestes.iter().filter_map(|g| f.find(g)).min() else {
+                continue;
+            };
+            vus += 1;
+            let prise = f.find(".ouvrir(&").filter(|_| f.contains("synchro"));
+            assert!(prise.is_some_and(|p| p < geste), "sans prise :{f}");
+        }
+        assert!(vus >= 7, "{vus} gestes reconnus");
     }
 
     /// Un album illisible, ouvert ou disparu ne cache pas ce que les autres ont

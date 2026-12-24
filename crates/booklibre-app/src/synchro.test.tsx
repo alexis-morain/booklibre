@@ -123,8 +123,8 @@ it("des photos inconnues : leur dossier, leurs noms, et combien ne se voient pas
   expect(h).toContain("Rien ne part avant votre réponse");
   // On ne confirme pas sans le savoir ce qui n'est pas à l'écran, ni avant
   // que les images y soient.
-  expect(h).toContain("Vous n’en avez vu que 12 sur 30");
-  expect(h).toMatch(/disabled=""[^>]*>Envoyer les 30 photos, dont 18 non affichées/);
+  expect(h).toContain("12 sur 30 sont affichées");
+  expect(h).toMatch(/disabled=""[^>]*>Envoyer les 30 photos \(non affichées : 18\)/);
 });
 
 /** Y55 : ce qui part, où, combien de temps, comment l'effacer. */

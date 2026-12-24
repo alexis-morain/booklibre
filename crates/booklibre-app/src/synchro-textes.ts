@@ -87,11 +87,11 @@ export const SYNCHRO_FR = {
     "{n} photos ne peuvent pas s’afficher ici. Ouvrez-les dans leur dossier avant de répondre.",
   "synchro.photos.illisibles.un":
     "Une photo ne peut pas s’afficher ici. Ouvrez-la dans son dossier avant de répondre.",
-  "synchro.photos.reste": "Vous n’en avez vu que {vues} sur {n}. Le bouton les confirme et les envoie toutes.",
+  "synchro.photos.reste": "{vues} sur {n} sont affichées. Le bouton les confirme et les envoie toutes.",
   "synchro.photos.sinon": "Si ce ne sont pas les vôtres, ne confirmez pas : décochez l’album, ou remettez ses photos en place.",
   "synchro.photos.oui": "Ce sont les bonnes, envoyer les {n} photos",
   "synchro.photos.oui.un": "C’est la bonne, l’envoyer",
-  "synchro.photos.oui.reste": "Envoyer les {n} photos, dont {reste} non affichées",
+  "synchro.photos.oui.reste": "Envoyer les {n} photos (non affichées : {reste})",
   "synchro.ouvrir.reception":
     "Une autre version de cet album est en train d’arriver. Il s’ouvrira quand la synchronisation sera finie.",
   "synchro.photos.lecture": "Lecture des photos de « {titre} »…",
@@ -258,11 +258,11 @@ export const SYNCHRO_EN: Record<keyof typeof SYNCHRO_FR, string> = {
     "{n} photos cannot be shown here. Open them in their folder before you answer.",
   "synchro.photos.illisibles.un":
     "One photo cannot be shown here. Open it in its folder before you answer.",
-  "synchro.photos.reste": "You have seen only {vues} of {n}. The button confirms and sends them all.",
+  "synchro.photos.reste": "{vues} of {n} are shown. The button confirms and sends them all.",
   "synchro.photos.sinon": "If they are not yours, do not confirm: untick the album, or put its photos back.",
   "synchro.photos.oui": "These are right, send the {n} photos",
   "synchro.photos.oui.un": "This is right, send it",
-  "synchro.photos.oui.reste": "Send the {n} photos, including {reste} not shown",
+  "synchro.photos.oui.reste": "Send the {n} photos (not shown: {reste})",
   "synchro.ouvrir.reception":
     "Another version of this album is arriving. It will open once the sync is over.",
   "synchro.photos.lecture": "Reading the photos of “{titre}”…",
