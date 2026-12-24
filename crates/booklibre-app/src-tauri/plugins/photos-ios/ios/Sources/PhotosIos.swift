@@ -5,6 +5,7 @@ import PhotosUI
 import Tauri
 import UIKit
 import UniformTypeIdentifiers
+import WebKit
 
 struct Demande: Decodable {
   let source: String
@@ -195,19 +196,34 @@ class PhotosIosPlugin: Plugin {
   @objc public func orientation(_ invoke: Invoke) throws {
     let voulu = try invoke.parseArgs(Orientation.self)
     DispatchQueue.main.async {
-      let sens: UIInterfaceOrientationMask = voulu.libre ? .allButUpsideDown : .portrait
-      guard let ecran = self.manager.viewController,
-        ecran.responds(to: NSSelectorFromString("setSupportedInterfaceOrientations:"))
-      else { return invoke.reject("pas de fenêtre à orienter") }
-      ecran.setValue(sens.rawValue, forKey: "supportedInterfaceOrientations")
-      ecran.setNeedsUpdateOfSupportedInterfaceOrientations()
-      if !voulu.libre {
-        ecran.view.window?.windowScene?.requestGeometryUpdate(
-          .iOS(interfaceOrientations: .portrait)
-        ) { NSLog("Booklibre : retour debout refusé, \($0.localizedDescription)") }
+      guard self.orienter(libre: voulu.libre) else {
+        return invoke.reject("pas de fenêtre à orienter")
       }
       invoke.resolve()
     }
+  }
+
+  /// Debout dès que la fenêtre existe, sans attendre que la page le demande :
+  /// lancée iPhone couché, l'app resterait couchée le temps du chargement.
+  @objc public override func load(webview: WKWebView) {
+    DispatchQueue.main.async {
+      if !self.orienter(libre: false) { NSLog("Booklibre : pas de fenêtre à orienter au lancement") }
+    }
+  }
+
+  private func orienter(libre: Bool) -> Bool {
+    let sens: UIInterfaceOrientationMask = libre ? .allButUpsideDown : .portrait
+    guard let ecran = manager.viewController,
+      ecran.responds(to: NSSelectorFromString("setSupportedInterfaceOrientations:"))
+    else { return false }
+    ecran.setValue(sens.rawValue, forKey: "supportedInterfaceOrientations")
+    ecran.setNeedsUpdateOfSupportedInterfaceOrientations()
+    if !libre {
+      ecran.view.window?.windowScene?.requestGeometryUpdate(
+        .iOS(interfaceOrientations: .portrait)
+      ) { NSLog("Booklibre : retour debout refusé, \($0.localizedDescription)") }
+    }
+    return true
   }
 
   private func selecteurDePhotos() -> UIViewController {

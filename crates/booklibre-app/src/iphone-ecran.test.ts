@@ -53,4 +53,12 @@ describe("l'orientation de l'iPhone", () => {
       expect(lire(f), f).not.toContain("orientationLibre(true)");
     expect(lire("./main.tsx")).toContain("orientationLibre(false)");
   });
+
+  it("est debout dès la fenêtre, avant que la page ne se charge", () => {
+    const swift = readFileSync(
+      new URL("../src-tauri/plugins/photos-ios/ios/Sources/PhotosIos.swift", import.meta.url),
+      "utf8",
+    );
+    expect(swift).toMatch(/override func load\(webview: WKWebView\) \{[^}]*orienter\(libre: false\)/);
+  });
 });
