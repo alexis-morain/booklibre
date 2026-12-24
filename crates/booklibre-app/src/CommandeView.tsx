@@ -801,7 +801,7 @@ function dateDite(iso: string | undefined, langue: string): string | null {
 /** Une commande, en carte : sa référence courte, sa date, « test » en
  *  sandbox, la frise de ses quatre jalons, sa phrase et ses gestes. Un état
  *  inconnu garde la frise, sans jalon, et sa phrase neutre. */
-function CarteCommande({ i, langue, children }: { i: IntentionVue; langue: string; children?: React.ReactNode }) {
+export function CarteCommande({ i, langue, children }: { i: IntentionVue; langue: string; children?: React.ReactNode }) {
   const n = jalonsAtteints(i);
   const date = dateDite(i.date, langue);
   return (

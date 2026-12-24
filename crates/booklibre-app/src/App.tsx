@@ -2974,22 +2974,51 @@ export default function App() {
   }
   if (surIphone && (!album || building)) {
     return (
-      <IphoneAccueil
-        building={building}
-        album={album}
-        onReprendre={(c) => void reprendreComposition(c)}
-        erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
-        recents={inTauri ? recents : []}
-        onCreer={(c) =>
-          void createAlbum(c.dossier, c.format, 48, RYTHME_DE_CREATION, c.titre, false, c.theme)
-        }
-        onAnnulerComposition={() => {
-          repriseAnnulee.current = true;
-          void cancelBuild();
-        }}
-        onEffacerErreur={() => setError(null)}
-        onRecent={(dir) => void openRecent(dir)}
-      />
+      <>
+        <IphoneAccueil
+          building={building}
+          album={album}
+          onReprendre={(c) => void reprendreComposition(c)}
+          erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
+          onCreer={(c) =>
+            void createAlbum(c.dossier, c.format, 48, RYTHME_DE_CREATION, c.titre, false, c.theme)
+          }
+          onAnnulerComposition={() => {
+            repriseAnnulee.current = true;
+            void cancelBuild();
+          }}
+          onEffacerErreur={() => setError(null)}
+          onRecent={(dir) => void openRecent(dir)}
+          onOublier={(id) => setRecents(forgetRecent(id))}
+          onPanneau={(p) => {
+            if (p === "stockage") setStockage(true);
+            if (p === "apropos") setApropos(true);
+            if (p === "signaler") setSignaler("bug");
+          }}
+        />
+        {stockage && (
+          <StockageView
+            ouvertId={null}
+            onSupprime={(id) => setRecents(forgetRecent(id))}
+            onClose={() => setStockage(false)}
+          />
+        )}
+        {apropos && (
+          <AProposView
+            onClose={() => setApropos(false)}
+            onErreur={(e) => setError(fault(t("erreur.confidentialite"), e))}
+          />
+        )}
+        {signaler && (
+          <SignalerView
+            kind={signaler}
+            album={null}
+            index={-1}
+            selected={null}
+            onClose={() => setSignaler(null)}
+          />
+        )}
+      </>
     );
   }
 

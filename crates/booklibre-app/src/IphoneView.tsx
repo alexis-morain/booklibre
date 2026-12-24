@@ -1,14 +1,15 @@
 // Les écrans de l'iPhone (i3) : choisir des photos, puis le format et le
 // thème, regarder l'album se composer, le trouver composé. Maquettes 2a à 2d.
-// La liste des albums, le feuilletage et la retouche au doigt sont i4 : d'ici
+// La retouche au doigt est i4b : d'ici
 // là, « Feuilleter » et un toucher sur une planche mènent à l'éditeur.
 //
 // Les tailles sont en `rem` : sur iPhone, la racine suit la taille de texte
 // choisie dans Réglages (`styles.css`, `html.iphone`).
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { slotsFor, spreadGeometry, type Album } from "./album";
 import {
+  accueilLister,
   arrivageAbandonner,
   arrivageAnnuler,
   arrivageChoisir,
@@ -19,10 +20,12 @@ import {
   type Arrivage,
   type EchecArrivage,
   type FormatPreset,
+  type LigneAccueil,
   type Miniature,
   type ReponseArrivage,
   type SourcePhotos,
 } from "./bridge";
+import { ListeAlbums } from "./AccueilListe";
 import { t } from "./i18n";
 import {
   faitsDeComposition,
@@ -35,8 +38,10 @@ import {
   relireChoix,
   retenirChoix,
 } from "./iphone";
-import type { RecentAlbum } from "./menu";
+import { CommandesIphone } from "./CommandesIphone";
+import { CompteIphone, type PanneauIphone } from "./CompteIphone";
 import { formatsOfferts } from "./nouvelAlbum";
+import { type Onglet, OngletsIphone } from "./OngletsIphone";
 import { badgesDe, useReleve } from "./photos";
 import { MiniCouverture, MiniSpread } from "./PlanchesView";
 import { buildStage } from "./progression";
@@ -48,25 +53,32 @@ import { useThemes } from "./useThemes";
 const ANNONCE_MS = 5000;
 
 /** Un écran : la barre du haut, le corps qui défile, le bas qui reste. */
-function Ecran({
+export function Ecran({
   gauche,
   titre,
+  droite,
   bas,
+  onglets,
   children,
 }: {
   gauche?: ReactNode;
   titre?: string;
+  droite?: ReactNode;
   bas?: ReactNode;
+  /** La barre d'onglets, au premier niveau seulement. */
+  onglets?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <main className="iphone-ecran">
+    <main className={"iphone-ecran" + (onglets ? " a-onglets" : "")}>
       <header className="iphone-nav">
         {gauche}
         {titre && <span className="iphone-nav-titre">{titre}</span>}
+        {droite}
       </header>
       <div className="iphone-corps">{children}</div>
       {bas && <footer className="iphone-bas">{bas}</footer>}
+      {onglets}
     </main>
   );
 }
@@ -89,7 +101,7 @@ function Titre({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => ref.current?.focus(), []);
   return (
-    <h1 ref={ref} tabIndex={-1} className="iphone-titre">
+    <h1 ref={ref} tabIndex={-1} className="iphone-titre" dir="auto">
       {children}
     </h1>
   );
@@ -317,7 +329,8 @@ export function IphoneAccueil({
   building,
   album,
   erreur,
-  recents,
+  onPanneau,
+  onOublier,
   onCreer,
   onReprendre,
   onAnnulerComposition,
@@ -329,7 +342,10 @@ export function IphoneAccueil({
   album: Album | null;
   /** Le bandeau d'erreur d'App, déjà dessiné. */
   erreur: ReactNode;
-  recents: RecentAlbum[];
+  /** Ouvrir un des panneaux du compte. */
+  onPanneau: (p: PanneauIphone) => void;
+  /** Un album vient d’être supprimé : les récents l’oublient. */
+  onOublier: (id: string) => void;
   onCreer: (c: Creation) => void;
   /** Une composition partie avant qu'iOS ne recharge la page. */
   onReprendre: (c: Reprise) => void;
@@ -354,6 +370,15 @@ export function IphoneAccueil({
   const [formats, setFormats] = useState<FormatPreset[]>([]);
   const [miniatures, setMiniatures] = useState<Miniature[]>([]);
   const themes = useThemes();
+  const [onglet, setOnglet] = useState<Onglet>("albums");
+  const [lignes, setLignes] = useState<LigneAccueil[] | null>(null);
+  const [listePanne, setListePanne] = useState(false);
+  const [statut, setStatut] = useState("");
+  const lister = useCallback(() => {
+    setListePanne(false);
+    accueilLister().then(setLignes, () => setListePanne(true));
+  }, []);
+  useEffect(lister, [lister]);
 
   useEffect(() => {
     Promise.all([listFormats(), formatsImprimables()]).then(
@@ -523,20 +548,35 @@ export function IphoneAccueil({
     );
   }
 
+  const barre = <OngletsIphone actif={onglet} onChoisir={setOnglet} />;
+  if (onglet === "commandes")
+    return <CommandesIphone onglets={barre} onAlbums={() => setOnglet("albums")} />;
+  if (onglet === "compte") return <CompteIphone onglets={barre} onPanneau={onPanneau} />;
+
+  const vide = lignes !== null && lignes.length === 0;
+  const garnie = lignes !== null && lignes.length > 0;
   return (
     <Ecran
-      bas={
-        <>
-          <button className="iphone-cta" disabled={!!copie} onClick={() => void choisir("phototheque")}>
-            {t("iphone.accueil.creer")}
+      onglets={barre}
+      droite={
+        garnie && (
+          <button
+            className="iphone-nav-bouton iphone-plus"
+            aria-label={t("iphone.liste.creer")}
+            disabled={!!copie}
+            onClick={() => void choisir("phototheque")}
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
           </button>
-          <button className="iphone-lien" disabled={!!copie} onClick={() => void choisir("fichiers")}>
-            {t("iphone.accueil.fichiers")}
-          </button>
-        </>
+        )
       }
     >
       <h1 className="iphone-titre grand">{t("iphone.albums")}</h1>
+      <p className="sr-seul" role="status">
+        {statut}
+      </p>
       {panne && (
         <p className="iphone-panne" role="alert">
           {panne}
@@ -544,20 +584,39 @@ export function IphoneAccueil({
       )}
       <Absentes echecs={echecs} />
       {erreur}
-      <h2 className="iphone-accroche">{t("iphone.accueil.titre")}</h2>
-      <p>{t("iphone.accueil.texte")}</p>
-      <p className="iphone-doux">{t("iphone.accueil.prive")}</p>
-      {recents.length > 0 && (
-        <>
-          <h2 className="iphone-section">{t("accueil.recents")}</h2>
-          <ul className="iphone-recents">
-            {recents.map((r) => (
-              <li key={r.dir}>
-                <button onClick={() => onRecent(r.dir)}>{r.title}</button>
-              </li>
-            ))}
-          </ul>
-        </>
+      {listePanne && (
+        <div className="iphone-panne" role="alert">
+          <p>{t("iphone.liste.panne")}</p>
+          <button className="iphone-lien" onClick={lister}>
+            {t("iphone.liste.reessayer")}
+          </button>
+        </div>
+      )}
+      {garnie && (
+        <ListeAlbums
+          lignes={lignes}
+          onOuvrir={(l) => onRecent(l.dossier)}
+          onSupprime={(l) => {
+            setLignes((ls) => ls && ls.filter((x) => x.id !== l.id));
+            setStatut(t("iphone.suppr.fait"));
+            onOublier(l.id);
+          }}
+        />
+      )}
+      {(vide || listePanne) && (
+        <div className="iphone-vide">
+          <h2 className="iphone-accroche">{t("iphone.accueil.titre")}</h2>
+          <p>{t("iphone.accueil.texte")}</p>
+          <p className="iphone-doux">{t("iphone.accueil.prive")}</p>
+          <button className="iphone-cta" disabled={!!copie} onClick={() => void choisir("phototheque")}>
+            {t("iphone.accueil.creer")}
+          </button>
+        </div>
+      )}
+      {lignes !== null && (
+        <button className="iphone-lien" disabled={!!copie} onClick={() => void choisir("fichiers")}>
+          {t("iphone.accueil.fichiers")}
+        </button>
       )}
     </Ecran>
   );

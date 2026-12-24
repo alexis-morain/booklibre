@@ -23,6 +23,12 @@ import { lireCle } from "./stockage";
 
 export type Lang = "fr" | "en";
 
+/** Les langues de l'interface, chacune écrite dans la sienne. */
+export const LANGUES: [Lang, string][] = [
+  ["fr", "Français"],
+  ["en", "English"],
+];
+
 const CLE = "booklibre.langue";
 const ANCIENNE = "colophon.langue";
 
