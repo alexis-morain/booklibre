@@ -98,6 +98,13 @@ try {
   await toucher(bouton("OK"));
   juge("le recadrage se dit au retour", await lire(`window.zone.isConnected && window.dits.join()==="Photo recadrée."`), await lire(`window.dits`));
 
+  // ---- la consigne de « Permuter » se dit aussi ----------------------------
+  await lire(`void(window.dits=[])`);
+  await toucher(bouton("Permuter"));
+  juge("la consigne se dit dans la zone restée montée", await lire(`window.zone.isConnected && window.dits.length===1 && window.dits[0]===${q(".iphone-consigne")}.textContent`), await lire(`window.dits`));
+  await toucher(bouton("Arrêter"));
+  juge("et s'en va avec l'outil", await lire(`window.zone.textContent===""`), await lire(`window.zone.textContent`));
+
   // ---- la disposition se dit sur sa feuille --------------------------------
   while ((await lire(`${cases}.length`)) !== 2) await toucher(bouton("Planche suivante"));
   await toucher(bouton("Disposition"));

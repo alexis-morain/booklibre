@@ -120,6 +120,8 @@ export function Recadrage({
     const la = { x: e.clientX, y: e.clientY };
     const autre = [...doigts.current].find(([id]) => id !== e.pointerId)?.[1];
     doigts.current.set(e.pointerId, la);
+    // Sans la photo, rien à régler : ni le cadre, ni son zoom.
+    if (!taille) return;
     if (!autre) {
       pousser((la.x - ancien.x) / mm, (la.y - ancien.y) / mm);
       return;
