@@ -746,7 +746,7 @@ export function IphoneAlbum({
           <button className="iphone-cta" onClick={onFeuilleter}>
             {t("iphone.feuilleter")}
           </button>
-          <button className="iphone-second" onClick={onRetoucher}>
+          <button className="iphone-secondaire" onClick={onRetoucher}>
             {t("retouche.entrer")}
           </button>
           {ventes !== null && (

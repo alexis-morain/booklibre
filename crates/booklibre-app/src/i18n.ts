@@ -1896,7 +1896,7 @@ export const FR = {
   "iphone.export.defaut.police": "La police de ce livre ne correspond plus à son fichier : revenez à vos albums et rouvrez celui-ci, Booklibre la remet.",
   "iphone.export.defaut.fond_perdu": "Cet album n’a pas de marge de coupe : composez-le à nouveau depuis vos photos.",
   "iphone.commande": "Commander",
-  "iphone.commande.abandon": "Abandonner cette commande ?",
+  "iphone.commande.abandon": "Abandonner cette commande ?",
   "iphone.commande.lecture": "Lecture des pays et des reliures…",
   "iphone.commande.absente": "Cette commande n’est plus sur cet iPhone.",
   "iphone.commande.err.preparation": "Votre livre n’a pas pu être préparé. Réessayez.",

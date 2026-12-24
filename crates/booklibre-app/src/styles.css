@@ -8406,16 +8406,6 @@ html.iphone {
 }
 
 /* La retouche au doigt (i4b, maquettes 4a à 4e et 6b) ---------------------- */
-.iphone-second {
-  width: 100%;
-  min-height: 44px;
-  margin-top: 8px;
-  padding: 8px 16px;
-  border: 1px solid var(--field-border);
-  border-radius: var(--r-ctl);
-  color: var(--ink);
-  font-weight: 600;
-}
 .liseuse-haut > .liseuse-retoucher {
   justify-self: end;
 }
