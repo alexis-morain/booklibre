@@ -57,7 +57,7 @@ l'octet (`EMPREINTE_SANS_FOND`). `quatrieme.ts` en est le port, sous parité par
 du panneau, **à la taille d'impression** (règle des blocs libres), et le champ s'ouvre au
 clic, à la même taille par `cqw`. Le prévol gagne `quatrieme_deborde` (bloque : une ligne
 sort du panneau, monte sur la photo ou ne s'imprime pas), `quatrieme_zone_sure` (avertit)
-et `quatrieme_resolution` (bloque), mesurés par `check_mesure` dans la face que
+et `quatrieme_resolution` (bloque), mesurés par `check_faces` dans la face que
 `prevol()` lit sur le disque ; `check()` mesure dans la face du projet. `legende_reduite`
 (avertit) : une légende tient sur une ligne, ne se replie pas et rapetisse pour rester à 10 mm du pli et à
 `caption_marge(CAPTION_RETRAIT)` du bord extérieur, 10 mm au moins (`pdf::caption_pose`, miroir `album.ts::captionPose`) ; celle de

@@ -52,7 +52,7 @@ Hors du Mac, seul `pdf-png` peut se sauter. Le vert des trois OS suffit pour fus
 - Jamais une commande créée pour afficher un prix, jamais un prix ni un taux de TVA en dur.
 - Sandbox et réel ne se mélangent pas : adresses compilées (`BOOKLIBRE_RELAIS_REEL`, `BOOKLIBRE_APERCU_REEL`), aucun secret vers le relais de l'autre mode.
 - Le paiement n'ouvre que la page de Peecho, reconstruite par `livres::adresse_de_paiement` (l'hôte de test avec le sandbox seulement). Une commande abandonnée reste listée tant que sa page peut être payée.
-- Les livres vendus sont une seule table, `core::livres::LIVRES`, sans copie en TypeScript.
+- Les livres vendus sont une seule table, `core::livres::LIVRES`, sans copie dans l'app (le harnais de `vite.config.ts` a la sienne).
 - Changer un mot de l'acquittement, c'est une version 2 : `docs/acquittement-v1.md` ne se modifie pas.
 - L'aperçu de couverture s'écrit `album-cover.apercu.pdf`, jamais sous le nom de la livraison.
 

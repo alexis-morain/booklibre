@@ -7,18 +7,18 @@ Extrait du CLAUDE.md le 2026-12-24. Chemins relatifs à la racine du projet.
 **Envoi parle à qui fait un album, pas à un imprimeur** (A2, `EnvoiView.tsx`, `envoi.ts`).
 `EnvoiView` tient l'état, `EnvoiPage` le dessine et se rend sans navigateur
 (`envoi-page.test.tsx`). Les défauts d'abord, puis **deux portes** en cartes radio
-(`envoi.ts::portesOffertes`, `porteEffective`) : « Télécharger le PDF » et « Faire imprimer
-par Booklibre ». **Sans relais compilé, la seconde n'existe pas** et la première n'est pas
+(`envoi.ts::portesOffertes`, `porteOuverte`) : « Télécharger le PDF » et « Faire imprimer
+et livrer ». **Sans relais compilé, la seconde n'existe pas** et la première n'est pas
 une carte : rien n'annonce la commande (test). Le bouton suit la porte
-(`actionEnvoi(p, porte)`) : « Télécharger le PDF » enregistre un seul PDF (`export_pdf`, sans
+(`envoi.ts::boutonEnvoi` pour celui du PDF) : « Télécharger le PDF » enregistre un seul PDF (`export_pdf`, sans
 manifeste) : celui de Peecho, sans fond perdu, ou sous « Un autre imprimeur ? » le PDF libre à
 3 mm (profil `generique`). Un album d'un format que Peecho ne vend pas (`envoi.ts::exportSeul`)
-sort toujours en `generique` ; « Faire imprimer » est A1 ci-dessous. Le « à partir de » de la porte
-vient de la dernière grille vue (`commande.ts::retenirPrix`, mémoire du processus) :
+sort toujours en `generique` ; « Faire imprimer » ouvre Commander, ci-dessous. **La porte
+n'affiche aucun prix** : il vient au choix de la reliure (`commande.ts::guichetDesPrix`),
 **jamais une commande créée pour afficher un prix**, jamais un chiffre en dur. À droite,
 le livre en volume (`Livre3D.tsx`, A4, voir « Le livre en volume et son fond »), son
-fond sous lui, format en cm, pages, papier tiré du profil (`papierEnClair`, jamais ses
-codes), et « Feuilleter », qui est ⇧⌘P **ouvert sur la couverture** quand son aperçu
+fond sous lui, format en cm, pages, reliure par la porte Booklibre seulement (`commande.ts::nomFinition`),
+et « Feuilleter », qui est ⇧⌘P **ouvert sur la couverture** quand son aperçu
 vient d'être rendu, sur la première planche sinon (`envoi.ts::ouvertureDuFeuilletage`,
 `basculerFidele(true)`). **Liste noire** : fond perdu, zone sûre, PDF/X, sRGB, RVB, CMJN, ppi, dpi, output
 intent, imposition, prévol, profil ne s'affichent que dans un repli — la fiche sous
@@ -125,7 +125,7 @@ moteur (mesuré le 12/10, `option_env!` entre dans les dépendances de cargo, pa
 `build.rs`). Sans adresse, `relais_livres` rend `null` sans un appel et Commander ne s'affiche
 pas (jamais grisé) ; une adresse qui échoue n'est pas une absence, et la phrase
 `commande.indisponible` avec « Réessayer » prend sa place (`commande.ts::relaisDe`,
-`relaisIndisponible` ; au harnais, `POST /__dev/relais/panne`).
+état `injoignable` ; au harnais, `POST /__dev/relais/panne`).
 
 **Une release contre le sandbox** :
 `BOOKLIBRE_RELAIS_SANDBOX=1 npm run tauri build -- --bundles app`, signée par
