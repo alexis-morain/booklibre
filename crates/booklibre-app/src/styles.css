@@ -7470,7 +7470,22 @@ html.iphone {
   font-size: 0.88rem;
 }
 .iphone-corps > .fault {
-  margin-bottom: 16px;
+  margin: 0 0 16px;
+  font-size: 0.88rem;
+}
+.iphone-corps > .fault button {
+  color: var(--ink);
+  font-weight: 600;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: inherit;
+}
+.iphone-corps > .fault .fault-detail summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: inherit;
 }
 .iphone-panne {
   background: var(--error-tint);
@@ -8565,6 +8580,16 @@ html.iphone {
   gap: 0;
   padding: 0 0 var(--sur-bas);
 }
+/* Sous une feuille, collé à son bas, d'un bord à l'autre. */
+.iphone-feuille .iphone-bandeau {
+  --creux: calc(16px + var(--sur-bas));
+  position: sticky;
+  bottom: calc(-1 * var(--creux));
+  margin: 12px calc(-1 * var(--marge-d)) calc(-1 * var(--creux)) calc(-1 * var(--marge-g));
+}
+.iphone-feuille .iphone-bandeau-corps {
+  padding-bottom: calc(4px + var(--sur-bas));
+}
 .iphone-bandeau-corps {
   display: flex;
   flex-wrap: wrap;
@@ -8755,6 +8780,7 @@ html.iphone {
 /* Recadrer : toujours sombre, la case ne bouge pas. */
 .iphone-recadrage {
   height: 100%;
+  outline: none;
   --ground: #16181b;
   --ink: #f4f4f2;
   --ink-rgb: 244 244 242;

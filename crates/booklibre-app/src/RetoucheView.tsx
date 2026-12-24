@@ -108,6 +108,9 @@ export function RetoucheView({
   const [bandeau, setBandeau] = useState<Bandeau | null>(null);
   const [tenu, setTenu] = useState(false);
   const dire = useCallback((texte: string, annulable = false) => {
+    // Le bouton du bandeau d'avant s'en va avec lui, sans dire qu'il perd le
+    // focus : le nouveau bandeau repart de zéro.
+    setTenu(false);
     setBandeau((b) => ({ texte, annulable, cle: (b?.cle ?? 0) + 1 }));
   }, []);
   useEffect(() => {
@@ -136,7 +139,10 @@ export function RetoucheView({
     onGeste(pas, edit);
     // Une planche vidée s'en va : la suivante prend son numéro, il faut le dire.
     const partie = apres.spreads.length < album.spreads.length;
-    dire(t(`retouche.fait.${pas}`) + (partie ? ` ${t("retouche.planche.partie")}` : ""), true);
+    const otees = pas === "retirer" ? compter(album) - compter(apres) : 1;
+    const fait =
+      otees > 1 ? t("retouche.fait.retirer.n", { n: otees }) : t(`retouche.fait.${pas}`);
+    dire(fait + (partie ? ` ${t("retouche.planche.partie")}` : ""), true);
     aller(suite);
     return true;
   };
@@ -151,11 +157,27 @@ export function RetoucheView({
       endroitValide(album, {
         planche: plancheChangee(r.avant, album) ?? planche,
         cell: null,
-        outil: null,
+        // La feuille des dispositions reste sous le doigt qui essaie.
+        outil: outil === "disposition" ? outil : null,
       }),
     );
   }, [album]);
+
+  // Une feuille ouverte depuis une autre n'a plus de bouton à qui rendre le
+  // focus : il revient à la photo choisie, sinon au titre de la planche.
+  const racine = useRef<HTMLDivElement>(null);
+  const recentrer = () => {
+    const la = (s: string) => racine.current?.querySelector<HTMLElement>(s);
+    const e = la("[role=dialog]") ?? la(".iphone-retouche-case.choisie") ?? la(".iphone-retouche-titre");
+    e?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (outil === null && document.activeElement === document.body) recentrer();
+  }, [outil]);
+
   const defaire = () => {
+    // Touché dans le bandeau, le bouton disparaît avec lui.
+    if ((document.activeElement as HTMLElement | null)?.closest(".iphone-bandeau")) recentrer();
     retour.current = { avant: album };
     onAnnuler();
     dire(t("retouche.annule"));
@@ -210,11 +232,37 @@ export function RetoucheView({
   }
 
   const permute = outil === "permuter";
+  // Six photos moins une : aucune disposition n'en tient cinq, une autre part
+  // aussi. La règle est celle de l'ordinateur ; ici elle se dit avant.
+  const otees =
+    outil === "plus" && cell !== null
+      ? compter(album) - compter(removePhoto(album, planche, cell))
+      : 1;
   const sansPhoto = spread.slots.length === 0;
   const nomDe = (p: Pas | "autre" | null) => t(`retouche.pas.${p ?? "autre"}`);
 
+  // Sous une feuille, l'écran ne se voit ni ne se lit : le bandeau passe dedans.
+  const feuille = outil === "disposition" || outil === "plus" || outil === "remplacer";
+  const leBandeau = (
+    <div role="status" className={bandeau ? "iphone-bandeau" : "sr-seul"}>
+      {bandeau && (
+        <span
+          key={bandeau.cle}
+          className="iphone-bandeau-corps"
+          onFocus={() => setTenu(true)}
+          onBlur={() => setTenu(false)}
+        >
+          <span>{bandeau.texte}</span>
+          {bandeau.annulable && passe !== null && (
+            <button onClick={defaire}>{t("retouche.annuler")}</button>
+          )}
+        </span>
+      )}
+    </div>
+  );
+
   return (
-    <div className="iphone-retouche">
+    <div className="iphone-retouche" ref={racine}>
       <Ecran
         gauche={
           <span className="iphone-nav-pas">
@@ -245,21 +293,7 @@ export function RetoucheView({
         }
         bas={
           <>
-            <div role="status" className={bandeau ? "iphone-bandeau" : "sr-seul"}>
-              {bandeau && (
-                <span
-                  key={bandeau.cle}
-                  className="iphone-bandeau-corps"
-                  onFocus={() => setTenu(true)}
-                  onBlur={() => setTenu(false)}
-                >
-                  <span>{bandeau.texte}</span>
-                  {bandeau.annulable && passe !== null && (
-                    <button onClick={defaire}>{t("retouche.annuler")}</button>
-                  )}
-                </span>
-              )}
-            </div>
+            {!feuille && leBandeau}
             <div className="iphone-outils" role="toolbar" aria-label={t("retouche.outils")}>
               <OutilBouton
                 nom={t("retouche.permuter")}
@@ -370,6 +404,7 @@ export function RetoucheView({
               faire("disposition", (a) => changeTemplate(a, planche, faceFor(c.template, planche)), {});
             }}
           />
+          {leBandeau}
         </Feuille>
       )}
 
@@ -389,8 +424,9 @@ export function RetoucheView({
               const p = album.spreads[vers];
               if (!p) return null;
               const bloque = moveBlocker(album, planche, cell, vers);
-              // La première planche n'a qu'une page, sans photo : rien à offrir.
-              if (bloque === "target_text" || vers === 0) return null;
+              // La première planche n'a qu'une page, sans photo ; une carte
+              // tient toute la sienne : rien à offrir.
+              if (bloque === "target_text" || vers === 0 || porteUneCarte(p)) return null;
               return (
                 <li key={vers}>
                   <button
@@ -426,12 +462,18 @@ export function RetoucheView({
               >
                 {t("retouche.retirer")}
                 <small>
-                  {t("retouche.retirer.note")}
+                  {otees > 1
+                    ? t("retouche.retirer.note.n", {
+                        n: otees,
+                        reste: spread.slots.length - 1,
+                      })
+                    : t("retouche.retirer.note")}
                   {spread.slots.length === 1 && ` ${t("retouche.retirer.planche")}`}
                 </small>
               </button>
             </li>
           </ul>
+          {leBandeau}
         </Feuille>
       )}
 
@@ -452,11 +494,17 @@ export function RetoucheView({
               )
             }
           />
+          {leBandeau}
         </Feuille>
       )}
     </div>
   );
 }
+
+const compter = (a: Album) => a.spreads.reduce((n, s) => n + s.slots.length, 0);
+
+const porteUneCarte = (s: Album["spreads"][number]) =>
+  s.objets?.some((o) => o.type === "carte") ?? false;
 
 /** Le numéro de la planche. Il prend le focus à l'arrivée et quand on change
  *  de planche, sans quoi VoiceOver resterait sur un bouton disparu. */
@@ -562,9 +610,21 @@ function Planche({
   }, []);
   useEffect(() => {
     const cache = () => document.hidden && lacher();
+    // Un second doigt, où qu'il se pose : ce n'est plus un toucher.
+    const second = (ev: PointerEvent) => {
+      if (!geste.current || ev.pointerId === geste.current.id) return;
+      lacher();
+      avalerLeClic();
+    };
     document.addEventListener("visibilitychange", cache);
+    window.addEventListener("blur", lacher);
+    window.addEventListener("resize", lacher);
+    window.addEventListener("pointerdown", second, true);
     return () => {
       document.removeEventListener("visibilitychange", cache);
+      window.removeEventListener("blur", lacher);
+      window.removeEventListener("resize", lacher);
+      window.removeEventListener("pointerdown", second, true);
       if (geste.current) window.clearTimeout(geste.current.appui);
     };
   }, [lacher]);
@@ -583,12 +643,7 @@ function Planche({
 
   const poserDoigt = (ev: React.PointerEvent<HTMLButtonElement>, i: number) => {
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
-    // Un second doigt : ce n'est plus un toucher.
-    if (geste.current) {
-      lacher();
-      avalerLeClic();
-      return;
-    }
+    if (!ev.isPrimary) return;
     ev.currentTarget.setPointerCapture(ev.pointerId);
     geste.current = {
       id: ev.pointerId,
@@ -615,7 +670,8 @@ function Planche({
     const sur = caseSous(ev.clientX, ev.clientY);
     setVol({ de: g.de, dx, dy, sur: sur === g.de ? null : sur });
   };
-  const leverDoigt = () => {
+  const leverDoigt = (ev: React.PointerEvent) => {
+    if (geste.current?.id !== ev.pointerId) return;
     const v = vol;
     lacher();
     if (v && v.sur !== null) onGlisser?.(v.de, v.sur);
@@ -810,7 +866,7 @@ function Dispositions({
   const choix = offerts && [...offerts].sort((a, b) => rang(a) - rang(b));
   const n = spread.slots.length;
   if (spread.locked) return <p className="iphone-doux">{t("retouche.disposition.verrou")}</p>;
-  if (spread.objets?.some((o) => o.type === "carte") && n === 0)
+  if (porteUneCarte(spread) && n === 0)
     return <p className="iphone-doux">{t("retouche.disposition.carte")}</p>;
   if (estPageDeTexte(spread)) return <p className="iphone-doux">{t("retouche.disposition.texte")}</p>;
   if (n === 0) return <p className="iphone-doux">{t("retouche.disposition.vide")}</p>;

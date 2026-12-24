@@ -170,7 +170,7 @@ await jusqua(`!!${q(".iphone-retouche-planche canvas")}`, "la retouche reprise")
 juge("la planche et l'outil reviennent", JSON.stringify(await ici()) === JSON.stringify(avantMort), [avantMort, await ici()]);
 await voir("13 reprise");
 await toucher(bouton("Arrêter"));
-await attendre(1500);
+for (let i = 0; i < 100 && (await vues()).slice(0, 60) !== lignes.slice(0, 60); i++) await attendre(200);
 juge("aucun geste terminé perdu", (await vues()).slice(0, 60) === lignes.slice(0, 60), [lignes, await vues()]);
 
 await toucher(bouton("Plus"));

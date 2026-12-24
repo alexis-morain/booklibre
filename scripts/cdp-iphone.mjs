@@ -91,7 +91,7 @@ export const lire = async (expression) => {
   return r.result.value;
 };
 export const jusqua = async (expression, quoi) => {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 300; i++) {
     if (await lire(expression)) return;
     await attendre(200);
   }

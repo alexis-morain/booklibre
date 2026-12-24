@@ -573,13 +573,6 @@ export default function App() {
   useEffect(() => {
     if (album) ecrivain.planifier(album);
   }, [album, ecrivain]);
-  // iOS tue une app cachée sans prévenir : la dernière seconde s'écrit avant.
-  useEffect(() => {
-    if (!surIphone) return;
-    const cache = () => document.hidden && void ecrivain.maintenant();
-    document.addEventListener("visibilitychange", cache);
-    return () => document.removeEventListener("visibilitychange", cache);
-  }, [ecrivain]);
 
   // Le dump courant suit la page de l'album, pas seulement celle de son
   // ouverture. Un ⌘Z sur une bascule ramène l'ancien format sous un dump
@@ -759,6 +752,16 @@ export default function App() {
     if (h) ecrivain.planifier(h.album);
     return ecrivain.maintenant();
   }, [ecrivain]);
+  // iOS tue une app cachée sans prévenir : la dernière seconde s'écrit avant.
+  // Une écriture ratée se retente, en partant comme en revenant.
+  useEffect(() => {
+    if (!surIphone) return;
+    const cache = () => {
+      if (document.hidden || ecrivain.echoue()) void ecrire();
+    };
+    document.addEventListener("visibilitychange", cache);
+    return () => document.removeEventListener("visibilitychange", cache);
+  }, [ecrivain, ecrire]);
 
   /** ⌘S, et la fin de la séance (fermer, ouvrir un autre album, quitter) :
    *  l'écriture puis les élagages (`save_album`), dans la file de
@@ -3177,7 +3180,25 @@ export default function App() {
 
   if (surIphone) {
     const dir = opened?.dir ?? "";
-    const panne = error && <FaultBlock fault={error} onDismiss={() => setError(null)} />;
+    const panne = (error || echecEcriture) && (
+      <>
+        {echecEcriture && (
+          <div className="warn fault" role="alert">
+            <p className="fault-quoi">
+              {t("iphone.nonecrit")}
+              <button className="link" onClick={() => void ecrire()}>
+                {t("iphone.liste.reessayer")}
+              </button>
+            </p>
+            <details className="fault-detail">
+              <summary>{t("erreur.detail")}</summary>
+              <pre>{echecEcriture}</pre>
+            </details>
+          </div>
+        )}
+        {error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
+      </>
+    );
     const retoucher = (planche: number, depuis: Lieu | null) => {
       const endroit = endroitValide(album, { planche, cell: null, outil: null });
       retenirLecture({ album: dir, lieu: null });

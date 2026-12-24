@@ -51,6 +51,18 @@ export function Recadrage({
   /** Le cadre d'avant le geste : ce qu'un geste coupé rend. */
   const avant = useRef<Cadre | null>(null);
 
+  /** Avance à chaque réglage : un cadrage automatique qui répond après l'un
+   *  d'eux arrive trop tard. */
+  const reglage = useRef(0);
+  // L'écran en remplace un autre : son titre prend le focus.
+  const racine = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    racine.current?.focus({ preventScroll: true });
+    return () => {
+      reglage.current = -1;
+    };
+  }, []);
+
   const abandonner = useCallback(() => {
     if (avant.current) setCadre(avant.current);
     avant.current = null;
@@ -77,6 +89,7 @@ export function Recadrage({
 
   const pousser = (dxMm: number, dyMm: number) => {
     if (!taille) return;
+    reglage.current++;
     setCadre((c) => {
       const ici = ramener(c, rect, taille.w, taille.h);
       return ramener(glisser(ici, rect, taille.w, taille.h, dxMm, dyMm), rect, taille.w, taille.h);
@@ -86,6 +99,7 @@ export function Recadrage({
   const poser = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (doigts.current.size >= 2) return;
+    reglage.current++;
     if (doigts.current.size === 0) avant.current = cadreRef.current;
     e.currentTarget.setPointerCapture(e.pointerId);
     doigts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -125,15 +139,25 @@ export function Recadrage({
     };
   }
 
-  const auto = () =>
+  const auto = () => {
+    const demande = ++reglage.current;
     void detectedFocal(slot.src)
       .catch(() => [0.5, 0.42] as [number, number])
-      .then((focal) => setCadre({ focal, zoom: 1 }));
+      .then((focal) => {
+        if (reglage.current === demande) setCadre({ focal, zoom: 1 });
+      });
+  };
 
   const pas = (x: number, y: number) => pousser(x * rect.w * PAS, y * rect.h * PAS);
 
   return (
-    <div className="iphone-recadrage">
+    <div
+      ref={racine}
+      className="iphone-recadrage"
+      role="group"
+      aria-label={t("retouche.recadrer")}
+      tabIndex={-1}
+    >
       <Ecran
         gauche={
           <button className="iphone-nav-bouton" onClick={onAnnuler}>
@@ -153,7 +177,12 @@ export function Recadrage({
           <div className="iphone-recadrage-bas">
             <p>{t("retouche.recadrer.aide")}</p>
             <div className="iphone-recadrage-boutons">
-              <button onClick={() => setCadre((c) => ({ ...c, focal: [0.5, 0.5] }))}>
+              <button
+                onClick={() => {
+                  reglage.current++;
+                  setCadre((c) => ({ ...c, focal: [0.5, 0.5] }));
+                }}
+              >
                 {t("retouche.recadrer.centrer")}
               </button>
               <button onClick={auto}>{t("retouche.recadrer.auto")}</button>
@@ -206,6 +235,7 @@ export function Recadrage({
               })}
               onChange={(e) => {
                 const zoom = Number(e.target.value) / 100;
+                reglage.current++;
                 setCadre((c) => ({ ...c, zoom }));
               }}
             />
