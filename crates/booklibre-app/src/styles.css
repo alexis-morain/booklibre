@@ -7412,11 +7412,12 @@ html.iphone .app-main {
 }
 .iphone-titre.grand {
   margin-bottom: 20px;
-  font-size: 2rem;
+  /* Le plafond ne joue qu'aux tailles d'accessibilité : au-delà, « Commandes » se coupe. */
+  font-size: min(2rem, 15vw);
 }
 .iphone-accroche {
   margin: 0 0 8px;
-  font-size: 1.3rem;
+  font-size: min(1.3rem, 14vw);
   line-height: 1.25;
 }
 .iphone-section {
