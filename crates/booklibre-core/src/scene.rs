@@ -96,6 +96,43 @@ impl Object {
         }
     }
 
+    /// Ce qui reste jusqu'à la coupe aux lignes d'un bloc libre qui déborde de
+    /// sa boîte, angle compris. Infini pour tout autre objet, et pour un texte
+    /// qui tient : sa boîte dit déjà tout. `mesure` est celle de sa face.
+    pub fn debord_to_trim(&self, g: &SpreadGeometry, mesure: &dyn Fn(&str, f64) -> f64) -> f64 {
+        let Role::FreeText {
+            at,
+            lines,
+            overflow,
+            trop_large,
+            ..
+        } = &self.role
+        else {
+            return f64::INFINITY;
+        };
+        if !overflow && !trop_large {
+            return f64::INFINITY;
+        }
+        let pivot = centre(&self.rect);
+        lines
+            .iter()
+            .filter(|l| !l.text.trim().is_empty())
+            .map(|l| {
+                let corps = l.size_pt / (72.0 / 25.4);
+                let mut r = Rect {
+                    x: at.x + l.dx_mm,
+                    y: at.y - l.dy_mm - corps * 0.3,
+                    w: mesure(&l.text, l.size_pt),
+                    h: corps * 1.3,
+                };
+                let c = tourner(centre(&r), pivot, self.angle);
+                r.x = c.x - r.w / 2.0;
+                r.y = c.y - r.h / 2.0;
+                distance_to_trim(&r, self.angle, g)
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
     /// The four corners of the object, rotation included: bottom-left,
     /// bottom-right, top-right, top-left before the angle is applied.
     pub fn corners(&self) -> [Point; 4] {

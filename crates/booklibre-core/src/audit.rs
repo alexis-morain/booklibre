@@ -299,7 +299,7 @@ pub fn audit(dir: &Path) -> Result<AuditReport> {
 
 /// Les faces de bloc que l'album nomme et que son dossier porte, par nom de
 /// fichier. Un nom hors grammaire, ou un fichier disparu, n'y est pas.
-fn faces_des_objets(
+pub(crate) fn faces_des_objets(
     dir: &Path,
     album: &Album,
 ) -> std::collections::BTreeMap<String, std::borrow::Cow<'static, crate::font::Embarquee>> {

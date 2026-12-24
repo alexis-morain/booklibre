@@ -113,6 +113,7 @@ export const PHRASES_EN: Record<string, string> = {
   "legende_peu_contrastee.fond": "change the page background, or the colour of the text",
   objet_coupe: "free object no. {n} runs {depasse_mm} mm past the trim: the cut goes through it",
   "objet_coupe.deplacer": "move the object inside the page, or make it smaller",
+  "objet_coupe.raccourcir": "shorten the text of the block, or set it smaller",
   objet_pli: "free object no. {n} straddles the fold: the binding will cut it in two",
   "objet_pli.glisser":
     "slide the object to one side of the fold: the editor stops it there on its own",

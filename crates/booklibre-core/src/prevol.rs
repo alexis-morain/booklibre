@@ -91,6 +91,7 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("legende_peu_contrastee.fond", &[]),
     ("objet_coupe", &["n", "depasse_mm"]),
     ("objet_coupe.deplacer", &[]),
+    ("objet_coupe.raccourcir", &[]),
     ("objet_pli", &["n"]),
     ("objet_pli.glisser", &[]),
     ("carte_vide", &["n"]),
@@ -471,23 +472,7 @@ pub fn prevol(dir: &Path, profil: &'static PrinterProfile) -> Result<PrevolRepor
 /// de ligne de commande dans la fenêtre. La CLI garde [`prevol`] : dans un
 /// terminal, ce dossier est celui qu'on envoie.
 pub fn prevol_album(dir: &Path, profil: &'static PrinterProfile) -> Result<PrevolReport> {
-    let (album, dims) = lire_album(dir)?;
-    let quatrieme = album.cover.as_ref().and_then(|c| c.back_police.as_ref());
-    let face = face_propre(dir, &album, quatrieme);
-    let mesure = |s: &str, pt: f64| face.largeur_mm(s, pt);
-    let titres = face_propre(dir, &album, album.police_titres.as_ref());
-    let mesure_titres = |s: &str, pt: f64| titres.largeur_mm(s, pt);
-    Ok(avec_police(
-        check_mesure(
-            &album,
-            profil,
-            &dims,
-            &FichiersPoses::default(),
-            &mesure,
-            &mesure_titres,
-        ),
-        defaut_de_police(dir, &album),
-    ))
+    juger(dir, &FichiersPoses::default(), profil)
 }
 
 /// `album.json` et les tailles de ses originaux.
@@ -511,21 +496,30 @@ pub fn prevol_dossier(
     fichiers: &Path,
     profil: &'static PrinterProfile,
 ) -> Result<PrevolReport> {
+    juger(dir, &FichiersPoses::lire(fichiers), profil)
+}
+
+/// Le prévol d'un album lu sur le disque, chaque texte dans la face où il
+/// s'imprime.
+fn juger(
+    dir: &Path,
+    poses: &FichiersPoses,
+    profil: &'static PrinterProfile,
+) -> Result<PrevolReport> {
     let (album, dims) = lire_album(dir)?;
     let quatrieme = album.cover.as_ref().and_then(|c| c.back_police.as_ref());
-    let face = face_propre(dir, &album, quatrieme);
-    let mesure = |s: &str, pt: f64| face.largeur_mm(s, pt);
+    let livre = face_propre(dir, &album, None);
+    let quatrieme = face_propre(dir, &album, quatrieme);
     let titres = face_propre(dir, &album, album.police_titres.as_ref());
-    let mesure_titres = |s: &str, pt: f64| titres.largeur_mm(s, pt);
+    let objets = crate::audit::faces_des_objets(dir, &album);
+    let faces = Faces {
+        livre: &|s, pt| livre.largeur_mm(s, pt),
+        quatrieme: &|s, pt| quatrieme.largeur_mm(s, pt),
+        titres: &|s, pt| titres.largeur_mm(s, pt),
+        objet: &|o| objets.get(&o.police_texte()?.fichier).map(|f| &**f),
+    };
     Ok(avec_police(
-        check_mesure(
-            &album,
-            profil,
-            &dims,
-            &FichiersPoses::lire(fichiers),
-            &mesure,
-            &mesure_titres,
-        ),
+        check_faces(&album, profil, &dims, poses, &faces),
         defaut_de_police(dir, &album),
     ))
 }
@@ -548,7 +542,7 @@ fn face_propre(
 }
 
 /// Le défaut **bloquant** d'une face qui n'est plus celle que l'album annonce
-/// (T-s2), ou rien. Le prévol d'un dossier le pose en plus de `check_mesure`, qui
+/// (T-s2), ou rien. Le prévol d'un dossier le pose en plus de [`check_faces`], qui
 /// est pur et ne lit pas le disque.
 fn defaut_de_police(dir: &Path, album: &Album) -> Option<Defaut> {
     let (annoncee, trouvee) = crate::font::desaccord_de_la_face(dir, album.police.as_ref())?;
@@ -701,21 +695,36 @@ pub fn check(
     dims: &HashMap<String, (u32, u32)>,
     poses: &FichiersPoses,
 ) -> PrevolReport {
-    let mesure = &crate::font::text_width_mm;
-    check_mesure(album, profil, dims, poses, mesure, mesure)
+    let livre = &crate::font::text_width_mm;
+    let faces = Faces {
+        livre,
+        quatrieme: livre,
+        titres: livre,
+        objet: &scene::sans_face_d_objet,
+    };
+    check_faces(album, profil, dims, poses, &faces)
+}
+
+/// La mesure de chaque texte dans la face où il s'imprime : le livre et les
+/// légendes de photo, la quatrième, les légendes de planche, et la face propre
+/// d'un bloc libre (`None` : celle du livre). [`juger`] les lit sur le disque.
+struct Faces<'a> {
+    livre: &'a dyn Fn(&str, f64) -> f64,
+    quatrieme: &'a dyn Fn(&str, f64) -> f64,
+    titres: &'a dyn Fn(&str, f64) -> f64,
+    objet: &'a dyn Fn(&crate::model::Objet) -> Option<&'a crate::font::Embarquee>,
 }
 
 /// [`check`], la quatrième mesurée par `mesure` et les légendes de planche par
 /// `mesure_titres` : dans la face où elles s'impriment, que [`face_propre`] lit
 /// sur le disque. La mesure entre
 /// en valeur comme `dims`, et `check` reste une fonction de valeurs.
-pub fn check_mesure(
+fn check_faces(
     album: &Album,
     profil: &'static PrinterProfile,
     dims: &HashMap<String, (u32, u32)>,
     poses: &FichiersPoses,
-    mesure: &dyn Fn(&str, f64) -> f64,
-    mesure_titres: &dyn Fn(&str, f64) -> f64,
+    faces: &Faces,
 ) -> PrevolReport {
     let mut defauts: Vec<Defaut> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
@@ -1094,7 +1103,7 @@ pub fn check_mesure(
     // voit ; plus à droite, celle d'une photo peut encore passer la coupe.
     for (si, spread) in album.spreads.iter().enumerate() {
         let scene =
-            scene::Scene::of_avec_titres(spread, &g, mesure, &|_| None, Some(mesure_titres));
+            scene::Scene::of_avec_titres(spread, &g, faces.livre, faces.objet, Some(faces.titres));
         for o in &scene.objects {
             let (cell, corps, nominal) = match &o.role {
                 scene::Role::PhotoCaption { cell, size_pt, .. } => {
@@ -1229,13 +1238,22 @@ pub fn check_mesure(
     //
     // **Whatever fills the object.** A fleuron the cut goes through is a
     // mutilated fleuron; the box is what is measured, and an ornament's box
-    // is its ink.
+    // is its ink. A text that runs past its box is measured line by line too.
     for (si, spread) in album.spreads.iter().enumerate() {
-        for objet in scene::Scene::of(spread, &g).objects.iter() {
+        for objet in scene::Scene::of_avec(spread, &g, faces.livre, faces.objet).objects {
             let Some(index) = objet.role.index_libre() else {
                 continue;
             };
-            let marge = scene::distance_to_trim(&objet.rect, objet.angle, &g);
+            let boite = scene::distance_to_trim(&objet.rect, objet.angle, &g);
+            let texte = objet.debord_to_trim(&g, &|s, pt| match spread
+                .objets
+                .get(index)
+                .and_then(faces.objet)
+            {
+                Some(f) => f.largeur_mm(s, pt),
+                None => (faces.livre)(s, pt),
+            });
+            let marge = boite.min(texte);
             if marge < 0.0 {
                 defauts.push(Defaut {
                     regle: "objet_coupe",
@@ -1249,10 +1267,19 @@ pub fn check_mesure(
                         index + 1,
                         -marge
                     ),
-                    remede: "déplacez l'objet vers l'intérieur de la page, ou réduisez-le".into(),
+                    remede: if texte < boite {
+                        "raccourcissez le texte du bloc, ou réduisez son corps"
+                    } else {
+                        "déplacez l'objet vers l'intérieur de la page, ou réduisez-le"
+                    }
+                    .into(),
                     phrase: phrase(
                         "objet_coupe",
-                        "objet_coupe.deplacer",
+                        if texte < boite {
+                            "objet_coupe.raccourcir"
+                        } else {
+                            "objet_coupe.deplacer"
+                        },
                         vec![
                             ("n", (index + 1).to_string()),
                             ("depasse_mm", format!("{:.1}", -marge)),
@@ -1537,7 +1564,7 @@ pub fn check_mesure(
             Fichiers::Un => cover::page_geometry(album, profil, cover::Face::Quatrieme).back,
         };
         let taille = cover::taille_quatrieme(c, album.trim_mm.w);
-        let q = cover::quatrieme(&panneau, profil.safe_mm, c, taille, mesure);
+        let q = cover::quatrieme(&panneau, profil.safe_mm, c, taille, faces.quatrieme);
         let (dehors, zone) = q.ecarts(&panneau, profil.safe_mm);
         if dehors > 0 {
             defauts.push(Defaut {
@@ -2526,13 +2553,18 @@ mod tests {
         a.spreads[1].caption = Some(longue.into());
         a.spreads[2].caption = Some("Kyoto, 9 juin 2019".into());
         let trouve = |a: &Album, titres: &dyn Fn(&str, f64) -> f64| {
-            let r = check_mesure(
+            let livre = &crate::font::text_width_mm;
+            let r = check_faces(
                 a,
                 PrinterProfile::par_id("peecho").unwrap(),
                 &HashMap::new(),
                 &FichiersPoses::default(),
-                &crate::font::text_width_mm,
-                titres,
+                &Faces {
+                    livre,
+                    quatrieme: livre,
+                    titres,
+                    objet: &|_| None,
+                },
             );
             r.defauts
                 .iter()
@@ -2677,6 +2709,55 @@ mod tests {
         a.spreads[1].fond_droite = Some("#000000".into());
         a.spreads[1].objets = vec![bloc(photo.x + 5.0, photo.y + 5.0)];
         assert_eq!(peu_contrastes(&a), (vec![], true), "sur la photo : exclu");
+    }
+
+    /// **Un texte qui descend sous la coupe est refusé, même si sa boîte tient
+    /// dans la page.** Un récit de 3 300 signes en A5 paysage perdait 79 mots
+    /// sans un avertissement. Un débordement qui reste sur le papier passe.
+    #[test]
+    fn un_texte_libre_qui_sort_du_papier_est_bloquant() {
+        use crate::model::{Alignement, Contenu, Objet};
+
+        let mut a = album_de(24, 3.0);
+        a.trim_mm = crate::model::Size { w: 210.0, h: 148.0 };
+        let g = pdf::geometry(&a);
+        let dims: HashMap<String, (u32, u32)> = (0..24)
+            .map(|i| (format!("{i}.jpg"), (5000u32, 5000u32)))
+            .collect();
+        let profil = PrinterProfile::par_id("generique").unwrap();
+        let mut coupes = |mots: usize, y: f64, angle: f64| {
+            a.spreads[3].objets = vec![Objet {
+                couleur: None,
+                police: None,
+                x: 20.0,
+                y,
+                w: 80.0,
+                h: 30.0,
+                angle,
+                contenu: Contenu::Texte {
+                    texte: "voyage ".repeat(mots),
+                    taille_pt: 10.0,
+                    interligne_mm: Some(5.0),
+                    alignement: Alignement::Gauche,
+                },
+            }];
+            check(&a, profil, &dims, &FichiersPoses::default())
+                .defauts
+                .into_iter()
+                .filter(|d| d.regle == "objet_coupe")
+                .map(|d| (d.planche, d.bloquant))
+                .collect::<Vec<_>>()
+        };
+        let coupe = [(Some(4), true)];
+        assert!(coupes(20, 60.0, 0.0).is_empty(), "le texte tient");
+        assert!(coupes(80, 60.0, 0.0).is_empty(), "il déborde sur le papier");
+        assert_eq!(coupes(400, 60.0, 0.0), coupe, "il sort en bas");
+        // Tête en bas, le même texte monte.
+        let haut = g.media_h - 40.0;
+        assert!(coupes(80, haut, 0.0).is_empty());
+        assert_eq!(coupes(80, haut, 180.0), coupe, "il sort en haut");
+        // Une boîte à fleur de coupe dont le texte déborde dans la page.
+        assert!(coupes(80, g.media_h - g.bleed - 30.0, 0.0).is_empty());
     }
 
     /// Un objet libre que la coupe traverse, un autre que le pli traverse :
