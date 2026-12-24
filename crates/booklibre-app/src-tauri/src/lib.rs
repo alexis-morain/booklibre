@@ -346,9 +346,9 @@ fn revoir_dossier(chemin: String, state: State<'_, AppState>) -> Result<OpenedAl
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
+    let _prise = state.inner().synchro.ouvrir(&dir)?;
     let album = booklibre_core::portable::lire_fichier(&dir.join("album.json"))
         .map_err(|e| format!("{e:#}"))?;
-    let prise = state.synchro.ouvrir(&dir)?;
     let choisi = PathBuf::from(&chemin);
     booklibre_core::portable::juger_dossier_choisi(&dir, &album, &choisi)?;
     signet::poser(&dir, &choisi)?;
@@ -368,7 +368,6 @@ fn revoir_dossier(chemin: String, state: State<'_, AppState>) -> Result<OpenedAl
         a.root = chemin;
         booklibre_core::write_album_json(&dir, &a).map_err(|e| format!("{e:#}"))?;
     }
-    drop(prise);
     ouvrir(dir.to_string_lossy().to_string(), state, false)
 }
 
@@ -1399,7 +1398,7 @@ async fn build_album_from_folder(
     let racine = photos.clone();
     let out = album_out_dir(&app, &photos)?;
     // Une réception ne choisit pas ce même dossier neuf pendant le calcul.
-    let prise = state.synchro.ouvrir(&out)?;
+    let _prise = state.inner().synchro.ouvrir(&out)?;
     #[cfg(target_os = "ios")]
     let neuf = !out.exists();
     let title = title
@@ -1491,7 +1490,6 @@ async fn build_album_from_folder(
     // Les photos copiées sur l'iPhone ont leur album : plus rien ne les ôte.
     #[cfg(target_os = "ios")]
     booklibre_core::arrivage::adopter(&racine);
-    drop(prise);
     let opened = open_album(out.to_string_lossy().to_string(), state)?;
     Ok(BuiltAlbum {
         opened,
@@ -1535,7 +1533,7 @@ fn choose_variante(id: String, state: State<'_, AppState>) -> Result<OpenedAlbum
     // Une proposition est écrite sans racine ni empreintes : la racine locale
     // se repose, et l'écriture calcule la table de ses photos.
     let parsed = album_recu(&dir, parsed);
-    let prise = state.synchro.ouvrir(&dir)?;
+    let _prise = state.inner().synchro.ouvrir(&dir)?;
     booklibre_core::write_album_json(&dir, &parsed).map_err(|e| format!("{e:#}"))?;
     // Curation follows the album: a tighter proposal sets more photos aside,
     // and the sorting view must describe the book on screen.
@@ -1545,7 +1543,6 @@ fn choose_variante(id: String, state: State<'_, AppState>) -> Result<OpenedAlbum
             .map_err(|e| format!("curation : {e}"))?;
     }
     booklibre_core::log::line(&format!("proposition {id} retenue"));
-    drop(prise);
     open_album(dir.to_string_lossy().to_string(), state)
 }
 
@@ -1589,7 +1586,7 @@ async fn recompose_album(
     };
     // Le calcul dure, et l'album peut se fermer pendant : ce qu'il a lu ne
     // s'écrit pas par-dessus une version reçue entre-temps.
-    let prise = state.synchro.ouvrir(&dir)?;
+    let _prise = state.inner().synchro.ouvrir(&dir)?;
 
     state.cancel_build.store(false, Ordering::Relaxed);
     let flag = state.cancel_build.clone();
@@ -1620,7 +1617,6 @@ async fn recompose_album(
         format!("{e:#}")
     })?;
 
-    drop(prise);
     ouvrir(dir.to_string_lossy().to_string(), state, false)
 }
 

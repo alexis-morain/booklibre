@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { FR, setLangue, type Cle } from "./i18n";
 import { chiffres, enRefus, phraseDuRefus, place, quand, type Passage } from "./synchro";
-import { Accord, DeuxVersions, LeCompte, LigneAlbum, PhotosAConfirmer, phrasesDuPassage } from "./SynchroView";
+import { Accord, DeuxVersions, LeCompte, LigneAlbum, PhotosAConfirmer, comptePhotos, phrasesDuPassage } from "./SynchroView";
 
 const passage = (p: Partial<Passage>): Passage => ({
   id: "corse",
@@ -123,8 +123,14 @@ it("des photos inconnues : leur dossier, leurs noms, et combien ne se voient pas
   expect(h).toContain("Rien ne part avant votre réponse");
   // On ne confirme pas sans le savoir ce qui n'est pas à l'écran, ni avant
   // que les images y soient.
-  expect(h).toContain("12 sur 30 sont affichées");
+  expect(h).toContain("Photos affichées : 12 sur 30");
   expect(h).toMatch(/disabled=""[^>]*>Envoyer les 30 photos \(non affichées : 18\)/);
+});
+
+it("une photo sans aperçu ne compte pas parmi les affichées", () => {
+  const noms = Array.from({ length: 30 }, (_, i) => `${i}`);
+  expect(comptePhotos(noms, 12, { 0: false, 1: true, 2: false, 20: false })).toEqual({ reste: 18, illisibles: 2, vues: 10 });
+  expect(comptePhotos(noms.slice(0, 5), 12, { 0: false })).toEqual({ reste: 0, illisibles: 1, vues: 4 });
 });
 
 /** Y55 : ce qui part, où, combien de temps, comment l'effacer. */

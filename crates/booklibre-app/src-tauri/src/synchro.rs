@@ -541,12 +541,12 @@ fn albums_ici(base: &Path) -> Vec<(PathBuf, String, Album)> {
     v.into_iter().map(|(_, d, id, a)| (d, id, a)).collect()
 }
 
-fn vide(id: &str, dir: &Path, album: &Album, etat: &'static str) -> Passage {
+fn vide(id: &str, dir: &Path, (album_id, titre): (&str, &str), etat: &'static str) -> Passage {
     Passage {
         id: id.to_string(),
         dir: dir.to_path_buf(),
-        album_id: album.album_id.clone(),
-        titre: album.title.clone(),
+        album_id: album_id.to_string(),
+        titre: titre.to_string(),
         etat,
         refus: None,
         versions: None,
@@ -670,7 +670,7 @@ impl Poste<'_> {
         let _acces = signet::ouvrir(&dir);
         let album =
             portable::lire_fichier(&dir.join("album.json")).map_err(|e| format!("{e:#}"))?;
-        let mut p = vide(id, &dir, &album, "refus");
+        let mut p = vide(id, &dir, (&album.album_id, &album.title), "refus");
         let (issue, gardee) = match self.suivre(&album.title, |s| geste(&dir, s)) {
             Ok(r) => r,
             Err(e) => {
@@ -1017,7 +1017,7 @@ fn tournee(
     for (dir, id, a) in albums {
         let passage = passer(&id).unwrap_or_else(|e| Passage {
             refus: Some(e),
-            ..vide(&id, &dir, &a, "refus")
+            ..vide(&id, &dir, (&a.album_id, &a.title), "refus")
         });
         bilan.arret = passage.refus.clone().filter(Refus::arrete_tout);
         if bilan.arret.is_some() {
@@ -1198,13 +1198,13 @@ pub async fn synchro_recevoir(app: AppHandle, album_id: String) -> Rendu<Passage
             booklibre_core::log::line("synchro : album reçu, réglage non écrit");
         }
         p.noter_la_vie();
-        let album =
-            portable::lire_fichier(&dir.join("album.json")).map_err(|e| format!("{e:#}"))?;
+        // L'album est là : ce qui raterait ici ne ferait pas de lui un échec.
+        let titre = portable::lire_fichier(&dir.join("album.json")).map_or(tete.title, |a| a.title);
         let id = dir
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let mut passage = vide(&id, &dir, &album, "recu");
+        let mut passage = vide(&id, &dir, (&album_id, &titre), "recu");
         recu_dans(&mut passage, recu);
         Ok(passage)
     })
@@ -1402,6 +1402,10 @@ mod tests {
         assert!(!t.reserver(&d, &marque));
         *marque.lock().unwrap() = None;
         assert!(t.reserver(&d, &marque));
+        // Un dossier à naître se reconnaît sous ses deux noms.
+        let neuf = t.ouvrir(&base.join("japon/../neuf")).unwrap();
+        assert!(!t.reserver(&base.join("neuf"), &marque));
+        drop(neuf);
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -1437,6 +1441,7 @@ mod tests {
         let source = source.split("\nmod tests {").next().unwrap();
         let gestes = [
             "load_album(",
+            "lire_fichier(",
             "write_album_json(",
             "enregistrer(",
             "recomposition::recomposer(",
@@ -1454,6 +1459,9 @@ mod tests {
             vus += 1;
             let prise = f.find(".ouvrir(&").filter(|_| f.contains("synchro"));
             assert!(prise.is_some_and(|p| p < geste), "sans prise :{f}");
+            // Tenue jusqu'au bout, réouverture comprise.
+            assert!(!f.contains("drop("), "prise rendue trop tôt :{f}");
+            assert!(f.contains("let _prise =") || f.contains("let _ouverture ="));
         }
         assert!(vus >= 7, "{vus} gestes reconnus");
     }
@@ -1479,7 +1487,7 @@ mod tests {
         let faire = |code: &'static str| {
             tournee(albums().into_iter(), |id| match id {
                 "deux" => Err(Refus::simple(code)),
-                _ => Ok(vide(id, Path::new(id), &albums()[0].2, "envoye")),
+                _ => Ok(vide(id, Path::new(id), (id, id), "envoye")),
             })
         };
         let b = faire("local");

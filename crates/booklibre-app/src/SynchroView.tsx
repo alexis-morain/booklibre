@@ -365,6 +365,13 @@ function UnePhoto({ id, src, vue, onLue }: {
   );
 }
 
+/** Ce qui est à l'écran, ce qui ne peut pas s'y voir, ce qui reste dessous. */
+export function comptePhotos(noms: string[], montrees: number, lues: Record<string, boolean>) {
+  const la = noms.slice(0, montrees);
+  const illisibles = la.filter((src) => lues[src] === false).length;
+  return { reste: noms.length - la.length, illisibles, vues: la.length - illisibles };
+}
+
 /** Les photos que l'album ne reconnaît pas. Elles se montrent, avec leur
  *  dossier : un nom seul ne dit pas de qui elles sont. */
 export function PhotosAConfirmer({ id, titre, vues, occupe, onConfirmer }: {
@@ -380,8 +387,7 @@ export function PhotosAConfirmer({ id, titre, vues, occupe, onConfirmer }: {
   const noms = Object.keys(vues.photos);
   const n = nombre(noms.length);
   const la = noms.slice(0, montrees);
-  const reste = noms.length - la.length;
-  const illisibles = la.filter((src) => lues[src] === false).length;
+  const { reste, illisibles, vues: affichees } = comptePhotos(noms, montrees, lues);
   return (
     <section className="synchro-photos">
       <h3>{t("synchro.photos.titre", { titre })}</h3>
@@ -406,7 +412,7 @@ export function PhotosAConfirmer({ id, titre, vues, occupe, onConfirmer }: {
             : t("synchro.photos.illisibles", { n: nombre(illisibles) })}
         </p>
       )}
-      {reste > 0 && <p>{t("synchro.photos.reste", { vues: nombre(la.length - illisibles), n })}</p>}
+      {reste > 0 && <p>{t("synchro.photos.reste", { vues: nombre(affichees), n })}</p>}
       <p>{t("synchro.photos.sinon")}</p>
       <button
         type="button"
@@ -417,8 +423,8 @@ export function PhotosAConfirmer({ id, titre, vues, occupe, onConfirmer }: {
       >
         {noms.length === 1
           ? t("synchro.photos.oui.un")
-          : reste + illisibles > 0
-            ? t("synchro.photos.oui.reste", { n, reste: nombre(reste + illisibles) })
+          : affichees < noms.length
+            ? t("synchro.photos.oui.reste", { n, reste: nombre(noms.length - affichees) })
             : t("synchro.photos.oui", { n })}
       </button>
     </section>
