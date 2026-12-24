@@ -790,7 +790,18 @@ function MiniImg({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slot.src, petite]);
-  if (url) return <img ref={img} src={url} alt="" style={thumbCropStyle(slot)} />;
+  // `async` on the phone: a spread mounted under the finger must not make the
+  // page wait for its images.
+  if (url)
+    return (
+      <img
+        ref={img}
+        src={url}
+        alt=""
+        decoding={petite ? "async" : undefined}
+        style={thumbCropStyle(slot)}
+      />
+    );
   // An empty mark until then: where the phone's queue reads its distance.
   return petite ? <span ref={repere} hidden /> : null;
 }
