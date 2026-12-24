@@ -3813,6 +3813,7 @@ pub fn run() {
             arrivage::arrivage_annuler,
             #[cfg(target_os = "ios")]
             arrivage::barre_etat,
+            #[cfg(target_os = "ios")]
             arrivage::orientation,
             #[cfg(target_os = "ios")]
             arrivage::arrivage_abandonner,
