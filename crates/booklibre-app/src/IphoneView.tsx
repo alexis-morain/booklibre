@@ -26,7 +26,7 @@ import {
   type ReponseArrivage,
   type SourcePhotos,
 } from "./bridge";
-import { ListeAlbums } from "./AccueilListe";
+import { Couverture, ListeAlbums } from "./AccueilListe";
 import { t } from "./i18n";
 import {
   faitsDeComposition,
@@ -39,6 +39,7 @@ import {
   relireChoix,
   retenirChoix,
 } from "./iphone";
+import { albumId } from "./recents";
 import { CommandesIphone } from "./CommandesIphone";
 import { CompteIphone, type PanneauIphone } from "./CompteIphone";
 import { formatsOfferts } from "./nouvelAlbum";
@@ -332,6 +333,7 @@ export function IphoneAccueil({
   erreur,
   onPanneau,
   onOublier,
+  revision,
   onCreer,
   onReprendre,
   onAnnulerComposition,
@@ -347,6 +349,8 @@ export function IphoneAccueil({
   onPanneau: (p: PanneauIphone) => void;
   /** Un album vient d’être supprimé : les récents l’oublient. */
   onOublier: (id: string) => void;
+  /** Change quand un panneau d'App a supprimé un album : la liste se relit. */
+  revision: number;
   onCreer: (c: Creation) => void;
   /** Une composition partie avant qu'iOS ne recharge la page. */
   onReprendre: (c: Reprise) => void;
@@ -379,7 +383,7 @@ export function IphoneAccueil({
     setListePanne(false);
     accueilLister().then(setLignes, () => setListePanne(true));
   }, []);
-  useEffect(lister, [lister]);
+  useEffect(lister, [lister, revision]);
 
   useEffect(() => {
     Promise.all([listFormats(), formatsImprimables()]).then(
@@ -626,6 +630,7 @@ export function IphoneAccueil({
 /** L'album composé (2d). */
 export function IphoneAlbum({
   album,
+  dir,
   secondes,
   erreur,
   onAlbums,
@@ -634,6 +639,8 @@ export function IphoneAlbum({
   onRetoucher,
 }: {
   album: Album;
+  /** Son dossier : la couverture est celle de l'accueil, rendue par le moteur. */
+  dir: string;
   secondes: number | null;
   erreur: ReactNode;
   onAlbums: () => void;
@@ -645,6 +652,18 @@ export function IphoneAlbum({
   const themes = useThemes();
   const geom = spreadGeometry(album);
   const theme = themes.find((x) => x.id === album.theme);
+  // `undefined` : pas encore lue ; `null` : l'accueil ne connaît pas l'album.
+  const [ligne, setLigne] = useState<LigneAccueil | null | undefined>(undefined);
+  useEffect(() => {
+    let vivant = true;
+    accueilLister().then(
+      (l) => vivant && setLigne(l.find((x) => x.id === albumId(dir) && !x.probleme) ?? null),
+      () => vivant && setLigne(null),
+    );
+    return () => {
+      vivant = false;
+    };
+  }, [dir, album]);
   // Les alertes que le relevé sait sans lire de pixels : trop petite, floue.
   const aVoir = album.spreads.map((s) => {
     const rects = slotsFor(s.template, s.slots.length, geom);
@@ -661,7 +680,11 @@ export function IphoneAlbum({
       {erreur}
       <div className="iphone-album-tete">
         <div className="iphone-couverture" aria-hidden="true">
-          <MiniCouverture album={album} />
+          {ligne ? (
+            <Couverture ligne={ligne} />
+          ) : ligne === null ? (
+            <MiniCouverture album={album} />
+          ) : null}
         </div>
         <div className="iphone-album-infos">
           <Titre>{album.title}</Titre>

@@ -7671,6 +7671,12 @@ html.iphone .app-main {
   align-items: start;
   margin: 4px 0 18px;
 }
+.iphone-couverture .iphone-couv {
+  width: 100%;
+}
+.iphone-couverture .iphone-couv-papier {
+  box-shadow: 0 0 0 1px var(--line), var(--shadow-sheet);
+}
 .iphone-couverture .mini-cover {
   position: relative;
   overflow: hidden;
@@ -8084,8 +8090,12 @@ html.iphone .app-main {
 }
 /* Un rail rogne aussi en hauteur : la feuille garde la place de son ombre. */
 .iphone-rang.honneur {
-  margin-top: -16px;
-  padding-top: 16px;
+  margin: -16px 0 -44px;
+  padding: 16px 0 44px;
+  pointer-events: none;
+}
+.iphone-rang.honneur > * {
+  pointer-events: auto;
 }
 .iphone-rang-ouvrir {
   flex: 1;

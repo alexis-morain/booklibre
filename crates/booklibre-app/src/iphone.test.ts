@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLangue } from "./i18n";
 import {
+  annulationRetenue,
   estIphone,
   faitsDeComposition,
+  issueDeReprise,
   motifEnClair,
   nomCourt,
   noteDuTheme,
   phraseArrivage,
   relireChoix,
+  retenirAnnulation,
   retenirChoix,
   type ChoixRetenu,
 } from "./iphone";
@@ -86,6 +89,27 @@ describe("un choix de photos", () => {
     }
     retenirChoix(null, ou);
     expect(relireChoix(ou)).toBeNull();
+  });
+
+  it("retient une annulation le temps de la composition, pas au-delà", () => {
+    const c = { etape: "recomposition", album: "/Albums/corse-1", titre: "Corse" } as ChoixRetenu;
+    expect(annulationRetenue(ou)).toBe(false);
+    retenirChoix(c, ou);
+    retenirAnnulation(ou);
+    retenirChoix(c, ou);
+    expect(annulationRetenue(ou)).toBe(true);
+    retenirChoix(null, ou);
+    expect(annulationRetenue(ou)).toBe(false);
+  });
+
+  it("dit un échec avant de rouvrir l'album d'avant, et jamais une annulation", () => {
+    const issue = (echec: string | null, trouve: boolean, annulee: boolean) =>
+      issueDeReprise({ echec, trouve, annulee });
+    expect(issue(null, true, false)).toBe("reussie");
+    expect(issue("disque plein", true, false)).toBe("echec");
+    expect(issue("composition annulée", true, false)).toBe("annulee");
+    expect(issue(null, false, true)).toBe("annulee");
+    expect(issue(null, false, false)).toBe("introuvable");
   });
 
   it("illisible, se redemande", () => {

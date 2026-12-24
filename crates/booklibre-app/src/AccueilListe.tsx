@@ -48,7 +48,9 @@ const faits = (l: LigneAccueil) =>
     .filter(Boolean)
     .join(" · ");
 
-function Couverture({ ligne }: { ligne: LigneAccueil }) {
+/** La première de couverture telle que le moteur la rend, sur un papier qui
+ *  l'attend. */
+export function Couverture({ ligne }: { ligne: LigneAccueil }) {
   const [image, setImage] = useState<string | null>(null);
   useEffect(() => {
     let vivant = true;

@@ -212,7 +212,14 @@ import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
 import { IphoneAccueil, IphoneAlbum, type Reprise, Retour } from "./IphoneView";
-import { relireChoix, retenirChoix, surIphone } from "./iphone";
+import {
+  annulationRetenue,
+  issueDeReprise,
+  relireChoix,
+  retenirAnnulation,
+  retenirChoix,
+  surIphone,
+} from "./iphone";
 import { Liseuse } from "./LiseuseView";
 import { COUVERTURE_LUE, type Lieu, relireLecture, retenirLecture } from "./liseuse";
 import { buildStage } from "./progression";
@@ -1269,21 +1276,31 @@ export default function App() {
     }
   }, [adopt, openRecent]);
 
+  /** Compte les albums supprimés depuis Stockage, pour que la liste se relise. */
+  const [revisionListe, setRevisionListe] = useState(0);
+
   /** Sur iPhone, la composition (ou la recomposition) qu'une page rechargée
    *  avait lancée : le Rust l'a poursuivie, on l'attend, puis on ouvre l'album. */
-  const repriseAnnulee = useRef(false);
+  const repriseAnnulee = useRef(annulationRetenue());
   const reprendreComposition = useCallback(async (c: Reprise) => {
-    repriseAnnulee.current = false;
     setBuilding([]);
     const off = await onBuildProgress((line) =>
       setBuilding((b) => (b ? [...b, line] : [line])),
     );
+    // L'accueil vient de réécrire l'étape : une seconde page tuée doit
+    // encore savoir qu'on a annulé.
+    if (repriseAnnulee.current) retenirAnnulation();
     try {
-      await compositionAttendre();
+      const echec = await compositionAttendre();
       if (c.etape === "recomposition") retenirChoix(null);
       const dir = c.etape === "recomposition" ? c.album : await albumExistant(c.arrivage.dossier);
-      if (dir) await openRecent(dir);
-      else if (!repriseAnnulee.current) setError({ quoi: t("erreur.compo"), detail: "" });
+      const ouvert = dir ? await openRecent(dir) : false;
+      // Après l'ouverture, qui efface l'erreur précédente : l'album d'avant
+      // rouvert sans un mot passerait pour l'album recomposé.
+      const issue = issueDeReprise({ echec, trouve: !!dir, annulee: repriseAnnulee.current });
+      if (issue === "annulee" && ouvert) setStatus(t("recomp.annulee"));
+      else if (issue === "echec" && ouvert) setError(fault(t("erreur.recomp"), echec));
+      else if (issue === "introuvable") setError({ quoi: t("erreur.compo"), detail: "" });
     } catch (e) {
       setError(fault(t("erreur.compo"), e));
     } finally {
@@ -2985,11 +3002,13 @@ export default function App() {
           }
           onAnnulerComposition={() => {
             repriseAnnulee.current = true;
+            retenirAnnulation();
             void cancelBuild();
           }}
           onEffacerErreur={() => setError(null)}
           onRecent={(dir) => void openRecent(dir)}
           onOublier={(id) => setRecents(forgetRecent(id))}
+          revision={revisionListe}
           onPanneau={(p) => {
             if (p === "stockage") setStockage(true);
             if (p === "apropos") setApropos(true);
@@ -2999,7 +3018,10 @@ export default function App() {
         {stockage && (
           <StockageView
             ouvertId={null}
-            onSupprime={(id) => setRecents(forgetRecent(id))}
+            onSupprime={(id) => {
+              setRecents(forgetRecent(id));
+              setRevisionListe((n) => n + 1);
+            }}
             onClose={() => setStockage(false)}
           />
         )}
@@ -3145,6 +3167,7 @@ export default function App() {
     return (
       <IphoneAlbum
         album={album}
+        dir={dir}
         secondes={secondes}
         erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
         onAlbums={() => void closeAlbum()}
