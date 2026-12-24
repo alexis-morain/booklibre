@@ -30,6 +30,20 @@ export function poids(bytes: number): string {
   return `${(mo / 1024).toFixed(1)} Go`;
 }
 
+/** Pourquoi un album ne s'efface pas : la coquille refuse par un code
+ *  (`effacer_dossier_d_album`), traduit ici. Toute autre erreur reste telle. */
+export function refusSupprimer(erreur: string): string {
+  const dedans = /refus-supprimer:dedans:(\d+)/.exec(erreur);
+  if (dedans) {
+    return dedans[1] === "1"
+      ? t("stockage.refus.dedans.un")
+      : t("stockage.refus.dedans.plusieurs", { n: dedans[1] });
+  }
+  const illisible = /refus-supprimer:illisible:([\s\S]*)/.exec(erreur);
+  if (illisible) return t("stockage.refus.illisible", { raison: illisible[1] });
+  return erreur;
+}
+
 function dateCourte(secs: number | null): string {
   if (!secs) return t("stockage.date.inconnue");
   return new Date(secs * 1000).toLocaleDateString(
@@ -92,7 +106,7 @@ export function StockageView({
       setErr(null);
       relire();
     } catch (e) {
-      setErr(String(e));
+      setErr(refusSupprimer(String(e)));
     } finally {
       setOccupe(false);
     }

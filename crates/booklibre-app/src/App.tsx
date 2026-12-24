@@ -93,7 +93,7 @@ import {
 } from "./album";
 import { adopterGeometrie } from "./geometrie";
 import { coteDe, gaucheCollee, horsMarge, pageDePose, recouvre } from "./scene";
-import { lire, serialiser } from "./pressePapier";
+import { lire, pressePapierActif, serialiser } from "./pressePapier";
 import { poserReglages } from "./reglages";
 import { MiniThumb } from "./MiniThumb";
 import {
@@ -2165,7 +2165,11 @@ export default function App() {
     signaler !== null ||
     shortcuts ||
     fiche !== null;
-  const livre = album !== null && view === "livre" && index >= 0 && !panneau;
+  const livre = pressePapierActif({
+    iphone: surIphone,
+    livre: album !== null && view === "livre" && index >= 0,
+    panneau: Boolean(panneau),
+  });
   const presse = {
     /** Un objet est là à copier, hors d'un champ — ou une photo que le menu
      *  vient de désigner. */

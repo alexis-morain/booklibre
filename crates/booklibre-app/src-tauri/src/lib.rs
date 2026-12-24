@@ -3366,22 +3366,18 @@ fn resolve_album_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Refuse un dossier d'album qui en contient un autre : la suppression les
-/// emporterait tous les deux, et la liste n'en montre qu'un.
-fn refuser_albums_dedans(dir: &Path) -> Result<(), String> {
+/// Efface un dossier d'album et rend les octets libérés, sauf s'il en contient
+/// un autre : la suppression les emporterait tous les deux, et la liste n'en
+/// montre qu'un. Le refus est un code que `StockageView.tsx` met en phrase.
+fn effacer_dossier_d_album(dir: &Path, id: &str) -> Result<u64, String> {
     match booklibre_core::arrivage::albums_dedans(dir) {
-        Ok(0) => Ok(()),
-        Ok(1) => Err(
-            "Un autre album est rangé dans le dossier de celui-ci. Sortez-le d’abord, puis recommencez."
-                .into(),
-        ),
-        Ok(n) => Err(format!(
-            "{n} autres albums sont rangés dans le dossier de celui-ci. Sortez-les d’abord, puis recommencez."
-        )),
-        Err(e) => Err(format!(
-            "Le dossier de cet album ne se lit pas en entier, il n’a pas été supprimé : {e}"
-        )),
+        Ok(0) => {}
+        Ok(n) => return Err(format!("refus-supprimer:dedans:{n}")),
+        Err(e) => return Err(format!("refus-supprimer:illisible:{e}")),
     }
+    let freed = dir_size(dir);
+    std::fs::remove_dir_all(dir).map_err(|e| format!("suppression de {id} : {e}"))?;
+    Ok(freed)
 }
 
 /// Delete one album folder: the composition, its preview PDF and its cache.
@@ -3409,9 +3405,7 @@ async fn delete_album(
             }
         }
     }
-    refuser_albums_dedans(&dir)?;
-    let freed = dir_size(&dir);
-    std::fs::remove_dir_all(&dir).map_err(|e| format!("suppression de {id} : {e}"))?;
+    let freed = effacer_dossier_d_album(&dir, &id)?;
     booklibre_core::log::line(&format!("album supprimé, {freed} octets libérés"));
     Ok(freed)
 }
@@ -4432,12 +4426,19 @@ mod tests {
         let base = albums_root("imbrique");
         let dessus = base.join("albums/corse-2013-abcd1234");
         std::fs::write(dessus.join("album.json"), "{}").unwrap();
-        assert_eq!(refuser_albums_dedans(&dessus), Ok(()));
         let dedans = dessus.join("ranges/deux");
         std::fs::create_dir_all(&dedans).unwrap();
         std::fs::write(dedans.join("album.json"), "{}").unwrap();
-        let refus = refuser_albums_dedans(&dessus).expect_err("il en contient un autre");
-        assert!(refus.contains("Un autre album"), "{refus}");
+        assert_eq!(
+            effacer_dossier_d_album(&dessus, "corse"),
+            Err("refus-supprimer:dedans:1".into())
+        );
+        assert!(dessus.join("album.json").is_file() && dedans.join("album.json").is_file());
+        // Une fois sorti, l'album du dessus s'efface et l'autre reste.
+        let sorti = base.join("albums/deux");
+        std::fs::rename(&dedans, &sorti).unwrap();
+        assert!(effacer_dossier_d_album(&dessus, "corse").is_ok());
+        assert!(!dessus.exists() && sorti.join("album.json").is_file());
         std::fs::remove_dir_all(&base).ok();
     }
 

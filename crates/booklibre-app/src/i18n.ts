@@ -289,6 +289,12 @@ export const FR = {
     "Vider les caches de vignettes ?\n\nCela libère {poids}. Aucun album n’est perdu : les vignettes se reconstruisent à la prochaine ouverture, ce qui prend quelques secondes par album.",
   "stockage.supprime": "« {titre} » supprimé, {poids} libérés.",
   "stockage.purge": "Caches vidés, {poids} libérés.",
+  "stockage.refus.dedans.un":
+    "Un autre album est rangé dans le dossier de celui-ci et s’effacerait avec lui. Sortez-le d’abord de ce dossier. Rien n’a été supprimé.",
+  "stockage.refus.dedans.plusieurs":
+    "{n} autres albums sont rangés dans le dossier de celui-ci et s’effaceraient avec lui. Sortez-les d’abord de ce dossier. Rien n’a été supprimé.",
+  "stockage.refus.illisible":
+    "Un sous-dossier de cet album ne se lit pas : il pourrait contenir un autre album. Rien n’a été supprimé. ({raison})",
 
   // -- À propos
   "apropos.titre": "À propos de Booklibre",
@@ -2026,6 +2032,12 @@ export const EN: Record<Cle, string> = {
     "Empty the thumbnail caches?\n\nThis frees {poids}. No album is lost: the thumbnails rebuild themselves at the next open, which takes a few seconds per album.",
   "stockage.supprime": "“{titre}” deleted, {poids} freed.",
   "stockage.purge": "Caches emptied, {poids} freed.",
+  "stockage.refus.dedans.un":
+    "Another album is stored in this one’s folder and would be erased with it. Move it out of that folder first. Nothing was deleted.",
+  "stockage.refus.dedans.plusieurs":
+    "{n} other albums are stored in this one’s folder and would be erased with it. Move them out of that folder first. Nothing was deleted.",
+  "stockage.refus.illisible":
+    "A subfolder of this album can’t be read: it could hold another album. Nothing was deleted. ({raison})",
 
   "apropos.titre": "About Booklibre",
   "apropos.version": "Version {version}, under the",
