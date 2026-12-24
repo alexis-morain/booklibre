@@ -61,7 +61,11 @@ try {
   await toucher(bouton("Plus"));
   juge("ce qui part se dit avant", (await lire(`${entree("Retirer")}.textContent`)).includes("2 photos partent"), await lire(`${entree("Retirer")}.textContent`));
   await capturer("2 six");
+  await toucher(bouton("Fermer"));
+  await lire(`void(window.zoneDuBas=${q(".iphone-bas [role=status]")})`);
+  await toucher(bouton("Plus"));
   await toucher(entree("Retirer"));
+  juge("la zone annoncée est restée montée", await lire(`!!window.zoneDuBas?.isConnected && window.zoneDuBas.textContent.startsWith("2 photos retirées.")`));
   juge("et après", (await bandeau()) === "2 photos retirées.", await bandeau());
   juge("il en reste quatre", (await lire(`${cases}.length`)) === 4);
 
@@ -135,6 +139,10 @@ try {
   await attendre(1500);
   juge("cacher l'app retente", ecritures > n, [n, ecritures]);
   await lire(`delete document.hidden`);
+  await toucher(bouton("OK"));
+  await jusqua(`!!${bouton("Retoucher")}`, "la fiche");
+  juge("la fiche le dit aussi", await lire(`!!${q(".iphone-corps > .fault[role=alert]")}`));
+  await capturer("5 fiche");
   refuse = false;
   await toucher(bouton("Réessayer"));
   await jusqua(`!${q(".iphone-corps > .fault[role=alert]")}`, "l'alerte partie");

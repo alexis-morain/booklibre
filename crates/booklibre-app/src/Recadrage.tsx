@@ -54,6 +54,8 @@ export function Recadrage({
   /** Avance à chaque réglage : un cadrage automatique qui répond après l'un
    *  d'eux arrive trop tard. */
   const reglage = useRef(0);
+  /** Où il en était quand le doigt s'est posé : un geste coupé n'a pas eu lieu. */
+  const reglageAvant = useRef(0);
   // L'écran en remplace un autre : son titre prend le focus.
   const racine = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -64,7 +66,10 @@ export function Recadrage({
   }, []);
 
   const abandonner = useCallback(() => {
-    if (avant.current) setCadre(avant.current);
+    if (avant.current) {
+      setCadre(avant.current);
+      reglage.current = reglageAvant.current;
+    }
     avant.current = null;
     doigts.current.clear();
   }, []);
@@ -99,8 +104,10 @@ export function Recadrage({
   const poser = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (doigts.current.size >= 2) return;
-    reglage.current++;
-    if (doigts.current.size === 0) avant.current = cadreRef.current;
+    if (doigts.current.size === 0) {
+      avant.current = cadreRef.current;
+      reglageAvant.current = reglage.current;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     doigts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
   };
@@ -144,7 +151,10 @@ export function Recadrage({
     void detectedFocal(slot.src)
       .catch(() => [0.5, 0.42] as [number, number])
       .then((focal) => {
-        if (reglage.current === demande) setCadre({ focal, zoom: 1 });
+        const cadre = { focal, zoom: 1 };
+        // Un doigt est posé : s'il est coupé, on revient au cadrage demandé.
+        if (avant.current && reglageAvant.current === demande) avant.current = cadre;
+        if (reglage.current === demande) setCadre(cadre);
       });
   };
 

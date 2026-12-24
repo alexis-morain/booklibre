@@ -243,9 +243,10 @@ export function RetoucheView({
 
   // Sous une feuille, l'écran ne se voit ni ne se lit : le bandeau passe dedans.
   const feuille = outil === "disposition" || outil === "plus" || outil === "remplacer";
-  const leBandeau = (
-    <div role="status" className={bandeau ? "iphone-bandeau" : "sr-seul"}>
-      {bandeau && (
+  // La zone du bas reste montée, vide : VoiceOver tait une zone née remplie.
+  const leBandeau = (ici: boolean) => (
+    <div role="status" className={bandeau && ici ? "iphone-bandeau" : "sr-seul"}>
+      {bandeau && ici && (
         <span
           key={bandeau.cle}
           className="iphone-bandeau-corps"
@@ -293,7 +294,7 @@ export function RetoucheView({
         }
         bas={
           <>
-            {!feuille && leBandeau}
+            {leBandeau(!feuille)}
             <div className="iphone-outils" role="toolbar" aria-label={t("retouche.outils")}>
               <OutilBouton
                 nom={t("retouche.permuter")}
@@ -404,7 +405,7 @@ export function RetoucheView({
               faire("disposition", (a) => changeTemplate(a, planche, faceFor(c.template, planche)), {});
             }}
           />
-          {leBandeau}
+          {leBandeau(true)}
         </Feuille>
       )}
 
@@ -473,7 +474,7 @@ export function RetoucheView({
               </button>
             </li>
           </ul>
-          {leBandeau}
+          {leBandeau(true)}
         </Feuille>
       )}
 
@@ -494,7 +495,7 @@ export function RetoucheView({
               )
             }
           />
-          {leBandeau}
+          {leBandeau(true)}
         </Feuille>
       )}
     </div>

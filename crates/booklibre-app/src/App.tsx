@@ -3257,7 +3257,7 @@ export default function App() {
         dir={dir}
         secondes={secondes}
         profil={printers?.find((p) => p.id === profil) ?? null}
-        erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
+        erreur={panne}
         onAlbums={() => void closeAlbum()}
         onFeuilleter={() => void feuilleter(COUVERTURE_LUE, album, dir)}
         onRetoucher={() => {
