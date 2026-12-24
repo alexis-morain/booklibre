@@ -32,7 +32,7 @@ export const SYNCHRO_FR = {
     "Où : sur le serveur de Booklibre, hébergé par Cloudflare, dans l’Union européenne. Les photos n’y sont pas chiffrées de bout en bout : le serveur peut les lire.",
   "synchro.accord.temps": "Combien de temps : tant que vous synchronisez. Après 6 mois sans synchronisation, la copie est effacée.",
   "synchro.accord.effacer":
-    "Pour effacer : « Tout effacer du serveur », ici, quand vous voulez. Vos albums et vos photos restent sur vos appareils.",
+    "Pour effacer : « Tout effacer du serveur », ici, quand vous voulez. Le serveur garde encore les albums 30 jours, et leurs photos 60 jours environ ; supprimer le compte les efface aussitôt. Vos albums et vos photos restent sur vos appareils.",
   "synchro.accord.oui": "Accepter et choisir les albums",
 
   "synchro.connecte": "Connecté : {email}",
@@ -56,8 +56,8 @@ export const SYNCHRO_FR = {
   "synchro.ouvrir": "Ouvrir",
   "synchro.serveur.retirer": "Effacer du serveur",
   "synchro.serveur.retirer.confirme":
-    "Effacer « {titre} » du serveur ? L’album et ses photos restent sur vos appareils, mais ne se synchroniseront plus.",
-  "synchro.serveur.retire": "« {titre} » est effacé du serveur. Il reste ici.",
+    "Effacer « {titre} » du serveur ? L’album et ses photos restent sur vos appareils, mais ne se synchroniseront plus. Le serveur garde encore l’album 30 jours, et ses photos 60 jours environ ; supprimer le compte les efface aussitôt.",
+  "synchro.serveur.retire": "« {titre} » est retiré du serveur, qui l’efface pour de bon dans 30 jours. Il reste ici.",
 
   "synchro.etat.a_jour": "À jour",
   "synchro.etat.envoye": "Envoyé",
@@ -100,8 +100,8 @@ export const SYNCHRO_FR = {
   "synchro.reessayer": "Réessayer",
   "synchro.tout.effacer": "Tout effacer du serveur",
   "synchro.tout.effacer.confirme":
-    "Effacer tous vos albums du serveur ? Ils restent entiers sur les appareils qui les ont. Ceux qui ne sont que sur le serveur ({n}) seront perdus.",
-  "synchro.tout.efface": "Le serveur ne garde plus aucun album. Les photos y sont effacées sous 60 jours environ ; supprimer le compte les efface aussitôt.",
+    "Effacer tous vos albums du serveur ? Ils restent entiers sur les appareils qui les ont. Ceux qui ne sont que sur le serveur ({n}) seront perdus. Le serveur garde encore les albums 30 jours, et leurs photos 60 jours environ ; supprimer le compte les efface aussitôt.",
+  "synchro.tout.efface": "Vos albums sont retirés du serveur. Il les efface pour de bon dans 30 jours, et leurs photos sous 60 jours environ ; supprimer le compte les efface aussitôt.",
   "synchro.deconnecter": "Se déconnecter",
   "synchro.deconnecter.partout": "Déconnecter tous les appareils",
   "synchro.deconnecter.partout.confirme": "Déconnecter tous les appareils, celui-ci compris ? Aucun album n’est effacé.",
@@ -143,6 +143,11 @@ export const SYNCHRO_FR = {
   "synchro.refus.local": "Lecture ou écriture impossible sur cet appareil : {texte}",
   "synchro.refus.a_revoir": "Quelque chose a changé entre-temps. Relancez la synchronisation.",
   "synchro.refus.deja_en_cours": "Une synchronisation est déjà en cours.",
+  "synchro.refus.compte_change": "Le compte connecté a changé en route. La synchronisation s’est arrêtée ; relancez-la.",
+  "synchro.refus.photos_non_reconnues":
+    "Les photos du dossier ne sont pas celles que l’album connaît. Rien n’est parti. Ouvrez l’album, vérifiez ses photos, enregistrez-le, puis relancez.",
+  "synchro.refus.album_ancien": "Cet album date d’une version précédente de Booklibre. Ouvrez-le une fois, puis relancez.",
+  "synchro.refus.disque_plein": "Il n’y a pas assez de place sur cet appareil pour recevoir cet album.",
   "synchro.refus.pas_en_wifi": "Cet iPhone n’est pas en Wi-Fi. Rien n’est parti.",
   "synchro.refus.inattendu": "Le serveur a répondu quelque chose que Booklibre ne comprend pas. Rien n’a changé ici.",
 };
@@ -175,7 +180,7 @@ export const SYNCHRO_EN: Record<keyof typeof SYNCHRO_FR, string> = {
     "Where: on the Booklibre server, hosted by Cloudflare, in the European Union. Photos are not end-to-end encrypted: the server can read them.",
   "synchro.accord.temps": "For how long: as long as you sync. After 6 months without syncing, the copy is erased.",
   "synchro.accord.effacer":
-    "To erase it: “Erase everything from the server”, here, whenever you want. Your albums and photos stay on your devices.",
+    "To erase it: “Erase everything from the server”, here, whenever you want. The server still keeps the albums for 30 days, and their photos for about 60 days; deleting the account erases them at once. Your albums and photos stay on your devices.",
   "synchro.accord.oui": "Accept and choose albums",
 
   "synchro.connecte": "Signed in: {email}",
@@ -199,8 +204,8 @@ export const SYNCHRO_EN: Record<keyof typeof SYNCHRO_FR, string> = {
   "synchro.ouvrir": "Open",
   "synchro.serveur.retirer": "Erase from the server",
   "synchro.serveur.retirer.confirme":
-    "Erase “{titre}” from the server? The album and its photos stay on your devices, but will no longer sync.",
-  "synchro.serveur.retire": "“{titre}” is erased from the server. It is still here.",
+    "Erase “{titre}” from the server? The album and its photos stay on your devices, but will no longer sync. The server still keeps the album for 30 days, and its photos for about 60 days; deleting the account erases them at once.",
+  "synchro.serveur.retire": "“{titre}” is removed from the server, which erases it for good in 30 days. It is still here.",
 
   "synchro.etat.a_jour": "Up to date",
   "synchro.etat.envoye": "Sent",
@@ -243,8 +248,8 @@ export const SYNCHRO_EN: Record<keyof typeof SYNCHRO_FR, string> = {
   "synchro.reessayer": "Try again",
   "synchro.tout.effacer": "Erase everything from the server",
   "synchro.tout.effacer.confirme":
-    "Erase all your albums from the server? They stay complete on the devices that have them. Those that are only on the server ({n}) will be lost.",
-  "synchro.tout.efface": "The server no longer keeps any album. Photos are erased from it within about 60 days; deleting the account erases them at once.",
+    "Erase all your albums from the server? They stay complete on the devices that have them. Those that are only on the server ({n}) will be lost. The server still keeps the albums for 30 days, and their photos for about 60 days; deleting the account erases them at once.",
+  "synchro.tout.efface": "Your albums are removed from the server. It erases them for good in 30 days, and their photos within about 60 days; deleting the account erases them at once.",
   "synchro.deconnecter": "Sign out",
   "synchro.deconnecter.partout": "Sign out all devices",
   "synchro.deconnecter.partout.confirme": "Sign out all devices, including this one? No album is erased.",
@@ -286,6 +291,11 @@ export const SYNCHRO_EN: Record<keyof typeof SYNCHRO_FR, string> = {
   "synchro.refus.local": "Cannot read or write on this device: {texte}",
   "synchro.refus.a_revoir": "Something changed in the meantime. Run the sync again.",
   "synchro.refus.deja_en_cours": "A sync is already running.",
+  "synchro.refus.compte_change": "The signed-in account changed along the way. The sync stopped; run it again.",
+  "synchro.refus.photos_non_reconnues":
+    "The photos in the folder are not the ones this album knows. Nothing was sent. Open the album, check its photos, save it, then run the sync again.",
+  "synchro.refus.album_ancien": "This album was made with an earlier version of Booklibre. Open it once, then run the sync again.",
+  "synchro.refus.disque_plein": "There is not enough room on this device to receive this album.",
   "synchro.refus.pas_en_wifi": "This iPhone is not on Wi-Fi. Nothing was sent.",
   "synchro.refus.inattendu": "The server replied with something Booklibre does not understand. Nothing changed here.",
 };

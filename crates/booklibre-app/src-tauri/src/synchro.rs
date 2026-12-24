@@ -152,6 +152,8 @@ impl Refus {
                 | "indisponible"
                 | "interrompu"
                 | "trousseau"
+                | "compte_change"
+                | "accord"
         )
     }
 }
@@ -163,6 +165,8 @@ impl From<Erreur> for Refus {
         match e {
             Erreur::HorsLigne(_) => Refus::simple("hors_ligne"),
             Erreur::Deconnecte => Refus::simple("deconnecte"),
+            Erreur::CompteChange => Refus::simple("compte_change"),
+            Erreur::AccordManquant => Refus::simple("accord"),
             Erreur::CompteSuspendu => Refus::simple("suspendu"),
             Erreur::CodeInvalide => Refus::simple("code_invalide"),
             Erreur::ConditionsAAccepter(_) => Refus::simple("conditions"),
@@ -181,6 +185,10 @@ impl From<Erreur> for Refus {
                 texte: v.into_iter().next().map(|(nom, _)| nom),
                 ..Refus::simple("photos_refusees")
             },
+            Erreur::PhotosNonReconnues => Refus::simple("photos_non_reconnues"),
+            Erreur::AlbumAncien => Refus::simple("album_ancien"),
+            Erreur::DejaEnCours => Refus::simple("deja_en_cours"),
+            Erreur::DisquePlein => Refus::simple("disque_plein"),
             Erreur::TexteRefuse(t) => Refus::avec("texte_refuse", t),
             Erreur::OuvertAilleurs => Refus::simple("ouvert"),
             Erreur::ChangePendant => Refus::simple("change_pendant"),
@@ -361,7 +369,7 @@ fn cote(album: &Album, qui: Qui) -> Cote {
         date: qui.saved_at,
         titre: album.title.clone(),
         pages: album.spreads.len() * 2,
-        photos: enveloppe::citees(album).len(),
+        photos: enveloppe::montrees(album).len(),
     }
 }
 
@@ -588,7 +596,7 @@ impl Poste<'_> {
                 "recu"
             }
             Issue::SupprimeAilleurs => "retire",
-            Issue::AbsentDuServeur => "absent",
+            Issue::AbsentDuServeur | Issue::JamaisEnvoye => "absent",
             Issue::Conflit(d) => {
                 match self.deux_versions(&dir, &album, &d) {
                     Ok(v) => p.versions = Some(v),
@@ -680,9 +688,13 @@ async fn au_travail<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(move || {
         let reseau = Reseau::new(url);
         let coffre = Trousseau::new(mode);
+        // L'accord ne vaut que pour le compte qui l'a donné : le client refuse
+        // d'envoyer sous un autre.
+        let r = Reglages::lire(&donnees);
+        let accord = r.accord.then_some(r.compte);
         f(&Poste {
             app: &app,
-            client: Client::new(&reseau, &coffre, mode),
+            client: Client::new(&reseau, &coffre, mode).avec_accord(accord),
             donnees,
             albums,
         })
@@ -910,7 +922,13 @@ pub async fn synchro_lancer(app: AppHandle) -> Rendu<Bilan> {
                 continue;
             }
             let passage = p.passer(&id, |dir, s| {
-                p.client.synchroniser(dir, s).map(|i| (i, None))
+                let issue = match p.client.synchroniser(dir, s)? {
+                    // Coché sous ce compte (la liste se vide quand il change) :
+                    // c'est le geste que le premier envoi attend.
+                    Issue::JamaisEnvoye => p.client.renvoyer(dir, s)?,
+                    i => i,
+                };
+                Ok((issue, None))
             })?;
             let mur = passage.refus.clone().filter(Refus::arrete_tout);
             if mur.is_some() {
@@ -1034,23 +1052,25 @@ fn dossier_des_photos(app: &AppHandle, nom: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 pub async fn synchro_retirer(app: AppHandle, album_id: Option<String>) -> Rendu<usize> {
     au_transfert(app, move |p| {
-        let etat = p.tenu();
-        let mut retires = 0;
-        for t in p.client.albums()?.albums {
-            if album_id.as_ref().is_some_and(|x| *x != t.album_id) {
-                continue;
-            }
-            if etat.synchro.arret.load(Ordering::Relaxed) {
-                return Err(Refus::simple("interrompu"));
-            }
-            p.regler(|r| r.albums.remove(&t.album_id))?;
-            match p.client.supprimer_album(&t.album_id, t.version)? {
-                Ecriture::Faite { .. } => retires += 1,
-                // Un autre appareil vient de l'écrire : à revoir avant.
-                _ => return Err(Refus::simple("a_revoir")),
-            }
+        let Some(id) = album_id else {
+            p.regler(|r| r.albums.clear())?;
+            return Ok(p.client.tout_retirer()?);
+        };
+        p.regler(|r| r.albums.remove(&id))?;
+        let Some(t) = p
+            .client
+            .albums()?
+            .albums
+            .into_iter()
+            .find(|t| t.album_id == id)
+        else {
+            return Ok(0);
+        };
+        match p.client.supprimer_album(&id, t.version)? {
+            Ecriture::Faite { .. } => Ok(1),
+            // Un autre appareil vient de l'écrire : à revoir avant.
+            _ => Err(Refus::simple("a_revoir")),
         }
-        Ok(retires)
     })
     .await
 }
@@ -1190,12 +1210,16 @@ mod tests {
             Erreur::Deconnecte,
             Erreur::Interrompu,
             Erreur::TropDeDemandes,
+            Erreur::CompteChange,
+            Erreur::AccordManquant,
         ] {
             assert!(Refus::from(e).arrete_tout());
         }
         for e in [
             Erreur::OuvertAilleurs,
             Erreur::PhotosIntrouvables(vec!["a.jpg".into()]),
+            Erreur::AlbumAncien,
+            Erreur::DisquePlein,
             Erreur::QuotaPlein {
                 disponibles: 0,
                 demandes: 1,

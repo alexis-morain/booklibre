@@ -128,6 +128,10 @@ const CODES = [
   "local",
   "a_revoir",
   "deja_en_cours",
+  "compte_change",
+  "photos_non_reconnues",
+  "album_ancien",
+  "disque_plein",
   "pas_en_wifi",
   "inattendu",
 ] as const;
