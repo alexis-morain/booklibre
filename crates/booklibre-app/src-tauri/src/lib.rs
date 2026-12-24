@@ -285,6 +285,11 @@ fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<Open
     let path = booklibre_core::maison::chemin_actuel(Path::new(&path))
         .to_string_lossy()
         .into_owned();
+    // Avant la première lecture, et jusqu'au marqueur : une version qui arrive
+    // ne remplace pas l'album que l'éditeur est en train de prendre.
+    let _ouverture = state
+        .synchro
+        .ouvrir(&dossier_de_l_album(Path::new(&path)))?;
     // Sous le bac à sable, l'accès aux photos s'ouvre avant toute lecture, et
     // reste ouvert tant que l'album l'est. Ailleurs, `ouvrir` ne fait rien.
     let acces = signet::ouvrir(&dossier_de_l_album(Path::new(&path)));
@@ -343,6 +348,7 @@ fn revoir_dossier(chemin: String, state: State<'_, AppState>) -> Result<OpenedAl
     };
     let album = booklibre_core::portable::lire_fichier(&dir.join("album.json"))
         .map_err(|e| format!("{e:#}"))?;
+    let prise = state.synchro.ouvrir(&dir)?;
     let choisi = PathBuf::from(&chemin);
     booklibre_core::portable::juger_dossier_choisi(&dir, &album, &choisi)?;
     signet::poser(&dir, &choisi)?;
@@ -362,6 +368,7 @@ fn revoir_dossier(chemin: String, state: State<'_, AppState>) -> Result<OpenedAl
         a.root = chemin;
         booklibre_core::write_album_json(&dir, &a).map_err(|e| format!("{e:#}"))?;
     }
+    drop(prise);
     ouvrir(dir.to_string_lossy().to_string(), state, false)
 }
 
@@ -810,6 +817,7 @@ fn dossier_ouvert(state: &State<'_, AppState>) -> Result<PathBuf, String> {
 #[tauri::command]
 fn save_album(album: Album, state: State<'_, AppState>) -> Result<(), String> {
     let dir = dossier_ouvert(&state)?;
+    let _prise = state.synchro.ouvrir(&dir)?;
     enregistrer(&dir, &album_recu(&dir, album), true)
 }
 
@@ -817,6 +825,7 @@ fn save_album(album: Album, state: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 fn ecrire_album(album: Album, state: State<'_, AppState>) -> Result<(), String> {
     let dir = dossier_ouvert(&state)?;
+    let _prise = state.synchro.ouvrir(&dir)?;
     enregistrer(&dir, &album_recu(&dir, album), false)
 }
 
@@ -1523,6 +1532,7 @@ fn choose_variante(id: String, state: State<'_, AppState>) -> Result<OpenedAlbum
     // Une proposition est écrite sans racine ni empreintes : la racine locale
     // se repose, et l'écriture calcule la table de ses photos.
     let parsed = album_recu(&dir, parsed);
+    let prise = state.synchro.ouvrir(&dir)?;
     booklibre_core::write_album_json(&dir, &parsed).map_err(|e| format!("{e:#}"))?;
     // Curation follows the album: a tighter proposal sets more photos aside,
     // and the sorting view must describe the book on screen.
@@ -1532,6 +1542,7 @@ fn choose_variante(id: String, state: State<'_, AppState>) -> Result<OpenedAlbum
             .map_err(|e| format!("curation : {e}"))?;
     }
     booklibre_core::log::line(&format!("proposition {id} retenue"));
+    drop(prise);
     open_album(dir.to_string_lossy().to_string(), state)
 }
 

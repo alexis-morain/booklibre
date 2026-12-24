@@ -25,6 +25,8 @@ export type EtatSynchro = {
   accord: boolean;
   albums: AlbumIci[];
   wifi_seulement: boolean;
+  /** Le serveur d'essai, qui peut être vidé. */
+  essai: boolean;
 };
 
 export type AlbumDistant = {

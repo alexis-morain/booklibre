@@ -468,7 +468,9 @@ async function devBuild(): Promise<BuiltAlbum> {
 
 export async function openAlbum(path: string): Promise<OpenedAlbum> {
   if (inTauri) {
-    const opened = await invoke<OpenedAlbum>("open_album", { path });
+    const opened = await invoke<OpenedAlbum>("open_album", { path }).catch((e) => {
+      throw e === "refus-ouvrir:reception" ? t("synchro.ouvrir.reception") : e;
+    });
     await chargeGeometrie();
     return opened;
   }

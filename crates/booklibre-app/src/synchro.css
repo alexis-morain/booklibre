@@ -216,6 +216,20 @@
   border-radius: var(--r-ctl);
 }
 
+.synchro-sans-image {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  font-size: var(--fs-12);
+  text-align: center;
+}
+
+.synchro-essai {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+}
+
 .synchro-photos img {
   background: none;
 }

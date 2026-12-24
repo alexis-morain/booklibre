@@ -327,7 +327,13 @@ export function DeuxVersions({ p, occupe, onChoisir }: {
 /** Combien de photos se montrent d'un coup : chacune se décode. */
 const PAR_LOT = 12;
 
-function UnePhoto({ id, src }: { id: string; src: string }) {
+function UnePhoto({ id, src, vue, onLue }: {
+  id: string;
+  src: string;
+  /** Affichée, impossible à afficher, ou pas encore lue. */
+  vue: boolean | undefined;
+  onLue: (src: string, vue: boolean) => void;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let la = true;
@@ -339,16 +345,21 @@ function UnePhoto({ id, src }: { id: string; src: string }) {
         u = URL.createObjectURL(new Blob([o], { type: "image/jpeg" }));
         setUrl(u);
       })
-      // Sans image, il reste le nom.
-      .catch(() => {});
+      .catch(() => la && onLue(src, false));
     return () => {
       la = false;
       if (u) URL.revokeObjectURL(u);
     };
-  }, [id, src]);
+  }, [id, src, onLue]);
   return (
     <li>
-      {url ? <img src={url} alt="" /> : <span className="synchro-sans-image" />}
+      {url && vue !== false ? (
+        <img src={url} alt="" onLoad={() => onLue(src, true)} onError={() => onLue(src, false)} />
+      ) : (
+        <span className="synchro-sans-image">
+          {t(vue === false ? "synchro.photos.sans_apercu" : "synchro.photos.lire")}
+        </span>
+      )}
       <span className="synchro-detail" dir="auto">{src}</span>
     </li>
   );
@@ -364,18 +375,23 @@ export function PhotosAConfirmer({ id, titre, vues, occupe, onConfirmer }: {
   onConfirmer: () => void;
 }) {
   const [montrees, setMontrees] = useState(PAR_LOT);
+  const [lues, setLues] = useState<Record<string, boolean>>({});
+  const onLue = useCallback((src: string, vue: boolean) => setLues((l) => ({ ...l, [src]: vue })), []);
   const noms = Object.keys(vues.photos);
-  const reste = noms.length - montrees;
+  const n = nombre(noms.length);
+  const la = noms.slice(0, montrees);
+  const reste = noms.length - la.length;
+  const illisibles = la.filter((src) => lues[src] === false).length;
   return (
     <section className="synchro-photos">
       <h3>{t("synchro.photos.titre", { titre })}</h3>
       <p>
-        {noms.length === 1 ? t("synchro.photos.une") : t("synchro.photos.corps", { n: nombre(noms.length) })}
+        {noms.length === 1 ? t("synchro.photos.une") : t("synchro.photos.corps", { n })}
       </p>
       {!surIphone && <p className="synchro-detail">{t("synchro.photos.dossier", { dossier: vues.dossier })}</p>}
       <ul>
-        {noms.slice(0, montrees).map((src) => (
-          <UnePhoto key={src} id={id} src={src} />
+        {la.map((src) => (
+          <UnePhoto key={src} id={id} src={src} vue={lues[src]} onLue={onLue} />
         ))}
       </ul>
       {reste > 0 && (
@@ -383,9 +399,27 @@ export function PhotosAConfirmer({ id, titre, vues, occupe, onConfirmer }: {
           {t("synchro.photos.autres", { n: nombre(reste) })}
         </button>
       )}
+      {illisibles > 0 && (
+        <p role="status">
+          {illisibles === 1
+            ? t("synchro.photos.illisibles.un")
+            : t("synchro.photos.illisibles", { n: nombre(illisibles) })}
+        </p>
+      )}
+      {reste > 0 && <p>{t("synchro.photos.reste", { vues: nombre(la.length), n })}</p>}
       <p>{t("synchro.photos.sinon")}</p>
-      <button type="button" className="cta small" disabled={occupe} onClick={onConfirmer}>
-        {t("synchro.photos.oui")}
+      <button
+        type="button"
+        className="cta small"
+        // On ne répond pas de photos qui ne sont pas encore à l'écran.
+        disabled={occupe || la.some((src) => lues[src] === undefined)}
+        onClick={onConfirmer}
+      >
+        {reste > 0
+          ? t("synchro.photos.oui.reste", { n, reste: nombre(reste) })
+          : noms.length === 1
+            ? t("synchro.photos.oui.un")
+            : t("synchro.photos.oui", { n })}
       </button>
     </section>
   );
@@ -672,6 +706,7 @@ export function SynchroContenu({ avant, onOuvrir, onRecu }: {
 
   const messages = (
     <>
+      {etat.essai && <p className="synchro-essai">{t("synchro.essai")}</p>}
       {note && <p role="status">{note}</p>}
       {refus && <Alerte>{phraseDuRefus(refus)}</Alerte>}
     </>
@@ -694,16 +729,19 @@ export function SynchroContenu({ avant, onOuvrir, onRecu }: {
 
   if (supprime)
     return (
-      <Supprimer
-        email={etat.email}
-        onGarder={() => setSupprime(false)}
-        onFini={() => {
-          setSupprime(false);
-          oublierLaSuite();
-          setNote(t("synchro.supprime"));
-          void relire();
-        }}
-      />
+      <>
+        {messages}
+        <Supprimer
+          email={etat.email}
+          onGarder={() => setSupprime(false)}
+          onFini={() => {
+            setSupprime(false);
+            oublierLaSuite();
+            setNote(t("synchro.supprime"));
+            void relire();
+          }}
+        />
+      </>
     );
 
   const choisis = etat.albums.some((a) => a.actif);
