@@ -23,6 +23,13 @@ pub(super) fn montrees(a: &Album) -> BTreeSet<String> {
     s
 }
 
+/// Les photos qui voyagent : les montrées, et celles qui portent un réglage.
+pub(super) fn citees(a: &Album) -> BTreeSet<String> {
+    let mut s = montrees(a);
+    s.extend(a.reglages.keys().cloned());
+    s
+}
+
 /// Passe sur chaque nom de photo de l'album, et remplace ceux pour lesquels
 /// `f` en rend un autre. La même liste que
 /// [`crate::portable::photos_citees`] moins `curation.json` : un test les
@@ -84,8 +91,7 @@ pub fn preparer(album: &Album) -> Res<Enveloppe> {
         });
     }
     let montrees = montrees(&a);
-    let mut citees = montrees.clone();
-    citees.extend(a.reglages.keys().cloned());
+    let citees = citees(&a);
     a.photos.retain(|src, _| citees.contains(src));
     let sans: Vec<String> = montrees
         .into_iter()

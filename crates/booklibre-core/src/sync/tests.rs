@@ -1257,3 +1257,128 @@ fn le_serveur_d_essai_de_bout_en_bout() {
     assert_eq!(c.albums().unwrap_err(), Erreur::Deconnecte);
     assert!(m.lire().unwrap().is_none());
 }
+
+/// Un serveur qui rend la moitié d'une photo, puis se tait sans raccrocher.
+fn serveur_muet() -> String {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/photo", l.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let mut gardees = Vec::new();
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            let mut b = [0u8; 1024];
+            let n = s.read(&mut b).unwrap();
+            if b[..n].starts_with(b"GET") {
+                s.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 1000\r\n\r\n")
+                    .unwrap();
+                s.write_all(&[7; 500]).unwrap();
+            }
+            // Ouverte et muette : rien n'est lu ni écrit de plus.
+            gardees.push(s);
+        }
+    });
+    url
+}
+
+#[test]
+fn un_reseau_muet_ne_bloque_ni_l_envoi_ni_la_reception() {
+    let d = crate::portable::tests::base("synchro-muet");
+    let url = serveur_muet();
+    let bref = std::time::Duration::from_millis(600);
+    let r = Reseau::d_essai(bref);
+    let debut = std::time::Instant::now();
+    let vers = d.join("recue");
+    assert!(matches!(
+        r.telecharger(&url, &vers, 10_000, &|_| true),
+        Err(Panne::Reseau(_))
+    ));
+    // Assez lourde pour remplir les tampons du système.
+    let lourde = d.join("lourde");
+    fs::write(&lourde, vec![0u8; 40_000_000]).unwrap();
+    let entetes = BTreeMap::from([("content-length".to_string(), "40000000".to_string())]);
+    let depot = Depot {
+        url: &url,
+        entetes: &entetes,
+        fichier: &lourde,
+        octets: 40_000_000,
+    };
+    assert!(matches!(
+        r.deposer(&depot, &|_| true),
+        Err(Panne::Reseau(_))
+    ));
+    // « Arrêter » s'entend même quand plus rien n'arrive.
+    let r = Reseau::d_essai(std::time::Duration::from_secs(60));
+    assert_eq!(
+        r.telecharger(&url, &vers, 10_000, &|_| false),
+        Err(Panne::Arret)
+    );
+    assert_eq!(r.deposer(&depot, &|_| false), Err(Panne::Arret));
+    assert!(debut.elapsed().as_secs() < 20, "{:?}", debut.elapsed());
+}
+
+#[test]
+fn seule_une_photo_inchangee_part() {
+    let (_, dir, photos, _) = album_ecrit("fuite");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    // Un album venu d'ailleurs, qui cite une clé privée.
+    fs::write(photos.join("id_ed25519"), b"secret").unwrap();
+    let mut a = crate::portable::lire(&dir).unwrap();
+    let avant = a.clone();
+    a.spreads[0].slots[0].src = "id_ed25519".into();
+    crate::build::write_album_json(&dir, &a).unwrap();
+    assert!(matches!(
+        c.synchroniser(&dir, &suivi()).unwrap_err(),
+        Erreur::ReponseDangereuse(_)
+    ));
+    assert_eq!(f.n().depots, 0);
+
+    // Même taille, même date, autres octets : le cache des empreintes n'y voit
+    // rien, l'envoi si.
+    crate::build::write_album_json(&dir, &avant).unwrap();
+    let b = photos.join("b.jpg");
+    let date = fs::metadata(&b).unwrap().modified().unwrap();
+    let mut o = fs::read(&b).unwrap();
+    *o.last_mut().unwrap() ^= 1;
+    fs::write(&b, o).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&b)
+        .unwrap()
+        .set_modified(date)
+        .unwrap();
+    assert_eq!(
+        c.synchroniser(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosRefusees(vec![("b.jpg".into(), "hash_mismatch".into())])
+    );
+    assert!(f.n().albums.is_empty());
+}
+
+#[test]
+fn deux_noms_que_la_casse_seule_separe_arrivent_tous_les_deux() {
+    let (b, dir, photos, id) = album_ecrit("casse");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.synchroniser(&dir, &suivi()).unwrap();
+    // Tel qu'un appareil dont le disque distingue la casse l'enverrait.
+    {
+        let mut r = f.n();
+        let v = r.albums.get_mut(&id).unwrap();
+        let t = v.1.to_string().replace("b.jpg", "A.JPG");
+        v.1 = serde_json::from_str(&t).unwrap();
+        let (n, e) = v.clone();
+        r.versions.insert((id.clone(), n), (e, "current"));
+    }
+    let (la, ph) = (b.join("la"), b.join("la/photos"));
+    let recu = c.recevoir(&id, &la, &ph, &suivi()).unwrap();
+    assert_eq!(recu.renommees.len(), 1, "{recu:?}");
+    let recues: Vec<Vec<u8>> = recu
+        .posees
+        .iter()
+        .map(|(n, _)| fs::read(ph.join(n)).unwrap())
+        .collect();
+    for n in ["a.jpg", "b.jpg"] {
+        assert!(recues.contains(&fs::read(photos.join(n)).unwrap()), "{n}");
+    }
+}

@@ -8,14 +8,22 @@ use super::coffre::Jeton;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
 
 /// Le corps JSON le plus lourd accepté du serveur : un album de 8 Mo et ce qui
 /// l'entoure.
 const CORPS_MAX: u64 = 12 * 1024 * 1024;
 /// La photo la plus lourde que le serveur range.
 pub const PHOTO_MAX: u64 = 100_000_000;
-const PAS: u64 = 256 * 1024;
+/// Un transfert muet aussi longtemps est coupé. `ureq` ne borne qu'une durée
+/// totale, qu'une photo lourde sur une petite ligne dépasserait.
+const SILENCE: Duration = Duration::from_secs(60);
+/// Ce que le serveur met au plus à répondre une fois la photo partie.
+const REPONSE: Duration = Duration::from_secs(120);
+/// Le délai auquel un arrêt demandé est entendu, réseau muet compris.
+const BATTEMENT: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Methode {
@@ -79,10 +87,21 @@ pub struct Reseau {
     base: String,
     api: ureq::Agent,
     photos: ureq::Agent,
+    silence: Duration,
 }
 
 impl Reseau {
     pub fn new(base: &str) -> Self {
+        Self::avec(base, true, SILENCE)
+    }
+
+    /// Un serveur local, sans TLS, et une patience courte.
+    #[cfg(test)]
+    pub(super) fn d_essai(silence: Duration) -> Self {
+        Self::avec("http://127.0.0.1", false, silence)
+    }
+
+    fn avec(base: &str, https: bool, silence: Duration) -> Self {
         // Aucune redirection : une réponse 3xx emmènerait le jeton ou une
         // photo vers un hôte que personne n'a validé.
         let commun = || {
@@ -91,19 +110,19 @@ impl Reseau {
                 .http_status_as_error(false)
                 .max_redirects(0)
                 .max_redirects_will_error(false)
-                .https_only(true)
+                .https_only(https)
         };
         Reseau {
             base: base.trim_end_matches('/').to_string(),
+            silence,
             api: commun()
                 .timeout_global(Some(Duration::from_secs(60)))
                 .build()
                 .into(),
-            // Une photo de 100 Mo sur une petite ligne dépasse toute limite
-            // globale raisonnable : seuls les silences sont bornés.
+            // Pas de limite globale : [`SILENCE`] borne les transferts.
             photos: commun()
                 .timeout_connect(Some(Duration::from_secs(30)))
-                .timeout_recv_response(Some(Duration::from_secs(120)))
+                .timeout_recv_response(Some(REPONSE))
                 .build()
                 .into(),
         }
@@ -116,27 +135,25 @@ fn sans_url(e: impl std::fmt::Display, url: &str) -> String {
 }
 
 /// Un fichier lu en flux, qui compte et sait s'arrêter.
-struct Lecture<'a> {
+struct Lecture {
     fichier: std::fs::File,
-    lus: u64,
-    dit: u64,
-    avance: Avance<'a>,
-    arret: &'a std::sync::atomic::AtomicBool,
+    lus: Arc<AtomicU64>,
+    arret: Arc<AtomicBool>,
 }
 
-impl Read for Lecture<'_> {
+impl Read for Lecture {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let n = self.fichier.read(buf)?;
-        self.lus += n as u64;
-        if n == 0 || self.lus - self.dit >= PAS {
-            self.dit = self.lus;
-            if !(self.avance)(self.lus) {
-                self.arret.store(true, std::sync::atomic::Ordering::Relaxed);
-                return Err(std::io::Error::other("arrêté"));
-            }
+        if self.arret.load(Ordering::Relaxed) {
+            return Err(std::io::Error::other("arrêté"));
         }
+        let n = self.fichier.read(buf)?;
+        self.lus.fetch_add(n as u64, Ordering::Relaxed);
         Ok(n)
     }
+}
+
+fn muet() -> Panne {
+    Panne::Reseau("le réseau ne répond plus".into())
 }
 
 impl Transport for Reseau {
@@ -190,63 +207,141 @@ impl Transport for Reseau {
         Ok((statut, corps))
     }
 
+    // Le réseau tourne à part dans les deux sens : un appel bloqué sur une
+    // connexion morte ne rend pas la main, et l'arrêt demandé ne serait jamais
+    // entendu. Le fil abandonné finit seul, sans rien écrire sur le disque.
+
     fn deposer(&self, d: &Depot, avance: Avance) -> Result<u16, Panne> {
-        let arret = std::sync::atomic::AtomicBool::new(false);
         let fichier = std::fs::File::open(d.fichier).map_err(|e| Panne::Fichier(e.to_string()))?;
+        let lus = Arc::new(AtomicU64::new(0));
+        let arret = Arc::new(AtomicBool::new(false));
         let mut lecture = Lecture {
             fichier,
-            lus: 0,
-            dit: 0,
-            avance,
-            arret: &arret,
+            lus: lus.clone(),
+            arret: arret.clone(),
         };
-        let mut r = self.photos.put(d.url);
+        let url = d.url.to_string();
+        let mut r = self.photos.put(&url);
         for (k, v) in d.entetes {
             r = r.header(k, v);
         }
-        let r = r.send(ureq::SendBody::from_reader(&mut lecture));
-        if arret.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err(Panne::Arret);
+        let (dire, entendre) = mpsc::channel();
+        std::thread::spawn(move || {
+            let r = r
+                .send(ureq::SendBody::from_reader(&mut lecture))
+                .map(|r| r.status().as_u16())
+                .map_err(|e| Panne::Reseau(sans_url(e, &url)));
+            let _ = dire.send(r);
+        });
+        let (mut dernier, mut depuis) = (0, Instant::now());
+        loop {
+            match entendre.recv_timeout(BATTEMENT) {
+                Ok(r) => return r,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(muet()),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+            let n = lus.load(Ordering::Relaxed);
+            if n != dernier {
+                (dernier, depuis) = (n, Instant::now());
+            }
+            if !avance(n) {
+                arret.store(true, Ordering::Relaxed);
+                return Err(Panne::Arret);
+            }
+            let borne = if n >= d.octets { REPONSE } else { self.silence };
+            if depuis.elapsed() > borne {
+                arret.store(true, Ordering::Relaxed);
+                return Err(muet());
+            }
         }
-        r.map(|r| r.status().as_u16())
-            .map_err(|e| Panne::Reseau(sans_url(e, d.url)))
     }
 
     fn telecharger(&self, url: &str, vers: &Path, max: u64, avance: Avance) -> Result<u16, Panne> {
-        let mut r = self
-            .photos
-            .get(url)
-            .call()
-            .map_err(|e| Panne::Reseau(sans_url(e, url)))?;
-        let statut = r.status().as_u16();
-        if statut != 200 {
-            return Ok(statut);
+        enum Morceau {
+            Statut(u16),
+            Octets(Vec<u8>),
+            Fin,
         }
+        let adresse = url.to_string();
+        let demande = self.photos.get(url);
+        // Borné : un disque lent retient le réseau, pas la mémoire.
+        let (dire, entendre) = mpsc::sync_channel::<Result<Morceau, Panne>>(8);
+        std::thread::spawn(move || {
+            let coupe = |e: &dyn std::fmt::Display| Err(Panne::Reseau(sans_url(e, &adresse)));
+            let mut r = match demande.call() {
+                Ok(r) => r,
+                Err(e) => {
+                    let _ = dire.send(coupe(&e));
+                    return;
+                }
+            };
+            let statut = r.status().as_u16();
+            if dire.send(Ok(Morceau::Statut(statut))).is_err() || statut != 200 {
+                return;
+            }
+            let mut corps = r.body_mut().as_reader();
+            loop {
+                let mut tampon = vec![0u8; 64 * 1024];
+                let m = match corps.read(&mut tampon) {
+                    Ok(0) => Ok(Morceau::Fin),
+                    Ok(n) => {
+                        tampon.truncate(n);
+                        Ok(Morceau::Octets(tampon))
+                    }
+                    Err(e) => coupe(&e),
+                };
+                let fini = !matches!(m, Ok(Morceau::Octets(_)));
+                if dire.send(m).is_err() || fini {
+                    return;
+                }
+            }
+        });
         let disque = |e: std::io::Error| Panne::Fichier(e.to_string());
-        let mut f = std::fs::File::create(vers).map_err(disque)?;
-        let mut corps = r.body_mut().as_reader();
-        let mut tampon = vec![0u8; 64 * 1024];
-        let (mut lus, mut dit) = (0u64, 0u64);
+        let mut f = None;
+        let mut lus = 0u64;
+        let mut depuis = Instant::now();
+        let mut dit = Instant::now();
         loop {
-            let n = corps
-                .read(&mut tampon)
-                .map_err(|e| Panne::Reseau(sans_url(e, url)))?;
-            if n == 0 {
-                break;
+            let m = match entendre.recv_timeout(BATTEMENT) {
+                Ok(m) => Some(m?),
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(muet()),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+            };
+            if m.is_some() {
+                depuis = Instant::now();
+            } else if depuis.elapsed() > if f.is_some() { self.silence } else { REPONSE } {
+                return Err(muet());
             }
-            lus += n as u64;
-            if lus > max {
-                return Err(Panne::TropLourd);
-            }
-            f.write_all(&tampon[..n]).map_err(disque)?;
-            if lus - dit >= PAS {
-                dit = lus;
+            if m.is_none() || dit.elapsed() > BATTEMENT {
+                dit = Instant::now();
                 if !avance(lus) {
                     return Err(Panne::Arret);
                 }
             }
+            match m {
+                None => {}
+                Some(Morceau::Statut(200)) => {
+                    // Neuf à chaque fois : un lien posé sous ce nom ne se suit pas.
+                    let _ = std::fs::remove_file(vers);
+                    f = Some(std::fs::File::create_new(vers).map_err(disque)?);
+                }
+                Some(Morceau::Statut(s)) => return Ok(s),
+                Some(Morceau::Octets(o)) => {
+                    lus += o.len() as u64;
+                    if lus > max {
+                        return Err(Panne::TropLourd);
+                    }
+                    if let Some(f) = &mut f {
+                        f.write_all(&o).map_err(disque)?;
+                    }
+                }
+                Some(Morceau::Fin) => {
+                    if let Some(f) = &f {
+                        f.sync_all().map_err(disque)?;
+                    }
+                    return Ok(200);
+                }
+            }
         }
-        f.sync_all().map_err(disque)?;
-        Ok(statut)
     }
 }

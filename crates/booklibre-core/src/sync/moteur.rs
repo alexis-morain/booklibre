@@ -295,6 +295,9 @@ impl Client<'_> {
             let src = par_sha
                 .get(sha)
                 .ok_or_else(|| Erreur::ReponseDangereuse("photo que l'album ne cite pas".into()))?;
+            // Un album venu d'ailleurs peut citer n'importe quel nom, et dire où
+            // chercher : seule une photo part.
+            verifier_nom(src)?;
             let trouve = (!ici.album.root.is_empty())
                 .then(|| racine.chemin(src).ok())
                 .flatten()
@@ -326,6 +329,18 @@ impl Client<'_> {
         let sur = a_faire.len();
         let mut faites = 0;
         let mut refusees = Vec::new();
+        // Les octets d'aujourd'hui, pas ceux d'un cache : le serveur refuserait
+        // une photo changée, mais après l'avoir reçue.
+        let mut encore = Vec::new();
+        for e in a_faire {
+            suivi.verifier()?;
+            if sha256_du_fichier(&e.chemin).map_err(local)? == e.sha {
+                encore.push(e);
+            } else {
+                refusees.push((e.src, "hash_mismatch".into()));
+            }
+        }
+        let mut a_faire = encore;
         while !a_faire.is_empty() {
             let mut lot = Vec::new();
             let mut poids = 0;
@@ -563,6 +578,9 @@ impl Client<'_> {
             verifier_nom(src)?;
         }
         let empreinte = enveloppe::preparer(&album)?.empreinte;
+        // Une photo que l'album ne cite pas n'a rien à faire dans le dossier.
+        let citees = enveloppe::citees(&album);
+        album.photos.retain(|src, _| citees.contains(src));
         let mut recu = Recu {
             version: v.version,
             ..Recu::default()
@@ -591,9 +609,11 @@ impl Client<'_> {
     ) -> Res<BTreeMap<String, String>> {
         let mut noms = BTreeMap::new();
         let mut a_prendre: Vec<(String, String)> = Vec::new();
+        // `A.jpg` et `a.jpg` sont un seul fichier sur Mac et sous Windows.
+        let mut pris: BTreeSet<String> = BTreeSet::new();
         for (src, sha) in photos {
             suivi.verifier()?;
-            let nom = match placer(racine, src, sha)? {
+            let nom = match placer(racine, src, sha, &pris)? {
                 Sort::Deja(n) => n,
                 Sort::APoser(n) => {
                     // La même photo est peut-être ici sous un autre nom.
@@ -605,6 +625,7 @@ impl Client<'_> {
                     match jumelle {
                         Some(p) => {
                             let tmp = partiel(racine, sha);
+                            let _ = fs::remove_file(&tmp);
                             fs::copy(&p, &tmp).map_err(local)?;
                             let o = installer(racine, &tmp, &n, sha)?;
                             recu.posees.push((n.clone(), o));
@@ -614,6 +635,7 @@ impl Client<'_> {
                     n
                 }
             };
+            pris.insert(nom.to_lowercase());
             if &nom != src {
                 recu.renommees.push((src.clone(), nom.clone()));
                 noms.insert(src.clone(), nom);
@@ -792,7 +814,7 @@ enum Sort {
 
 /// Où va cette photo. Un nom pris par une autre photo, ou qui ne s'écrit pas
 /// partout, en reçoit un tiré de l'empreinte : le même sur chaque appareil.
-fn placer(racine: &Path, src: &str, sha: &str) -> Res<Sort> {
+fn placer(racine: &Path, src: &str, sha: &str, pris: &BTreeSet<String>) -> Res<Sort> {
     let ext = extension(src).unwrap_or_default();
     let secours = || {
         let p = Path::new(src);
@@ -810,6 +832,9 @@ fn placer(racine: &Path, src: &str, sha: &str) -> Res<Sort> {
         vec![sobre]
     };
     for nom in essais {
+        if pris.contains(&nom.to_lowercase()) {
+            continue;
+        }
         let Some(chemin) = sans_lien(racine, &nom)? else {
             continue;
         };
