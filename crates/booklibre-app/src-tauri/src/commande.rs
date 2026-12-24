@@ -978,6 +978,15 @@ mod tests {
             lue(&dir, "a").unwrap().suite(&dir, Utc::now()),
             Some(Suite::Deposer)
         );
+        // Le dépôt du relais est en panne : le fichier y est, rien ne repart.
+        let t = Faux::new(&[(503, json!({"erreur": "fichier", "raison": "copie"}))]);
+        let k = e.comptoir(&dir, &t);
+        k.deposer("a", &|_, _| {}).unwrap();
+        assert_eq!(k.payer("a", false, jamais), Err("depot_en_panne".into()));
+        assert_eq!(
+            lue(&dir, "a").unwrap().suite(&dir, Utc::now()),
+            Some(Suite::Page)
+        );
         // Un envoi en vol n'en laisse pas partir un second.
         let _vol = e.envois.prendre("a").unwrap();
         assert_eq!(k.deposer("a", &|_, _| {}), Err("envoi_en_cours".into()));

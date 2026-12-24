@@ -625,7 +625,7 @@ pub enum Page {
     /// 409 `page_deja_ouverte` : en ouvrir une autre laisserait les deux
     /// payables jusqu'à `expire`.
     DejaOuverte { expire: Option<String> },
-    /// 422 ou 503 `fichier` : le PDF est à redéposer.
+    /// 422 `fichier` : le PDF est à redéposer.
     Fichier,
 }
 
@@ -927,7 +927,13 @@ impl Relais<'_> {
             (409, "page_deja_ouverte") => Ok(Page::DejaOuverte {
                 expire: champ(&texte, "expire"),
             }),
-            (422 | 503, "fichier") => Ok(Page::Fichier),
+            (422, "fichier") => Ok(Page::Fichier),
+            // Une panne de notre dépôt : le PDF y est toujours, on redemande
+            // la page plus tard sans rien renvoyer.
+            (503, "fichier") => Err(Erreur::Relais {
+                statut,
+                erreur: "depot_en_panne".into(),
+            }),
             _ => Self::verdict(Ok((statut, texte)), Some(secret))
                 .and(Err(Erreur::Reponse(format!("page : statut {statut}")))),
         }
@@ -1665,7 +1671,7 @@ mod tests {
             })
         );
         assert_eq!(page(), Ok(Page::Fichier));
-        assert_eq!(page(), Ok(Page::Fichier));
+        assert_eq!(page().unwrap_err().code(), Some("depot_en_panne"));
         assert_eq!(page().unwrap_err().code(), Some("essais_epuises"));
         assert_eq!(page().unwrap_err().code(), Some("peecho_indisponible"));
         assert!(matches!(page(), Err(Erreur::Reponse(_))));

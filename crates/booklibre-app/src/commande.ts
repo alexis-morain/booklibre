@@ -313,6 +313,7 @@ const ERREURS: Record<string, Cle> = {
   indisponible: "commande.err.indisponible",
   peecho: "commande.err.indisponible",
   peecho_indisponible: "commande.err.indisponible",
+  depot_en_panne: "commande.err.indisponible",
   trop_de_demandes: "commande.err.demandes",
   livre: "commande.err.ferme",
   livre_ferme: "commande.err.ferme",
