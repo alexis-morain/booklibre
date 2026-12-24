@@ -1,6 +1,6 @@
 # Booklibre (ex-Colophon), pilote technique
 
-Logiciel libre d'albums photo : un dossier en entrée, composition automatique, tout modifiable, PDF prêt à imprimer. Tauri 2 (Rust et React), GPL-3.0. **App en production, avec des commandes papier payées.**
+Logiciel libre d'albums photo : un dossier en entrée, composition automatique, tout modifiable, PDF prêt à imprimer. Tauri 2 (Rust et React), GPL-3.0.
 
 Ce fichier porte les règles qui valent partout. Le détail de chaque sous-système est dans `docs/` : **ouvre le fichier de la table avant de toucher au code qu'il couvre, ou de le relire**. Une session cloud n'a que ce dépôt, et il suffit pour coder. La gestion (cap, publication, fournisseurs, arbitrages) vit hors dépôt : `~/Documents/08_IA/02_Outputs/Booklibre/CLAUDE.md`.
 
