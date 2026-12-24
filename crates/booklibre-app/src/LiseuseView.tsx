@@ -14,6 +14,7 @@ import { barreEtat, orientationLibre } from "./bridge";
 import { t } from "./i18n";
 import { pagesDuLivre } from "./envoi";
 import {
+  Calme,
   ECHELLE_DOUBLE,
   ECHELLE_MAX,
   SANS_ZOOM,
@@ -28,7 +29,8 @@ import {
   zoomerSur,
 } from "./liseuse";
 import type { Lieu, Zoom } from "./liseuse";
-import { rasteriser } from "./raster";
+import { rasteriser, rasterPret } from "./raster";
+import type { Raster } from "./raster";
 import { legendeImprimee } from "./scene";
 
 type Profil = Parameters<typeof coverSheet>[1];
@@ -41,6 +43,9 @@ const DOUBLE_MS = 280;
 /** La netteté rendue sous un zoom ; au-delà, la mémoire coûte plus que l'œil
  *  n'y gagne. */
 const NETTETE_MAX = 2.5;
+/** L'écran a trois points par point ; la page à plat se tire à deux, la page
+ *  agrandie à trois. */
+const DENSITE_ZOOM = 3;
 /** Plus de traits que cela ne se distinguent plus sur la largeur d'un iPhone. */
 const TRAITS_MAX = 60;
 
@@ -84,14 +89,19 @@ function Feuille({
   quoi,
   page,
   largeurDuPdf,
+  densite,
   decoupe,
+  calme,
 }: {
   cle: number;
   quoi: "album" | "couverture";
   page: number;
   /** La largeur CSS à tirer pour la page entière du PDF. */
   largeurDuPdf: number;
+  densite?: number;
   decoupe: Decoupe;
+  /** Dessiner bloque l'image suivante : on attend que la page ne bouge plus. */
+  calme: Calme;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [panne, setPanne] = useState(false);
@@ -99,22 +109,31 @@ function Feuille({
   useEffect(() => {
     let vivant = true;
     const canvas = ref.current;
-    rasteriser(quoi, page, cle, largeurDuPdf).then(
-      (r) => {
-        const ctx = canvas?.getContext("2d");
-        if (!vivant || !canvas || !ctx) return;
-        const p = partDe(r.source, { x, y, w, h });
-        canvas.width = p.sw;
-        canvas.height = p.sh;
-        ctx.drawImage(r.source, p.sx, p.sy, p.sw, p.sh, 0, 0, p.sw, p.sh);
-        setPanne(false);
-      },
-      () => vivant && setPanne(true),
-    );
+    const montrer = (r: Raster) => {
+      const ctx = canvas?.getContext("2d");
+      if (!vivant || !canvas || !ctx) return;
+      const p = partDe(r.source, { x, y, w, h });
+      canvas.width = p.sw;
+      canvas.height = p.sh;
+      ctx.drawImage(r.source, p.sx, p.sy, p.sw, p.sh, 0, 0, p.sw, p.sh);
+      setPanne(false);
+    };
+    const pret = rasterPret(quoi, page, cle, largeurDuPdf, densite);
+    if (pret) montrer(pret);
+    else {
+      const pause = calme.patience();
+      pause()
+        // Une page déjà quittée ne se dessine pas.
+        .then(() => (vivant ? rasteriser(quoi, page, cle, largeurDuPdf, { densite, pause }) : null))
+        .then(
+          (r) => r && montrer(r),
+          () => vivant && setPanne(true),
+        );
+    }
     return () => {
       vivant = false;
     };
-  }, [quoi, page, cle, largeurDuPdf, x, y, w, h]);
+  }, [quoi, page, cle, largeurDuPdf, densite, calme, x, y, w, h]);
   // WebKit garde les pixels d'un canvas retiré jusqu'au ramasse-miettes : on
   // les lui rend tout de suite.
   useEffect(() => {
@@ -152,6 +171,7 @@ export function Liseuse({
   erreur,
   onFermer,
   onLieu,
+  onRetoucher,
 }: {
   album: Album;
   /** La clé du rendu, `null` tant que le PDF se prépare. */
@@ -164,6 +184,7 @@ export function Liseuse({
   erreur?: ReactNode;
   onFermer: () => void;
   onLieu: (l: Lieu) => void;
+  onRetoucher?: (l: Lieu) => void;
 }) {
   const [debout, setDebout] = useState(
     () => window.matchMedia("(orientation: portrait)").matches,
@@ -261,12 +282,14 @@ export function Liseuse({
     }
   }, []);
 
+  const [calme] = useState(() => new Calme());
   const poser = useCallback(() => {
+    if (doigts.current.size === 0) calme.reposer();
     const { rang: r, l } = vif.current;
     setFenetre([r - 1, r + 1]);
     setNettete(Math.min(NETTETE_MAX, Math.max(1, Math.ceil(valeurs.current.e * 2) / 2)));
     if (l > 0 && !ressorts.current.pos) valeurs.current.pos = r * l;
-  }, []);
+  }, [calme]);
 
   const lancer = useCallback(
     (buts: Partial<Valeurs>, vitesses: Partial<Valeurs> = {}) => {
@@ -283,6 +306,7 @@ export function Liseuse({
         poser();
         return;
       }
+      calme.bouger();
       cancelAnimationFrame(image.current);
       let avant = performance.now();
       const pas = (maintenant: number) => {
@@ -309,7 +333,7 @@ export function Liseuse({
       };
       image.current = requestAnimationFrame(pas);
     },
-    [peindre, poser],
+    [calme, peindre, poser],
   );
   useEffect(() => () => cancelAnimationFrame(image.current), []);
 
@@ -419,6 +443,7 @@ export function Liseuse({
     doigts.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     // Un doigt posé arrête tout : la page en vol se rattrape.
     arreter();
+    calme.bouger();
     if (doigts.current.size === 2) {
       valeurs.current.pos = vif.current.rang * taille.l;
       clearTimeout(seulToucher.current);
@@ -619,7 +644,9 @@ export function Liseuse({
               quoi={estCouverture ? "couverture" : "album"}
               page={estCouverture ? 1 : v.planche + 1}
               largeurDuPdf={Math.round((dim.l * net) / rendue.w)}
+              densite={net > 1 ? DENSITE_ZOOM : undefined}
               decoupe={rendue}
+              calme={calme}
             />
           ) : (
             estCouverture && (
@@ -677,6 +704,11 @@ export function Liseuse({
             </>
           )}
         </h1>
+        {onRetoucher && lieu.planche >= 0 && lieu.planche < album.spreads.length && (
+          <button className="iphone-nav-bouton liseuse-retoucher" onClick={() => onRetoucher(lieu)}>
+            {t("retouche.entrer")}
+          </button>
+        )}
       </header>
       {erreur}
       <div

@@ -7463,7 +7463,22 @@ html.iphone {
   font-size: 0.88rem;
 }
 .iphone-corps > .fault {
-  margin-bottom: 16px;
+  margin: 0 0 16px;
+  font-size: 0.88rem;
+}
+.iphone-corps > .fault button {
+  color: var(--ink);
+  font-weight: 600;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: inherit;
+}
+.iphone-corps > .fault .fault-detail summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: inherit;
 }
 .iphone-panne {
   background: var(--error-tint);
@@ -8387,6 +8402,516 @@ html.iphone {
   }
   .iphone-rang:not(.honneur) .iphone-couv {
     display: none;
+  }
+}
+
+/* La retouche au doigt (i4b, maquettes 4a à 4e et 6b) ---------------------- */
+.iphone-second {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 8px 16px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+  color: var(--ink);
+  font-weight: 600;
+}
+.liseuse-haut > .liseuse-retoucher {
+  justify-self: end;
+}
+.couchee .liseuse-retoucher {
+  position: absolute;
+  /* Le coin du bas : à côté du livre, le mot est plus large que la colonne. */
+  position: fixed;
+  bottom: 0;
+  left: calc(var(--marge-g) - 12px);
+  font-size: min(0.88rem, 15px);
+}
+@container (max-width: 15.8rem) {
+  /* Fermer et Retoucher en haut, le numéro sous eux, entier. */
+  .liseuse:not(.couchee) .liseuse-haut:has(.liseuse-retoucher) > .liseuse-ou {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  .liseuse:not(.couchee) .liseuse-retoucher {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}
+.iphone-retouche {
+  height: 100%;
+}
+.iphone-retouche button:disabled {
+  opacity: 0.4;
+}
+.iphone-nav-pas {
+  grid-column: 1 / 3;
+  display: flex;
+  justify-self: start;
+}
+.iphone-nav-pas .iphone-nav-bouton {
+  gap: 4px;
+  padding: 0 8px 0 12px;
+  font-size: min(1rem, 5.4cqw);
+}
+.iphone-nav-pas svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.iphone-nav-ok {
+  color: var(--link);
+  font-weight: 600;
+}
+.iphone-retouche-titre {
+  margin: 4px 0 12px;
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  outline: none;
+}
+.iphone-ecran .iphone-consigne {
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+/* La planche prend toute la largeur de l'écran, sur un gris qui la détache. */
+.iphone-retouche-table {
+  margin: 0 calc(-1 * var(--marge-d)) 16px calc(-1 * var(--marge-g));
+  padding: 16px 8px;
+  background: var(--wash);
+}
+.iphone-retouche-planche {
+  position: relative;
+  background: var(--paper);
+  box-shadow: var(--shadow-card, 0 1px 4px rgb(var(--ink-rgb) / 0.18));
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.iphone-retouche-planche canvas {
+  display: block;
+}
+.iphone-retouche-pli {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 1px;
+  background: rgb(var(--ink-rgb) / 0.16);
+  pointer-events: none;
+}
+.iphone-retouche-case {
+  position: absolute;
+  padding: 0;
+  border-radius: 0;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.iphone-retouche-case.choisie {
+  z-index: 1;
+  box-shadow:
+    0 0 0 3px var(--link),
+    0 0 0 4px var(--paper);
+}
+.cibles .iphone-retouche-case:not(.choisie),
+.iphone-retouche-case.survolee {
+  z-index: 1;
+  outline: 3px dashed var(--link);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 3px var(--paper);
+}
+.iphone-retouche-vol {
+  position: absolute;
+  z-index: 2;
+  object-fit: cover;
+  opacity: 0.8;
+  pointer-events: none;
+  box-shadow: var(--shadow-float);
+}
+.iphone-lignes {
+  margin: 0;
+}
+.iphone-lignes > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.iphone-lignes dt {
+  flex: none;
+  color: var(--ink-muted);
+}
+.iphone-lignes dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.iphone-lignes .tag {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.88rem;
+  text-align: left;
+  white-space: normal;
+}
+.iphone-voisines {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+  border-top: 1px solid var(--line);
+}
+.iphone-voisines button {
+  text-align: start;
+  padding-inline: 0;
+  min-height: 44px;
+  color: var(--link);
+}
+/* Le bandeau est au-dessus de la barre d'outils, jamais dessus. */
+.iphone-retouche .iphone-bas {
+  gap: 0;
+  padding: 0 0 var(--sur-bas);
+}
+/* Sous une feuille, collé à son bas, d'un bord à l'autre. */
+.iphone-feuille .iphone-bandeau {
+  --creux: calc(16px + var(--sur-bas));
+  position: sticky;
+  bottom: calc(-1 * var(--creux));
+  margin: 12px calc(-1 * var(--marge-d)) calc(-1 * var(--creux)) calc(-1 * var(--marge-g));
+}
+.iphone-feuille .iphone-bandeau-corps {
+  padding-bottom: calc(4px + var(--sur-bas));
+}
+.iphone-bandeau-corps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  min-height: 44px;
+  padding: 4px var(--marge-d) 4px var(--marge-g);
+  background: var(--ink);
+  color: var(--ground);
+}
+.iphone-bandeau-corps button {
+  min-width: 44px;
+  min-height: 44px;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.iphone-outils {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 4px 8px;
+}
+.iphone-outils button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 2px;
+  border-radius: var(--r-ctl);
+  font-size: min(0.75rem, 4.2cqw);
+  line-height: 1.2;
+}
+.iphone-outils button.actif {
+  background: var(--wash);
+  color: var(--link);
+  font-weight: 600;
+}
+.iphone-ruban {
+  display: flex;
+  gap: 12px;
+  margin: 0 calc(-1 * var(--marge-d)) 0 calc(-1 * var(--marge-g));
+  padding: 4px var(--marge-d) 8px var(--marge-g);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  list-style: none;
+}
+.iphone-ruban li {
+  flex: none;
+  width: 128px;
+  container-type: inline-size;
+}
+.iphone-ruban button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  text-align: center;
+  font-size: 0.88rem;
+}
+.iphone-ruban .mini-spread {
+  width: 100%;
+  margin-bottom: 4px;
+}
+.iphone-ruban button[aria-current] .mini-spread {
+  box-shadow: 0 0 0 3px var(--link);
+}
+.iphone-ruban button[aria-current] {
+  font-weight: 700;
+}
+/* Les feuilles : à mi-hauteur, la planche au-dessus reste en vue. */
+.iphone-feuille-fond {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  container-type: inline-size;
+}
+.raccourcis-panel.iphone-feuille {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 52%;
+  padding: 0 var(--marge-d) calc(16px + var(--sur-bas)) var(--marge-g);
+  border-top: 1px solid var(--line);
+  border-radius: 12px 12px 0 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.iphone-feuille .raccourcis-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 0;
+  background: var(--ground);
+}
+.iphone-feuille .raccourcis-head h2 {
+  min-width: 0;
+  font-size: min(1rem, 28px);
+  overflow-wrap: anywhere;
+}
+.iphone-feuille .raccourcis-head button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: min(1rem, 28px);
+}
+.iphone-feuille p {
+  margin: 0 0 12px;
+}
+.iphone-menu {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iphone-menu li {
+  border-top: 1px solid var(--line);
+}
+.iphone-menu button {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 0;
+  text-align: left;
+  color: var(--ink);
+}
+.iphone-menu small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+}
+.iphone-dispositions,
+.iphone-reserve {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iphone-dispositions button,
+.iphone-reserve button {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  text-align: left;
+  font-size: 0.88rem;
+}
+.iphone-dispositions button.prise {
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 2px var(--link);
+  font-weight: 700;
+}
+.iphone-dispositions svg {
+  display: block;
+  width: 100%;
+}
+.iphone-dispositions .feuille {
+  fill: var(--wash);
+}
+.iphone-dispositions .pli {
+  stroke: var(--ink-muted);
+  stroke-width: 1;
+}
+.iphone-dispositions .photo {
+  fill: var(--ink-muted);
+}
+.iphone-reserve img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  background: var(--wash);
+}
+/* Recadrer : toujours sombre, la case ne bouge pas. */
+.iphone-recadrage {
+  height: 100%;
+  outline: none;
+  --ground: #16181b;
+  --ink: #f4f4f2;
+  --ink-rgb: 244 244 242;
+  --ink-muted: #b9bcc0;
+  --line: #3a3e44;
+  --link: #f4f4f2;
+}
+.iphone-recadrage .iphone-corps {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.iphone-recadrage-scene {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.iphone-recadrage-case {
+  position: relative;
+}
+.iphone-recadrage-case img {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+.iphone-recadrage-case .dehors {
+  opacity: 0.3;
+}
+.iphone-recadrage-case .dedans {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.iphone-recadrage-case .tiers {
+  position: absolute;
+  inset: 0;
+  outline: 2px solid #fff;
+  background:
+    linear-gradient(90deg, transparent calc(100% - 1px), rgb(255 255 255 / 0.5) 0) 0 0 / 33.33% 100%,
+    linear-gradient(transparent calc(100% - 1px), rgb(255 255 255 / 0.5) 0) 0 0 / 100% 33.33%;
+  pointer-events: none;
+}
+.iphone-recadrage-zoom {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.iphone-recadrage-case:has(:focus-visible) .tiers {
+  outline: 4px solid #fff;
+}
+/* Les pas pour qui ne glisse pas : lus par VoiceOver, vus au clavier. */
+.iphone-recadrage-pas {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.iphone-recadrage-pas:has(:focus-visible) {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+.iphone-recadrage-pas button {
+  min-height: 44px;
+  padding: 0 12px;
+}
+.iphone-recadrage-bas p {
+  margin: 0 0 12px;
+  text-align: center;
+}
+/* Trois mots sur une ligne : la barre plafonne, comme celle d'iOS. */
+.iphone-recadrage .iphone-nav {
+  font-size: min(1rem, 24px);
+}
+.iphone-recadrage-boutons {
+  display: flex;
+  gap: 12px;
+}
+.iphone-recadrage-boutons button {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #7b8087;
+  border-radius: var(--r-ctl);
+}
+/* AX1 et au-delà. */
+@container (max-width: 15.8rem) {
+  /* La photo d'abord : l'aide et les boutons défilent sous elle. */
+  .iphone-recadrage .iphone-bas {
+    max-height: 48%;
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
+  .iphone-recadrage-bas {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 12px;
+  }
+  .iphone-recadrage-bas p {
+    margin: 0;
+  }
+  /* En colonne, un bouton garde la hauteur de ses deux lignes. */
+  .iphone-recadrage-boutons button {
+    flex: none;
+  }
+  .iphone-lignes > div,
+  .iphone-recadrage-boutons {
+    flex-direction: column;
+  }
+  .iphone-lignes dd {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .raccourcis-panel.iphone-feuille {
+    max-height: calc(100% - var(--sur-haut));
+  }
+  .iphone-dispositions,
+  .iphone-reserve {
+    grid-template-columns: 1fr;
   }
 }
 
