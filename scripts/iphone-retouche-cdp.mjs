@@ -27,10 +27,8 @@ const cases = `document.querySelectorAll(".iphone-retouche-case")`;
 const photo = (i) => `${cases}[${i}]`;
 const pasDe = () =>
   lire(`[...document.querySelectorAll(".iphone-nav-pas button")].map(b=>b.disabled?null:b.getAttribute("aria-label"))`);
-const srcs = (i) =>
-  lire(`fetch("/__dev/album.json").then(r=>r.json()).then(a=>a.spreads[${i}].slots.map(s=>s.src))`).catch(
-    (e) => String(e),
-  );
+/** Ce que l'écran montre : le nombre de photos et leurs vignettes. */
+const vues = () => lire(`${q(".iphone-lignes")}?.innerText ?? ""`);
 const ici = () => lire(`JSON.parse(sessionStorage.getItem("iphone.retouche")||"null")?.endroit`);
 const bandeau = () => lire(`${q(".iphone-bandeau-corps > span")}?.textContent ?? null`);
 const deborde = () =>
@@ -138,7 +136,8 @@ await toucher(bouton("Fermer"));
 juge("l'appui long ouvre le menu", await lire(`!!${q(".iphone-menu")}`));
 await voir("10 menu");
 await toucher(bouton("Remplacer…"));
-await attendre(1200);
+await jusqua(`!!${q(".iphone-reserve button")}`, "les photos disponibles");
+await attendre(1500);
 await voir("11 remplacer");
 if (await lire(`!!${q(".iphone-reserve button")}`)) {
   await toucher(q(".iphone-reserve button"));
@@ -160,14 +159,19 @@ if (!(await ici()).cell && (await ici()).cell !== 0) await toucher(photo(0));
 }
 
 // ---- la page tuée ----------------------------------------------------------
+const lignes = await vues();
 await toucher(bouton("Permuter"));
 const avantMort = await ici();
-await attendre(1800);
+await attendre(4000);
+await lire(`window.vieille=1`);
 await cdp("Page.reload");
+await jusqua(`!window.vieille`, "une page neuve");
 await jusqua(`!!${q(".iphone-retouche-planche canvas")}`, "la retouche reprise");
 juge("la planche et l'outil reviennent", JSON.stringify(await ici()) === JSON.stringify(avantMort), [avantMort, await ici()]);
 await voir("13 reprise");
 await toucher(bouton("Arrêter"));
+await attendre(1500);
+juge("aucun geste terminé perdu", (await vues()).slice(0, 60) === lignes.slice(0, 60), [lignes, await vues()]);
 
 await toucher(bouton("Plus"));
 const retirer = `[...document.querySelectorAll(".iphone-menu button")].find(b=>b.textContent.startsWith("Retirer"))`;

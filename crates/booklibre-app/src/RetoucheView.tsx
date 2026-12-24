@@ -36,7 +36,7 @@ import {
   templateChoices,
 } from "./edits";
 import { faceObjetManque, familleObjet, measureMm, substituer } from "./font";
-import { choixOfferts, styleCarnetDe, type Choix } from "./gabarit";
+import { choixOfferts, cleDeForme, faceFor, formeDe, styleCarnetDe, type Choix } from "./gabarit";
 import { langue, t } from "./i18n";
 import { IcoAnnuler, IcoRetablir } from "./icons";
 import { corpsDuTexte, Ecran } from "./IphoneView";
@@ -134,7 +134,9 @@ export function RetoucheView({
       return false;
     }
     onGeste(pas, edit);
-    dire(t(`retouche.fait.${pas}`), true);
+    // Une planche vidée s'en va : la suivante prend son numéro, il faut le dire.
+    const partie = apres.spreads.length < album.spreads.length;
+    dire(t(`retouche.fait.${pas}`) + (partie ? ` ${t("retouche.planche.partie")}` : ""), true);
     aller(suite);
     return true;
   };
@@ -364,8 +366,8 @@ export function RetoucheView({
             planche={planche}
             styleDuTheme={styleDuTheme}
             onChoisir={(c) => {
-              if (c.template === spread.template) return;
-              faire("disposition", (a) => changeTemplate(a, planche, c.template), {});
+              if (estLaSienne(c, spread.template)) return;
+              faire("disposition", (a) => changeTemplate(a, planche, faceFor(c.template, planche)), {});
             }}
           />
         </Feuille>
@@ -404,7 +406,11 @@ export function RetoucheView({
                     }}
                   >
                     {t("retouche.deplacer", { n: vers + 1 })}
-                    {bloque && <small>{t(`retouche.bloque.${bloque}`)}</small>}
+                    {bloque ? (
+                      <small>{t(`retouche.bloque.${bloque}`)}</small>
+                    ) : (
+                      spread.slots.length === 1 && <small>{t("retouche.retirer.planche")}</small>
+                    )}
                   </button>
                 </li>
               );
@@ -419,7 +425,10 @@ export function RetoucheView({
                 }
               >
                 {t("retouche.retirer")}
-                <small>{t("retouche.retirer.note")}</small>
+                <small>
+                  {t("retouche.retirer.note")}
+                  {spread.slots.length === 1 && ` ${t("retouche.retirer.planche")}`}
+                </small>
               </button>
             </li>
           </ul>
@@ -461,6 +470,32 @@ function TitrePlanche({ n }: { n: number }) {
       {t("iphone.planche", { n })}
     </h1>
   );
+}
+
+/** Un appui long ou un glissement finit par un clic, là où le doigt se lève :
+ *  sur la feuille que l'appui vient d'ouvrir, il la refermerait. Il ne va
+ *  nulle part. Le toucher suivant, lui, compte. */
+let oublierLeClic: (() => void) | null = null;
+function avalerLeClic() {
+  oublierLeClic?.();
+  const clic = (ev: Event) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    fin();
+  };
+  const leve = () => window.setTimeout(fin, 300);
+  const fin = () => {
+    window.removeEventListener("click", clic, true);
+    window.removeEventListener("pointerdown", fin, true);
+    window.removeEventListener("pointerup", leve, true);
+    window.removeEventListener("pointercancel", leve, true);
+    if (oublierLeClic === fin) oublierLeClic = null;
+  };
+  oublierLeClic = fin;
+  window.addEventListener("click", clic, true);
+  window.addEventListener("pointerdown", fin, true);
+  window.addEventListener("pointerup", leve, true);
+  window.addEventListener("pointercancel", leve, true);
 }
 
 /** La planche entière, dessinée par le rendu de l'éditeur, et un bouton par
@@ -517,8 +552,6 @@ function Planche({
 
   // ---- toucher, tenir, glisser ----
   const geste = useRef<{ id: number; de: number; x: number; y: number; appui: number } | null>(null);
-  /** Un appui long ou un glissement finit par un clic, qui ne doit rien faire. */
-  const consomme = useRef(false);
   const [vol, setVol] = useState<{ de: number; dx: number; dy: number; sur: number | null } | null>(
     null,
   );
@@ -553,10 +586,9 @@ function Planche({
     // Un second doigt : ce n'est plus un toucher.
     if (geste.current) {
       lacher();
-      consomme.current = true;
+      avalerLeClic();
       return;
     }
-    consomme.current = false;
     ev.currentTarget.setPointerCapture(ev.pointerId);
     geste.current = {
       id: ev.pointerId,
@@ -565,7 +597,7 @@ function Planche({
       y: ev.clientY,
       appui: window.setTimeout(() => {
         if (!onMenu || !geste.current) return;
-        consomme.current = true;
+        avalerLeClic();
         lacher();
         onMenu(i);
       }, APPUI_MS),
@@ -578,7 +610,7 @@ function Planche({
     const dy = ev.clientY - g.y;
     if (!vol && Math.hypot(dx, dy) < SEUIL) return;
     window.clearTimeout(g.appui);
-    consomme.current = true;
+    if (!vol) avalerLeClic();
     if (!onGlisser) return;
     const sur = caseSous(ev.clientX, ev.clientY);
     setVol({ de: g.de, dx, dy, sur: sur === g.de ? null : sur });
@@ -633,13 +665,7 @@ function Planche({
               onPointerUp={leverDoigt}
               onPointerCancel={lacher}
               onContextMenu={(ev) => ev.preventDefault()}
-              onClick={() => {
-                if (consomme.current) {
-                  consomme.current = false;
-                  return;
-                }
-                onChoisir(i);
-              }}
+              onClick={() => onChoisir(i)}
             />
           );
         })}
@@ -708,6 +734,13 @@ function Ruban({
       ))}
     </ul>
   );
+}
+
+/** `c` est-elle la disposition de la planche ? Le recto et son verso sont une
+ *  seule entrée : on compare la forme, pas le nom du gabarit. */
+function estLaSienne(c: Choix, template: string): boolean {
+  const f = formeDe(template);
+  return f ? c.cle === cleDeForme(f) : c.template === template;
 }
 
 /** Les dispositions qui tiennent les photos de la planche, ni plus ni moins. */
@@ -779,7 +812,8 @@ function Dispositions({
       {choix.length <= 1 && <p>{t("retouche.disposition.seule")}</p>}
       <ul className="iphone-dispositions">
         {choix.map((c) => {
-          const prise = c.template === spread.template;
+          const prise = estLaSienne(c, spread.template);
+          const face = prise ? spread.template : faceFor(c.template, planche);
           return (
             <li key={c.cle}>
               <button
@@ -790,8 +824,8 @@ function Dispositions({
                 <svg viewBox={`0 0 ${geom.w} ${geom.h}`} aria-hidden="true">
                   <rect className="feuille" width={geom.w} height={geom.h} />
                   <path className="pli" d={`M ${geom.w / 2} 0 V ${geom.h}`} />
-                  {slotsFor(c.template, n, geom).map((r, i) => {
-                    const a = carnetsFor(c.template, n, geom)[i]?.angle ?? 0;
+                  {slotsFor(face, n, geom).map((r, i) => {
+                    const a = carnetsFor(face, n, geom)[i]?.angle ?? 0;
                     return (
                       <rect
                         key={i}
@@ -900,7 +934,7 @@ function Lignes({
   const slot = cell === null ? undefined : spread.slots[cell];
   const chapitre = chapitreDe(chapitres(album), planche);
   const disposition = useDispositions(album, planche, styleDuTheme)?.find(
-    (c) => c.template === spread.template,
+    (c) => estLaSienne(c, spread.template),
   );
   const [fiche, setFiche] = useState<{ src: string; f: FichePhoto } | null>(null);
   const src = slot?.src;

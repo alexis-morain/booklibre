@@ -573,6 +573,13 @@ export default function App() {
   useEffect(() => {
     if (album) ecrivain.planifier(album);
   }, [album, ecrivain]);
+  // iOS tue une app cachée sans prévenir : la dernière seconde s'écrit avant.
+  useEffect(() => {
+    if (!surIphone) return;
+    const cache = () => document.hidden && void ecrivain.maintenant();
+    document.addEventListener("visibilitychange", cache);
+    return () => document.removeEventListener("visibilitychange", cache);
+  }, [ecrivain]);
 
   // Le dump courant suit la page de l'album, pas seulement celle de son
   // ouverture. Un ⌘Z sur une bascule ramène l'ancien format sous un dump

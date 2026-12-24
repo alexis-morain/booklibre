@@ -60,6 +60,9 @@ let surRequete = () => {};
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
   if (m.method === "Fetch.requestPaused") surRequete(m.params);
+  // « Quitter la page ? » : iOS ne le demande pas, il tue.
+  if (m.method === "Page.javascriptDialogOpening")
+    void cdp("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
   const p = enCours.get(m.id);
   if (!p) return;
   enCours.delete(m.id);
@@ -75,7 +78,7 @@ export const cdp = (method, params = {}) =>
     const id = ++suite;
     enCours.set(id, { res, rej });
     ws.send(JSON.stringify({ id, method, params }));
-    setTimeout(() => enCours.delete(id) && rej(new Error(method + " : 30 s")), 30000);
+    setTimeout(() => enCours.delete(id) && rej(new Error(method + " : 30 s " + JSON.stringify(params).slice(0, 300))), 30000);
   });
 export const lire = async (expression) => {
   const r = await cdp("Runtime.evaluate", {
