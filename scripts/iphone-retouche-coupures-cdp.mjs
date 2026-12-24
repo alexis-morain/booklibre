@@ -62,10 +62,12 @@ try {
   juge("ce qui part se dit avant", (await lire(`${entree("Retirer")}.textContent`)).includes("2 photos partent"), await lire(`${entree("Retirer")}.textContent`));
   await capturer("2 six");
   await toucher(bouton("Fermer"));
-  await lire(`void(window.zoneDuBas=${q(".iphone-bas [role=status]")})`);
+  // VoiceOver tait une zone d'annonce née remplie : on note ce que dit celle-ci.
+  await lire(`void(()=>{window.zone=document.querySelector("[role=status]");window.dits=[];
+    new MutationObserver(l=>l.forEach(m=>m.addedNodes.forEach(n=>window.dits.push(n.textContent)))).observe(window.zone,{childList:true})})()`);
   await toucher(bouton("Plus"));
   await toucher(entree("Retirer"));
-  juge("la zone annoncée est restée montée", await lire(`!!window.zoneDuBas?.isConnected && window.zoneDuBas.textContent.startsWith("2 photos retirées.")`));
+  juge("la zone restée montée le dit", await lire(`window.zone.isConnected && window.dits.join()==="2 photos retirées."`), await lire(`window.dits`));
   juge("et après", (await bandeau()) === "2 photos retirées.", await bandeau());
   juge("il en reste quatre", (await lire(`${cases}.length`)) === 4);
 
@@ -89,7 +91,12 @@ try {
   await activer(bouton("Recadrer"));
   await attendre(500);
   juge("le recadrage prend le focus", (await actif()).includes("iphone-recadrage"), await actif());
-  await toucher(bouton("Annuler"));
+  await lire(`(()=>{const i=${q(".iphone-recadrage input[type=range]")};
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(i,"150");i.dispatchEvent(new Event("input",{bubbles:true}))})()`);
+  await attendre(300);
+  await lire(`void(window.dits=[])`);
+  await toucher(bouton("OK"));
+  juge("le recadrage se dit au retour", await lire(`window.zone.isConnected && window.dits.join()==="Photo recadrée."`), await lire(`window.dits`));
 
   // ---- la disposition se dit sur sa feuille --------------------------------
   while ((await lire(`${cases}.length`)) !== 2) await toucher(bouton("Planche suivante"));
@@ -98,6 +105,11 @@ try {
   await toucher(q(".iphone-dispositions button:not(.prise)"));
   juge("la disposition se dit sur la feuille", (await bandeau()) === "Disposition changée." && !(await muet()), await bandeau());
   await capturer("3 disposition");
+  await lire(`void(window.dits=[])`);
+  await toucher(bouton("Fermer"));
+  juge("et ne se redit pas dessous", await lire(`window.dits.length===0`), await lire(`window.dits`));
+  await toucher(bouton("Disposition"));
+  await toucher(q(".iphone-dispositions button:not(.prise)"));
   await toucher(q(".iphone-bandeau button"));
   juge("annuler laisse la feuille ouverte", await lire(`!!${q(".iphone-dispositions")}`));
   await toucher(bouton("Fermer"));

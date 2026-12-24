@@ -119,6 +119,18 @@ export function RetoucheView({
     return () => window.clearTimeout(m);
   }, [bandeau, tenu]);
 
+  // Sous une feuille, l'écran ne se voit ni ne se lit : le bandeau passe dedans.
+  const feuille = outil === "disposition" || outil === "plus" || outil === "remplacer";
+  // VoiceOver tait une zone née remplie : elle est montée avant, au-dessus de
+  // l'écran et du recadrage, et ne reçoit la phrase qu'ensuite, une seule fois.
+  const [annonce, setAnnonce] = useState<(Bandeau & { dedans: boolean }) | null>(null);
+  useEffect(() => setAnnonce(bandeau && { ...bandeau, dedans: feuille }), [bandeau]);
+  const zone = (dedans: boolean) => (
+    <div role="status" className="sr-seul">
+      {annonce?.dedans === dedans && <span key={annonce.cle}>{annonce.texte}</span>}
+    </div>
+  );
+
   const aller = (suite: Partial<Endroit>) => onEndroit({ ...e, ...suite });
 
   /** Un geste se calcule d'abord : un refus se dit, il ne passe pas inaperçu. */
@@ -213,20 +225,23 @@ export function RetoucheView({
     const r = slotsFor(spread.template, spread.slots.length, geom)[cell];
     if (r) {
       return (
-        <Recadrage
-          key={slot.src}
-          slot={slot}
-          rect={r}
-          onAnnuler={() => aller({ outil: null })}
-          onOk={(k) => {
-            if (
-              !faire("recadrer", (a) => setSlotCrop(a, planche, cell, k.focal, k.zoom), {
-                outil: null,
-              })
-            )
-              aller({ outil: null });
-          }}
-        />
+        <>
+          {zone(false)}
+          <Recadrage
+            key={slot.src}
+            slot={slot}
+            rect={r}
+            onAnnuler={() => aller({ outil: null })}
+            onOk={(k) => {
+              if (
+                !faire("recadrer", (a) => setSlotCrop(a, planche, cell, k.focal, k.zoom), {
+                  outil: null,
+                })
+              )
+                aller({ outil: null });
+            }}
+          />
+        </>
       );
     }
   }
@@ -241,28 +256,25 @@ export function RetoucheView({
   const sansPhoto = spread.slots.length === 0;
   const nomDe = (p: Pas | "autre" | null) => t(`retouche.pas.${p ?? "autre"}`);
 
-  // Sous une feuille, l'écran ne se voit ni ne se lit : le bandeau passe dedans.
-  const feuille = outil === "disposition" || outil === "plus" || outil === "remplacer";
-  // La zone du bas reste montée, vide : VoiceOver tait une zone née remplie.
-  const leBandeau = (ici: boolean) => (
-    <div role="status" className={bandeau && ici ? "iphone-bandeau" : "sr-seul"}>
-      {bandeau && ici && (
-        <span
-          key={bandeau.cle}
-          className="iphone-bandeau-corps"
-          onFocus={() => setTenu(true)}
-          onBlur={() => setTenu(false)}
-        >
-          <span>{bandeau.texte}</span>
-          {bandeau.annulable && passe !== null && (
-            <button onClick={defaire}>{t("retouche.annuler")}</button>
-          )}
-        </span>
-      )}
+  const leBandeau = bandeau && (
+    <div className="iphone-bandeau">
+      <span
+        key={bandeau.cle}
+        className="iphone-bandeau-corps"
+        onFocus={() => setTenu(true)}
+        onBlur={() => setTenu(false)}
+      >
+        <span>{bandeau.texte}</span>
+        {bandeau.annulable && passe !== null && (
+          <button onClick={defaire}>{t("retouche.annuler")}</button>
+        )}
+      </span>
     </div>
   );
 
   return (
+    <>
+      {zone(false)}
     <div className="iphone-retouche" ref={racine}>
       <Ecran
         gauche={
@@ -294,7 +306,7 @@ export function RetoucheView({
         }
         bas={
           <>
-            {leBandeau(!feuille)}
+            {!feuille && leBandeau}
             <div className="iphone-outils" role="toolbar" aria-label={t("retouche.outils")}>
               <OutilBouton
                 nom={t("retouche.permuter")}
@@ -405,7 +417,8 @@ export function RetoucheView({
               faire("disposition", (a) => changeTemplate(a, planche, faceFor(c.template, planche)), {});
             }}
           />
-          {leBandeau(true)}
+          {zone(true)}
+          {leBandeau}
         </Feuille>
       )}
 
@@ -474,7 +487,8 @@ export function RetoucheView({
               </button>
             </li>
           </ul>
-          {leBandeau(true)}
+          {zone(true)}
+          {leBandeau}
         </Feuille>
       )}
 
@@ -495,10 +509,12 @@ export function RetoucheView({
               )
             }
           />
-          {leBandeau(true)}
+          {zone(true)}
+          {leBandeau}
         </Feuille>
       )}
     </div>
+    </>
   );
 }
 

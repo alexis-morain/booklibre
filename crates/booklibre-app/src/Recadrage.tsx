@@ -56,6 +56,9 @@ export function Recadrage({
   const reglage = useRef(0);
   /** Où il en était quand le doigt s'est posé : un geste coupé n'a pas eu lieu. */
   const reglageAvant = useRef(0);
+  /** Un numéro ne resert jamais, même après un geste coupé. */
+  const serie = useRef(0);
+  const avancer = () => (reglage.current = ++serie.current);
   // L'écran en remplace un autre : son titre prend le focus.
   const racine = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -94,7 +97,7 @@ export function Recadrage({
 
   const pousser = (dxMm: number, dyMm: number) => {
     if (!taille) return;
-    reglage.current++;
+    avancer();
     setCadre((c) => {
       const ici = ramener(c, rect, taille.w, taille.h);
       return ramener(glisser(ici, rect, taille.w, taille.h, dxMm, dyMm), rect, taille.w, taille.h);
@@ -147,7 +150,7 @@ export function Recadrage({
   }
 
   const auto = () => {
-    const demande = ++reglage.current;
+    const demande = avancer();
     void detectedFocal(slot.src)
       .catch(() => [0.5, 0.42] as [number, number])
       .then((focal) => {
@@ -189,7 +192,7 @@ export function Recadrage({
             <div className="iphone-recadrage-boutons">
               <button
                 onClick={() => {
-                  reglage.current++;
+                  avancer();
                   setCadre((c) => ({ ...c, focal: [0.5, 0.5] }));
                 }}
               >
@@ -245,7 +248,7 @@ export function Recadrage({
               })}
               onChange={(e) => {
                 const zoom = Number(e.target.value) / 100;
-                reglage.current++;
+                avancer();
                 setCadre((c) => ({ ...c, zoom }));
               }}
             />
