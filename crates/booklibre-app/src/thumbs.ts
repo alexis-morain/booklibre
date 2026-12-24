@@ -4,6 +4,7 @@
 
 import type { Reglage } from "./album";
 import { fetchThumb } from "./bridge";
+import { reduire } from "./petite";
 import { transfert } from "./reglage";
 
 // Sized for the sorting view: a couple of screens of grid cells plus the
@@ -63,11 +64,14 @@ function evict() {
 /** How many large images are ever decoded at the same time. */
 const DE_FRONT = 2;
 const PETITES_MAX = 1000;
+/** Past this, whoever holds a place gives it back: two silent images would
+ *  otherwise leave the whole grid empty. */
+const DELAI_MS = 10_000;
 
 const petites = new Map<string, string>();
 const petitesEnCours = new Map<string, Promise<string>>();
 /** Who waits for a turn, and how far from the screen it stands. */
-const file: { src: string; distance: () => number; tour: () => void }[] = [];
+const file: { src: string; distance: () => number; tour: () => void; non: (e: Error) => void }[] = [];
 let enTrain = 0;
 /** Bumped when another album opens: a late image is then thrown away. */
 let generation = 0;
@@ -76,22 +80,47 @@ let ouvrier: Worker | undefined;
 let numero = 0;
 const attendus = new Map<number, { oui: (b: Blob) => void; non: (e: Error) => void }>();
 
+/** The worker died or went silent: the photograph itself is not to blame. */
+class OuvrierPerdu extends Error {}
+
+/** Stops the worker and frees whoever waits for it; the next image starts
+ *  another one. */
+function arreterOuvrier() {
+  ouvrier?.terminate();
+  ouvrier = undefined;
+  const laisses = [...attendus.values()];
+  attendus.clear();
+  for (const a of laisses) a.non(new OuvrierPerdu("the thumbnail worker stopped"));
+}
+
+function avecDelai<T>(travail: Promise<T>, trop: () => void = () => {}): Promise<T> {
+  return new Promise<T>((oui, non) => {
+    const garde = setTimeout(() => {
+      non(new OuvrierPerdu("the thumbnail took too long"));
+      trop();
+    }, DELAI_MS);
+    travail.then(oui, non).finally(() => clearTimeout(garde));
+  });
+}
+
 /** The reduction, in a worker: nothing of it runs under the finger. */
 function reduireAilleurs(bytes: ArrayBuffer): Promise<Blob> {
   if (!ouvrier) {
-    const w = new Worker(new URL("./petite.worker.ts", import.meta.url), { type: "module" });
+    let w: Worker;
+    try {
+      w = new Worker(new URL("./petite.worker.ts", import.meta.url), { type: "module" });
+    } catch {
+      // No worker here: slower under the finger, but the cell is not empty.
+      return reduire(bytes);
+    }
     w.onmessage = ({ data }: MessageEvent<{ id: number; blob?: Blob; erreur?: string }>) => {
       const attendu = attendus.get(data.id);
       attendus.delete(data.id);
       if (data.blob) attendu?.oui(data.blob);
       else attendu?.non(new Error(data.erreur ?? "empty thumbnail"));
     };
-    // A dead worker answers nobody: free every place, the next one restarts it.
     w.onerror = () => {
-      w.terminate();
-      ouvrier = undefined;
-      for (const a of attendus.values()) a.non(new Error("the thumbnail worker stopped"));
-      attendus.clear();
+      if (ouvrier === w) arreterOuvrier();
     };
     ouvrier = w;
   }
@@ -101,6 +130,21 @@ function reduireAilleurs(bytes: ArrayBuffer): Promise<Blob> {
     attendus.set(id, { oui, non });
     w.postMessage({ id, bytes }, [bytes]);
   });
+}
+
+/** One image, small. A lost worker gets a second chance with a new one: the
+ *  bytes left with the first, so they are read again. */
+async function lireEnPetit(src: string, perimee: () => void): Promise<Blob> {
+  for (let essai = 0; ; essai++) {
+    const bytes = await avecDelai(fetchThumb(src));
+    perimee();
+    try {
+      return await avecDelai(reduireAilleurs(bytes), arreterOuvrier);
+    } catch (e) {
+      perimee();
+      if (essai > 0 || !(e instanceof OuvrierPerdu)) throw e;
+    }
+  }
 }
 
 /** Nearest to the screen first, judged when a place frees up and not when
@@ -140,15 +184,14 @@ export function loadPetite(src: string, distance: () => number = () => 0): Promi
   const perimee = () => {
     if (nee !== generation) throw new Error("another album is open");
   };
-  const job = new Promise<void>((tour) => {
-    file.push({ src, distance, tour });
+  const job = new Promise<void>((tour, non) => {
+    file.push({ src, distance, tour, non });
     // Every image of the screen asks in the same breath: wait for all of them.
     queueMicrotask(avancer);
   })
     .then(async () => {
       try {
-        perimee();
-        const blob = await reduireAilleurs(await fetchThumb(src));
+        const blob = await lireEnPetit(src, perimee);
         perimee();
         const url = URL.createObjectURL(blob);
         petites.set(src, url);
@@ -159,8 +202,11 @@ export function loadPetite(src: string, distance: () => number = () => 0): Promi
         }
         return url;
       } finally {
-        enTrain--;
-        avancer();
+        // The place of a closed album was already given back.
+        if (nee === generation) {
+          enTrain--;
+          avancer();
+        }
       }
     })
     .finally(() => {
@@ -176,6 +222,9 @@ export function resetThumbs() {
   for (const url of petites.values()) URL.revokeObjectURL(url);
   petites.clear();
   petitesEnCours.clear();
+  enTrain = 0;
+  for (const f of file.splice(0)) f.non(new Error("another album is open"));
+  arreterOuvrier();
   for (const url of urls.values()) URL.revokeObjectURL(url);
   urls.clear();
   pending.clear();

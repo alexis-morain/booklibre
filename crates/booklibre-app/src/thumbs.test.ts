@@ -158,6 +158,8 @@ describe("le badge « sombre »", () => {
 describe("les petites vignettes de l'iPhone", () => {
   /** Ce qui a été demandé au disque, dans l'ordre, et de quoi y répondre. */
   let demandes: { src: string; rendre: () => void; rater: () => void }[];
+  /** Combien de réductions le Worker laisse sans réponse. */
+  let muets = 0;
   const demandees = () => demandes.map((d) => d.src);
   const souffler = () => new Promise((r) => setTimeout(r, 0));
 
@@ -178,19 +180,17 @@ describe("les petites vignettes de l'iPhone", () => {
       "Worker",
       class {
         onmessage?: (e: { data: object }) => void;
+        terminate() {}
         postMessage({ id }: { id: number }) {
+          if (muets > 0) return void muets--;
           this.onmessage?.({ data: { id, blob: new Blob(["x"]) } });
         }
       },
     );
   });
-  // La file vit dans le module : on répond à tout, sinon la place reste prise
-  // pour le test suivant.
-  afterEach(async () => {
-    for (let i = 0; i < demandes.length; i++) {
-      demandes[i].rendre();
-      await souffler();
-    }
+  afterEach(() => {
+    muets = 0;
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -204,7 +204,7 @@ describe("les petites vignettes de l'iPhone", () => {
   it("deux de front, la plus proche de l'écran d'abord, là où il est rendu", async () => {
     let ecran = 0;
     // Dans l'ordre où React les monte : ce qui est hors de l'écran compris.
-    ["a", "b", "c", "d", "e"].forEach((s, i) => void loadPetite(s, () => Math.abs(i - ecran)));
+    ["a", "b", "c", "d", "e"].forEach((s, i) => void loadPetite(s, () => Math.abs(i - ecran)).catch(() => {}));
     await souffler();
     expect(demandees()).toEqual(["a", "b"]);
     ecran = 4; // la page a défilé
@@ -215,9 +215,9 @@ describe("les petites vignettes de l'iPhone", () => {
   });
 
   it("une planche démontée passe après celles qui sont à l'écran", async () => {
-    for (const s of ["a", "b"]) void loadPetite(s);
-    void loadPetite("partie", () => Infinity);
-    void loadPetite("là", () => 300);
+    for (const s of ["a", "b"]) void loadPetite(s).catch(() => {});
+    void loadPetite("partie", () => Infinity).catch(() => {});
+    void loadPetite("là", () => 300).catch(() => {});
     await souffler();
     demandes[0].rendre();
     await souffler();
@@ -227,10 +227,10 @@ describe("les petites vignettes de l'iPhone", () => {
   });
 
   it("une planche remontée reprend son rang", async () => {
-    for (const s of ["a", "b"]) void loadPetite(s);
-    void loadPetite("revenue", () => Infinity);
-    void loadPetite("loin", () => 300);
-    void loadPetite("revenue", () => 0);
+    for (const s of ["a", "b"]) void loadPetite(s).catch(() => {});
+    void loadPetite("revenue", () => Infinity).catch(() => {});
+    void loadPetite("loin", () => 300).catch(() => {});
+    void loadPetite("revenue", () => 0).catch(() => {});
     await souffler();
     demandes[0].rendre();
     await souffler();
@@ -248,8 +248,8 @@ describe("les petites vignettes de l'iPhone", () => {
 
   it("une photo illisible laisse la place, et peut se redemander", async () => {
     const a = loadPetite("a");
-    void loadPetite("b");
-    void loadPetite("c");
+    void loadPetite("b").catch(() => {});
+    void loadPetite("c").catch(() => {});
     await souffler();
     demandes[0].rater();
     await expect(a).rejects.toThrow("illisible");
@@ -257,7 +257,7 @@ describe("les petites vignettes de l'iPhone", () => {
     expect(demandees()).toEqual(["a", "b", "c"]);
     demandes[1].rendre();
     await souffler();
-    void loadPetite("a");
+    void loadPetite("a").catch(() => {});
     await souffler();
     expect(demandees()).toEqual(["a", "b", "c", "a"]);
   });
@@ -269,5 +269,47 @@ describe("les petites vignettes de l'iPhone", () => {
     demandes[0].rendre();
     await expect(a).rejects.toThrow();
     expect(cachedPetite("a")).toBeUndefined();
+  });
+
+  it("changer d'album rend les places, même si rien ne répond plus", async () => {
+    const quittees = Promise.allSettled(["a", "b", "c"].map((s) => loadPetite(s)));
+    await souffler();
+    resetThumbs();
+    void loadPetite("d").catch(() => {});
+    void loadPetite("e").catch(() => {});
+    void loadPetite("f").catch(() => {});
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "d", "e"]);
+    // Une réponse en retard ne rend pas une place de plus.
+    demandes[0].rendre();
+    demandes[1].rendre();
+    expect((await quittees).map((q) => q.status)).toEqual(["rejected", "rejected", "rejected"]);
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "d", "e"]);
+  });
+
+  it("une lecture qui ne finit jamais rend sa place", async () => {
+    vi.useFakeTimers();
+    const a = loadPetite("a").catch((e: Error) => e);
+    void loadPetite("b").catch(() => {});
+    void loadPetite("c").catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(demandees()).toEqual(["a", "b"]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await a).toBeInstanceOf(Error);
+    expect(demandees()).toEqual(["a", "b", "c"]);
+  });
+
+  it("un Worker muet est remplacé, et la photo arrive", async () => {
+    vi.useFakeTimers();
+    muets = 1;
+    void loadPetite("a").catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    demandes[0].rendre();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(demandees()).toEqual(["a", "a"]);
+    demandes[1].rendre();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cachedPetite("a")).toMatch(/^blob:/);
   });
 });
