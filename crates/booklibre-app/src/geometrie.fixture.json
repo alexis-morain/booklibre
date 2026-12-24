@@ -15,12 +15,43 @@
     ]
   },
   "bleed_mm": 3.0,
+  "colophon_samples": [
+    [
+      32.2,
+      90.0,
+      216.5,
+      64.8,
+      1.0
+    ],
+    [
+      46.0,
+      90.0,
+      216.5,
+      64.8,
+      1.0
+    ],
+    [
+      32.2,
+      400.0,
+      216.5,
+      64.8,
+      0.49125
+    ],
+    [
+      271.4,
+      20.0,
+      216.5,
+      200.82818301389173,
+      0.6897850548084145
+    ]
+  ],
   "constantes": {
     "back_text_pt_at_210": 10.5,
     "caption_safe": 0.5,
     "caption_size_mm": 3.1750019999999997,
     "colophon_leading_mm": 4.6,
-    "colophon_size_mm": 2.9986129999999998,
+    "colophon_marge_mm": 10.0,
+    "colophon_size_mm": 2.998611111111111,
     "garde_apres_titre_mm": 14.0,
     "garde_ligne_leading_mm": 5.0,
     "garde_ligne_mm": 3.351391,

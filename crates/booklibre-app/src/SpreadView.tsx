@@ -814,12 +814,14 @@ export function SpreadView({
     // et supprimer ce texte »). Deleting its spread takes it away, and so
     // does the Envoi screen.
     const colophon = spread.template === COLOPHON_TEMPLATE;
-    const sizeMm = colophon ? COLOPHON_SIZE_MM : TEXT_SIZE_MM;
+    // Le corps vient de la scène : un colophon trop large y est déjà réduit.
+    const nominalMm = colophon ? COLOPHON_SIZE_MM : TEXT_SIZE_MM;
+    const sizeMm = role.lines[0]?.sizeMm ?? nominalMm;
     const { corpsPx, interlignePx } = blocQuiTient({
       text: spread.text ?? "",
       ancreMm: role.at.y,
       sizeMm,
-      leadingMm: colophon ? COLOPHON_LEADING_MM : TEXT_LEADING_MM,
+      leadingMm: ((colophon ? COLOPHON_LEADING_MM : TEXT_LEADING_MM) * sizeMm) / nominalMm,
       mm,
       plancherPx: colophon ? 11 : 13,
       roomMm,

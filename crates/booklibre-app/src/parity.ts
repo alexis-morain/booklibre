@@ -15,6 +15,7 @@ import {
   boiteDePage,
   captionAnchor,
   CAPTION_SIZE_MM,
+  colophonPose,
   coverSheet,
   surfacePhotoCouverture,
   cropWindow,
@@ -221,6 +222,17 @@ export function geometryProblems(dump: Dump, label: string): string[] {
         problems.push(`${tag} ligne ${i} dy: rust ${dyMm}, ts ${l.dyMm}`);
       }
     });
+  }
+
+  // La pose du colophon : la montée et la réduction, rejouées sur les
+  // blocs du moteur.
+  for (const [dernier, large, x, y, echelle] of dump.colophon_samples) {
+    const got = colophonPose(g, dernier, large);
+    if (!near(got.at.x, x) || !near(g.h - got.at.y, y) || !near(got.echelle, echelle)) {
+      problems.push(
+        `${label} colophon ${dernier}×${large}: rust ${x}, ${y}, ${echelle}, ts ${JSON.stringify(got)}`,
+      );
+    }
   }
 
   // Crop windows: the drag arithmetic is written twice, and a drift here

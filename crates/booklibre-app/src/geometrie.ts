@@ -45,6 +45,8 @@ export type Dump = {
     place: number;
     lignes: [string, number, number][];
   }[];
+  /** `colophon::pose` : descente, largeur, puis ancre et échelle. */
+  colophon_samples: [number, number, number, number, number][];
   /** Le repli d'un bloc libre sous la mesure synthétique. Là pour la même
    *  raison que `garde_samples` : où une ligne se coupe dépend de la face, et
    *  la parité tourne sans face — donc c'est l'algorithme qui voyage. */

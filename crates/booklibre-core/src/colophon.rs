@@ -33,6 +33,30 @@ pub const TEMPLATE: &str = "colophon";
 /// Quieter than a text page (11 pt): this is the page nobody has to read.
 pub const SIZE_PT: f64 = 8.5;
 pub const LEADING_MM: f64 = 4.6;
+/// Ce que le bloc garde de blanc jusqu'au bord de coupe, sur tous les côtés.
+pub const MARGE_COUPE_MM: f64 = 10.0;
+
+/// Où le bloc se pose : sa première ligne de base, et l'échelle de son corps.
+///
+/// Il monte de ce qu'il faut pour garder [`MARGE_COUPE_MM`] sous lui, et ne
+/// rapetisse que si une ligne est trop large dans la face du livre ou la page
+/// trop courte. `dernier_mm` est la descente de sa dernière ligne, `large_mm`
+/// sa ligne la plus large, toutes deux au corps nominal. Un bloc qui tenait
+/// reste à [`crate::pdf::colophon_anchor`], à l'échelle 1.
+pub fn pose(
+    g: &crate::pdf::SpreadGeometry,
+    dernier_mm: f64,
+    large_mm: f64,
+) -> (crate::pdf::Point, f64) {
+    let mut at = crate::pdf::colophon_anchor(g);
+    let marge = g.bleed + MARGE_COUPE_MM;
+    let corps = SIZE_PT * 25.4 / 72.0;
+    let echelle = ((g.media_w - marge - at.x) / large_mm)
+        .min((g.media_h - 2.0 * marge) / (dernier_mm + corps * 1.35))
+        .min(1.0);
+    at.y = at.y.max(marge + (dernier_mm + corps * 0.3) * echelle);
+    (at, echelle)
+}
 
 /// At most this many towns and cameras. A list of fifteen villages is a
 /// database dump, not a colophon; the first ones are the ones that matter.
@@ -497,6 +521,105 @@ mod tests {
                 assert!(bas > g.bleed, "{nom} : le bloc descend sous la coupe");
             }
         }
+    }
+
+    /// **Le bloc entier reste à 10 mm du bord de coupe**, dans tous les
+    /// formats, au pire cas : toutes les lignes, les deux crédits de carte, les
+    /// listes repliées, dans la face du livre et dans celles des thèmes. Un
+    /// bloc qui tenait déjà ne bouge pas d'un point.
+    #[test]
+    fn le_colophon_reste_a_dix_millimetres_de_la_coupe() {
+        let mut plein = faits_test();
+        plein.photos_retenues = 1875;
+        plein.photos_scannees = 12480;
+        plein.debut = chrono::NaiveDate::from_ymd_opt(2013, 12, 29);
+        plein.fin = chrono::NaiveDate::from_ymd_opt(2014, 1, 2);
+        plein.compose_le = chrono::NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        plein.lieux = [
+            "Villefranche-sur-Saône",
+            "Saint-Rémy-de-Provence",
+            "Bagnères-de-Bigorre",
+            "Châteauneuf-du-Pape",
+            "Fontenay-sous-Bois",
+            "Boulogne-Billancourt",
+        ]
+        .map(String::from)
+        .to_vec();
+        plein.appareils = [
+            "Panasonic DMC-TZ10 / V-LUX 20",
+            "Canon EOS 5D Mark III",
+            "iPhone 15 Pro Max",
+        ]
+        .map(String::from)
+        .to_vec();
+        plein.carte = true;
+        plein.noms_de_lieux = true;
+
+        let mut faces = vec![(
+            "livre",
+            crate::font::Embarquee::depuis(crate::font::FONT_DATA.to_vec(), 0).unwrap(),
+        )];
+        for famille in [
+            "Cormorant Garamond",
+            "EB Garamond",
+            "Fraunces",
+            "Nunito",
+            "Caveat",
+            "Work Sans",
+        ] {
+            let octets = crate::theme::face_embarquee(famille).expect(famille);
+            faces.push((
+                famille,
+                crate::font::Embarquee::depuis(octets.to_vec(), 0).unwrap(),
+            ));
+        }
+        let mut fautes = Vec::new();
+        let mut tenaient = 0;
+        for (nom, w, h, _) in crate::format::FORMATS {
+            for langue in [Langue::Fr, Langue::En] {
+                for f in [&plein, &faits_test()] {
+                    let mut a = crate::model::Album::new(
+                        "t",
+                        std::path::Path::new("/p"),
+                        Size { w: *w, h: *h },
+                    );
+                    a.spreads.push(spread(f, a.trim_mm, 150.0, "0.9.0", langue));
+                    let g = crate::pdf::geometry(&a);
+                    for (face, police) in &faces {
+                        let mesure = |s: &str, pt: f64| police.largeur_mm(s, pt);
+                        let scene =
+                            crate::scene::Scene::of_avec(&a.spreads[0], &g, &mesure, &|_| None);
+                        let o = &scene.objects[0];
+                        let marge = crate::scene::distance_to_trim(&o.rect, o.angle, &g);
+                        if marge < 10.0 - 1e-9 {
+                            fautes.push(format!("{nom} {langue:?} {face} : {marge:.1} mm"));
+                        }
+                        let crate::scene::Role::Text { at, lines } = &o.role else {
+                            panic!("un bloc de texte");
+                        };
+                        // Le bloc tel qu'il s'est toujours posé : s'il tenait, il
+                        // n'a pas bougé.
+                        let texte = a.spreads[0].text.as_deref().unwrap();
+                        let base = crate::pdf::colophon_anchor(&g);
+                        let bas = base.y
+                            - (texte.lines().count() - 1) as f64 * LEADING_MM
+                            - SIZE_PT * 25.4 / 72.0 * 0.3;
+                        let large = texte
+                            .lines()
+                            .map(|l| mesure(l, SIZE_PT))
+                            .fold(0.0, f64::max);
+                        let droite = g.media_w - base.x - large;
+                        if bas.min(droite) - g.bleed >= 10.0 {
+                            tenaient += 1;
+                            assert_eq!((at.x, at.y), (base.x, base.y), "{nom} {face}");
+                            assert!(lines.iter().all(|l| l.size_pt == SIZE_PT), "{nom} {face}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+        assert!(tenaient > 0);
     }
 
     #[test]

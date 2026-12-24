@@ -495,12 +495,29 @@ export function textAnchor(g: SpreadGeometry): { x: number; y: number } {
 
 /** The colophon spread: quieter than a text page and low on the recto. */
 export const COLOPHON_TEMPLATE = "colophon";
-export let COLOPHON_SIZE_MM = 8.5 * 0.352778;
+export let COLOPHON_SIZE_MM = 8.5 * PT_MM;
 export let COLOPHON_LEADING_MM = 4.6;
 
-export function colophonAnchor(g: SpreadGeometry): { x: number; y: number } {
+/** Ce que le bloc garde de blanc jusqu'au bord de coupe (hydraté). */
+export let COLOPHON_MARGE_MM = 10;
+
+/** Où le colophon se pose et à quelle échelle : le miroir de
+ *  `colophon::pose`. Il monte pour garder sa marge, et ne rapetisse que si
+ *  une ligne est trop large ou la page trop courte. */
+export function colophonPose(
+  g: SpreadGeometry,
+  dernierMm: number,
+  largeMm: number,
+): { at: { x: number; y: number }; echelle: number } {
   const [x, y] = geometrie(trimOf(g), g.bleed).anchors.colophon;
-  return { x, y: g.h - y };
+  const marge = g.bleed + COLOPHON_MARGE_MM;
+  const echelle = Math.min(
+    1,
+    (g.w - marge - x) / largeMm,
+    (g.h - 2 * marge) / (dernierMm + COLOPHON_SIZE_MM * 1.35),
+  );
+  const bas = Math.max(y, marge + (dernierMm + COLOPHON_SIZE_MM * 0.3) * echelle);
+  return { at: { x, y: g.h - bas }, echelle };
 }
 
 /** The half-title spread: two sizes on one page, so it carries its own
@@ -714,6 +731,7 @@ onGeometrie((d) => {
   TEXT_LEADING_MM = c.text_leading_mm;
   COLOPHON_SIZE_MM = c.colophon_size_mm;
   COLOPHON_LEADING_MM = c.colophon_leading_mm;
+  COLOPHON_MARGE_MM = c.colophon_marge_mm;
   GARDE_TITRE_MM = c.garde_titre_mm;
   GARDE_TITRE_MIN_MM = c.garde_titre_min_mm;
   GARDE_LIGNE_MM = c.garde_ligne_mm;

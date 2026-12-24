@@ -918,11 +918,6 @@ fn text_block(
         (at, lines)
     } else {
         let colophon = spread.template == crate::colophon::TEMPLATE;
-        let at = if colophon {
-            pdf::colophon_anchor(g)
-        } else {
-            pdf::text_anchor(g)
-        };
         let (size_pt, leading) = if colophon {
             (crate::colophon::SIZE_PT, crate::colophon::LEADING_MM)
         } else {
@@ -930,7 +925,7 @@ fn text_block(
         };
         // An empty line prints nothing and still takes its turn: the blank
         // line of a stored text is spacing, and the index is what spaces it.
-        let lines = text
+        let mut lines = text
             .lines()
             .enumerate()
             .filter(|(_, l)| !l.is_empty())
@@ -941,7 +936,21 @@ fn text_block(
                 dx_mm: 0.0,
             })
             .collect::<Vec<_>>();
-        (at, lines)
+        if !colophon {
+            (pdf::text_anchor(g), lines)
+        } else {
+            let large = lines.iter().map(|l| mesure(&l.text, size_pt));
+            let (at, echelle) = crate::colophon::pose(
+                g,
+                lines.last().map_or(0.0, |l| l.dy_mm),
+                large.fold(0.0, f64::max),
+            );
+            for l in &mut lines {
+                l.size_pt *= echelle;
+                l.dy_mm *= echelle;
+            }
+            (at, lines)
+        }
     };
 
     let rect = lines

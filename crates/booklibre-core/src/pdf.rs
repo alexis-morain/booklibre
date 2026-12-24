@@ -837,8 +837,10 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "photo_caption_drop_mm": PHOTO_CAPTION_DROP_MM,
         "text_size_mm": TEXT_SIZE_PT * PT_MM,
         "text_leading_mm": TEXT_LEADING_MM,
-        "colophon_size_mm": crate::colophon::SIZE_PT * PT_MM,
+        // Exact, pas arrondi : la page monte et rapetisse d'après lui.
+        "colophon_size_mm": crate::colophon::SIZE_PT * 25.4 / 72.0,
         "colophon_leading_mm": crate::colophon::LEADING_MM,
+        "colophon_marge_mm": crate::colophon::MARGE_COUPE_MM,
         "garde_titre_mm": crate::garde::TITRE_PT * PT_MM,
         "garde_titre_min_mm": crate::garde::TITRE_PT_MIN * PT_MM,
         "garde_ligne_mm": crate::garde::LIGNE_PT * PT_MM,
@@ -873,6 +875,16 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         serde_json::json!({ "texte": text, "place": place, "lignes": lignes })
     })
     .collect();
+
+    // La pose du colophon : bloc court, long, trop large, trop haut.
+    let colophon_samples: Vec<serde_json::Value> =
+        [(32.2, 90.0), (46.0, 90.0), (32.2, 400.0), (271.4, 20.0)]
+            .iter()
+            .map(|&(dernier, large)| {
+                let (at, echelle) = crate::colophon::pose(&g, dernier, large);
+                serde_json::json!([dernier, large, at.x, at.y, echelle])
+            })
+            .collect();
 
     // The wrapping of a free block under the same synthetic measure. It is
     // here for the reason the half-title samples are here: where a line breaks
@@ -1072,6 +1084,7 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "anchors": anchors,
         "constantes": constantes,
         "garde_samples": garde_samples,
+        "colophon_samples": colophon_samples,
         "libre_samples": libre_samples,
         "quatrieme_samples": quatrieme_samples,
         // La boîte de contenu de chaque page. L'éditeur y pose un bloc libre
