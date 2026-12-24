@@ -224,8 +224,7 @@ impl Reponse {
             (s, _) if s >= 500 => Erreur::ServeurIndisponible,
             (statut, code) => Erreur::Inattendu {
                 statut,
-                // Un code du serveur, jamais un corps entier dans un journal.
-                code: code.chars().take(40).collect(),
+                code: super::un_code(code).into(),
             },
         }
     }

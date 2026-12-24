@@ -2374,11 +2374,22 @@ fn un_journal_ne_dit_rien_de_l_album() {
         Erreur::PhotosRefusees(vec![("Léa à l'hôpital.jpg".into(), "too_large".into())]),
         Erreur::TexteRefuse("Léa à l'hôpital".into()),
         Erreur::Local("/Users/x/Léa à l'hôpital : interdit (os error 13)".into()),
-        Erreur::AlbumRefuse(format!("{}Léa", "x".repeat(40))),
+        Erreur::AlbumRefuse("Léa à l'hôpital".into()),
     ] {
         let vu = format!("{e:?} {e}");
         assert!(!vu.contains("Léa"), "{vu}");
     }
+    // Une réponse inattendue passe par là aussi.
+    for libre in [
+        "Bernadette a la plage",
+        "Bernadette",
+        "léa",
+        &"a".repeat(41),
+    ] {
+        assert_eq!(super::un_code(libre), "texte libre");
+    }
+    let dit = Erreur::AlbumRefuse("refs_incomplete".into()).to_string();
+    assert!(dit.contains("(refs_incomplete)"), "{dit}");
     let d = Demande {
         methode: Methode::Post,
         chemin: "/v1/auth/verify".into(),

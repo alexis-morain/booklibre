@@ -203,15 +203,9 @@ impl std::fmt::Display for Erreur {
             Erreur::TexteRefuse(_) => {
                 f.write_str("synchro : un texte de l'album ressemble à l'adresse d'un fichier")
             }
-            Erreur::AlbumRefuse(r) => write!(
-                f,
-                "synchro : album refusé par le serveur ({})",
-                // Un code, pas une phrase qui recopierait l'album.
-                r.chars()
-                    .take_while(|c| c.is_ascii_alphanumeric() || "_-.".contains(*c))
-                    .take(40)
-                    .collect::<String>()
-            ),
+            Erreur::AlbumRefuse(r) => {
+                write!(f, "synchro : album refusé par le serveur ({})", un_code(r))
+            }
             Erreur::ReponseDangereuse(r) => write!(f, "synchro : réponse du serveur refusée ({r})"),
             Erreur::OuvertAilleurs => f.write_str("synchro : album ouvert dans une autre fenêtre"),
             Erreur::DejaEnCours => f.write_str("synchro : déjà en cours dans ce dossier"),
@@ -237,6 +231,19 @@ impl std::fmt::Debug for Erreur {
 }
 
 impl std::error::Error for Erreur {}
+
+/// Un code du serveur, tel quel ; une phrase, qui pourrait recopier l'album, ne
+/// va pas au journal.
+fn un_code(t: &str) -> &str {
+    let code = t.len() <= 40
+        && t.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    if code {
+        t
+    } else {
+        "texte libre"
+    }
+}
 
 /// Ce qu'un journal retient d'une erreur du disque : le numéro du système, et
 /// jamais la phrase, qui nomme un dossier, une photo ou un album.
