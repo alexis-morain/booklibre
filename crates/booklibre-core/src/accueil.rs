@@ -139,7 +139,7 @@ mod tests {
         fs::write(photos.join("0001-a.jpg"), [0; 10]).unwrap();
         fs::write(photos.join("0002-b.JPG"), [0; 10]).unwrap();
         fs::write(photos.join("notes.json"), "{}").unwrap();
-        crate::arrivage::noter_copies(&photos, &["0001-a.jpg", "0002-b.JPG"]).unwrap();
+        crate::arrivage::noter_copies(&photos, [("0001-a.jpg", 10), ("0002-b.JPG", 10)]).unwrap();
 
         let mut a: serde_json::Value =
             serde_json::from_str(include_str!("../../booklibre-app/src/scene.album.json")).unwrap();

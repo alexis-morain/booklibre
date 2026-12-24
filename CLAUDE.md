@@ -428,7 +428,7 @@ couverture du moteur** (`cover::premiere_pdf`, photo prise dans le cache de vign
 original), dessinée une fois et gardée par `premieres.ts` sous `id|modifie`. **Supprimer efface
 aussi les copies de photos que plus aucun album ne lit** (`arrivage::supprimer`, sous le verrou
 `COMPOSITION`) ; seules les copies rangées par l'app partent (`copies_rangees` : les noms
-que `ranger` a notés dans `.copies`, jamais l'allure d'un nom ; sans liste, rien ne part), un fichier déposé par la personne reste ; l'album ouvert refuse, et au harnais
+que `ranger` a notés dans `.copies` avec leur taille, jamais l'allure d'un nom ; un fichier remplacé depuis reste ; sans liste, rien ne part), un fichier déposé par la personne reste ; l'album ouvert refuse, et au harnais
 rien ne s'efface du disque.
 **`LiseuseView.tsx` montre le PDF d'aperçu, jamais un second rendu** : une page debout, la planche
 couché (`liseuse.ts`, pur), trois pages montées au plus, canvas remis à zéro au démontage. Tourner

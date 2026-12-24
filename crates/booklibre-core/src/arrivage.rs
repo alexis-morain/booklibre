@@ -19,7 +19,7 @@
 use crate::langue::Langue;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -28,7 +28,8 @@ use std::path::{Path, PathBuf};
 /// `scan` ignore les fichiers cachés.
 pub const MARQUE: &str = ".arrivage";
 
-/// Le fichier caché qui nomme, en JSON, les copies que [`ranger`] a posées. Il
+/// Le fichier caché qui nomme, en JSON, les copies que [`ranger`] a posées, et
+/// leur taille : un fichier remplacé depuis n'est plus une copie. Il
 /// reste après l'adoption : c'est lui, et jamais l'allure d'un nom, qui
 /// distingue une copie d'une photo que la personne a déposée à côté.
 const LISTE: &str = ".copies";
@@ -223,7 +224,10 @@ pub fn ranger(
         .map(|(rang, (a, _))| nom_de_fichier(rang, &raccourci(&a.nom)))
         .collect();
     // Avant la première photo : un arrêt au milieu laisse des copies connues.
-    noter_copies(&dossier, &noms)?;
+    let tailles = admises.iter().map(|(a, _)| fs::metadata(&a.chemin));
+    let copies = noms.iter().zip(tailles);
+    let copies = copies.filter_map(|(n, m)| Some((n.as_str(), m.ok()?.len())));
+    noter_copies(&dossier, copies)?;
 
     let mut rangees = Vec::new();
     for ((a, _), nom) in admises.iter().zip(&noms) {
@@ -277,23 +281,31 @@ pub fn adopter(dossier: &Path) {
     let _ = fs::remove_file(dossier.join(MARQUE));
 }
 
-pub(crate) fn noter_copies<S: Serialize>(d: &Path, noms: &[S]) -> io::Result<()> {
-    fs::write(d.join(LISTE), serde_json::to_vec(noms)?)
+pub(crate) fn noter_copies<'a>(
+    d: &Path,
+    copies: impl IntoIterator<Item = (&'a str, u64)>,
+) -> io::Result<()> {
+    let liste: BTreeMap<_, _> = copies.into_iter().collect();
+    fs::write(d.join(LISTE), serde_json::to_vec(&liste)?)
 }
 
 /// Les copies que [`ranger`] a posées dans `d` et qui y sont encore, d'après
 /// [`LISTE`]. Tout le reste est à la personne, qui voit ce dossier dans l'app
 /// Fichiers et peut y déposer ce qu'elle veut. Sans liste lisible, aucune.
 pub fn copies_rangees(d: &Path) -> Vec<PathBuf> {
-    let noms: Vec<String> = fs::read(d.join(LISTE))
+    let liste: BTreeMap<String, u64> = fs::read(d.join(LISTE))
         .ok()
         .and_then(|o| serde_json::from_slice(&o).ok())
         .unwrap_or_default();
-    noms.iter()
+    liste
+        .iter()
         // Un nom, jamais un chemin : la liste est à portée de main.
-        .filter(|n| Path::new(n).file_name() == Some(n.as_ref()))
-        .map(|n| d.join(n))
-        .filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_file()))
+        .filter(|(n, _)| Path::new(n).file_name() == Some(n.as_ref()))
+        .map(|(n, taille)| (d.join(n), *taille))
+        .filter(|(p, taille)| {
+            fs::symlink_metadata(p).is_ok_and(|m| m.is_file() && m.len() == *taille)
+        })
+        .map(|(p, _)| p)
         .collect()
 }
 
@@ -526,7 +538,7 @@ mod tests {
         let copies = b.photos().join("2024-07");
         fs::create_dir_all(&copies).unwrap();
         fs::write(copies.join("0001-a.jpg"), b"a").unwrap();
-        noter_copies(&copies, &["0001-a.jpg"]).unwrap();
+        noter_copies(&copies, [("0001-a.jpg", 1)]).unwrap();
         for nom in ["un", "deux"] {
             let d = b.albums().join(nom);
             fs::create_dir_all(&d).unwrap();
@@ -557,7 +569,13 @@ mod tests {
             fs::create_dir_all(d.join("a-moi")).unwrap();
             fs::write(d.join("0001-a.jpg"), b"a").unwrap();
             fs::write(b.photos().join("voisine.jpg"), b"x").unwrap();
-            noter_copies(&d, &["0001-a.jpg", "../voisine.jpg", "a-moi"]).unwrap();
+            let taille_dossier = fs::metadata(d.join("a-moi")).unwrap().len();
+            let liste = [
+                ("0001-a.jpg", 1),
+                ("../voisine.jpg", 1),
+                ("a-moi", taille_dossier),
+            ];
+            noter_copies(&d, liste).unwrap();
             let a_elle = [
                 "2024-07-14.jpg",
                 "20240714-plage.jpg",
@@ -625,6 +643,30 @@ mod tests {
         }
     }
 
+    /// Une photo de la personne qui porte le nom d'une copie n'en est pas une :
+    /// ni celle qui en remplace une, ni celle qui prend la place d'une copie
+    /// jamais arrivée.
+    #[test]
+    fn un_fichier_au_nom_d_une_copie_reste() {
+        let b = Bac::neuf("remplacee");
+        let mut v = vec![
+            b.arrive(0, "a.jpg", &jpeg("2019:06:08 10:00:00")),
+            b.arrive(1, "b.jpg", &jpeg("2019:06:09 10:00:00")),
+            b.arrive(2, "c.jpg", b"c"),
+        ];
+        fs::remove_file(&v[2].chemin).unwrap();
+        v[2].nom = "absent.jpg".into();
+        let (r, echecs) = ranger(&b.photos(), &v, vec![], Langue::Fr).unwrap();
+        let d = r.unwrap().dossier;
+        assert_eq!(echecs.len(), 1);
+        assert_eq!(copies_rangees(&d).len(), 2);
+        fs::write(d.join("0001-a.jpg"), b"retouche").unwrap();
+        fs::write(d.join("0003-absent.jpg"), b"x").unwrap();
+        assert_eq!(copies_rangees(&d), [d.join("0002-b.jpg")]);
+        effacer_copies(&d).unwrap();
+        assert_eq!(noms(&d), ["0001-a.jpg", "0003-absent.jpg"]);
+    }
+
     /// Un album rangé dans un sous-dossier d'`Albums` puise aussi, et un
     /// `lieu.json` venu d'un autre album ne désigne aucune copie.
     #[test]
@@ -633,7 +675,7 @@ mod tests {
         let d = b.photos().join("2024-07");
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("0001-a.jpg"), b"a").unwrap();
-        noter_copies(&d, &["0001-a.jpg"]).unwrap();
+        noter_copies(&d, [("0001-a.jpg", 1)]).unwrap();
         let (un, y) = (b.albums().join("un"), b.albums().join("rangement/y"));
         for a in [&un, &y] {
             fs::create_dir_all(a).unwrap();
