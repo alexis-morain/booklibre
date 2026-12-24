@@ -1435,15 +1435,18 @@ mod tests {
         );
     }
 
-    /// **Aucune légende n'a d'encre à moins de 10 mm du pli** : tous les
+    /// **Aucune légende n'a d'encre à moins de 10 mm du pli, ni sous le
+    /// massicot à gauche ou à droite** : tous les
     /// gabarits, à tous leurs comptes de photos, dans les 11 formats et les
     /// faces des thèmes. Celles qui n'y touchaient pas ne bougent pas d'un
     /// point, et aucune n'en recouvre une autre, ni une photo, qu'elle ne
     /// recouvrait pas déjà. Reste `SUR_UNE_LIGNE` : la légende de planche y
     /// partage la ligne basse d'une légende de photo, sans place dessous. Un nom
     /// de quelques lettres y passait avant elle, tout autre la recouvrait déjà.
+    /// Même chose à gauche sous une photo à fond perdu : seul y passait un nom
+    /// déjà rogné par la coupe.
     #[test]
-    fn une_legende_reste_a_dix_millimetres_du_pli() {
+    fn une_legende_reste_loin_du_pli_et_de_la_coupe() {
         const SUR_UNE_LIGNE: [(&str, usize); 6] = [
             ("g_p_1x1c", 2),
             ("g_p_1x1l", 2),
@@ -1471,6 +1474,7 @@ mod tests {
             let trim = crate::model::Size { w: *w, h: *h };
             let g = pdf::geometry(&Album::new("t", std::path::Path::new("/p"), trim));
             let pli = g.media_w / 2.0;
+            let retrait = g.bleed + g.margin * pdf::CAPTION_RETRAIT;
             for (face, police) in &faces {
                 let mesure = |s: &str, pt: f64| police.largeur_mm(s, pt);
                 for (gab, capacite) in &gabarits {
@@ -1508,13 +1512,17 @@ mod tests {
                         let ou = format!("{nom} {face} {gab}/{n} « {} »", &texte[..5]);
                         for (i, (avant, apres)) in encres.iter().enumerate() {
                             let loin = |r: &Rect| {
-                                r.x >= pli + 10.0 - 1e-6 || r.x + r.w <= pli - 10.0 + 1e-6
+                                (r.x >= pli + 10.0 - 1e-6 || r.x + r.w <= pli - 10.0 + 1e-6)
+                                    && r.x >= retrait - 1e-6
+                                    && r.x + r.w <= g.media_w - retrait + 1e-6
                             };
                             if !loin(apres) {
                                 fautes.push(format!(
-                                    "{ou} : de {:.1} à {:.1} mm du pli",
+                                    "{ou} : de {:.1} à {:.1} mm du pli, {:.1} et {:.1} mm de la coupe",
                                     apres.x - pli,
-                                    apres.x + apres.w - pli
+                                    apres.x + apres.w - pli,
+                                    apres.x - g.bleed,
+                                    g.media_w - g.bleed - apres.x - apres.w
                                 ));
                             }
                             if loin(avant) && (avant.x != apres.x || avant.w != apres.w) {
@@ -1526,6 +1534,7 @@ mod tests {
                             for (avant2, apres2) in &encres[i + 1..] {
                                 if croise(apres, apres2)
                                     && !croise(avant, avant2)
+                                    && avant.x.min(avant2.x) >= g.bleed
                                     && !SUR_UNE_LIGNE.contains(&(*gab, n))
                                 {
                                     fautes.push(format!("{ou} : passe sur une légende"));

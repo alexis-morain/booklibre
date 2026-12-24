@@ -449,6 +449,42 @@
    ],
    "caption": "Calvi",
    "fond_gauche": "#1A1A1A"
+  },
+  {
+   "template": "g_v_p_b8_verso",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Calvi"
+    }
+   ],
+   "fond_gauche": "#1A1A1A"
+  },
+  {
+   "template": "g_v_1x3q",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Calvi"
+    },
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Le port de Calvi au petit matin, quand les pêcheurs rentrent et que la citadelle est encore dans l'ombre, 27 octobre 2013"
+    }
+   ],
+   "fond_gauche": "#1A1A1A"
   }
  ]
 }

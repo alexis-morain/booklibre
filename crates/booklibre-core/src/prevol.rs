@@ -83,8 +83,7 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("resolution.case", &[]),
     ("zone_sure", &["marge_mm", "imprimeur", "sure_mm"]),
     ("zone_sure.retirer", &[]),
-    ("legende_deborde", &["depasse_mm"]),
-    ("legende_deborde.raccourcir", &[]),
+    ("zone_sure.gabarit", &[]),
     ("legende_reduite", &["corps_pt", "nominal_pt"]),
     ("legende_reduite.raccourcir", &[]),
     ("legende_peu_contrastee", &["n", "ratio"]),
@@ -180,7 +179,6 @@ pub const REGLES: &[&str] = &[
     "fond_perdu",
     "format_sans_produit",
     "imposition",
-    "legende_deborde",
     "legende_peu_contrastee",
     "legende_reduite",
     "objet_coupe",
@@ -1054,19 +1052,23 @@ fn check_faces(
         // measured at the chapter anchor it did not print. What is measured
         // stays the baseline, not the ink around it, and one warning per
         // spread names the closest.
-        let marge = scene::Scene::of(spread, &g)
+        let plus_proche = scene::Scene::of(spread, &g)
             .objects
             .iter()
             .filter_map(|o| match &o.role {
                 scene::Role::PhotoCaption { at, .. } | scene::Role::ChapterCaption { at, .. } => {
-                    Some(distance_au_rognage(at.x, at.y, &g, album.bleed_mm))
+                    let de_photo = matches!(o.role, scene::Role::PhotoCaption { .. });
+                    Some((
+                        distance_au_rognage(at.x, at.y, &g, album.bleed_mm),
+                        de_photo,
+                    ))
                 }
                 _ => None,
             })
-            .fold(f64::INFINITY, f64::min);
-        if !marge.is_finite() {
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((marge, de_photo)) = plus_proche else {
             continue;
-        }
+        };
         if marge + 1e-9 < profil.safe_mm {
             defauts.push(Defaut {
                 regle: "zone_sure",
@@ -1078,16 +1080,25 @@ fn check_faces(
                     "la légende passe à {marge:.1} mm du rognage, {} garde {:.1} mm libres",
                     profil.nom, profil.safe_mm
                 ),
-                // L'ancien remède — « raccourcissez la légende ou changez le
-                // gabarit » — était faux : ni l'un ni l'autre ne déplace une
-                // ligne de base calculée depuis la marge du format.
-                remede: "retirez la légende de cette planche si le risque ne vous \
-                         convient pas : sa ligne de base vient de la marge du format, ni la \
-                         raccourcir ni changer de gabarit ne la déplace"
-                    .into(),
+                // Raccourcir ne déplace ni l'une ni l'autre. Un autre gabarit
+                // déplace la légende d'une photo, avec sa case ; celle de la
+                // planche garde presque partout la marge du format.
+                remede: if de_photo {
+                    "changez de gabarit ou retirez cette légende : c'est la place de sa \
+                     photo qui la met là, la raccourcir ne la déplace pas"
+                } else {
+                    "retirez la légende de cette planche si le risque ne vous convient \
+                     pas : sa place vient de la marge du format, la raccourcir n'y change \
+                     rien et un autre gabarit presque jamais"
+                }
+                .into(),
                 phrase: phrase(
                     "zone_sure",
-                    "zone_sure.retirer",
+                    if de_photo {
+                        "zone_sure.gabarit"
+                    } else {
+                        "zone_sure.retirer"
+                    },
                     vec![
                         ("marge_mm", format!("{marge:.1}")),
                         ("imprimeur", profil.nom.into()),
@@ -1098,9 +1109,9 @@ fn check_faces(
         }
     }
 
-    // 6 bis. Une légende tient sur une ligne. Près du pli elle rapetisse pour
-    // garder sa marge (`pdf::caption_pose`), et sous 90 % de son corps cela se
-    // voit ; plus à droite, celle d'une photo peut encore passer la coupe.
+    // 6 bis. Une légende tient sur une ligne. Elle rapetisse pour garder sa
+    // marge au pli et à la coupe (`pdf::caption_pose`), et sous 90 % de son
+    // corps cela se voit.
     for (si, spread) in album.spreads.iter().enumerate() {
         let scene =
             scene::Scene::of_avec_titres(spread, &g, faces.livre, faces.objet, Some(faces.titres));
@@ -1114,41 +1125,26 @@ fn check_faces(
                 }
                 _ => continue,
             };
-            let depasse = o.rect.x + o.rect.w - (g.media_w - g.bleed);
-            let (regle, remede, cause, args) = if depasse > 0.0 {
-                let depasse = format!("{depasse:.1}");
-                (
-                    "legende_deborde",
-                    "legende_deborde.raccourcir",
-                    format!(
-                        "la légende est trop longue pour sa page : elle dépasse de {depasse} mm, \
-                         la fin serait coupée"
-                    ),
-                    vec![("depasse_mm", depasse)],
-                )
-            } else if corps < nominal * 0.9 {
-                let (corps, nominal) = (format!("{corps:.1}"), format!("{nominal:.0}"));
-                (
-                    "legende_reduite",
-                    "legende_reduite.raccourcir",
-                    format!(
-                        "la légende est trop longue pour sa place : elle s'imprime en {corps} \
-                         points au lieu de {nominal}"
-                    ),
-                    vec![("corps_pt", corps), ("nominal_pt", nominal)],
-                )
-            } else {
+            if corps >= nominal * 0.9 {
                 continue;
-            };
+            }
+            let (corps, nominal) = (format!("{corps:.1}"), format!("{nominal:.0}"));
             defauts.push(Defaut {
-                regle,
+                regle: "legende_reduite",
                 bloquant: false,
                 planche: Some(si + 1),
                 case_idx: cell,
                 src: cell.map(|c| spread.slots[c].src.clone()),
-                cause,
+                cause: format!(
+                    "la légende est trop longue pour sa place : elle s'imprime en {corps} \
+                     points au lieu de {nominal}"
+                ),
                 remede: "raccourcissez cette légende".into(),
-                phrase: phrase(regle, remede, args),
+                phrase: phrase(
+                    "legende_reduite",
+                    "legende_reduite.raccourcir",
+                    vec![("corps_pt", corps), ("nominal_pt", nominal)],
+                ),
             });
         }
     }
@@ -2542,7 +2538,7 @@ mod tests {
     /// **Une légende trop longue pour sa place rapetisse et se signale, jamais
     /// bloquante.** 107 signes sur un A5 portrait sortaient coupés, sans un mot.
     /// Celle d'une planche se mesure dans la face des titres, où elle s'imprime ;
-    /// celle d'une photo loin du pli garde son corps, et la coupe la signale.
+    /// celle d'une photo loin du pli s'arrête avant la coupe, de la même façon.
     #[test]
     fn une_legende_trop_longue_avertit_sans_bloquer() {
         let longue = "Mercredi 12 juin 2019 : Arashiyama, la montagne aux macaques, \
@@ -2582,7 +2578,7 @@ mod tests {
         let photo = a.spreads[1].slots[0].clone();
         a.spreads[1].slots = vec![photo.clone(), photo];
         a.spreads[1].slots[1].caption = Some(longue.repeat(2));
-        assert_eq!(trouve(&a, &livre), [("legende_deborde", 2, Some(1), false)]);
+        assert_eq!(trouve(&a, &livre), [("legende_reduite", 2, Some(1), false)]);
     }
 
     /// Les défauts `legende_peu_contrastee` d'un album, par planche.
@@ -3711,10 +3707,8 @@ mod tests {
         assert!(r.ok, "un album légendé reste livrable : {:?}", r.defauts);
         assert_eq!(r.bloquants, 0);
 
-        // Et le remède ne promet plus ce qu'il ne peut pas tenir : ni
-        // raccourcir la légende ni changer de gabarit ne déplace sa ligne de
-        // base. C'est cette phrase-là qui était fausse quoi qu'on décide du
-        // reste, donc c'est elle que le test tient.
+        // Et le remède ne promet pas ce qu'il ne peut pas tenir : raccourcir
+        // la légende d'une planche ne la déplace pas.
         assert!(!zs[0].remede.contains("raccourcissez"), "{}", zs[0].remede);
         assert!(zs[0].remede.contains("marge du format"), "{}", zs[0].remede);
 
@@ -3777,6 +3771,8 @@ mod tests {
         );
         if let Some(z) = zs.first() {
             assert!(z.cause.contains(&format!("{d:.1} mm")), "{}", z.cause);
+            // Celle-là suit sa case : un autre gabarit la déplace, et le dit.
+            assert!(z.remede.contains("changez de gabarit"), "{}", z.remede);
         }
         let prodigi = PrinterProfile::par_id("prodigi").unwrap();
         let r = check(&a, prodigi, &dims, &FichiersPoses::default());

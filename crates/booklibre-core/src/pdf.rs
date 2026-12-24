@@ -833,6 +833,7 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
     let constantes = serde_json::json!({
         "caption_size_mm": CAPTION_SIZE_PT * PT_MM,
         "caption_safe": CAPTION_SAFE,
+        "caption_retrait": CAPTION_RETRAIT,
         "photo_caption_size_mm": PHOTO_CAPTION_SIZE_PT * PT_MM,
         "photo_caption_drop_mm": PHOTO_CAPTION_DROP_MM,
         // Exacts, pas arrondis : la page monte et rapetisse d'après eux.
@@ -1190,7 +1191,7 @@ fn caption_candidates(g: &SpreadGeometry) -> [Point; 4] {
     // wave of its own.
     let low = g.bleed + g.margin * CAPTION_SAFE;
     let high = g.media_h - g.bleed - g.margin * 0.75;
-    let left = g.bleed + g.margin * 0.57;
+    let left = g.bleed + g.margin * CAPTION_RETRAIT;
     let right = half + MARGE_PLI_MM;
     [
         Point { x: left, y: low },
@@ -1201,24 +1202,28 @@ fn caption_candidates(g: &SpreadGeometry) -> [Point; 4] {
 }
 
 /// Où commence une légende, et l'échelle de son corps, pour qu'aucune encre ne
-/// passe à moins de [`MARGE_PLI_MM`] du pli.
+/// passe à moins de [`MARGE_PLI_MM`] du pli, ni à moins de [`CAPTION_RETRAIT`]
+/// de marge du bord extérieur : sous une photo à fond perdu, le massicot
+/// emporterait son premier mot.
 ///
-/// Page de gauche, elle garde son début et s'arrête avant le pli. Page de
-/// droite, son début recule ; sa fin ne passe ni là où elle finissait ni
+/// La légende reste sur la page où elle commence. Son début ne recule que s'il
+/// est hors de cette bande ; alors sa fin ne passe ni là où elle finissait ni
 /// `limite_mm` (le bord droit de sa photo), selon le plus loin des deux, pour ne
-/// pas entrer chez sa voisine, et reste dans la bande sûre de la coupe. Elle
-/// tient sur une ligne : ce qui ne tient pas rapetisse, et le prévol le dit
-/// (`legende_reduite`). Une légende de droite au-delà de la marge ne change pas.
-/// La légende de planche y est ancrée tout juste ([`caption_candidates`]).
+/// pas entrer chez sa voisine. Elle tient sur une ligne : ce qui ne tient pas
+/// rapetisse, et le prévol le dit (`legende_reduite`). Une légende déjà dans la
+/// bande ne change pas ; celle de planche y est ancrée ([`caption_candidates`]).
 pub fn caption_pose(x: f64, large_mm: f64, limite_mm: f64, g: &SpreadGeometry) -> (f64, f64) {
     let pli = g.media_w / 2.0;
-    let (debut, fin) = if x <= pli - MARGE_PLI_MM {
-        (x, pli - MARGE_PLI_MM)
-    } else if x <= pli + MARGE_PLI_MM {
-        let coupe = g.media_w - g.bleed - g.margin * CAPTION_SAFE;
-        (pli + MARGE_PLI_MM, limite_mm.max(x + large_mm).min(coupe))
+    let retrait = g.bleed + g.margin * CAPTION_RETRAIT;
+    let (debut, bord) = if x <= pli - MARGE_PLI_MM {
+        (x.max(retrait), pli - MARGE_PLI_MM)
     } else {
-        return (x, 1.0);
+        (x.max(pli + MARGE_PLI_MM), g.media_w - retrait)
+    };
+    let fin = if debut > x {
+        limite_mm.max(x + large_mm).min(bord)
+    } else {
+        bord
     };
     if large_mm <= fin - debut {
         return (debut, 1.0);
@@ -1304,6 +1309,10 @@ pub fn caption_height_of(
 /// warns instead: composing for the strictest profile of all would push every
 /// caption into the middle of the page.
 pub const CAPTION_SAFE: f64 = 0.5;
+
+/// Part de la marge gardée entre une légende et le bord extérieur de la page, à
+/// gauche comme à droite : 8 mm sur une page de 210.
+pub const CAPTION_RETRAIT: f64 = 0.57;
 
 /// Photo captions: 7 pt, baseline this far under the slot's bottom edge.
 pub const PHOTO_CAPTION_SIZE_PT: f64 = 7.0;

@@ -153,8 +153,10 @@ sur la page des releases.
 - Text pages, the title page and the colophon now start 10 mm from the fold instead of about 3.5 mm,
   so the text is not lost in the binding. In albums you already made, that text shifts slightly at
   the next export, and a page whose lines no longer fit is set smaller instead of being cut. Captions
-  near the fold follow the same rule: they move away from it, and one too long for its place prints
-  smaller, with a warning before export. Photos do not move.
+  near the fold follow the same rule: they move away from it. Under a photo that runs off the side of
+  the page, a photo caption now starts, or stops, about 8 mm inside the trim on a 21 cm page; before,
+  its first or last words were cut off. A caption too long for its place prints smaller, with a warning
+  before export. Photos do not move.
 - The check before export and order now stops a free text block, a trip story for instance, whose
   lines run off the page, even when its frame stays inside. Before, the end of the text was lost in
   print without a word.
@@ -179,7 +181,6 @@ sur la page des releases.
 - The colophon stays at least 10 mm from the trimmed edges in every size, and no longer names a paper
   weight. In an album made before this version, that line is still there: untick and tick the colophon
   page again to rewrite it.
-- The preflight warns about a spread caption longer than its page, whose end would be cut.
 - A photo path in `album.json` can no longer reach a file outside the album's photo folder. An
   absolute path, a `..`, or a symbolic link leading out of the folder used to be read and printed
   into the PDF; the export now stops and names the path, and the other screens treat it as a

@@ -338,6 +338,9 @@ export function spreadGeometry(album: Album): SpreadGeometry {
  */
 export let CAPTION_SAFE = 0.5;
 
+/** Part de la marge gardée entre une légende et le bord extérieur (hydratée). */
+export let CAPTION_RETRAIT = 0.57;
+
 /** The trim behind a geometry: exact, because the media box was built from
  *  it by additions a subtraction undoes without loss. */
 function trimOf(g: SpreadGeometry): { w: number; h: number } {
@@ -502,7 +505,8 @@ export let COLOPHON_LEADING_MM = 4.6;
 export let MARGE_PLI_MM = 10;
 
 /** Où commence une légende, et l'échelle de son corps, pour garder sa marge au
- *  pli : le miroir de `pdf::caption_pose`, qui dit la règle. */
+ *  pli et au bord extérieur : le miroir de `pdf::caption_pose`, qui dit la
+ *  règle. */
 export function captionPose(
   x: number,
   largeMm: number,
@@ -510,16 +514,12 @@ export function captionPose(
   g: SpreadGeometry,
 ): { x: number; echelle: number } {
   const pli = g.w / 2;
-  let debut = x;
-  let fin = pli - MARGE_PLI_MM;
-  if (x > pli - MARGE_PLI_MM) {
-    if (x > pli + MARGE_PLI_MM) return { x, echelle: 1 };
-    debut = pli + MARGE_PLI_MM;
-    fin = Math.min(
-      Math.max(limiteMm, x + largeMm),
-      g.w - g.bleed - g.margin * CAPTION_SAFE,
-    );
-  }
+  const retrait = g.bleed + g.margin * CAPTION_RETRAIT;
+  const [debut, bord] =
+    x <= pli - MARGE_PLI_MM
+      ? [Math.max(x, retrait), pli - MARGE_PLI_MM]
+      : [Math.max(x, pli + MARGE_PLI_MM), g.w - retrait];
+  const fin = debut > x ? Math.min(Math.max(limiteMm, x + largeMm), bord) : bord;
   return { x: debut, echelle: largeMm <= fin - debut ? 1 : (fin - debut) / largeMm };
 }
 
@@ -781,6 +781,7 @@ export const DARK_MEAN_LUMA = 60;
 onGeometrie((d) => {
   const c = d.constantes;
   CAPTION_SAFE = c.caption_safe;
+  CAPTION_RETRAIT = c.caption_retrait;
   CAPTION_SIZE_MM = c.caption_size_mm;
   PHOTO_CAPTION_SIZE_MM = c.photo_caption_size_mm;
   PHOTO_CAPTION_DROP_MM = c.photo_caption_drop_mm;

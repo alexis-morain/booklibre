@@ -101,10 +101,9 @@ export const PHRASES_EN: Record<string, string> = {
   zone_sure:
     "the caption sits {marge_mm} mm from the trim, {imprimeur} keeps {sure_mm} mm clear",
   "zone_sure.retirer":
-    "remove this spread’s caption if you would rather not take the risk: its baseline comes from the format’s margin, and neither shortening it nor changing the layout moves it",
-  legende_deborde:
-    "the caption is too long for its page: it runs {depasse_mm} mm over, and its end would be cut off",
-  "legende_deborde.raccourcir": "shorten this spread’s caption",
+    "remove this spread’s caption if you would rather not take the risk: its place comes from the format’s margin, so shortening it changes nothing and another layout hardly ever does",
+  "zone_sure.gabarit":
+    "change the layout or remove this caption: its photo’s place puts it there, and shortening it does not move it",
   legende_reduite:
     "the caption is too long for its place: it prints at {corps_pt} pt instead of {nominal_pt}",
   "legende_reduite.raccourcir": "shorten this caption",

@@ -212,8 +212,8 @@ règle du prévol est `imposition`.
 décidé : la ligne de base d'une légende vaut `bleed + marge × CAPTION_SAFE`, soit la
 moitié de la marge du format — de 6,75 mm sur `portrait-20x25` à 10 sur `carre-30`, 7,00 sur le
 carré 21, les A4 et les A5 —, donc
-ni la raccourcir ni changer de gabarit ne la déplace, et le remède affiché était faux quoi
-qu'on décide du reste. Bloquante, la règle refusait **tout album légendé** chez Prodigi et
+la raccourcir ne la déplace pas, et le remède affiché était faux quoi qu'on décide du reste. Celle
+d'une photo suit sa case : son remède à elle est de changer de gabarit (`zone_sure.gabarit`). Bloquante, la règle refusait **tout album légendé** chez Prodigi et
 Lulu. Molle, les vrais chiffres entrent (10 chez Peecho et Prodigi, 12,7 chez Lulu), et ce
 qu'un imprimeur nuance voyage en
 réserve. C'est la doctrine de 6.4 étendue d'un cran : le pli bute, la marge avertit. Le
@@ -1499,8 +1499,10 @@ du panneau, **à la taille d'impression** (règle des blocs libres), et le champ
 clic, à la même taille par `cqw`. Le prévol gagne `quatrieme_deborde` (bloque : une ligne
 sort du panneau, monte sur la photo ou ne s'imprime pas), `quatrieme_zone_sure` (avertit)
 et `quatrieme_resolution` (bloque), mesurés par `check_mesure` dans la face que
-`prevol()` lit sur le disque ; `check()` mesure dans la face du projet. `legende_deborde`
-(avertit) : la légende de planche tient sur une ligne et ne se replie pas, mesurée dans la face des titres. **L'encre se lit** :
+`prevol()` lit sur le disque ; `check()` mesure dans la face du projet. `legende_reduite`
+(avertit) : une légende tient sur une ligne, ne se replie pas et rapetisse pour rester à 10 mm du pli et à
+`CAPTION_RETRAIT` × marge du bord extérieur (`pdf::caption_pose`, miroir `album.ts::captionPose`) ; celle de
+planche se mesure dans la face des titres. **L'encre se lit** :
 `scripts/couverture-encre.py --avec-mutant`, dans le bloc macOS de `check.sh`.
 
 **lopdf est en 0.42** (#41, RUSTSEC-2026-0187) : la seule lecture de PDF en production

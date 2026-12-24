@@ -148,10 +148,6 @@
       "imprimeur",
       "objets"
     ],
-    "legende_deborde": [
-      "depasse_mm"
-    ],
-    "legende_deborde.raccourcir": [],
     "legende_peu_contrastee": [
       "n",
       "ratio"
@@ -239,6 +235,7 @@
       "imprimeur",
       "sure_mm"
     ],
+    "zone_sure.gabarit": [],
     "zone_sure.retirer": []
   },
   "propositions": [
@@ -262,7 +259,6 @@
     "fond_perdu",
     "format_sans_produit",
     "imposition",
-    "legende_deborde",
     "legende_peu_contrastee",
     "legende_reduite",
     "objet_coupe",

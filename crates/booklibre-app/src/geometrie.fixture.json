@@ -17,6 +17,7 @@
   "bleed_mm": 3.0,
   "constantes": {
     "back_text_pt_at_210": 10.5,
+    "caption_retrait": 0.57,
     "caption_safe": 0.5,
     "caption_size_mm": 3.1750019999999997,
     "colophon_leading_mm": 4.6,
