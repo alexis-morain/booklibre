@@ -7445,6 +7445,7 @@ html.iphone .app-main {
 }
 .iphone-lien {
   min-height: 44px;
+  padding-inline: 0;
   color: var(--link);
 }
 .iphone-cta:disabled,
@@ -8072,8 +8073,19 @@ html.iphone .app-main {
   padding: 0 calc(var(--marge-d) - 11px) 0 var(--marge-g);
   scroll-snap-align: start;
 }
-.iphone-rang + .iphone-rang .iphone-rang-ouvrir {
+.iphone-rang + .iphone-rang .iphone-rang-corps {
+  position: relative;
+}
+.iphone-rang + .iphone-rang .iphone-rang-corps::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--marge-d) auto var(--marge-g);
   border-top: 1px solid var(--line);
+}
+/* Un rail rogne aussi en hauteur : la feuille garde la place de son ombre. */
+.iphone-rang.honneur {
+  margin-top: -16px;
+  padding-top: 16px;
 }
 .iphone-rang-ouvrir {
   flex: 1;
