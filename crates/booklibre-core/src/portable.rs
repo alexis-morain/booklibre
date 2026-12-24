@@ -518,10 +518,12 @@ impl Resolution {
                 self.manquantes.len()
             ));
         }
-        for src in &self.modifiees {
+        // Des nombres : `src` porte aussi les sous-dossiers.
+        if !self.modifiees.is_empty() {
             v.push(format!(
-                "{src} a changé sur le disque depuis son entrée dans l'album : c'est désormais \
-                 une autre photo, son empreinte est remplacée"
+                "{} photo(s) changée(s) sur le disque depuis leur entrée dans l'album : ce sont \
+                 désormais d'autres photos, leur empreinte est remplacée",
+                self.modifiees.len()
             ));
         }
         if !self.recalculees.is_empty() {

@@ -316,7 +316,7 @@ fn une_photo_modifiee_devient_une_photo_nouvelle() {
     assert!(r
         .avertissements()
         .iter()
-        .any(|a| a.contains("a.jpg") && a.contains("autre photo")));
+        .any(|a| a.starts_with("1 photo(s) changée(s)") && !a.contains("a.jpg")));
     assert_eq!(lu.photos["a.jpg"], apres);
     crate::build::write_album_json(&dir, &lu).unwrap();
     assert_eq!(lire(&dir).unwrap().photos["a.jpg"], apres);

@@ -18,7 +18,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 const JETON: &str = "bls1_0123456789abcdefghijklmnop";
-const R2: &str = "https://compte.eu.r2.cloudflarestorage.com/booklibre-sync-sandbox";
+const R2: &str =
+    "https://c1ff7348bd271fe738eea4467e6d4d88.eu.r2.cloudflarestorage.com/booklibre-sync-sandbox";
 
 #[derive(Default)]
 struct Memoire(Mutex<Option<Vec<u8>>>, AtomicBool);
@@ -1041,18 +1042,35 @@ fn une_adresse_hors_du_stockage_est_refusee() {
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
     assert!(c.adresse_de_photo(&format!("{R2}/u/c/1?s=1")).is_ok());
+    let hote = super::HOTE_PHOTOS;
+    for suite in [
+        "booklibre-sync-reel/u/1",
+        "booklibre-sync-sandbox-2/u/1",
+        "booklibre-sync-sandbox/../autre/1",
+        "booklibre-sync-sandbox/%2e%2e/autre/1",
+        "booklibre-sync-sandbox/",
+    ] {
+        let url = format!("https://{hote}/{suite}");
+        assert!(c.adresse_de_photo(&url).is_err(), "{url}");
+    }
+    for debut in [
+        "http://",
+        "https://x@",
+        "https://x.",
+        "https://mechant.fr?",
+        "https://mechant.fr#",
+    ] {
+        let url = format!("{debut}{hote}/booklibre-sync-sandbox/u/1");
+        assert!(c.adresse_de_photo(&url).is_err(), "{url}");
+    }
     for url in [
-        "http://compte.eu.r2.cloudflarestorage.com/booklibre-sync-sandbox/u/1",
+        // Le même hébergeur, le même nom de bucket, un autre compte.
+        "https://0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com/booklibre-sync-sandbox/u/1",
+        // Le bon compte, hors de l'Europe.
+        "https://c1ff7348bd271fe738eea4467e6d4d88.r2.cloudflarestorage.com/booklibre-sync-sandbox/u/1",
+        "https://c1ff7348bd271fe738eea4467e6d4d88.eu.r2.cloudflarestorage.com:444/booklibre-sync-sandbox/u/1",
         "https://mechant.fr/booklibre-sync-sandbox/u/1",
-        "https://mechant.fr?.r2.cloudflarestorage.com/booklibre-sync-sandbox/u/1",
-        "https://mechant.fr#.r2.cloudflarestorage.com/booklibre-sync-sandbox/u/1",
-        "https://x@y.r2.cloudflarestorage.com/booklibre-sync-sandbox/u/1",
         "https://.r2.cloudflarestorage.com/booklibre-sync-sandbox/u/1",
-        "https://c.r2.cloudflarestorage.com:444/booklibre-sync-sandbox/u/1",
-        "https://c.r2.cloudflarestorage.com/booklibre-sync-reel/u/1",
-        "https://c.r2.cloudflarestorage.com/booklibre-sync-sandbox-2/u/1",
-        "https://c.r2.cloudflarestorage.com/booklibre-sync-sandbox/../autre/1",
-        "https://c.r2.cloudflarestorage.com/booklibre-sync-sandbox/%2e%2e/autre/1",
     ] {
         assert!(c.adresse_de_photo(url).is_err(), "{url}");
     }
@@ -2001,6 +2019,13 @@ fn une_seule_photo_d_ailleurs_retient_tout_l_album() {
         photos_a_confirmer(&dir).unwrap().keys().collect::<Vec<_>>(),
         ["sous/c.jpg"]
     );
+    // L'écran ne montre que celle-là : ni les autres de l'album, ni ce que le
+    // dossier contient d'autre.
+    fs::copy(photos.join("a.jpg"), b.join("privees/autre.jpg")).unwrap();
+    assert!(photo_a_confirmer(&dir, "sous/c.jpg").unwrap().is_file());
+    for n in ["a.jpg", "autre.jpg", "../a.jpg", ""] {
+        assert!(photo_a_confirmer(&dir, n).is_err(), "{n}");
+    }
     assert!(f.n().albums.is_empty() && f.n().depots == 0);
 }
 
@@ -2348,6 +2373,8 @@ fn un_journal_ne_dit_rien_de_l_album() {
         Erreur::PhotosIntrouvables(vec!["Léa à l'hôpital.jpg".into()]),
         Erreur::PhotosRefusees(vec![("Léa à l'hôpital.jpg".into(), "too_large".into())]),
         Erreur::TexteRefuse("Léa à l'hôpital".into()),
+        Erreur::Local("/Users/x/Léa à l'hôpital : interdit (os error 13)".into()),
+        Erreur::AlbumRefuse(format!("{}Léa", "x".repeat(40))),
     ] {
         let vu = format!("{e:?} {e}");
         assert!(!vu.contains("Léa"), "{vu}");
@@ -2359,6 +2386,18 @@ fn un_journal_ne_dit_rien_de_l_album() {
         condition: Condition::Aucune,
         corps: Some(json!({"email": "essai@exemple.fr", "code": "123456"}).to_string()),
     };
+    assert_eq!(
+        super::cause("Léa.jpg : interdit (os error 13)"),
+        " (os error 13)"
+    );
+    assert_eq!(super::cause("Léa.jpg illisible"), "");
+    let place = Place::Upload {
+        sha256: "ab".into(),
+        upload_id: "1".into(),
+        url: format!("{R2}/u/1?X-Amz-Signature=secret"),
+        headers: BTreeMap::new(),
+    };
+    assert!(!format!("{place:?}").contains("Signature"));
     let vu = format!("{d:?}");
     assert!(!vu.contains("essai@") && !vu.contains("123456"), "{vu}");
 }
@@ -2525,4 +2564,209 @@ fn une_reception_ratee_ne_touche_pas_la_police() {
     };
     assert!(r.polices_absentes.is_empty());
     assert_eq!(crate::portable::lire(&dir).unwrap().police, Some(autre));
+}
+
+/// Une vraie photo HEIC de l'iPhone, dont l'en-tête annonce `cote` pixels de côté.
+#[cfg(target_vendor = "apple")]
+fn heic_annonce(cote: u32) -> Vec<u8> {
+    let mut o = include_bytes!("../../tests/fixtures/heic/iphone-orientation-6.heic").to_vec();
+    let tailles: Vec<usize> = (0..o.len() - 16)
+        .filter(|&i| &o[i..i + 4] == b"ispe")
+        .collect();
+    assert!(!tailles.is_empty());
+    for i in tailles {
+        o[i + 8..i + 12].copy_from_slice(&cote.to_be_bytes());
+        o[i + 12..i + 16].copy_from_slice(&cote.to_be_bytes());
+    }
+    o
+}
+
+/// Les formats que lit `image` ont déjà leur borne : la synchro n'en ajoute une
+/// que pour le décodeur du système. Si celle-là partait, il leur en faudrait une.
+#[test]
+fn le_decodeur_des_formats_courants_a_sa_borne() {
+    let d = base("synchro-borne");
+    let img = image::RgbImage::new(8, 8);
+    for nom in ["grand.jpg", "grand.png"] {
+        let p = d.join(nom);
+        img.save(&p).unwrap();
+        let mut o = fs::read(&p).unwrap();
+        if nom.ends_with("png") {
+            o[16..20].copy_from_slice(&60_000u32.to_be_bytes());
+            o[20..24].copy_from_slice(&60_000u32.to_be_bytes());
+            let somme = crc32(&o[12..29]);
+            o[29..33].copy_from_slice(&somme.to_be_bytes());
+        } else {
+            let i = o.windows(2).position(|m| m == [0xff, 0xc0]).unwrap();
+            o[i + 5..i + 7].copy_from_slice(&60_000u16.to_be_bytes());
+            o[i + 7..i + 9].copy_from_slice(&60_000u16.to_be_bytes());
+        }
+        fs::write(&p, o).unwrap();
+        let r = image::open(&p).map(|_| ());
+        assert!(
+            matches!(r, Err(image::ImageError::Limits(_))),
+            "{nom} : {r:?}"
+        );
+    }
+}
+
+fn crc32(octets: &[u8]) -> u32 {
+    !octets.iter().fold(!0u32, |c, o| {
+        (0..8).fold(c ^ u32::from(*o), |c, _| {
+            (c >> 1) ^ (0xedb8_8320 & (c & 1).wrapping_neg())
+        })
+    })
+}
+
+/// Un HEIC ou un RAW de quelques octets peut annoncer une image qui viderait la
+/// mémoire de l'iPhone à l'ouverture de l'album.
+#[cfg(target_vendor = "apple")]
+#[test]
+fn une_photo_demesuree_n_arrive_pas() {
+    let (b, dir, photos, id) = album_ecrit("demesuree");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    let avant = sha256_du_fichier(&photos.join("a.jpg")).unwrap();
+    for (cote, recue) in [(60_000, false), (4_000, true)] {
+        let o = heic_annonce(cote);
+        let sha = hex_sha256(&o);
+        f.n().photos.insert(sha.clone(), o);
+        let bon = f.n().albums[&id].1.clone();
+        f.autre_appareil(&id, |e| {
+            let t = e
+                .to_string()
+                .replace("a.jpg", "a.heic")
+                .replace(&avant, &sha);
+            *e = serde_json::from_str(&t).unwrap();
+        });
+        let la = b.join(format!("la-{cote}"));
+        let r = c.recevoir(&id, &la, &la.join("photos"), &suivi());
+        if recue {
+            r.unwrap();
+        } else {
+            assert_eq!(
+                r.unwrap_err(),
+                Erreur::ReponseDangereuse("photo démesurée".into())
+            );
+            assert!(!la.join("album.json").exists() && !la.join("photos/a.heic").exists());
+        }
+        f.autre_appareil(&id, |e| *e = bon);
+    }
+}
+
+/// Partie, elle ne se recevrait nulle part : la personne l'apprend ici.
+#[cfg(target_vendor = "apple")]
+#[test]
+fn une_photo_demesuree_ne_part_pas() {
+    let (_, dir, photos, _) = album_ecrit("demesuree-ici");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    fs::write(photos.join("grand.heic"), heic_annonce(60_000)).unwrap();
+    let mut a = crate::portable::lire(&dir).unwrap();
+    a.spreads[0].slots[0].src = "grand.heic".into();
+    crate::build::write_album_json(&dir, &a).unwrap();
+    assert_eq!(
+        c.renvoyer(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosRefusees(vec![("grand.heic".into(), "too_large".into())])
+    );
+    assert!(f.n().albums.is_empty() && f.n().depots == 0);
+}
+
+/// L'édition de l'App Store et celle du site n'ont pas le même dossier
+/// temporaire : le verrou est sur l'album.
+#[cfg(unix)]
+#[test]
+fn le_verrou_est_sur_le_dossier_de_l_album() {
+    let (_, dir, _, _) = album_ecrit("verrou-commun");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    let autre = fs::File::open(&dir).unwrap();
+    autre.try_lock().unwrap();
+    assert_eq!(c.mener(&dir, &suivi()).unwrap_err(), Erreur::DejaEnCours);
+    drop(autre);
+    c.mener(&dir, &suivi()).unwrap();
+}
+
+/// Ce qu'une réception tuée a laissé part à la suivante ; rien d'autre.
+#[test]
+fn les_morceaux_abandonnes_sont_otes() {
+    let (b, dir, _, id) = album_ecrit("morceaux");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    let (la, ph) = (b.join("la"), b.join("la/photos"));
+    fs::create_dir_all(&ph).unwrap();
+    // Aucun système ne donne ce numéro de processus.
+    let (mort, vivant) = (i32::MAX as u32, std::process::id());
+    let nom = |sha: &str, pid: u32| ph.join(format!(".booklibre-{sha}-{pid}.partiel"));
+    let sha = "0123456789abcdef";
+    let vieux = nom("fedcba9876543210", vivant);
+    let gardes = [
+        nom(sha, vivant),
+        nom("pas-une-empreinte", mort),
+        nom("0123", mort),
+        ph.join("notes.partiel"),
+    ];
+    for p in gardes.iter().chain([&nom(sha, mort), &vieux]) {
+        fs::write(p, b"x").unwrap();
+    }
+    fs::File::options()
+        .write(true)
+        .open(&vieux)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600))
+        .unwrap();
+    c.recevoir(&id, &la, &ph, &suivi()).unwrap();
+    assert!(!nom(sha, mort).exists() && !vieux.exists());
+    assert!(gardes.iter().all(|p| p.exists()));
+}
+
+/// Un serveur, ou un réseau, qui passe un octet de temps en temps n'est jamais
+/// muet : sans débit minimal, la synchro resterait prise.
+#[test]
+fn un_reseau_au_compte_gouttes_ne_tient_pas_la_synchro() {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/photo", l.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            std::thread::spawn(move || {
+                let mut b = [0u8; 1024];
+                let n = s.read(&mut b).unwrap();
+                let recoit = b[..n].starts_with(b"GET");
+                if recoit {
+                    let _ = s.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 100000\r\n\r\n");
+                }
+                loop {
+                    let va = if recoit {
+                        s.write_all(&[7; 10]).is_ok()
+                    } else {
+                        s.read(&mut b).is_ok_and(|n| n > 0)
+                    };
+                    if !va {
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            });
+        }
+    });
+    let s = std::time::Duration::from_secs;
+    let r = Reseau::d_essai("http://127.0.0.1", s(30)).fenetre(s(1));
+    let lent = || Panne::Reseau("le réseau est trop lent".into());
+    let vers = base("synchro-gouttes").join("recue");
+    let debut = std::time::Instant::now();
+    assert_eq!(
+        r.telecharger(&url, &vers, 1_000_000, &|_| true),
+        Err(lent())
+    );
+    let depot = Depot {
+        url: &url,
+        entetes: &BTreeMap::from([("content-length".to_string(), "40000000".to_string())]),
+        contenu: std::sync::Arc::new(vec![0; 40_000_000]),
+    };
+    assert_eq!(r.deposer(&depot, &|_| true), Err(lent()));
+    assert!(debut.elapsed() < s(15), "{:?}", debut.elapsed());
 }
