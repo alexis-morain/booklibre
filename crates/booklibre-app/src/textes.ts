@@ -1,0 +1,323 @@
+/**
+ * Les textes du livre sur iPhone, sans écran : où chacun s'imprime, ce qui y
+ * tient, et la frappe qu'une page tuée par iOS doit retrouver.
+ *
+ * Rien n'est compté en signes : la place est celle que le moteur donne au
+ * texte, mesurée dans la face qui l'imprimera. Écrire passe par `edits.ts`,
+ * comme sur l'ordinateur.
+ */
+import type { Album, Cover, Rect, SpreadGeometry } from "./album";
+import {
+  captionAnchor,
+  CAPTION_SIZE_MM,
+  carnetsFor,
+  COLOPHON_TEMPLATE,
+  GARDE_TEMPLATE,
+  PHOTO_CAPTION_DROP_MM,
+  PHOTO_CAPTION_SIZE_MM,
+  PT_MM,
+  slotsFor,
+  spreadGeometry,
+  TEXT_LEADING_MM,
+  TEXT_SIZE_MM,
+  textAnchor,
+  titreDuLivre,
+} from "./album";
+import {
+  renameAlbum,
+  setCover,
+  setSlotCaption,
+  setSpreadCaption,
+  setSpreadText,
+} from "./edits";
+import { ecartsQuatrieme, quatrieme, tailleQuatrieme, TITLE_INSET } from "./quatrieme";
+import { emprise, legendeImprimee, replier, type Measure } from "./scene";
+
+/** Les corps de la première, à l'échelle d'un livre de 210 mm : ceux de
+ *  `cover.rs`, qu'un test relit. */
+export const TITRE_PT_A_210 = 26;
+export const SOUS_TITRE_PT_A_210 = 12;
+
+export type Cible =
+  | { quoi: "legende"; planche: number; cell: number }
+  | { quoi: "chapitre"; planche: number }
+  | { quoi: "page"; planche: number }
+  | { quoi: "titre" }
+  | { quoi: "sousTitre" }
+  | { quoi: "quatrieme" };
+
+/** De quoi mesurer comme le livre s'imprimera. */
+export interface Face {
+  mesure: Measure;
+  /** La famille des titres, ou rien : celle du livre. */
+  titres?: string;
+  /** Celle de la quatrième, ou rien. */
+  quatrieme?: string;
+  /** La bande sûre de l'imprimeur, en millimètres. */
+  sur: number;
+}
+
+/** Ces textes-là vont à la ligne ; les autres n'en ont qu'une. */
+export const surPlusieursLignes = (c: Cible) => c.quoi === "page" || c.quoi === "quatrieme";
+
+export const couvertureDe = (album: Album): Cover => album.cover ?? { title: album.title };
+
+export function lireTexte(album: Album, c: Cible): string {
+  switch (c.quoi) {
+    case "legende":
+      return album.spreads[c.planche]?.slots[c.cell]?.caption ?? "";
+    case "chapitre":
+      return album.spreads[c.planche]?.caption ?? "";
+    case "page":
+      return album.spreads[c.planche]?.text ?? "";
+    case "titre":
+      return titreDuLivre(album);
+    case "sousTitre":
+      return album.cover?.subtitle ?? "";
+    case "quatrieme":
+      return album.cover?.back_text ?? "";
+  }
+}
+
+/** Le texte tel qu'il s'écrira : une dictée ou un collage apporte des retours
+ *  à la ligne là où le livre n'a qu'une ligne. */
+export const nettoyer = (c: Cible, texte: string): string =>
+  surPlusieursLignes(c)
+    ? texte.replace(/\r\n?|[\u2028\u2029]/g, "\n").trimEnd()
+    : texte.replace(/\s*[\r\n\u2028\u2029]+\s*/g, " ").trim();
+
+/** Un texte rendu tel quel ne change rien, même s'il porte des blancs venus
+ *  d'ailleurs. */
+export function ecrireTexte(album: Album, c: Cible, brut: string): Album {
+  if (brut === lireTexte(album, c)) return album;
+  const texte = nettoyer(c, brut);
+  if (texte === lireTexte(album, c)) return album;
+  switch (c.quoi) {
+    case "legende":
+      return setSlotCaption(album, c.planche, c.cell, texte);
+    case "chapitre":
+      return setSpreadCaption(album, c.planche, texte);
+    case "page":
+      return setSpreadText(album, c.planche, texte);
+    case "titre": {
+      if (texte === "") return album;
+      // Une couverture qui porte le nom de l'album le suit : un seul titre, sur
+      // l'accueil comme sur le livre. Une couverture nommée à part garde le sien.
+      const propre = album.cover?.title.trim();
+      return propre && propre !== album.title
+        ? setCover(album, { ...couvertureDe(album), title: texte })
+        : renameAlbum(album, texte);
+    }
+    case "sousTitre":
+      return setCover(album, avecTexte(couvertureDe(album), "subtitle", texte));
+    case "quatrieme":
+      return setCover(album, avecTexte(couvertureDe(album), "back_text", texte));
+  }
+}
+
+/** Vidé, le champ quitte le fichier. */
+function avecTexte(cover: Cover, champ: "subtitle" | "back_text", texte: string): Cover {
+  const { [champ]: _, ...reste } = cover;
+  return texte ? { ...reste, [champ]: texte } : reste;
+}
+
+/** L'emprise de chaque case de la planche : là où pendent les légendes. */
+export function emprises(album: Album, planche: number, g: SpreadGeometry): (Rect | null)[] {
+  const s = album.spreads[planche];
+  if (!s) return [];
+  const rects = slotsFor(s.template, s.slots.length, g);
+  const carnets = carnetsFor(s.template, s.slots.length, g);
+  return s.slots.map((_, i) =>
+    rects[i] ? emprise(rects[i], carnets[i]?.angle ?? 0, carnets[i]?.bordMm ?? 0) : null,
+  );
+}
+
+/** Une légende s'imprime-t-elle sous cette photo ? Au bord de la page, elle
+ *  partirait à la coupe : la règle de `SpreadView`. */
+export function legendePossible(album: Album, planche: number, cell: number): boolean {
+  const g = spreadGeometry(album);
+  const r = emprises(album, planche, g)[cell];
+  return !!r && r.y + r.h + PHOTO_CAPTION_DROP_MM <= g.h - 4;
+}
+
+/** Un chapitre peut-il commencer ici ? Les deux pages que le moteur écrit
+ *  seul, le faux-titre et le colophon, n'en portent pas. */
+export const chapitrePossible = (album: Album, planche: number): boolean => {
+  const modele = album.spreads[planche]?.template;
+  return !!modele && modele !== GARDE_TEMPLATE && modele !== COLOPHON_TEMPLATE;
+};
+
+/** La ligne qu'une cible imprime, et la largeur qu'elle a. */
+function ligne(
+  album: Album,
+  c: Cible,
+  texte: string,
+  face: Face,
+): { large: number; place: number; corps: number; famille?: string } | null {
+  const g = spreadGeometry(album);
+  switch (c.quoi) {
+    case "legende": {
+      const r = emprises(album, c.planche, g)[c.cell];
+      const slot = album.spreads[c.planche]?.slots[c.cell];
+      if (!r || !slot) return null;
+      const dit = legendeImprimee({ ...slot, caption: texte || undefined }, r, g) ?? "";
+      const corps = PHOTO_CAPTION_SIZE_MM;
+      return { large: face.mesure(dit, corps), place: r.w, corps };
+    }
+    case "chapitre": {
+      const s = album.spreads[c.planche];
+      if (!s) return null;
+      const x = captionAnchor(s.template, s.slots.length, g).x;
+      // Jamais à travers le pli, jamais dans la marge du bord.
+      const fin = x < g.w / 2 ? g.w / 2 - g.gutter / 2 : g.w - g.bleed - g.margin;
+      const corps = CAPTION_SIZE_MM;
+      const famille = face.titres;
+      return { large: face.mesure(texte, corps, famille), place: fin - x, corps, famille };
+    }
+    case "titre":
+    case "sousTitre": {
+      const titre = c.quoi === "titre";
+      const pt = titre ? TITRE_PT_A_210 : SOUS_TITRE_PT_A_210;
+      const corps = pt * (album.trim_mm.w / 210) * PT_MM;
+      const famille = titre ? face.titres : undefined;
+      return {
+        large: face.mesure(texte, corps, famille),
+        place: album.trim_mm.w * (1 - 2 * TITLE_INSET),
+        corps,
+        famille,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/** La boîte d'une page de texte : la largeur d'une ligne, et combien tiennent. */
+export function boitePage(g: SpreadGeometry): { place: number; lignes: number } {
+  const haut = textAnchor(g).y;
+  return {
+    place: g.w / 2 - g.margin - g.gutter / 2,
+    lignes: Math.floor((g.h - g.bleed - g.margin - haut) / TEXT_LEADING_MM) + 1,
+  };
+}
+
+/** Le panneau de la quatrième, seul, en repère du moteur. */
+export const panneauDe = (album: Album): Rect => ({
+  x: 0,
+  y: 0,
+  w: album.trim_mm.w,
+  h: album.trim_mm.h,
+});
+
+export function poseQuatrieme(album: Album, cover: Cover, face: Face) {
+  return quatrieme(panneauDe(album), face.sur, cover, tailleQuatrieme(cover, album.trim_mm.w), (s, pt) =>
+    face.mesure(s, pt * PT_MM, face.quatrieme),
+  );
+}
+
+export function tient(album: Album, c: Cible, brut: string, face: Face): boolean {
+  const texte = nettoyer(c, brut);
+  if (texte === "") return true;
+  if (c.quoi === "page") {
+    const b = boitePage(spreadGeometry(album));
+    const ls = texte.split("\n");
+    return ls.length <= b.lignes && ls.every((l) => face.mesure(l, TEXT_SIZE_MM) <= b.place);
+  }
+  if (c.quoi === "quatrieme") {
+    const q = poseQuatrieme(album, { ...couvertureDe(album), back_text: texte }, face);
+    return !q.tropLarge && ecartsQuatrieme(q, panneauDe(album), face.sur)[0] === 0;
+  }
+  const l = ligne(album, c, texte, face);
+  return !!l && l.large <= l.place + 1e-6;
+}
+
+export interface Verdict {
+  tient: boolean;
+  /** Combien de lettres moyennes tiennent encore. Rien à dire d'un texte de
+   *  plusieurs lignes : ses mots décident des coupures. */
+  reste: number | null;
+  /** La part tapée qui dépasse, telle quelle. Vide quand tout tient. */
+  dehors: string;
+}
+
+/** De quoi estimer une lettre moyenne, dans la face et au corps du texte. */
+const PHRASE = "Le soir tombe sur la baie, nous marchons encore un peu";
+
+export function juger(album: Album, c: Cible, brut: string, face: Face): Verdict {
+  const texte = nettoyer(c, brut);
+  const ok = tient(album, c, texte, face);
+  const l = ligne(album, c, texte, face);
+  const lettre = l ? face.mesure(PHRASE, l.corps, l.famille) / PHRASE.length : 0;
+  return {
+    tient: ok,
+    reste: ok && l && lettre > 0 ? Math.max(0, Math.floor((l.place - l.large) / lettre)) : null,
+    dehors: ok ? "" : texte.slice(quiTient(album, c, texte, face).length),
+  };
+}
+
+/** `Intl.Segmenter`, que la cible TypeScript du projet ne connaît pas encore. */
+type Segmenteur = new (
+  langue: undefined,
+  options: { granularity: "grapheme" },
+) => { segment(s: string): Iterable<{ segment: string }> };
+
+/** Un emoji ou une lettre accentuée ne se coupe pas en deux. */
+function signes(texte: string): string[] {
+  const S = (Intl as unknown as { Segmenter?: Segmenteur }).Segmenter;
+  if (!S) return [...texte];
+  return [...new S(undefined, { granularity: "grapheme" }).segment(texte)].map((s) => s.segment);
+}
+
+function quiTient(album: Album, c: Cible, texte: string, face: Face): string {
+  const ss = signes(texte);
+  let bas = 0;
+  let haut = ss.length;
+  while (bas < haut) {
+    const n = Math.ceil((bas + haut) / 2);
+    if (tient(album, c, ss.slice(0, n).join(""), face)) bas = n;
+    else haut = n - 1;
+  }
+  return ss.slice(0, bas).join("");
+}
+
+/** Le texte ramené à ce qui tient : une page va d'abord à la ligne, puis la
+ *  fin tombe, au dernier mot entier. */
+export function faireTenir(album: Album, c: Cible, brut: string, face: Face): string {
+  let texte = nettoyer(c, brut);
+  if (tient(album, c, texte, face)) return texte;
+  if (c.quoi === "page") {
+    const b = boitePage(spreadGeometry(album));
+    texte = replier(texte, b.place, TEXT_SIZE_MM, face.mesure).lignes.join("\n");
+    if (tient(album, c, texte, face)) return texte;
+  }
+  const garde = quiTient(album, c, texte, face);
+  if (/\s/.test(texte[garde.length] ?? "")) return garde.trimEnd();
+  const mot = garde.search(/\s\S*$/);
+  return (mot > 0 ? garde.slice(0, mot) : garde).trimEnd();
+}
+
+// ---- la frappe en cours --------------------------------------------------
+
+const CLE = "iphone.brouillon";
+const nomDe = (c: Cible) => JSON.stringify(c, ["quoi", "planche", "cell"]);
+
+/** iOS tue la page sans prévenir : la phrase commencée revient avec elle. */
+export function retenirBrouillon(album: string, c: Cible, texte: string | null) {
+  try {
+    if (texte === null) sessionStorage.removeItem(CLE);
+    else sessionStorage.setItem(CLE, JSON.stringify({ album, cible: nomDe(c), texte }));
+  } catch {
+    // Sans stockage, on repart du texte écrit.
+  }
+}
+
+export function relireBrouillon(album: string, c: Cible): string | null {
+  try {
+    const lu = JSON.parse(sessionStorage.getItem(CLE) ?? "null");
+    return lu?.album === album && lu.cible === nomDe(c) && typeof lu.texte === "string"
+      ? lu.texte
+      : null;
+  } catch {
+    return null;
+  }
+}
