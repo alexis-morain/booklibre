@@ -4442,6 +4442,34 @@ mod tests {
         std::fs::remove_dir_all(&base).ok();
     }
 
+    /// Un sous-dossier qui se liste sans se laisser lire arrête aussi le
+    /// panneau Stockage, et rien ne part.
+    #[cfg(unix)]
+    #[test]
+    fn le_stockage_refuse_un_album_dont_un_sous_dossier_ne_se_lit_pas() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = albums_root("illisible");
+        let dessus = base.join("albums/corse-2013-abcd1234");
+        let ferme = dessus.join("ferme");
+        std::fs::create_dir_all(&ferme).unwrap();
+        for f in ["album.json", "ferme/album.json"] {
+            std::fs::write(dessus.join(f), "{}").unwrap();
+        }
+        std::fs::set_permissions(&ferme, std::fs::Permissions::from_mode(0o444)).unwrap();
+        // Root lit tout : rien à prouver sous ce compte.
+        let mure = std::fs::metadata(ferme.join("album.json")).is_err();
+        let rendu = effacer_dossier_d_album(&dessus, "corse");
+        if dessus.exists() {
+            std::fs::set_permissions(&ferme, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        if mure {
+            let e = rendu.expect_err("le sous-dossier illisible doit arrêter");
+            assert!(e.starts_with("refus-supprimer:illisible:"), "{e}");
+            assert!(dessus.join("album.json").is_file() && ferme.join("album.json").is_file());
+        }
+        std::fs::remove_dir_all(&base).ok();
+    }
+
     /// A deletion frees exactly what the panel announced, and the album's
     /// own root folder is the only thing that goes.
     #[test]

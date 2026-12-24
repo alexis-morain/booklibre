@@ -331,11 +331,30 @@ fn tous_les_albums(albums: &Path) -> io::Result<Vec<PathBuf>> {
     let mut v = Vec::new();
     for e in walkdir::WalkDir::new(albums) {
         let p = e?.into_path();
-        if p.join("album.json").is_file() || p.join(crate::portable::LIEU).is_file() {
+        if est_un_fichier(&p.join("album.json"))? || est_un_fichier(&p.join(crate::portable::LIEU))?
+        {
             v.push(p);
         }
     }
     Ok(v)
+}
+
+/// `Path::is_file`, sans confondre « absent » et « interdit » : un dossier se
+/// liste parfois sans se laisser traverser, et l'album qu'il porte passerait
+/// pour absent.
+fn est_un_fichier(p: &Path) -> io::Result<bool> {
+    match fs::metadata(p) {
+        Ok(m) => Ok(m.is_file()),
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Où sont les photos de `album`, ou `None` quand on ne le sait pas. Le
@@ -638,28 +657,36 @@ mod tests {
     }
 
     /// Un sous-dossier illisible peut cacher un album : ni l'annonce ni la
-    /// suppression ne font comme s'il était vide.
+    /// suppression ne font comme s'il était vide. En `0444`, il se liste sans
+    /// se laisser traverser.
     #[cfg(unix)]
     #[test]
     fn un_sous_dossier_illisible_arrete_la_suppression() {
         use std::os::unix::fs::PermissionsExt;
-        let b = Bac::neuf("illisible-dedans");
-        let un = b.albums().join("un");
-        let ferme = un.join("ferme");
-        fs::create_dir_all(&ferme).unwrap();
-        fs::write(un.join("album.json"), "{}").unwrap();
-        fs::set_permissions(&ferme, fs::Permissions::from_mode(0o000)).unwrap();
-        // Root lit tout : rien à prouver sous ce compte.
-        let mure = fs::read_dir(&ferme).is_err();
-        let annonce = crate::accueil::effacement(&b.photos(), &b.albums(), &un);
-        let ote = supprimer(&b.photos(), &b.albums(), &un);
-        if un.exists() {
-            fs::set_permissions(&ferme, fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        if mure {
-            assert!(annonce.is_err());
-            assert!(ote.is_err());
-            assert!(un.join("album.json").is_file());
+        for mode in [0o000, 0o111, 0o444] {
+            let b = Bac::neuf(&format!("illisible-dedans-{mode:o}"));
+            let un = b.albums().join("un");
+            let ferme = un.join("ferme");
+            fs::create_dir_all(&ferme).unwrap();
+            for f in ["album.json", "curation.json", "ferme/album.json"] {
+                fs::write(un.join(f), "{}").unwrap();
+            }
+            fs::set_permissions(&ferme, fs::Permissions::from_mode(mode)).unwrap();
+            // Root lit tout : rien à prouver sous ce compte.
+            let mure =
+                fs::read_dir(&ferme).is_err() || fs::metadata(ferme.join("album.json")).is_err();
+            let annonce = crate::accueil::effacement(&b.photos(), &b.albums(), &un);
+            let ote = supprimer(&b.photos(), &b.albums(), &un);
+            if un.exists() {
+                fs::set_permissions(&ferme, fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            if mure {
+                assert!(annonce.is_err(), "{mode:o}");
+                assert!(ote.is_err(), "{mode:o}");
+                for f in ["album.json", "curation.json", "ferme/album.json"] {
+                    assert!(un.join(f).is_file(), "{mode:o} : {f}");
+                }
+            }
         }
     }
 

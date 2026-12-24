@@ -33,13 +33,13 @@ export function poids(bytes: number): string {
 /** Pourquoi un album ne s'efface pas : la coquille refuse par un code
  *  (`effacer_dossier_d_album`), traduit ici. Toute autre erreur reste telle. */
 export function refusSupprimer(erreur: string): string {
-  const dedans = /refus-supprimer:dedans:(\d+)/.exec(erreur);
+  const dedans = /^refus-supprimer:dedans:(\d+)$/.exec(erreur);
   if (dedans) {
     return dedans[1] === "1"
       ? t("stockage.refus.dedans.un")
       : t("stockage.refus.dedans.plusieurs", { n: dedans[1] });
   }
-  const illisible = /refus-supprimer:illisible:([\s\S]*)/.exec(erreur);
+  const illisible = /^refus-supprimer:illisible:([\s\S]*)$/.exec(erreur);
   if (illisible) return t("stockage.refus.illisible", { raison: illisible[1] });
   return erreur;
 }
