@@ -1881,6 +1881,14 @@ export const FR = {
   "iphone.export.partage": "Le PDF est parti où vous l’avez envoyé.",
   "iphone.export.ou": "Enregistrez-le dans Fichiers, ou envoyez-le par AirDrop ou Mail.",
   "iphone.export.partage.echec": "Le PDF n’a pas pu être partagé.",
+  "iphone.export.defaut.resolution.dit":
+    "Cette photo est trop petite pour sa case : elle risque d’imprimer floue.",
+  "iphone.export.retouche.resolution":
+    "Retouchez la planche pour changer sa disposition ou la photo, retirez-la, ou gardez-la.",
+  "iphone.export.retouche.disposition":
+    "Retouchez la planche : changez sa disposition, ou retirez la photo.",
+  "iphone.export.retouche.verrou":
+    "Cette planche est verrouillée, sa disposition ne change pas : retouchez-la pour remplacer ou retirer la photo.",
   "iphone.export.defaut.resolution":
     "Cette photo est trop petite pour sa case : elle risque d’imprimer floue. Retirez-la, ou gardez-la.",
   "iphone.export.defaut.police": "La police de ce livre ne correspond plus à son fichier : revenez à vos albums et rouvrez celui-ci, Booklibre la remet.",
@@ -3730,6 +3738,14 @@ export const EN: Record<Cle, string> = {
   "iphone.export.partage": "The PDF went where you sent it.",
   "iphone.export.ou": "Save it to Files, or send it with AirDrop or Mail.",
   "iphone.export.partage.echec": "The PDF could not be shared.",
+  "iphone.export.defaut.resolution.dit":
+    "This photo is too small for its cell: it may print blurry.",
+  "iphone.export.retouche.resolution":
+    "Edit the spread to change its layout or the photo, remove it, or keep it.",
+  "iphone.export.retouche.disposition":
+    "Edit the spread: change its layout, or remove the photo.",
+  "iphone.export.retouche.verrou":
+    "This spread is locked, so its layout stays: edit it to replace or remove the photo.",
   "iphone.export.defaut.resolution":
     "This photo is too small for its cell: it may print blurry. Remove it, or keep it.",
   "iphone.export.defaut.police": "This book’s font no longer matches its file: go back to your albums and open this one again, Booklibre restores it.",

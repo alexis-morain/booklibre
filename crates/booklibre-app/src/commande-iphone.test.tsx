@@ -69,6 +69,7 @@ describe("la livraison", () => {
         onPays={rien}
         onFinition={rien}
         onVoir={rien}
+      onRetoucher={rien}
         onRetirer={rien}
         onRemettre={rien}
         onPreparer={rien}
@@ -304,7 +305,7 @@ describe("les phrases", () => {
       for (const dit of dites) expect(dit).not.toMatch(ORDINATEUR);
     }
   });
-  it("aucune règle du contrôle ne demande une retouche que l'iPhone n'a pas", () => {
+  it("sans bouton à côté, aucune règle du contrôle ne demande une retouche", () => {
     const RETOUCHE =
       /disposition|raccourcissez|réduisez|glissez|rentrez|déplacez|cochez|supprimez|choisissez-en une(?! autre, ou composez)|layout|shorten|smaller, or|slide|bring it|\bmove it|\btick\b|delete|remove the|choose one/i;
     // Ces deux-là ne visent que d'autres imprimeurs que ceux de l'iPhone.

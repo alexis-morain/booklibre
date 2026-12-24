@@ -88,6 +88,7 @@ export function CommanderIphone({
   ecrire,
   onAlbum,
   onVoir,
+  onRetoucher,
   sansPhoto,
   appliquer,
 }: ExportIphoneProps) {
@@ -215,7 +216,7 @@ export function CommanderIphone({
         return false;
       }
       if (!p.rapport.ok) {
-        const quoi = p.rapport.defauts.filter((d) => d.bloquant).map(phraseSurIphone);
+        const quoi = p.rapport.defauts.filter((d) => d.bloquant).map((d) => phraseSurIphone(d));
         setPanne([t("commande.err.controle"), ...quoi].join(" "));
         envoyer({ type: "revenir" });
         return false;
@@ -402,6 +403,11 @@ export function CommanderIphone({
         envoyer({ type: "finition", finition: f });
       }}
       onVoir={onVoir}
+      onRetoucher={(planche, cellule) => {
+        // « Remettre » rendrait l'album d'avant la retouche.
+        retrait.oublier();
+        onRetoucher(planche, cellule);
+      }}
       onRetirer={(planche, cellule) => {
         setPanne(null);
         retrait.retirer(planche, cellule);
@@ -442,6 +448,7 @@ export function LivraisonVue({
   onPays,
   onFinition,
   onVoir,
+  onRetoucher,
   onRetirer,
   onRemettre,
   onPreparer,
@@ -462,6 +469,7 @@ export function LivraisonVue({
   onPays: (code: string) => void;
   onFinition: (f: Finition) => void;
   onVoir: (planche: number | null) => void;
+  onRetoucher: (planche: number, cellule: number | null) => void;
   onRetirer: (planche: number, cellule: number) => void;
   onRemettre: () => void;
   onPreparer: () => void;
@@ -547,6 +555,7 @@ export function LivraisonVue({
             album={album}
             retiree={retiree}
             onVoir={onVoir}
+            onRetoucher={onRetoucher}
             onRetirer={onRetirer}
             onRemettre={onRemettre}
           />

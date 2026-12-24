@@ -2,6 +2,7 @@
 // rechargée par iOS doit retrouver, et les phrases du contrôle dont le geste
 // n'existe que sur un ordinateur.
 
+import type { Album } from "./album";
 import type { Defaut } from "./bridge";
 import { phraseSimple } from "./envoi";
 import { t } from "./i18n";
@@ -39,8 +40,34 @@ export function relireExport(ou?: Stockage): ExportRetenu | null {
   }
 }
 
-/** Les règles que seule la retouche répare. Tant que l'iPhone ne l'a pas, il
- *  dit le défaut, et le seul geste d'ici quand le défaut bloque. */
+/** Où la retouche de l'iPhone répare ce défaut, ou `null`. Elle change la
+ *  disposition et les photos, rien d'autre : ni légende, ni bloc, ni
+ *  couverture. Et rien si la case ne porte plus la photo du rapport. */
+export function aRetoucher(d: Defaut, album: Album): { planche: number; cellule: number | null } | null {
+  const planche = d.planche === undefined ? undefined : album.spreads[d.planche - 1];
+  if (!planche || d.planche === undefined) return null;
+  // La page collée : une photo s'en va, un bloc ou un ornement non.
+  if (d.regle === "imposition")
+    return planche.slots.length > 0 && !planche.objets?.length
+      ? { planche: d.planche, cellule: null }
+      : null;
+  if (!["resolution", "case_carnet", "legende_coupee"].includes(d.regle)) return null;
+  const photo = d.case === undefined ? undefined : planche.slots[d.case];
+  if (!photo || d.case === undefined || (d.src && d.src !== photo.src)) return null;
+  return { planche: d.planche, cellule: d.case };
+}
+
+/** Le remède, quand la retouche est offerte. Une planche verrouillée garde sa
+ *  disposition : il n'y reste que les photos. */
+function remedeRetouche(d: Defaut, album: Album): string | null {
+  const ou = aRetoucher(d, album);
+  if (!ou) return null;
+  if (album.spreads[ou.planche - 1].locked) return t("iphone.export.retouche.verrou");
+  return t(d.regle === "resolution" ? "iphone.export.retouche.resolution" : "iphone.export.retouche.disposition");
+}
+
+/** Les règles que cet écran ne répare pas lui-même : il dit le défaut, puis la
+ *  retouche quand elle suffit, sinon de composer à nouveau si ça bloque. */
 const CONSTATS = [
   "imposition",
   "legende_coupee",
@@ -58,17 +85,23 @@ const CONSTATS = [
   "legende_peu_contrastee",
 ] as const;
 
-/** Ce qui ne va pas, et le geste qu'un iPhone sait faire. */
-export function phraseSurIphone(d: Defaut): string {
+/** Ce qui ne va pas, et le geste qu'un iPhone sait faire. Sans album, la
+ *  phrase ne promet aucune retouche : aucun bouton ne l'accompagne. */
+export function phraseSurIphone(d: Defaut, album?: Album): string {
+  const retouche = album ? remedeRetouche(d, album) : null;
   if (d.regle === "police_desaccord") return t("iphone.export.defaut.police");
   if (d.regle === "fond_perdu") return t("iphone.export.defaut.fond_perdu");
-  if (d.regle === "resolution") return t("iphone.export.defaut.resolution");
+  if (d.regle === "resolution")
+    return retouche
+      ? `${t("iphone.export.defaut.resolution.dit")} ${retouche}`
+      : t("iphone.export.defaut.resolution");
   if (d.regle === "format_sans_produit") return t("iphone.commande.format");
   if (d.regle.startsWith("fichier_")) return t("iphone.export.defaut.fichier");
   if (d.regle === "pagination") return t("iphone.export.defaut.pagination");
   const constat = CONSTATS.find((r) => r === d.regle);
   if (constat) {
     const dit = t(`iphone.export.defaut.${constat}`);
+    if (retouche) return `${dit} ${retouche}`;
     return d.bloquant ? `${dit} ${t("iphone.export.defaut.recomposer")}` : dit;
   }
   return phraseSimple(d) ?? `${phraseDefaut(d, "cause")} ${phraseDefaut(d, "remede")}`.trim();

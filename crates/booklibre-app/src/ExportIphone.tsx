@@ -28,7 +28,7 @@ import {
   PROFIL_LIBRE,
   verdictPret,
 } from "./envoi";
-import { estAnnule, phraseSurIphone, relireExport, retenirExport } from "./export-iphone";
+import { aRetoucher, estAnnule, phraseSurIphone, relireExport, retenirExport } from "./export-iphone";
 import { formatOctets } from "./fiche";
 import { t } from "./i18n";
 import { Ecran, formatDe, Jauge, Retour, Titre } from "./IphoneView";
@@ -50,6 +50,8 @@ export interface ExportIphoneProps {
   onAlbum: () => void;
   /** Ouvre la planche (à partir de 1) en feuilletage, ou la couverture. */
   onVoir: (planche: number | null) => void;
+  /** Ouvre la retouche sur la planche (à partir de 1) et sa case ; « OK » ramène ici. */
+  onRetoucher: (planche: number, cellule: number | null) => void;
   /** L'album sans la photo de cette case, sans l'appliquer. */
   sansPhoto: (planche: number, cellule: number) => Album;
   /** Pose l'album ; le contrôle qui suit l'enregistre et dit un échec. */
@@ -94,6 +96,7 @@ export function ExportIphone({
   ecrire,
   onAlbum,
   onVoir,
+  onRetoucher,
   sansPhoto,
   appliquer,
 }: ExportIphoneProps) {
@@ -210,6 +213,11 @@ export function ExportIphone({
         onAlbum();
       }}
       onVoir={onVoir}
+      onRetoucher={(planche, cellule) => {
+        // « Remettre » rendrait l'album d'avant la retouche.
+        retrait.oublier();
+        onRetoucher(planche, cellule);
+      }}
       onRetirer={retrait.retirer}
       onRemettre={retrait.remettre}
       onReessayer={() => {
@@ -240,6 +248,7 @@ export function ExportIphoneVue({
   onCoche,
   onAlbum,
   onVoir,
+  onRetoucher,
   onRetirer,
   onRemettre,
   onReessayer,
@@ -258,6 +267,7 @@ export function ExportIphoneVue({
   onCoche: (c: boolean) => void;
   onAlbum: () => void;
   onVoir: (planche: number | null) => void;
+  onRetoucher: (planche: number, cellule: number | null) => void;
   onRetirer: (planche: number, cellule: number) => void;
   onRemettre: () => void;
   onReessayer: () => void;
@@ -374,6 +384,7 @@ export function ExportIphoneVue({
         album={album}
         retiree={retiree}
         onVoir={onVoir}
+        onRetoucher={onRetoucher}
         onRetirer={onRetirer}
         onRemettre={onRemettre}
       />
@@ -404,6 +415,7 @@ export function DefautsIphone({
   album,
   retiree,
   onVoir,
+  onRetoucher,
   onRetirer,
   onRemettre,
 }: {
@@ -412,6 +424,7 @@ export function DefautsIphone({
   /** La planche dont une photo vient d'être retirée. */
   retiree: number | null;
   onVoir: (planche: number | null) => void;
+  onRetoucher: (planche: number, cellule: number | null) => void;
   onRetirer: (planche: number, cellule: number) => void;
   onRemettre: () => void;
 }) {
@@ -432,6 +445,7 @@ export function DefautsIphone({
           defaut={d}
           album={album}
           onVoir={onVoir}
+          onRetoucher={onRetoucher}
           onRetirer={onRetirer}
         />
       ))}
@@ -469,11 +483,13 @@ function DefautIphone({
   defaut: d,
   album,
   onVoir,
+  onRetoucher,
   onRetirer,
 }: {
   defaut: Defaut;
   album: Album;
   onVoir: (planche: number | null) => void;
+  onRetoucher: (planche: number, cellule: number | null) => void;
   onRetirer: (planche: number, cellule: number) => void;
 }) {
   const ppi = ppiDe(d);
@@ -486,7 +502,8 @@ function DefautIphone({
       : couverture
         ? t("envoi.ou.couverture")
         : t("envoi.defaut.album");
-  // La réserve se choisit en retouche : ici, la photo s'enlève ou se garde.
+  // Remplacer se fait en retouche, qui a la réserve : ici, la photo s'enlève.
+  const ou = aRetoucher(d, album);
   const retirable = actionsDefaut(d, album, true).includes("retirer");
   return (
     <section className="iphone-export-defaut" aria-label={lieu}>
@@ -497,7 +514,7 @@ function DefautIphone({
       )}
       <div>
         <b>{lieu}</b>
-        <p>{phraseSurIphone(d)}</p>
+        <p>{phraseSurIphone(d, album)}</p>
         <div className="iphone-export-gestes">
           {(d.planche !== undefined || couverture) && (
             <button
@@ -506,6 +523,15 @@ function DefautIphone({
               onClick={() => onVoir(d.planche ?? null)}
             >
               {t("envoi.resolution.voir")}
+            </button>
+          )}
+          {ou && (
+            <button
+              className="iphone-lien"
+              aria-label={`${t("retouche.entrer")}, ${lieu}`}
+              onClick={() => onRetoucher(ou.planche, ou.cellule)}
+            >
+              {t("retouche.entrer")}
             </button>
           )}
           {retirable && (

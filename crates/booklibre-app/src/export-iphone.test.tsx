@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Album } from "./album";
 import type { Defaut, PrevolReport } from "./bridge";
 import { type EtapeExport, ExportIphoneVue } from "./ExportIphone";
-import { estAnnule, phraseSurIphone, relireExport, retenirExport } from "./export-iphone";
+import { aRetoucher, estAnnule, phraseSurIphone, relireExport, retenirExport } from "./export-iphone";
 import { setLangue } from "./i18n";
 
 beforeEach(() => setLangue("fr"));
@@ -50,6 +50,7 @@ const rendre = (p: Partial<Parameters<typeof ExportIphoneVue>[0]> = {}) =>
       onCoche={rien}
       onAlbum={rien}
       onVoir={rien}
+      onRetoucher={rien}
       onRetirer={rien}
       onRemettre={rien}
       onReessayer={rien}
@@ -163,5 +164,69 @@ describe("les phrases", () => {
   it("une annulation n'est pas une panne", () => {
     expect(estAnnule("export annulé")).toBe(true);
     expect(estAnnule(new Error("disque plein"))).toBe(false);
+  });
+});
+
+describe("retoucher depuis un refus", () => {
+  const avec = (p: Partial<Album["spreads"][number]>): Album =>
+    ({ ...album, spreads: [album.spreads[0], { ...album.spreads[1], ...p }] }) as Album;
+  const defaut = (d: Partial<Defaut>) => ({ ...petite, bloquant: true, ...d }) as Defaut;
+  const bloc = [{ contenu: { type: "texte" } }] as unknown as Album["spreads"][number]["objets"];
+  // La planche en cause est la première du rapport, la page collée.
+  const collee = (p: Partial<Album["spreads"][number]>): Album =>
+    ({ ...album, spreads: [{ ...album.spreads[1], ...p }] }) as Album;
+  const refus = (d: Defaut, a: Album) => rendre({ album: a, report: rapport({ ok: false, defauts: [d] }) });
+
+  it("mène à la planche et à la case du rapport", () => {
+    expect(aRetoucher(petite, album)).toEqual({ planche: 2, cellule: 0 });
+    // Un bord de case carnet ne porte pas le nom de sa photo.
+    expect(aRetoucher(defaut({ regle: "case_carnet", src: undefined }), album)).toEqual({ planche: 2, cellule: 0 });
+    expect(aRetoucher(defaut({ regle: "legende_coupee" }), album)).toEqual({ planche: 2, cellule: 0 });
+  });
+  it("se tait quand l'album n'est plus celui du rapport", () => {
+    expect(aRetoucher({ ...petite, src: "b.jpg" } as Defaut, album)).toBeNull();
+    expect(aRetoucher({ ...petite, case: 3 } as Defaut, album)).toBeNull();
+    expect(aRetoucher({ ...petite, planche: 9 } as Defaut, album)).toBeNull();
+    expect(aRetoucher({ ...petite, planche: undefined } as Defaut, album)).toBeNull();
+  });
+  it("sort une photo de la page collée, pas un bloc", () => {
+    const d = defaut({ regle: "imposition", planche: 1, case: undefined, src: undefined });
+    expect(aRetoucher(d, collee({}))).toEqual({ planche: 1, cellule: null });
+    expect(aRetoucher(d, collee({ objets: bloc }))).toBeNull();
+    expect(aRetoucher(d, collee({ slots: [] }))).toBeNull();
+  });
+  it("ne promet pas ce que la retouche ne sait pas faire", () => {
+    for (const regle of ["objet_pli", "objet_coupe", "quatrieme_deborde", "couverture_resolution", "sticker_inconnu"])
+      expect(aRetoucher(defaut({ regle }), album), regle).toBeNull();
+    // Une légende de planche n'a pas de case.
+    expect(aRetoucher(defaut({ regle: "legende_coupee", case: undefined, src: undefined }), album)).toBeNull();
+  });
+  it("la phrase et le bouton vont ensemble", () => {
+    const cas: [Defaut, Album][] = [
+      [petite, album],
+      [petite, avec({ locked: true })],
+      [petite, avec({ slots: [] })],
+      [defaut({ regle: "case_carnet", src: undefined }), album],
+      [defaut({ regle: "objet_pli" }), album],
+      [defaut({ regle: "imposition", planche: 1, case: undefined, src: undefined }), collee({ objets: bloc })],
+    ];
+    for (const [langue, mot, geste] of [
+      ["fr", "Retoucher", /[Rr]etouchez/],
+      ["en", "Edit", /\b[Ee]dit (the spread|it)\b/],
+    ] as const) {
+      setLangue(langue);
+      for (const [d, a] of cas) {
+        const offert = aRetoucher(d, a) !== null;
+        const dit = phraseSurIphone(d, a);
+        expect(geste.test(dit), `${langue} ${d.regle} : ${dit}`).toBe(offert);
+        expect(refus(d, a).includes(`>${mot}<`), `${langue} ${d.regle}`).toBe(offert);
+        expect(dit).not.toMatch(/\bMac\b|ordinateur|computer|clic|click|menu/i);
+      }
+    }
+  });
+  it("une planche verrouillée ne promet pas de changer sa disposition", () => {
+    expect(phraseSurIphone(petite, avec({ locked: true }))).toContain("verrouillée");
+    expect(phraseSurIphone(petite, avec({ locked: true }))).not.toContain("changer sa disposition");
+    expect(phraseSurIphone(petite, album)).toContain("changer sa disposition");
   });
 });

@@ -2499,6 +2499,8 @@ export default function App() {
     const l = aReprendre.current;
     aReprendre.current = null;
     setReouvre(false);
+    setExportIphone(l?.album === opened.dir && relireExport()?.album === opened.dir);
+    setCommandeIphone(l?.album === opened.dir && relireCommande()?.album === opened.dir);
     const r = retoucheAReprendre.current;
     retoucheAReprendre.current = null;
     if (r && r.album === opened.dir) {
@@ -2506,8 +2508,6 @@ export default function App() {
       setRetouche({ endroit: endroitValide(opened.album, r.endroit), depuis: null });
       return;
     }
-    setExportIphone(l?.album === opened.dir && relireExport()?.album === opened.dir);
-    setCommandeIphone(l?.album === opened.dir && relireCommande()?.album === opened.dir);
     if (l?.lieu && l.album === opened.dir) void feuilleter(l.lieu, opened.album, opened.dir);
     else retenirLecture({ album: opened.dir, lieu: null });
     // Un album qui s'ouvre, et lui seul.
@@ -3191,8 +3191,8 @@ export default function App() {
         {error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
       </>
     );
-    const retoucher = (planche: number, depuis: Lieu | null) => {
-      const endroit = endroitValide(album, { planche, cell: null, outil: null });
+    const retoucher = (planche: number, depuis: Lieu | null, cell: number | null = null) => {
+      const endroit = endroitValide(album, { planche, cell, outil: null });
       retenirLecture({ album: dir, lieu: null });
       retenirRetouche(dir, endroit);
       setLecture(null);
@@ -3256,6 +3256,8 @@ export default function App() {
           album,
           dir,
         ),
+      // L'écran reste demandé dessous : « OK » y ramène, et il contrôle à nouveau.
+      onRetoucher: (planche: number, cellule: number | null) => retoucher(planche - 1, null, cellule),
       sansPhoto: (planche: number, cellule: number) => removePhoto(album, planche - 1, cellule),
       appliquer: (suivant: Album) => apply(() => suivant),
     };
