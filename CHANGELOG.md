@@ -19,15 +19,12 @@ sur la page des releases.
 - The app is now also the MCP server: started with `--mcp`, Booklibre opens no window and
   serves its tools over stdio to the AI assistant that launched it, then quits when the
   assistant closes the connection. Nothing to build or install, and no second program in the
-  download (macOS and Windows; not yet the Mac App Store edition). Its libraries are listed in
+  download (macOS and Windows). Its libraries are listed in
   the third-party notices.
-- Order in the Mac App Store edition: the Store version now has Order and the waiting list, on the
-  same relay as the download, paid in the browser (a printed book is a physical good, guideline
-  3.1.3(e)). The shareable preview stays out of the Store.
-- Four bindings in Order: hardcover, layflat, luxury paper and softcover, for the 21 cm square and
-  A4 books, where the printer sells them. Each has its own page limits, checked before anything is
-  prepared, and the spine title can be changed for one order without changing the album.
-- A `peecho` printer profile for the 21 × 21 cm hardcover, in the command line and the MCP server:
+- The binding is chosen in Order: hardcover or softcover, on luxury paper where Peecho sells it in
+  France for that size. Each has its own page limits, checked before anything is prepared, and the
+  spine title can be changed for one order without changing the album.
+- A `peecho` printer profile, in the app, the command line and the MCP server:
   one PDF with the front cover first and the back cover last, every page at its exact trim, the
   spine made by the printer. The preflight stops a back-cover text that would sit under the
   printer's codes and warns when a photo does.
@@ -164,6 +161,12 @@ sur la page des releases.
 
 ### Fixed
 
+- A cover title or subtitle too long for the page is now set smaller until it fits; it used to be cut
+  at the right edge. One that already fitted keeps its exact size.
+- The colophon stays at least 10 mm from the trimmed edges in every size, and no longer names a paper
+  weight. In an album made before this version, that line is still there: untick and tick the colophon
+  page again to rewrite it.
+- The preflight warns about a spread caption longer than its page, whose end would be cut.
 - A photo path in `album.json` can no longer reach a file outside the album's photo folder. An
   absolute path, a `..`, or a symbolic link leading out of the folder used to be read and printed
   into the PDF; the export now stops and names the path, and the other screens treat it as a
