@@ -1,0 +1,257 @@
+/* La synchro (S-s6) : un panneau sur ordinateur, l'onglet Compte sur iPhone.
+   Une seule mise en page, que l'iPhone agrandit en bas de ce fichier. */
+
+.synchro-panel {
+  width: min(620px, 92vw);
+}
+
+.synchro-panel h3,
+.iphone-ecran .synchro h3 {
+  margin: 24px 0 6px;
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.synchro-panel h4,
+.iphone-ecran .synchro h4 {
+  margin: 14px 0 4px;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.synchro-panel p {
+  max-width: 62ch;
+}
+
+.synchro-accroche {
+  font-size: var(--fs-18);
+  font-weight: 600;
+}
+
+.synchro-connecte {
+  overflow-wrap: anywhere;
+}
+
+.synchro-alerte {
+  margin: 10px 0;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--error-tint);
+  border-radius: var(--r-ctl);
+  overflow-wrap: anywhere;
+}
+
+.synchro-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 14px 0;
+}
+
+.synchro-form label {
+  flex: 1 0 100%;
+  font-weight: 600;
+}
+
+.synchro-champ {
+  flex: 1 1 14em;
+  min-width: 0;
+  padding: 6px 10px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--ground);
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+}
+
+.synchro-champ.code {
+  flex: 0 1 9em;
+  font-size: var(--fs-18);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+}
+
+.synchro-lien {
+  padding: 0;
+  color: var(--link);
+  text-decoration: underline;
+}
+
+.synchro-danger,
+.synchro-danger:hover:not(:disabled) {
+  background: var(--error);
+}
+
+.synchro-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin-top: 14px;
+}
+
+.synchro-gestes > .link,
+.synchro-ligne-gestes > .link {
+  margin-left: -8px;
+}
+
+.synchro-gestes.pied {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.synchro-liste,
+.synchro-appareils {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.synchro-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.synchro-ligne > label,
+.synchro-ligne > span:first-child {
+  flex: 1 1 16em;
+  min-width: 0;
+}
+
+.synchro-ligne > label,
+.synchro-version,
+.synchro-wifi {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.synchro-ligne label > span,
+.synchro-version > span {
+  min-width: 0;
+}
+
+.synchro-ligne-gestes {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+}
+
+.synchro-nom {
+  display: block;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.synchro-detail {
+  font-size: var(--fs-12);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.synchro-detail.refus {
+  color: var(--error);
+}
+
+.synchro-versions {
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.synchro-versions legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.synchro-version {
+  padding: 10px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+}
+
+.synchro-version + .synchro-version {
+  margin-top: 8px;
+}
+
+.synchro-version.choisie {
+  border-color: var(--action);
+  box-shadow: inset 0 0 0 1px var(--action);
+}
+
+.synchro-version > span > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.synchro-avance {
+  margin-top: 14px;
+}
+
+.synchro-avance p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.synchro-avance progress,
+.synchro-espace progress {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  accent-color: var(--action);
+}
+
+.synchro-wifi {
+  margin-top: 12px;
+}
+
+/* L'iPhone : 44 px sous le doigt, et la taille de texte du système. */
+.iphone-ecran .synchro-champ {
+  min-height: 44px;
+  font-size: max(1rem, 16px);
+}
+
+.iphone-ecran .synchro-champ.code {
+  font-size: 1.4rem;
+}
+
+.iphone-ecran .synchro .cta,
+.iphone-ecran .synchro-bloc .cta,
+.iphone-ecran .synchro .link,
+.iphone-ecran .synchro-bloc .link {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.iphone-ecran .synchro-ligne > label,
+.iphone-ecran .synchro-wifi {
+  min-height: 44px;
+}
+
+.iphone-ecran .synchro h3 {
+  font-size: 1.1rem;
+}
+
+.iphone-ecran .synchro h4 {
+  font-size: 1rem;
+}
+
+.iphone-ecran .synchro-detail {
+  font-size: 0.88rem;
+}
+
+.iphone-ecran .synchro-gestes.pied {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}

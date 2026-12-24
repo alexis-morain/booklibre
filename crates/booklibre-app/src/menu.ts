@@ -10,6 +10,7 @@
 
 import { inTauri } from "./bridge";
 import { t } from "./i18n";
+import { synchro } from "./synchro";
 
 export type RecentAlbum = { dir: string; title: string };
 
@@ -25,6 +26,7 @@ export type MenuActions = {
   fermerAlbum(): void;
   quitter(): void;
   stockage(): void;
+  synchro(): void;
   apropos(): void;
   preferences(): void;
   annuler(): void;
@@ -69,6 +71,8 @@ export async function installMenu(
   const { Menu, MenuItem, PredefinedMenuItem, Submenu } = await import(
     "@tauri-apps/api/menu"
   );
+
+  const synchroOfferte = await synchro.offerte().catch(() => false);
 
   const item = (
     id: keyof Omit<MenuActions, "ouvrirRecent" | "vue">,
@@ -165,6 +169,8 @@ export async function installMenu(
       // Storage answers a question about the machine, not about the album:
       // it opens with or without one, like the bug report does.
       await item("stockage", t("menu.stockage")),
+      // Absente tant que ce build n'a pas de serveur à qui parler.
+      ...(synchroOfferte ? [await item("synchro", t("menu.synchro"))] : []),
       await sep(),
       await item("fermerAlbum", t("menu.fermer.album"), { enabled: albumOpen }),
     ],
