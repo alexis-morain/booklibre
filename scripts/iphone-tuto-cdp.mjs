@@ -59,6 +59,9 @@ const mesurer = async (nom) => {
     }
     const p=${passer};if(!p)l.push("pas de Passer");
     else{const r=boite(p);if(r.width<43.5||r.height<43.5||r.top<0||r.bottom>innerHeight)l.push("Passer "+[r.width,r.height,r.top])}
+    // Rien ne se recouvre dans la barre.
+    const barre=[...document.querySelector(".iphone-nav").children].map(boite).sort((a,b)=>a.left-b.left);
+    barre.forEach((r,k)=>{if(k&&r.left<barre[k-1].right-1)l.push("barre recouverte")});
     const c=boite(${cta});if(c.height<43.5||c.bottom>innerHeight+1)l.push("suite "+[c.height,c.bottom]);
     // Un titre caché sous la barre, ou un texte qu'aucun défilement ne montre.
     const corps=document.querySelector(".iphone-corps"),t=document.querySelector(".iphone-tuto");
@@ -84,7 +87,7 @@ try {
     }
     if (cas === "16") {
       await toucher(q(".iphone-nav button"));
-      juge("retour à l'écran précédent", /2/.test(await lire(`${q(".iphone-nav")}.textContent`)));
+      juge("retour à l'écran précédent", /2/.test(await lire(`${q(".iphone-tuto-compte")}.textContent`)));
       await toucher(cta);
     }
     await toucher(cta);

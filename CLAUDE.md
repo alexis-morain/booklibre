@@ -460,6 +460,11 @@ tiennent en `sessionStorage` (`retenirRetouche`), pour la page qu'iOS tue. Épre
 `scripts/iphone-retouche-cdp.mjs` (gestes), `-tailles-` (petit iPhone, AX1, AX3, anglais),
 `-coupures-` (écriture ratée, focus, gestes coupés) ; toutes écrivent dans une copie jetable.
 
+**La présentation de l'iPhone** (`TutoIphone.tsx`) : trois écrans, montrés si `booklibre.tuto` est absent
+**et** la liste d'albums lue et vide ; relus depuis Compte. L'aide de la première retouche
+(`booklibre.aide-retouche`) part au premier geste. Elle n'annonce que ce qui marche dans ce build : un test
+refuse commande, synchro et PDF tant qu'ils n'y sont pas. Épreuve : `scripts/iphone-tuto-cdp.mjs`.
+
 **Le catalogue a un seuil d'entrée** : le banc (`scripts/banc-gabarits.sh`) a retenu 186
 générés sur 1893 dans `gabarit::RETENUS`, et 70 carnets sur 204 dans `RETENUS_CARNET` (C-s2, voir
 « La famille carnet ») ; `offerts()` = historique + retenus + carnets, le Composer reste sur l'historique

@@ -8397,6 +8397,15 @@ html.iphone {
   max-width: 34rem;
   margin: auto;
 }
+/* « Précédent » et « Passer » tiennent ensemble dans la barre, à tout corps. */
+.iphone-ecran:has(.iphone-tuto) .iphone-nav-bouton {
+  font-size: min(1rem, 6.4cqw);
+}
+.iphone-tuto-compte {
+  margin: 0 0 4px;
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+}
 .iphone-tuto-dessin {
   display: block;
   width: 100%;

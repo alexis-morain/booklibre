@@ -115,7 +115,6 @@ export function TutoIphone({
   return (
     <Ecran
       gauche={i > 0 && <Retour vers={t("tuto.precedent")} onRetour={() => setI(i - 1)} />}
-      titre={t("iphone.compte", { i: i + 1, n: ETAPES.length })}
       droite={
         <button className="iphone-nav-bouton" onClick={fin}>
           {t(relecture ? "tuto.fermer" : "tuto.passer")}
@@ -131,6 +130,7 @@ export function TutoIphone({
         <svg viewBox="0 0 240 148" className="iphone-tuto-dessin" aria-hidden="true">
           {etape.dessin}
         </svg>
+        <p className="iphone-tuto-compte">{t("iphone.compte", { i: i + 1, n: ETAPES.length })}</p>
         <h1 ref={titre} tabIndex={-1} className="iphone-titre">
           {t(etape.titre)}
         </h1>
