@@ -7346,7 +7346,8 @@ html.iphone {
   /* Les boutons portent 12 px : leur texte tombe sur la marge. */
   padding: var(--sur-haut) calc(var(--marge-d) - 12px) 0 calc(var(--marge-g) - 12px);
 }
-.iphone-nav > :last-child {
+.iphone-nav-fin {
+  display: flex;
   margin-left: auto;
 }
 .iphone-nav-titre {
@@ -7368,10 +7369,16 @@ html.iphone {
   padding: 0 12px;
   border-radius: var(--r-ctl);
 }
+/* L'éditeur d'ordinateur, derrière « Retoucher » jusqu'à i4b : une rangée de
+   plus pour le retour, et les marges sûres autour de l'ensemble. */
+html.iphone .app-main {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  padding: var(--sur-haut) env(safe-area-inset-right, 0px) var(--sur-bas) env(safe-area-inset-left, 0px);
+}
 .app-main > .iphone-retour {
-  flex: none;
-  align-self: flex-start;
-  margin: var(--sur-haut) 0 0 calc(var(--marge-g) - 12px);
+  justify-self: start;
+  max-width: 100%;
+  margin-left: 8px;
 }
 .iphone-corps {
   flex: 1;
@@ -7860,8 +7867,8 @@ html.iphone {
 }
 .liseuse-chapitre {
   position: absolute;
-  left: 20px;
-  right: 20px;
+  left: var(--marge-g);
+  right: var(--marge-d);
   margin: 0;
   text-align: center;
   pointer-events: none;
@@ -7926,8 +7933,7 @@ html.iphone {
   justify-content: space-between;
   align-items: flex-start;
   min-height: 0;
-  padding: 12px calc(8px + env(safe-area-inset-right)) 0
-    calc(8px + env(safe-area-inset-left));
+  padding: 12px calc(var(--marge-d) - 12px) 0 calc(var(--marge-g) - 12px);
   pointer-events: none;
 }
 .couchee .liseuse-haut > * {

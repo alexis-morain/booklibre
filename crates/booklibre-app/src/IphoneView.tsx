@@ -1,7 +1,8 @@
 // Les écrans de l'iPhone (i3) : choisir des photos, puis le format et le
 // thème, regarder l'album se composer, le trouver composé. Maquettes 2a à 2d.
-// La retouche au doigt est i4b : d'ici
-// là, « Feuilleter » et un toucher sur une planche mènent à l'éditeur.
+// « Feuilleter » et un toucher sur une planche ouvrent la liseuse (i4a,
+// `LiseuseView.tsx`) ; la retouche au doigt est i4b : d'ici là, « Retoucher »
+// mène à l'éditeur d'ordinateur.
 //
 // Les tailles sont en `rem` : sur iPhone, la racine suit la taille de texte
 // choisie dans Réglages (`styles.css`, `html.iphone`).
@@ -74,7 +75,7 @@ export function Ecran({
       <header className="iphone-nav">
         {gauche}
         {titre && <span className="iphone-nav-titre">{titre}</span>}
-        {droite}
+        {droite && <span className="iphone-nav-fin">{droite}</span>}
       </header>
       <div className="iphone-corps">{children}</div>
       {bas && <footer className="iphone-bas">{bas}</footer>}
