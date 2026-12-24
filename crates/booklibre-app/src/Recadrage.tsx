@@ -8,7 +8,6 @@ import { t } from "./i18n";
 import { Ecran } from "./IphoneView";
 import { filtreDe, useReglages } from "./reglages";
 import { glisser, memeCadre, ramener, zoomer, type Cadre } from "./retouche";
-import { versRepereCase } from "./scene";
 import { useVignette } from "./useVignette";
 
 /** Un pas de VoiceOver : un dixième de la case. */
@@ -17,16 +16,13 @@ const PAS = 0.1;
 export function Recadrage({
   slot,
   rect,
-  angle,
   onAnnuler,
   onOk,
 }: {
   slot: Slot;
-  /** La case, en millimètres. */
+  /** La case, en millimètres. Penchée sur la planche, elle se redresse ici :
+   *  le doigt pousse droit. */
   rect: Rect;
-  /** Son inclinaison, quand la planche est en carnet : la case se redresse le
-   *  temps du cadrage, le doigt pousse donc droit. */
-  angle: number;
   onAnnuler: () => void;
   onOk: (c: Cadre) => void;
 }) {
@@ -134,13 +130,10 @@ export function Recadrage({
       .catch(() => [0.5, 0.42] as [number, number])
       .then((focal) => setCadre({ focal, zoom: 1 }));
 
-  const pas = (x: number, y: number) => {
-    const d = versRepereCase(x * rect.w * PAS, y * rect.h * PAS, 0);
-    pousser(d.dx, d.dy);
-  };
+  const pas = (x: number, y: number) => pousser(x * rect.w * PAS, y * rect.h * PAS);
 
   return (
-    <div className="iphone-recadrage" data-angle={angle || undefined}>
+    <div className="iphone-recadrage">
       <Ecran
         gauche={
           <button className="iphone-nav-bouton" onClick={onAnnuler}>

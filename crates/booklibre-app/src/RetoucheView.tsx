@@ -33,8 +33,9 @@ import {
   removePhoto,
   setSlotCrop,
   swapPhotos,
+  templateChoices,
 } from "./edits";
-import { measureMm } from "./font";
+import { faceObjetManque, familleObjet, measureMm, substituer } from "./font";
 import { choixOfferts, styleCarnetDe, type Choix } from "./gabarit";
 import { langue, t } from "./i18n";
 import { IcoAnnuler, IcoRetablir } from "./icons";
@@ -67,7 +68,6 @@ export function RetoucheView({
   album,
   endroit: demande,
   profil,
-  familleTitres,
   styleDuTheme,
   passe,
   futur,
@@ -81,7 +81,6 @@ export function RetoucheView({
   album: Album;
   endroit: Endroit;
   profil: { pages_simples: boolean } | null;
-  familleTitres?: string;
   styleDuTheme?: string | null;
   /** Le geste qu'annuler défait, celui que rétablir refait. */
   passe: Pas | "autre" | null;
@@ -188,14 +187,12 @@ export function RetoucheView({
 
   if (outil === "recadrer" && slot && cell !== null) {
     const r = slotsFor(spread.template, spread.slots.length, geom)[cell];
-    const c = carnetsFor(spread.template, spread.slots.length, geom)[cell];
     if (r) {
       return (
         <Recadrage
           key={slot.src}
           slot={slot}
           rect={r}
-          angle={c?.angle ?? 0}
           onAnnuler={() => aller({ outil: null })}
           onOk={(k) => {
             if (
@@ -310,7 +307,6 @@ export function RetoucheView({
           key={montree}
           album={album}
           planche={montree}
-          familleTitres={familleTitres}
           choisie={montree === planche ? cell : null}
           cibles={permute}
           onChoisir={(c) => {
@@ -470,7 +466,6 @@ function TitrePlanche({ n }: { n: number }) {
 function Planche({
   album,
   planche,
-  familleTitres,
   choisie,
   cibles,
   onChoisir,
@@ -479,7 +474,6 @@ function Planche({
 }: {
   album: Album;
   planche: number;
-  familleTitres?: string;
   choisie: number | null;
   /** Chaque photo est une place possible pour celle qu'on tient. */
   cibles: boolean;
@@ -492,8 +486,13 @@ function Planche({
   const [largeur, setLargeur] = useState(0);
   const spread = album.spreads[planche];
   const geom = useMemo(() => spreadGeometry(album), [album]);
+  // Les textes comme le livre les imprime : la face des titres de l'album tant
+  // que son fichier est là, celle du livre sinon (`SpreadView`).
+  const titres = album.police_titres;
+  const familleTitres =
+    titres && !faceObjetManque(titres.fichier) ? familleObjet(titres) : undefined;
   const scene = useMemo(
-    () => sceneOf(spread, geom, measureMm, familleTitres),
+    () => substituer(sceneOf(spread, geom, measureMm, familleTitres)),
     [spread, geom, familleTitres],
   );
   const mm = largeur / geom.w;
@@ -694,6 +693,7 @@ function Ruban({
               album={album}
               spread={s}
               fonds
+              legere
               colleeMm={largeurCollee(i, profil, geom)}
             />
             <span aria-hidden="true">{i + 1}</span>
@@ -712,13 +712,16 @@ function useDispositions(
 ): Choix[] | null {
   const spread = album.spreads[planche];
   const cle = spread.slots.map((s) => s.src).join("\n");
-  const [notes, setNotes] = useState<{ cle: string; notes: [string, number][] } | null>(null);
+  // `null` dans `notes` : le moteur ne sait pas juger, on offre le catalogue.
+  const [notes, setNotes] = useState<{ cle: string; notes: [string, number][] | null } | null>(
+    null,
+  );
   useEffect(() => {
     if (cle === "") return;
     let vivant = true;
     gabaritsCompatibles(cle.split("\n")).then(
-      (n) => vivant && setNotes({ cle, notes: n ?? [] }),
-      () => vivant && setNotes({ cle, notes: [] }),
+      (n) => vivant && setNotes({ cle, notes: n }),
+      () => vivant && setNotes({ cle, notes: null }),
     );
     return () => {
       vivant = false;
@@ -726,7 +729,7 @@ function useDispositions(
   }, [cle]);
   if (!notes || notes.cle !== cle) return null;
   return choixOfferts(
-    notes.notes,
+    notes.notes ?? templateChoices(spread).map(([nom]) => [nom, 1] as [string, number]),
     spread.template,
     styleCarnetDe(spread.template, styleDuTheme),
   ).filter((c) => c.capacite === spread.slots.length);

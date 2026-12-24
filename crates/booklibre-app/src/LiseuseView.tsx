@@ -171,6 +171,7 @@ export function Liseuse({
   erreur,
   onFermer,
   onLieu,
+  onRetoucher,
 }: {
   album: Album;
   /** La clé du rendu, `null` tant que le PDF se prépare. */
@@ -183,6 +184,7 @@ export function Liseuse({
   erreur?: ReactNode;
   onFermer: () => void;
   onLieu: (l: Lieu) => void;
+  onRetoucher?: (l: Lieu) => void;
 }) {
   const [debout, setDebout] = useState(
     () => window.matchMedia("(orientation: portrait)").matches,
@@ -702,6 +704,11 @@ export function Liseuse({
             </>
           )}
         </h1>
+        {onRetoucher && lieu.planche >= 0 && lieu.planche < album.spreads.length && (
+          <button className="iphone-nav-bouton liseuse-retoucher" onClick={() => onRetoucher(lieu)}>
+            {t("retouche.entrer")}
+          </button>
+        )}
       </header>
       {erreur}
       <div
