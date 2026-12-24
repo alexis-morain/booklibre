@@ -331,20 +331,23 @@ fn tous_les_albums(albums: &Path) -> io::Result<Vec<PathBuf>> {
     let mut v = Vec::new();
     for e in walkdir::WalkDir::new(albums) {
         let p = e?.into_path();
-        if est_un_fichier(&p.join("album.json"))? || est_un_fichier(&p.join(crate::portable::LIEU))?
-        {
-            v.push(p);
+        for nom in ["album.json", "album.json.bak", crate::portable::LIEU] {
+            if porte(&p.join(nom))? {
+                v.push(p);
+                break;
+            }
         }
     }
     Ok(v)
 }
 
-/// `Path::is_file`, sans confondre « absent » et « interdit » : un dossier se
-/// liste parfois sans se laisser traverser, et l'album qu'il porte passerait
-/// pour absent.
-fn est_un_fichier(p: &Path) -> io::Result<bool> {
-    match fs::metadata(p) {
-        Ok(m) => Ok(m.is_file()),
+/// Vrai si `p` est un fichier, ou un lien, même cassé : le dossier est alors
+/// celui d'un album, abîmé peut-être, et le reste de ce qu'il porte compte. Ne
+/// confond pas « absent » et « interdit » : un dossier se liste parfois sans se
+/// laisser traverser, et l'album qu'il porte passerait pour absent.
+fn porte(p: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(p) {
+        Ok(m) => Ok(!m.is_dir()),
         Err(e)
             if matches!(
                 e.kind(),
@@ -425,8 +428,10 @@ pub fn copies_de(base: &Path, albums: &Path, album: &Path) -> Option<PathBuf> {
 
 /// Combien d'autres albums sont rangés dans le dossier de `album`. L'app
 /// Fichiers permet de glisser un album dans un autre, et la liste ne montre
-/// alors que celui du dessus. Un lien symbolique ne compte pas : effacer le
-/// dossier ôte le lien, jamais l'album qu'il désigne.
+/// alors que celui du dessus. Un dossier lié ne compte pas : effacer celui du
+/// dessus ôte le lien, jamais l'album qu'il désigne. Un vrai dossier compte
+/// toujours, même si son `album.json` est un lien ou n'est plus qu'une copie de
+/// secours : le reste de l'album partirait avec lui.
 pub fn albums_dedans(album: &Path) -> io::Result<usize> {
     Ok(tous_les_albums(album)?
         .iter()
@@ -434,11 +439,11 @@ pub fn albums_dedans(album: &Path) -> io::Result<usize> {
         .count())
 }
 
-/// Vrai si l'un des dossiers entre `album` (exclu) et `dedans` (compris), ou
-/// son `album.json`, est un lien symbolique.
+/// Vrai si l'un des dossiers entre `album` (exclu) et `dedans` (compris) est un
+/// lien symbolique.
 fn passe_par_un_lien(album: &Path, dedans: &Path) -> bool {
     let lien = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.is_symlink());
-    lien(&dedans.join("album.json")) || dedans.ancestors().take_while(|p| *p != album).any(lien)
+    dedans.ancestors().take_while(|p| *p != album).any(lien)
 }
 
 /// Efface l'album `album`, et ses copies de photos si plus rien n'y puise
@@ -654,6 +659,35 @@ mod tests {
         supprimer(&b.photos(), &b.albums(), &un).unwrap();
         assert!(!un.exists());
         assert_eq!(fs::read_to_string(deux.join("album.json")).unwrap(), corps);
+    }
+
+    /// Un vrai dossier dont l'`album.json` est un lien, même cassé, ou n'est plus
+    /// que sa copie de secours, porte encore un album : il retient la
+    /// suppression.
+    #[cfg(unix)]
+    #[test]
+    fn un_album_abime_ou_lie_retient_la_suppression() {
+        for cas in ["lie", "casse", "secours"] {
+            let b = Bac::neuf(&format!("abime-{cas}"));
+            let (un, dedans) = (b.albums().join("un"), b.albums().join("un/dedans"));
+            fs::create_dir_all(&dedans).unwrap();
+            fs::write(un.join("album.json"), "{}").unwrap();
+            fs::write(dedans.join("curation.json"), "{}").unwrap();
+            let ailleurs = b.photos().join("ailleurs.json");
+            fs::create_dir_all(b.photos()).unwrap();
+            if cas == "lie" {
+                fs::write(&ailleurs, "{}").unwrap();
+            }
+            if cas == "secours" {
+                fs::write(dedans.join("album.json.bak"), "{}").unwrap();
+            } else {
+                std::os::unix::fs::symlink(&ailleurs, dedans.join("album.json")).unwrap();
+            }
+
+            assert_eq!(albums_dedans(&un).unwrap(), 1, "{cas}");
+            assert!(supprimer(&b.photos(), &b.albums(), &un).is_err(), "{cas}");
+            assert!(dedans.join("curation.json").is_file(), "{cas}");
+        }
     }
 
     /// Un sous-dossier illisible peut cacher un album : ni l'annonce ni la
