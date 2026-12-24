@@ -40,6 +40,33 @@ export function relireExport(ou?: Stockage): ExportRetenu | null {
   }
 }
 
+/** Une photo retirée, et l'album qu'on rendrait. */
+export interface Retiree {
+  dir: string;
+  avant: Album;
+  /** L'album né du retrait, `null` tant que l'app ne l'a pas posé. */
+  apres: Album | null;
+  planche: number;
+}
+
+/** Le retrait tel qu'il vaut pour l'album d'aujourd'hui. « Remettre » repose
+ *  l'album d'avant tout entier : dès qu'autre chose a changé depuis (une
+ *  retouche ouverte par le feuilletage), il l'effacerait, donc il disparaît. */
+export function suiteDuRetrait(r: Retiree | null, album: Album): Retiree | null {
+  if (!r) return null;
+  if (r.apres === null) return album === r.avant ? r : { ...r, apres: album };
+  return r.apres === album ? r : null;
+}
+
+/** Au retour sur l'écran : un retrait jamais posé ne dit plus rien. */
+export const retraitAuRetour = (r: Retiree, album: Album): Retiree | null =>
+  r.apres === null ? null : suiteDuRetrait(r, album);
+
+/** Une page de gauche verrouillée garde son côté quand elle perd une photo :
+ *  seule la dernière à partir la libère. */
+const coincee = (s: Album["spreads"][number]): boolean =>
+  !!s.locked && s.template.endsWith("_verso") && s.slots.length > 1;
+
 /** Où la retouche de l'iPhone répare ce défaut, ou `null`. Elle change la
  *  disposition et les photos, rien d'autre : ni légende, ni bloc, ni
  *  couverture. Et rien si la case ne porte plus la photo du rapport. */
@@ -48,7 +75,7 @@ export function aRetoucher(d: Defaut, album: Album): { planche: number; cellule:
   if (!planche || d.planche === undefined) return null;
   // La page collée : une photo s'en va, un bloc ou un ornement non.
   if (d.regle === "imposition")
-    return planche.slots.length > 0 && !planche.objets?.length
+    return planche.slots.length > 0 && !planche.objets?.length && !coincee(planche)
       ? { planche: d.planche, cellule: null }
       : null;
   if (!["resolution", "case_carnet", "legende_coupee"].includes(d.regle)) return null;
@@ -58,11 +85,13 @@ export function aRetoucher(d: Defaut, album: Album): { planche: number; cellule:
 }
 
 /** Le remède, quand la retouche est offerte. Une planche verrouillée garde sa
- *  disposition : il n'y reste que les photos. */
+ *  disposition : il n'y reste que les photos, et remplacer ne répare que la
+ *  définition. */
 function remedeRetouche(d: Defaut, album: Album): string | null {
   const ou = aRetoucher(d, album);
   if (!ou) return null;
-  if (album.spreads[ou.planche - 1].locked) return t("iphone.export.retouche.verrou");
+  if (album.spreads[ou.planche - 1].locked)
+    return t(d.regle === "resolution" ? "iphone.export.retouche.verrou" : "iphone.export.retouche.verrou.retirer");
   return t(d.regle === "resolution" ? "iphone.export.retouche.resolution" : "iphone.export.retouche.disposition");
 }
 

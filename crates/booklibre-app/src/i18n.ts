@@ -1889,6 +1889,8 @@ export const FR = {
     "Retouchez la planche : changez sa disposition, ou retirez la photo.",
   "iphone.export.retouche.verrou":
     "Cette planche est verrouillée, sa disposition ne change pas : retouchez-la pour remplacer ou retirer la photo.",
+  "iphone.export.retouche.verrou.retirer":
+    "Cette planche est verrouillée, sa disposition ne change pas : retouchez-la pour retirer la photo.",
   "iphone.export.defaut.resolution":
     "Cette photo est trop petite pour sa case : elle risque d’imprimer floue. Retirez-la, ou gardez-la.",
   "iphone.export.defaut.police": "La police de ce livre ne correspond plus à son fichier : revenez à vos albums et rouvrez celui-ci, Booklibre la remet.",
@@ -3746,6 +3748,8 @@ export const EN: Record<Cle, string> = {
     "Edit the spread: change its layout, or remove the photo.",
   "iphone.export.retouche.verrou":
     "This spread is locked, so its layout stays: edit it to replace or remove the photo.",
+  "iphone.export.retouche.verrou.retirer":
+    "This spread is locked, so its layout stays: edit it to remove the photo.",
   "iphone.export.defaut.resolution":
     "This photo is too small for its cell: it may print blurry. Remove it, or keep it.",
   "iphone.export.defaut.police": "This book’s font no longer matches its file: go back to your albums and open this one again, Booklibre restores it.",

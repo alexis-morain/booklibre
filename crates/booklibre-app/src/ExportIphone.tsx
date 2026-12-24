@@ -28,7 +28,16 @@ import {
   PROFIL_LIBRE,
   verdictPret,
 } from "./envoi";
-import { aRetoucher, estAnnule, phraseSurIphone, relireExport, retenirExport } from "./export-iphone";
+import {
+  aRetoucher,
+  estAnnule,
+  phraseSurIphone,
+  relireExport,
+  retenirExport,
+  type Retiree,
+  retraitAuRetour,
+  suiteDuRetrait,
+} from "./export-iphone";
 import { formatOctets } from "./fiche";
 import { t } from "./i18n";
 import { Ecran, formatDe, Jauge, Retour, Titre } from "./IphoneView";
@@ -60,7 +69,7 @@ export interface ExportIphoneProps {
 
 /** La dernière photo retirée ici. « Voir » démonte l'écran : sans cette mémoire,
  *  « Remettre » aurait disparu au retour du feuilletage. */
-let derniereRetiree: { dir: string; avant: Album; planche: number } | null = null;
+let derniereRetiree: Retiree | null = null;
 
 /** Retirer une photo que le contrôle signale, et la remettre. */
 export function useRetrait({
@@ -69,16 +78,22 @@ export function useRetrait({
   sansPhoto,
   appliquer,
 }: Pick<ExportIphoneProps, "album" | "dir" | "sansPhoto" | "appliquer">) {
-  const [retiree, poser] = useState(() => (derniereRetiree?.dir === dir ? derniereRetiree : null));
-  const noter = (r: typeof derniereRetiree) => {
+  const [notee, poser] = useState(() =>
+    derniereRetiree?.dir === dir ? retraitAuRetour(derniereRetiree, album) : null,
+  );
+  const noter = (r: Retiree | null) => {
     derniereRetiree = r;
     poser(r);
   };
+  const retiree = suiteDuRetrait(notee, album);
+  useEffect(() => {
+    if (retiree !== notee) noter(retiree);
+  });
   return {
     /** La planche dont une photo vient d'être retirée. */
     planche: retiree?.planche ?? null,
     retirer: (planche: number, cellule: number) => {
-      noter({ dir, avant: album, planche });
+      noter({ dir, avant: album, apres: null, planche });
       appliquer(sansPhoto(planche, cellule));
     },
     remettre: () => {
@@ -126,7 +141,10 @@ export function ExportIphone({
         // Un échec d'écriture jugerait l'album d'avant.
         if (!(await ecrire())) throw new Error(t("iphone.export.non_enregistre"));
         const r = await preflight(PROFIL_LIBRE);
-        if (courant) setReport(r);
+        if (!courant) return;
+        setReport(r);
+        // Seul l'échec d'un contrôle s'efface : un rendu raté reste à lire.
+        setPanne((p) => (p?.titre === t("envoi.prevol.echec") ? null : p));
       } catch (e) {
         if (courant) setPanne({ titre: t("envoi.prevol.echec"), detail: String(e) });
       }
@@ -218,8 +236,14 @@ export function ExportIphone({
         retrait.oublier();
         onRetoucher(planche, cellule);
       }}
-      onRetirer={retrait.retirer}
-      onRemettre={retrait.remettre}
+      onRetirer={(planche, cellule) => {
+        setPanne(null);
+        retrait.retirer(planche, cellule);
+      }}
+      onRemettre={() => {
+        setPanne(null);
+        retrait.remettre();
+      }}
       onReessayer={() => {
         setPanne(null);
         setEssai((n) => n + 1);

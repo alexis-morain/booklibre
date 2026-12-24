@@ -5,7 +5,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Album } from "./album";
 import type { Defaut, PrevolReport } from "./bridge";
 import { type EtapeExport, ExportIphoneVue } from "./ExportIphone";
-import { aRetoucher, estAnnule, phraseSurIphone, relireExport, retenirExport } from "./export-iphone";
+import {
+  aRetoucher,
+  estAnnule,
+  phraseSurIphone,
+  relireExport,
+  retenirExport,
+  retraitAuRetour,
+  suiteDuRetrait,
+} from "./export-iphone";
 import { setLangue } from "./i18n";
 
 beforeEach(() => setLangue("fr"));
@@ -228,5 +236,41 @@ describe("retoucher depuis un refus", () => {
     expect(phraseSurIphone(petite, avec({ locked: true }))).toContain("verrouillée");
     expect(phraseSurIphone(petite, avec({ locked: true }))).not.toContain("changer sa disposition");
     expect(phraseSurIphone(petite, album)).toContain("changer sa disposition");
+  });
+  it("remplacer ne répare que la définition", () => {
+    const verrouillee = avec({ locked: true });
+    expect(phraseSurIphone(petite, verrouillee)).toContain("remplacer");
+    const carnet = phraseSurIphone(defaut({ regle: "case_carnet", src: undefined }), verrouillee);
+    expect(carnet).toContain("verrouillée");
+    expect(carnet).not.toContain("remplacer");
+  });
+  it("une page de gauche verrouillée ne se libère qu'à sa dernière photo", () => {
+    const d = defaut({ regle: "imposition", planche: 1, case: undefined, src: undefined });
+    const une = album.spreads[1].slots;
+    const verso = { template: "g_1x1l_v_verso", locked: true };
+    expect(aRetoucher(d, collee({ ...verso, slots: [...une, ...une] }))).toBeNull();
+    expect(aRetoucher(d, collee({ ...verso, slots: une }))).not.toBeNull();
+    expect(aRetoucher(d, collee({ ...verso, locked: false, slots: [...une, ...une] }))).not.toBeNull();
+  });
+});
+
+describe("remettre une photo retirée", () => {
+  const apres = { ...album } as Album;
+  const retouche = { ...album } as Album;
+  const r = { dir: "/a", avant: album, apres: null, planche: 2 };
+
+  it("vaut pour l'album né du retrait, et pour lui seul", () => {
+    expect(suiteDuRetrait(r, album)).toBe(r);
+    const pose = suiteDuRetrait(r, apres);
+    expect(pose).toEqual({ ...r, apres });
+    expect(suiteDuRetrait(pose, apres)).toBe(pose);
+    expect(suiteDuRetrait(pose, retouche)).toBeNull();
+    expect(suiteDuRetrait(null, album)).toBeNull();
+  });
+  it("revient du feuilletage, pas d'une retouche", () => {
+    const pose = { ...r, apres };
+    expect(retraitAuRetour(pose, apres)).toBe(pose);
+    expect(retraitAuRetour(pose, retouche)).toBeNull();
+    expect(retraitAuRetour(r, retouche)).toBeNull();
   });
 });

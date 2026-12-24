@@ -216,7 +216,7 @@ export function CommanderIphone({
         return false;
       }
       if (!p.rapport.ok) {
-        const quoi = p.rapport.defauts.filter((d) => d.bloquant).map((d) => phraseSurIphone(d));
+        const quoi = p.rapport.defauts.filter((d) => d.bloquant).map((d) => phraseSurIphone(d, album));
         setPanne([t("commande.err.controle"), ...quoi].join(" "));
         envoyer({ type: "revenir" });
         return false;
@@ -233,7 +233,7 @@ export function CommanderIphone({
       envoyer({ type: "revenir" });
       return false;
     }
-  }, []);
+  }, [album]);
 
   /** De la commande créée jusqu'à sa page de paiement. Ce qui se crée est noté
    *  d'abord : une page rechargée le retrouve au lieu d'en créer une autre. */
