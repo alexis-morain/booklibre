@@ -453,7 +453,9 @@ export function RetoucheView({
  *  de planche, sans quoi VoiceOver resterait sur un bouton disparu. */
 function TitrePlanche({ n }: { n: number }) {
   const ref = useRef<HTMLHeadingElement>(null);
-  useEffect(() => ref.current?.focus({ preventScroll: true }), [n]);
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true });
+  }, [n]);
   return (
     <h1 ref={ref} className="iphone-retouche-titre" tabIndex={-1}>
       {t("iphone.planche", { n })}
@@ -671,7 +673,11 @@ function Ruban({
 }) {
   const geom = spreadGeometry(album);
   const ici = useRef<HTMLButtonElement>(null);
-  useEffect(() => ici.current?.scrollIntoView({ inline: "center", block: "nearest" }), []);
+  // Des accolades : un moteur récent rend une promesse, que React prendrait
+  // pour un nettoyage.
+  useEffect(() => {
+    ici.current?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, []);
   return (
     <ul className="iphone-ruban" aria-label={t("iphone.planches")}>
       {album.spreads.map((s, i) => (
@@ -748,7 +754,16 @@ function Dispositions({
 }) {
   const spread = album.spreads[planche];
   const geom = spreadGeometry(album);
-  const choix = useDispositions(album, planche, styleDuTheme);
+  const offerts = useDispositions(album, planche, styleDuTheme);
+  // `choixOfferts` met la disposition courante en tête : tant que la feuille est
+  // ouverte, l'ordre du départ tient, sinon chaque choix s'échapperait du doigt.
+  const ordre = useRef<string[]>([]);
+  if (offerts && ordre.current.length === 0) ordre.current = offerts.map((c) => c.cle);
+  const rang = (c: Choix) => {
+    const i = ordre.current.indexOf(c.cle);
+    return i < 0 ? ordre.current.length : i;
+  };
+  const choix = offerts && [...offerts].sort((a, b) => rang(a) - rang(b));
   const n = spread.slots.length;
   if (spread.locked) return <p className="iphone-doux">{t("retouche.disposition.verrou")}</p>;
   if (spread.objets?.some((o) => o.type === "carte") && n === 0)
@@ -915,7 +930,14 @@ function Lignes({
           t("retouche.ligne.aucun")
         )}
       </Ligne>
-      {disposition && <Ligne nom={t("retouche.disposition")}>{disposition.libelle}</Ligne>}
+      {spread.slots.length > 0 && (
+        <Ligne nom={t("retouche.disposition")}>
+          {disposition?.libelle ??
+            (spread.slots.length === 1
+              ? t("gabarit.photos.une")
+              : t("gabarit.photos", { n: spread.slots.length }))}
+        </Ligne>
+      )}
       {spread.edited && (
         <Ligne nom={t("retouche.ligne.etat")}>
           <span className="tag main">{t("retouche.ligne.main")}</span>
