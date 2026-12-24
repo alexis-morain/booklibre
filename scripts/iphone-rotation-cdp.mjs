@@ -405,6 +405,28 @@ for (const nom of ["Commandes", "Compte"]) {
     await mesurer(nom.toLowerCase(), s);
     await marge(nom.toLowerCase(), s, [".iphone-ecran h1"]);
   }
+  if (nom !== "Commandes") continue;
+  // ---- le suivi, d'une commande qui attend puis payée ----------------------
+  await tourner("portrait");
+  await toucher(q(".iphone-cmd-ligne"));
+  await jusqua(`!!${q(".iphone-suivi .commandes-gestes")}`, "le suivi, avant le paiement");
+  await relais("suivant", {
+    etat: "payee",
+    payable: null,
+    suite: null,
+    commandes: [{ etat: "IN_PRODUCTION", fichier: "lu" }],
+  });
+  await jusqua(`!!${q(".iphone-suivi .jalons")}`, "la frise, relue seule", 400);
+  for (const s of TOUR) {
+    await tourner(s);
+    await mesurer("suivi", s);
+  }
+  await toucher(q(".iphone-retour"));
+  await jusqua(`!!${q(".iphone-cmd-ligne")}`, "la liste, après le suivi");
+  juge(
+    "suivi : le retour rend le focus à la ligne",
+    await lire(`document.activeElement===${q(".iphone-cmd-ligne")}`),
+  );
 }
 
 const rates = epreuves.filter((e) => !e.ok).length;

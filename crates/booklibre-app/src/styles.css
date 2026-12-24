@@ -8558,3 +8558,68 @@ html.iphone {
 .iphone-commandes + .iphone-doux {
   margin-top: 16px;
 }
+
+/* La liste des commandes (8g) et le suivi (8c). */
+.iphone-cmd-liste ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.iphone-cmd-liste li {
+  border-bottom: 1px solid var(--line);
+}
+.iphone-cmd-ligne {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 0;
+  text-align: start;
+}
+.iphone-cmd-ligne svg {
+  flex: none;
+  color: var(--ink-muted);
+}
+.iphone-cmd-corps {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.iphone-cmd-nom {
+  font-weight: 600;
+}
+.iphone-cmd-date {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+}
+.iphone-cmd-liste + .iphone-doux {
+  margin-top: 16px;
+}
+/* Debout, la frise descend : un jalon par ligne, le trait entre les points. */
+.iphone-suivi .jalons {
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin: 12px 0;
+}
+.iphone-suivi .jalon {
+  grid-template-columns: auto 1fr;
+  justify-items: start;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+}
+.iphone-suivi .jalon::before {
+  top: auto;
+  bottom: 50%;
+  left: 9px;
+  right: auto;
+  width: 2px;
+  height: calc(100% + 16px);
+}
+.iphone-suivi .jalon:not(.atteint) .jalon-point {
+  border-color: var(--field-border);
+}

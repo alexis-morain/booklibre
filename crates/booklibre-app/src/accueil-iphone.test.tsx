@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ListeAlbums, mesurer, phraseDedans, phraseEffacement, phrasePhotos, quand } from "./AccueilListe";
 import type { LigneAccueil } from "./bridge";
 import type { CommandeVue } from "./commande";
-import { CommandesIphoneVue, terminee } from "./CommandesIphone";
+import { CommandesIphoneVue, SuiviIphoneVue, terminee } from "./CommandesIphone";
 import { CompteIphone } from "./CompteIphone";
 import { setLangue } from "./i18n";
 import { ongletVoisin, OngletsIphone } from "./OngletsIphone";
@@ -173,7 +173,7 @@ describe("les commandes", () => {
   });
   const vue = (commandes: CommandeVue[] | null, panne = false) =>
     renderToStaticMarkup(
-      <CommandesIphoneVue commandes={commandes} panne={panne} onglets={null} onAlbums={() => {}} />,
+      <CommandesIphoneVue commandes={commandes} panne={panne} onglets={null} onAlbums={() => {}} onOuvrir={() => {}} />,
     );
 
   it("sont finies quand plus rien ne peut leur arriver, et un état inconnu ne l'est pas", () => {
@@ -202,10 +202,32 @@ describe("les commandes", () => {
     expect(vue([c("payee", "PAID")])).toContain("depuis cet iPhone");
   });
 
-  it("se lisent seulement : aucun geste, et les états de Peecho", () => {
+  it("tiennent chacune en une ligne qui s'ouvre, sans geste, avec l'état de Peecho", () => {
     const html = vue([{ ...c("page_ouverte"), suite: "page" }, c("payee", "SHIPPED"), c("terminee")]);
-    expect(html).not.toContain("<button");
+    expect(html.match(/<button/g)).toHaveLength(3);
+    expect(html).not.toContain("Abandonner");
     expect(html).toContain("Expédiée par Peecho");
+  });
+
+  it("s'ouvrent sur leur suivi : la frise d'une payée, les gestes de celle qui attend", () => {
+    const rien = () => undefined;
+    const suivi = (x: CommandeVue) =>
+      renderToStaticMarkup(
+        <SuiviIphoneVue
+          c={x}
+          panne={false}
+          gestes={{ occupe: null, envoi: null, erreur: null, continuer: rien, abandonner: rien, retirer: rien }}
+          onglets={null}
+          onRetour={rien}
+        />,
+      );
+    const payee = suivi(c("payee", "IN_PRODUCTION"));
+    expect(payee.match(/class="jalon-point"/g)).toHaveLength(4);
+    expect(payee.match(/ atteint/g)).toHaveLength(2);
+    expect(payee).toContain("orders@booklibre.app");
+    const attente = suivi({ ...c("page_ouverte"), suite: "page" });
+    expect(attente).not.toContain("jalons");
+    expect(attente).toContain("commandes-gestes");
   });
 });
 
