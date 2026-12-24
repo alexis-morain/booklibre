@@ -11,6 +11,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
+use ureq::unversioned::resolver::DefaultResolver;
+use ureq::unversioned::transport::{
+    Buffers, ConnectionDetails, Connector, DefaultConnector, NextTimeout, Transport as Prise,
+};
 
 /// Le corps JSON le plus lourd accepté du serveur : un album de 8 Mo et ce qui
 /// l'entoure.
@@ -57,8 +61,9 @@ pub struct Demande<'a> {
 pub struct Depot<'a> {
     pub url: &'a str,
     pub entetes: &'a BTreeMap<String, String>,
-    pub fichier: &'a Path,
-    pub octets: u64,
+    /// La photo entière, en mémoire : ce qui part est ce qui a été vérifié,
+    /// même si le fichier change entre-temps.
+    pub contenu: Arc<Vec<u8>>,
 }
 
 /// Rend `false` pour arrêter le transfert.
@@ -75,7 +80,8 @@ pub enum Panne {
 }
 
 pub trait Transport: Sync {
-    fn api(&self, d: &Demande) -> Result<(u16, String), Panne>;
+    /// `arret` interrompt l'attente, réponse venue ou non.
+    fn api(&self, d: &Demande, arret: Option<&AtomicBool>) -> Result<(u16, String), Panne>;
     fn deposer(&self, d: &Depot, avance: Avance) -> Result<u16, Panne>;
     /// Écrit le corps dans `vers` quand le statut est 200. Pas de reprise au
     /// milieu d'une photo : une photo coupée se reprend au début.
@@ -88,20 +94,21 @@ pub struct Reseau {
     api: ureq::Agent,
     photos: ureq::Agent,
     silence: Duration,
+    reponse: Duration,
 }
 
 impl Reseau {
     pub fn new(base: &str) -> Self {
-        Self::avec(base, true, SILENCE)
+        Self::avec(base, true, SILENCE, REPONSE)
     }
 
     /// Un serveur local, sans TLS, et une patience courte.
     #[cfg(test)]
-    pub(super) fn d_essai(silence: Duration) -> Self {
-        Self::avec("http://127.0.0.1", false, silence)
+    pub(super) fn d_essai(base: &str, silence: Duration) -> Self {
+        Self::avec(base, false, silence, silence)
     }
 
-    fn avec(base: &str, https: bool, silence: Duration) -> Self {
+    fn avec(base: &str, https: bool, silence: Duration, reponse: Duration) -> Self {
         // Aucune redirection : une réponse 3xx emmènerait le jeton ou une
         // photo vers un hôte que personne n'a validé.
         let commun = || {
@@ -115,16 +122,21 @@ impl Reseau {
         Reseau {
             base: base.trim_end_matches('/').to_string(),
             silence,
+            reponse,
             api: commun()
-                .timeout_global(Some(Duration::from_secs(60)))
+                .timeout_global(Some(reponse.min(Duration::from_secs(60))))
                 .build()
                 .into(),
-            // Pas de limite globale : [`SILENCE`] borne les transferts.
-            photos: commun()
-                .timeout_connect(Some(Duration::from_secs(30)))
-                .timeout_recv_response(Some(REPONSE))
-                .build()
-                .into(),
+            // Pas de limite globale : [`SILENCE`] borne les transferts, et
+            // [`Patience`] les fils qu'ils laissent derrière eux.
+            photos: ureq::Agent::with_parts(
+                commun()
+                    .timeout_connect(Some(Duration::from_secs(30)))
+                    .timeout_recv_response(Some(reponse))
+                    .build(),
+                DefaultConnector::default().chain(Patience(reponse)),
+                DefaultResolver::default(),
+            ),
         }
     }
 }
@@ -134,9 +146,59 @@ fn sans_url(e: impl std::fmt::Display, url: &str) -> String {
     e.to_string().replace(url, "<adresse signée>")
 }
 
-/// Un fichier lu en flux, qui compte et sait s'arrêter.
+/// Borne chaque lecture et chaque écriture de la prise : un fil abandonné
+/// devant un serveur muet finit au plus tard après ce délai, au lieu de garder
+/// sa connexion pour toujours.
+#[derive(Debug)]
+struct Patience(Duration);
+
+#[derive(Debug)]
+struct Bornee<T>(T, Duration);
+
+impl<T: Prise> Connector<T> for Patience {
+    type Out = Bornee<T>;
+    fn connect(
+        &self,
+        _: &ConnectionDetails,
+        dessous: Option<T>,
+    ) -> Result<Option<Self::Out>, ureq::Error> {
+        Ok(dessous.map(|t| Bornee(t, self.0)))
+    }
+}
+
+impl<T> Bornee<T> {
+    fn borner(&self, t: NextTimeout) -> NextTimeout {
+        let borne = self.1.into();
+        NextTimeout {
+            after: if t.after < borne { t.after } else { borne },
+            reason: t.reason,
+        }
+    }
+}
+
+impl<T: Prise> Prise for Bornee<T> {
+    fn buffers(&mut self) -> &mut dyn Buffers {
+        self.0.buffers()
+    }
+    fn transmit_output(&mut self, n: usize, t: NextTimeout) -> Result<(), ureq::Error> {
+        let t = self.borner(t);
+        self.0.transmit_output(n, t)
+    }
+    fn await_input(&mut self, t: NextTimeout) -> Result<bool, ureq::Error> {
+        let t = self.borner(t);
+        self.0.await_input(t)
+    }
+    fn is_open(&mut self) -> bool {
+        self.0.is_open()
+    }
+    fn is_tls(&self) -> bool {
+        self.0.is_tls()
+    }
+}
+
+/// Une photo lue en flux, qui compte et sait s'arrêter.
 struct Lecture {
-    fichier: std::fs::File,
+    contenu: Arc<Vec<u8>>,
     lus: Arc<AtomicU64>,
     arret: Arc<AtomicBool>,
 }
@@ -146,7 +208,8 @@ impl Read for Lecture {
         if self.arret.load(Ordering::Relaxed) {
             return Err(std::io::Error::other("arrêté"));
         }
-        let n = self.fichier.read(buf)?;
+        let debut = self.lus.load(Ordering::Relaxed) as usize;
+        let n = (&self.contenu[debut..]).read(buf)?;
         self.lus.fetch_add(n as u64, Ordering::Relaxed);
         Ok(n)
     }
@@ -156,8 +219,45 @@ fn muet() -> Panne {
     Panne::Reseau("le réseau ne répond plus".into())
 }
 
+fn demander(
+    agent: &ureq::Agent,
+    r: ureq::http::request::Builder,
+    corps: Option<String>,
+) -> Result<(u16, String), Panne> {
+    // Le jeton est dans un en-tête : une erreur ne le recopie pas, mais elle
+    // ne dit que sa nature, par prudence.
+    let panne = |e: ureq::Error| Panne::Reseau(e.to_string());
+    let mal_formee = |_| Panne::Reseau("demande mal formée".into());
+    let mut rep = match corps {
+        Some(c) => {
+            let r = r
+                .header("Content-Type", "application/json")
+                .body(c)
+                .map_err(mal_formee)?;
+            let r = agent
+                .configure_request(r)
+                .allow_non_standard_methods(true)
+                .build();
+            agent.run(r).map_err(panne)?
+        }
+        None => agent.run(r.body(()).map_err(mal_formee)?).map_err(panne)?,
+    };
+    let statut = rep.status().as_u16();
+    let corps = rep
+        .body_mut()
+        .with_config()
+        .limit(CORPS_MAX)
+        .read_to_string()
+        .map_err(panne)?;
+    Ok((statut, corps))
+}
+
 impl Transport for Reseau {
-    fn api(&self, d: &Demande) -> Result<(u16, String), Panne> {
+    fn api(&self, d: &Demande, arret: Option<&AtomicBool>) -> Result<(u16, String), Panne> {
+        let arrete = || arret.is_some_and(|a| a.load(Ordering::Relaxed));
+        if arrete() {
+            return Err(Panne::Arret);
+        }
         let mut r = ureq::http::Request::builder()
             .method(match d.methode {
                 Methode::Get => "GET",
@@ -174,49 +274,38 @@ impl Transport for Reseau {
             Condition::Absent => r.header("If-None-Match", "*"),
             Condition::Version(n) => r.header("If-Match", format!("\"{n}\"")),
         };
-        // Le jeton est dans un en-tête : une erreur ne le recopie pas, mais
-        // elle ne dit que sa nature, par prudence.
-        let panne = |e: ureq::Error| Panne::Reseau(e.to_string());
-        let mut rep = match &d.corps {
-            Some(c) => {
-                let r = r
-                    .header("Content-Type", "application/json")
-                    .body(c.as_str())
-                    .map_err(|_| Panne::Reseau("demande mal formée".into()))?;
-                let r = self
-                    .api
-                    .configure_request(r)
-                    .allow_non_standard_methods(true)
-                    .build();
-                self.api.run(r).map_err(panne)?
+        let (agent, corps) = (self.api.clone(), d.corps.clone());
+        let demander = move || demander(&agent, r, corps);
+        if arret.is_none() {
+            return demander();
+        }
+        // À part, pour entendre l'arrêt ; le délai global de l'agent finit le
+        // fil abandonné.
+        let (dire, entendre) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = dire.send(demander());
+        });
+        loop {
+            match entendre.recv_timeout(BATTEMENT) {
+                Ok(r) => return r,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(muet()),
+                Err(mpsc::RecvTimeoutError::Timeout) if arrete() => return Err(Panne::Arret),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
-            None => {
-                let r = r
-                    .body(())
-                    .map_err(|_| Panne::Reseau("demande mal formée".into()))?;
-                self.api.run(r).map_err(panne)?
-            }
-        };
-        let statut = rep.status().as_u16();
-        let corps = rep
-            .body_mut()
-            .with_config()
-            .limit(CORPS_MAX)
-            .read_to_string()
-            .map_err(panne)?;
-        Ok((statut, corps))
+        }
     }
 
     // Le réseau tourne à part dans les deux sens : un appel bloqué sur une
     // connexion morte ne rend pas la main, et l'arrêt demandé ne serait jamais
-    // entendu. Le fil abandonné finit seul, sans rien écrire sur le disque.
+    // entendu. Le fil abandonné n'écrit rien sur le disque, et [`Patience`] le
+    // finit.
 
     fn deposer(&self, d: &Depot, avance: Avance) -> Result<u16, Panne> {
-        let fichier = std::fs::File::open(d.fichier).map_err(|e| Panne::Fichier(e.to_string()))?;
+        let octets = d.contenu.len() as u64;
         let lus = Arc::new(AtomicU64::new(0));
         let arret = Arc::new(AtomicBool::new(false));
         let mut lecture = Lecture {
-            fichier,
+            contenu: d.contenu.clone(),
             lus: lus.clone(),
             arret: arret.clone(),
         };
@@ -248,7 +337,11 @@ impl Transport for Reseau {
                 arret.store(true, Ordering::Relaxed);
                 return Err(Panne::Arret);
             }
-            let borne = if n >= d.octets { REPONSE } else { self.silence };
+            let borne = if n >= octets {
+                self.reponse
+            } else {
+                self.silence
+            };
             if depuis.elapsed() > borne {
                 arret.store(true, Ordering::Relaxed);
                 return Err(muet());
@@ -309,7 +402,13 @@ impl Transport for Reseau {
             };
             if m.is_some() {
                 depuis = Instant::now();
-            } else if depuis.elapsed() > if f.is_some() { self.silence } else { REPONSE } {
+            } else if depuis.elapsed()
+                > if f.is_some() {
+                    self.silence
+                } else {
+                    self.reponse
+                }
+            {
                 return Err(muet());
             }
             if m.is_none() || dit.elapsed() > BATTEMENT {

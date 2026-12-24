@@ -107,12 +107,15 @@ the test server), and a build without one has no sync at all. Where it exists,
 the app stays whole without an account, and these calls too are made by the
 Rust process, never by the interface. What goes out once you are signed in and
 synchronise an album: your e-mail address and the six-digit code you received,
-a name for the device, the album (`album.json`, captions, dates and places
-included) and the original files of the photographs it uses, unchanged, with
-their EXIF data and GPS position. The photographs of the folder that the album
-does not use stay on your machine. Each photograph is named by its SHA-256
-fingerprint, checked again on arrival; a name sent by the server never becomes
-a path without passing the same confinement as an album file.
+the language of that e-mail, a name for the device and its system (macOS,
+Windows or iOS), the album (`album.json`, captions, dates and places included)
+and the original files of the photographs it uses, unchanged, with their EXIF
+data and GPS position. A photograph taken off the pages still goes out while
+the album holds an adjustment for it (exposure, contrast, black and white).
+The other photographs of the folder stay on your machine. Each photograph is
+named by its SHA-256 fingerprint, checked again just before it leaves and on
+arrival; a name sent by the server never becomes a path without passing the
+same confinement as an album file.
 
 The session token lives in the system's keychain and nowhere else: the login
 Keychain on macOS (not synchronised to iCloud), the Keychain on iOS (this
@@ -120,7 +123,7 @@ device only, never in a backup restored elsewhere), Credential Manager on
 Windows. On Linux the client refuses to sign in. It is never written to
 `album.json`, to `synchro.json` (the file beside the album that remembers the
 last common version), to the export manifest, to a log or to a bug report.
-Signing out empties the keychain even offline; a session refused by the server
+Signing out empties the keychain first, even offline; a session refused by the server
 does the same, and leaves your albums where they are.
 
 The attack surface is the files it reads (your images, `album.json`) and the

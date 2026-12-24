@@ -72,7 +72,8 @@ pub(super) fn renommer(a: &mut Album, f: &mut dyn FnMut(&str) -> Option<String>)
 pub struct Enveloppe {
     pub corps: Value,
     /// L'empreinte du contenu : deux albums qui disent la même chose l'ont
-    /// égale, quel que soit l'appareil.
+    /// égale, quel que soit l'appareil. Le nom d'une photo n'y compte pas : il
+    /// change quand il est déjà pris à l'arrivée.
     pub empreinte: String,
     /// Photo → empreinte, pour ce que l'album cite.
     pub photos: BTreeMap<String, String>,
@@ -107,10 +108,31 @@ pub fn preparer(album: &Album) -> Res<Enveloppe> {
     let refs: BTreeSet<&String> = a.photos.values().collect();
     let corps = json!({ "schema": a.version, "refs": refs, "album": v });
     Ok(Enveloppe {
-        empreinte: crate::export::hex_sha256(corps.to_string().as_bytes()),
+        empreinte: empreinte(&a)?,
         photos: a.photos,
         corps,
     })
+}
+
+/// L'empreinte de l'album où chaque photo porte, au lieu de son nom, celle de
+/// ses octets et son rang parmi ses copies conformes.
+fn empreinte(a: &Album) -> Res<String> {
+    let mut noms: BTreeMap<String, String> = BTreeMap::new();
+    let mut copies: BTreeMap<&String, usize> = BTreeMap::new();
+    let mut neutre = a.clone();
+    renommer(&mut neutre, &mut |src| {
+        if let Some(n) = noms.get(src) {
+            return Some(n.clone());
+        }
+        let sha = a.photos.get(src)?;
+        let rang = copies.entry(sha).or_default();
+        *rang += 1;
+        let n = format!("{sha}#{rang}");
+        noms.insert(src.to_string(), n.clone());
+        Some(n)
+    });
+    let v = serde_json::to_value(&neutre).map_err(local)?;
+    Ok(crate::export::hex_sha256(v.to_string().as_bytes()))
 }
 
 /// Lit une enveloppe du serveur, sans rien écrire.

@@ -316,6 +316,7 @@ dependencies = [
  "security-framework",
  "serde",
  "serde_json",
+ "unicode-normalization",
  "ureq",
  "walkdir",
  "windows-sys 0.61.2",

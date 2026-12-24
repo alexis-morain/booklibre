@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// Les attentes entre deux essais, quand le réseau ou le serveur flanche.
@@ -22,6 +23,8 @@ pub struct Client<'a> {
     pub(super) mode: Mode,
     /// Comment attendre : les tests n'attendent pas.
     pub(super) dormir: &'a (dyn Fn(Duration) + Sync),
+    /// L'arrêt demandé par la personne, pendant une synchro.
+    pub(super) arret: Option<&'a AtomicBool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -113,7 +116,11 @@ pub struct VersionEnPlace {
 /// Ce que rend une écriture d'album.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ecriture {
-    Faite(u64),
+    Faite {
+        version: u64,
+        /// Quand le serveur l'a enregistrée : avec le numéro, ce qui la nomme.
+        saved_at: Option<String>,
+    },
     /// Un autre appareil est passé avant : la version en place, ou rien si
     /// l'album n'y est plus.
     Conflit(Option<VersionEnPlace>),
@@ -222,6 +229,27 @@ impl<'a> Client<'a> {
             coffre,
             mode,
             dormir: &std::thread::sleep,
+            arret: None,
+        }
+    }
+
+    /// Le même client, dont chaque appel entend `arret`.
+    pub(super) fn sous<'b>(&'b self, arret: &'b AtomicBool) -> Client<'b> {
+        Client {
+            transport: self.transport,
+            coffre: self.coffre,
+            mode: self.mode,
+            dormir: self.dormir,
+            arret: Some(arret),
+        }
+    }
+
+    /// Attend, par petits pas pour entendre l'arrêt.
+    pub(super) fn attendre(&self, mut reste: Duration) {
+        while !reste.is_zero() && !self.arret.is_some_and(|a| a.load(Ordering::Relaxed)) {
+            let pas = reste.min(Duration::from_millis(250));
+            (self.dormir)(pas);
+            reste -= pas;
         }
     }
 
@@ -248,12 +276,12 @@ impl<'a> Client<'a> {
         };
         let mut attentes = ATTENTES.iter();
         loop {
-            let r = self.transport.api(&d);
+            let r = self.transport.api(&d, self.arret);
             let flanche = matches!(&r, Err(Panne::Reseau(_)))
                 || matches!(&r, Ok((s, _)) if *s >= 500 && *s != 507);
             if flanche && repete {
                 if let Some(t) = attentes.next() {
-                    (self.dormir)(*t);
+                    self.attendre(*t);
                     continue;
                 }
             }
@@ -360,13 +388,17 @@ impl<'a> Client<'a> {
         r.lire()
     }
 
-    /// Ferme la session de cet appareil. Le trousseau est vidé dans tous les
-    /// cas ; `false` : le serveur n'a pas pu être prévenu, et la session
+    /// Ferme la session de cet appareil. Le trousseau est vidé d'abord, sans
+    /// attendre un réseau qui peut se taire ; `false` : le serveur n'a pas pu être prévenu, et la session
     /// s'éteindra d'elle-même.
     pub fn deconnecter(&self) -> Res<bool> {
         let Some(s) = self.session()? else {
-            return Ok(true);
+            // Rien, ou une entrée illisible : elle part aussi.
+            let illisible = self.coffre.lire()?.is_some();
+            self.coffre.vider()?;
+            return Ok(!illisible);
         };
+        let vide = self.oublier(&s);
         let r = self.demander(
             Methode::Delete,
             "/v1/session",
@@ -375,7 +407,7 @@ impl<'a> Client<'a> {
             None,
             true,
         );
-        self.oublier(&s)?;
+        vide?;
         Ok(matches!(r, Ok(r) if r.statut < 300 || r.statut == 401))
     }
 
@@ -536,9 +568,10 @@ impl<'a> Client<'a> {
             None,
         )?;
         if r.statut < 300 {
-            return Ok(Ecriture::Faite(
-                r.corps["version"].as_u64().unwrap_or(version),
-            ));
+            return Ok(Ecriture::Faite {
+                version: r.corps["version"].as_u64().unwrap_or(version),
+                saved_at: None,
+            });
         }
         ecriture(r)
     }
@@ -665,15 +698,16 @@ fn defi(r: Reponse) -> Res<String> {
 
 fn ecriture(r: Reponse) -> Res<Ecriture> {
     match (r.statut, r.code()) {
-        (200 | 201, _) => {
-            r.corps["version"]
-                .as_u64()
-                .map(Ecriture::Faite)
-                .ok_or(Erreur::Inattendu {
-                    statut: r.statut,
-                    code: "version illisible".into(),
-                })
-        }
+        (200 | 201, _) => r.corps["version"]
+            .as_u64()
+            .map(|version| Ecriture::Faite {
+                version,
+                saved_at: r.corps["saved_at"].as_str().map(str::to_string),
+            })
+            .ok_or(Erreur::Inattendu {
+                statut: r.statut,
+                code: "version illisible".into(),
+            }),
         (404, "not_found") => Ok(Ecriture::Introuvable),
         (409, "photos_manquantes") => Ok(Ecriture::PhotosManquantes(r.textes("missing"))),
         (412, _) => Ok(Ecriture::Conflit(

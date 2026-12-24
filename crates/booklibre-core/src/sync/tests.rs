@@ -50,6 +50,8 @@ struct Rangement {
     supprimes: BTreeSet<String>,
     versions: BTreeMap<(String, u64), (Value, &'static str)>,
     prochain: u64,
+    /// Change quand le compte repart de zéro : les numéros, eux, recommencent.
+    ere: u64,
     journal: Vec<String>,
     depots: usize,
     lectures: usize,
@@ -80,6 +82,22 @@ impl Faux {
     fn libre(&self) {
         *self.intercepter.lock().unwrap() = None;
     }
+    /// Le compte supprimé, puis recréé avec la même adresse.
+    fn compte_neuf(&self) {
+        let mut r = self.n();
+        *r = Rangement {
+            ere: r.ere + 1,
+            ..Rangement::default()
+        };
+    }
+    /// Un nom de photo tel qu'un autre système l'aurait envoyé.
+    fn renommer(&self, id: &str, de: &str, vers: &str) {
+        let mut r = self.n();
+        let v = r.albums.get_mut(id).unwrap();
+        v.1 = serde_json::from_str(&v.1.to_string().replace(de, vers)).unwrap();
+        let (n, e) = v.clone();
+        r.versions.insert((id.into(), n), (e, "current"));
+    }
     /// Une version écrite par un autre appareil.
     fn autre_appareil(&self, id: &str, f: impl FnOnce(&mut Value)) {
         let mut r = self.n();
@@ -103,11 +121,13 @@ fn coupe(c: &Mutex<Option<(usize, usize)>>, n: usize) -> bool {
     }
 }
 
-fn en_place(v: u64) -> Value {
-    json!({"version": v, "device_name": "Mac", "platform": "macos", "saved_at": "2026-12-24T10:00:00Z"})
-}
-
 impl Rangement {
+    fn heure(&self) -> String {
+        format!("2026-12-24T10:00:{:02}.000Z", self.ere)
+    }
+    fn en_place(&self, v: u64) -> Value {
+        json!({"version": v, "device_name": "Mac", "platform": "macos", "saved_at": self.heure()})
+    }
     fn accepte(&self, e: &Value) -> Result<(), (u16, Value)> {
         let refs: BTreeSet<&str> = e["refs"]
             .as_array()
@@ -241,7 +261,7 @@ impl Rangement {
                     .albums
                     .iter()
                     .map(|(id, (v, e))| {
-                        let mut t = en_place(*v);
+                        let mut t = self.en_place(*v);
                         t["album_id"] = json!(id);
                         t["title"] = e["album"]["title"].clone();
                         t
@@ -262,7 +282,7 @@ impl Rangement {
                 match v.and_then(|v| self.versions.get(&(id.to_string(), v)).map(|x| (v, x))) {
                     None => (404, json!({"error": "not_found"})),
                     Some((v, (e, etat))) => {
-                        let mut r = en_place(v);
+                        let mut r = self.en_place(v);
                         r["album_id"] = json!(id);
                         r["state"] = json!(etat);
                         r["kept_until"] = Value::Null;
@@ -270,6 +290,20 @@ impl Rangement {
                         (200, r)
                     }
                 }
+            }
+            (Methode::Get, ["albums", id, "versions"]) => {
+                let versions: Vec<Value> = self
+                    .versions
+                    .iter()
+                    .filter(|((a, _), _)| a == id)
+                    .map(|((_, v), (_, etat))| {
+                        let mut t = self.en_place(*v);
+                        t["state"] = json!(etat);
+                        t["kept_until"] = Value::Null;
+                        t
+                    })
+                    .collect();
+                (200, json!({"album_id": id, "versions": versions}))
             }
             (Methode::Put, ["albums", id]) => {
                 let la = self.albums.get(*id).map(|a| a.0);
@@ -283,7 +317,7 @@ impl Rangement {
                     (_, Some(v)) => {
                         return (
                             412,
-                            json!({"error": "version_conflict", "current": en_place(v)}),
+                            json!({"error": "version_conflict", "current": self.en_place(v)}),
                         )
                     }
                 }
@@ -300,7 +334,7 @@ impl Rangement {
                 self.albums.insert(id.to_string(), (n, corps));
                 (
                     if la.is_none() { 201 } else { 200 },
-                    json!({"album_id": id, "version": n, "saved_at": ""}),
+                    json!({"album_id": id, "version": n, "saved_at": self.heure()}),
                 )
             }
             (Methode::Post, ["albums", id, "ecarter"]) => {
@@ -318,7 +352,7 @@ impl Rangement {
                 if d.condition != Condition::Version(la) {
                     return (
                         412,
-                        json!({"error": "version_conflict", "current": en_place(la)}),
+                        json!({"error": "version_conflict", "current": self.en_place(la)}),
                     );
                 }
                 if let Err(e) = self.accepte(&corps["envelope"]) {
@@ -341,7 +375,10 @@ impl Rangement {
 }
 
 impl Transport for Faux {
-    fn api(&self, d: &Demande) -> Result<(u16, String), Panne> {
+    fn api(&self, d: &Demande, arret: Option<&AtomicBool>) -> Result<(u16, String), Panne> {
+        if arret.is_some_and(|a| a.load(Ordering::Relaxed)) {
+            return Err(Panne::Arret);
+        }
         self.n()
             .journal
             .push(format!("{:?} {}", d.methode, d.chemin));
@@ -376,7 +413,7 @@ impl Transport for Faux {
         if coupe(&self.coupe_depot, n) {
             return Err(Panne::Reseau("coupé".into()));
         }
-        let o = fs::read(d.fichier).unwrap();
+        let o = d.contenu.to_vec();
         assert_eq!(d.entetes["content-length"], o.len().to_string());
         let id = d
             .url
@@ -435,6 +472,7 @@ fn client<'a>(f: &'a Faux, c: &'a dyn Coffre) -> Client<'a> {
         coffre: c,
         mode: Mode::Sandbox,
         dormir: &|_| {},
+        arret: None,
     }
 }
 
@@ -893,23 +931,12 @@ fn une_photo_differente_du_meme_nom_n_est_jamais_ecrasee() {
     let a = crate::portable::lire(&b.join("la")).unwrap();
     assert_eq!(&a.spreads[0].slots[0].src, apres);
 
-    // Le nouveau nom repart une fois, l'autre appareil le prend sans
-    // retélécharger, puis plus personne ne bouge.
-    assert_eq!(
-        c.synchroniser(&b.join("la"), &suivi()).unwrap(),
-        Issue::Envoye { version: 2 }
-    );
-    let lectures = f.n().lectures;
-    assert!(matches!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
-        Issue::Recu(_)
-    ));
-    assert_eq!(f.n().lectures, lectures);
-    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+    // Le nom d'ici n'est pas un changement : plus personne ne bouge.
     assert_eq!(
         c.synchroniser(&b.join("la"), &suivi()).unwrap(),
         Issue::AJour
     );
+    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
 }
 
 #[test]
@@ -1243,7 +1270,7 @@ fn le_serveur_d_essai_de_bout_en_bout() {
     let v = c.albums().unwrap().albums[0].version;
     assert!(matches!(
         c.supprimer_album(&id, v).unwrap(),
-        Ecriture::Faite(_)
+        Ecriture::Faite { .. }
     ));
     assert_eq!(
         c.synchroniser(&dir, &suivi()).unwrap(),
@@ -1286,29 +1313,26 @@ fn un_reseau_muet_ne_bloque_ni_l_envoi_ni_la_reception() {
     let d = crate::portable::tests::base("synchro-muet");
     let url = serveur_muet();
     let bref = std::time::Duration::from_millis(600);
-    let r = Reseau::d_essai(bref);
+    let r = Reseau::d_essai("http://127.0.0.1", bref);
     let debut = std::time::Instant::now();
     let vers = d.join("recue");
     assert!(matches!(
         r.telecharger(&url, &vers, 10_000, &|_| true),
         Err(Panne::Reseau(_))
     ));
-    // Assez lourde pour remplir les tampons du système.
-    let lourde = d.join("lourde");
-    fs::write(&lourde, vec![0u8; 40_000_000]).unwrap();
     let entetes = BTreeMap::from([("content-length".to_string(), "40000000".to_string())]);
     let depot = Depot {
         url: &url,
         entetes: &entetes,
-        fichier: &lourde,
-        octets: 40_000_000,
+        // Assez lourde pour remplir les tampons du système.
+        contenu: std::sync::Arc::new(vec![0; 40_000_000]),
     };
     assert!(matches!(
         r.deposer(&depot, &|_| true),
         Err(Panne::Reseau(_))
     ));
     // « Arrêter » s'entend même quand plus rien n'arrive.
-    let r = Reseau::d_essai(std::time::Duration::from_secs(60));
+    let r = Reseau::d_essai("http://127.0.0.1", std::time::Duration::from_secs(60));
     assert_eq!(
         r.telecharger(&url, &vers, 10_000, &|_| false),
         Err(Panne::Arret)
@@ -1362,14 +1386,7 @@ fn deux_noms_que_la_casse_seule_separe_arrivent_tous_les_deux() {
     let c = client(&f, &m);
     c.synchroniser(&dir, &suivi()).unwrap();
     // Tel qu'un appareil dont le disque distingue la casse l'enverrait.
-    {
-        let mut r = f.n();
-        let v = r.albums.get_mut(&id).unwrap();
-        let t = v.1.to_string().replace("b.jpg", "A.JPG");
-        v.1 = serde_json::from_str(&t).unwrap();
-        let (n, e) = v.clone();
-        r.versions.insert((id.clone(), n), (e, "current"));
-    }
+    f.renommer(&id, "b.jpg", "A.JPG");
     let (la, ph) = (b.join("la"), b.join("la/photos"));
     let recu = c.recevoir(&id, &la, &ph, &suivi()).unwrap();
     assert_eq!(recu.renommees.len(), 1, "{recu:?}");
@@ -1381,4 +1398,284 @@ fn deux_noms_que_la_casse_seule_separe_arrivent_tous_les_deux() {
     for n in ["a.jpg", "b.jpg"] {
         assert!(recues.contains(&fs::read(photos.join(n)).unwrap()), "{n}");
     }
+}
+
+#[test]
+fn deux_ecritures_du_meme_nom_arrivent_toutes_les_deux() {
+    let (b, dir, _, id) = album_ecrit("unicode");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.synchroniser(&dir, &suivi()).unwrap();
+    f.renommer(&id, "\"a.jpg", "\"\u{e9}.jpg");
+    f.renommer(&id, "\"b.jpg", "\"e\u{301}.jpg");
+    let recu = c
+        .recevoir(&id, &b.join("la"), &b.join("la/photos"), &suivi())
+        .unwrap();
+    assert_eq!(
+        (recu.renommees.len(), recu.posees.len()),
+        (1, 3),
+        "{recu:?}"
+    );
+}
+
+/// Un compte recréé avec la même adresse repart de la version 1 : ce n'est pas
+/// la version 1 que cette machine connaît.
+#[test]
+fn un_compte_recree_ne_fait_rien_ecraser() {
+    for change in [false, true] {
+        let (b, dir, _, id) = album_ecrit(if change { "recree-c" } else { "recree" });
+        let (f, m) = (Faux::default(), connecte());
+        let c = client(&f, &m);
+        c.synchroniser(&dir, &suivi()).unwrap();
+        let (la, ph) = (b.join("la"), b.join("la/photos"));
+        c.recevoir(&id, &la, &ph, &suivi()).unwrap();
+        f.compte_neuf();
+        modifier(&dir, "Travail de A");
+        assert_eq!(
+            c.synchroniser(&dir, &suivi()).unwrap(),
+            Issue::AbsentDuServeur
+        );
+        c.renvoyer(&dir, &suivi()).unwrap();
+        if change {
+            modifier(&la, "Travail de B");
+        }
+        let avant = titre(&la);
+        // Même numéro, puis un numéro plus grand : la personne choisit.
+        for _ in 0..2 {
+            let i = c.synchroniser(&la, &suivi()).unwrap();
+            assert!(matches!(i, Issue::Conflit(_)), "{i:?}");
+            f.autre_appareil(&id, |e| e["album"]["subtitle"] = json!("plus loin"));
+        }
+        assert_eq!(titre(&la), avant);
+        assert_eq!(f.n().albums[&id].1["album"]["title"], "Travail de A");
+    }
+}
+
+/// La version d'ici est trop vieille pour être encore dans la liste du
+/// serveur : la sienne arrive, celle d'ici reste à côté.
+#[test]
+fn une_version_oubliee_du_serveur_laisse_une_copie() {
+    let (_, dir, _, id) = album_ecrit("oubliee");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.synchroniser(&dir, &suivi()).unwrap();
+    f.autre_appareil(&id, |e| e["album"]["title"] = json!("Ailleurs"));
+    f.n().versions.remove(&(id.clone(), 1));
+    assert!(matches!(
+        c.synchroniser(&dir, &suivi()).unwrap(),
+        Issue::Recu(_)
+    ));
+    assert_eq!(titre(&dir), "Ailleurs");
+    assert!(etat_du_dossier(&dir)
+        .keys()
+        .any(|k| k.contains("album.ecarte-")));
+}
+
+/// `album.json` ne s'écrit qu'une fois l'index des vignettes posé : sans lui,
+/// l'app refuse d'ouvrir l'album.
+#[test]
+fn une_reception_coupee_a_la_fin_se_reprend() {
+    let (b, dir, _, id) = album_ecrit("coupee-fin");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.synchroniser(&dir, &suivi()).unwrap();
+    let (la, ph) = (b.join("la"), b.join("la/photos"));
+    fs::create_dir_all(la.join("thumbs.json")).unwrap();
+    assert!(c.recevoir(&id, &la, &ph, &suivi()).is_err());
+    assert!(!la.join("album.json").exists());
+    fs::remove_dir(la.join("thumbs.json")).unwrap();
+    c.recevoir(&id, &la, &ph, &suivi()).unwrap();
+    assert!(la.join("thumbs.json").is_file());
+    assert_eq!(c.synchroniser(&la, &suivi()).unwrap(), Issue::AJour);
+
+    // La même coupure sur un album déjà là le laisse tel quel.
+    let avant = titre(&la);
+    modifier(&dir, "Suite");
+    c.synchroniser(&dir, &suivi()).unwrap();
+    let index = fs::read(la.join("thumbs.json")).unwrap();
+    fs::remove_file(la.join("thumbs.json")).unwrap();
+    fs::create_dir(la.join("thumbs.json")).unwrap();
+    assert!(c.synchroniser(&la, &suivi()).is_err());
+    assert_eq!(titre(&la), avant);
+    fs::remove_dir(la.join("thumbs.json")).unwrap();
+    fs::write(la.join("thumbs.json"), index).unwrap();
+    assert!(matches!(
+        c.synchroniser(&la, &suivi()).unwrap(),
+        Issue::Recu(_)
+    ));
+    assert_eq!(titre(&la), "Suite");
+}
+
+/// Un nom changé à l'arrivée n'est pas une modification : ni désaccord, ni
+/// photo en double chez l'autre.
+#[test]
+fn un_nom_change_a_l_arrivee_n_est_pas_un_changement() {
+    let (b, dir, photos, id) = album_ecrit("renomme");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.synchroniser(&dir, &suivi()).unwrap();
+    let (la, ph) = (b.join("la"), b.join("la/photos"));
+    fs::create_dir_all(&ph).unwrap();
+    fs::write(ph.join("a.jpg"), b"autre").unwrap();
+    let recu = c.recevoir(&id, &la, &ph, &suivi()).unwrap();
+    assert_eq!(recu.renommees.len(), 1);
+    assert_eq!(c.synchroniser(&la, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+    // Seul A change : B reçoit, sans désaccord ni photo de plus.
+    modifier(&dir, "Deux");
+    c.synchroniser(&dir, &suivi()).unwrap();
+    let avant = etat_du_dossier(&ph);
+    assert!(matches!(
+        c.synchroniser(&la, &suivi()).unwrap(),
+        Issue::Recu(_)
+    ));
+    assert_eq!((titre(&la), etat_du_dossier(&ph)), ("Deux".into(), avant));
+    // Puis B change : A garde ses noms et ses fichiers.
+    modifier(&la, "Trois");
+    c.synchroniser(&la, &suivi()).unwrap();
+    let avant = etat_du_dossier(&photos);
+    assert!(matches!(
+        c.synchroniser(&dir, &suivi()).unwrap(),
+        Issue::Recu(_)
+    ));
+    assert_eq!(
+        (titre(&dir), etat_du_dossier(&photos)),
+        ("Trois".into(), avant)
+    );
+    assert_eq!(c.synchroniser(&la, &suivi()).unwrap(), Issue::AJour);
+}
+
+#[test]
+fn une_reception_garde_le_lien_d_apercu_d_ici() {
+    let (_, dir, _, id) = album_ecrit("apercu");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.synchroniser(&dir, &suivi()).unwrap();
+    let mut a = crate::portable::lire(&dir).unwrap();
+    a.apercu = Some(crate::model::Apercu {
+        url: "https://exemple.invalid/x".into(),
+        expire_le: "2027-01-01".into(),
+    });
+    crate::build::write_album_json(&dir, &a).unwrap();
+    f.autre_appareil(&id, |e| e["album"]["title"] = json!("Ailleurs"));
+    assert!(matches!(
+        c.synchroniser(&dir, &suivi()).unwrap(),
+        Issue::Recu(_)
+    ));
+    let ici = crate::portable::lire(&dir).unwrap();
+    assert_eq!((ici.title.as_str(), ici.apercu), ("Ailleurs", a.apercu));
+}
+
+/// Un fichier changé après la vérification : ce qui part reste ce qui a été
+/// vérifié, le reste ne part pas.
+#[test]
+fn une_photo_changee_pendant_l_envoi_ne_part_pas() {
+    struct Espion<'a>(&'a Faux, PathBuf, Mutex<Vec<Vec<u8>>>);
+    impl Transport for Espion<'_> {
+        fn api(&self, d: &Demande, a: Option<&AtomicBool>) -> Result<(u16, String), Panne> {
+            self.0.api(d, a)
+        }
+        fn telecharger(&self, u: &str, v: &Path, m: u64, a: Avance) -> Result<u16, Panne> {
+            self.0.telecharger(u, v, m, a)
+        }
+        fn deposer(&self, d: &Depot, a: Avance) -> Result<u16, Panne> {
+            self.2.lock().unwrap().push(d.contenu.to_vec());
+            for n in ["a.jpg", "b.jpg", "sous/c.jpg"] {
+                let p = self.1.join(n);
+                let t = fs::metadata(&p).unwrap().len() as usize;
+                fs::write(&p, vec![b'X'; t]).unwrap();
+            }
+            self.0.deposer(d, a)
+        }
+    }
+    let (_, dir, photos, _) = album_ecrit("pendant-envoi");
+    let (f, m) = (Faux::default(), connecte());
+    let e = Espion(&f, photos, Mutex::default());
+    let c = Client {
+        transport: &e,
+        ..client(&f, &m)
+    };
+    assert!(matches!(
+        c.synchroniser(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosRefusees(_)
+    ));
+    let partis = e.2.lock().unwrap();
+    assert_eq!(partis.len(), 1);
+    assert!(partis[0].iter().any(|o| *o != b'X'));
+    assert!(f.n().albums.is_empty());
+}
+
+/// Accepte chaque connexion et ne dit jamais rien. Rend l'adresse et le nombre
+/// de connexions encore ouvertes.
+fn serveur_sourd() -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::io::Read;
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let ouvertes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let n = ouvertes.clone();
+    std::thread::spawn(move || {
+        for s in l.incoming() {
+            let (mut s, n) = (s.unwrap(), n.clone());
+            n.fetch_add(1, Ordering::SeqCst);
+            std::thread::spawn(move || {
+                let mut b = [0u8; 4096];
+                while matches!(s.read(&mut b), Ok(1..)) {}
+                n.fetch_sub(1, Ordering::SeqCst);
+            });
+        }
+    });
+    (url, ouvertes)
+}
+
+#[test]
+fn arreter_s_entend_pendant_une_demande_et_libere_la_connexion() {
+    let (_, dir, _, _) = album_ecrit("sourd");
+    let (url, ouvertes) = serveur_sourd();
+    let r = Reseau::d_essai(&url, std::time::Duration::from_secs(2));
+    let (f, m) = (Faux::default(), connecte());
+    let c = Client {
+        transport: &r,
+        ..client(&f, &m)
+    };
+    let arret = AtomicBool::new(false);
+    let debut = std::time::Instant::now();
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            arret.store(true, Ordering::Relaxed);
+        });
+        let suivi = Suivi {
+            dire: &|_| {},
+            arret: &arret,
+        };
+        assert_eq!(c.synchroniser(&dir, &suivi), Err(Erreur::Interrompu));
+    });
+    assert!(debut.elapsed().as_millis() < 1500, "{:?}", debut.elapsed());
+    let _ = r.telecharger(&format!("{url}/p"), &dir.join("p"), 10, &|_| false);
+    assert!(ouvertes.load(Ordering::SeqCst) > 0);
+    for _ in 0..80 {
+        if ouvertes.load(Ordering::SeqCst) == 0 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("des connexions restent ouvertes");
+}
+
+#[test]
+fn se_deconnecter_vide_le_trousseau_avant_le_reseau() {
+    let m = std::sync::Arc::new(connecte());
+    let f = Faux::default();
+    let (vu, coffre) = (std::sync::Arc::new(AtomicBool::new(false)), m.clone());
+    let v = vu.clone();
+    f.intercepte(move |_| {
+        v.store(coffre.lire().unwrap().is_none(), Ordering::Relaxed);
+        None
+    });
+    assert!(client(&f, &*m).deconnecter().unwrap());
+    assert!(vu.load(Ordering::Relaxed));
+    // Une entrée illisible part aussi, et le serveur n'a pas pu être prévenu.
+    *m.0.lock().unwrap() = Some(format!("{{\"jeton\":\"{JETON}\"}}").into_bytes());
+    assert!(!client(&f, &*m).deconnecter().unwrap());
+    assert!(m.lire().unwrap().is_none());
 }

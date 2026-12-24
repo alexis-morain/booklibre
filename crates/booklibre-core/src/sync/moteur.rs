@@ -18,8 +18,11 @@ use crate::model::Album;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use unicode_normalization::UnicodeNormalization;
 
 pub const FICHIER: &str = "synchro.json";
 /// Un lot tient dans la demi-heure que vit une adresse d'envoi.
@@ -35,6 +38,9 @@ struct Etat {
     compte: String,
     album_id: String,
     version: u64,
+    /// Quand le serveur a enregistré cette version. Le numéro seul ne suffit
+    /// pas : un compte effacé puis recréé repart de 1.
+    enregistree: Option<String>,
     empreinte: String,
     /// L'heure de la dernière synchro réussie.
     date: String,
@@ -174,6 +180,10 @@ impl Client<'_> {
     /// Met un album de la machine d'accord avec le serveur, dans le sens où il
     /// a changé. Changé des deux côtés, il rend [`Issue::Conflit`].
     pub fn synchroniser(&self, dir: &Path, suivi: &Suivi) -> Res<Issue> {
+        self.sous(suivi.arret).accorder(dir, suivi)
+    }
+
+    fn accorder(&self, dir: &Path, suivi: &Suivi) -> Res<Issue> {
         let ici = lire_local(dir)?;
         let id = ici.album.album_id.clone();
         let etat = lire_etat(dir, &compte(self, &id)?, &id);
@@ -188,24 +198,42 @@ impl Client<'_> {
             }
             return self.envoyer(dir, &ici, Condition::Absent, suivi);
         };
-        let change_ici = etat
-            .as_ref()
-            .map(|e| e.empreinte != ici.enveloppe.empreinte);
-        match (etat, change_ici) {
-            (Some(e), Some(false)) if e.version == tete.version => Ok(Issue::AJour),
-            (Some(e), Some(true)) if e.version == tete.version => {
-                self.envoyer(dir, &ici, Condition::Version(e.version), suivi)
-            }
-            (Some(e), Some(false)) if e.version < tete.version => {
-                self.remplacer(dir, &ici, None, suivi).map(Issue::Recu)
-            }
-            _ => self.comparer(dir, &ici, Some(en_place(tete))),
+        let Some(e) = etat else {
+            return self.comparer(dir, &ici, Some(en_place(tete)));
+        };
+        let change_ici = e.empreinte != ici.enveloppe.empreinte;
+        let meme = e.version == tete.version
+            && e.enregistree.is_some()
+            && e.enregistree == tete.qui.saved_at;
+        if meme && change_ici {
+            return self.envoyer(dir, &ici, Condition::Version(e.version), suivi);
         }
+        if meme {
+            return Ok(Issue::AJour);
+        }
+        if !change_ici && e.version < tete.version {
+            // La version d'ici est-elle bien une aïeule de celle du serveur ?
+            let trace = self
+                .versions(&id)?
+                .into_iter()
+                .find(|t| t.version == e.version);
+            let copie = match trace {
+                Some(t) if t.qui.saved_at.is_some() && t.qui.saved_at == e.enregistree => false,
+                Some(_) => return self.comparer(dir, &ici, Some(en_place(tete))),
+                // Trop vieille pour y être encore : une copie, au cas où.
+                None => true,
+            };
+            return self
+                .remplacer(dir, &ici, None, copie, suivi)
+                .map(Issue::Recu);
+        }
+        self.comparer(dir, &ici, Some(en_place(tete)))
     }
 
     /// Renvoie un album que le serveur n'a plus, sur demande de la personne.
     pub fn renvoyer(&self, dir: &Path, suivi: &Suivi) -> Res<Issue> {
-        self.envoyer(dir, &lire_local(dir)?, Condition::Absent, suivi)
+        self.sous(suivi.arret)
+            .envoyer(dir, &lire_local(dir)?, Condition::Absent, suivi)
     }
 
     /// Les deux côtés ont bougé, ou une réponse s'est perdue : même contenu,
@@ -219,7 +247,7 @@ impl Client<'_> {
         // Un album illisible ici (plus récent) reste un désaccord à dire comme tel.
         let la = enveloppe::preparer(&enveloppe::ouvrir(&v.envelope, id)?)?;
         if la.empreinte == ici.enveloppe.empreinte {
-            self.noter(dir, id, serveur.version, &la.empreinte)?;
+            self.noter(dir, id, (v.version, v.qui.saved_at), &la.empreinte)?;
             return Ok(Issue::AJour);
         }
         Ok(Issue::Conflit(Desaccord {
@@ -228,12 +256,19 @@ impl Client<'_> {
         }))
     }
 
-    fn noter(&self, dir: &Path, id: &str, version: u64, empreinte: &str) -> Res<()> {
+    fn noter(
+        &self,
+        dir: &Path,
+        id: &str,
+        (version, enregistree): (u64, Option<String>),
+        empreinte: &str,
+    ) -> Res<()> {
         let e = Etat {
             format: 1,
             compte: compte(self, id)?,
             album_id: id.to_string(),
             version,
+            enregistree,
             empreinte: empreinte.to_string(),
             date: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         };
@@ -270,8 +305,8 @@ impl Client<'_> {
         let id = &ici.album.album_id;
         let e = self.deposer_album(ici, suivi, &|| self.ecrire(id, &ici.enveloppe.corps, si))?;
         match e {
-            Ecriture::Faite(version) => {
-                self.noter(dir, id, version, &ici.enveloppe.empreinte)?;
+            Ecriture::Faite { version, saved_at } => {
+                self.noter(dir, id, (version, saved_at), &ici.enveloppe.empreinte)?;
                 Ok(Issue::Envoye { version })
             }
             Ecriture::Conflit(c) => self.comparer(dir, ici, c),
@@ -329,18 +364,6 @@ impl Client<'_> {
         let sur = a_faire.len();
         let mut faites = 0;
         let mut refusees = Vec::new();
-        // Les octets d'aujourd'hui, pas ceux d'un cache : le serveur refuserait
-        // une photo changée, mais après l'avoir reçue.
-        let mut encore = Vec::new();
-        for e in a_faire {
-            suivi.verifier()?;
-            if sha256_du_fichier(&e.chemin).map_err(local)? == e.sha {
-                encore.push(e);
-            } else {
-                refusees.push((e.src, "hash_mismatch".into()));
-            }
-        }
-        let mut a_faire = encore;
         while !a_faire.is_empty() {
             let mut lot = Vec::new();
             let mut poids = 0;
@@ -376,7 +399,7 @@ impl Client<'_> {
         let mut derniere = Erreur::ServeurIndisponible;
         for tour in 0..TOURS {
             if tour > 0 {
-                (self.dormir)(super::client::ATTENTES[0]);
+                self.attendre(super::client::ATTENTES[0]);
             }
             let annonce: Vec<(String, u64)> =
                 reste.iter().map(|e| (e.sha.clone(), e.octets)).collect();
@@ -391,8 +414,13 @@ impl Client<'_> {
                         headers,
                     } => {
                         suivi.verifier()?;
-                        let Some(e) = reste.iter().find(|e| e.sha == sha256) else {
+                        let Some(i) = reste.iter().position(|e| e.sha == sha256) else {
                             return Err(Erreur::ReponseDangereuse("photo non annoncée".into()));
+                        };
+                        let e = &reste[i];
+                        let Some(contenu) = e.contenu() else {
+                            refusees.push((reste.swap_remove(i).src, "hash_mismatch".into()));
+                            continue;
                         };
                         let photos = faites + total - reste.len() + envois.len();
                         let avance = |octets| {
@@ -408,8 +436,7 @@ impl Client<'_> {
                             &Depot {
                                 url: &url,
                                 entetes: &entetes_de_depot(&headers, e.octets)?,
-                                fichier: &e.chemin,
-                                octets: e.octets,
+                                contenu,
                             },
                             &avance,
                         );
@@ -453,6 +480,10 @@ impl Client<'_> {
     /// La personne garde la version de cette machine. Celle du serveur est
     /// écartée, et s'y retrouve 30 jours.
     pub fn garder_ici(&self, dir: &Path, d: &Desaccord, suivi: &Suivi) -> Res<Choix> {
+        self.sous(suivi.arret).imposer(dir, d, suivi)
+    }
+
+    fn imposer(&self, dir: &Path, d: &Desaccord, suivi: &Suivi) -> Res<Choix> {
         let ici = lire_local(dir)?;
         verifier_album(&ici, d)?;
         let issue = self.envoyer(dir, &ici, Condition::Version(d.serveur.version), suivi)?;
@@ -470,13 +501,17 @@ impl Client<'_> {
     /// l'abri : dans un fichier à côté de l'album, et sur le serveur s'il y a
     /// la place.
     pub fn garder_serveur(&self, dir: &Path, d: &Desaccord, suivi: &Suivi) -> Res<Choix> {
+        self.sous(suivi.arret).ceder(dir, d, suivi)
+    }
+
+    fn ceder(&self, dir: &Path, d: &Desaccord, suivi: &Suivi) -> Res<Choix> {
         let ici = lire_local(dir)?;
         verifier_album(&ici, d)?;
         let ecart = self.deposer_album(&ici, suivi, &|| {
             self.ecarter_enveloppe(&d.album_id, &ici.enveloppe.corps, d.serveur.version)
         });
         let gardee = match ecart {
-            Ok(Ecriture::Faite(_)) => true,
+            Ok(Ecriture::Faite { .. }) => true,
             // Le serveur a encore bougé : le choix ne valait plus.
             Ok(Ecriture::Conflit(c)) => {
                 return Ok(Choix {
@@ -499,7 +534,7 @@ impl Client<'_> {
             ) => false,
             Err(e) => return Err(e),
         };
-        let recu = self.remplacer(dir, &ici, Some(d.serveur.version), suivi)?;
+        let recu = self.remplacer(dir, &ici, Some(d.serveur.version), true, suivi)?;
         Ok(Choix {
             issue: Issue::Recu(recu),
             gardee_sur_serveur: gardee,
@@ -517,13 +552,20 @@ impl Client<'_> {
         }
         fs::create_dir_all(dir).map_err(local)?;
         fs::create_dir_all(photos).map_err(local)?;
-        self.poser(id, None, dir, photos, &BTreeMap::new(), &|| Ok(()), suivi)
+        self.sous(suivi.arret)
+            .poser(id, None, dir, photos, None, &|| Ok(None), suivi)
     }
 
-    /// Remplace l'album d'ici, après avoir gardé une copie de son
-    /// `album.json`. `version` : celle que la personne a choisie, sinon la
-    /// courante.
-    fn remplacer(&self, dir: &Path, ici: &Local, version: Option<u64>, suivi: &Suivi) -> Res<Recu> {
+    /// Remplace l'album d'ici. `version` : celle que la personne a choisie,
+    /// sinon la courante. `copie` : garder d'abord l'`album.json` d'ici.
+    fn remplacer(
+        &self,
+        dir: &Path,
+        ici: &Local,
+        version: Option<u64>,
+        copie: bool,
+        suivi: &Suivi,
+    ) -> Res<Recu> {
         if ici.album.root.is_empty() || !Path::new(&ici.album.root).is_dir() {
             return Err(Erreur::PhotosIntrouvables(
                 ici.enveloppe.photos.keys().cloned().collect(),
@@ -535,14 +577,15 @@ impl Client<'_> {
             }
             // La réception a pu durer : ce qui a été tapé entre-temps ne se
             // perd pas.
-            if lire_local(dir)?.enveloppe.empreinte != ici.enveloppe.empreinte {
+            let la = lire_local(dir)?;
+            if la.enveloppe.empreinte != ici.enveloppe.empreinte {
                 return Err(Erreur::ChangePendant);
             }
-            if version.is_some() {
+            if copie {
                 let nom = format!("album.ecarte-{}.json", &ici.enveloppe.empreinte[..12]);
                 fs::copy(dir.join("album.json"), dir.join(nom)).map_err(local)?;
             }
-            Ok(())
+            Ok(la.album.apercu)
         };
         encore_ouvrable(dir)?;
         self.poser(
@@ -550,15 +593,16 @@ impl Client<'_> {
             version,
             dir,
             Path::new(&ici.album.root),
-            &ici.enveloppe.photos,
+            Some(ici),
             &encore,
             suivi,
         )
     }
 
-    /// Photos, puis `album.json`, puis vignettes et polices, puis l'état :
-    /// une coupure laisse l'album d'avant entier, et les photos reçues ne se
-    /// redemandent pas.
+    /// Photos, polices et vignettes, puis `album.json`, puis l'état : une
+    /// coupure laisse l'album d'avant entier ou le nouveau complet, et les
+    /// photos reçues ne se redemandent pas. `encore` dit si l'album peut
+    /// toujours s'écrire, et rend le lien d'aperçu d'ici, qui ne voyage pas.
     #[allow(clippy::too_many_arguments)]
     fn poser(
         &self,
@@ -566,8 +610,8 @@ impl Client<'_> {
         version: Option<u64>,
         dir: &Path,
         racine: &Path,
-        connues: &BTreeMap<String, String>,
-        encore: &dyn Fn() -> Res<()>,
+        ici: Option<&Local>,
+        encore: &dyn Fn() -> Res<Option<crate::model::Apercu>>,
         suivi: &Suivi,
     ) -> Res<Recu> {
         let v = self.album(id, version)?;
@@ -585,15 +629,28 @@ impl Client<'_> {
             version: v.version,
             ..Recu::default()
         };
+        let rien = BTreeMap::new();
+        let connues = ici.map_or(&rien, |i| &i.enveloppe.photos);
         let noms = self.recevoir_photos(&album.photos, racine, connues, &mut recu, suivi)?;
         enveloppe::renommer(&mut album, &mut |s| noms.get(s).cloned());
         album.root = racine.to_string_lossy().into_owned();
         suivi.verifier()?;
-        encore()?;
-        crate::build::write_album_json(dir, &album).map_err(local)?;
         recu.polices_absentes = polices(dir, &album);
-        recu.sans_vignette = vignettes(dir, racine, &album)?;
-        self.noter(dir, id, v.version, &empreinte)?;
+        // L'index garde les photos des deux albums tant que le nouveau n'est
+        // pas en place, et se resserre ensuite.
+        let mut les_deux = album.clone();
+        if let Some(i) = ici {
+            les_deux.spreads.extend(i.album.spreads.iter().cloned());
+        }
+        recu.sans_vignette = vignettes(dir, racine, &album, &les_deux)?;
+        suivi.verifier()?;
+        album.apercu = encore()?;
+        crate::build::write_album_json(dir, &album).map_err(local)?;
+        if ici.is_some() {
+            // Un index trop large ne gêne rien : l'album, lui, est en place.
+            let _ = vignettes(dir, racine, &album, &album);
+        }
+        self.noter(dir, id, (v.version, v.qui.saved_at), &empreinte)?;
         Ok(recu)
     }
 
@@ -609,33 +666,36 @@ impl Client<'_> {
     ) -> Res<BTreeMap<String, String>> {
         let mut noms = BTreeMap::new();
         let mut a_prendre: Vec<(String, String)> = Vec::new();
-        // `A.jpg` et `a.jpg` sont un seul fichier sur Mac et sous Windows.
+        // `A.jpg` et `a.jpg` sont un seul fichier sur Mac et sous Windows, et
+        // `é` s'écrit de deux façons.
         let mut pris: BTreeSet<String> = BTreeSet::new();
         for (src, sha) in photos {
             suivi.verifier()?;
             let nom = match placer(racine, src, sha, &pris)? {
                 Sort::Deja(n) => n,
                 Sort::APoser(n) => {
-                    // La même photo est peut-être ici sous un autre nom.
+                    // La même photo est peut-être ici sous un autre nom : elle
+                    // le garde, sauf si l'album la montre deux fois.
                     let jumelle = connues
                         .iter()
-                        .find(|(_, s)| *s == sha)
-                        .and_then(|(c, _)| Racine::new(racine).chemin(c).ok())
-                        .filter(|p| p.is_file());
+                        .filter(|(c, s)| *s == sha && !photos.contains_key(*c))
+                        .map(|(c, _)| c)
+                        .find(|c| {
+                            !pris.contains(&cle(c))
+                                && Racine::new(racine)
+                                    .chemin(c)
+                                    .is_ok_and(|p| sha256_du_fichier(&p).ok().as_ref() == Some(sha))
+                        });
                     match jumelle {
-                        Some(p) => {
-                            let tmp = partiel(racine, sha);
-                            let _ = fs::remove_file(&tmp);
-                            fs::copy(&p, &tmp).map_err(local)?;
-                            let o = installer(racine, &tmp, &n, sha)?;
-                            recu.posees.push((n.clone(), o));
+                        Some(c) => c.clone(),
+                        None => {
+                            a_prendre.push((n.clone(), sha.clone()));
+                            n
                         }
-                        None => a_prendre.push((n.clone(), sha.clone())),
                     }
-                    n
                 }
             };
-            pris.insert(nom.to_lowercase());
+            pris.insert(cle(&nom));
             if &nom != src {
                 recu.renommees.push((src.clone(), nom.clone()));
                 noms.insert(src.clone(), nom);
@@ -648,7 +708,7 @@ impl Client<'_> {
             let mut derniere = Erreur::ServeurIndisponible;
             for tour in 0..TOURS {
                 if tour > 0 {
-                    (self.dormir)(super::client::ATTENTES[0]);
+                    self.attendre(super::client::ATTENTES[0]);
                 }
                 let shas: BTreeSet<String> = reste.iter().map(|(_, s)| s.clone()).collect();
                 let adresses = self.adresses(&shas.into_iter().collect::<Vec<_>>())?;
@@ -712,6 +772,20 @@ struct Envoi {
     src: String,
     chemin: PathBuf,
     octets: u64,
+}
+
+impl Envoi {
+    /// La photo en mémoire, si elle a toujours l'empreinte et la taille
+    /// annoncées. Le serveur refuserait une autre, mais après l'avoir reçue.
+    fn contenu(&self) -> Option<Arc<Vec<u8>>> {
+        let mut o = Vec::with_capacity(self.octets as usize + 1);
+        fs::File::open(&self.chemin)
+            .ok()?
+            .take(self.octets + 1)
+            .read_to_end(&mut o)
+            .ok()?;
+        (o.len() as u64 == self.octets && hex_sha256(&o) == self.sha).then(|| Arc::new(o))
+    }
 }
 
 fn en_place(t: &Tete) -> VersionEnPlace {
@@ -806,6 +880,11 @@ fn nom_portable(src: &str) -> bool {
     })
 }
 
+/// Ce qui fait que deux noms désignent un seul fichier, sur un système au moins.
+fn cle(nom: &str) -> String {
+    nom.nfc().collect::<String>().to_lowercase()
+}
+
 enum Sort {
     /// Le bon fichier est là, sous ce nom.
     Deja(String),
@@ -832,7 +911,7 @@ fn placer(racine: &Path, src: &str, sha: &str, pris: &BTreeSet<String>) -> Res<S
         vec![sobre]
     };
     for nom in essais {
-        if pris.contains(&nom.to_lowercase()) {
+        if pris.contains(&cle(&nom)) {
             continue;
         }
         let Some(chemin) = sans_lien(racine, &nom)? else {
@@ -930,7 +1009,8 @@ fn installer(racine: &Path, tmp: &Path, nom: &str, sha: &str) -> Res<u64> {
 // --- Ce qu'un album reçu demande encore ---
 
 /// `thumbs.json` et ses vignettes : l'app n'ouvre pas un album sans lui.
-fn vignettes(dir: &Path, racine: &Path, album: &Album) -> Res<usize> {
+/// `index` : l'album dont l'index garde les photos.
+fn vignettes(dir: &Path, racine: &Path, album: &Album, index: &Album) -> Res<usize> {
     let cache = crate::thumb::ThumbCache::new(dir).map_err(local)?;
     let r = Racine::new(racine);
     let mut ratees = 0;
@@ -945,7 +1025,7 @@ fn vignettes(dir: &Path, racine: &Path, album: &Album) -> Res<usize> {
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
-    crate::build::write_thumb_index(album, &ecartees, racine, &cache, dir).map_err(local)?;
+    crate::build::write_thumb_index(index, &ecartees, racine, &cache, dir).map_err(local)?;
     Ok(ratees)
 }
 
