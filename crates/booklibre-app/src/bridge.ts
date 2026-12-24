@@ -18,6 +18,7 @@ import { Lang, langue, t } from "./i18n";
 import type { IntentionVue, Offre, Pays, Progres } from "./commande";
 import type { VueApercu } from "./apercu";
 import { saveurMas } from "./saveur";
+import { surIphone } from "./iphone";
 
 export const inTauri =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -362,6 +363,14 @@ export async function arrivageAnnuler(): Promise<void> {
     return;
   }
   await invoke("arrivage_annuler");
+}
+
+let barre: Promise<unknown> = Promise.resolve();
+/** Cache ou rend la barre d'état de l'iPhone. À la file : deux demandes
+ *  rapprochées (la page qui démarre, puis le feuilletage) gardent leur ordre. */
+export function barreEtat(cachee: boolean): void {
+  if (!inTauri || !surIphone) return;
+  barre = barre.then(() => invoke("barre_etat", { cachee })).catch(() => {});
 }
 
 /** Efface les photos copiées d'un choix auquel on renonce avant de composer. */

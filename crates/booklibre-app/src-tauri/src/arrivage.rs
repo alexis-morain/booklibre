@@ -177,6 +177,14 @@ pub async fn arrivage_annuler(app: AppHandle) -> Result<(), String> {
     app.state::<PhotosIos<tauri::Wry>>().annuler().await
 }
 
+/// La barre d'état du système, cachée tant qu'on feuillette couché.
+#[tauri::command]
+pub async fn barre_etat(app: AppHandle, cachee: bool) -> Result<(), String> {
+    app.state::<PhotosIos<tauri::Wry>>()
+        .barre_etat(cachee)
+        .await
+}
+
 /// La personne renonce avant de composer : les photos copiées s'effacent.
 /// Celles de la photothèque ne bougent pas.
 #[tauri::command]

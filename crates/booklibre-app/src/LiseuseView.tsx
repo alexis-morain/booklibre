@@ -10,6 +10,7 @@ import type { Album } from "./album";
 import { chapitreDe, chapitres } from "./chapitres";
 import type { Decoupe } from "./lecture";
 import { decoupeAvant, partDe } from "./lecture";
+import { barreEtat } from "./bridge";
 import { t } from "./i18n";
 import {
   ECHELLE_DOUBLE,
@@ -218,6 +219,13 @@ export function Liseuse({
       sens.removeEventListener("change", tourner);
     };
   }, []);
+
+  // Couché, l'heure et la batterie tomberaient sur la page et le compteur.
+  useEffect(() => {
+    if (debout) return;
+    barreEtat(true);
+    return () => barreEtat(false);
+  }, [debout]);
 
   const [pw, ph] = [album.trim_mm.w, album.trim_mm.h];
   // Debout, la marge commune (20 de chaque côté) et la place de l'étiquette ; couché, les

@@ -3812,6 +3812,8 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             arrivage::arrivage_annuler,
             #[cfg(target_os = "ios")]
+            arrivage::barre_etat,
+            #[cfg(target_os = "ios")]
             arrivage::arrivage_abandonner,
             voyage_chiffres,
             originaux_etat,
