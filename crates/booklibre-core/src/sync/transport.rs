@@ -393,7 +393,7 @@ impl Transport for Reseau {
         let mut f = None;
         let mut lus = 0u64;
         let mut depuis = Instant::now();
-        let mut dit = Instant::now();
+        let (mut dit, mut dits) = (Instant::now(), 0);
         loop {
             let m = match entendre.recv_timeout(BATTEMENT) {
                 Ok(m) => Some(m?),
@@ -411,8 +411,9 @@ impl Transport for Reseau {
             {
                 return Err(muet());
             }
-            if m.is_none() || dit.elapsed() > BATTEMENT {
-                dit = Instant::now();
+            // Un réseau rapide passe une photo entière entre deux battements.
+            if m.is_none() || dit.elapsed() > BATTEMENT || lus - dits >= 1_000_000 {
+                (dit, dits) = (Instant::now(), lus);
                 if !avance(lus) {
                     return Err(Panne::Arret);
                 }
