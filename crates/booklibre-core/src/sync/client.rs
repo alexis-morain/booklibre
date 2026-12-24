@@ -249,7 +249,8 @@ impl<'a> Client<'a> {
         let mut attentes = ATTENTES.iter();
         loop {
             let r = self.transport.api(&d);
-            let flanche = matches!(&r, Err(Panne::Reseau(_))) || matches!(&r, Ok((s, _)) if *s >= 500 && *s != 507);
+            let flanche = matches!(&r, Err(Panne::Reseau(_)))
+                || matches!(&r, Ok((s, _)) if *s >= 500 && *s != 507);
             if flanche && repete {
                 if let Some(t) = attentes.next() {
                     (self.dormir)(*t);
@@ -295,7 +296,14 @@ impl<'a> Client<'a> {
     pub fn demander_code(&self, email: &str, langue: &str) -> Res<String> {
         let corps = json!({ "email": email, "lang": langue });
         // Pas de second essai : chacun enverrait un e-mail.
-        let r = self.demander(Methode::Post, "/v1/auth/start", None, Condition::Aucune, Some(&corps), false)?;
+        let r = self.demander(
+            Methode::Post,
+            "/v1/auth/start",
+            None,
+            Condition::Aucune,
+            Some(&corps),
+            false,
+        )?;
         defi(r)
     }
 
@@ -339,7 +347,14 @@ impl<'a> Client<'a> {
         };
         if let Err(e) = coffre::garder(self.coffre, &s) {
             // Une session que personne ne pourra plus fermer : la fermer ici.
-            let _ = self.demander(Methode::Delete, "/v1/session", Some(&s.jeton), Condition::Aucune, None, true);
+            let _ = self.demander(
+                Methode::Delete,
+                "/v1/session",
+                Some(&s.jeton),
+                Condition::Aucune,
+                None,
+                true,
+            );
             return Err(e);
         }
         r.lire()
@@ -352,7 +367,14 @@ impl<'a> Client<'a> {
         let Some(s) = self.session()? else {
             return Ok(true);
         };
-        let r = self.demander(Methode::Delete, "/v1/session", Some(&s.jeton), Condition::Aucune, None, true);
+        let r = self.demander(
+            Methode::Delete,
+            "/v1/session",
+            Some(&s.jeton),
+            Condition::Aucune,
+            None,
+            true,
+        );
         self.oublier(&s)?;
         Ok(matches!(r, Ok(r) if r.statut < 300 || r.statut == 401))
     }
@@ -382,7 +404,12 @@ impl<'a> Client<'a> {
 
     /// Dit au serveur que la synchro sert encore ; rend la dernière date.
     pub fn signaler_vie(&self) -> Res<Option<String>> {
-        let r = self.avec_session(Methode::Post, "/v1/sync/touch", Condition::Aucune, Some(&json!({})))?;
+        let r = self.avec_session(
+            Methode::Post,
+            "/v1/sync/touch",
+            Condition::Aucune,
+            Some(&json!({})),
+        )?;
         if r.statut != 200 {
             return Err(r.erreur());
         }
@@ -457,11 +484,18 @@ impl<'a> Client<'a> {
         struct R {
             versions: Vec<Trace>,
         }
-        Ok(self.lire::<R>(&format!("/v1/albums/{}/versions", id_sur(id)?))?.versions)
+        Ok(self
+            .lire::<R>(&format!("/v1/albums/{}/versions", id_sur(id)?))?
+            .versions)
     }
 
     pub fn ecrire(&self, id: &str, enveloppe: &Value, condition: Condition) -> Res<Ecriture> {
-        let r = self.avec_session(Methode::Put, &format!("/v1/albums/{}", id_sur(id)?), condition, Some(enveloppe))?;
+        let r = self.avec_session(
+            Methode::Put,
+            &format!("/v1/albums/{}", id_sur(id)?),
+            condition,
+            Some(enveloppe),
+        )?;
         ecriture(r)
     }
 
@@ -502,7 +536,9 @@ impl<'a> Client<'a> {
             None,
         )?;
         if r.statut < 300 {
-            return Ok(Ecriture::Faite(r.corps["version"].as_u64().unwrap_or(version)));
+            return Ok(Ecriture::Faite(
+                r.corps["version"].as_u64().unwrap_or(version),
+            ));
         }
         ecriture(r)
     }
@@ -629,13 +665,15 @@ fn defi(r: Reponse) -> Res<String> {
 
 fn ecriture(r: Reponse) -> Res<Ecriture> {
     match (r.statut, r.code()) {
-        (200 | 201, _) => r.corps["version"]
-            .as_u64()
-            .map(Ecriture::Faite)
-            .ok_or(Erreur::Inattendu {
-                statut: r.statut,
-                code: "version illisible".into(),
-            }),
+        (200 | 201, _) => {
+            r.corps["version"]
+                .as_u64()
+                .map(Ecriture::Faite)
+                .ok_or(Erreur::Inattendu {
+                    statut: r.statut,
+                    code: "version illisible".into(),
+                })
+        }
         (404, "not_found") => Ok(Ecriture::Introuvable),
         (409, "photos_manquantes") => Ok(Ecriture::PhotosManquantes(r.textes("missing"))),
         (412, _) => Ok(Ecriture::Conflit(

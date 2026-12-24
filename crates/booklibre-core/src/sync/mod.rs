@@ -146,7 +146,9 @@ impl std::fmt::Display for Erreur {
             Erreur::CompteSuspendu => f.write_str("synchro : compte suspendu"),
             Erreur::CodeInvalide => f.write_str("synchro : code faux ou expiré"),
             Erreur::ConditionsAAccepter(v) => write!(f, "synchro : conditions {v} à accepter"),
-            Erreur::TropDeDemandes => f.write_str("synchro : trop de demandes, réessayer plus tard"),
+            Erreur::TropDeDemandes => {
+                f.write_str("synchro : trop de demandes, réessayer plus tard")
+            }
             Erreur::ServeurIndisponible => f.write_str("synchro : serveur indisponible"),
             Erreur::QuotaPlein {
                 disponibles,
@@ -160,7 +162,9 @@ impl std::fmt::Display for Erreur {
                 f.write_str("synchro : album d'une version plus récente de Booklibre")
             }
             // Des nombres, jamais les noms : ce texte finit dans un journal.
-            Erreur::PhotosIntrouvables(v) => write!(f, "synchro : {} photo(s) introuvable(s)", v.len()),
+            Erreur::PhotosIntrouvables(v) => {
+                write!(f, "synchro : {} photo(s) introuvable(s)", v.len())
+            }
             Erreur::PhotosRefusees(v) => write!(f, "synchro : {} photo(s) refusée(s)", v.len()),
             Erreur::TexteRefuse(_) => {
                 f.write_str("synchro : un texte de l'album ressemble à l'adresse d'un fichier")

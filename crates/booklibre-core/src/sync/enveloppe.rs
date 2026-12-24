@@ -78,7 +78,9 @@ pub fn preparer(album: &Album) -> Res<Enveloppe> {
     a.apercu = None;
     // Un nom écrit sous Windows se lit partout.
     if cfg!(windows) {
-        renommer(&mut a, &mut |s| s.contains('\\').then(|| s.replace('\\', "/")));
+        renommer(&mut a, &mut |s| {
+            s.contains('\\').then(|| s.replace('\\', "/"))
+        });
     }
     let montrees = montrees(&a);
     let mut citees = montrees.clone();
@@ -124,7 +126,10 @@ pub fn ouvrir(corps: &Value, id: &str) -> Res<Album> {
     if a.album_id != id {
         return Err(mauvais("un autre album"));
     }
-    if a.photos.values().any(|s| !crate::portable::empreinte_valide(s)) {
+    if a.photos
+        .values()
+        .any(|s| !crate::portable::empreinte_valide(s))
+    {
         return Err(mauvais("empreinte de photo"));
     }
     if let Some(s) = montrees(&a).iter().find(|s| !a.photos.contains_key(*s)) {
@@ -151,14 +156,21 @@ fn texte_refuse(v: &Value) -> Option<String> {
             || s.contains("/Users/")
             || s.contains("/home/")
             || s.contains(":\\")
-            || (b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'/' | b'\\'))
+            || (b.len() > 2
+                && b[0].is_ascii_alphabetic()
+                && b[1] == b':'
+                && matches!(b[2], b'/' | b'\\'))
     };
     match v {
         Value::String(s) => refuse(s).then(|| s.clone()),
         Value::Array(l) => l.iter().find_map(texte_refuse),
-        Value::Object(o) => o
-            .iter()
-            .find_map(|(k, v)| if refuse(k) { Some(k.clone()) } else { texte_refuse(v) }),
+        Value::Object(o) => o.iter().find_map(|(k, v)| {
+            if refuse(k) {
+                Some(k.clone())
+            } else {
+                texte_refuse(v)
+            }
+        }),
         _ => None,
     }
 }

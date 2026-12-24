@@ -313,6 +313,7 @@ dependencies = [
  "rayon",
  "rustface",
  "rusty-s3",
+ "security-framework",
  "serde",
  "serde_json",
  "ureq",

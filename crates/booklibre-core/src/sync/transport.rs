@@ -166,11 +166,17 @@ impl Transport for Reseau {
                     .header("Content-Type", "application/json")
                     .body(c.as_str())
                     .map_err(|_| Panne::Reseau("demande mal formée".into()))?;
-                let r = self.api.configure_request(r).allow_non_standard_methods(true).build();
+                let r = self
+                    .api
+                    .configure_request(r)
+                    .allow_non_standard_methods(true)
+                    .build();
                 self.api.run(r).map_err(panne)?
             }
             None => {
-                let r = r.body(()).map_err(|_| Panne::Reseau("demande mal formée".into()))?;
+                let r = r
+                    .body(())
+                    .map_err(|_| Panne::Reseau("demande mal formée".into()))?;
                 self.api.run(r).map_err(panne)?
             }
         };

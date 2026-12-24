@@ -96,7 +96,9 @@ pub struct Desaccord {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Issue {
     AJour,
-    Envoye { version: u64 },
+    Envoye {
+        version: u64,
+    },
     Recu(Recu),
     Conflit(Desaccord),
     /// Retiré du serveur depuis un autre appareil. L'album d'ici reste.
@@ -186,7 +188,9 @@ impl Client<'_> {
             }
             return self.envoyer(dir, &ici, Condition::Absent, suivi);
         };
-        let change_ici = etat.as_ref().map(|e| e.empreinte != ici.enveloppe.empreinte);
+        let change_ici = etat
+            .as_ref()
+            .map(|e| e.empreinte != ici.enveloppe.empreinte);
         match (etat, change_ici) {
             (Some(e), Some(false)) if e.version == tete.version => Ok(Issue::AJour),
             (Some(e), Some(true)) if e.version == tete.version => {
@@ -233,8 +237,12 @@ impl Client<'_> {
             empreinte: empreinte.to_string(),
             date: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         };
-        crate::portable::ecrire_atomique(dir, FICHIER, &serde_json::to_string_pretty(&e).map_err(local)?)
-            .map_err(local)
+        crate::portable::ecrire_atomique(
+            dir,
+            FICHIER,
+            &serde_json::to_string_pretty(&e).map_err(local)?,
+        )
+        .map_err(local)
     }
 
     // --- Envoyer ---
@@ -273,8 +281,12 @@ impl Client<'_> {
     }
 
     fn envoyer_photos(&self, ici: &Local, manquent: &[String], suivi: &Suivi) -> Res<()> {
-        let par_sha: BTreeMap<&String, &String> =
-            ici.enveloppe.photos.iter().map(|(src, sha)| (sha, src)).collect();
+        let par_sha: BTreeMap<&String, &String> = ici
+            .enveloppe
+            .photos
+            .iter()
+            .map(|(src, sha)| (sha, src))
+            .collect();
         let racine = Racine::new(Path::new(&ici.album.root));
         let mut a_faire: Vec<Envoi> = Vec::new();
         let (mut perdues, mut lourdes) = (Vec::new(), Vec::new());
@@ -286,10 +298,17 @@ impl Client<'_> {
             let trouve = (!ici.album.root.is_empty())
                 .then(|| racine.chemin(src).ok())
                 .flatten()
-                .and_then(|p| fs::metadata(&p).ok().filter(|m| m.is_file()).map(|m| (p, m.len())));
+                .and_then(|p| {
+                    fs::metadata(&p)
+                        .ok()
+                        .filter(|m| m.is_file())
+                        .map(|m| (p, m.len()))
+                });
             match trouve {
                 None => perdues.push(src.to_string()),
-                Some((_, o)) if o > PHOTO_MAX => lourdes.push((src.to_string(), "too_large".into())),
+                Some((_, o)) if o > PHOTO_MAX => {
+                    lourdes.push((src.to_string(), "too_large".into()))
+                }
                 Some((chemin, octets)) => a_faire.push(Envoi {
                     sha: sha.clone(),
                     src: src.to_string(),
@@ -344,7 +363,8 @@ impl Client<'_> {
             if tour > 0 {
                 (self.dormir)(super::client::ATTENTES[0]);
             }
-            let annonce: Vec<(String, u64)> = reste.iter().map(|e| (e.sha.clone(), e.octets)).collect();
+            let annonce: Vec<(String, u64)> =
+                reste.iter().map(|e| (e.sha.clone(), e.octets)).collect();
             let mut envois: BTreeMap<String, String> = BTreeMap::new();
             for p in self.annoncer(&annonce)? {
                 match p {
@@ -457,7 +477,11 @@ impl Client<'_> {
             }
             // Pas la place, ou des photos qui ne partent pas : la copie locale
             // suffit à ne rien perdre.
-            Err(Erreur::QuotaPlein { .. } | Erreur::PhotosRefusees(_) | Erreur::PhotosIntrouvables(_)) => false,
+            Err(
+                Erreur::QuotaPlein { .. }
+                | Erreur::PhotosRefusees(_)
+                | Erreur::PhotosIntrouvables(_),
+            ) => false,
             Err(e) => return Err(e),
         };
         let recu = self.remplacer(dir, &ici, Some(d.serveur.version), suivi)?;
@@ -628,8 +652,11 @@ impl Client<'_> {
                         });
                         !suivi.arret.load(Ordering::Relaxed)
                     };
-                    let r = self.transport.telecharger(&adresses[sha], &tmp, PHOTO_MAX, &avance);
-                    let bonne = matches!(r, Ok(200)) && sha256_du_fichier(&tmp).ok().as_ref() == Some(sha);
+                    let r = self
+                        .transport
+                        .telecharger(&adresses[sha], &tmp, PHOTO_MAX, &avance);
+                    let bonne =
+                        matches!(r, Ok(200)) && sha256_du_fichier(&tmp).ok().as_ref() == Some(sha);
                     if bonne {
                         let o = installer(racine, &tmp, nom, sha)?;
                         recu.posees.push((nom.clone(), o));
@@ -688,7 +715,10 @@ fn encore_ouvrable(dir: &Path) -> Res<()> {
 }
 
 /// Les en-têtes signés d'un dépôt : ces deux-là, et la taille est la nôtre.
-fn entetes_de_depot(recus: &BTreeMap<String, String>, octets: u64) -> Res<BTreeMap<String, String>> {
+fn entetes_de_depot(
+    recus: &BTreeMap<String, String>,
+    octets: u64,
+) -> Res<BTreeMap<String, String>> {
     let mut e = BTreeMap::new();
     for (k, v) in recus {
         let k = k.to_ascii_lowercase();
@@ -721,7 +751,9 @@ fn verifier_nom(src: &str) -> Res<()> {
     let reste_dedans = Path::new(src)
         .components()
         .all(|c| matches!(c, Component::Normal(_)))
-        && !src.split(['/', '\\']).any(|p| p.is_empty() || p == "." || p == "..");
+        && !src
+            .split(['/', '\\'])
+            .any(|p| p.is_empty() || p == "." || p == "..");
     if reste_dedans && src.len() <= 1024 && extension(src).is_some() {
         Ok(())
     } else {
@@ -732,7 +764,12 @@ fn verifier_nom(src: &str) -> Res<()> {
 /// Ce nom s'écrit-il tel quel sur les trois systèmes ?
 fn nom_portable(src: &str) -> bool {
     src.split('/').all(|p| {
-        let base = p.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+        let base = p
+            .split('.')
+            .next()
+            .unwrap_or("")
+            .trim_end()
+            .to_ascii_uppercase();
         let reserve = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
             || (base.chars().count() == 4
                 && (base.starts_with("COM") || base.starts_with("LPT"))
@@ -741,7 +778,9 @@ fn nom_portable(src: &str) -> bool {
             && p.len() <= 240
             && !p.starts_with('.')
             && !p.ends_with([' ', '.'])
-            && !p.chars().any(|c| c.is_control() || "\\:<>\"|?*".contains(c))
+            && !p
+                .chars()
+                .any(|c| c.is_control() || "\\:<>\"|?*".contains(c))
     })
 }
 
@@ -817,7 +856,11 @@ fn sans_lien(racine: &Path, nom: &str) -> Res<Option<PathBuf>> {
 /// Le fichier d'une réception en cours, dans le dossier des photos pour que la
 /// pose soit un simple changement de nom.
 fn partiel(racine: &Path, sha: &str) -> PathBuf {
-    racine.join(format!(".booklibre-{}-{}.partiel", &sha[..16], std::process::id()))
+    racine.join(format!(
+        ".booklibre-{}-{}.partiel",
+        &sha[..16],
+        std::process::id()
+    ))
 }
 
 /// Donne à une photo vérifiée son nom, sans jamais remplacer un fichier.
@@ -911,11 +954,15 @@ fn polices(dir: &Path, album: &Album) -> Vec<String> {
     let mut absentes = BTreeSet::new();
     for (p, livre) in voulues {
         let essayer = |data: &[u8], index: u32| {
-            let bonne = crate::font::Face::parse(data, index).is_ok_and(|f| f.postscript == p.postscript);
+            let bonne =
+                crate::font::Face::parse(data, index).is_ok_and(|f| f.postscript == p.postscript);
             if !bonne {
                 return false;
             }
-            let r = if livre && crate::build::decrire_police_depuis(data, index).is_ok_and(|q| q.fichier == p.fichier) {
+            let r = if livre
+                && crate::build::decrire_police_depuis(data, index)
+                    .is_ok_and(|q| q.fichier == p.fichier)
+            {
                 crate::build::poser_police_depuis(dir, data, index)
             } else if !livre {
                 crate::build::poser_police_objet_depuis(dir, data, index)
@@ -924,7 +971,9 @@ fn polices(dir: &Path, album: &Album) -> Vec<String> {
             };
             r.is_ok() && presente(&p)
         };
-        let trouvee = crate::theme::FACES_EMBARQUEES.iter().any(|(_, d)| essayer(d, 0))
+        let trouvee = crate::theme::FACES_EMBARQUEES
+            .iter()
+            .any(|(_, d)| essayer(d, 0))
             || installees
                 .iter()
                 .filter(|i| i.face.postscript == p.postscript)
