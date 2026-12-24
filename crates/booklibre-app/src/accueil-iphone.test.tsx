@@ -3,7 +3,7 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ListeAlbums, mesurer, phraseEffacement, phrasePhotos, quand } from "./AccueilListe";
+import { ListeAlbums, mesurer, phraseDedans, phraseEffacement, phrasePhotos, quand } from "./AccueilListe";
 import type { LigneAccueil } from "./bridge";
 import type { IntentionVue } from "./commande";
 import { CommandesIphoneVue, terminee } from "./CommandesIphone";
@@ -58,19 +58,27 @@ describe("les nombres et les dates", () => {
   });
 
   it("disent ce qui s'efface, copies comprises", () => {
-    expect(phraseEffacement({ copies: 0, octets: 0 })).toContain("restent sur l’iPhone");
-    expect(plat(phraseEffacement({ copies: 1, octets: 20_000 }))).toContain("La copie de 1 photo faite pour lui s’efface aussi (1 Mo)");
-    expect(plat(phraseEffacement({ copies: 1284, octets: 3.24e9 }))).toContain("1 284 photos faites pour lui s’effacent aussi (3,2 Go)");
+    expect(phraseEffacement({ copies: 0, octets: 0, dedans: 0 })).toContain("restent sur l’iPhone");
+    expect(plat(phraseEffacement({ copies: 1, octets: 20_000, dedans: 0 }))).toContain("La copie de 1 photo faite pour lui s’efface aussi (1 Mo)");
+    expect(plat(phraseEffacement({ copies: 1284, octets: 3.24e9, dedans: 0 }))).toContain("1 284 photos faites pour lui s’effacent aussi (3,2 Go)");
   });
 });
 
 describe("la confirmation de suppression", () => {
+  it("dit qu'un autre album est rangé dedans, au lieu de l'emporter", () => {
+    setLangue("fr");
+    const e = { copies: 0, octets: 0 };
+    expect(phraseDedans({ ...e, dedans: 0 })).toBeNull();
+    expect(phraseDedans({ ...e, dedans: 1 })).toContain("Un autre album");
+    expect(phraseDedans({ ...e, dedans: 3 })).toContain("3 autres albums");
+  });
+
   it("n'écoute plus la mesure d'un album qu'on a lâché", async () => {
     const dits: string[] = [];
     const rendre: Record<string, (copies: number) => void> = {};
     const demande = (id: string) =>
-      new Promise<{ copies: number; octets: number }>((r) => {
-        rendre[id] = (copies) => r({ copies, octets: 0 });
+      new Promise<{ copies: number; octets: number; dedans: number }>((r) => {
+        rendre[id] = (copies) => r({ copies, octets: 0, dedans: 0 });
       });
     const lacher = mesurer("a", (e) => dits.push(`a${e.copies}`), () => dits.push("a raté"), demande);
     lacher();

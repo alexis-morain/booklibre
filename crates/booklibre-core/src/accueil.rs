@@ -96,6 +96,9 @@ pub struct Effacement {
     pub copies: usize,
     /// Ce que la suppression rend, album et copies compris.
     pub octets: u64,
+    /// Les autres albums rangés dans son dossier : au-dessus de zéro, la
+    /// suppression est refusée.
+    pub dedans: usize,
 }
 
 /// Mesure ce que [`crate::arrivage::supprimer`] effacerait, sans rien ôter.
@@ -108,6 +111,8 @@ pub fn effacement(base: &Path, albums: &Path, album: &Path) -> Effacement {
     Effacement {
         copies: des_copies.len(),
         octets: peser(album) + des_copies.iter().map(poids).sum::<u64>(),
+        // Un dossier illisible se tait ici ; `supprimer`, lui, refuse.
+        dedans: crate::arrivage::albums_dedans(album).unwrap_or(0),
     }
 }
 

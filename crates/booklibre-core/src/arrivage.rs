@@ -404,6 +404,16 @@ pub fn copies_de(base: &Path, albums: &Path, album: &Path) -> Option<PathBuf> {
     (!sert_ailleurs).then_some(d)
 }
 
+/// Combien d'autres albums sont rangés dans le dossier de `album`. L'app
+/// Fichiers permet de glisser un album dans un autre, et la liste ne montre
+/// alors que celui du dessus.
+pub fn albums_dedans(album: &Path) -> io::Result<usize> {
+    Ok(tous_les_albums(album)?
+        .iter()
+        .filter(|p| p.as_path() != album)
+        .count())
+}
+
 /// Efface l'album `album`, et ses copies de photos si plus rien n'y puise
 /// ([`copies_de`]). Rend le dossier dont les copies sont parties avec lui. Un
 /// fichier que la personne y a déposé reste, et le dossier avec.
@@ -411,7 +421,16 @@ pub fn copies_de(base: &Path, albums: &Path, album: &Path) -> Option<PathBuf> {
 /// Les copies reprennent leur [`MARQUE`] avant que l'album parte : un arrêt
 /// entre les deux laisse un dossier que [`balayer`] saura ramasser, jamais un
 /// album sans ses photos.
+///
+/// Refuse, sans rien ôter, tant qu'un autre album est rangé dans son dossier
+/// ([`albums_dedans`]) : il partirait avec lui.
 pub fn supprimer(base: &Path, albums: &Path, album: &Path) -> io::Result<Option<PathBuf>> {
+    let dedans = albums_dedans(album)?;
+    if dedans > 0 {
+        return Err(io::Error::other(format!(
+            "{dedans} autre(s) album(s) dans son dossier"
+        )));
+    }
     let copies = copies_de(base, albums, album);
     if let Some(d) = &copies {
         fs::write(d.join(MARQUE), b"")?;
@@ -557,6 +576,37 @@ mod tests {
         assert!(supprimer("deux").is_some());
         assert!(!copies.exists());
         assert!(b.photos().is_dir());
+    }
+
+    /// Un album glissé dans un autre par l'app Fichiers ne se voit pas dans la
+    /// liste : il ne part pas sans qu'on l'ait dit.
+    #[test]
+    fn un_album_qui_en_contient_un_autre_ne_se_supprime_pas() {
+        let b = Bac::neuf("imbrique");
+        let copies = b.photos().join("2024-07");
+        fs::create_dir_all(&copies).unwrap();
+        fs::write(copies.join("0001-a.jpg"), b"a").unwrap();
+        noter_copies(&copies, [("0001-a.jpg", 1)]).unwrap();
+        let dessus = b.albums().join("un");
+        let dedans = dessus.join("rangés/deux");
+        fs::create_dir_all(&dedans).unwrap();
+        let corps = serde_json::json!({ "root": copies }).to_string();
+        fs::write(dessus.join("album.json"), &corps).unwrap();
+        fs::write(dedans.join("album.json"), &corps).unwrap();
+        let mesure = || crate::accueil::effacement(&b.photos(), &b.albums(), &dessus);
+
+        assert_eq!(mesure().dedans, 1);
+        assert!(supprimer(&b.photos(), &b.albums(), &dessus).is_err());
+        assert!(dessus.join("album.json").is_file());
+        assert!(dedans.join("album.json").is_file());
+        assert!(copies.join("0001-a.jpg").is_file());
+        assert!(!copies.join(MARQUE).exists(), "rien n'a commencé");
+
+        fs::rename(&dedans, b.albums().join("deux")).unwrap();
+        assert_eq!(mesure().dedans, 0);
+        assert!(supprimer(&b.photos(), &b.albums(), &dessus).is_ok());
+        assert!(!dessus.exists());
+        assert!(b.albums().join("deux/album.json").is_file());
     }
 
     /// Ce que la personne a déposé dans le dossier par l'app Fichiers reste,
