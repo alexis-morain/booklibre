@@ -211,7 +211,7 @@ import { carnetAVenir, changerDeTheme, densiteChange, themeDe, type Theme } from
 import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
-import { IphoneAccueil, IphoneAlbum, type Reprise, Retour } from "./IphoneView";
+import { IphoneAccueil, IphoneAlbum, type Reprise } from "./IphoneView";
 import {
   annulationRetenue,
   issueDeReprise,
@@ -366,8 +366,6 @@ export default function App() {
   const [bilan, setBilan] = useState<BuildBilan | null>(null);
   /** Le temps de la dernière composition, que l'iPhone annonce. */
   const [secondes, setSecondes] = useState<number | null>(null);
-  /** Sur iPhone, l'album s'ouvre sur sa fiche ; l'éditeur vient d'un geste. */
-  const [retouche, setRetouche] = useState(false);
   /** Le feuilletage de l'iPhone, ou rien. `cle` attend que les PDF soient rendus. */
   const [lecture, setLecture] = useState<{
     depart: Lieu;
@@ -788,7 +786,6 @@ export default function App() {
     setStatus(null);
     setBilan(null);
     setSecondes(null);
-    setRetouche(false);
     setLecture(null);
     setFidele(false);
     forgetPdfs();
@@ -3136,15 +3133,8 @@ export default function App() {
     );
   }
 
-  if (surIphone && !retouche) {
+  if (surIphone) {
     const dir = opened?.dir ?? "";
-    const vers = (i: number) => {
-      setLecture(null);
-      retenirLecture({ album: dir, lieu: null });
-      setBilan(null);
-      setRetouche(true);
-      setIndex(i);
-    };
     const panne = error && <FaultBlock fault={error} onDismiss={() => setError(null)} />;
     if (lecture) {
       return (
@@ -3160,7 +3150,6 @@ export default function App() {
             retenirLecture({ album: dir, lieu: null });
             setLecture(null);
           }}
-          onRetoucher={vers}
         />
       );
     }
@@ -3175,7 +3164,6 @@ export default function App() {
         onPlanche={(i) =>
           void feuilleter({ planche: i, cote: i === 0 ? "droite" : "gauche" }, album, dir)
         }
-        onRetoucher={() => vers(COVER)}
       />
     );
   }
@@ -3538,7 +3526,6 @@ export default function App() {
         />
       )}
       <div className="app-main">
-      {surIphone && <Retour vers={album.title} onRetour={() => setRetouche(false)} />}
       <Bar
         album={album}
         canUndo={(hist?.past.length ?? 0) > 0}

@@ -7369,17 +7369,6 @@ html.iphone {
   padding: 0 12px;
   border-radius: var(--r-ctl);
 }
-/* L'éditeur d'ordinateur, derrière « Retoucher » jusqu'à i4b : une rangée de
-   plus pour le retour, et les marges sûres autour de l'ensemble. */
-html.iphone .app-main {
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
-  padding: var(--sur-haut) env(safe-area-inset-right, 0px) var(--sur-bas) env(safe-area-inset-left, 0px);
-}
-.app-main > .iphone-retour {
-  justify-self: start;
-  max-width: 100%;
-  margin-left: 8px;
-}
 .iphone-corps {
   flex: 1;
   min-height: 0;
@@ -7794,9 +7783,6 @@ html.iphone .app-main {
 }
 .liseuse-haut > :first-child {
   justify-self: start;
-}
-.liseuse-haut > :last-child {
-  justify-self: end;
 }
 .liseuse-fermer {
   justify-content: center;
@@ -8331,14 +8317,9 @@ html.iphone .app-main {
 }
 
 /* AX1 : l'album d'honneur passe à la verticale, les vignettes s'effacent ; dans
-   le feuilletage debout, le numéro de page descend sous les deux boutons. */
+   le feuilletage debout, le numéro de page cesse de grandir. */
 @container (max-width: 15.8rem) {
-  .liseuse-haut {
-    grid-template-columns: auto auto;
-    justify-content: space-between;
-  }
   .liseuse-haut > .liseuse-ou {
-    grid-area: 2 / 1 / auto / -1;
     font-size: min(1rem, 9cqw);
   }
   .iphone-rang.honneur .iphone-rang-ouvrir {
