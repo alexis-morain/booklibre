@@ -1,8 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Album } from "./album";
+import fixture from "./geometrie.fixture.json";
+import { setGeometrie, type Dump } from "./geometrie";
+import { setLangue } from "./i18n";
 import { LigneAction } from "./LigneAction";
 import { ObjetsPlanche } from "./ObjetsPlanche";
+
+setGeometrie(fixture as unknown as Dump);
+setLangue("fr");
 
 describe("une ligne et son verbe", () => {
   it("dit à VoiceOver ce que le verbe change", () => {
@@ -23,8 +29,8 @@ describe("une ligne et son verbe", () => {
 describe("ce que l'ordinateur a posé", () => {
   const boite = { x: 10, y: 10, w: 20, h: 10, angle: 0 };
   const album = {
-    trim_mm: { w: 210, h: 210 },
-    bleed_mm: 3,
+    trim_mm: fixture.trim_mm,
+    bleed_mm: fixture.bleed_mm,
     spreads: [
       {
         template: "vide",
