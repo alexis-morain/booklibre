@@ -1130,3 +1130,130 @@ fn le_trousseau_du_systeme_garde_et_rend() {
     t.vider().unwrap();
     assert_eq!(t.lire().unwrap(), None);
 }
+
+/// De bout en bout contre le vrai serveur d'essai, avec des photos d'essai.
+/// Il faut le jeton d'un compte jetable, dans l'environnement :
+/// `BOOKLIBRE_SYNC_JETON_ESSAI=… cargo test --lib -- --ignored serveur_d_essai`.
+#[test]
+#[ignore = "réseau : le serveur d'essai et un compte jetable"]
+fn le_serveur_d_essai_de_bout_en_bout() {
+    let jeton = std::env::var("BOOKLIBRE_SYNC_JETON_ESSAI").expect("un jeton d'essai");
+    let m = Memoire::default();
+    let s = Session {
+        email: "jetable@essai.invalid".into(),
+        jeton: Jeton::lire(&jeton).expect("jeton mal formé"),
+    };
+    coffre::garder(&m, &s).unwrap();
+    let r = Reseau::new(super::SANDBOX);
+    let c = Client::new(&r, &m, Mode::Sandbox);
+
+    let (b, dir, photos, id) = album_ecrit("essai");
+    // Une photo d'iPhone et une photo lourde, pour couper au milieu.
+    let heic =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/heic/iphone-orientation-6.heic");
+    fs::copy(heic, photos.join("i.heic")).unwrap();
+    let mut n = 1u32;
+    image::RgbImage::from_fn(2000, 1500, |_, _| {
+        n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        image::Rgb([(n >> 24) as u8, (n >> 16) as u8, (n >> 8) as u8])
+    })
+    .save(photos.join("lourde.png"))
+    .unwrap();
+    let mut a = crate::portable::lire(&dir).unwrap();
+    let mut p = a.spreads[0].clone();
+    p.slots[0].src = "i.heic".into();
+    a.spreads.push(p.clone());
+    p.slots[0].src = "lourde.png".into();
+    a.spreads.push(p);
+    crate::build::write_album_json(&dir, &a).unwrap();
+
+    // Couper l'envoi au milieu de la photo lourde.
+    let arret = AtomicBool::new(false);
+    let coupe = Suivi {
+        dire: &|p| {
+            if p.octets > 2_000_000 {
+                arret.store(true, Ordering::Relaxed);
+            }
+        },
+        arret: &arret,
+    };
+    assert_eq!(
+        c.synchroniser(&dir, &coupe).unwrap_err(),
+        Erreur::Interrompu
+    );
+    assert!(c.albums().unwrap().albums.is_empty());
+    assert_eq!(
+        c.synchroniser(&dir, &suivi()).unwrap(),
+        Issue::Envoye { version: 1 }
+    );
+    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+    let q = c.quota().unwrap();
+    println!("espace : {q:?}");
+    assert_eq!(q.photos, 5);
+
+    // La réception, coupée au milieu elle aussi.
+    let (la, ph) = (b.join("la"), b.join("la/photos"));
+    arret.store(false, Ordering::Relaxed);
+    assert_eq!(
+        c.recevoir(&id, &la, &ph, &coupe).unwrap_err(),
+        Erreur::Interrompu
+    );
+    assert!(!la.join("album.json").exists());
+    let recu = c.recevoir(&id, &la, &ph, &suivi()).unwrap();
+    println!("reçu : {recu:?}");
+    for n in ["a.jpg", "b.jpg", "sous/c.jpg", "i.heic", "lourde.png"] {
+        assert_eq!(
+            fs::read(photos.join(n)).unwrap(),
+            fs::read(ph.join(n)).unwrap(),
+            "{n}"
+        );
+    }
+    assert_eq!(c.synchroniser(&la, &suivi()).unwrap(), Issue::AJour);
+
+    // Changé des deux côtés : un choix, dans chaque sens.
+    modifier(&la, "Là-bas");
+    modifier(&dir, "Ici");
+    assert!(matches!(
+        c.synchroniser(&la, &suivi()).unwrap(),
+        Issue::Envoye { .. }
+    ));
+    let Issue::Conflit(d) = c.synchroniser(&dir, &suivi()).unwrap() else {
+        panic!("un désaccord attendu")
+    };
+    let r = c.garder_ici(&dir, &d, &suivi()).unwrap();
+    assert!(
+        r.gardee_sur_serveur && matches!(r.issue, Issue::Envoye { .. }),
+        "{r:?}"
+    );
+    modifier(&la, "Encore là-bas");
+    let Issue::Conflit(d) = c.synchroniser(&la, &suivi()).unwrap() else {
+        panic!("un désaccord attendu")
+    };
+    let r = c.garder_serveur(&la, &d, &suivi()).unwrap();
+    assert!(
+        r.gardee_sur_serveur && matches!(r.issue, Issue::Recu(_)),
+        "{r:?}"
+    );
+    assert_eq!(titre(&la), "Ici");
+    for t in c.versions(&id).unwrap() {
+        println!("version {} {}", t.version, t.state);
+    }
+
+    // Retiré du serveur : l'album reste ici, et ne remonte pas seul.
+    let v = c.albums().unwrap().albums[0].version;
+    assert!(matches!(
+        c.supprimer_album(&id, v).unwrap(),
+        Ecriture::Faite(_)
+    ));
+    assert_eq!(
+        c.synchroniser(&dir, &suivi()).unwrap(),
+        Issue::SupprimeAilleurs
+    );
+    println!("appareils : {}", c.appareils().unwrap().len());
+    println!("dernière synchro : {:?}", c.signaler_vie().unwrap());
+    // La session fermée, le même jeton ne vaut plus rien.
+    assert!(c.deconnecter().unwrap());
+    coffre::garder(&m, &s).unwrap();
+    assert_eq!(c.albums().unwrap_err(), Erreur::Deconnecte);
+    assert!(m.lire().unwrap().is_none());
+}
