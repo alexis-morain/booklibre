@@ -926,7 +926,7 @@ function Planche({
         className={"iphone-retouche-planche" + (cibles ? " cibles" : "")}
         style={{ aspectRatio: `${geom.w} / ${geom.h}` }}
       >
-        {largeur > 0 && <SceneCanvas scene={scene} geom={geom} mm={mm} canvasRef={canvas} />}
+        {largeur > 0 && <SceneCanvas scene={scene} geom={geom} mm={mm} fidele canvasRef={canvas} />}
         <span className="iphone-retouche-pli" aria-hidden="true" />
         {spread.slots.map((s, i) => {
           const r = boites[i];

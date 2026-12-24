@@ -82,8 +82,16 @@ export function peindre(
    *  on a retina screen and nothing anywhere else. */
   dpr: number,
   c: Couleurs,
-  etat: { selected?: number | null; drop?: number | null },
+  etat: {
+    selected?: number | null;
+    drop?: number | null;
+    /** Le corps imprimé, sans grossissement ni plancher : sur l'écran d'un
+     *  iPhone, une légende gonflée sortirait d'une page où elle tient. */
+    fidele?: boolean;
+  },
 ): void {
+  const corps = (tailleMm: number, plancher: number) =>
+    etat.fidele ? tailleMm * mm : Math.max(tailleMm * mm * GROSSISSEMENT, plancher);
   ctx.save();
   ctx.setTransform(dpr * mm, 0, 0, dpr * mm, 0, 0);
   ctx.clearRect(0, 0, g.w, g.h);
@@ -119,7 +127,7 @@ export function peindre(
   ) => {
     // Type is set in pixels, so the transform has to go for one call: a
     // millimetre-sized font would round to nothing at these scales.
-    const px = Math.max(tailleMm * mm * GROSSISSEMENT, plancher);
+    const px = corps(tailleMm, plancher);
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (rotation && rotation.angle !== 0) {
@@ -231,7 +239,7 @@ export function peindre(
           ligneMm: role.at.y,
           basCaseMm: cas ? cas.y + cas.h : -Infinity,
           mm,
-          corpsPx: Math.max(PHOTO_CAPTION_SIZE_MM * mm * GROSSISSEMENT, PLANCHER_LEGENDE),
+          corpsPx: corps(PHOTO_CAPTION_SIZE_MM, PLANCHER_LEGENDE),
         });
         texte(
           role.text,
@@ -392,6 +400,7 @@ export function SceneCanvas({
   mm,
   selected,
   drop,
+  fidele,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -407,6 +416,8 @@ export function SceneCanvas({
   selected?: number | null;
   /** The cell a drop would land in, while a drag hovers it. */
   drop?: number | null;
+  /** Les textes au corps qu'ils auront sur le papier. */
+  fidele?: boolean;
   onPointerDown?: (e: React.PointerEvent<HTMLCanvasElement>) => void;
   onPointerMove?: (e: React.PointerEvent<HTMLCanvasElement>) => void;
   onPointerUp?: (e: React.PointerEvent<HTMLCanvasElement>) => void;
@@ -431,7 +442,7 @@ export function SceneCanvas({
         el.width = w;
         el.height = h;
       }
-      peindre(ctx, scene, geom, mm, dpr, couleurs(el), { selected, drop });
+      peindre(ctx, scene, geom, mm, dpr, couleurs(el), { selected, drop, fidele });
     };
     dernier.current = dessiner;
     dessiner();

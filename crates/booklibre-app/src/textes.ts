@@ -183,14 +183,11 @@ function ligne(
       return { large: face.mesure(dit, corps), place: r.w, corps };
     }
     case "chapitre": {
-      const s = album.spreads[c.planche];
-      if (!s) return null;
-      const x = captionAnchor(s.template, s.slots.length, g).x;
-      // Jamais à travers le pli, jamais dans la marge du bord.
-      const fin = x < g.w / 2 ? g.w / 2 - g.gutter / 2 : g.w - g.bleed - g.margin;
+      const ou = placeDe(album, c);
+      if (!ou) return null;
       const corps = CAPTION_SIZE_MM;
       const famille = face.titres;
-      return { large: face.mesure(texte, corps, famille), place: fin - x, corps, famille };
+      return { large: face.mesure(texte, corps, famille), place: ou.w, corps, famille };
     }
     case "titre":
     case "sousTitre": {
@@ -208,6 +205,22 @@ function ligne(
     default:
       return null;
   }
+}
+
+/** Où se pose la ligne d'une légende ou d'un chapitre : sa ligne de base, et la
+ *  largeur qu'elle a. */
+export function placeDe(album: Album, c: Cible): { x: number; y: number; w: number } | null {
+  const g = spreadGeometry(album);
+  if (c.quoi === "legende") {
+    const r = emprises(album, c.planche, g)[c.cell];
+    return r && { x: r.x, y: r.y + r.h + PHOTO_CAPTION_DROP_MM, w: r.w };
+  }
+  const s = c.quoi === "chapitre" ? album.spreads[c.planche] : undefined;
+  if (!s) return null;
+  const { x, y } = captionAnchor(s.template, s.slots.length, g);
+  // Jamais à travers le pli, jamais dans la marge du bord.
+  const fin = x < g.w / 2 ? g.w / 2 - g.gutter / 2 : g.w - g.bleed - g.margin;
+  return { x, y, w: fin - x };
 }
 
 /** La boîte d'une page de texte : la largeur d'une ligne, et combien tiennent. */

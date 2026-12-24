@@ -12,7 +12,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { spreadGeometry, type Album } from "./album";
+import { spreadGeometry, textAnchor, type Album, type Rect } from "./album";
 import { policeAbsents, type Printer } from "./bridge";
 import { ApercuPremiere, ApercuQuatrieme } from "./CouvertureApercu";
 import { faceObjetManque, familleObjet, measureMm, pile, substituer } from "./font";
@@ -29,6 +29,7 @@ import {
   juger,
   lireTexte,
   nettoyer,
+  placeDe,
   relireBrouillon,
   retenirBrouillon,
   surPlusieursLignes,
@@ -65,7 +66,10 @@ function useAuDessusDuClavier(): CSSProperties {
       v.removeEventListener("scroll", lire);
     };
   }, []);
-  return vue ?? { top: 0, height: "100%" };
+  if (!vue) return { top: 0, height: "100%" };
+  // Clavier sorti, la barre d'accueil est dessous : sa marge ne sert plus.
+  const clavier = vue.height < window.innerHeight - 100;
+  return { ...vue, "--sous": clavier ? "0px" : undefined } as CSSProperties;
 }
 
 export function TexteView({
@@ -152,6 +156,7 @@ export function TexteView({
         ? face.quatrieme
         : undefined;
   const nom = t(`texte.${cible.quoi}`);
+  const fenetre = useMemo(() => cadreDe(album, cible), [album, cible]);
 
   return (
     <div className="iphone-texte" style={cadre} role="group" aria-label={nom}>
@@ -249,14 +254,20 @@ export function TexteView({
           </>
         }
       >
-        <Contenir rapport={rapportDe(album, cible)}>
+        <Contenir rapport={fenetre.w / fenetre.h}>
           {(largeur) =>
             cible.quoi === "titre" || cible.quoi === "sousTitre" ? (
               <ApercuPremiere album={essai} face={face} />
             ) : cible.quoi === "quatrieme" ? (
               <ApercuQuatrieme album={essai} face={face} />
             ) : (
-              <ApercuPlanche album={essai} cible={cible} largeur={largeur} titres={face.titres} />
+              <ApercuPlanche
+                album={essai}
+                cible={cible}
+                fenetre={fenetre}
+                largeur={largeur}
+                titres={face.titres}
+              />
             )
           }
         </Contenir>
@@ -265,11 +276,20 @@ export function TexteView({
   );
 }
 
-function rapportDe(album: Album, c: Cible): number {
+/** Ce que l'aperçu cadre : la couverture entière, la page du texte, ou le bas
+ *  de la photo d'assez près pour lire sa légende. En millimètres de planche. */
+function cadreDe(album: Album, c: Cible): Rect {
   if (c.quoi === "titre" || c.quoi === "sousTitre" || c.quoi === "quatrieme")
-    return album.trim_mm.w / album.trim_mm.h;
+    return { x: 0, y: 0, ...album.trim_mm };
   const g = spreadGeometry(album);
-  return g.w / g.h;
+  if (c.quoi === "page")
+    return { x: textAnchor(g).x < g.w / 2 ? 0 : g.w / 2, y: 0, w: g.w / 2, h: g.h };
+  const place = placeDe(album, c);
+  if (!place) return { x: 0, y: 0, w: g.w, h: g.h };
+  const w = Math.min(g.w, Math.max(place.w + 16, g.w * 0.28));
+  const h = Math.min(g.h, w * 0.6);
+  const dans = (v: number, max: number) => Math.max(0, Math.min(v, max));
+  return { x: dans(place.x - 8, g.w - w), y: dans(place.y + 6 - h, g.h - h), w, h };
 }
 
 /** Le plus grand cadre de ce rapport qui tient dans la place laissée. */
@@ -306,11 +326,13 @@ function Contenir({
 function ApercuPlanche({
   album,
   cible,
+  fenetre,
   largeur,
   titres,
 }: {
   album: Album;
   cible: Cible;
+  fenetre: Rect;
   largeur: number;
   titres?: string;
 }) {
@@ -323,22 +345,20 @@ function ApercuPlanche({
     [spread, geom, titres],
   );
   const r = cible.quoi === "legende" ? emprises(album, planche, geom)[cible.cell] : null;
-  const pc = (v: number, total: number) => `${(v / total) * 100}%`;
+  const mm = largeur / fenetre.w;
   return (
-    <>
-      <SceneCanvas scene={scene} geom={geom} mm={largeur / geom.w} canvasRef={canvas} />
+    <div
+      className="iphone-texte-planche"
+      style={{ left: -fenetre.x * mm, top: -fenetre.y * mm }}
+    >
+      <SceneCanvas scene={scene} geom={geom} mm={mm} fidele canvasRef={canvas} />
       <span className="iphone-retouche-pli" />
       {r && (
         <span
           className="iphone-texte-case"
-          style={{
-            left: pc(r.x, geom.w),
-            top: pc(r.y, geom.h),
-            width: pc(r.w, geom.w),
-            height: pc(r.h, geom.h),
-          }}
+          style={{ left: r.x * mm, top: r.y * mm, width: r.w * mm, height: r.h * mm }}
         />
       )}
-    </>
+    </div>
   );
 }
