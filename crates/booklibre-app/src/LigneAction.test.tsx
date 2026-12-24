@@ -47,7 +47,7 @@ describe("ce que l'ordinateur a posé", () => {
 
   it("se nomme, se situe et se retire", () => {
     const h = rendre(null);
-    expect(h).toContain("Retirer : Texte « Première baignade »");
+    expect(h).toContain("Retirer : Texte « Première baignade »");
     expect(h).toContain("Page de gauche");
     expect(h).toContain("Page de droite");
   });

@@ -82,6 +82,8 @@ try {
   // Une photo au bas d'une page, avec marge ; un texte et un ornement posés par
   // l'ordinateur ; une page de texte et un faux-titre.
   const p = album.spreads.findIndex((s) => s.slots.length === 4);
+  // La quatrième photo montre des personnes : ses captures iraient au dépôt.
+  album.spreads[p].slots[3].src = album.spreads[p].slots[0].src;
   album.spreads[p].objets = [
     { x: 20, y: 6, w: 60, h: 12, angle: 0, type: "texte", texte: "Première baignade", taille_pt: 12 },
     { x: 250, y: 6, w: 20, h: 12, angle: 8, type: "ornement", pack: "colophon", id: "filet" },
@@ -249,6 +251,69 @@ try {
       await toucher(bouton("Titre et couverture"));
       juge("la fiche mène à la couverture", await lire(`!!${q(".iphone-couv-table")}`));
     }
+  }
+
+  // ---- le pire album : tout ce qu'un ordinateur a pu écrire de trop ----------
+  const pire = structuredClone(album);
+  pire.title = "Zoé, Bartholomé & Aleksandra : Llanfairpwllgwyngyll, Saint-Rémy-de-Provence et retour par les gorges du Verdon";
+  pire.cover = {
+    title: pire.title,
+    subtitle: "Du samedi 5 juillet au dimanche 17 août 2025, à vélo, en train et beaucoup à pied",
+    back_text: `${LONGUE} 🌊\n\n`.repeat(6),
+  };
+  pire.spreads[p].caption = LONGUE;
+  pire.spreads[p].slots.forEach((s, i) => (s.caption = i % 2 ? "على الطريق الساحلي نحو البرج القديم ثم العودة مساءً إلى المرفأ" : LONGUE));
+  pire.spreads[p].objets = Array.from({ length: 14 }, (_, i) => ({
+    x: 10 + i * 27, y: 4, w: 24, h: 8, angle: 0, type: "texte", taille_pt: 9,
+    texte: ["https://www.saint-remy-de-provence-tourisme.example.com/randonnees/2025", "J", "", "Première\nbaignade"][i % 4],
+  }));
+  pire.spreads[p + 1].text = `${LONGUE}\n`.repeat(20);
+  for (const [cas, reglage] of Object.entries({ pire: {}, "pire-ax3": { sens: "petit", corps: 40 } })) {
+    if (seul && !seul.includes(cas)) continue;
+    const nom = (s) => `${cas} ${s}`;
+    await lire(`sessionStorage.clear()`).catch(() => {});
+    await cdp("Page.navigate", { url: "about:blank" });
+    await attendre(1200);
+    writeFileSync(fichier, JSON.stringify(pire, null, 2));
+    await ouvrirIphone(reglage);
+    await fiche();
+    await mesurer(nom("01 fiche"));
+    await toucher(bouton("Retoucher"));
+    await jusqua(`!!${q(".iphone-retouche-planche canvas")}`, "la planche");
+    for (let i = 0; i < p; i++) await toucher(`document.querySelectorAll(".iphone-voisines button")[1]`);
+    for (let i = 3; i >= 0; i--) {
+      await toucher(`document.querySelectorAll(".iphone-retouche-case")[${i}]`);
+      if (await lire(`!!${ligne("Légende")}`)) break;
+    }
+    await mesurer(nom("02 lignes"));
+    await toucher(ligne("Légende"));
+    await clavier(reglage.sens ? 260 : 336);
+    await mesurer(nom("03 legende"));
+    juge(nom("un texte déjà trop long s'ouvre entier"), (await lire(`${champ}.value.length`)) > 60);
+    await toucher(bouton("Annuler"));
+    await clavier(0);
+    await toucher(ligne("Ajouts"));
+    await mesurer(nom("04 objets"));
+    juge(nom("quatorze objets se listent"), (await lire(`document.querySelectorAll(".iphone-objets li").length`)) === 14);
+    await toucher(`[...document.querySelectorAll("[role=dialog] button")].find(b=>/^(OK|Fermer|Terminé)$/.test(b.textContent.trim()))`);
+    await toucher(`document.querySelectorAll(".iphone-voisines button")[1]`);
+    await mesurer(nom("05 page"));
+    await toucher(ligne("Texte de la page"));
+    await clavier(reglage.sens ? 260 : 336);
+    await mesurer(nom("06 page ouverte"));
+    await toucher(bouton("Annuler"));
+    await clavier(0);
+    for (let i = 0; i <= p + 1; i++) await toucher(`document.querySelectorAll(".iphone-voisines button")[0]`);
+    await jusqua(`!!${q(".iphone-couv-table")}`, "la couverture");
+    await mesurer(nom("07 couverture"));
+    await lire(`void(${q(".iphone-couv-verso")}.scrollIntoView())`);
+    await mesurer(nom("08 verso"));
+    await toucher(ligne("Titre"));
+    await clavier(reglage.sens ? 260 : 336);
+    await mesurer(nom("09 titre"));
+    await toucher(bouton("Annuler"));
+    await clavier(0);
+    juge(nom("regarder n'écrit rien"), JSON.stringify(relire()) === JSON.stringify(pire));
   }
 } catch (e) {
   await capturer("erreur");
