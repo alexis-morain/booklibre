@@ -110,9 +110,12 @@ synchronise an album: your e-mail address and the six-digit code you received,
 the language of that e-mail, a name for the device and its system (macOS,
 Windows or iOS), the album (`album.json`, captions, dates and places included)
 and the original files of the photographs it uses, unchanged, with their EXIF
-data and GPS position. A photograph taken off the pages still goes out while
-the album holds an adjustment for it (exposure, contrast, black and white).
-The other photographs of the folder stay on your machine. Each photograph is
+data and GPS position. Only the photographs shown on a page or on the cover go
+out: an adjustment naming another photograph of the folder is left out of the
+album sent, and dropped from an album received. Nothing is sent until you have
+agreed for this very account, and an album enters an account only when you ask
+for it, never on its own because you signed in. If most of the photographs found in the
+folder are not the ones the album knows, nothing leaves. Each photograph is
 named by its SHA-256 fingerprint, checked again just before it leaves and on
 arrival; a name sent by the server never becomes a path without passing the
 same confinement as an album file.

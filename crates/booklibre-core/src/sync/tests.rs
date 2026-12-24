@@ -369,6 +369,12 @@ impl Rangement {
                 )
             }
             (Methode::Delete, ["session" | "sessions"]) => (204, Value::Null),
+            (Methode::Delete, ["albums", id]) => {
+                assert_eq!(d.condition, Condition::Version(self.albums[*id].0));
+                self.albums.remove(*id);
+                self.supprimes.insert(id.to_string());
+                (204, Value::Null)
+            }
             autre => panic!("route inconnue : {autre:?}"),
         }
     }
@@ -427,7 +433,7 @@ impl Transport for Faux {
         Ok(200)
     }
 
-    fn telecharger(&self, url: &str, vers: &Path, _: u64, avance: Avance) -> Result<u16, Panne> {
+    fn telecharger(&self, url: &str, vers: &Path, max: u64, avance: Avance) -> Result<u16, Panne> {
         let sha = url
             .split('/')
             .next_back()
@@ -440,6 +446,9 @@ impl Transport for Faux {
             r.lectures += 1;
             (r.lectures, r.photos[sha].clone())
         };
+        if o.len() as u64 > max {
+            return Err(Panne::TropLourd);
+        }
         if coupe(&self.coupe_lecture, n) {
             // Une moitié de photo reste sur le disque, comme en vrai.
             fs::write(vers, &o[..o.len() / 2]).unwrap();
@@ -466,13 +475,33 @@ fn connecte() -> Memoire {
     m
 }
 
-fn client<'a>(f: &'a Faux, c: &'a dyn Coffre) -> Client<'a> {
+fn sans_accord<'a>(f: &'a Faux, c: &'a dyn Coffre) -> Client<'a> {
     Client {
         transport: f,
         coffre: c,
         mode: Mode::Sandbox,
         dormir: &|_| {},
         arret: None,
+        figee: None,
+        accord: None,
+        libres: &|_| None,
+    }
+}
+
+/// Le même, l'accord donné pour le compte connecté.
+fn client<'a>(f: &'a Faux, c: &'a dyn Coffre) -> Client<'a> {
+    let sans = sans_accord(f, c);
+    let cle = cle_du_compte(&sans).ok();
+    sans.avec_accord(cle)
+}
+
+impl Client<'_> {
+    /// Synchroniser, avec le geste qu'un premier envoi demande.
+    fn mener(&self, dir: &Path, s: &Suivi) -> Res<Issue> {
+        match self.synchroniser(dir, s)? {
+            Issue::JamaisEnvoye => self.renvoyer(dir, s),
+            i => Ok(i),
+        }
     }
 }
 
@@ -643,7 +672,7 @@ fn un_401_vide_le_trousseau_et_laisse_l_album() {
     let avant = etat_du_dossier(&b);
     f.intercepte(|_| Some((401, json!({"error": "unauthenticated"}).to_string())));
     assert_eq!(
-        client(&f, &m).synchroniser(&dir, &suivi()).unwrap_err(),
+        client(&f, &m).mener(&dir, &suivi()).unwrap_err(),
         Erreur::Deconnecte
     );
     assert!(m.lire().unwrap().is_none());
@@ -669,12 +698,12 @@ fn un_album_part_puis_arrive_entier_ailleurs() {
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
     assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
+        c.mener(&dir, &suivi()).unwrap(),
         Issue::Envoye { version: 1 }
     );
     // La photo de la réserve ne part pas : personne ne l'a mise dans l'album.
     assert_eq!(f.n().photos.len(), 3);
-    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::AJour);
     assert!(derniere_synchro(&c, &dir).unwrap().is_some());
 
     let (la, ses_photos) = (b.join("ailleurs"), b.join("ailleurs/photos"));
@@ -690,17 +719,17 @@ fn un_album_part_puis_arrive_entier_ailleurs() {
     let index: BTreeMap<String, String> =
         serde_json::from_str(&fs::read_to_string(la.join("thumbs.json")).unwrap()).unwrap();
     assert!(index.contains_key("a.jpg") && index.contains_key("sous/c.jpg"));
-    assert_eq!(c.synchroniser(&la, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&la, &suivi()).unwrap(), Issue::AJour);
 
     // Aller et retour : chacun voit le changement de l'autre.
     modifier(&la, "Depuis l'iPhone");
     assert_eq!(
-        c.synchroniser(&la, &suivi()).unwrap(),
+        c.mener(&la, &suivi()).unwrap(),
         Issue::Envoye { version: 2 }
     );
     let depots = f.n().depots;
     assert!(
-        matches!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::Recu(r) if r.version == 2 && r.posees.is_empty())
+        matches!(c.mener(&dir, &suivi()).unwrap(), Issue::Recu(r) if r.version == 2 && r.posees.is_empty())
     );
     assert_eq!(titre(&dir), "Depuis l'iPhone");
     assert_eq!(f.n().depots, depots, "aucune photo ne repart");
@@ -712,7 +741,7 @@ fn un_album_part_puis_arrive_entier_ailleurs() {
 fn ce_que_l_etat_ecrit_ne_dit_ni_le_compte_ni_le_jeton() {
     let (_, dir, _, _) = album_ecrit("etat");
     let (f, m) = (Faux::default(), connecte());
-    client(&f, &m).synchroniser(&dir, &suivi()).unwrap();
+    client(&f, &m).mener(&dir, &suivi()).unwrap();
     for e in walkdir::WalkDir::new(&dir)
         .into_iter()
         .flatten()
@@ -734,10 +763,7 @@ fn une_coupure_a_l_envoi_reprend_ou_elle_en_etait() {
     let c = client(&f, &m);
     // Le réseau tombe à la deuxième photo et ne revient pas.
     *f.coupe_depot.lock().unwrap() = Some((2, 99));
-    assert!(matches!(
-        c.synchroniser(&dir, &suivi()),
-        Err(Erreur::HorsLigne(_))
-    ));
+    assert!(matches!(c.mener(&dir, &suivi()), Err(Erreur::HorsLigne(_))));
     assert!(
         f.n().albums.is_empty(),
         "un album ne part pas sans ses photos"
@@ -748,7 +774,7 @@ fn une_coupure_a_l_envoi_reprend_ou_elle_en_etait() {
     *f.coupe_depot.lock().unwrap() = None;
     let avant = f.n().depots;
     assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
+        c.mener(&dir, &suivi()).unwrap(),
         Issue::Envoye { version: 1 }
     );
     assert_eq!(f.n().depots - avant, 2);
@@ -762,7 +788,7 @@ fn une_coupure_breve_ne_se_voit_pas() {
     *f.coupe_depot.lock().unwrap() = Some((2, 1));
     *f.coupe_lecture.lock().unwrap() = Some((2, 1));
     assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
+        c.mener(&dir, &suivi()).unwrap(),
         Issue::Envoye { version: 1 }
     );
     let r = c
@@ -776,7 +802,7 @@ fn une_coupure_a_la_reception_ne_laisse_ni_album_ni_moitie_de_photo() {
     let (b, dir, _, id) = album_ecrit("coupe-recu");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     let (la, ph) = (b.join("la"), b.join("la/photos"));
     *f.coupe_lecture.lock().unwrap() = Some((2, 99));
     assert!(matches!(
@@ -805,11 +831,11 @@ fn une_reponse_perdue_n_est_pas_un_desaccord() {
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
     f.perdre_ecriture.store(true, Ordering::Relaxed);
-    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::AJour);
     assert_eq!(f.n().versions.len(), 1);
     modifier(&dir, "Deux");
     f.perdre_ecriture.store(true, Ordering::Relaxed);
-    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::AJour);
     assert_eq!(f.n().versions.len(), 2);
 }
 
@@ -817,11 +843,11 @@ fn une_reponse_perdue_n_est_pas_un_desaccord() {
 fn desaccord(tag: &str, f: &Faux, m: &Memoire) -> (PathBuf, PathBuf, String, Desaccord) {
     let (b, dir, _, id) = album_ecrit(tag);
     let c = client(f, m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     f.autre_appareil(&id, |e| e["album"]["title"] = json!("De l'autre"));
     modifier(&dir, "D'ici");
     let avant = etat_du_dossier(&dir);
-    let Issue::Conflit(d) = c.synchroniser(&dir, &suivi()).unwrap() else {
+    let Issue::Conflit(d) = c.mener(&dir, &suivi()).unwrap() else {
         panic!("un désaccord attendu")
     };
     assert_eq!(d.serveur.version, 2);
@@ -864,7 +890,7 @@ fn garder_celle_du_serveur_met_la_sienne_a_l_abri() {
         .find(|e| e.file_name().to_string_lossy().starts_with("album.ecarte-"))
         .expect("la copie locale");
     assert!(fs::read_to_string(copie.path()).unwrap().contains("D'ici"));
-    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::AJour);
 }
 
 #[test]
@@ -887,7 +913,7 @@ fn un_album_change_pendant_la_reception_n_est_pas_ecrase() {
     let (_, dir, _, id) = album_ecrit("pendant");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     f.autre_appareil(&id, |e| e["album"]["title"] = json!("De l'autre"));
     // La personne tape pendant que l'album descend.
     let d2 = dir.clone();
@@ -899,14 +925,11 @@ fn un_album_change_pendant_la_reception_n_est_pas_ecrase() {
         }
         None
     });
-    assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap_err(),
-        Erreur::ChangePendant
-    );
+    assert_eq!(c.mener(&dir, &suivi()).unwrap_err(), Erreur::ChangePendant);
     assert_eq!(titre(&dir), "Tapé pendant");
     f.libre();
     assert!(matches!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
+        c.mener(&dir, &suivi()).unwrap(),
         Issue::Conflit(_)
     ));
 }
@@ -916,7 +939,7 @@ fn une_photo_differente_du_meme_nom_n_est_jamais_ecrasee() {
     let (b, dir, photos, id) = album_ecrit("homonyme");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     let ph = b.join("la/photos");
     photo(&ph.join("a.jpg"), 200);
     let sienne = fs::read(ph.join("a.jpg")).unwrap();
@@ -932,11 +955,8 @@ fn une_photo_differente_du_meme_nom_n_est_jamais_ecrasee() {
     assert_eq!(&a.spreads[0].slots[0].src, apres);
 
     // Le nom d'ici n'est pas un changement : plus personne ne bouge.
-    assert_eq!(
-        c.synchroniser(&b.join("la"), &suivi()).unwrap(),
-        Issue::AJour
-    );
-    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&b.join("la"), &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::AJour);
 }
 
 #[test]
@@ -944,7 +964,7 @@ fn une_photo_alteree_en_route_est_refusee() {
     let (b, dir, _, id) = album_ecrit("alteree");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     f.alterer.store(true, Ordering::Relaxed);
     let e = c.recevoir(&id, &b.join("la"), &b.join("la/photos"), &suivi());
     assert!(matches!(e, Err(Erreur::ReponseDangereuse(_))));
@@ -967,7 +987,7 @@ fn un_nom_de_photo_ne_sort_pas_du_dossier() {
     let (b, dir, _, id) = album_ecrit("sortie");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     for nom in [
         "../a.jpg",
         "x/../../a.jpg",
@@ -1002,7 +1022,7 @@ fn un_dossier_lie_n_emmene_pas_une_photo_dehors() {
     let (b, dir, _, id) = album_ecrit("lien");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     let (dehors, ph) = (b.join("dehors"), b.join("la/photos"));
     fs::create_dir_all(&dehors).unwrap();
     fs::create_dir_all(&ph).unwrap();
@@ -1042,20 +1062,14 @@ fn un_album_efface_ailleurs_reste_ici_et_ne_renait_pas_seul() {
     let (_, dir, _, id) = album_ecrit("efface");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     f.n().albums.remove(&id);
     f.n().supprimes.insert(id.clone());
     modifier(&dir, "Encore là");
-    assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
-        Issue::SupprimeAilleurs
-    );
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::SupprimeAilleurs);
     // Tout effacé du serveur : pareil.
     f.n().supprimes.clear();
-    assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
-        Issue::AbsentDuServeur
-    );
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::AbsentDuServeur);
     assert!(f.n().albums.is_empty());
     assert_eq!(titre(&dir), "Encore là");
     assert!(matches!(
@@ -1071,13 +1085,13 @@ fn ce_qui_empeche_un_album_de_partir_se_nomme() {
     let c = client(&f, &m);
     modifier(&dir, "/ un titre");
     assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap_err(),
+        c.mener(&dir, &suivi()).unwrap_err(),
         Erreur::TexteRefuse("/ un titre".into())
     );
     modifier(&dir, "Un titre");
     fs::remove_file(photos.join("b.jpg")).unwrap();
     assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap_err(),
+        c.mener(&dir, &suivi()).unwrap_err(),
         Erreur::PhotosIntrouvables(vec!["b.jpg".into()])
     );
     assert!(f.n().albums.is_empty());
@@ -1096,7 +1110,7 @@ fn arreter_arrete() {
         arret: &arret,
     };
     assert_eq!(
-        client(&f, &m).synchroniser(&dir, &s).unwrap_err(),
+        client(&f, &m).mener(&dir, &s).unwrap_err(),
         Erreur::Interrompu
     );
     assert_eq!(f.n().depots, 1);
@@ -1107,13 +1121,13 @@ fn un_album_plus_recent_ne_se_recoit_pas() {
     let (b, dir, _, id) = album_ecrit("futur");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     f.autre_appareil(&id, |e| {
         e["schema"] = json!(99);
         e["album"]["version"] = json!(99);
     });
     assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap_err(),
+        c.mener(&dir, &suivi()).unwrap_err(),
         Erreur::AlbumTropRecent
     );
     let e = c.recevoir(&id, &b.join("la"), &b.join("la/photos"), &suivi());
@@ -1140,7 +1154,10 @@ fn les_photos_de_l_enveloppe_sont_celles_que_l_album_cite() {
     crate::portable::completer(&dir, &mut a);
     let e = enveloppe::preparer(&a).unwrap();
     let cles: BTreeSet<String> = e.photos.keys().cloned().collect();
-    assert_eq!(cles, crate::portable::photos_citees(&dir, &a));
+    let mut citees = crate::portable::photos_citees(&dir, &a);
+    // Citée par un réglage seul : personne ne la voit dans l'album.
+    assert!(citees.remove("r.jpg"));
+    assert_eq!(cles, citees);
 }
 
 /// Le vrai trousseau du système : `cargo test -- --ignored trousseau`.
@@ -1173,6 +1190,8 @@ fn le_serveur_d_essai_de_bout_en_bout() {
     coffre::garder(&m, &s).unwrap();
     let r = Reseau::new(super::SANDBOX);
     let c = Client::new(&r, &m, Mode::Sandbox);
+    let cle = cle_du_compte(&c).unwrap();
+    let c = c.avec_accord(Some(cle));
 
     let (b, dir, photos, id) = album_ecrit("essai");
     // Une photo d'iPhone et une photo lourde, pour couper au milieu.
@@ -1204,16 +1223,13 @@ fn le_serveur_d_essai_de_bout_en_bout() {
         },
         arret: &arret,
     };
-    assert_eq!(
-        c.synchroniser(&dir, &coupe).unwrap_err(),
-        Erreur::Interrompu
-    );
+    assert_eq!(c.mener(&dir, &coupe).unwrap_err(), Erreur::Interrompu);
     assert!(c.albums().unwrap().albums.is_empty());
     assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
+        c.mener(&dir, &suivi()).unwrap(),
         Issue::Envoye { version: 1 }
     );
-    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::AJour);
     let q = c.quota().unwrap();
     println!("espace : {q:?}");
     assert_eq!(q.photos, 5);
@@ -1235,16 +1251,16 @@ fn le_serveur_d_essai_de_bout_en_bout() {
             "{n}"
         );
     }
-    assert_eq!(c.synchroniser(&la, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&la, &suivi()).unwrap(), Issue::AJour);
 
     // Changé des deux côtés : un choix, dans chaque sens.
     modifier(&la, "Là-bas");
     modifier(&dir, "Ici");
     assert!(matches!(
-        c.synchroniser(&la, &suivi()).unwrap(),
+        c.mener(&la, &suivi()).unwrap(),
         Issue::Envoye { .. }
     ));
-    let Issue::Conflit(d) = c.synchroniser(&dir, &suivi()).unwrap() else {
+    let Issue::Conflit(d) = c.mener(&dir, &suivi()).unwrap() else {
         panic!("un désaccord attendu")
     };
     let r = c.garder_ici(&dir, &d, &suivi()).unwrap();
@@ -1253,7 +1269,7 @@ fn le_serveur_d_essai_de_bout_en_bout() {
         "{r:?}"
     );
     modifier(&la, "Encore là-bas");
-    let Issue::Conflit(d) = c.synchroniser(&la, &suivi()).unwrap() else {
+    let Issue::Conflit(d) = c.mener(&la, &suivi()).unwrap() else {
         panic!("un désaccord attendu")
     };
     let r = c.garder_serveur(&la, &d, &suivi()).unwrap();
@@ -1272,10 +1288,7 @@ fn le_serveur_d_essai_de_bout_en_bout() {
         c.supprimer_album(&id, v).unwrap(),
         Ecriture::Faite { .. }
     ));
-    assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
-        Issue::SupprimeAilleurs
-    );
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::SupprimeAilleurs);
     println!("appareils : {}", c.appareils().unwrap().len());
     println!("dernière synchro : {:?}", c.signaler_vie().unwrap());
     // La session fermée, le même jeton ne vaut plus rien.
@@ -1353,7 +1366,7 @@ fn seule_une_photo_inchangee_part() {
     a.spreads[0].slots[0].src = "id_ed25519".into();
     crate::build::write_album_json(&dir, &a).unwrap();
     assert!(matches!(
-        c.synchroniser(&dir, &suivi()).unwrap_err(),
+        c.mener(&dir, &suivi()).unwrap_err(),
         Erreur::ReponseDangereuse(_)
     ));
     assert_eq!(f.n().depots, 0);
@@ -1373,7 +1386,7 @@ fn seule_une_photo_inchangee_part() {
         .set_modified(date)
         .unwrap();
     assert_eq!(
-        c.synchroniser(&dir, &suivi()).unwrap_err(),
+        c.mener(&dir, &suivi()).unwrap_err(),
         Erreur::PhotosRefusees(vec![("b.jpg".into(), "hash_mismatch".into())])
     );
     assert!(f.n().albums.is_empty());
@@ -1384,7 +1397,7 @@ fn deux_noms_que_la_casse_seule_separe_arrivent_tous_les_deux() {
     let (b, dir, photos, id) = album_ecrit("casse");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     // Tel qu'un appareil dont le disque distingue la casse l'enverrait.
     f.renommer(&id, "b.jpg", "A.JPG");
     let (la, ph) = (b.join("la"), b.join("la/photos"));
@@ -1405,7 +1418,7 @@ fn deux_ecritures_du_meme_nom_arrivent_toutes_les_deux() {
     let (b, dir, _, id) = album_ecrit("unicode");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     f.renommer(&id, "\"a.jpg", "\"\u{e9}.jpg");
     f.renommer(&id, "\"b.jpg", "\"e\u{301}.jpg");
     let recu = c
@@ -1426,15 +1439,12 @@ fn un_compte_recree_ne_fait_rien_ecraser() {
         let (b, dir, _, id) = album_ecrit(if change { "recree-c" } else { "recree" });
         let (f, m) = (Faux::default(), connecte());
         let c = client(&f, &m);
-        c.synchroniser(&dir, &suivi()).unwrap();
+        c.mener(&dir, &suivi()).unwrap();
         let (la, ph) = (b.join("la"), b.join("la/photos"));
         c.recevoir(&id, &la, &ph, &suivi()).unwrap();
         f.compte_neuf();
         modifier(&dir, "Travail de A");
-        assert_eq!(
-            c.synchroniser(&dir, &suivi()).unwrap(),
-            Issue::AbsentDuServeur
-        );
+        assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::AbsentDuServeur);
         c.renvoyer(&dir, &suivi()).unwrap();
         if change {
             modifier(&la, "Travail de B");
@@ -1442,7 +1452,7 @@ fn un_compte_recree_ne_fait_rien_ecraser() {
         let avant = titre(&la);
         // Même numéro, puis un numéro plus grand : la personne choisit.
         for _ in 0..2 {
-            let i = c.synchroniser(&la, &suivi()).unwrap();
+            let i = c.mener(&la, &suivi()).unwrap();
             assert!(matches!(i, Issue::Conflit(_)), "{i:?}");
             f.autre_appareil(&id, |e| e["album"]["subtitle"] = json!("plus loin"));
         }
@@ -1451,24 +1461,21 @@ fn un_compte_recree_ne_fait_rien_ecraser() {
     }
 }
 
-/// La version d'ici est trop vieille pour être encore dans la liste du
-/// serveur : la sienne arrive, celle d'ici reste à côté.
+/// La version d'ici n'est plus dans la liste du serveur : trop vieille, ou d'un
+/// compte recréé depuis. Rien ne le dit, la personne choisit.
 #[test]
-fn une_version_oubliee_du_serveur_laisse_une_copie() {
+fn une_version_oubliee_du_serveur_est_un_desaccord() {
     let (_, dir, _, id) = album_ecrit("oubliee");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     f.autre_appareil(&id, |e| e["album"]["title"] = json!("Ailleurs"));
     f.n().versions.remove(&(id.clone(), 1));
     assert!(matches!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
-        Issue::Recu(_)
+        c.mener(&dir, &suivi()).unwrap(),
+        Issue::Conflit(_)
     ));
-    assert_eq!(titre(&dir), "Ailleurs");
-    assert!(etat_du_dossier(&dir)
-        .keys()
-        .any(|k| k.contains("album.ecarte-")));
+    assert_ne!(titre(&dir), "Ailleurs");
 }
 
 /// `album.json` ne s'écrit qu'une fois l'index des vignettes posé : sans lui,
@@ -1478,7 +1485,7 @@ fn une_reception_coupee_a_la_fin_se_reprend() {
     let (b, dir, _, id) = album_ecrit("coupee-fin");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     let (la, ph) = (b.join("la"), b.join("la/photos"));
     fs::create_dir_all(la.join("thumbs.json")).unwrap();
     assert!(c.recevoir(&id, &la, &ph, &suivi()).is_err());
@@ -1486,23 +1493,20 @@ fn une_reception_coupee_a_la_fin_se_reprend() {
     fs::remove_dir(la.join("thumbs.json")).unwrap();
     c.recevoir(&id, &la, &ph, &suivi()).unwrap();
     assert!(la.join("thumbs.json").is_file());
-    assert_eq!(c.synchroniser(&la, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&la, &suivi()).unwrap(), Issue::AJour);
 
     // La même coupure sur un album déjà là le laisse tel quel.
     let avant = titre(&la);
     modifier(&dir, "Suite");
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     let index = fs::read(la.join("thumbs.json")).unwrap();
     fs::remove_file(la.join("thumbs.json")).unwrap();
     fs::create_dir(la.join("thumbs.json")).unwrap();
-    assert!(c.synchroniser(&la, &suivi()).is_err());
+    assert!(c.mener(&la, &suivi()).is_err());
     assert_eq!(titre(&la), avant);
     fs::remove_dir(la.join("thumbs.json")).unwrap();
     fs::write(la.join("thumbs.json"), index).unwrap();
-    assert!(matches!(
-        c.synchroniser(&la, &suivi()).unwrap(),
-        Issue::Recu(_)
-    ));
+    assert!(matches!(c.mener(&la, &suivi()).unwrap(), Issue::Recu(_)));
     assert_eq!(titre(&la), "Suite");
 }
 
@@ -1513,36 +1517,30 @@ fn un_nom_change_a_l_arrivee_n_est_pas_un_changement() {
     let (b, dir, photos, id) = album_ecrit("renomme");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     let (la, ph) = (b.join("la"), b.join("la/photos"));
     fs::create_dir_all(&ph).unwrap();
     fs::write(ph.join("a.jpg"), b"autre").unwrap();
     let recu = c.recevoir(&id, &la, &ph, &suivi()).unwrap();
     assert_eq!(recu.renommees.len(), 1);
-    assert_eq!(c.synchroniser(&la, &suivi()).unwrap(), Issue::AJour);
-    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&la, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::AJour);
     // Seul A change : B reçoit, sans désaccord ni photo de plus.
     modifier(&dir, "Deux");
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     let avant = etat_du_dossier(&ph);
-    assert!(matches!(
-        c.synchroniser(&la, &suivi()).unwrap(),
-        Issue::Recu(_)
-    ));
+    assert!(matches!(c.mener(&la, &suivi()).unwrap(), Issue::Recu(_)));
     assert_eq!((titre(&la), etat_du_dossier(&ph)), ("Deux".into(), avant));
     // Puis B change : A garde ses noms et ses fichiers.
     modifier(&la, "Trois");
-    c.synchroniser(&la, &suivi()).unwrap();
+    c.mener(&la, &suivi()).unwrap();
     let avant = etat_du_dossier(&photos);
-    assert!(matches!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
-        Issue::Recu(_)
-    ));
+    assert!(matches!(c.mener(&dir, &suivi()).unwrap(), Issue::Recu(_)));
     assert_eq!(
         (titre(&dir), etat_du_dossier(&photos)),
         ("Trois".into(), avant)
     );
-    assert_eq!(c.synchroniser(&la, &suivi()).unwrap(), Issue::AJour);
+    assert_eq!(c.mener(&la, &suivi()).unwrap(), Issue::AJour);
 }
 
 #[test]
@@ -1550,7 +1548,7 @@ fn une_reception_garde_le_lien_d_apercu_d_ici() {
     let (_, dir, _, id) = album_ecrit("apercu");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    c.synchroniser(&dir, &suivi()).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
     let mut a = crate::portable::lire(&dir).unwrap();
     a.apercu = Some(crate::model::Apercu {
         url: "https://exemple.invalid/x".into(),
@@ -1558,10 +1556,7 @@ fn une_reception_garde_le_lien_d_apercu_d_ici() {
     });
     crate::build::write_album_json(&dir, &a).unwrap();
     f.autre_appareil(&id, |e| e["album"]["title"] = json!("Ailleurs"));
-    assert!(matches!(
-        c.synchroniser(&dir, &suivi()).unwrap(),
-        Issue::Recu(_)
-    ));
+    assert!(matches!(c.mener(&dir, &suivi()).unwrap(), Issue::Recu(_)));
     let ici = crate::portable::lire(&dir).unwrap();
     assert_eq!((ici.title.as_str(), ici.apercu), ("Ailleurs", a.apercu));
 }
@@ -1596,7 +1591,7 @@ fn une_photo_changee_pendant_l_envoi_ne_part_pas() {
         ..client(&f, &m)
     };
     assert!(matches!(
-        c.synchroniser(&dir, &suivi()).unwrap_err(),
+        c.mener(&dir, &suivi()).unwrap_err(),
         Erreur::PhotosRefusees(_)
     ));
     let partis = e.2.lock().unwrap();
@@ -1648,7 +1643,7 @@ fn arreter_s_entend_pendant_une_demande_et_libere_la_connexion() {
             dire: &|_| {},
             arret: &arret,
         };
-        assert_eq!(c.synchroniser(&dir, &suivi), Err(Erreur::Interrompu));
+        assert_eq!(c.mener(&dir, &suivi), Err(Erreur::Interrompu));
     });
     assert!(debut.elapsed().as_millis() < 1500, "{:?}", debut.elapsed());
     let _ = r.telecharger(&format!("{url}/p"), &dir.join("p"), 10, &|_| false);
@@ -1678,4 +1673,434 @@ fn se_deconnecter_vide_le_trousseau_avant_le_reseau() {
     *m.0.lock().unwrap() = Some(format!("{{\"jeton\":\"{JETON}\"}}").into_bytes());
     assert!(!client(&f, &*m).deconnecter().unwrap());
     assert!(m.lire().unwrap().is_none());
+}
+
+// --- La relecture de sécurité du 24 décembre ---
+
+/// Un album reçu porte un réglage au nom d'une image du dossier que ses pages
+/// ne montrent pas : elle ne part jamais.
+#[test]
+fn un_reglage_n_emmene_pas_une_photo_hors_de_l_album() {
+    let (_, dir, photos, id) = album_ecrit("secret");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    photo(&photos.join("secret.jpg"), 99);
+    let sha = sha256_du_fichier(&photos.join("secret.jpg")).unwrap();
+    let reglage = json!({"expo": 0.5, "contraste": 0.0, "nb": false});
+    f.autre_appareil(&id, |e| {
+        e["album"]["reglages"] = json!({"secret.jpg": reglage.clone()});
+        e["album"]["title"] = json!("Reçu");
+    });
+    let depots = f.n().depots;
+    assert!(matches!(c.mener(&dir, &suivi()).unwrap(), Issue::Recu(_)));
+    modifier(&dir, "Renvoyé");
+    c.mener(&dir, &suivi()).unwrap();
+    assert_eq!(titre(&dir), "Renvoyé");
+    assert_eq!(f.n().depots, depots);
+    assert!(!f.n().photos.contains_key(&sha));
+    let corps = f.n().albums[&id].1.to_string();
+    assert!(!corps.contains("secret.jpg") && !corps.contains(&sha));
+
+    // Le réglage que la personne avait posé, lui, ne se perd pas ici.
+    let mut a = crate::portable::lire(&dir).unwrap();
+    a.reglages
+        .insert("r.jpg".into(), serde_json::from_value(reglage).unwrap());
+    crate::build::write_album_json(&dir, &a).unwrap();
+    assert_eq!(c.mener(&dir, &suivi()).unwrap(), Issue::AJour);
+    f.autre_appareil(&id, |e| e["album"]["title"] = json!("Encore reçu"));
+    assert!(matches!(c.mener(&dir, &suivi()).unwrap(), Issue::Recu(_)));
+    let ici = crate::portable::lire(&dir).unwrap();
+    assert!(ici.reglages.contains_key("r.jpg"));
+}
+
+fn autre_compte(m: &Memoire) {
+    let s = Session {
+        email: "autre@exemple.fr".into(),
+        jeton: Jeton::lire(JETON).unwrap(),
+    };
+    coffre::garder(m, &s).unwrap();
+}
+
+#[test]
+fn un_album_n_entre_pas_seul_dans_un_autre_compte() {
+    let (_, dir, _, _) = album_ecrit("autre-compte");
+    let (f, m) = (Faux::default(), connecte());
+    client(&f, &m).mener(&dir, &suivi()).unwrap();
+    f.compte_neuf();
+    autre_compte(&m);
+    // Même l'accord donné pour ce compte ne vaut pas un geste.
+    let c = client(&f, &m);
+    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::JamaisEnvoye);
+    assert!(f.n().albums.is_empty() && f.n().depots == 0);
+    assert!(matches!(
+        c.renvoyer(&dir, &suivi()).unwrap(),
+        Issue::Envoye { .. }
+    ));
+}
+
+#[test]
+fn changer_de_compte_en_route_arrete_tout() {
+    let (_, dir, _, _) = album_ecrit("compte-en-route");
+    let (f, m) = (Faux::default(), std::sync::Arc::new(connecte()));
+    let c = client(&f, &*m);
+    let m2 = m.clone();
+    f.intercepte(move |ch| {
+        if ch.ends_with("photos/begin") {
+            autre_compte(&m2);
+        }
+        None
+    });
+    assert_eq!(c.mener(&dir, &suivi()).unwrap_err(), Erreur::CompteChange);
+    assert!(f.n().albums.is_empty() && f.n().photos.is_empty());
+    assert!(!dir.join(FICHIER).exists());
+    assert_eq!(f.n().depots, 0);
+    // La session de l'autre reste la sienne.
+    assert_eq!(c.session().unwrap().unwrap().email, "autre@exemple.fr");
+}
+
+#[test]
+fn rien_ne_part_sans_l_accord_de_ce_compte() {
+    let (_, dir, _, _) = album_ecrit("accord");
+    let (f, m) = (Faux::default(), connecte());
+    let ancien = cle_du_compte(&sans_accord(&f, &m)).unwrap();
+    assert_eq!(
+        sans_accord(&f, &m).mener(&dir, &suivi()).unwrap_err(),
+        Erreur::AccordManquant
+    );
+    autre_compte(&m);
+    let c = sans_accord(&f, &m).avec_accord(Some(ancien));
+    assert_eq!(c.mener(&dir, &suivi()).unwrap_err(), Erreur::AccordManquant);
+    assert!(f.n().albums.is_empty() && f.n().depots == 0);
+    assert!(!f.n().journal.iter().any(|l| l.starts_with("Put")));
+}
+
+fn copies(dir: &Path) -> Vec<String> {
+    etat_du_dossier(dir)
+        .into_keys()
+        .filter(|k| k.starts_with("album.ecarte-"))
+        .collect()
+}
+
+#[test]
+fn chaque_album_remplace_laisse_une_copie_et_leur_nombre_est_borne() {
+    let (_, dir, _, id) = album_ecrit("copies");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    // Un nom que la synchro n'a pas construit : à la personne.
+    fs::write(dir.join("album.ecarte-gardee.json"), "à moi").unwrap();
+    for n in 0..23 {
+        let avant = titre(&dir);
+        f.autre_appareil(&id, |e| e["album"]["title"] = json!(format!("Tour {n}")));
+        assert!(matches!(c.mener(&dir, &suivi()).unwrap(), Issue::Recu(_)));
+        assert!(
+            copies(&dir).iter().any(|k| fs::read_to_string(dir.join(k))
+                .unwrap()
+                .contains(&format!("\"{avant}\""))),
+            "{avant}"
+        );
+    }
+    assert_eq!(copies(&dir).len(), 21);
+    assert!(dir.join("album.ecarte-gardee.json").exists());
+}
+
+#[test]
+fn une_reception_ne_remplit_pas_le_disque() {
+    let (b, dir, photos, id) = album_ecrit("disque");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    let octets = fs::metadata(photos.join("a.jpg")).unwrap().len();
+    let (la, ph) = (b.join("la"), b.join("la/photos"));
+    // Rien de libre au-delà de la marge, puis moins qu'une photo.
+    let marge = 300_000_000u64;
+    for reste in [0, octets / 2] {
+        let libres = move |_: &Path| Some(marge + reste);
+        let c = Client {
+            libres: &libres,
+            ..client(&f, &m)
+        };
+        assert_eq!(
+            c.recevoir(&id, &la, &ph, &suivi()).unwrap_err(),
+            Erreur::DisquePlein
+        );
+        assert!(etat_du_dossier(&la).is_empty());
+    }
+    // Le vrai disque répond.
+    assert!(super::disque::libres(&b).unwrap() > 0);
+    assert_eq!(super::disque::libres(&b.join("absent")), None);
+}
+
+#[test]
+fn un_album_de_trop_de_photos_est_refuse_avant_le_premier_octet() {
+    let (b, dir, _, id) = album_ecrit("trop");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    f.autre_appareil(&id, |e| {
+        let modele = e["album"]["spreads"][0].clone();
+        for i in 0..2_000 {
+            let nom = format!("p{i}.jpg");
+            let mut p = modele.clone();
+            p["slots"][0]["src"] = json!(nom);
+            e["album"]["spreads"].as_array_mut().unwrap().push(p);
+            e["album"]["photos"][nom] = json!(format!("{i:064x}"));
+        }
+    });
+    let e = c.recevoir(&id, &b.join("la"), &b.join("la/photos"), &suivi());
+    assert!(matches!(e, Err(Erreur::ReponseDangereuse(_))), "{e:?}");
+    assert_eq!(f.n().lectures, 0);
+}
+
+/// `lieu.json` désigne un dossier où les noms y sont, pas les photos.
+#[test]
+fn un_lieu_piege_ne_fait_rien_partir() {
+    let (b, dir, photos, _) = album_ecrit("lieu");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    let ailleurs = b.join("privees");
+    for (i, n) in ["a.jpg", "b.jpg", "sous/c.jpg"].iter().enumerate() {
+        photo(&ailleurs.join(n), 200 + i as u8);
+    }
+    let lieu = fs::read_to_string(dir.join("lieu.json")).unwrap();
+    let mut l: Value = serde_json::from_str(&lieu).unwrap();
+    l["racine"] = json!(ailleurs.to_string_lossy());
+    fs::write(dir.join("lieu.json"), l.to_string()).unwrap();
+    assert_eq!(
+        c.mener(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosNonReconnues
+    );
+    // Une seule vraie photo parmi elles n'ouvre pas la porte aux autres.
+    fs::copy(photos.join("a.jpg"), ailleurs.join("a.jpg")).unwrap();
+    assert_eq!(
+        c.mener(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosNonReconnues
+    );
+    // Un album sans empreintes, ou d'avant elles : pas davantage.
+    let album = fs::read_to_string(dir.join("album.json")).unwrap();
+    let mut a: Value = serde_json::from_str(&album).unwrap();
+    a.as_object_mut().unwrap().remove("photos");
+    fs::write(dir.join("album.json"), a.to_string()).unwrap();
+    assert_eq!(
+        c.mener(&dir, &suivi()).unwrap_err(),
+        Erreur::PhotosNonReconnues
+    );
+    a.as_object_mut().unwrap().remove("album_id");
+    a["version"] = json!(6);
+    fs::write(dir.join("album.json"), a.to_string()).unwrap();
+    for _ in 0..2 {
+        assert_eq!(c.mener(&dir, &suivi()).unwrap_err(), Erreur::AlbumAncien);
+    }
+    assert!(f.n().albums.is_empty() && f.n().depots == 0);
+
+    // Le bon dossier, une photo retouchée ailleurs : l'album part.
+    fs::write(dir.join("album.json"), album).unwrap();
+    fs::write(dir.join("lieu.json"), lieu).unwrap();
+    photo(&photos.join("a.jpg"), 77);
+    assert!(matches!(
+        c.mener(&dir, &suivi()).unwrap(),
+        Issue::Envoye { .. }
+    ));
+}
+
+/// Le compte recréé porte une version du même numéro que celle montrée.
+#[test]
+fn un_choix_ne_vaut_pas_contre_un_compte_recree() {
+    let (f, m) = (Faux::default(), connecte());
+    let (_, dir, id, d) = desaccord("meme-numero", &f, &m);
+    f.n().ere += 1;
+    let c = client(&f, &m);
+    for r in [
+        c.garder_ici(&dir, &d, &suivi()),
+        c.garder_serveur(&dir, &d, &suivi()),
+    ] {
+        assert!(matches!(r.unwrap().issue, Issue::Conflit(n) if n.serveur != d.serveur));
+    }
+    assert_eq!(titre(&dir), "D'ici");
+    assert_eq!(f.n().albums[&id].0, 2);
+}
+
+#[test]
+fn un_journal_ne_dit_rien_de_l_album() {
+    for e in [
+        Erreur::PhotosIntrouvables(vec!["Léa à l'hôpital.jpg".into()]),
+        Erreur::PhotosRefusees(vec![("Léa à l'hôpital.jpg".into(), "too_large".into())]),
+        Erreur::TexteRefuse("Léa à l'hôpital".into()),
+    ] {
+        let vu = format!("{e:?} {e}");
+        assert!(!vu.contains("Léa"), "{vu}");
+    }
+    let d = Demande {
+        methode: Methode::Post,
+        chemin: "/v1/auth/verify".into(),
+        jeton: None,
+        condition: Condition::Aucune,
+        corps: Some(json!({"email": "essai@exemple.fr", "code": "123456"}).to_string()),
+    };
+    let vu = format!("{d:?}");
+    assert!(!vu.contains("essai@") && !vu.contains("123456"), "{vu}");
+}
+
+#[test]
+fn un_nom_de_police_ne_devient_pas_un_chemin() {
+    let (b, dir, _, id) = album_ecrit("police-nom");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    let police = |n: &str| json!({"fichier": n, "postscript": "X", "nom": "X"});
+    let bon = f.n().albums[&id].1.clone();
+    for (champ, nom) in [
+        ("police", "../police.ttf"),
+        ("police", "objet-x.ttf"),
+        ("police_titres", "/etc/x.ttf"),
+        ("police_titres", "album.json"),
+        ("back", "../../x.ttf"),
+        ("objet", "../../x.ttf"),
+    ] {
+        f.autre_appareil(&id, |e| {
+            *e = bon.clone();
+            if champ == "back" {
+                e["album"]["cover"]["back_police"] = police(nom);
+            } else if champ == "objet" {
+                e["album"]["spreads"][0]["objets"] = json!([{
+                    "x": 20.0, "y": 20.0, "w": 60.0, "h": 20.0, "type": "texte",
+                    "texte": "x", "taille_pt": 10.0, "police": police(nom),
+                }]);
+            } else {
+                e["album"][champ] = police(nom);
+            }
+        });
+        let la = b.join("la");
+        let e = c.recevoir(&id, &la, &la.join("photos"), &suivi());
+        assert!(
+            matches!(e, Err(Erreur::ReponseDangereuse(_))),
+            "{champ} {nom} : {e:?}"
+        );
+        assert!(etat_du_dossier(&la).is_empty());
+    }
+}
+
+#[test]
+fn une_seule_synchro_a_la_fois_par_dossier() {
+    let (_, dir, _, _) = album_ecrit("verrou");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    let vus = Mutex::new(Vec::new());
+    let s = Suivi {
+        dire: &|_| {
+            vus.lock().unwrap().push(c.synchroniser(&dir, &suivi()));
+        },
+        arret: &JAMAIS,
+    };
+    c.mener(&dir, &s).unwrap();
+    let vus = vus.into_inner().unwrap();
+    assert!(!vus.is_empty() && vus.iter().all(|v| *v == Err(Erreur::DejaEnCours)));
+    assert_eq!(c.synchroniser(&dir, &suivi()).unwrap(), Issue::AJour);
+}
+
+#[test]
+fn tout_retirer_vide_le_serveur_et_laisse_les_albums_d_ici() {
+    let (_, dir, _, _) = album_ecrit("retirer");
+    let (_, dir2, _, _) = album_ecrit("retirer-2");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    c.mener(&dir2, &suivi()).unwrap();
+    let avant = etat_du_dossier(&dir);
+    assert_eq!(c.tout_retirer().unwrap(), 2);
+    assert!(f.n().albums.is_empty());
+    assert_eq!(etat_du_dossier(&dir), avant);
+    assert_eq!(
+        c.synchroniser(&dir, &suivi()).unwrap(),
+        Issue::SupprimeAilleurs
+    );
+}
+
+// --- La vérification à froid du même jour ---
+
+/// `Maß` et `MASS`, `ﬁn` et `fin` : un seul fichier sur Mac.
+#[test]
+fn deux_noms_que_le_mac_confond_arrivent_tous_les_deux() {
+    for (i, (x, y)) in [("Maß", "MASS"), ("ﬁn", "fin")].iter().enumerate() {
+        let (b, dir, _, id) = album_ecrit(&format!("confond-{i}"));
+        let (f, m) = (Faux::default(), connecte());
+        let c = client(&f, &m);
+        c.mener(&dir, &suivi()).unwrap();
+        f.renommer(&id, "\"a.jpg", &format!("\"{x}.jpg"));
+        f.renommer(&id, "\"b.jpg", &format!("\"{y}.jpg"));
+        let r = c
+            .recevoir(&id, &b.join("la"), &b.join("la/photos"), &suivi())
+            .unwrap();
+        assert_eq!((r.renommees.len(), r.posees.len()), (1, 3), "{r:?}");
+    }
+}
+
+fn index(dir: &Path) -> BTreeMap<String, String> {
+    serde_json::from_str(&fs::read_to_string(dir.join("thumbs.json")).unwrap()).unwrap()
+}
+
+#[test]
+fn la_photo_de_couverture_a_sa_vignette() {
+    let (b, dir, _, id) = album_ecrit("couverture");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    let la = b.join("la");
+    c.recevoir(&id, &la, &la.join("photos"), &suivi()).unwrap();
+    let vignette = index(&la)["b.jpg"].clone();
+    assert!(la.join(".cache/thumbs").join(vignette).is_file());
+}
+
+#[test]
+fn une_photo_ajoutee_pendant_la_reception_garde_sa_vignette() {
+    let (_, dir, photos, id) = album_ecrit("ajoutee");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    c.mener(&dir, &suivi()).unwrap();
+    f.autre_appareil(&id, |e| e["album"]["title"] = json!("De l'autre"));
+    photo(&photos.join("neuve.jpg"), 123);
+    let (d2, fait) = (dir.clone(), AtomicBool::new(false));
+    let cible = format!("/v1/albums/{id}");
+    f.intercepte(move |ch| {
+        if ch.starts_with(&cible) && !fait.swap(true, Ordering::Relaxed) {
+            let mut a = crate::portable::lire(&d2).unwrap();
+            let mut p = a.spreads[0].clone();
+            p.slots[0].src = "neuve.jpg".into();
+            a.spreads.push(p);
+            crate::build::write_album_json(&d2, &a).unwrap();
+            fs::write(d2.join("thumbs.json"), r#"{"neuve.jpg": "n.jpg"}"#).unwrap();
+        }
+        None
+    });
+    assert_eq!(c.mener(&dir, &suivi()).unwrap_err(), Erreur::ChangePendant);
+    assert!(index(&dir).contains_key("neuve.jpg"));
+}
+
+/// La toute fin rate : la police de l'album d'ici est encore la sienne.
+#[test]
+fn une_reception_ratee_ne_touche_pas_la_police() {
+    let (_, dir, _, id) = album_ecrit("police");
+    let (f, m) = (Faux::default(), connecte());
+    let c = client(&f, &m);
+    let faces = crate::theme::FACES_EMBARQUEES;
+    let mut a = crate::portable::lire(&dir).unwrap();
+    a.police = Some(crate::build::poser_police_depuis(&dir, faces[0].1, 0).unwrap());
+    crate::build::write_album_json(&dir, &a).unwrap();
+    c.mener(&dir, &suivi()).unwrap();
+    let autre = crate::build::decrire_police_depuis(faces[1].1, 0).unwrap();
+    f.autre_appareil(&id, |e| {
+        e["album"]["police"] = serde_json::to_value(&autre).unwrap();
+    });
+    let nom = a.police.unwrap().fichier;
+    let avant = fs::read(dir.join(&nom)).unwrap();
+    fs::create_dir(dir.join("album.json.tmp")).unwrap();
+    assert!(c.mener(&dir, &suivi()).is_err());
+    assert_eq!(fs::read(dir.join(&nom)).unwrap(), avant);
+    fs::remove_dir(dir.join("album.json.tmp")).unwrap();
+    let Issue::Recu(r) = c.mener(&dir, &suivi()).unwrap() else {
+        panic!("reçu attendu")
+    };
+    assert!(r.polices_absentes.is_empty());
+    assert_eq!(crate::portable::lire(&dir).unwrap().police, Some(autre));
 }

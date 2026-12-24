@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -25,6 +26,13 @@ pub struct Client<'a> {
     pub(super) dormir: &'a (dyn Fn(Duration) + Sync),
     /// L'arrêt demandé par la personne, pendant une synchro.
     pub(super) arret: Option<&'a AtomicBool>,
+    /// La session d'une synchro en cours : la même du début à la fin.
+    pub(super) figee: Option<Session>,
+    /// Le compte pour lequel la personne a dit oui à l'envoi de ses photos
+    /// ([`super::moteur::cle_du_compte`]).
+    pub(super) accord: Option<String>,
+    /// L'espace libre là où est ce dossier, si le système le dit.
+    pub(super) libres: &'a (dyn Fn(&Path) -> Option<u64> + Sync),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -230,17 +238,43 @@ impl<'a> Client<'a> {
             mode,
             dormir: &std::thread::sleep,
             arret: None,
+            figee: None,
+            accord: None,
+            libres: &super::disque::libres,
         }
     }
 
-    /// Le même client, dont chaque appel entend `arret`.
-    pub(super) fn sous<'b>(&'b self, arret: &'b AtomicBool) -> Client<'b> {
+    /// Avec l'accord gardé du jour où la personne a lu ce qui part. Il ne vaut
+    /// que pour le compte `cle` ; sans lui, rien ne part.
+    pub fn avec_accord(self, cle: Option<String>) -> Self {
         Client {
+            accord: cle,
+            ..self
+        }
+    }
+
+    /// Le client d'une synchro : chaque appel entend `arret`, et tous sont au
+    /// nom de la session du moment. Qu'elle change, et tout s'arrête.
+    pub(super) fn sous<'b>(&'b self, arret: &'b AtomicBool) -> Res<Client<'b>> {
+        Ok(Client {
+            figee: Some(self.session()?.ok_or(Erreur::Deconnecte)?),
+            accord: self.accord.clone(),
+            libres: self.libres,
             transport: self.transport,
             coffre: self.coffre,
             mode: self.mode,
             dormir: self.dormir,
             arret: Some(arret),
+        })
+    }
+
+    /// La session des appels qui suivent, si elle est toujours celle du
+    /// trousseau.
+    pub(super) fn session_tenue(&self) -> Res<Session> {
+        let la = coffre::session(self.coffre)?.ok_or(Erreur::Deconnecte)?;
+        match &self.figee {
+            Some(f) if *f != la => Err(Erreur::CompteChange),
+            _ => Ok(la),
         }
     }
 
@@ -253,8 +287,12 @@ impl<'a> Client<'a> {
         }
     }
 
+    /// La session de la synchro en cours, sinon celle du trousseau.
     pub fn session(&self) -> Res<Option<Session>> {
-        coffre::session(self.coffre)
+        match &self.figee {
+            Some(s) => Ok(Some(s.clone())),
+            None => coffre::session(self.coffre),
+        }
     }
 
     /// Une demande. `repete` : la rejouer ne change rien, on peut insister.
@@ -301,7 +339,7 @@ impl<'a> Client<'a> {
         condition: Condition,
         corps: Option<&Value>,
     ) -> Res<Reponse> {
-        let s = self.session()?.ok_or(Erreur::Deconnecte)?;
+        let s = self.session_tenue()?;
         let r = self.demander(methode, chemin, Some(&s.jeton), condition, corps, true)?;
         if r.statut == 401 {
             self.oublier(&s)?;
@@ -312,7 +350,7 @@ impl<'a> Client<'a> {
 
     /// Vide le trousseau, sauf si une autre connexion y est passée depuis.
     fn oublier(&self, s: &Session) -> Res<()> {
-        match self.session()? {
+        match coffre::session(self.coffre)? {
             Some(la) if la.jeton != s.jeton => Ok(()),
             _ => self.coffre.vider(),
         }

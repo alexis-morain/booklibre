@@ -2,16 +2,20 @@
 //!
 //! `{schema, refs, album}` : l'`album.json` sans ce qui est propre à une
 //! machine (`root`) ni ce qui est propre à un partage (`apercu`), et les
-//! empreintes de ses photos. Les photos mises de côté (`curation.json`) et les
-//! fichiers de police ne voyagent pas.
+//! empreintes des photos qu'il montre. Les photos mises de côté
+//! (`curation.json`), les réglages d'une photo hors des pages et les fichiers de
+//! police ne voyagent pas.
 
 use super::{local, Erreur, Res};
-use crate::model::{Album, SCHEMA};
+use crate::model::{Album, Police, SCHEMA};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Les photos que les pages et la couverture montrent.
-pub(super) fn montrees(a: &Album) -> BTreeSet<String> {
+/// Les photos que les pages et la couverture montrent : les seules qui
+/// voyagent. Un réglage peut nommer une photo qu'on ne voit nulle part dans
+/// l'album ; s'il l'emmenait, un album reçu ferait partir n'importe quelle
+/// image du dossier sans que personne ne l'ait vue.
+pub fn montrees(a: &Album) -> BTreeSet<String> {
     let mut s = BTreeSet::new();
     let mut copie = a.clone();
     copie.reglages.clear();
@@ -23,11 +27,12 @@ pub(super) fn montrees(a: &Album) -> BTreeSet<String> {
     s
 }
 
-/// Les photos qui voyagent : les montrées, et celles qui portent un réglage.
-pub(super) fn citees(a: &Album) -> BTreeSet<String> {
-    let mut s = montrees(a);
-    s.extend(a.reglages.keys().cloned());
-    s
+/// Retire ce qui parle d'une photo que l'album ne montre pas.
+fn sans_hors_page(a: &mut Album) -> BTreeSet<String> {
+    let montrees = montrees(a);
+    a.reglages.retain(|src, _| montrees.contains(src));
+    a.photos.retain(|src, _| montrees.contains(src));
+    montrees
 }
 
 /// Passe sur chaque nom de photo de l'album, et remplace ceux pour lesquels
@@ -91,10 +96,7 @@ pub fn preparer(album: &Album) -> Res<Enveloppe> {
             s.contains('\\').then(|| s.replace('\\', "/"))
         });
     }
-    let montrees = montrees(&a);
-    let citees = citees(&a);
-    a.photos.retain(|src, _| citees.contains(src));
-    let sans: Vec<String> = montrees
+    let sans: Vec<String> = sans_hors_page(&mut a)
         .into_iter()
         .filter(|s| !a.photos.contains_key(s))
         .collect();
@@ -151,7 +153,7 @@ pub fn ouvrir(corps: &Value, id: &str) -> Res<Album> {
     if v.get("root").is_some() || v.get("apercu").is_some() {
         return Err(mauvais("champ propre à une machine"));
     }
-    let a: Album = serde_json::from_value(v.clone()).map_err(|_| mauvais("album illisible"))?;
+    let mut a: Album = serde_json::from_value(v.clone()).map_err(|_| mauvais("album illisible"))?;
     if a.album_id != id {
         return Err(mauvais("un autre album"));
     }
@@ -161,19 +163,51 @@ pub fn ouvrir(corps: &Value, id: &str) -> Res<Album> {
     {
         return Err(mauvais("empreinte de photo"));
     }
-    if let Some(s) = montrees(&a).iter().find(|s| !a.photos.contains_key(*s)) {
-        return Err(Erreur::PhotosIntrouvables(vec![s.clone()]));
+    // Écarté sans refus : une version d'avant cette règle en portait.
+    if let Some(s) = sans_hors_page(&mut a)
+        .into_iter()
+        .find(|s| !a.photos.contains_key(s))
+    {
+        return Err(Erreur::PhotosIntrouvables(vec![s]));
     }
-    for p in [&a.police, &a.police_titres].into_iter().flatten() {
-        if !fichier_seul(&p.fichier) {
-            return Err(mauvais("nom de police"));
-        }
+    if polices(&a).iter().any(|(p, livre)| {
+        let bonne = if *livre {
+            [crate::font::POLICE_TTF, crate::font::POLICE_OTF].contains(&p.fichier.as_str())
+        } else {
+            crate::font::fichier_objet_valide(&p.fichier)
+        };
+        !bonne
+    }) {
+        return Err(mauvais("nom de police"));
     }
     Ok(a)
 }
 
-fn fichier_seul(n: &str) -> bool {
-    !n.is_empty() && !n.contains(['/', '\\', ':']) && !n.starts_with('.')
+/// Les polices que l'album nomme ; `true` pour celle du livre, qui a ses deux
+/// noms à elle.
+pub(super) fn polices(album: &Album) -> Vec<(Police, bool)> {
+    let mut toutes: Vec<(Police, bool)> = album.police.iter().map(|p| (p.clone(), true)).collect();
+    // Les titres, les objets, la quatrième : par le JSON, pour n'en oublier
+    // aucune.
+    if let Ok(mut v) = serde_json::to_value(album) {
+        if let Some(o) = v.as_object_mut() {
+            o.remove("police");
+        }
+        chercher_polices(&v, &mut toutes);
+    }
+    toutes
+}
+
+fn chercher_polices(v: &Value, dans: &mut Vec<(Police, bool)>) {
+    if let Ok(p) = serde_json::from_value::<Police>(v.clone()) {
+        dans.push((p, false));
+        return;
+    }
+    match v {
+        Value::Array(l) => l.iter().for_each(|v| chercher_polices(v, dans)),
+        Value::Object(o) => o.values().for_each(|v| chercher_polices(v, dans)),
+        _ => {}
+    }
 }
 
 /// Le premier texte de l'album que le serveur prendrait pour l'adresse d'un

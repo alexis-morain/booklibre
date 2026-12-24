@@ -8,13 +8,28 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
 | `coffre.rs` | le jeton dans le trousseau du système ; Linux n'en a pas, donc pas de synchro |
 | `transport.rs` | les octets, remplaçable par un faux serveur |
 | `client.rs` | les routes, une fonction chacune |
-| `enveloppe.rs` | l'album tel qu'il part : photos citées, textes que le serveur refuserait |
+| `enveloppe.rs` | l'album tel qu'il part : photos montrées, textes que le serveur refuserait |
 | `moteur.rs` | envoi, réception, désaccord, reprise |
+| `disque.rs` | l'espace libre avant une réception |
 
 ## Règles
 
 - `SYNC_URL` vaut `None` dans une version publiée tant que `BOOKLIBRE_SYNC_REEL` n'est pas
   posé : rien ne doit alors montrer la synchro.
+- Rien ne part sans l'accord de la personne **pour ce compte** : `avec_accord(cle_du_compte)`,
+  sinon `AccordManquant`. La question est dans le moteur, pas dans l'écran.
+- Un album que ce compte n'a jamais eu rend `JamaisEnvoye` ; il n'y entre que sur un geste
+  (`renvoyer`), même s'il se synchronisait avec un autre compte.
+- Une synchro se fait au nom d'une seule session, du début à la fin (`sous`). Elle change :
+  `CompteChange`, et tout s'arrête.
+- Seules les photos **montrées** (pages, couverture) voyagent. Le réglage d'une photo hors
+  des pages ne part pas, est retiré d'un album reçu, et reste ici quand on en reçoit un.
+- Avant un envoi, au moins la moitié des photos présentes dans le dossier ont l'empreinte
+  qu'`album.json` leur connaît, sinon `PhotosNonReconnues` : `lieu.json` peut désigner
+  n'importe quel dossier.
+- Un album d'un schéma d'avant ne se synchronise pas (`AlbumAncien`) : l'ouvrir dans l'app
+  le migre.
+- Une seule synchro à la fois par dossier, entre processus aussi (`DejaEnCours`).
 - L'album part d'abord ; le serveur réclame les photos qui lui manquent. Une photo déjà
   rangée ne coûte ni annonce ni octet. Une coupure se reprend en relançant.
 - `synchro.json`, à côté d'`album.json`, retient la dernière version commune. Un dossier
@@ -22,22 +37,31 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
   est haché, le jeton n'y est pas.
 - Une version, c'est son numéro **et** l'heure où le serveur l'a enregistrée : un compte
   effacé puis recréé, ou un album purgé puis renvoyé, repart de 1. Sans cette heure, ou si
-  elle diffère, on compare les contenus, et la personne choisit.
+  elle diffère, on compare les contenus : égaux, c'est réglé ; sinon la personne choisit. Un
+  choix ne vaut que contre la version montrée, numéro et heure.
 - Un album ne se remplace seul que si la version d'ici est une aïeule de celle du serveur.
-  Trop vieille pour y figurer encore, elle laisse une copie `album.ecarte-<empreinte>.json`.
-- À la réception : photos, polices, vignettes, puis `album.json`, puis `synchro.json`. Sans
+  Absente de la liste (trop vieille, ou compte recréé), rien ne le dit : la personne choisit.
+- Tout remplacement laisse l'album d'ici dans `album.ecarte-<empreinte>.json`, les vingt
+  dernières copies au plus.
+- À la réception : photos, vignettes, index, polices, puis `album.json`, puis `synchro.json`.
+  La fin ratée, la police et l'index d'ici reviennent. Sans
   `thumbs.json` l'app refuse d'ouvrir l'album : `album.json` ne s'écrit donc qu'après lui.
 - Deux versions différentes : `Issue::Conflit`, et la personne choisit. `garder_ici` écarte
-  la version du serveur ; `garder_serveur` copie d'abord la version locale dans
-  `album.ecarte-<empreinte>.json`.
+  la version du serveur ; `garder_serveur` écarte celle d'ici, sur le serveur s'il a la place.
 - Un album retiré du serveur reste sur la machine et ne remonte que sur un geste (`renvoyer`).
 - Une photo reçue n'en écrase jamais une autre : même nom, autres octets, elle prend un nom
   tiré de son empreinte et `src` suit. La casse et la forme Unicode ne séparent pas deux
-  noms. Le nom d'une photo n'entre pas dans l'empreinte de l'album : le changer à l'arrivée
-  n'est pas une modification.
+  noms (`Maß` et `MASS` non plus). Le nom d'une photo n'entre pas dans l'empreinte de l'album :
+  un nom changé à l'arrivée ne fait rien repartir.
+- Une réception s'arrête à 2 000 photos, à 10 Go, et avant de laisser moins de 300 Mo libres
+  (`DisquePlein`).
 - Une photo part de la mémoire, son empreinte vérifiée sur ces octets-là.
 - Le lien d'aperçu (`apercu`) ne voyage pas et survit à une réception.
-- L'arrêt s'entend partout, y compris devant un serveur muet (`Patience` finit les fils).
+- L'arrêt s'entend pendant les échanges, devant un serveur muet aussi (`Patience` finit les
+  fils), et entre deux photos lues ou deux vignettes. Une fois la réception entière, la pose
+  de l'album ne s'arrête plus.
+- `tout_retirer` retire tous les albums du serveur, qui les garde encore 30 jours ; seule la
+  suppression du compte efface aussitôt.
 - La réserve (`curation.json`) et les fichiers de police ne voyagent pas. Les polices
   absentes reviennent dans `Recu.polices_absentes`.
 - Tout nom du serveur passe `confinement`, tous vérifiés avant le premier octet écrit.
@@ -46,7 +70,7 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
 
 ## À la charge de la coquille
 
-Le consentement avant le premier envoi ; enregistrer l'album ouvert avant de synchroniser et
+Demander l'accord et le garder avec la clé du compte ; donner un geste à `JamaisEnvoye` ; enregistrer l'album ouvert avant de synchroniser et
 le recharger après une réception ; sur iPhone, noter `Recu.posees` dans `.copies`.
 
 ## Tests

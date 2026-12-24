@@ -48,7 +48,7 @@ pub enum Condition {
     Version(u64),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Demande<'a> {
     pub methode: Methode,
     /// À partir de `/v1/`.
@@ -56,6 +56,13 @@ pub struct Demande<'a> {
     pub jeton: Option<&'a Jeton>,
     pub condition: Condition,
     pub corps: Option<String>,
+}
+
+/// Sans le corps : il porte l'album, l'adresse e-mail ou le code.
+impl std::fmt::Debug for Demande<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?} {}", self.methode, self.chemin)
+    }
 }
 
 pub struct Depot<'a> {
@@ -147,8 +154,11 @@ fn sans_url(e: impl std::fmt::Display, url: &str) -> String {
 }
 
 /// Borne chaque lecture et chaque écriture de la prise : un fil abandonné
-/// devant un serveur muet finit au plus tard après ce délai, au lieu de garder
-/// sa connexion pour toujours.
+/// devant un serveur muet finit, au lieu de garder sa connexion pour toujours.
+/// Le délai vaut pour chacune : un dépôt en enchaîne deux ou trois (le corps
+/// qui ne part plus, la réponse, la fermeture) et finit donc en quelques
+/// minutes, pas en une fois ce délai. La personne, elle, a repris la main
+/// après [`BATTEMENT`].
 #[derive(Debug)]
 struct Patience(Duration);
 

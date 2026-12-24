@@ -30,6 +30,17 @@ const LOT_PHOTOS: usize = 20;
 const LOT_OCTETS: u64 = 200_000_000;
 const LOT_ADRESSES: usize = 20;
 const TOURS: usize = 4;
+/// Ce que le serveur admet par album : au-delà, la réponse ne vient pas de lui.
+const PHOTOS_MAX: usize = 2_000;
+/// Le double de l'espace d'un compte : un album peut montrer deux fois la même
+/// photo sous deux noms, qui ne compte là-bas qu'une fois.
+const RECEPTION_MAX: u64 = 10_000_000_000;
+/// Ce qu'une réception laisse toujours libre sur le disque.
+const MARGE_DISQUE: u64 = 300_000_000;
+/// Les versions écartées gardées à côté de l'album. Au-delà, la plus vieille
+/// laisse la place.
+const COPIES_MAX: usize = 20;
+const COPIE: &str = "album.ecarte-";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Etat {
@@ -112,6 +123,9 @@ pub enum Issue {
     /// Synchronisé un jour, et le serveur n'en sait plus rien (données
     /// effacées). Le renvoyer demande un geste.
     AbsentDuServeur,
+    /// Ce compte n'a jamais eu cet album : il n'y entre que sur un geste
+    /// ([`Client::renvoyer`]), même s'il se synchronisait avec un autre.
+    JamaisEnvoye,
 }
 
 /// Un album reçu et écrit.
@@ -149,6 +163,29 @@ fn compte(client: &Client, id: &str) -> Res<String> {
     ))
 }
 
+/// Le compte connecté, haché : ce qu'une machine peut retenir de lui.
+pub fn cle_du_compte(client: &Client) -> Res<String> {
+    compte(client, "")
+}
+
+/// Une seule synchro à la fois par dossier, d'une fenêtre ou d'un processus à
+/// l'autre. Le fichier vit hors de l'album, pour n'y rien laisser.
+fn verrouiller(dir: &Path) -> Res<fs::File> {
+    let vrai = dir.canonicalize().map_err(local)?;
+    let nom = hex_sha256(vrai.to_string_lossy().as_bytes());
+    let f = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(std::env::temp_dir().join(format!("booklibre-synchro-{}.verrou", &nom[..24])))
+        .map_err(local)?;
+    match f.try_lock() {
+        Ok(()) => Ok(f),
+        Err(fs::TryLockError::WouldBlock) => Err(Erreur::DejaEnCours),
+        Err(fs::TryLockError::Error(e)) => Err(local(e)),
+    }
+}
+
 fn album_id_du_disque(dir: &Path) -> Res<String> {
     crate::portable::lire_fichier(&dir.join("album.json"))
         .map(|a| a.album_id)
@@ -158,29 +195,72 @@ fn album_id_du_disque(dir: &Path) -> Res<String> {
 struct Local {
     album: Album,
     enveloppe: Enveloppe,
+    /// Les empreintes qu'`album.json` portait avant de regarder le dossier.
+    ecrites: BTreeMap<String, String>,
+}
+
+impl Local {
+    /// Le dossier des photos est-il bien celui de l'album ? `lieu.json` peut
+    /// désigner n'importe quel dossier, et un nom courant (`IMG_0001.jpg`) s'y
+    /// trouve : sans cette question, les photos de quelqu'un d'autre
+    /// partiraient. La moitié au moins de celles qui sont là ont l'empreinte
+    /// que l'album leur connaît ; une photo retouchée ailleurs reste permise.
+    fn reconnu(&self) -> Res<()> {
+        let racine = Racine::new(Path::new(&self.album.root));
+        let (mut la, mut bonnes) = (0, 0);
+        for (src, sha) in &self.enveloppe.photos {
+            verifier_nom(src)?;
+            if self.album.root.is_empty() || !racine.chemin(src).is_ok_and(|p| p.is_file()) {
+                continue;
+            }
+            la += 1;
+            bonnes += usize::from(self.ecrites.get(src) == Some(sha));
+        }
+        if la == 0 || (bonnes > 0 && bonnes * 2 >= la) {
+            Ok(())
+        } else {
+            Err(Erreur::PhotosNonReconnues)
+        }
+    }
 }
 
 /// L'album de la machine, tel qu'il partirait.
 fn lire_local(dir: &Path) -> Res<Local> {
-    if album_id_du_disque(dir)?.is_empty() {
-        // D'avant le schéma 7 : l'identité se pose une fois, et s'écrit.
-        if crate::ouvert::ouvert_ailleurs(dir).is_some() {
-            return Err(Erreur::OuvertAilleurs);
-        }
-        let a = crate::portable::lire(dir).map_err(local)?;
-        crate::build::write_album_json(dir, &a).map_err(local)?;
+    let ecrit = crate::portable::lire_fichier(&dir.join("album.json")).map_err(local)?;
+    // L'ouverture dans l'app migre et pose les empreintes, devant quelqu'un qui
+    // voit les photos. Le faire ici ferait de n'importe quel dossier le bon.
+    if ecrit.version < crate::model::SCHEMA || ecrit.album_id.is_empty() {
+        return Err(Erreur::AlbumAncien);
     }
     let mut album = crate::portable::lire(dir).map_err(local)?;
     crate::portable::completer(dir, &mut album);
     let enveloppe = enveloppe::preparer(&album)?;
-    Ok(Local { album, enveloppe })
+    // Les noms d'ici, tels que l'enveloppe les écrit.
+    let ecrites = ecrit
+        .photos
+        .into_iter()
+        .map(|(src, sha)| {
+            if cfg!(windows) {
+                (src.replace('\\', "/"), sha)
+            } else {
+                (src, sha)
+            }
+        })
+        .collect();
+    Ok(Local {
+        album,
+        enveloppe,
+        ecrites,
+    })
 }
 
 impl Client<'_> {
     /// Met un album de la machine d'accord avec le serveur, dans le sens où il
     /// a changé. Changé des deux côtés, il rend [`Issue::Conflit`].
     pub fn synchroniser(&self, dir: &Path, suivi: &Suivi) -> Res<Issue> {
-        self.sous(suivi.arret).accorder(dir, suivi)
+        let c = self.sous(suivi.arret)?;
+        let _seul = verrouiller(dir)?;
+        c.accorder(dir, suivi)
     }
 
     fn accorder(&self, dir: &Path, suivi: &Suivi) -> Res<Issue> {
@@ -196,7 +276,7 @@ impl Client<'_> {
             if etat.is_some() {
                 return Ok(Issue::AbsentDuServeur);
             }
-            return self.envoyer(dir, &ici, Condition::Absent, suivi);
+            return Ok(Issue::JamaisEnvoye);
         };
         let Some(e) = etat else {
             return self.comparer(dir, &ici, Some(en_place(tete)));
@@ -217,23 +297,64 @@ impl Client<'_> {
                 .versions(&id)?
                 .into_iter()
                 .find(|t| t.version == e.version);
-            let copie = match trace {
-                Some(t) if t.qui.saved_at.is_some() && t.qui.saved_at == e.enregistree => false,
-                Some(_) => return self.comparer(dir, &ici, Some(en_place(tete))),
-                // Trop vieille pour y être encore : une copie, au cas où.
-                None => true,
-            };
-            return self
-                .remplacer(dir, &ici, None, copie, suivi)
-                .map(Issue::Recu);
+            // Absente de la liste, elle est trop vieille ou d'un compte recréé :
+            // rien ne le dit, la personne choisit.
+            if trace.is_some_and(|t| t.qui.saved_at.is_some() && t.qui.saved_at == e.enregistree) {
+                return self
+                    .remplacer(dir, &ici, &en_place(tete), suivi)
+                    .map(Issue::Recu);
+            }
         }
         self.comparer(dir, &ici, Some(en_place(tete)))
     }
 
-    /// Renvoie un album que le serveur n'a plus, sur demande de la personne.
+    /// Envoie un album que ce compte n'a pas, ou n'a plus, sur demande de la
+    /// personne.
     pub fn renvoyer(&self, dir: &Path, suivi: &Suivi) -> Res<Issue> {
-        self.sous(suivi.arret)
-            .envoyer(dir, &lire_local(dir)?, Condition::Absent, suivi)
+        let c = self.sous(suivi.arret)?;
+        let _seul = verrouiller(dir)?;
+        c.envoyer(dir, &lire_local(dir)?, Condition::Absent, suivi)
+    }
+
+    /// Retire tous les albums du serveur. Ceux des machines ne bougent pas. Le
+    /// serveur garde encore 30 jours ce qu'il retire : seule la suppression du
+    /// compte efface aussitôt. Rend le nombre d'albums retirés.
+    pub fn tout_retirer(&self) -> Res<usize> {
+        let jamais = AtomicBool::new(false);
+        let c = self.sous(&jamais)?;
+        let mut n = 0;
+        for _ in 0..TOURS {
+            let albums = c.albums()?.albums;
+            if albums.is_empty() {
+                return Ok(n);
+            }
+            for t in albums {
+                // Écrit entre-temps par un autre appareil : le tour suivant.
+                if let Ecriture::Faite { .. } = c.supprimer_album(&t.album_id, t.version)? {
+                    n += 1;
+                }
+            }
+        }
+        if c.albums()?.albums.is_empty() {
+            Ok(n)
+        } else {
+            Err(Erreur::ServeurIndisponible)
+        }
+    }
+
+    /// `d` parle-t-il encore de la version en place ? Le numéro et l'heure : un
+    /// compte recréé reprend les mêmes numéros. Sinon, ce qu'il en est.
+    fn perime(&self, dir: &Path, ici: &Local, d: &Desaccord) -> Res<Option<Issue>> {
+        let tete = self
+            .albums()?
+            .albums
+            .iter()
+            .find(|t| t.album_id == d.album_id)
+            .map(en_place);
+        match tete {
+            Some(t) if memes(&t, &d.serveur) => Ok(None),
+            t => self.comparer(dir, ici, t).map(Some),
+        }
     }
 
     /// Les deux côtés ont bougé, ou une réponse s'est perdue : même contenu,
@@ -291,6 +412,12 @@ impl Client<'_> {
         suivi: &Suivi,
         ecrire: &dyn Fn() -> Res<Ecriture>,
     ) -> Res<Ecriture> {
+        // Le seul passage vers le serveur : la question se pose ici, pas dans
+        // l'écran.
+        if self.accord.as_ref() != Some(&cle_du_compte(self)?) {
+            return Err(Erreur::AccordManquant);
+        }
+        ici.reconnu()?;
         for _ in 0..TOURS {
             suivi.verifier()?;
             match ecrire()? {
@@ -414,6 +541,8 @@ impl Client<'_> {
                         headers,
                     } => {
                         suivi.verifier()?;
+                        // L'adresse signée partirait sans demander à qui.
+                        self.session_tenue()?;
                         let Some(i) = reste.iter().position(|e| e.sha == sha256) else {
                             return Err(Erreur::ReponseDangereuse("photo non annoncée".into()));
                         };
@@ -480,12 +609,20 @@ impl Client<'_> {
     /// La personne garde la version de cette machine. Celle du serveur est
     /// écartée, et s'y retrouve 30 jours.
     pub fn garder_ici(&self, dir: &Path, d: &Desaccord, suivi: &Suivi) -> Res<Choix> {
-        self.sous(suivi.arret).imposer(dir, d, suivi)
+        let c = self.sous(suivi.arret)?;
+        let _seul = verrouiller(dir)?;
+        c.imposer(dir, d, suivi)
     }
 
     fn imposer(&self, dir: &Path, d: &Desaccord, suivi: &Suivi) -> Res<Choix> {
         let ici = lire_local(dir)?;
         verifier_album(&ici, d)?;
+        if let Some(issue) = self.perime(dir, &ici, d)? {
+            return Ok(Choix {
+                issue,
+                gardee_sur_serveur: false,
+            });
+        }
         let issue = self.envoyer(dir, &ici, Condition::Version(d.serveur.version), suivi)?;
         let gardee = matches!(issue, Issue::Envoye { .. })
             // La version est déjà remplacée, donc gardée : un raté ici ne
@@ -501,12 +638,20 @@ impl Client<'_> {
     /// l'abri : dans un fichier à côté de l'album, et sur le serveur s'il y a
     /// la place.
     pub fn garder_serveur(&self, dir: &Path, d: &Desaccord, suivi: &Suivi) -> Res<Choix> {
-        self.sous(suivi.arret).ceder(dir, d, suivi)
+        let c = self.sous(suivi.arret)?;
+        let _seul = verrouiller(dir)?;
+        c.ceder(dir, d, suivi)
     }
 
     fn ceder(&self, dir: &Path, d: &Desaccord, suivi: &Suivi) -> Res<Choix> {
         let ici = lire_local(dir)?;
         verifier_album(&ici, d)?;
+        if let Some(issue) = self.perime(dir, &ici, d)? {
+            return Ok(Choix {
+                issue,
+                gardee_sur_serveur: false,
+            });
+        }
         let ecart = self.deposer_album(&ici, suivi, &|| {
             self.ecarter_enveloppe(&d.album_id, &ici.enveloppe.corps, d.serveur.version)
         });
@@ -530,11 +675,12 @@ impl Client<'_> {
             Err(
                 Erreur::QuotaPlein { .. }
                 | Erreur::PhotosRefusees(_)
-                | Erreur::PhotosIntrouvables(_),
+                | Erreur::PhotosIntrouvables(_)
+                | Erreur::PhotosNonReconnues,
             ) => false,
             Err(e) => return Err(e),
         };
-        let recu = self.remplacer(dir, &ici, Some(d.serveur.version), true, suivi)?;
+        let recu = self.remplacer(dir, &ici, &d.serveur, suivi)?;
         Ok(Choix {
             issue: Issue::Recu(recu),
             gardee_sur_serveur: gardee,
@@ -552,18 +698,18 @@ impl Client<'_> {
         }
         fs::create_dir_all(dir).map_err(local)?;
         fs::create_dir_all(photos).map_err(local)?;
-        self.sous(suivi.arret)
-            .poser(id, None, dir, photos, None, &|| Ok(None), suivi)
+        let c = self.sous(suivi.arret)?;
+        let _seul = verrouiller(dir)?;
+        c.poser(id, None, dir, photos, None, suivi)
     }
 
-    /// Remplace l'album d'ici. `version` : celle que la personne a choisie,
-    /// sinon la courante. `copie` : garder d'abord l'`album.json` d'ici.
+    /// Remplace l'album d'ici par `version`, et par aucune autre. Une copie de
+    /// l'`album.json` d'ici reste toujours à côté.
     fn remplacer(
         &self,
         dir: &Path,
         ici: &Local,
-        version: Option<u64>,
-        copie: bool,
+        version: &VersionEnPlace,
         suivi: &Suivi,
     ) -> Res<Recu> {
         if ici.album.root.is_empty() || !Path::new(&ici.album.root).is_dir() {
@@ -571,60 +717,44 @@ impl Client<'_> {
                 ici.enveloppe.photos.keys().cloned().collect(),
             ));
         }
-        let encore = || {
-            if crate::ouvert::ouvert_ailleurs(dir).is_some() {
-                return Err(Erreur::OuvertAilleurs);
-            }
-            // La réception a pu durer : ce qui a été tapé entre-temps ne se
-            // perd pas.
-            let la = lire_local(dir)?;
-            if la.enveloppe.empreinte != ici.enveloppe.empreinte {
-                return Err(Erreur::ChangePendant);
-            }
-            if copie {
-                let nom = format!("album.ecarte-{}.json", &ici.enveloppe.empreinte[..12]);
-                fs::copy(dir.join("album.json"), dir.join(nom)).map_err(local)?;
-            }
-            Ok(la.album.apercu)
-        };
         encore_ouvrable(dir)?;
         self.poser(
             &ici.album.album_id,
-            version,
+            Some(version),
             dir,
             Path::new(&ici.album.root),
             Some(ici),
-            &encore,
             suivi,
         )
     }
 
     /// Photos, polices et vignettes, puis `album.json`, puis l'état : une
     /// coupure laisse l'album d'avant entier ou le nouveau complet, et les
-    /// photos reçues ne se redemandent pas. `encore` dit si l'album peut
-    /// toujours s'écrire, et rend le lien d'aperçu d'ici, qui ne voyage pas.
-    #[allow(clippy::too_many_arguments)]
+    /// photos reçues ne se redemandent pas.
     fn poser(
         &self,
         id: &str,
-        version: Option<u64>,
+        version: Option<&VersionEnPlace>,
         dir: &Path,
         racine: &Path,
         ici: Option<&Local>,
-        encore: &dyn Fn() -> Res<Option<crate::model::Apercu>>,
         suivi: &Suivi,
     ) -> Res<Recu> {
-        let v = self.album(id, version)?;
+        let v = self.album(id, version.map(|t| t.version))?;
+        if version.is_some_and(|t| t.qui.saved_at != v.qui.saved_at) {
+            // Le compte a été recréé entre la question et la réponse.
+            return Err(Erreur::ChangePendant);
+        }
         let mut album = enveloppe::ouvrir(&v.envelope, id)?;
         // Tous les noms avant le premier octet : une réponse dangereuse ne
         // laisse rien derrière elle.
         for src in album.photos.keys() {
             verifier_nom(src)?;
         }
+        if album.photos.values().collect::<BTreeSet<_>>().len() > PHOTOS_MAX {
+            return Err(Erreur::ReponseDangereuse("trop de photos".into()));
+        }
         let empreinte = enveloppe::preparer(&album)?.empreinte;
-        // Une photo que l'album ne cite pas n'a rien à faire dans le dossier.
-        let citees = enveloppe::citees(&album);
-        album.photos.retain(|src, _| citees.contains(src));
         let mut recu = Recu {
             version: v.version,
             ..Recu::default()
@@ -635,20 +765,54 @@ impl Client<'_> {
         enveloppe::renommer(&mut album, &mut |s| noms.get(s).cloned());
         album.root = racine.to_string_lossy().into_owned();
         suivi.verifier()?;
-        recu.polices_absentes = polices(dir, &album);
-        // L'index garde les photos des deux albums tant que le nouveau n'est
-        // pas en place, et se resserre ensuite.
-        let mut les_deux = album.clone();
-        if let Some(i) = ici {
-            les_deux.spreads.extend(i.album.spreads.iter().cloned());
-        }
-        recu.sans_vignette = vignettes(dir, racine, &album, &les_deux)?;
+        recu.sans_vignette = vignettes(dir, racine, &album, suivi)?;
         suivi.verifier()?;
-        album.apercu = encore()?;
-        crate::build::write_album_json(dir, &album).map_err(local)?;
+        // Le plus long est fait, et rien de l'album d'ici n'a bougé. La suite
+        // est courte, ne s'arrête plus, et se défait si elle rate.
+        let la = ici.map(|i| encore(dir, i)).transpose()?;
+        if let Some(la) = &la {
+            mettre_de_cote(dir, &la.enveloppe.empreinte)?;
+        }
+        let faces = [crate::font::POLICE_TTF, crate::font::POLICE_OTF]
+            .map(|n| (n, fs::read(dir.join(n)).ok()));
+        let fin = || -> Res<Vec<String>> {
+            // L'index garde les photos des deux albums tant que le nouveau
+            // n'est pas en place, et se resserre ensuite.
+            let deux: Vec<&Album> = [&album]
+                .into_iter()
+                .chain(la.as_ref().map(|l| &l.album))
+                .collect();
+            indexer(dir, racine, &deux)?;
+            let absentes = polices(dir, &album);
+            // Poser une police a pu demander de lire toutes celles du système.
+            let la = ici.map(|i| encore(dir, i)).transpose()?;
+            let mut neuf = album.clone();
+            if let Some(la) = la {
+                // Ce qui ne voyage pas : le lien d'aperçu, et les réglages des
+                // photos que l'album ne montre pas.
+                neuf.apercu = la.album.apercu;
+                let montrees = enveloppe::montrees(&neuf);
+                for (src, r) in la.album.reglages {
+                    if !montrees.contains(&src) {
+                        neuf.reglages.entry(src).or_insert(r);
+                    }
+                }
+            }
+            crate::build::write_album_json(dir, &neuf).map_err(local)?;
+            Ok(absentes)
+        };
+        match fin() {
+            Ok(a) => recu.polices_absentes = a,
+            Err(e) => {
+                if ici.is_some() {
+                    remettre(dir, racine, &faces);
+                }
+                return Err(e);
+            }
+        }
         if ici.is_some() {
             // Un index trop large ne gêne rien : l'album, lui, est en place.
-            let _ = vignettes(dir, racine, &album, &album);
+            let _ = indexer(dir, racine, &[&album]);
         }
         self.noter(dir, id, (v.version, v.qui.saved_at), &empreinte)?;
         Ok(recu)
@@ -703,6 +867,7 @@ impl Client<'_> {
         }
         let sur = a_prendre.len();
         let mut faites = 0;
+        let mut budget = RECEPTION_MAX;
         for lot in a_prendre.chunks(LOT_ADRESSES) {
             let mut reste: Vec<&(String, String)> = lot.iter().collect();
             let mut derniere = Erreur::ServeurIndisponible;
@@ -734,13 +899,23 @@ impl Client<'_> {
                         });
                         !suivi.arret.load(Ordering::Relaxed)
                     };
+                    // Les tailles ne sont pas annoncées : chaque photo a pour
+                    // borne ce qui reste, sur le disque et de ce qu'un album
+                    // peut peser.
+                    let place =
+                        (self.libres)(racine).map_or(u64::MAX, |l| l.saturating_sub(MARGE_DISQUE));
+                    let max = PHOTO_MAX.min(budget).min(place);
+                    if place == 0 {
+                        return Err(Erreur::DisquePlein);
+                    }
                     let r = self
                         .transport
-                        .telecharger(&adresses[sha], &tmp, PHOTO_MAX, &avance);
+                        .telecharger(&adresses[sha], &tmp, max, &avance);
                     let bonne =
                         matches!(r, Ok(200)) && sha256_du_fichier(&tmp).ok().as_ref() == Some(sha);
                     if bonne {
                         let o = installer(racine, &tmp, nom, sha)?;
+                        budget = budget.saturating_sub(o);
                         recu.posees.push((nom.clone(), o));
                         faites += 1;
                         continue;
@@ -748,6 +923,7 @@ impl Client<'_> {
                     let _ = fs::remove_file(&tmp);
                     match r {
                         Err(Panne::Reseau(m)) => derniere = Erreur::HorsLigne(m),
+                        Err(Panne::TropLourd) if max == place => return Err(Erreur::DisquePlein),
                         Err(e) => return Err(panne(e)),
                         Ok(200) => derniere = Erreur::ReponseDangereuse("photo altérée".into()),
                         Ok(_) => derniere = Erreur::ServeurIndisponible,
@@ -792,6 +968,70 @@ fn en_place(t: &Tete) -> VersionEnPlace {
     VersionEnPlace {
         version: t.version,
         qui: t.qui.clone(),
+    }
+}
+
+/// La même version : son numéro et l'heure où le serveur l'a enregistrée.
+fn memes(a: &VersionEnPlace, b: &VersionEnPlace) -> bool {
+    a.version == b.version && a.qui.saved_at == b.qui.saved_at
+}
+
+/// L'album d'ici, s'il est toujours celui qu'on a lu au départ : la réception a
+/// pu durer, et ce qui a été tapé entre-temps ne se perd pas.
+fn encore(dir: &Path, ici: &Local) -> Res<Local> {
+    encore_ouvrable(dir)?;
+    let la = lire_local(dir)?;
+    if la.enveloppe.empreinte == ici.enveloppe.empreinte {
+        Ok(la)
+    } else {
+        Err(Erreur::ChangePendant)
+    }
+}
+
+/// Copie l'`album.json` d'ici sous le nom de son contenu, et ne garde que les
+/// [`COPIES_MAX`] dernières. Le nom est construit ici : aucun fichier de la
+/// personne n'a cette forme.
+fn mettre_de_cote(dir: &Path, empreinte: &str) -> Res<()> {
+    let nom = format!("{COPIE}{}.json", &empreinte[..12]);
+    let texte = fs::read_to_string(dir.join("album.json")).map_err(local)?;
+    crate::portable::ecrire_atomique(dir, &nom, &texte).map_err(local)?;
+    let mut autres: Vec<_> = fs::read_dir(dir)
+        .map_err(local)?
+        .flatten()
+        .filter(|e| {
+            let n = e.file_name();
+            let n = n.to_string_lossy();
+            *n != *nom
+                && n.strip_prefix(COPIE)
+                    .and_then(|n| n.strip_suffix(".json"))
+                    .is_some_and(|h| h.len() == 12 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+        })
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    autres.sort();
+    let trop = (autres.len() + 1).saturating_sub(COPIES_MAX);
+    for (_, p) in autres.into_iter().take(trop) {
+        let _ = fs::remove_file(p);
+    }
+    Ok(())
+}
+
+/// La fin d'une réception a raté : l'album d'ici est resté, sa police et son
+/// index reviennent.
+fn remettre(dir: &Path, racine: &Path, faces: &[(&str, Option<Vec<u8>>)]) {
+    for (nom, avant) in faces {
+        let p = dir.join(nom);
+        if fs::read(&p).ok() == *avant {
+            continue;
+        }
+        let _ = match avant {
+            Some(o) => fs::write(&p, o),
+            None => fs::remove_file(&p),
+        };
+    }
+    // Relu : c'est peut-être un changement de la personne qui a tout arrêté.
+    if let Ok(la) = lire_local(dir) {
+        let _ = indexer(dir, racine, &[&la.album]);
     }
 }
 
@@ -880,9 +1120,11 @@ fn nom_portable(src: &str) -> bool {
     })
 }
 
-/// Ce qui fait que deux noms désignent un seul fichier, sur un système au moins.
+/// Ce qui fait que deux noms désignent un seul fichier, sur un système au
+/// moins. Par la majuscule d'abord : `Maß` et `MASS` n'en font qu'un sur Mac.
 fn cle(nom: &str) -> String {
-    nom.nfc().collect::<String>().to_lowercase()
+    let grand = nom.nfd().collect::<String>().to_uppercase();
+    grand.to_lowercase().nfc().collect()
 }
 
 enum Sort {
@@ -1008,25 +1250,46 @@ fn installer(racine: &Path, tmp: &Path, nom: &str, sha: &str) -> Res<u64> {
 
 // --- Ce qu'un album reçu demande encore ---
 
-/// `thumbs.json` et ses vignettes : l'app n'ouvre pas un album sans lui.
-/// `index` : l'album dont l'index garde les photos.
-fn vignettes(dir: &Path, racine: &Path, album: &Album, index: &Album) -> Res<usize> {
+/// Les vignettes de ce que l'album montre. Rend le nombre de ratées.
+fn vignettes(dir: &Path, racine: &Path, album: &Album, suivi: &Suivi) -> Res<usize> {
     let cache = crate::thumb::ThumbCache::new(dir).map_err(local)?;
     let r = Racine::new(racine);
     let mut ratees = 0;
     for src in enveloppe::montrees(album) {
+        suivi.verifier()?;
         let faite = r.chemin(&src).ok().is_some_and(|p| {
             let o = crate::meta::read(&p).orientation;
             cache.get(&p, o).is_ok()
         });
         ratees += usize::from(!faite);
     }
-    let ecartees: Vec<crate::model::Discard> = fs::read_to_string(dir.join("curation.json"))
+    Ok(ratees)
+}
+
+/// `thumbs.json`, pour ce que ces albums montrent et ce qui est mis de côté :
+/// l'app n'ouvre pas un album sans lui.
+fn indexer(dir: &Path, racine: &Path, albums: &[&Album]) -> Res<()> {
+    let cache = crate::thumb::ThumbCache::new(dir).map_err(local)?;
+    let mut autres: Vec<crate::model::Discard> = fs::read_to_string(dir.join("curation.json"))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
-    crate::build::write_thumb_index(index, &ecartees, racine, &cache, dir).map_err(local)?;
-    Ok(ratees)
+    // La couverture peut montrer une photo qui n'est sur aucune page, et
+    // l'index ne regarde que les pages.
+    for a in albums {
+        autres.extend(
+            enveloppe::montrees(a)
+                .into_iter()
+                .map(|src| crate::model::Discard {
+                    src,
+                    reason: String::new(),
+                    kept: None,
+                    focal: crate::model::default_focal(),
+                }),
+        );
+    }
+    crate::build::write_thumb_index(albums[0], &autres, racine, &cache, dir).map_err(local)?;
+    Ok(())
 }
 
 /// Repose les polices que l'album nomme, depuis celles de l'app puis celles du
@@ -1037,19 +1300,7 @@ fn polices(dir: &Path, album: &Album) -> Vec<String> {
             .and_then(|d| crate::font::Face::parse(&d, 0).ok())
             .is_some_and(|f| f.postscript == p.postscript)
     };
-    let livre = album.police.iter().map(|p| (p, true));
-    let mut voulues: Vec<(crate::model::Police, bool)> = livre
-        .chain(album.police_titres.iter().map(|p| (p, false)))
-        .map(|(p, l)| (p.clone(), l))
-        .collect();
-    // Les objets et la quatrième : par le JSON, pour n'en oublier aucune.
-    if let Ok(mut v) = serde_json::to_value(album) {
-        if let Some(o) = v.as_object_mut() {
-            o.remove("police");
-            o.remove("police_titres");
-        }
-        chercher_polices(&v, &mut voulues);
-    }
+    let mut voulues = enveloppe::polices(album);
     voulues.retain(|(p, _)| !presente(p));
     voulues.dedup_by(|a, b| a.0 == b.0);
     if voulues.is_empty() {
@@ -1088,16 +1339,4 @@ fn polices(dir: &Path, album: &Album) -> Vec<String> {
         }
     }
     absentes.into_iter().collect()
-}
-
-fn chercher_polices(v: &serde_json::Value, dans: &mut Vec<(crate::model::Police, bool)>) {
-    if let Ok(p) = serde_json::from_value::<crate::model::Police>(v.clone()) {
-        dans.push((p, false));
-        return;
-    }
-    match v {
-        serde_json::Value::Array(l) => l.iter().for_each(|v| chercher_polices(v, dans)),
-        serde_json::Value::Object(o) => o.values().for_each(|v| chercher_polices(v, dans)),
-        _ => {}
-    }
 }
