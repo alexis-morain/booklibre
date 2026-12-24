@@ -3842,6 +3842,13 @@ kbd {
   white-space: pre-wrap;
 }
 
+.mini-fond {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+}
+
 .mini-fold {
   position: absolute;
   inset: 0;
@@ -7740,10 +7747,7 @@ html.iphone {
   right: 4%;
   top: 12%;
   max-height: 80%;
-  font-size: 4.2cqw;
-}
-.iphone-planches .texte-long .mini-text {
-  font-size: 1.9cqw;
+  font-size: var(--corps, 4.2cqw);
 }
 .iphone-planche-tags {
   display: flex;

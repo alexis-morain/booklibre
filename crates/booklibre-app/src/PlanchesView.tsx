@@ -625,12 +625,15 @@ export function MiniSpread({
   spread,
   onSombre,
   colleeMm = 0,
+  fonds = false,
 }: {
   album: Album;
   spread: Spread;
   /** La page collée dans la couverture, en millimètres depuis la gauche :
    *  zéro partout sauf sur la première planche chez qui relie page par page. */
   colleeMm?: number;
+  /** Peindre le fond de chaque page, et l'encre qui va avec. */
+  fonds?: boolean;
   /** Une vignette décodée dit si sa case est sombre. */
   onSombre: (cell: number, sombre: boolean) => void;
 }) {
@@ -661,6 +664,19 @@ export function MiniSpread({
       className="mini-spread"
       style={{ aspectRatio: `${geom.w} / ${geom.h}` }}
     >
+      {fonds &&
+        ([["left", spread.fond_gauche], ["right", spread.fond_droite]] as const).map(
+          ([cote, fond]) =>
+            fond &&
+            couleurValide(fond) && (
+              <span
+                key={cote}
+                className="mini-fond"
+                style={{ [cote]: 0, background: fond }}
+                aria-hidden="true"
+              />
+            ),
+        )}
       {spread.slots.map((slot, i) => {
         const r = rects[i];
         if (!r) return null;
@@ -684,7 +700,11 @@ export function MiniSpread({
       {/* Les planches de texte se lisent dans la grille : sans ça, la garde
           et le colophon y sont deux rectangles vides. */}
       {spread.text !== undefined && (
-        <span className="mini-text" aria-hidden="true">
+        <span
+          className="mini-text"
+          style={fonds && spread.fond_droite ? { color: encreSurFond(spread.fond_droite) } : undefined}
+          aria-hidden="true"
+        >
           {spread.text.trim() ? spread.text : "texte"}
         </span>
       )}

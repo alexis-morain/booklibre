@@ -7,7 +7,17 @@ import type { Album } from "./album";
 import fixture from "./geometrie.fixture.json";
 import { type Dump, setGeometrie } from "./geometrie";
 import { setLangue, t } from "./i18n";
-import { Absentes, Composition, Ecran, Formats, IphoneAlbum, Themes } from "./IphoneView";
+import { encreSurFond } from "./couleur";
+import {
+  Absentes,
+  Composition,
+  corpsDuTexte,
+  Ecran,
+  Formats,
+  IphoneAlbum,
+  sortiParLeHaut,
+  Themes,
+} from "./IphoneView";
 
 setGeometrie(fixture as unknown as Dump);
 beforeEach(() => setLangue("fr"));
@@ -124,10 +134,10 @@ describe("la fiche de l'album", () => {
       { template: "colophon", slots: [], text: "Composé avec Booklibre. ".repeat(8) },
     ],
   } as unknown as Album;
-  const fiche = (pages_simples: boolean) => {
+  const fiche = (pages_simples: boolean, a: Album = album) => {
     const html = renderToStaticMarkup(
       <IphoneAlbum
-        album={album}
+        album={a}
         dir="/nulle/part"
         secondes={null}
         profil={{ pages_simples }}
@@ -152,8 +162,32 @@ describe("la fiche de l'album", () => {
     expect(collees(fiche(false))).toBe(0);
   });
 
-  it("réduit le colophon, pas une courte page de texte", () => {
-    expect(fiche(true).match(/class="texte-long"/g)).toHaveLength(1);
+  it("réduit une page de texte jusqu'à ce qu'elle tienne, par ses lignes autant que par sa longueur", () => {
+    const carre = 0.5;
+    expect(corpsDuTexte("Corse", carre)).toBe(4.2);
+    expect(corpsDuTexte("Composé avec Booklibre. ".repeat(8), carre)).toBeLessThan(4.2);
+    // Soixante signes, mais douze lignes : la longueur seule ne le verrait pas.
+    expect(corpsDuTexte(Array(12).fill("Corse").join("\n"), carre)).toBeLessThan(2.5);
+    expect(corpsDuTexte("mot ".repeat(5000), carre)).toBe(0.6);
+  });
+
+  it("montre le fond de chaque page, et une encre qui s'y lit", () => {
+    expect(fiche(true)).not.toContain("mini-fond");
+    const [a, b, c, d] = album.spreads;
+    const html = fiche(true, {
+      ...album,
+      spreads: [a, { ...b, fond_gauche: "#1a2b3c" }, { ...c, fond_droite: "#101010" }, { ...d, fond_droite: "rouge" }],
+    });
+    expect(html.match(/class="mini-fond"/g)).toHaveLength(2);
+    expect(html).toContain("left:0;background:#1a2b3c");
+    expect(html).toContain("right:0;background:#101010");
+    expect(html).toContain(`color:${encreSurFond("#101010")}`);
+  });
+
+  it("ne répète un titre dans la barre que s'il est sorti par le haut", () => {
+    expect(sortiParLeHaut(false, -40, 800)).toBe(true);
+    expect(sortiParLeHaut(false, 900, 800)).toBe(false);
+    expect(sortiParLeHaut(true, 100, 800)).toBe(false);
   });
 
   it("ne promet pas de retouche que l'iPhone ne sait pas faire", () => {

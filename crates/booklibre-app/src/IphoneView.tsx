@@ -7,7 +7,7 @@
 // Les tailles sont en `rem` : sur iPhone, la racine suit la taille de texte
 // choisie dans Réglages (`styles.css`, `html.iphone`).
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { slotsFor, spreadGeometry, type Album } from "./album";
 import {
   accueilLister,
@@ -28,6 +28,7 @@ import {
 } from "./bridge";
 import { Couverture, ListeAlbums } from "./AccueilListe";
 import { t } from "./i18n";
+import { pagesDuLivre } from "./impression";
 import {
   faitsDeComposition,
   formatParTaille,
@@ -105,6 +106,12 @@ export function Retour({ vers, onRetour }: { vers: string; onRetour: () => void 
   );
 }
 
+/** Un titre encore sous l'écran (corps très grand, écran couché) n'est pas
+ *  « passé » : la barre ne le répète que s'il est parti par le haut. */
+export function sortiParLeHaut(visible: boolean, haut: number, ecran: number): boolean {
+  return !visible && haut < ecran / 2;
+}
+
 /** Le titre d'un écran qui en remplace un autre : il prend le focus, sans quoi
  *  VoiceOver resterait sur un bouton disparu. */
 function Titre({
@@ -112,7 +119,7 @@ function Titre({
   onVisible,
 }: {
   children: ReactNode;
-  /** Le titre entre dans le corps qui défile, ou en sort. */
+  /** Faux quand le titre est sorti du corps par le haut, vrai sinon. */
   onVisible?: (visible: boolean) => void;
 }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -120,7 +127,10 @@ function Titre({
   useEffect(() => {
     const el = ref.current;
     if (!el || !onVisible) return;
-    const io = new IntersectionObserver((es) => onVisible(es[es.length - 1].isIntersecting));
+    const io = new IntersectionObserver((es) => {
+      const e = es[es.length - 1];
+      onVisible(!sortiParLeHaut(e.isIntersecting, e.boundingClientRect.top, window.innerHeight));
+    });
     io.observe(el);
     return () => io.disconnect();
   }, [onVisible]);
@@ -717,7 +727,7 @@ export function IphoneAlbum({
           <p className="iphone-doux">
             {formatDe(album)}
             {" · "}
-            {t("iphone.pages", { n: album.spreads.length * 2 })}
+            {t("iphone.pages", { n: pagesDuLivre(album) })}
             {theme && (
               <>
                 <br />
@@ -756,12 +766,20 @@ export function IphoneAlbum({
             : t("iphone.planche", { n: i + 1 });
           const voir = aVoir[i] > 0 ? t("iphone.avoir", { n: aVoir[i] }) : null;
           return (
-            <li key={i} className={(s.text?.length ?? 0) > TEXTE_LONG ? "texte-long" : undefined}>
+            <li
+              key={i}
+              style={
+                s.text === undefined
+                  ? undefined
+                  : ({ "--corps": `${corpsDuTexte(s.text, geom.h / geom.w)}cqw` } as CSSProperties)
+              }
+            >
               <button onClick={() => onPlanche(i)} aria-label={voir ? `${nom}, ${voir}` : nom}>
                 <MiniSpread
                   album={album}
                   spread={s}
                   onSombre={RIEN}
+                  fonds
                   colleeMm={largeurCollee(i, profil, geom)}
                 />
                 {(s.caption || voir) && (
@@ -781,9 +799,22 @@ export function IphoneAlbum({
 
 const RIEN = () => {};
 
-/** Au-delà, une page de texte (le colophon) ne tient plus dans sa vignette au
- *  corps du faux-titre : elle se dessine entière, en petit. */
-const TEXTE_LONG = 80;
+/** Le corps d'une page de texte dans sa vignette, en centièmes de la largeur de
+ *  la planche : le plus grand, du faux-titre (4,2) au colophon, où elle tient
+ *  entière. Une estimation, en demi-cadratins : c'est un décor, la page se lit
+ *  dans la liseuse. `rapport` est la hauteur de la planche sur sa largeur ;
+ *  42 % et 80 % sont la boîte de `.iphone-planches .mini-text`. */
+export function corpsDuTexte(texte: string, rapport: number): number {
+  const lignes = texte.trim().split("\n");
+  const tient = (corps: number) => {
+    const parLigne = Math.max(1, Math.floor(42 / (0.55 * corps)));
+    const n = lignes.reduce((k, l) => k + Math.max(1, Math.ceil(l.length / parLigne)), 0);
+    return n * corps * 1.5 <= 80 * rapport;
+  };
+  let dixiemes = 42;
+  while (dixiemes > 6 && !tient(dixiemes / 10)) dixiemes--;
+  return dixiemes / 10;
+}
 
 /** Le nom court du format d'un album, ou sa taille. */
 const formatDe = (album: Album) => formatParTaille([album.trim_mm.w, album.trim_mm.h]);

@@ -2641,6 +2641,10 @@ export default function App() {
         }
         return;
       }
+      // Un clavier posé devant l'iPhone n'a aucune touche ici : ses écrans ne
+      // montrent ni planche ouverte ni photo choisie, et ⌫ ou G agiraient sur
+      // ce que personne ne voit. La liseuse écoute les siennes.
+      if (surIphone) return;
       if (cible && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(cible.tagName)) {
         // A focused field keeps its letters and its own editing chords,
         // native ⌘Z included; a few app chords still pass.

@@ -12,12 +12,12 @@ import type { Decoupe } from "./lecture";
 import { decoupeAvant, partDe } from "./lecture";
 import { barreEtat, orientationLibre } from "./bridge";
 import { t } from "./i18n";
+import { pagesDuLivre } from "./impression";
 import {
   ECHELLE_DOUBLE,
   ECHELLE_MAX,
   SANS_ZOOM,
   lieuVu,
-  numeroDePage,
   pagesVues,
   pasDuBalayage,
   rangDe,
@@ -538,7 +538,9 @@ export function Liseuse({
   };
 
   // ---- ce qui se dit -------------------------------------------------------
-  const total = numeroDePage({ planche: album.spreads.length - 1, cote: "droite" });
+  // Le compte du livre, celui de la fiche et de l'accueil : la dernière page
+  // imprimée est blanche et ne se feuillette pas.
+  const total = pagesDuLivre(album);
   // Debout comme couché, on compte des pages : deux unités pour un même livre
   // feraient deux longueurs.
   const [n, suivante] = pagesVues(lieu, debout);

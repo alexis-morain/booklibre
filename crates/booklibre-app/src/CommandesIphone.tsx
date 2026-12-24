@@ -51,7 +51,6 @@ export function CommandesIphoneVue({
         <div className="iphone-vide">
           <h2 className="iphone-accroche">{t("iphone.cmd.vide")}</h2>
           <p>{t("iphone.cmd.vide.texte")}</p>
-          <p className="iphone-doux">{t("iphone.cmd.vide.pdf")}</p>
           <button className="iphone-secondaire" onClick={onAlbums}>
             {t("iphone.cmd.albums")}
           </button>
