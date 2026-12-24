@@ -325,7 +325,7 @@ export type LigneAccueil = {
 
 /** Ce qu'une suppression emporte : des copies de photos, ou aucune quand un
  *  autre album y puise encore. */
-export type Effacement = { copies: number; octets: number };
+export type Effacement = { copies: number; octets: number; dedans: number };
 
 const fauxSupprimes = new Set<string>();
 
@@ -347,7 +347,7 @@ export async function accueilPremiere(id: string): Promise<ArrayBuffer> {
 
 export async function accueilEffacement(id: string): Promise<Effacement> {
   if (inTauri) return invoke<Effacement>("accueil_effacement", { id });
-  return { copies: 89, octets: 312_000_000 };
+  return { copies: 89, octets: 312_000_000, dedans: 0 };
 }
 
 /** Supprime l'album et ses copies de photos. Au harnais, la ligne seule. */
@@ -381,12 +381,19 @@ export async function arrivageAnnuler(): Promise<void> {
   await invoke("arrivage_annuler");
 }
 
-let barre: Promise<unknown> = Promise.resolve();
+let ecran: Promise<unknown> = Promise.resolve();
 /** Cache ou rend la barre d'état de l'iPhone. À la file : deux demandes
  *  rapprochées (la page qui démarre, puis le feuilletage) gardent leur ordre. */
 export function barreEtat(cachee: boolean): void {
   if (!inTauri || !surIphone) return;
-  barre = barre.then(() => invoke("barre_etat", { cachee })).catch(() => {});
+  ecran = ecran.then(() => invoke("barre_etat", { cachee })).catch(() => {});
+}
+
+/** Laisse tourner l'écran de l'iPhone, ou le ramène debout. L'app n'a qu'un
+ *  écran qui tourne : le feuilletage. Même file que la barre d'état. */
+export function orientationLibre(libre: boolean): void {
+  if (!inTauri || !surIphone) return;
+  ecran = ecran.then(() => invoke("orientation", { libre })).catch(() => {});
 }
 
 /** Efface les photos copiées d'un choix auquel on renonce avant de composer. */

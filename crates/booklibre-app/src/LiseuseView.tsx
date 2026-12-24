@@ -10,14 +10,15 @@ import type { Album } from "./album";
 import { chapitreDe, chapitres } from "./chapitres";
 import type { Decoupe } from "./lecture";
 import { decoupeAvant, partDe } from "./lecture";
-import { barreEtat } from "./bridge";
+import { barreEtat, orientationLibre } from "./bridge";
 import { t } from "./i18n";
+import { pagesDuLivre } from "./impression";
 import {
   ECHELLE_DOUBLE,
   ECHELLE_MAX,
   SANS_ZOOM,
   lieuVu,
-  numeroDePage,
+  pagesVues,
   pasDuBalayage,
   rangDe,
   rangSurLaRegle,
@@ -48,10 +49,11 @@ export function decrirePage(album: Album, lieu: Lieu, debout: boolean): string {
   if (lieu.planche < 0) return t("iphone.lire.couverture.nom", { titre: album.title });
   const g = spreadGeometry(album);
   const planche = album.spreads[lieu.planche];
+  const [n, suivante] = pagesVues(lieu, debout);
   const mots: string[] = [
-    debout
-      ? t("iphone.lire.page.nom", { n: numeroDePage(lieu) })
-      : t("iphone.lire.planche.nom", { n: lieu.planche + 1, total: album.spreads.length }),
+    suivante === undefined
+      ? t("iphone.lire.page.nom", { n })
+      : t("iphone.lire.pages.nom", { a: n, b: suivante }),
   ];
   const chapitre = chapitreDe(chapitres(album), lieu.planche);
   if (chapitre) mots.push(chapitre.titre);
@@ -150,7 +152,6 @@ export function Liseuse({
   erreur,
   onFermer,
   onLieu,
-  onRetoucher,
 }: {
   album: Album;
   /** La clé du rendu, `null` tant que le PDF se prépare. */
@@ -163,7 +164,6 @@ export function Liseuse({
   erreur?: ReactNode;
   onFermer: () => void;
   onLieu: (l: Lieu) => void;
-  onRetoucher: (planche: number) => void;
 }) {
   const [debout, setDebout] = useState(
     () => window.matchMedia("(orientation: portrait)").matches,
@@ -220,6 +220,13 @@ export function Liseuse({
     };
   }, []);
 
+  // Le seul écran qui tourne : sorti d'ici, par quelque bouton que ce soit,
+  // l'app revient debout.
+  useEffect(() => {
+    orientationLibre(true);
+    return () => orientationLibre(false);
+  }, []);
+
   // Couché, l'heure et la batterie tomberaient sur la page et le compteur.
   useEffect(() => {
     if (debout) return;
@@ -245,6 +252,9 @@ export function Liseuse({
   const peindre = useCallback(() => {
     const { pos, e, x, y } = valeurs.current;
     if (rail.current) rail.current.style.transform = `translate3d(${-pos}px,0,0)`;
+    // L'étiquette du chapitre et la page agrandie se partageraient la place :
+    // `data-zoom` efface l'étiquette le temps du zoom.
+    table.current?.toggleAttribute("data-zoom", e > 1.01);
     const feuille = rail.current?.querySelector<HTMLElement>("[data-courante]");
     if (feuille) {
       feuille.style.transform = e === 1 ? "" : `translate3d(${x}px,${y}px,0) scale(${e})`;
@@ -528,15 +538,18 @@ export function Liseuse({
   };
 
   // ---- ce qui se dit -------------------------------------------------------
-  const total = numeroDePage({ planche: album.spreads.length - 1, cote: "droite" });
+  // Le compte du livre, celui de la fiche et de l'accueil : la dernière page
+  // imprimée est blanche et ne se feuillette pas.
+  const total = pagesDuLivre(album);
+  // Debout comme couché, on compte des pages : deux unités pour un même livre
+  // feraient deux longueurs.
+  const [n, suivante] = pagesVues(lieu, debout);
   const ou =
     lieu.planche < 0
       ? t("iphone.lire.couverture")
-      : debout
-        ? t("iphone.lire.page", { n: numeroDePage(lieu), total })
-        : t("iphone.lire.planche", { n: lieu.planche + 1, total: album.spreads.length });
-  // Couché, le nombre se lit au-dessus de son total (3c).
-  const [nombre, ...surTotal] = ou.split(" ");
+      : suivante === undefined
+        ? t("iphone.lire.page", { n, total })
+        : t("iphone.lire.pages", { a: n, b: suivante, total });
   // VoiceOver part de l'endroit lu, pas d'un bouton disparu avec la fiche.
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => titre.current?.focus({ preventScroll: true }), []);
@@ -648,18 +661,22 @@ export function Liseuse({
             ou
           ) : (
             <>
-              <strong>{nombre}</strong> <span>{surTotal.join(" ")}</span>
+              {/* Couché, la colonne est étroite : les nombres au-dessus de leur
+                  total (3c), la phrase entière pour VoiceOver. */}
+              <span className="sr-seul">{ou}</span>
+              <strong aria-hidden="true">
+                {n}
+                {suivante !== undefined && (
+                  <>
+                    –<wbr />
+                    {suivante}
+                  </>
+                )}
+              </strong>
+              <span aria-hidden="true">{t("iphone.lire.surtotal", { total })}</span>
             </>
           )}
         </h1>
-        {debout && (
-          <button
-            className="iphone-nav-bouton"
-            onClick={() => onRetoucher(lieu.planche)}
-          >
-            {t("iphone.lire.retoucher")}
-          </button>
-        )}
       </header>
       {erreur}
       <div

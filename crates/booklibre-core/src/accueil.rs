@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
@@ -96,19 +97,24 @@ pub struct Effacement {
     pub copies: usize,
     /// Ce que la suppression rend, album et copies compris.
     pub octets: u64,
+    /// Les autres albums rangés dans son dossier : au-dessus de zéro, la
+    /// suppression est refusée.
+    pub dedans: usize,
 }
 
-/// Mesure ce que [`crate::arrivage::supprimer`] effacerait, sans rien ôter.
-pub fn effacement(base: &Path, albums: &Path, album: &Path) -> Effacement {
+/// Mesure ce que [`crate::arrivage::supprimer`] effacerait, sans rien ôter. Un
+/// sous-dossier illisible est une erreur : il peut cacher un autre album.
+pub fn effacement(base: &Path, albums: &Path, album: &Path) -> io::Result<Effacement> {
     let copies = crate::arrivage::copies_de(base, albums, album);
     let des_copies = copies
         .map(|d| crate::arrivage::copies_rangees(&d))
         .unwrap_or_default();
     let poids = |f: &std::path::PathBuf| fs::metadata(f).map_or(0, |m| m.len());
-    Effacement {
+    Ok(Effacement {
         copies: des_copies.len(),
         octets: peser(album) + des_copies.iter().map(poids).sum::<u64>(),
-    }
+        dedans: crate::arrivage::albums_dedans(album)?,
+    })
 }
 
 /// Tous les octets d'un dossier.
@@ -169,11 +175,11 @@ mod tests {
         assert_eq!(fs::read(albums.join("bon/album.json")).unwrap(), avant);
         assert_eq!(fs::read_dir(albums.join("bon")).unwrap().count(), 1);
 
-        let e = effacement(&base.join("Photos"), &albums, &albums.join("bon"));
+        let e = effacement(&base.join("Photos"), &albums, &albums.join("bon")).unwrap();
         // L'album illisible ne dit pas où sont ses photos : les copies restent.
         assert_eq!(e.copies, 0);
         fs::remove_dir_all(albums.join("casse")).unwrap();
-        let e = effacement(&base.join("Photos"), &albums, &albums.join("bon"));
+        let e = effacement(&base.join("Photos"), &albums, &albums.join("bon")).unwrap();
         assert_eq!(e.copies, 2);
         assert_eq!(e.octets, avant.len() as u64 + 20);
         let _ = fs::remove_dir_all(&base);
