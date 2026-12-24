@@ -30,7 +30,9 @@ pub const TEMPLATE: &str = "colophon";
 /// Quieter than a text page (11 pt): this is the page nobody has to read.
 pub const SIZE_PT: f64 = 8.5;
 pub const LEADING_MM: f64 = 4.6;
-/// Ce que le bloc garde de blanc jusqu'au bord de coupe, sur tous les côtés.
+/// Ce que le bloc garde de blanc jusqu'aux trois bords de coupe : en haut, en
+/// bas et à droite. À gauche c'est le pli, et il garde la marge d'une page de
+/// texte ([`crate::pdf::colophon_anchor`]).
 pub const MARGE_COUPE_MM: f64 = 10.0;
 
 /// Où le bloc se pose : sa première ligne de base, et l'échelle de son corps.
