@@ -24,7 +24,7 @@ describe("l'orientation de l'iPhone", () => {
   beforeAll(() => {
     vi.resetModules();
     vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
-    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_5)" });
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_5)", language: "fr-FR" });
   });
   afterAll(() => vi.unstubAllGlobals());
 
