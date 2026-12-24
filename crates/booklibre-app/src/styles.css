@@ -7769,6 +7769,7 @@ html.iphone .app-main {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  container-type: inline-size;
   background: var(--liseuse-table);
   color: var(--ink);
   font-size: 1rem;
@@ -7952,11 +7953,12 @@ html.iphone .app-main {
   pointer-events: auto;
 }
 .couchee .liseuse-ou {
-  max-width: 3.6rem;
+  white-space: nowrap;
   /* La barre déborde de 12 px pour l'icône de Fermer, pas pour le numéro. */
   margin-right: 12px;
   padding: 12px 0 0;
-  font-size: 0.88rem;
+  /* La colonne s'arrête à 84 px, le numéro aussi. */
+  font-size: min(0.88rem, 22px);
   font-weight: 400;
   line-height: 1.25;
   text-align: right;
@@ -8328,8 +8330,17 @@ html.iphone .app-main {
   color: var(--ink-muted);
 }
 
-/* AX1 : l'album d'honneur passe à la verticale, les vignettes s'effacent. */
+/* AX1 : l'album d'honneur passe à la verticale, les vignettes s'effacent ; dans
+   le feuilletage debout, le numéro de page descend sous les deux boutons. */
 @container (max-width: 15.8rem) {
+  .liseuse-haut {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+  }
+  .liseuse-haut > .liseuse-ou {
+    grid-area: 2 / 1 / auto / -1;
+    font-size: min(1rem, 9cqw);
+  }
   .iphone-rang.honneur .iphone-rang-ouvrir {
     flex-direction: column;
     align-items: flex-start;
