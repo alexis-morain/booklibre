@@ -279,12 +279,9 @@ pub struct Bloc {
 }
 
 /// Ce que le bloc pèse, en lignes de récit : le titre en vaut deux.
-pub fn poids(b: &Bloc, mesure: &dyn Fn(&str, f64) -> f64) -> usize {
-    let lignes = |t: &str, pt| {
-        crate::scene::replier(t, LARGEUR_RECIT_MM, pt, mesure)
-            .0
-            .len()
-    };
+pub fn poids(g: &SpreadGeometry, b: &Bloc, mesure: &dyn Fn(&str, f64) -> f64) -> usize {
+    let (_, _, w) = colonne(g);
+    let lignes = |t: &str, pt| crate::scene::replier(t, w, pt, mesure).0.len();
     2 * lignes(&b.titre, TITRE_PT).max(1)
         + usize::from(b.mention.is_some())
         + b.recit.as_deref().map_or(0, |r| lignes(r, TAILLE_RECIT_PT))
@@ -371,6 +368,7 @@ impl Resume {
     /// Le résumé d'une étape au moment où on la compose : ce que son texte pèse
     /// est mesuré ici, où il se place est dit par l'appelant.
     pub fn neuf(
+        g: &SpreadGeometry,
         nom: &str,
         recit: Option<&str>,
         emojis: usize,
@@ -382,7 +380,7 @@ impl Resume {
             placement,
             signes: recit.map_or(0, |r| r.chars().count()),
             lignes: recit.map_or(0, |r| {
-                crate::scene::replier(r, LARGEUR_RECIT_MM, TAILLE_RECIT_PT, mesure)
+                crate::scene::replier(r, colonne(g).2, TAILLE_RECIT_PT, mesure)
                     .0
                     .len()
             }),
@@ -533,19 +531,21 @@ pub fn capacite(g: &SpreadGeometry) -> usize {
     lignes_par_page(g, 0.0)
 }
 
-fn poids_page(p: &[Texte], mesure: &dyn Fn(&str, f64) -> f64) -> usize {
-    p.iter().map(|t| poids(&t.bloc, mesure)).sum()
+fn poids_page(g: &SpreadGeometry, p: &[Texte], mesure: &dyn Fn(&str, f64) -> f64) -> usize {
+    p.iter().map(|t| poids(g, &t.bloc, mesure)).sum()
 }
 
 /// L'abscisse du texte de la page de gauche, celle de la page de droite, et sa
-/// largeur.
+/// largeur. Centrée dans sa page, sauf si le pli est trop près
+/// ([`pdf::MARGE_PLI_MM`]) : elle s'en écarte alors, vers l'extérieur.
 fn colonne(g: &SpreadGeometry) -> (f64, f64, f64) {
     let gauche = pdf::page_box(false, g);
     let droite = pdf::page_box(true, g);
+    let pli = g.media_w / 2.0;
     let w = LARGEUR_RECIT_MM.min(gauche.w - 10.0);
     (
-        gauche.x + (gauche.w - w) / 2.0,
-        droite.x + (droite.w - w) / 2.0,
+        (gauche.x + (gauche.w - w) / 2.0).min(pli - pdf::MARGE_PLI_MM - w),
+        (droite.x + (droite.w - w) / 2.0).max(pli + pdf::MARGE_PLI_MM),
         w,
     )
 }
@@ -720,7 +720,7 @@ impl Flux {
         sp: &mut Vec<Spread>,
     ) {
         let cap = capacite(g);
-        let w = poids(&bloc, mesure);
+        let w = poids(g, &bloc, mesure);
         let texte = |bloc: Bloc| Texte {
             bloc,
             rang,
@@ -728,7 +728,7 @@ impl Flux {
             carte: None,
         };
         if w <= cap {
-            if w + poids_page(&self.courante, mesure) > cap {
+            if w + poids_page(g, &self.courante, mesure) > cap {
                 self.fermer(g, mesure, resumes, sp);
             }
             self.courante.push(texte(bloc));
@@ -737,14 +737,14 @@ impl Flux {
         // Plus qu'une page : il commence la sienne.
         self.fermer(g, mesure, resumes, sp);
         let recit = bloc.recit.clone().unwrap_or_default();
-        let (lignes, _) = crate::scene::replier(&recit, LARGEUR_RECIT_MM, TAILLE_RECIT_PT, mesure);
+        let (lignes, _) = crate::scene::replier(&recit, colonne(g).2, TAILLE_RECIT_PT, mesure);
         let tete = Bloc {
             titre: bloc.titre.clone(),
             mention: bloc.mention.clone(),
             recit: None,
         };
         let n1 = cap
-            .saturating_sub(poids(&tete, mesure))
+            .saturating_sub(poids(g, &tete, mesure))
             .max(1)
             .min(lignes.len());
         let (a, b) = lignes.split_at(n1);
@@ -828,7 +828,8 @@ impl Flux {
         let mut essais = Vec::new();
         // Une carte prend sa page entière : les photos sont à droite, jamais
         // dessous.
-        if est_carte(&textes).is_none() && poids_page(&textes, mesure) <= lignes_pour_etre_court(&g)
+        if est_carte(&textes).is_none()
+            && poids_page(&g, &textes, mesure) <= lignes_pour_etre_court(&g)
         {
             let (_, h, _) = empiler(mesure, &blocs, xg, w, 0.0);
             essais.push(TexteOuvert::Tete((h + 8.0).ceil() as u32));

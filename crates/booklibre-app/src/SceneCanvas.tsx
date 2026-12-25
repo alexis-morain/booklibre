@@ -19,8 +19,6 @@
 
 import { useEffect, useRef } from "react";
 import {
-  CAPTION_SIZE_MM,
-  PHOTO_CAPTION_SIZE_MM,
   cropWindow,
   Rect,
   SpreadGeometry,
@@ -239,13 +237,13 @@ export function peindre(
           ligneMm: role.at.y,
           basCaseMm: cas ? cas.y + cas.h : -Infinity,
           mm,
-          corpsPx: corps(PHOTO_CAPTION_SIZE_MM, PLANCHER_LEGENDE),
+          corpsPx: corps(role.sizeMm, PLANCHER_LEGENDE),
         });
         texte(
           role.text,
           role.at.x,
           lignePx / mm,
-          PHOTO_CAPTION_SIZE_MM,
+          role.sizeMm,
           PLANCHER_LEGENDE,
           encreFond(role.at.x, ENCRE_LEGENDE, c.inkSoft),
         );
@@ -259,7 +257,7 @@ export function peindre(
           role.text,
           role.at.x,
           role.at.y,
-          CAPTION_SIZE_MM,
+          role.sizeMm,
           0,
           encreFond(role.at.x, ENCRE_LEGENDE, c.ink),
           undefined,

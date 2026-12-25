@@ -96,6 +96,43 @@ impl Object {
         }
     }
 
+    /// Ce qui reste jusqu'à la coupe aux lignes d'un bloc libre qui déborde de
+    /// sa boîte, angle compris. Infini pour tout autre objet, et pour un texte
+    /// qui tient : sa boîte dit déjà tout. `mesure` est celle de sa face.
+    pub fn debord_to_trim(&self, g: &SpreadGeometry, mesure: &dyn Fn(&str, f64) -> f64) -> f64 {
+        let Role::FreeText {
+            at,
+            lines,
+            overflow,
+            trop_large,
+            ..
+        } = &self.role
+        else {
+            return f64::INFINITY;
+        };
+        if !overflow && !trop_large {
+            return f64::INFINITY;
+        }
+        let pivot = centre(&self.rect);
+        lines
+            .iter()
+            .filter(|l| !l.text.trim().is_empty())
+            .map(|l| {
+                let corps = l.size_pt / (72.0 / 25.4);
+                let mut r = Rect {
+                    x: at.x + l.dx_mm,
+                    y: at.y - l.dy_mm - corps * 0.3,
+                    w: mesure(&l.text, l.size_pt),
+                    h: corps * 1.3,
+                };
+                let c = tourner(centre(&r), pivot, self.angle);
+                r.x = c.x - r.w / 2.0;
+                r.y = c.y - r.h / 2.0;
+                distance_to_trim(&r, self.angle, g)
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
     /// The four corners of the object, rotation included: bottom-left,
     /// bottom-right, top-right, top-left before the angle is applied.
     pub fn corners(&self) -> [Point; 4] {
@@ -472,13 +509,20 @@ pub enum Role {
     /// The caption printed under one photo. `at` is the baseline: a set line
     /// is placed by where it sits, not by the box its ink happens to cover,
     /// and neither derives from the other without re-encoding the convention.
+    /// `size_pt` is the nominal size unless the line had to shrink to stay
+    /// clear of the fold ([`pdf::caption_pose`]).
     PhotoCaption {
         cell: usize,
         text: String,
         at: Point,
+        size_pt: f64,
     },
     /// The chapter caption of the spread, at its baseline.
-    ChapterCaption { text: String, at: Point },
+    ChapterCaption {
+        text: String,
+        at: Point,
+        size_pt: f64,
+    },
     /// A block of set text: the half-title, a text page, the colophon. The
     /// three used to be three special cases in every renderer; here they are
     /// one role whose lines are already laid out, each `dy_mm` below `at`.
@@ -781,19 +825,20 @@ impl Scene {
             };
             let text = &text;
             let baseline = rect.y - pdf::PHOTO_CAPTION_DROP_MM;
-            let at = Point {
-                x: rect.x,
-                y: baseline,
-            };
+            let corps = pdf::PHOTO_CAPTION_SIZE_PT;
+            let (x, echelle) = pdf::caption_pose(rect.x, mesure(text, corps), rect.x + rect.w, g);
+            let at = Point { x, y: baseline };
+            let size_pt = corps * echelle;
             objects.push(Object {
                 angle: 0.0,
-                rect: ink_box(at.x, at.y, text, pdf::PHOTO_CAPTION_SIZE_PT, mesure),
+                rect: ink_box(at.x, at.y, text, size_pt, mesure),
 
                 reading,
                 role: Role::PhotoCaption {
                     cell,
                     text: text.clone(),
                     at,
+                    size_pt,
                 },
             });
             reading += 1;
@@ -808,20 +853,42 @@ impl Scene {
 
         if let Some(text) = &spread.caption {
             let at = pdf::caption_anchor(&spread.template, &emprises, g);
+            let mesure = mesure_titres.unwrap_or(mesure);
+            let corps = pdf::SPREAD_CAPTION_SIZE_PT;
+            let (x, echelle) = pdf::caption_pose(at.x, mesure(text, corps), f64::INFINITY, g);
+            let size_pt = corps * echelle;
+            let mut at = Point { x, ..at };
+            let mut rect = ink_box(at.x, at.y, text, size_pt, mesure);
+            // Page de droite, son début recule vers la légende d'une photo posée
+            // sur la même ligne : elle passe dessous si la place y est libre.
+            let touche = |r: &Rect| {
+                objects
+                    .iter()
+                    .filter(|o| pdf::overlaps(&o.rect, r))
+                    .map(|o| o.rect.y)
+                    .reduce(f64::min)
+            };
+            if let Some(bas) = touche(&rect).filter(|_| at.x > g.media_w / 2.0) {
+                let descente = rect.y + rect.h - bas + 0.1;
+                let dessous = Rect {
+                    y: rect.y - descente,
+                    ..rect
+                };
+                if at.y - descente >= g.bleed + g.margin * pdf::CAPTION_SAFE
+                    && touche(&dessous).is_none()
+                {
+                    at.y -= descente;
+                    rect = dessous;
+                }
+            }
             objects.push(Object {
                 angle: 0.0,
-                rect: ink_box(
-                    at.x,
-                    at.y,
-                    text,
-                    pdf::SPREAD_CAPTION_SIZE_PT,
-                    mesure_titres.unwrap_or(mesure),
-                ),
-
+                rect,
                 reading,
                 role: Role::ChapterCaption {
                     text: text.clone(),
                     at,
+                    size_pt,
                 },
             });
             reading += 1;
@@ -918,11 +985,6 @@ fn text_block(
         (at, lines)
     } else {
         let colophon = spread.template == crate::colophon::TEMPLATE;
-        let at = if colophon {
-            pdf::colophon_anchor(g)
-        } else {
-            pdf::text_anchor(g)
-        };
         let (size_pt, leading) = if colophon {
             (crate::colophon::SIZE_PT, crate::colophon::LEADING_MM)
         } else {
@@ -930,7 +992,7 @@ fn text_block(
         };
         // An empty line prints nothing and still takes its turn: the blank
         // line of a stored text is spacing, and the index is what spaces it.
-        let lines = text
+        let mut lines = text
             .lines()
             .enumerate()
             .filter(|(_, l)| !l.is_empty())
@@ -941,6 +1003,17 @@ fn text_block(
                 dx_mm: 0.0,
             })
             .collect::<Vec<_>>();
+        let large = lines.iter().map(|l| mesure(&l.text, size_pt));
+        let (at, echelle) = crate::colophon::pose(
+            g,
+            colophon,
+            lines.last().map_or(0.0, |l| l.dy_mm),
+            large.fold(0.0, f64::max),
+        );
+        for l in &mut lines {
+            l.size_pt *= echelle;
+            l.dy_mm *= echelle;
+        }
         (at, lines)
     };
 
@@ -1203,16 +1276,8 @@ mod tests {
     /// Not close — equal.
     #[test]
     fn les_rectangles_de_la_scene_sont_ceux_du_moteur() {
-        let formats: [(f64, f64); 6] = [
-            (210.0, 210.0),
-            (300.0, 300.0),
-            (280.0, 210.0),
-            (297.0, 210.0),
-            (200.0, 250.0),
-            (210.0, 297.0),
-        ];
         let mut compares = 0usize;
-        for (w, h) in formats {
+        for &(_, w, h, _) in crate::format::FORMATS {
             let mut a = Album::new("t", std::path::Path::new("."), Size { w, h });
             a.bleed_mm = 3.0;
             let g = pdf::geometry(&a);
@@ -1368,6 +1433,319 @@ mod tests {
             legendes_de(&Scene::of(&s, &g)),
             [(0, "la plage".to_string())]
         );
+    }
+
+    /// **Aucune légende n'a d'encre à moins de 10 mm du pli, ni sous le
+    /// massicot à gauche ou à droite** : tous les
+    /// gabarits, à tous leurs comptes de photos, dans les 11 formats et les
+    /// faces des thèmes. Celles qui n'y touchaient pas ne bougent pas d'un
+    /// point, et aucune n'en recouvre une autre, ni une photo, qu'elle ne
+    /// recouvrait pas déjà. Reste `SUR_UNE_LIGNE` : la légende de planche y
+    /// partage la ligne basse d'une légende de photo, sans place dessous. Un nom
+    /// de quelques lettres y passait avant elle, tout autre la recouvrait déjà.
+    /// Même chose à gauche sous une photo à fond perdu : seul y passait un nom
+    /// déjà rogné par la coupe.
+    #[test]
+    fn une_legende_reste_loin_du_pli_et_de_la_coupe() {
+        const SUR_UNE_LIGNE: [(&str, usize); 6] = [
+            ("g_p_1x1c", 2),
+            ("g_p_1x1l", 2),
+            ("g_p_1x1q", 2),
+            ("g_v_p_b8", 1),
+            ("trio_verso", 3),
+            ("trio_portrait_verso", 3),
+        ];
+        let faces = crate::theme::faces_des_tests();
+        let gabarits: Vec<(&str, usize)> = offered()
+            .into_iter()
+            .chain(gabarit::CARNETS_D_ESSAI.iter().map(|n| (*n, 4)))
+            .collect();
+        let courte = "Calvi";
+        let longue = "Le port de Calvi au petit matin, quand les pêcheurs rentrent et \
+                      que la citadelle est encore dans l'ombre, 27 octobre 2013";
+        let croise = |a: &Rect, b: &Rect| {
+            a.x + 1e-6 < b.x + b.w
+                && b.x + 1e-6 < a.x + a.w
+                && a.y + 1e-6 < b.y + b.h
+                && b.y + 1e-6 < a.y + a.h
+        };
+        let mut fautes = Vec::new();
+        for (nom, w, h, _) in crate::format::FORMATS {
+            let trim = crate::model::Size { w: *w, h: *h };
+            let g = pdf::geometry(&Album::new("t", std::path::Path::new("/p"), trim));
+            let pli = g.media_w / 2.0;
+            let retrait = pdf::caption_marge(pdf::CAPTION_RETRAIT, &g);
+            for (face, police) in &faces {
+                let mesure = |s: &str, pt: f64| police.largeur_mm(s, pt);
+                for (gab, capacite) in &gabarits {
+                    for (n, texte) in (0..=*capacite).flat_map(|n| [(n, courte), (n, longue)]) {
+                        let mut s = spread(gab, n);
+                        s.caption = Some(texte.into());
+                        for c in &mut s.slots {
+                            c.caption = Some(texte.into());
+                        }
+                        let scene = Scene::of_avec(&s, &g, &mesure, &|_| None);
+                        let cases = pdf::cases_for(gab, n, &g);
+                        let photos: Vec<Rect> = cases.iter().map(gabarit::Case::emprise).collect();
+                        // L'encre d'avant la règle, et celle d'aujourd'hui.
+                        let encres: Vec<(Rect, Rect)> = scene
+                            .objects
+                            .iter()
+                            .filter_map(|o| {
+                                let (x, y, pt) = match &o.role {
+                                    Role::PhotoCaption { cell, at, .. } => {
+                                        (photos[*cell].x, at.y, pdf::PHOTO_CAPTION_SIZE_PT)
+                                    }
+                                    Role::ChapterCaption { at, .. } => {
+                                        let x = if at.x < pli {
+                                            at.x
+                                        } else {
+                                            pli + g.gutter / 2.0
+                                        };
+                                        (x, at.y, pdf::SPREAD_CAPTION_SIZE_PT)
+                                    }
+                                    _ => return None,
+                                };
+                                Some((ink_box(x, y, texte, pt, &mesure), o.rect))
+                            })
+                            .collect();
+                        let ou = format!("{nom} {face} {gab}/{n} « {} »", &texte[..5]);
+                        for (i, (avant, apres)) in encres.iter().enumerate() {
+                            let loin = |r: &Rect| {
+                                (r.x >= pli + 10.0 - 1e-6 || r.x + r.w <= pli - 10.0 + 1e-6)
+                                    && r.x >= retrait - 1e-6
+                                    && r.x + r.w <= g.media_w - retrait + 1e-6
+                            };
+                            if !loin(apres) {
+                                fautes.push(format!(
+                                    "{ou} : de {:.1} à {:.1} mm du pli, {:.1} et {:.1} mm de la coupe",
+                                    apres.x - pli,
+                                    apres.x + apres.w - pli,
+                                    apres.x - g.bleed,
+                                    g.media_w - g.bleed - apres.x - apres.w
+                                ));
+                            }
+                            if loin(avant) && (avant.x != apres.x || avant.w != apres.w) {
+                                fautes.push(format!("{ou} : a bougé sans raison"));
+                            }
+                            if photos.iter().any(|p| croise(apres, p) && !croise(avant, p)) {
+                                fautes.push(format!("{ou} : passe sur une photo"));
+                            }
+                            for (avant2, apres2) in &encres[i + 1..] {
+                                if croise(apres, apres2)
+                                    && !croise(avant, avant2)
+                                    && avant.x.min(avant2.x) >= g.bleed
+                                    && !SUR_UNE_LIGNE.contains(&(*gab, n))
+                                {
+                                    fautes.push(format!("{ou} : passe sur une légende"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            fautes.is_empty(),
+            "{} fautes\n{}",
+            fautes.len(),
+            fautes[..fautes.len().min(40)].join("\n")
+        );
+    }
+
+    /// **La légende de planche garde les 10 mm de l'imprimeur**, en bas et sur le
+    /// côté ; sur un grand format, la marge en donne plus sur le côté. Quand une
+    /// photo occupe cette hauteur-là, elle reprend l'ancienne sur la même page
+    /// plutôt que de passer sur la photo ou de changer de page.
+    #[test]
+    fn la_legende_de_planche_est_a_dix_millimetres_de_la_coupe() {
+        let format = |nom: &str| {
+            let f = crate::format::FORMATS.iter().find(|f| f.0 == nom).unwrap();
+            let trim = crate::model::Size { w: f.1, h: f.2 };
+            pdf::geometry(&Album::new("t", std::path::Path::new("/p"), trim))
+        };
+        let de_la_coupe = |rects: &[Rect], g: &SpreadGeometry| {
+            let at = pdf::caption_anchor_free(rects, g).expect("une place libre");
+            (
+                ((at.x - g.bleed) * 100.0).round() / 100.0,
+                ((at.y - g.bleed) * 100.0).round() / 100.0,
+            )
+        };
+        let g = format("carre-21");
+        assert_eq!(de_la_coupe(&[], &g), (10.0, 10.0));
+        assert_eq!(de_la_coupe(&[], &format("carre-29")), (11.17, 10.0));
+        // Une photo à 11 mm du bas de la page de gauche.
+        let photo = Rect {
+            x: g.bleed + g.margin,
+            y: g.bleed + 11.0,
+            w: 180.0,
+            h: 180.0,
+        };
+        assert_eq!(de_la_coupe(&[photo], &g), (10.0, 7.0));
+    }
+
+    /// **À 10 mm de la coupe, aucune légende de planche ne passe sur une photo
+    /// qu'elle ne touchait pas à 7** : tous les gabarits, à tous leurs comptes de
+    /// photos, dans les 11 formats et les faces des thèmes.
+    #[test]
+    fn la_legende_de_planche_ne_monte_sur_aucune_photo() {
+        // L'ancre d'avant, gardée ici pour comparer.
+        let ancre_avant = |gab: &str, rects: &[Rect], g: &SpreadGeometry| {
+            let (gauche, droite) = (g.bleed + g.margin * 0.57, g.media_w / 2.0 + 10.0);
+            let (bas, haut) = (
+                g.bleed + g.margin * 0.5,
+                g.media_h - g.bleed - g.margin * 0.75,
+            );
+            let spec = gabarit::spec(gab);
+            let declaree = spec.map_or(0.0, |s| s.legende);
+            if declaree > 0.0 && !spec.is_some_and(|s| s.en_tete) && !rects.is_empty() {
+                let x = if rects.iter().all(|r| r.x >= g.media_w / 2.0) {
+                    droite
+                } else {
+                    gauche
+                };
+                let pied = rects.iter().map(|r| r.y).fold(f64::INFINITY, f64::min);
+                return (x, pied - pdf::PHOTO_CAPTION_DROP_MM);
+            }
+            let corps = pdf::CAPTION_SIZE_PT * 25.4 / 72.0;
+            let libre = |&(x, y): &(f64, f64)| {
+                let boite = Rect {
+                    x,
+                    y: y - corps * 0.3,
+                    w: g.margin * 3.5,
+                    h: corps * 1.35,
+                };
+                declaree < 0.0 || rects.iter().all(|r| !pdf::overlaps(r, &boite))
+            };
+            [(gauche, bas), (droite, bas), (gauche, haut), (droite, haut)]
+                .into_iter()
+                .find(libre)
+                .unwrap_or((gauche, bas))
+        };
+        let gabarits: Vec<(&str, usize)> = offered()
+            .into_iter()
+            .chain(gabarit::CARNETS_D_ESSAI.iter().map(|n| (*n, 4)))
+            .collect();
+        let mut fautes = Vec::new();
+        for (nom, w, h, _) in crate::format::FORMATS {
+            let trim = crate::model::Size { w: *w, h: *h };
+            let g = pdf::geometry(&Album::new("t", std::path::Path::new("/p"), trim));
+            let pli = g.media_w / 2.0;
+            for (face, police) in &crate::theme::faces_des_tests() {
+                let mesure = |s: &str, pt: f64| police.largeur_mm(s, pt);
+                for (gab, capacite) in &gabarits {
+                    for (n, texte) in (0..=*capacite).flat_map(|n| {
+                        [
+                            (n, "Calvi"),
+                            (n, "Corse, le cap et les villages, octobre 2013"),
+                        ]
+                    }) {
+                        let photos: Vec<Rect> = pdf::cases_for(gab, n, &g)
+                            .iter()
+                            .map(gabarit::Case::emprise)
+                            .collect();
+                        let mut s = spread(gab, n);
+                        s.caption = Some(texte.into());
+                        let scene = Scene::of_avec(&s, &g, &mesure, &|_| None);
+                        let apres = scene
+                            .objects
+                            .iter()
+                            .find(|o| matches!(o.role, Role::ChapterCaption { .. }))
+                            .expect("une légende de planche")
+                            .rect;
+                        let (x, y) = ancre_avant(gab, &photos, &g);
+                        let bord = if x < pli {
+                            pli - 10.0
+                        } else {
+                            g.media_w - g.bleed - g.margin * 0.57
+                        };
+                        let corps = pdf::SPREAD_CAPTION_SIZE_PT;
+                        let echelle = ((bord - x) / mesure(texte, corps)).min(1.0);
+                        let avant = ink_box(x, y, texte, corps * echelle, &mesure);
+                        if photos
+                            .iter()
+                            .any(|p| pdf::overlaps(p, &apres) && !pdf::overlaps(p, &avant))
+                        {
+                            fautes.push(format!("{nom} {face} {gab}/{n} « {} »", &texte[..5]));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            fautes.is_empty(),
+            "{} légendes passent sur une photo\n{}",
+            fautes.len(),
+            fautes[..fautes.len().min(40)].join("\n")
+        );
+    }
+
+    /// **Un texte ne commence jamais à moins de 10 mm du pli** : page de texte
+    /// et page de garde, dans tous les formats et toutes les faces, avec des
+    /// lignes taillées pour l'ancienne largeur (les albums déjà composés), une
+    /// ligne sans fin et une page trop longue. Rien ne sort de la page pour
+    /// autant, et un texte qui tient garde son corps.
+    #[test]
+    fn un_texte_reste_a_dix_millimetres_du_pli_et_dans_la_page() {
+        let mut fautes = Vec::new();
+        for (nom, w, h, _) in crate::format::FORMATS {
+            let trim = crate::model::Size { w: *w, h: *h };
+            let g = pdf::geometry(&crate::model::Album::new(
+                "t",
+                std::path::Path::new("/p"),
+                trim,
+            ));
+            for (face, police) in &crate::theme::faces_des_tests() {
+                let mesure = |s: &str, pt: f64| police.largeur_mm(s, pt);
+                // La ligne la plus longue qui tenait entre l'ancienne ancre et
+                // la marge, au corps donné.
+                let pleine = |pt: f64| {
+                    let place = g.media_w / 2.0 - g.margin - g.gutter / 2.0;
+                    let mut l = String::from("n");
+                    while mesure(&l, pt) <= place {
+                        l.push('n');
+                    }
+                    l.pop();
+                    l
+                };
+                let textes = [
+                    ("texte", "Deux lignes\ncourtes".to_string()),
+                    ("texte", pleine(pdf::TEXT_SIZE_PT)),
+                    ("texte", "mot ".repeat(90).trim_end().to_string()),
+                    ("texte", "ligne\n".repeat(60)),
+                    (crate::garde::TEMPLATE, "Un été\n\n2013\nCalvi".into()),
+                    (
+                        crate::garde::TEMPLATE,
+                        format!("{}\n\n{}", pleine(18.0), pleine(9.5)),
+                    ),
+                ];
+                for (i, (page, texte)) in textes.iter().enumerate() {
+                    let mut s = spread(page, 0);
+                    s.text = Some(texte.clone());
+                    let scene = Scene::of_avec(&s, &g, &mesure, &|_| None);
+                    let o = &scene.objects[0];
+                    let pli = o.rect.x - g.media_w / 2.0;
+                    let coupe = distance_to_trim(&o.rect, 0.0, &g);
+                    // La page de garde s'arrête à sa marge, les autres à 10 mm.
+                    let voulu = (g.margin - g.bleed).min(10.0);
+                    if pli < 10.0 - 1e-9 || coupe < voulu - 1e-9 {
+                        fautes.push(format!(
+                            "{nom} {face} {page} n° {i} : {pli:.1} mm du pli, {coupe:.1} de la coupe"
+                        ));
+                    }
+                    let Role::Text { lines, .. } = &o.role else {
+                        panic!("un bloc de texte");
+                    };
+                    if i == 0 {
+                        assert!(
+                            lines.iter().all(|l| l.size_pt == pdf::TEXT_SIZE_PT),
+                            "{nom}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
     }
 
     /// The three text pages are one role. The half-title keeps its two type
@@ -1576,16 +1954,8 @@ mod tests {
             let top = (g.media_h - g.bleed) - (r.y + r.h);
             left.min(bottom).min(right).min(top)
         }
-        let formats: [(f64, f64); 6] = [
-            (210.0, 210.0),
-            (300.0, 300.0),
-            (280.0, 210.0),
-            (297.0, 210.0),
-            (200.0, 250.0),
-            (210.0, 297.0),
-        ];
         let mut compares = 0usize;
-        for (w, h) in formats {
+        for &(_, w, h, _) in crate::format::FORMATS {
             let mut a = Album::new("t", std::path::Path::new("."), Size { w, h });
             a.bleed_mm = 3.0;
             let g = pdf::geometry(&a);

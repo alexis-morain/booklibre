@@ -66,25 +66,25 @@ describe("seuilFranchi", () => {
 });
 
 describe("ditSuppression", () => {
-  const cloudprinter = { pages_min: 24, fichiers: "deux" as const };
-  const lulu = { pages_min: 24, fichiers: "un" as const };
+  const lulu = { pages_min: 24, fichiers: "deux" as const };
+  const peecho = { pages_min: 24, fichiers: "un" as const };
 
   it("au-dessus du minimum, la phrase d'avant", () => {
     setLangue("fr");
-    expect(ditSuppression(3, 12, cloudprinter)).toBe("Planche 3 supprimée (⌘Z la ramène)");
+    expect(ditSuppression(3, 12, lulu)).toBe("Planche 3 supprimée (⌘Z la ramène)");
   });
 
   it("sous le minimum, le dit sans bloquer, avec le compte du prévol", () => {
     setLangue("fr");
-    expect(ditSuppression(3, 11, cloudprinter)).toBe(
+    expect(ditSuppression(3, 11, lulu)).toBe(
       "Planche 3 supprimée (⌘Z la ramène). L’album a maintenant 22 pages, sous les 24 que demande ce format : l’impression le refusera tant qu’il en manque",
     );
   });
 
   it("compte les deux pages de couverture chez qui relie un seul fichier, comme le prévol", () => {
     setLangue("fr");
-    expect(ditSuppression(1, 11, lulu)).toBe("Planche 1 supprimée (⌘Z la ramène)");
-    expect(ditSuppression(1, 10, lulu)).toContain("22 pages, sous les 24");
+    expect(ditSuppression(1, 11, peecho)).toBe("Planche 1 supprimée (⌘Z la ramène)");
+    expect(ditSuppression(1, 10, peecho)).toContain("22 pages, sous les 24");
   });
 
   it("sans profil en mémoire, la phrase d'avant", () => {

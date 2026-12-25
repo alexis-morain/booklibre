@@ -2,7 +2,7 @@
   "session": "C-s1, Commander dans l'édition Mac App Store : le parcours du relais sandbox rejoué sous bac à sable",
   "date_utc": "2026-12-15",
   "methode": "banc_relais_sandbox (booklibre-core, debug, client relais::Reseau de l'app) dans un bundle signé ad hoc avec les droits app-sandbox + network.client, dossier papier copié dans le conteneur ; témoin 1 : le même binaire refuse le dossier hors conteneur (Operation not permitted, relais.rs:2155) ; témoin 2 : sans network.client, échec au premier appel (relais.rs:2176, pays)",
-  "non_couvert": "l'ouverture de Stripe Checkout par NSWorkspace (signet::bureau::ouvrir_url, la porte de Signaler et Confidentialité dans l'édition mas) et la liste d'attente (même transport, POST /v1/waitlist) ne sont pas rejouées par ce banc",
+  "non_couvert": "l'ouverture de la page de paiement d'alors par NSWorkspace (signet::bureau::ouvrir_url, la porte de Signaler et Confidentialité dans l'édition mas) et la liste d'attente (même transport, POST /v1/waitlist) ne sont pas rejouées par ce banc",
   "banc": {
     "abandon": {
       "etat_relu": "abandonnee",
@@ -70,7 +70,7 @@
     },
     "md5_ms": 1562,
     "paiement": {
-      "hote": "checkout.stripe.com",
+      "hote": "la page de paiement d'alors",
       "ms": 1057,
       "niveau": "cp_ground",
       "ouverte": false,

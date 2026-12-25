@@ -1,74 +1,219 @@
-//! Commander depuis Envoi, côté app (S-s3) : ce que l'app garde des
-//! intentions de commande qu'elle a ouvertes au relais.
+//! Commander depuis Envoi, côté app : ce que l'app garde des commandes
+//! qu'elle a ouvertes au relais, et les gestes qui les font avancer.
 //!
-//! **Le secret vit ici, et nulle part ailleurs.** Chaque intention garde son
-//! identifiant, son secret de lecture, son mode, sa date et son dernier état
-//! dans `commande.json`, au dossier de données de l'app, en `0600` sur Unix.
-//! La fenêtre ne relit jamais ce fichier : elle reçoit des [`IntentionVue`],
-//! où le secret n'a pas de champ. Rien de ce module n'écrit au journal une
-//! valeur ni le nom du fichier : le rapport de Signaler cite le journal.
+//! **Le secret vit ici, et nulle part ailleurs.** Chaque commande garde son
+//! secret de lecture, l'URL de dépôt de son PDF tant qu'il n'est pas parti et
+//! l'adresse de sa page de paiement tant qu'elle vit, dans `commande.json`, au
+//! dossier de données de l'app, en `0600` sur Unix. C'est ce qui reprend une
+//! commande après la fermeture de l'app. La fenêtre ne relit jamais ce
+//! fichier : elle reçoit des [`CommandeVue`], où rien de cela n'a de champ.
+//! Rien de ce module n'écrit au journal une valeur ni le nom du fichier : le
+//! rapport de Signaler cite le journal.
 //!
 //! **Une seule écriture à la fois.** Toute lecture-modification-écriture du
 //! fichier passe par [`modifier`], sous le verrou que tient `AppState` ; une
 //! relecture au relais ne réécrit jamais un cliché pris avant ses appels
 //! réseau, elle relit le fichier sous le verrou et ne pose que les champs de
-//! l'intention relue ([`relire`]).
+//! la commande relue ([`relire`]).
 
-use booklibre_core::relais::{Abandon, Mode, Relais, Secret};
+use booklibre_core::chrono::{DateTime, Utc};
+use booklibre_core::cover::DosFourni;
+use booklibre_core::export::LIVRAISON_INTERIEUR;
+use booklibre_core::livres::{adresse_de_paiement, Finition};
+use booklibre_core::relais::{
+    televerser, Abandon, Etat, Fichier, Mode, Page, Payee, Relais, Secret, Televersement,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-/// Le nom du fichier, au dossier de données de l'app (celui de K-s3).
+/// Le nom du fichier, au dossier de données de l'app.
 pub const FICHIER: &str = "commande.json";
+/// Où l'app prépare le livre qu'on commande, au dossier de données.
+pub const PREPARATIONS: &str = "commandes";
 
-/// Ce que l'app garde d'une intention. Le `Debug` du secret rend `***`.
+/// Une adresse qui porte un jeton : son `Debug` la tait.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Adresse(String);
+
+impl std::fmt::Debug for Adresse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("***")
+    }
+}
+
+/// De quoi poser le PDF, encore après une fermeture de l'app.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct IntentionGardee {
+pub struct Depot {
+    /// Le nom du dossier préparé, sous [`PREPARATIONS`].
+    pub dossier: String,
+    pub fichier: Fichier,
+    pub televersement: Televersement,
+    pub expire: String,
+}
+
+/// Ce que l'app garde d'une commande.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CommandeGardee {
     pub id: String,
     pub secret: Secret,
     pub mode: Mode,
     /// Le jour de la création, `AAAA-MM-JJ`.
     pub date: String,
+    pub format: String,
+    pub finition: Finition,
+    pub pays: String,
+    /// Les pages intérieures, celles que l'acheteur feuillette.
+    pub pages: u32,
+    pub dos: DosFourni,
     /// Le dernier état que le relais a rendu.
     pub etat: String,
-    /// Le dernier numéro d'état de Cloudprinter, une fois commandée.
+    /// Le PDF est arrivé entier au dépôt.
     #[serde(default)]
-    pub dernier_code: Option<i64>,
-    /// Le niveau d'expédition choisi, gardé dès le choix : la liste rouvre
-    /// le paiement avec lui. Ce n'est pas un secret.
+    pub depose: bool,
     #[serde(default)]
-    pub niveau: Option<String>,
+    pub depot: Option<Depot>,
+    /// La page de paiement, que le relais ne rend qu'une fois.
+    #[serde(default)]
+    pub page: Option<Adresse>,
+    /// La fin de cette page.
+    #[serde(default)]
+    pub expire: Option<String>,
+    #[serde(default)]
+    pub commandes: Vec<Payee>,
 }
 
-/// Le contenu de `commande.json`.
+/// Le contenu de `commande.json`. Les commandes de l'ancien parcours y
+/// étaient rangées sous un autre nom : elles ne se lisent plus.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Stock {
     #[serde(default)]
-    pub intentions: Vec<IntentionGardee>,
+    pub livres: Vec<CommandeGardee>,
 }
 
-/// Une intention, telle que la fenêtre la voit : ni secret, ni URL.
+/// Le geste qui fait avancer une commande pas encore payée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Suite {
+    /// Envoyer le PDF, puis ouvrir la page.
+    Deposer,
+    /// Le PDF ou son URL de dépôt n'est plus là : il faut recommencer.
+    Perdue,
+    /// Demander une page de paiement au relais.
+    Page,
+    /// Rouvrir la page gardée.
+    Rouvrir,
+}
+
+/// Une commande, telle que la fenêtre la voit : ni secret, ni URL.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct IntentionVue {
+pub struct CommandeVue {
     pub id: String,
     pub mode: Mode,
-    pub etat: String,
-    pub dernier_code: Option<i64>,
-    pub niveau: Option<String>,
-    /// Le jour de la création, `AAAA-MM-JJ` : la carte de la commande le dit.
-    /// Ce n'est pas un secret.
     pub date: String,
+    pub format: String,
+    pub finition: Finition,
+    pub pays: String,
+    pub pages: u32,
+    pub etat: String,
+    /// La fin de la page de paiement, tant qu'elle peut encore être payée.
+    pub payable: Option<String>,
+    pub commandes: Vec<Payee>,
+    pub suite: Option<Suite>,
 }
 
-/// Les quatre états que plus rien ne fait bouger (la machine du relais).
-pub fn terminal(etat: &str) -> bool {
-    matches!(
-        etat,
-        "echec_remboursee" | "annulee" | "purgee" | "abandonnee"
-    )
+/// Les états d'une commande payée, que plus aucune page ne concerne.
+fn payee(etat: &str) -> bool {
+    matches!(etat, "commandee" | "terminee" | "arretee")
+}
+
+/// Les états que plus rien ne fait bouger. `expiree` et `abandonnee` n'en
+/// sont pas : un paiement de la dernière minute peut encore y arriver.
+fn terminal(etat: &str) -> bool {
+    matches!(etat, "terminee" | "arretee" | "purgee")
+}
+
+/// `quand` est-il encore devant ? Une date illisible est passée.
+fn devant(quand: Option<&str>, maintenant: DateTime<Utc>) -> bool {
+    quand
+        .and_then(|q| DateTime::parse_from_rfc3339(q).ok())
+        .is_some_and(|q| q > maintenant)
+}
+
+impl Depot {
+    fn dossier(&self, dir: &Path) -> PathBuf {
+        dir.join(PREPARATIONS).join(&self.dossier)
+    }
+
+    /// L'URL court encore et le PDF est toujours là, à sa taille. Son contenu,
+    /// le dépôt le juge : il refuse un autre MD5.
+    fn possible(&self, dir: &Path, maintenant: DateTime<Utc>) -> bool {
+        devant(Some(&self.expire), maintenant)
+            && std::fs::metadata(self.dossier(dir).join(LIVRAISON_INTERIEUR))
+                .is_ok_and(|m| m.len() == self.fichier.octets)
+    }
+}
+
+impl CommandeGardee {
+    fn page_vive(&self, maintenant: DateTime<Utc>) -> bool {
+        !payee(&self.etat) && devant(self.expire.as_deref(), maintenant)
+    }
+
+    /// Ce qu'on peut faire d'elle, ou rien.
+    pub fn suite(&self, dir: &Path, maintenant: DateTime<Utc>) -> Option<Suite> {
+        match self.etat.as_str() {
+            "attente_fichier" if !self.depose => Some(
+                match self
+                    .depot
+                    .as_ref()
+                    .is_some_and(|d| d.possible(dir, maintenant))
+                {
+                    true => Suite::Deposer,
+                    false => Suite::Perdue,
+                },
+            ),
+            "attente_fichier" | "fichier_fige" | "creation_page" => Some(Suite::Page),
+            "page_ouverte" if self.page_vive(maintenant) => Some(match self.page {
+                Some(_) => Suite::Rouvrir,
+                None => Suite::Page,
+            }),
+            _ => None,
+        }
+    }
+
+    /// Pose ce que le relais vient de rendre. Une commande payée ne redevient
+    /// jamais impayée : une relecture en retard ne la défait pas. L'adresse de
+    /// paiement et le dépôt s'effacent dès qu'ils ne servent plus.
+    fn poser(&mut self, e: &Etat, maintenant: DateTime<Utc>) {
+        if terminal(&self.etat) && !payee(&e.etat) || payee(&self.etat) && !payee(&e.etat) {
+            return;
+        }
+        self.etat = e.etat.clone();
+        self.commandes = e.commandes.clone();
+        if e.expire.is_some() {
+            self.expire = e.expire.clone();
+        }
+        self.nettoyer(maintenant);
+    }
+
+    fn nettoyer(&mut self, maintenant: DateTime<Utc>) {
+        if self.etat != "page_ouverte" || !self.page_vive(maintenant) {
+            self.page = None;
+        }
+        if self.etat != "attente_fichier" {
+            self.depot = None;
+        }
+    }
+
+    /// Plus rien à payer ni à suivre : elle peut quitter la liste.
+    fn retirable(&self, maintenant: DateTime<Utc>) -> bool {
+        terminal(&self.etat)
+            || matches!(self.etat.as_str(), "expiree" | "abandonnee" | "bloquee")
+                && !self.page_vive(maintenant)
+    }
 }
 
 impl Stock {
@@ -89,51 +234,52 @@ impl Stock {
         ecrire_prive(dir, FICHIER, &texte).map_err(|e| format!("écriture des commandes : {e}"))
     }
 
-    pub fn trouver(&self, id: &str) -> Result<&IntentionGardee, String> {
-        self.intentions
+    fn trouver(&self, id: &str, mode: Option<Mode>) -> Option<&CommandeGardee> {
+        self.livres
             .iter()
-            .find(|i| i.id == id)
-            .ok_or_else(|| "commande inconnue".to_string())
+            .find(|c| c.id == id && Some(c.mode) == mode)
     }
 
-    /// Pose l'état relu d'une intention. Un état terminal ne revient jamais
-    /// à un état qui bouge : une relecture en retard ne le défait pas.
-    pub fn poser(&mut self, id: &str, etat: &str, dernier_code: Option<i64>) {
-        if let Some(i) = self.intentions.iter_mut().find(|i| i.id == id) {
-            if terminal(&i.etat) && !terminal(etat) {
-                return;
-            }
-            i.etat = etat.to_string();
-            if dernier_code.is_some() {
-                i.dernier_code = dernier_code;
-            }
+    fn changer(&mut self, id: &str, f: impl FnOnce(&mut CommandeGardee)) {
+        if let Some(c) = self.livres.iter_mut().find(|c| c.id == id) {
+            f(c);
         }
     }
 
     /// Ce que la fenêtre a le droit de voir, la plus récente d'abord, et
-    /// seulement les intentions du relais compilé : debug et release
+    /// seulement les commandes du relais compilé : debug et release
     /// partagent ce fichier, et un bundle réel n'a rien à dire d'une
     /// commande du sandbox. Sans relais, rien.
-    pub fn vue(&self, mode: Option<Mode>) -> Vec<IntentionVue> {
-        self.intentions
+    pub fn vue(
+        &self,
+        mode: Option<Mode>,
+        dir: &Path,
+        maintenant: DateTime<Utc>,
+    ) -> Vec<CommandeVue> {
+        self.livres
             .iter()
             .rev()
-            .filter(|i| Some(i.mode) == mode)
-            .map(|i| IntentionVue {
-                id: i.id.clone(),
-                mode: i.mode,
-                etat: i.etat.clone(),
-                dernier_code: i.dernier_code,
-                niveau: i.niveau.clone(),
-                date: i.date.clone(),
+            .filter(|c| Some(c.mode) == mode)
+            .map(|c| CommandeVue {
+                id: c.id.clone(),
+                mode: c.mode,
+                date: c.date.clone(),
+                format: c.format.clone(),
+                finition: c.finition,
+                pays: c.pays.clone(),
+                pages: c.pages,
+                etat: c.etat.clone(),
+                payable: c.expire.clone().filter(|_| c.page_vive(maintenant)),
+                commandes: c.commandes.clone(),
+                suite: c.suite(dir, maintenant),
             })
             .collect()
     }
 
-    /// Oublie une intention, localement. Le relais purge à 24 h ce qui n'a
-    /// pas été payé.
-    pub fn oublier(&mut self, id: &str) {
-        self.intentions.retain(|i| i.id != id);
+    /// Retire de la liste une commande dont plus rien n'est à attendre.
+    pub fn retirer(&mut self, id: &str, maintenant: DateTime<Utc>) {
+        self.livres
+            .retain(|c| c.id != id || !c.retirable(maintenant));
     }
 }
 
@@ -172,7 +318,8 @@ pub fn ecrire_prive(dir: &Path, fichier: &str, texte: &str) -> Result<(), String
     })
 }
 
-/// Lit, change et réécrit `commande.json` sous `verrou`.
+/// Lit, change et réécrit `commande.json` sous `verrou`. Toute écriture efface
+/// au passage les adresses de paiement périmées.
 pub fn modifier<T>(
     verrou: &Mutex<()>,
     dir: &Path,
@@ -181,148 +328,216 @@ pub fn modifier<T>(
     let _tenu = verrou.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = Stock::lire(dir)?;
     let r = f(&mut s)?;
+    let maintenant = Utc::now();
+    s.livres.iter_mut().for_each(|c| c.nettoyer(maintenant));
     s.ecrire(dir)?;
     Ok(r)
 }
 
-/// Relit au relais l'intention `id`, ou toutes celles qui peuvent encore
-/// bouger, et pose ce qu'il rend. Les appels réseau se font hors du verrou ;
-/// l'écriture relit le fichier sous lui et ne touche que l'état et le dernier
-/// code des intentions relues : une intention créée pendant ce temps survit.
-/// Rend la première erreur de lecture.
-/// Seules les intentions du `mode` du relais compilé partent : un secret ne
-/// va jamais au relais de l'autre mode.
-pub fn relire(
-    verrou: &Mutex<()>,
-    dir: &Path,
-    relais: &Relais<'_>,
-    mode: Option<Mode>,
-    id: Option<&str>,
-) -> Result<Option<String>, String> {
-    let a_lire: Vec<IntentionGardee> = {
-        let _tenu = verrou.lock().unwrap_or_else(|e| e.into_inner());
-        Stock::lire(dir)?
-            .intentions
-            .into_iter()
-            .filter(|i| Some(i.mode) == mode)
-            .filter(|i| match id {
-                Some(id) => i.id == id,
-                None => !terminal(&i.etat) && i.etat != "attente_fichiers",
-            })
-            .collect()
-    };
-    let lus: Vec<_> = a_lire
-        .iter()
-        .map(|i| (i.id.clone(), relais.etat(&i.id, &i.secret)))
-        .collect();
-    let mut erreur = None;
-    modifier(verrou, dir, |s| {
-        for (id, lu) in lus {
-            match lu {
-                Ok(e) => s.poser(&id, &e.etat, e.dernier_code),
-                Err(e) => {
-                    erreur.get_or_insert(e.to_string());
-                }
+/// Le relais compilé, son mode, et le fichier où ses commandes se gardent.
+pub struct Comptoir<'a> {
+    pub verrou: &'a Mutex<()>,
+    pub dir: &'a Path,
+    pub relais: Relais<'a>,
+    pub mode: Option<Mode>,
+    /// Les commandes dont le PDF part ou dont la page s'ouvre.
+    pub envois: &'a EnCours,
+    /// Les commandes dont l'abandon attend le relais.
+    pub abandons: &'a EnCours,
+}
+
+impl Comptoir<'_> {
+    fn garde(&self, id: &str) -> Result<CommandeGardee, String> {
+        let _tenu = self.verrou.lock().unwrap_or_else(|e| e.into_inner());
+        Stock::lire(self.dir)?
+            .trouver(id, self.mode)
+            .cloned()
+            .ok_or_else(|| "inconnue".to_string())
+    }
+
+    fn changer(&self, id: &str, f: impl FnOnce(&mut CommandeGardee)) -> Result<(), String> {
+        modifier(self.verrou, self.dir, |s| {
+            s.changer(id, f);
+            Ok(())
+        })
+    }
+
+    /// Pose le PDF de la commande `id`. Un échec la laisse telle quelle : on
+    /// réessaie tant que son URL de dépôt vit. Un second appel pendant le
+    /// premier rend `envoi_en_cours` sans rien toucher.
+    pub fn deposer(&self, id: &str, progression: &dyn Fn(u64, u64)) -> Result<(), String> {
+        let _jeton = self.envois.prendre(id).ok_or("envoi_en_cours")?;
+        let c = self.garde(id)?;
+        if c.depose {
+            return Ok(());
+        }
+        let d = c
+            .depot
+            .filter(|d| d.possible(self.dir, Utc::now()))
+            .ok_or("depot_perdu")?;
+        televerser(
+            self.relais.transport,
+            &d.televersement,
+            &d.dossier(self.dir),
+            &d.fichier,
+            &|envoyes| progression(envoyes, d.fichier.octets),
+        )
+        .map_err(|e| {
+            journal(Evenement::EnvoiEchoue);
+            e.mot().to_string()
+        })?;
+        journal(Evenement::FichierEnvoye);
+        self.changer(id, |c| c.depose = true)
+    }
+
+    /// Ouvre la page de paiement de `id` dans le navigateur du système. La
+    /// page gardée se rouvre telle quelle ; sinon le relais en ouvre une. S'il
+    /// en a déjà ouvert une dont l'adresse est perdue, `page_deja_ouverte` :
+    /// en demander une autre laisse les deux payables, et c'est `remplacer`,
+    /// que seule la personne prévenue donne.
+    pub fn payer(
+        &self,
+        id: &str,
+        remplacer: bool,
+        ouvrir: impl FnOnce(&str) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let _jeton = self.envois.prendre(id).ok_or("envoi_en_cours")?;
+        let c = self.garde(id)?;
+        let adresse = match c.page.as_ref().filter(|_| c.page_vive(Utc::now())) {
+            Some(a) if !remplacer => a.0.clone(),
+            _ => self.nouvelle_page(&c, remplacer)?,
+        };
+        ouvrir(&adresse).map_err(|_| "navigateur")?;
+        journal(Evenement::PaiementOuvert);
+        Ok(())
+    }
+
+    fn nouvelle_page(&self, c: &CommandeGardee, remplacer: bool) -> Result<String, String> {
+        let rendue = self
+            .relais
+            .page(&c.id, &c.secret, &c.dos, remplacer)
+            .map_err(|e| e.mot().to_string())?;
+        match rendue {
+            Page::Ouverte { url, expire } => {
+                let sure = adresse_de_paiement(&url, self.mode == Some(Mode::Sandbox));
+                self.changer(&c.id, |c| {
+                    c.etat = "page_ouverte".into();
+                    c.expire = Some(expire);
+                    c.page = sure.clone().map(Adresse);
+                })?;
+                sure.ok_or_else(|| {
+                    journal(Evenement::PaiementRefuse);
+                    "adresse_refusee".to_string()
+                })
+            }
+            Page::DejaOuverte { expire } => {
+                self.changer(&c.id, |c| {
+                    c.etat = "page_ouverte".into();
+                    c.expire = expire.or(c.expire.take());
+                })?;
+                Err("page_deja_ouverte".into())
+            }
+            Page::Fichier => {
+                self.changer(&c.id, |c| c.depose = false)?;
+                Err("fichier".into())
             }
         }
-        Ok(())
-    })?;
-    Ok(erreur)
-}
-
-/// Pourquoi « Abandonner » est refusé. Les codes voyagent jusqu'à l'écran,
-/// qui les dit avec sa phrase.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RefusAbandon {
-    /// Les fichiers de l'intention partent en ce moment.
-    EnvoiEnCours,
-    /// Un autre abandon de la même intention attend le relais.
-    AbandonEnCours,
-    /// Le relais ou Stripe ne répond pas, ou hors contrat : rien ne prouve
-    /// que la session ne peut plus être payée.
-    Injoignable,
-    /// Le relais rend un état payé ou au-delà, ou l'état a bougé ici pendant
-    /// l'appel.
-    Avancee(String),
-    Inconnue,
-}
-
-impl std::fmt::Display for RefusAbandon {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            RefusAbandon::EnvoiEnCours => f.write_str("abandon_envoi_en_cours"),
-            RefusAbandon::AbandonEnCours => f.write_str("abandon_en_cours"),
-            RefusAbandon::Injoignable => f.write_str("abandon_injoignable"),
-            RefusAbandon::Avancee(e) => write!(f, "abandon_refuse {e}"),
-            RefusAbandon::Inconnue => f.write_str("commande inconnue"),
-        }
     }
-}
 
-/// « Abandonner » : demande au relais d'abandonner l'intention `id`
-/// (`POST /abandon`, qui expire d'abord chez Stripe toute session ouverte),
-/// puis l'oublie localement sur son 200 ou son 404. Aucune horloge : seul le
-/// relais dit qu'une session ne peut plus être payée. Sur 409, l'intention
-/// reste avec l'état relu ; sur 502, une panne ou une réponse hors contrat,
-/// elle reste telle quelle. Refusé avant tout appel pendant l'envoi de ses
-/// fichiers, et pendant un autre abandon d'elle.
-///
-/// L'oubli se fait dans la fermeture de [`modifier`], sous le verrou, et
-/// seulement si l'état local n'a pas bougé depuis la lecture d'avant l'appel :
-/// une relecture qui a posé `payee` entre-temps garde l'intention.
-pub fn abandonner(
-    verrou: &Mutex<()>,
-    dir: &Path,
-    relais: &Relais<'_>,
-    mode: Option<Mode>,
-    envois: &EnCours,
-    abandons: &EnCours,
-    id: &str,
-) -> Result<(), RefusAbandon> {
-    let Some(_abandon) = abandons.prendre(id) else {
-        return Err(RefusAbandon::AbandonEnCours);
-    };
-    // Le marqueur d'envoi reste pris jusqu'à l'oubli : aucun envoi ne
-    // démarre entre.
-    let Some(_envoi) = envois.prendre(id) else {
-        return Err(RefusAbandon::EnvoiEnCours);
-    };
-    let i = {
-        let _tenu = verrou.lock().unwrap_or_else(|e| e.into_inner());
-        Stock::lire(dir)
-            .ok()
-            .and_then(|s| {
-                s.intentions
-                    .into_iter()
-                    .find(|i| i.id == id && Some(i.mode) == mode)
-            })
-            .ok_or(RefusAbandon::Inconnue)?
-    };
-    match relais.abandonner(&i.id, &i.secret) {
-        Ok(Abandon::Fait(_) | Abandon::Inconnue) => modifier(verrou, dir, |s| {
-            Ok(match s.intentions.iter().find(|x| x.id == id) {
-                Some(x) if x.etat != i.etat => Err(RefusAbandon::Avancee(x.etat.clone())),
-                _ => {
-                    s.oublier(id);
-                    Ok(())
+    /// Relit au relais la commande `id`, ou toutes celles qui peuvent encore
+    /// bouger, et pose ce qu'il rend. Les appels réseau se font hors du
+    /// verrou ; l'écriture relit le fichier sous lui et ne touche que les
+    /// commandes relues : une commande créée pendant ce temps survit. Rend la
+    /// première erreur de lecture, en un mot. Seules les commandes du mode du
+    /// relais compilé partent : un secret ne va jamais au relais de l'autre.
+    pub fn relire(&self, id: Option<&str>) -> Result<Option<String>, String> {
+        let a_lire: Vec<CommandeGardee> = {
+            let _tenu = self.verrou.lock().unwrap_or_else(|e| e.into_inner());
+            Stock::lire(self.dir)?
+                .livres
+                .into_iter()
+                .filter(|c| Some(c.mode) == self.mode)
+                .filter(|c| id.map_or(!terminal(&c.etat), |id| c.id == id))
+                .collect()
+        };
+        if a_lire.is_empty() {
+            return Ok(None);
+        }
+        let lus: Vec<_> = a_lire
+            .iter()
+            .map(|c| (&c.id, self.relais.etat(&c.id, &c.secret)))
+            .collect();
+        let mut erreur = None;
+        modifier(self.verrou, self.dir, |s| {
+            for (id, lu) in lus {
+                match lu {
+                    Ok(e) => s.changer(id, |c| c.poser(&e, Utc::now())),
+                    Err(e) => {
+                        erreur.get_or_insert(e.mot().to_string());
+                    }
                 }
-            })
-        })
-        .map_err(|_| RefusAbandon::Injoignable)?,
-        Ok(Abandon::Avancee(etat)) => {
-            let _ = modifier(verrou, dir, |s| {
-                s.poser(id, &etat, None);
-                Ok(())
+            }
+            Ok(())
+        })?;
+        Ok(erreur)
+    }
+
+    /// « Abandonner » : le relais d'abord. Sur son accord, ou s'il ne connaît
+    /// pas la commande, l'app l'oublie, sauf quand une page peut encore être
+    /// payée : elle reste alors `abandonnee`, parce qu'un livre abandonné puis
+    /// payé est commandé. Refusé pendant l'envoi de son fichier et pendant un
+    /// autre abandon d'elle. Une panne ne change rien : rien n'est prouvé.
+    ///
+    /// L'oubli se fait sous le verrou, et seulement si l'état n'a pas bougé
+    /// depuis la lecture d'avant l'appel : une relecture qui a posé
+    /// `commandee` entre-temps garde la commande.
+    pub fn abandonner(&self, id: &str) -> Result<(), String> {
+        let _abandon = self.abandons.prendre(id).ok_or("abandon_en_cours")?;
+        // Le marqueur d'envoi reste pris jusqu'à l'oubli : aucun envoi ne
+        // démarre entre.
+        let _envoi = self.envois.prendre(id).ok_or("envoi_en_cours")?;
+        let c = self.garde(id)?;
+        let expire = match self.relais.abandonner(&c.id, &c.secret) {
+            Ok(Abandon::Fait { expire }) => expire,
+            Ok(Abandon::Inconnue) => None,
+            Ok(Abandon::Avancee(etat)) => {
+                self.changer(id, |c| {
+                    c.poser(
+                        &Etat {
+                            etat,
+                            mode: c.mode,
+                            expire: None,
+                            commandes: c.commandes.clone(),
+                        },
+                        Utc::now(),
+                    )
+                })?;
+                return Err("avancee".into());
+            }
+            Err(e) => return Err(e.mot().to_string()),
+        };
+        modifier(self.verrou, self.dir, |s| {
+            let maintenant = Utc::now();
+            let mut bouge = false;
+            s.changer(id, |x| {
+                bouge = x.etat != c.etat;
+                if !bouge {
+                    x.etat = "abandonnee".into();
+                    x.expire = expire.or(x.expire.take());
+                }
             });
-            Err(RefusAbandon::Avancee(etat))
-        }
-        Ok(Abandon::StripeInjoignable) | Err(_) => Err(RefusAbandon::Injoignable),
+            if bouge {
+                return Ok(Err("avancee".to_string()));
+            }
+            s.retirer(id, maintenant);
+            Ok(Ok(()))
+        })?
     }
 }
 
-/// Les intentions sur lesquelles un geste est en cours : l'envoi de leurs
+/// Les commandes sur lesquelles un geste est en cours : l'envoi de leurs
 /// fichiers, ou leur abandon. Un second geste de la même sorte sur la même
-/// intention est refusé sans rien toucher.
+/// commande est refusé sans rien toucher.
 #[derive(Default)]
 pub struct EnCours(Mutex<HashSet<String>>);
 
@@ -356,688 +571,718 @@ impl Drop for Jeton<'_> {
 /// aucun nom de fichier, rien qu'un rapport de Signaler ne puisse citer.
 #[derive(Debug, Clone, Copy)]
 pub enum Evenement {
-    IntentionCreee,
-    FichiersEnvoyes,
+    CommandeCreee,
+    FichierEnvoye,
     EnvoiEchoue,
     PaiementOuvert,
     PaiementRefuse,
-    Annulee,
 }
 
 pub fn journal(e: Evenement) {
     booklibre_core::log::line(match e {
-        Evenement::IntentionCreee => "commande : intention créée au relais",
-        Evenement::FichiersEnvoyes => "commande : fichiers envoyés et vérifiés",
-        Evenement::EnvoiEchoue => "commande : envoi des fichiers en échec",
+        Evenement::CommandeCreee => "commande : ouverte au relais",
+        Evenement::FichierEnvoye => "commande : fichier envoyé et vérifié",
+        Evenement::EnvoiEchoue => "commande : envoi du fichier en échec",
         Evenement::PaiementOuvert => "commande : paiement ouvert dans le navigateur",
         Evenement::PaiementRefuse => "commande : adresse de paiement refusée",
-        Evenement::Annulee => "commande : annulation demandée",
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use booklibre_core::relais::Transport;
+    use booklibre_core::relais::{Envoi, Transport};
+    use serde_json::json;
+    use std::cell::RefCell;
 
     const SECRET: &str = "secret-de-lecture-du-stock-0123456789";
+    const JETON: &str = "0b1c2d3e-0000-4000-8000-0123456789ab";
+    const SIGNATURE: &str = "X-Amz-Signature=aaa";
+    const PDF: &[u8] = b"%PDF-1.7 un livre";
+    const SBX: Option<Mode> = Some(Mode::Sandbox);
 
-    fn gardee(id: &str, etat: &str) -> IntentionGardee {
-        IntentionGardee {
+    fn page(hote: &str) -> String {
+        format!("https://{hote}/checkout/print/fr/{JETON}?token={JETON}")
+    }
+
+    fn dans(heures: i64) -> String {
+        (Utc::now() + booklibre_core::chrono::Duration::hours(heures))
+            .to_rfc3339_opts(booklibre_core::chrono::SecondsFormat::Millis, true)
+    }
+
+    fn gardee(id: &str, etat: &str) -> CommandeGardee {
+        CommandeGardee {
             id: id.into(),
             secret: Secret::new(SECRET),
             mode: Mode::Sandbox,
-            date: "2026-10-09".into(),
+            date: "2026-12-23".into(),
+            format: "carre-21".into(),
+            finition: Finition::Rigide,
+            pays: "FR".into(),
+            pages: 48,
+            dos: DosFourni {
+                texte: "Japon".into(),
+                fond: "#ffffff".into(),
+                encre: "#1a1a1a".into(),
+            },
             etat: etat.into(),
-            dernier_code: None,
-            niveau: None,
+            depose: false,
+            depot: None,
+            page: None,
+            expire: None,
+            commandes: vec![],
         }
     }
 
-    fn dossier(nom: &str) -> std::path::PathBuf {
+    fn a_deposer(id: &str) -> CommandeGardee {
+        CommandeGardee {
+            depot: Some(Depot {
+                dossier: "Japon – Peecho".into(),
+                fichier: Fichier {
+                    md5: "c1".into(),
+                    octets: PDF.len() as u64,
+                },
+                televersement: serde_json::from_value(json!({
+                    "url": format!("https://compte.r2.cloudflarestorage.com/i?{SIGNATURE}"),
+                    "entetes": {"content-md5": "x"},
+                }))
+                .unwrap(),
+                expire: dans(1),
+            }),
+            ..gardee(id, "attente_fichier")
+        }
+    }
+
+    fn a_payer(id: &str) -> CommandeGardee {
+        CommandeGardee {
+            page: Some(Adresse(page("test.www.peecho.com"))),
+            expire: Some(dans(24)),
+            depose: true,
+            ..gardee(id, "page_ouverte")
+        }
+    }
+
+    /// Un dossier de données neuf avec ces commandes, et le PDF préparé.
+    fn donnees(nom: &str, livres: Vec<CommandeGardee>) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("booklibre-stock-{nom}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
+        let prepare = dir.join(PREPARATIONS).join("Japon – Peecho");
+        std::fs::create_dir_all(&prepare).unwrap();
+        std::fs::write(prepare.join(LIVRAISON_INTERIEUR), PDF).unwrap();
+        Stock { livres }.ecrire(&dir).unwrap();
         dir
     }
 
-    #[test]
-    fn le_stock_s_ecrit_en_0600_et_se_relit() {
-        let dir = dossier("0600");
-        assert!(
-            Stock::lire(&dir).unwrap().intentions.is_empty(),
-            "absent, le stock est vide"
-        );
-        let mut s = Stock {
-            intentions: vec![gardee("a", "attente_paiement")],
-        };
-        s.poser("a", "commandee", Some(501));
-        s.ecrire(&dir).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(dir.join(FICHIER))
-                .unwrap()
-                .permissions()
-                .mode();
-            assert_eq!(mode & 0o777, 0o600);
-        }
-        let relu = Stock::lire(&dir).unwrap();
-        assert_eq!(relu.intentions, s.intentions);
-        assert_eq!(
-            relu.intentions[0].secret,
-            Secret::new(SECRET),
-            "le secret survit à la relecture"
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
+    /// Un relais aux réponses fixées, dans l'ordre, qui retient les chemins
+    /// appelés et les corps ; le geste `pendant` s'exécute avant de répondre.
+    struct Faux<'a> {
+        reponses: RefCell<Vec<Result<(u16, String), String>>>,
+        appels: RefCell<Vec<(String, serde_json::Value)>>,
+        etag: &'static str,
+        pendant: Box<dyn Fn() + 'a>,
     }
 
-    #[test]
-    fn la_fenetre_ne_voit_jamais_le_secret() {
-        let s = Stock {
-            intentions: vec![gardee("a", "commandee"), gardee("b", "attente_paiement")],
-        };
-        let vue = serde_json::to_string(&s.vue(Some(Mode::Sandbox))).unwrap();
-        assert!(!vue.contains(SECRET), "{vue}");
-        assert!(
-            vue.find("\"b\"").unwrap() < vue.find("\"a\"").unwrap(),
-            "la plus récente d'abord"
-        );
-        assert!(!format!("{s:?}").contains(SECRET));
-        assert!(!format!("{:?}", s.trouver("a").unwrap()).contains(SECRET));
-        assert_eq!(s.trouver("z").unwrap_err(), "commande inconnue");
-    }
-
-    #[test]
-    fn quatre_etats_sont_terminaux() {
-        for e in ["echec_remboursee", "annulee", "purgee", "abandonnee"] {
-            assert!(terminal(e), "{e}");
-        }
-        for e in [
-            "attente_fichiers",
-            "attente_paiement",
-            "payee",
-            "commandee",
-            "remboursement_en_cours",
-            "annulation_en_cours",
-            "inconnu",
-        ] {
-            assert!(!terminal(e), "{e}");
-        }
-    }
-
-    #[test]
-    fn la_liste_ne_montre_que_le_mode_du_relais_compile() {
-        let mut reel = gardee("r", "commandee");
-        reel.mode = Mode::Reel;
-        let s = Stock {
-            intentions: vec![gardee("s", "commandee"), reel],
-        };
-        let ids = |m| s.vue(m).into_iter().map(|v| v.id).collect::<Vec<_>>();
-        assert_eq!(ids(Some(Mode::Sandbox)), ["s"]);
-        assert_eq!(ids(Some(Mode::Reel)), ["r"]);
-        assert!(ids(None).is_empty(), "sans relais, rien");
-        // Le gate tourne en debug : le relais compilé est le sandbox.
-        assert_eq!(booklibre_core::relais::RELAIS_MODE, Some(Mode::Sandbox));
-    }
-
-    #[test]
-    fn le_niveau_se_garde_et_une_intention_s_oublie() {
-        let dir = dossier("niveau");
-        let verrou = Mutex::new(());
-        modifier(&verrou, &dir, |s| {
-            s.intentions.push(gardee("a", "attente_paiement"));
-            s.intentions.push(gardee("b", "attente_fichiers"));
-            Ok(())
-        })
-        .unwrap();
-        // Un fichier de S-s3 sans niveau se relit.
-        assert_eq!(Stock::lire(&dir).unwrap().intentions[0].niveau, None);
-        modifier(&verrou, &dir, |s| {
-            s.intentions
-                .iter_mut()
-                .find(|i| i.id == "a")
-                .unwrap()
-                .niveau = Some("cp_ground".into());
-            s.oublier("b");
-            Ok(())
-        })
-        .unwrap();
-        let v = Stock::lire(&dir).unwrap().vue(Some(Mode::Sandbox));
-        assert_eq!(v.len(), 1);
-        assert_eq!(v[0].niveau.as_deref(), Some("cp_ground"));
-        let restes: Vec<_> = std::fs::read_dir(&dir)
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
-        assert_eq!(
-            restes,
-            [std::ffi::OsString::from(FICHIER)],
-            "aucun fichier temporaire ne traîne"
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// Un relais qui tient la relecture : il signale qu'il est entré, puis
-    /// attend le feu vert avant de répondre.
-    struct Bloque {
-        entre: std::sync::mpsc::Sender<()>,
-        feu: std::sync::mpsc::Receiver<()>,
-    }
-
-    impl Transport for Bloque {
-        fn get(&self, _: &str, _: Option<&Secret>) -> Result<(u16, String), String> {
-            self.entre.send(()).unwrap();
-            self.feu.recv().unwrap();
-            Ok((
-                200,
-                r#"{"etat": "commandee", "mode": "sandbox", "dernier_code": 1}"#.into(),
-            ))
-        }
-        fn post_json(
-            &self,
-            _: &str,
-            _: Option<&Secret>,
-            _: &serde_json::Value,
-        ) -> Result<(u16, String), String> {
-            unreachable!()
-        }
-        fn put_fichier(
-            &self,
-            _: &booklibre_core::relais::Envoi<'_>,
-            _: &dyn Fn(u64),
-        ) -> Result<(u16, Option<String>), String> {
-            unreachable!()
-        }
-    }
-
-    /// Le défaut de l'écriture perdue : une relecture lente croise une
-    /// création. Le relais de la relecture est tenu tant que la création
-    /// n'est pas écrite, donc l'ordre est forcé, pas espéré.
-    #[test]
-    fn une_relecture_lente_ne_perd_pas_une_intention_creee_pendant() {
-        let dir = dossier("croisee");
-        let verrou = Mutex::new(());
-        modifier(&verrou, &dir, |s| {
-            s.intentions.push(gardee("a", "attente_paiement"));
-            Ok(())
-        })
-        .unwrap();
-        let (entre_tx, entre_rx) = std::sync::mpsc::channel();
-        let (feu_tx, feu_rx) = std::sync::mpsc::channel();
-        let bloque = Bloque {
-            entre: entre_tx,
-            feu: feu_rx,
-        };
-        std::thread::scope(|sc| {
-            let (verrou, dir) = (&verrou, &dir);
-            let lecture = sc.spawn(move || {
-                let relais = Relais {
-                    base: "https://relais.exemple",
-                    transport: &bloque,
-                };
-                relire(verrou, dir, &relais, Some(Mode::Sandbox), None)
-            });
-            entre_rx.recv().unwrap();
-            // Ce que fait `relais_creer`, pendant que la relecture attend.
-            modifier(verrou, dir, |s| {
-                s.intentions.push(gardee("b", "attente_fichiers"));
-                Ok(())
-            })
-            .unwrap();
-            feu_tx.send(()).unwrap();
-            assert_eq!(lecture.join().unwrap().unwrap(), None);
-        });
-        let s = Stock::lire(&dir).unwrap();
-        let etats: Vec<(&str, &str, Option<i64>)> = s
-            .intentions
-            .iter()
-            .map(|i| (i.id.as_str(), i.etat.as_str(), i.dernier_code))
-            .collect();
-        assert_eq!(
-            etats,
-            [("a", "commandee", Some(1)), ("b", "attente_fichiers", None)]
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn un_second_envoi_de_la_meme_intention_est_refuse() {
-        let envois = EnCours::default();
-        let premier = envois.prendre("a").expect("le premier passe");
-        assert!(envois.prendre("a").is_none(), "le second est refusé");
-        assert!(envois.prendre("b").is_some(), "une autre intention passe");
-        drop(premier);
-        assert!(
-            envois.prendre("a").is_some(),
-            "le marqueur tombe avec l'envoi"
-        );
-    }
-
-    /// Un relais qui rend une réponse fixée, ou rien, et compte ses appels :
-    /// les relectures (GET) et les abandons (POST) à part.
-    struct Fixe {
-        reponse: Result<(u16, String), String>,
-        appels: std::cell::Cell<u32>,
-        abandons: std::cell::Cell<u32>,
-    }
-
-    impl Fixe {
-        fn etat(etat: &str) -> Fixe {
-            Fixe::rend(Ok((
-                200,
-                format!(r#"{{"etat": "{etat}", "mode": "sandbox"}}"#),
-            )))
-        }
-        fn rend(reponse: Result<(u16, String), String>) -> Fixe {
-            Fixe {
-                reponse,
-                appels: std::cell::Cell::new(0),
-                abandons: std::cell::Cell::new(0),
+    impl<'a> Faux<'a> {
+        fn new(reponses: &[(u16, serde_json::Value)]) -> Faux<'a> {
+            Faux {
+                reponses: RefCell::new(
+                    reponses
+                        .iter()
+                        .rev()
+                        .map(|(s, c)| Ok((*s, c.to_string())))
+                        .collect(),
+                ),
+                appels: RefCell::new(vec![]),
+                etag: "c1",
+                pendant: Box::new(|| {}),
             }
         }
+        fn panne() -> Faux<'a> {
+            let f = Faux::new(&[]);
+            f.reponses
+                .borrow_mut()
+                .push(Err(format!("dns {SECRET} {SIGNATURE}")));
+            f
+        }
+        fn repondre(&self, url: &str, corps: serde_json::Value) -> Result<(u16, String), String> {
+            self.appels.borrow_mut().push((url.into(), corps));
+            (self.pendant)();
+            self.reponses
+                .borrow_mut()
+                .pop()
+                .expect("une réponse prévue")
+        }
+        fn appels(&self) -> usize {
+            self.appels.borrow().len()
+        }
     }
 
-    impl Transport for Fixe {
-        fn get(&self, _: &str, _: Option<&Secret>) -> Result<(u16, String), String> {
-            self.appels.set(self.appels.get() + 1);
-            self.reponse.clone()
+    impl Transport for Faux<'_> {
+        fn get(&self, url: &str, _: Option<&Secret>) -> Result<(u16, String), String> {
+            self.repondre(url, json!(null))
         }
         fn post_json(
             &self,
             url: &str,
             _: Option<&Secret>,
-            _: &serde_json::Value,
+            corps: &serde_json::Value,
         ) -> Result<(u16, String), String> {
-            assert!(url.ends_with("/v1/orders/a/abandon"), "{url}");
-            self.abandons.set(self.abandons.get() + 1);
-            self.reponse.clone()
+            self.repondre(url, corps.clone())
         }
         fn put_fichier(
             &self,
-            _: &booklibre_core::relais::Envoi<'_>,
-            _: &dyn Fn(u64),
+            envoi: &Envoi<'_>,
+            progression: &dyn Fn(u64),
         ) -> Result<(u16, Option<String>), String> {
-            unreachable!()
+            assert_eq!(std::fs::read(envoi.chemin).unwrap(), PDF);
+            progression(envoi.octets);
+            Ok((200, Some(self.etag.into())))
         }
     }
 
-    /// Un stock d'une intention `a` dans l'état local `etat`, et son dossier.
-    fn stock_a(nom: &str, etat: &str) -> std::path::PathBuf {
-        let dir = dossier(nom);
-        Stock {
-            intentions: vec![gardee("a", etat)],
+    /// Ce que tient `AppState`.
+    #[derive(Default)]
+    struct Etats {
+        verrou: Mutex<()>,
+        envois: EnCours,
+        abandons: EnCours,
+    }
+
+    impl Etats {
+        fn comptoir<'a>(&'a self, dir: &'a Path, t: &'a dyn Transport) -> Comptoir<'a> {
+            Comptoir {
+                verrou: &self.verrou,
+                dir,
+                relais: Relais {
+                    base: "https://relais.exemple",
+                    transport: t,
+                },
+                mode: SBX,
+                envois: &self.envois,
+                abandons: &self.abandons,
+            }
         }
-        .ecrire(&dir)
-        .unwrap();
-        dir
     }
 
-    fn abandon_avec(
-        dir: &Path,
-        t: &dyn Transport,
-        envois: &EnCours,
-        abandons: &EnCours,
-    ) -> Result<(), RefusAbandon> {
-        let relais = Relais {
-            base: "https://relais.exemple",
-            transport: t,
-        };
-        abandonner(
-            &Mutex::new(()),
-            dir,
-            &relais,
-            Some(Mode::Sandbox),
-            envois,
-            abandons,
-            "a",
-        )
+    fn lue(dir: &Path, id: &str) -> Option<CommandeGardee> {
+        Stock::lire(dir).unwrap().trouver(id, SBX).cloned()
     }
 
-    fn abandon(dir: &Path, t: &Fixe) -> Result<(), RefusAbandon> {
-        abandon_avec(dir, t, &EnCours::default(), &EnCours::default())
+    fn jamais(_: &str) -> Result<(), String> {
+        panic!("rien ne doit s'ouvrir")
     }
 
-    fn reste(dir: &Path) -> Option<String> {
-        Stock::lire(dir)
+    #[test]
+    fn le_stock_s_ecrit_en_0600_et_se_relit() {
+        let dir = donnees("0600", vec![a_deposer("a"), a_payer("b")]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let m = std::fs::metadata(dir.join(FICHIER)).unwrap().permissions();
+            assert_eq!(m.mode() & 0o777, 0o600);
+        }
+        let relu = Stock::lire(&dir).unwrap();
+        assert_eq!(relu.livres[0].secret, Secret::new(SECRET));
+        assert!(relu.livres[0].depot.is_some() && relu.livres[1].page.is_some());
+        let temporaires = std::fs::read_dir(&dir)
             .unwrap()
-            .intentions
-            .into_iter()
-            .find(|i| i.id == "a")
-            .map(|i| i.etat)
+            .filter(|e| e.as_ref().unwrap().path().extension() == Some("tmp".as_ref()))
+            .count();
+        assert_eq!(temporaires, 0, "aucun fichier temporaire ne traîne");
+        assert!(Stock::lire(&dir.join("ailleurs"))
+            .unwrap()
+            .livres
+            .is_empty());
     }
 
     #[test]
-    fn abandonner_demande_au_relais_et_n_oublie_que_sur_200_ou_404() {
-        // 200 : la session ne peut plus être payée, l'intention quitte le
-        // stock. 404 : le relais ne la connaît plus.
-        for (nom, reponse) in [
-            ("abandonnee", (200, r#"{"etat": "abandonnee"}"#)),
-            ("purgee", (200, r#"{"etat": "purgee"}"#)),
-            ("404", (404, r#"{"erreur": "introuvable"}"#)),
-        ] {
-            let dir = stock_a(&format!("abandon-{nom}"), "attente_paiement");
-            let t = Fixe::rend(Ok((reponse.0, reponse.1.into())));
-            assert_eq!(abandon(&dir, &t), Ok(()), "{nom}");
-            assert_eq!(
-                (t.abandons.get(), t.appels.get()),
-                (1, 0),
-                "la route, et aucune relecture"
-            );
-            assert_eq!(reste(&dir), None, "{nom}");
+    fn la_fenetre_ne_voit_ni_secret_ni_adresse() {
+        let dir = donnees("vue", vec![a_deposer("a"), a_payer("b")]);
+        let s = Stock::lire(&dir).unwrap();
+        let vue = serde_json::to_string(&s.vue(SBX, &dir, Utc::now())).unwrap();
+        for tu in [SECRET, JETON, SIGNATURE, "Japon"] {
+            assert!(!vue.contains(tu), "{tu} dans {vue}");
         }
-        // 409 : payée ou au-delà, gardée, avec l'état relu posé.
-        let dir = stock_a("abandon-409", "attente_paiement");
-        let t = Fixe::rend(Ok((
-            409,
-            r#"{"erreur": "avancee", "etat": "payee"}"#.into(),
-        )));
-        assert_eq!(
-            abandon(&dir, &t),
-            Err(RefusAbandon::Avancee("payee".into()))
-        );
-        assert_eq!(reste(&dir).as_deref(), Some("payee"));
-        // 502, le réseau, tout le reste : rien n'est prouvé, gardée telle quelle.
-        for (nom, reponse) in [
-            (
-                "502",
-                Ok((502, r#"{"erreur": "stripe_injoignable"}"#.to_string())),
-            ),
-            (
-                "502-html",
-                Ok((502, "<html>Bad gateway</html>".to_string())),
-            ),
-            ("500", Ok((500, r#"{"erreur": "interne"}"#.to_string()))),
-            (
-                "200-hors-contrat",
-                Ok((200, r#"{"etat": "attente_paiement"}"#.to_string())),
-            ),
-            ("dns", Err("dns".to_string())),
-        ] {
-            let dir = stock_a(&format!("abandon-{nom}"), "attente_paiement");
-            assert_eq!(
-                abandon(&dir, &Fixe::rend(reponse)),
-                Err(RefusAbandon::Injoignable),
-                "{nom}"
-            );
-            assert_eq!(reste(&dir).as_deref(), Some("attente_paiement"), "{nom}");
+        for tu in [SECRET, JETON, SIGNATURE] {
+            assert!(!format!("{s:?}").contains(tu), "{tu} dans le Debug");
         }
-        assert_eq!(RefusAbandon::Injoignable.to_string(), "abandon_injoignable");
-        assert_eq!(
-            RefusAbandon::Avancee("payee".into()).to_string(),
-            "abandon_refuse payee"
+        assert!(
+            vue.find("\"b\"").unwrap() < vue.find("\"a\"").unwrap(),
+            "la plus récente d'abord"
         );
     }
 
     #[test]
-    fn un_stock_de_s_s3_se_relit_et_la_fenetre_ne_recoit_plus_d_heure() {
-        // `paiement_ouvert_le` n'existe plus : un fichier qui le porte se
-        // relit, et la réécriture le perd.
-        let dir = dossier("s-s3");
-        std::fs::create_dir_all(&dir).unwrap();
+    fn la_liste_ne_montre_que_le_mode_du_relais_compile() {
+        let reel = CommandeGardee {
+            mode: Mode::Reel,
+            ..gardee("r", "commandee")
+        };
+        let s = Stock {
+            livres: vec![gardee("s", "commandee"), reel],
+        };
+        let ids = |m| {
+            s.vue(m, Path::new("/"), Utc::now())
+                .into_iter()
+                .map(|v| v.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(SBX), ["s"]);
+        assert_eq!(ids(Some(Mode::Reel)), ["r"]);
+        assert!(ids(None).is_empty(), "sans relais, rien");
+        // Le gate tourne en debug : le relais compilé est le sandbox.
+        assert_eq!(booklibre_core::relais::RELAIS_MODE, SBX);
+    }
+
+    #[test]
+    fn une_commande_de_l_ancien_parcours_est_ignoree() {
+        let dir = donnees("ancien", vec![]);
         std::fs::write(
             dir.join(FICHIER),
             format!(
-                r#"{{"intentions": [{{"id": "a", "secret": "{SECRET}", "mode": "sandbox", "date": "2026-10-10",
-                    "etat": "attente_paiement", "niveau": "cp_ground", "paiement_ouvert_le": "2026-10-10T12:00:00+00:00"}}]}}"#
+                r#"{{"intentions": [{{"id": "a", "secret": "{SECRET}", "mode": "sandbox",
+                    "date": "2026-10-10", "etat": "attente_paiement"}}]}}"#
             ),
         )
         .unwrap();
-        let s = Stock::lire(&dir).unwrap();
-        assert_eq!(s.intentions[0].niveau.as_deref(), Some("cp_ground"));
-        // Le jour de la création voyage (la carte de la commande le dit),
-        // jamais une heure.
-        let vue = serde_json::to_value(s.vue(Some(Mode::Sandbox))).unwrap();
-        assert_eq!(
-            vue,
-            serde_json::json!([{"id": "a", "mode": "sandbox", "etat": "attente_paiement", "dernier_code": null, "niveau": "cp_ground", "date": "2026-10-10"}])
-        );
-        s.ecrire(&dir).unwrap();
-        assert!(!std::fs::read_to_string(dir.join(FICHIER))
-            .unwrap()
-            .contains("paiement_ouvert_le"));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn abandonner_est_refuse_pendant_l_envoi_des_fichiers() {
-        let envois = EnCours::default();
-        let dir = stock_a("abandon-envoi", "attente_fichiers");
-        let jeton = envois.prendre("a").unwrap();
-        let t = Fixe::rend(Ok((200, r#"{"etat": "abandonnee"}"#.into())));
-        assert_eq!(
-            abandon_avec(&dir, &t, &envois, &EnCours::default()),
-            Err(RefusAbandon::EnvoiEnCours)
-        );
-        assert_eq!(t.abandons.get(), 0);
-        assert_eq!(reste(&dir).as_deref(), Some("attente_fichiers"));
-        drop(jeton);
-        assert_eq!(abandon_avec(&dir, &t, &envois, &EnCours::default()), Ok(()));
-    }
-
-    #[test]
-    fn un_second_abandon_concurrent_dit_son_propre_refus() {
-        let abandons = EnCours::default();
-        let envois = EnCours::default();
-        let dir = stock_a("abandon-double", "attente_paiement");
-        let premier = abandons.prendre("a").unwrap();
-        let t = Fixe::rend(Ok((200, r#"{"etat": "abandonnee"}"#.into())));
-        let refus = abandon_avec(&dir, &t, &envois, &abandons).unwrap_err();
-        assert_eq!(refus, RefusAbandon::AbandonEnCours);
-        assert_eq!(refus.to_string(), "abandon_en_cours");
-        assert_eq!(t.abandons.get(), 0, "le second ne part pas au relais");
-        assert!(
-            envois.prendre("a").is_some(),
-            "il ne tient pas le marqueur d'envoi"
-        );
-        drop(premier);
-        assert_eq!(abandon_avec(&dir, &t, &envois, &abandons), Ok(()));
-        assert!(
-            abandons.prendre("a").is_some(),
-            "le marqueur tombe avec l'abandon"
-        );
-    }
-
-    /// Un relais qui tient l'abandon : il signale qu'il est entré, attend le
-    /// feu vert, puis rend 200.
-    struct AbandonTenu {
-        entre: std::sync::mpsc::Sender<()>,
-        feu: std::sync::mpsc::Receiver<()>,
-    }
-
-    impl Transport for AbandonTenu {
-        fn get(&self, _: &str, _: Option<&Secret>) -> Result<(u16, String), String> {
-            unreachable!()
-        }
-        fn post_json(
-            &self,
-            _: &str,
-            _: Option<&Secret>,
-            _: &serde_json::Value,
-        ) -> Result<(u16, String), String> {
-            self.entre.send(()).unwrap();
-            self.feu.recv().unwrap();
-            Ok((200, r#"{"etat": "abandonnee"}"#.into()))
-        }
-        fn put_fichier(
-            &self,
-            _: &booklibre_core::relais::Envoi<'_>,
-            _: &dyn Fn(u64),
-        ) -> Result<(u16, Option<String>), String> {
-            unreachable!()
-        }
-    }
-
-    /// L'oubli se fait sous le verrou, et seulement si l'intention n'a pas
-    /// changé d'état depuis l'appel. Le relais est tenu pendant que ce test
-    /// prend le verrou : l'abandon ne peut pas finir tant qu'il le tient, et
-    /// ce qui s'écrit pendant (une relecture qui pose `payee`) est vu.
-    #[test]
-    fn l_oubli_se_fait_sous_le_verrou_et_jamais_sur_un_etat_qui_a_bouge() {
-        let dir = stock_a("abandon-verrou", "attente_paiement");
-        let verrou = Mutex::new(());
-        let (entre_tx, entre_rx) = std::sync::mpsc::channel();
-        let (feu_tx, feu_rx) = std::sync::mpsc::channel();
-        let tenu = AbandonTenu {
-            entre: entre_tx,
-            feu: feu_rx,
-        };
-        std::thread::scope(|sc| {
-            let (verrou, dir) = (&verrou, &dir);
-            let abandon = sc.spawn(move || {
-                let relais = Relais {
-                    base: "https://relais.exemple",
-                    transport: &tenu,
-                };
-                abandonner(
-                    verrou,
-                    dir,
-                    &relais,
-                    Some(Mode::Sandbox),
-                    &EnCours::default(),
-                    &EnCours::default(),
-                    "a",
-                )
-            });
-            entre_rx.recv().unwrap();
-            let garde = verrou.lock().unwrap();
-            feu_tx.send(()).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            assert!(!abandon.is_finished(), "l'oubli n'attend pas le verrou");
-            let mut s = Stock::lire(dir).unwrap();
-            s.poser("a", "payee", None);
-            s.ecrire(dir).unwrap();
-            drop(garde);
-            assert_eq!(
-                abandon.join().unwrap(),
-                Err(RefusAbandon::Avancee("payee".into()))
-            );
-        });
-        assert_eq!(reste(&dir).as_deref(), Some("payee"), "gardée");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn la_relecture_n_envoie_jamais_un_secret_au_relais_de_l_autre_mode() {
-        let dir = dossier("relire-mode");
-        let mut reel = gardee("r", "attente_paiement");
-        reel.mode = Mode::Reel;
-        Stock {
-            intentions: vec![gardee("s", "attente_paiement"), reel],
-        }
-        .ecrire(&dir)
-        .unwrap();
-        let t = Fixe::etat("payee");
-        let relais = Relais {
-            base: "https://relais.exemple",
-            transport: &t,
-        };
-        let verrou = Mutex::new(());
-        relire(&verrou, &dir, &relais, Some(Mode::Sandbox), None).unwrap();
-        assert_eq!(t.appels.get(), 1, "seule l'intention du sandbox part");
-        relire(&verrou, &dir, &relais, Some(Mode::Sandbox), Some("r")).unwrap();
-        assert_eq!(t.appels.get(), 1, "même nommée, celle du réel ne part pas");
-        relire(&verrou, &dir, &relais, None, None).unwrap();
-        assert_eq!(t.appels.get(), 1, "sans relais, rien ne part");
-        let etats: Vec<String> = Stock::lire(&dir)
-            .unwrap()
-            .intentions
-            .into_iter()
-            .map(|i| i.etat)
-            .collect();
-        assert_eq!(etats, ["payee", "attente_paiement"]);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn un_etat_terminal_ne_revient_jamais_en_arriere() {
-        for terminal in ["annulee", "echec_remboursee", "purgee"] {
-            let mut s = Stock {
-                intentions: vec![gardee("a", terminal)],
-            };
-            s.poser("a", "commandee", Some(15));
-            assert_eq!(s.intentions[0].etat, terminal);
-            s.poser("a", "purgee", None);
-            assert_eq!(
-                s.intentions[0].etat, "purgee",
-                "d'un terminal à un autre, oui"
-            );
-        }
-        let mut s = Stock {
-            intentions: vec![gardee("a", "commandee")],
-        };
-        s.poser("a", "annulee", None);
-        assert_eq!(s.intentions[0].etat, "annulee");
-    }
-
-    /// Le verrou de `modifier` est tenu pendant toute la modification, ce qui
-    /// se voit sans dépendre d'un ordonnancement : `try_lock` échoue dedans.
-    /// Puis deux écritures croisées, la seconde lancée pendant que la
-    /// première tient son cliché : sans verrou, la première écrase la
-    /// seconde (100 ms laissent à la seconde le temps de finir) ; avec, la
-    /// seconde attend, et rien ne se perd quel que soit l'ordonnancement.
-    #[test]
-    fn modifier_tient_son_verrou_et_deux_ecritures_croisees_ne_perdent_rien() {
-        let dir = dossier("verrou");
-        let verrou = Mutex::new(());
-        modifier(&verrou, &dir, |_| {
-            assert!(
-                verrou.try_lock().is_err(),
-                "le verrou est tenu pendant la modification"
-            );
+        assert!(Stock::lire(&dir).unwrap().livres.is_empty());
+        // Et rien n'empêche d'en ouvrir une neuve à côté.
+        modifier(&Mutex::new(()), &dir, |s| {
+            s.livres.push(gardee("b", "attente_fichier"));
             Ok(())
         })
         .unwrap();
-        let (dedans_tx, dedans_rx) = std::sync::mpsc::channel();
-        let (feu_tx, feu_rx) = std::sync::mpsc::channel::<()>();
-        std::thread::scope(|sc| {
-            let (verrou, dir) = (&verrou, &dir);
-            let premiere = sc.spawn(move || {
-                modifier(verrou, dir, |s| {
-                    dedans_tx.send(()).unwrap();
-                    feu_rx.recv().unwrap();
-                    s.intentions.push(gardee("a", "attente_fichiers"));
-                    Ok(())
-                })
-            });
-            dedans_rx.recv().unwrap();
-            let seconde = sc.spawn(move || {
-                modifier(verrou, dir, |s| {
-                    s.intentions.push(gardee("b", "attente_fichiers"));
-                    Ok(())
-                })
-            });
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            feu_tx.send(()).unwrap();
-            premiere.join().unwrap().unwrap();
-            seconde.join().unwrap().unwrap();
-        });
-        let mut ids: Vec<String> = Stock::lire(&dir)
-            .unwrap()
-            .intentions
-            .into_iter()
-            .map(|i| i.id)
-            .collect();
-        ids.sort();
-        assert_eq!(ids, ["a", "b"]);
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(Stock::lire(&dir).unwrap().livres.len(), 1);
     }
 
     #[test]
-    fn une_ecriture_ratee_ne_laisse_pas_de_fichier_temporaire() {
-        let dir = dossier("ecriture-ratee");
-        // Le fichier final est un dossier non vide : le `rename` échoue.
-        std::fs::create_dir_all(dir.join(FICHIER).join("plein")).unwrap();
-        assert!(Stock::default().ecrire(&dir).is_err());
-        let restes: Vec<_> = std::fs::read_dir(&dir)
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
+    fn une_ancienne_commande_n_efface_pas_les_neuves_du_meme_fichier() {
+        let dir = donnees("mele", vec![a_payer("b")]);
+        let f = dir.join(FICHIER);
+        let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
+        v["intentions"] = serde_json::json!([{"id": "a", "etat": "attente_paiement"}]);
+        std::fs::write(&f, v.to_string()).unwrap();
+        let ids = || {
+            let s = Stock::lire(&dir).unwrap();
+            s.livres.into_iter().map(|c| c.id).collect::<Vec<_>>()
+        };
+        assert_eq!(ids(), ["b"]);
+        modifier(&Mutex::new(()), &dir, |s| {
+            s.livres.push(gardee("c", "attente_fichier"));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(ids(), ["b", "c"]);
+    }
+
+    #[test]
+    fn le_geste_suivant_se_lit_dans_ce_qui_est_garde() {
+        let dir = donnees("suite", vec![]);
+        let maintenant = Utc::now();
+        let suite = |c: &CommandeGardee| c.suite(&dir, maintenant);
+        assert_eq!(suite(&a_deposer("a")), Some(Suite::Deposer));
+        // L'URL de dépôt périmée, le PDF parti ou changé : on recommence.
+        let mut c = a_deposer("a");
+        c.depot.as_mut().unwrap().expire = dans(-1);
+        assert_eq!(suite(&c), Some(Suite::Perdue));
+        let mut c = a_deposer("a");
+        c.depot.as_mut().unwrap().dossier = "Corse".into();
+        assert_eq!(suite(&c), Some(Suite::Perdue));
+        let mut c = a_deposer("a");
+        c.depot.as_mut().unwrap().fichier.octets += 1;
+        assert_eq!(suite(&c), Some(Suite::Perdue));
+        // Déposé : c'est la page qui manque.
+        let mut c = a_deposer("a");
+        c.depose = true;
+        assert_eq!(suite(&c), Some(Suite::Page));
+        assert_eq!(suite(&gardee("a", "fichier_fige")), Some(Suite::Page));
+        assert_eq!(suite(&gardee("a", "creation_page")), Some(Suite::Page));
+        assert_eq!(suite(&a_payer("a")), Some(Suite::Rouvrir));
+        let mut c = a_payer("a");
+        c.page = None;
+        assert_eq!(suite(&c), Some(Suite::Page), "adresse perdue");
+        c.expire = Some(dans(-1));
+        assert_eq!(suite(&c), None, "page finie");
+        for etat in [
+            "commandee",
+            "terminee",
+            "arretee",
+            "expiree",
+            "purgee",
+            "bloquee",
+            "neuf",
+        ] {
+            assert_eq!(suite(&gardee("a", etat)), None, "{etat}");
+        }
+    }
+
+    #[test]
+    fn un_depot_reprend_puis_la_page_s_ouvre() {
+        let dir = donnees("parcours", vec![a_deposer("a")]);
+        let t = Faux::new(&[(
+            200,
+            json!({"etat": "page_ouverte", "url": page("test.www.peecho.com"), "expire": dans(24)}),
+        )]);
+        let e = Etats::default();
+        let k = e.comptoir(&dir, &t);
+        let vus = RefCell::new(vec![]);
+        k.deposer("a", &|n, total| vus.borrow_mut().push((n, total)))
+            .unwrap();
+        assert_eq!(*vus.borrow(), [(PDF.len() as u64, PDF.len() as u64)]);
+        assert!(lue(&dir, "a").unwrap().depose);
+        // Déjà déposé : rien ne repart.
+        k.deposer("a", &|_, _| panic!("aucun octet")).unwrap();
+
+        let ouverte = RefCell::new(String::new());
+        let noter = |u: &str| {
+            *ouverte.borrow_mut() = u.into();
+            Ok(())
+        };
+        k.payer("a", false, noter).unwrap();
+        assert_eq!(*ouverte.borrow(), page("test.www.peecho.com"));
         assert_eq!(
-            restes,
-            [std::ffi::OsString::from(FICHIER)],
-            "seul le dossier piège reste"
+            t.appels.borrow()[0].1,
+            json!({"dos": {"texte": "Japon", "fond": "#ffffff", "encre": "#1a1a1a"}, "remplacer": false})
         );
-        std::fs::remove_dir_all(&dir).unwrap();
+        let c = lue(&dir, "a").unwrap();
+        assert_eq!(c.etat, "page_ouverte");
+        assert!(c.depot.is_none(), "l'URL de dépôt ne sert plus");
+        // Rouvrir ne redemande rien au relais.
+        ouverte.borrow_mut().clear();
+        k.payer("a", false, noter).unwrap();
+        assert_eq!(*ouverte.borrow(), page("test.www.peecho.com"));
+        assert_eq!(t.appels(), 1);
+    }
+
+    #[test]
+    fn un_depot_refuse_se_reessaie() {
+        let dir = donnees("refus", vec![a_deposer("a")]);
+        let t = Faux {
+            etag: "autre",
+            ..Faux::new(&[])
+        };
+        let e = Etats::default();
+        assert_eq!(
+            e.comptoir(&dir, &t).deposer("a", &|_, _| {}),
+            Err("depot".into())
+        );
+        let c = lue(&dir, "a").unwrap();
+        assert_eq!(c.suite(&dir, Utc::now()), Some(Suite::Deposer));
+        // Le relais ne trouve pas le fichier : il est à redéposer.
+        let t = Faux::new(&[(422, json!({"erreur": "fichier", "raison": "md5"}))]);
+        let k = e.comptoir(&dir, &t);
+        k.deposer("a", &|_, _| {}).unwrap();
+        assert_eq!(k.payer("a", false, jamais), Err("fichier".into()));
+        assert_eq!(
+            lue(&dir, "a").unwrap().suite(&dir, Utc::now()),
+            Some(Suite::Deposer)
+        );
+        // Le dépôt du relais est en panne : le fichier y est, rien ne repart.
+        let t = Faux::new(&[(503, json!({"erreur": "fichier", "raison": "copie"}))]);
+        let k = e.comptoir(&dir, &t);
+        k.deposer("a", &|_, _| {}).unwrap();
+        assert_eq!(k.payer("a", false, jamais), Err("depot_en_panne".into()));
+        assert_eq!(
+            lue(&dir, "a").unwrap().suite(&dir, Utc::now()),
+            Some(Suite::Page)
+        );
+        // Un envoi en vol n'en laisse pas partir un second.
+        let _vol = e.envois.prendre("a").unwrap();
+        assert_eq!(k.deposer("a", &|_, _| {}), Err("envoi_en_cours".into()));
+        assert_eq!(k.payer("a", false, jamais), Err("envoi_en_cours".into()));
+    }
+
+    #[test]
+    fn une_page_dont_l_adresse_est_perdue_ne_se_remplace_qu_en_le_disant() {
+        let dir = donnees("remplacer", vec![gardee("a", "fichier_fige")]);
+        let expire = dans(5);
+        let t = Faux::new(&[
+            (
+                409,
+                json!({"erreur": "page_deja_ouverte", "expire": expire}),
+            ),
+            (
+                200,
+                json!({"url": page("test.www.peecho.com"), "expire": dans(24)}),
+            ),
+        ]);
+        let e = Etats::default();
+        let k = e.comptoir(&dir, &t);
+        assert_eq!(k.payer("a", false, jamais), Err("page_deja_ouverte".into()));
+        assert_eq!(lue(&dir, "a").unwrap().expire, Some(expire));
+        k.payer("a", true, |_| Ok(())).unwrap();
+        assert_eq!(t.appels.borrow()[1].1["remplacer"], json!(true));
+        assert!(lue(&dir, "a").unwrap().page.is_some());
+    }
+
+    #[test]
+    fn une_adresse_hors_de_la_page_de_peecho_ne_s_ouvre_ni_ne_se_garde() {
+        for url in [
+            page("www.peecho.com.exemple.fr"),
+            page("test.www.peecho.com") + "&suite=1",
+            "https://checkout.exemple.com/x".to_string(),
+        ] {
+            let dir = donnees("adresse", vec![gardee("a", "fichier_fige")]);
+            let t = Faux::new(&[(200, json!({"url": url, "expire": dans(24)}))]);
+            let e = Etats::default();
+            assert_eq!(
+                e.comptoir(&dir, &t).payer("a", false, jamais),
+                Err("adresse_refusee".into())
+            );
+            assert!(lue(&dir, "a").unwrap().page.is_none());
+        }
+        // L'hôte d'essai ne s'ouvre pas depuis un build réel.
+        let reel = CommandeGardee {
+            mode: Mode::Reel,
+            ..gardee("a", "fichier_fige")
+        };
+        let dir = donnees("adresse-reelle", vec![reel]);
+        let t = Faux::new(&[(
+            200,
+            json!({"url": page("test.www.peecho.com"), "expire": dans(24)}),
+        )]);
+        let e = Etats::default();
+        let k = Comptoir {
+            mode: Some(Mode::Reel),
+            ..e.comptoir(&dir, &t)
+        };
+        assert_eq!(k.payer("a", false, jamais), Err("adresse_refusee".into()));
+    }
+
+    #[test]
+    fn une_page_payee_efface_son_adresse_et_ne_redevient_jamais_impayee() {
+        let dir = donnees("payee", vec![a_payer("a")]);
+        let t = Faux::new(&[
+            (
+                200,
+                json!({"etat": "commandee", "mode": "sandbox", "expire": dans(20),
+                    "commandes": [{"etat": "PAID", "fichier": "en_attente", "payee_le": dans(0)}]}),
+            ),
+            (
+                200,
+                json!({"etat": "page_ouverte", "mode": "sandbox", "expire": dans(20), "commandes": []}),
+            ),
+        ]);
+        let e = Etats::default();
+        let k = e.comptoir(&dir, &t);
+        for _ in 0..2 {
+            assert_eq!(k.relire(None).unwrap(), None);
+            let c = lue(&dir, "a").unwrap();
+            assert_eq!(c.etat, "commandee");
+            assert_eq!(c.commandes[0].fichier.as_deref(), Some("en_attente"));
+            assert!(c.page.is_none());
+        }
+        let vue = Stock::lire(&dir).unwrap().vue(SBX, &dir, Utc::now());
+        assert_eq!((&vue[0].payable, vue[0].suite), (&None, None));
+    }
+
+    #[test]
+    fn une_adresse_perimee_s_efface_a_la_premiere_ecriture() {
+        let mut c = a_payer("a");
+        c.expire = Some(dans(-1));
+        let dir = donnees("perimee", vec![c]);
+        modifier(&Mutex::new(()), &dir, |_| Ok(())).unwrap();
+        assert!(!std::fs::read_to_string(dir.join(FICHIER))
+            .unwrap()
+            .contains(JETON));
+    }
+
+    /// Le défaut de l'écriture perdue : une commande créée pendant qu'une
+    /// relecture attend le relais.
+    #[test]
+    fn une_relecture_lente_ne_perd_pas_une_commande_creee_pendant() {
+        let dir = donnees("croisee", vec![a_payer("a"), gardee("f", "terminee")]);
+        let e = Etats::default();
+        let t = Faux {
+            pendant: Box::new(|| {
+                modifier(&e.verrou, &dir, |s| {
+                    s.livres.push(gardee("b", "attente_fichier"));
+                    Ok(())
+                })
+                .unwrap()
+            }),
+            ..Faux::new(&[(200, json!({"etat": "expiree", "mode": "sandbox"}))])
+        };
+        assert_eq!(e.comptoir(&dir, &t).relire(None).unwrap(), None);
+        assert_eq!(t.appels(), 1, "une commande finie ne se relit plus");
+        assert_eq!(lue(&dir, "a").unwrap().etat, "expiree");
+        assert!(lue(&dir, "b").is_some());
+    }
+
+    #[test]
+    fn une_panne_ne_change_rien_et_ne_cite_rien() {
+        let dir = donnees("panne", vec![a_payer("a")]);
+        let e = Etats::default();
+        assert_eq!(
+            e.comptoir(&dir, &Faux::panne()).relire(None).unwrap(),
+            Some("reseau".into())
+        );
+        assert_eq!(
+            e.comptoir(&dir, &Faux::panne()).abandonner("a"),
+            Err("reseau".into())
+        );
+        assert_eq!(
+            lue(&dir, "a").unwrap().suite(&dir, Utc::now()),
+            Some(Suite::Rouvrir)
+        );
+    }
+
+    #[test]
+    fn abandonner_n_oublie_que_ce_qui_ne_peut_plus_etre_paye() {
+        let fait = |expire: Option<String>| (200, json!({"etat": "abandonnee", "expire": expire}));
+        let inconnue = || (404, json!({"erreur": "introuvable"}));
+        let e = Etats::default();
+        // Sans page, elle s'oublie.
+        for r in [fait(None), inconnue()] {
+            let dir = donnees("abandon", vec![a_deposer("a")]);
+            e.comptoir(&dir, &Faux::new(&[r])).abandonner("a").unwrap();
+            assert!(lue(&dir, "a").is_none());
+        }
+        // Avec une page encore payable, elle reste, sans son adresse.
+        for r in [fait(Some(dans(3))), inconnue()] {
+            let dir = donnees("abandon-page", vec![a_payer("a")]);
+            let t = Faux::new(&[
+                r,
+                (
+                    200,
+                    json!({"etat": "commandee", "mode": "sandbox", "commandes": [{"etat": "PAID"}]}),
+                ),
+            ]);
+            let k = e.comptoir(&dir, &t);
+            k.abandonner("a").unwrap();
+            let c = lue(&dir, "a").unwrap();
+            assert_eq!((c.etat.as_str(), &c.page), ("abandonnee", &None));
+            // La retirer attend la fin de la page ; payée, elle est commandée.
+            modifier(&e.verrou, &dir, |s| {
+                s.retirer("a", Utc::now());
+                Ok(())
+            })
+            .unwrap();
+            k.relire(None).unwrap();
+            assert_eq!(lue(&dir, "a").unwrap().etat, "commandee");
+        }
+    }
+
+    #[test]
+    fn un_abandon_trop_tard_garde_la_commande() {
+        let e = Etats::default();
+        let dir = donnees("avancee", vec![a_payer("a")]);
+        let t = Faux::new(&[(409, json!({"erreur": "avancee", "etat": "commandee"}))]);
+        assert_eq!(e.comptoir(&dir, &t).abandonner("a"), Err("avancee".into()));
+        assert_eq!(lue(&dir, "a").unwrap().etat, "commandee");
+
+        // Une relecture a posé « commandee » pendant l'appel.
+        let dir = donnees("avancee-pendant", vec![a_payer("a")]);
+        let t = Faux {
+            pendant: Box::new(|| {
+                modifier(&e.verrou, &dir, |s| {
+                    s.changer("a", |c| c.etat = "commandee".into());
+                    Ok(())
+                })
+                .unwrap()
+            }),
+            ..Faux::new(&[(200, json!({"etat": "abandonnee"}))])
+        };
+        assert_eq!(e.comptoir(&dir, &t).abandonner("a"), Err("avancee".into()));
+        assert_eq!(lue(&dir, "a").unwrap().etat, "commandee");
+    }
+
+    #[test]
+    fn abandonner_attend_l_envoi_et_l_autre_abandon() {
+        let dir = donnees("jetons", vec![a_deposer("a")]);
+        let e = Etats::default();
+        let t = Faux::new(&[(200, json!({"etat": "abandonnee"}))]);
+        let k = e.comptoir(&dir, &t);
+        let envoi = e.envois.prendre("a").unwrap();
+        assert_eq!(k.abandonner("a"), Err("envoi_en_cours".into()));
+        drop(envoi);
+        let abandon = e.abandons.prendre("a").unwrap();
+        assert_eq!(k.abandonner("a"), Err("abandon_en_cours".into()));
+        drop(abandon);
+        assert_eq!(t.appels(), 0);
+        k.abandonner("a").unwrap();
+        assert!(
+            e.envois.prendre("a").is_some(),
+            "le marqueur tombe avec lui"
+        );
+    }
+
+    #[test]
+    fn seule_une_commande_finie_quitte_la_liste() {
+        let mut s = Stock {
+            livres: [
+                "commandee",
+                "page_ouverte",
+                "attente_fichier",
+                "terminee",
+                "expiree",
+                "purgee",
+            ]
+            .iter()
+            .map(|e| gardee(e, e))
+            .collect(),
+        };
+        for id in s.livres.iter().map(|c| c.id.clone()).collect::<Vec<_>>() {
+            s.retirer(&id, Utc::now());
+        }
+        let ids: Vec<_> = s.livres.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["commandee", "page_ouverte", "attente_fichier"]);
+    }
+
+    /// L'essai du sandbox, à la main : un livre préparé (`--preparer`) y prend
+    /// le chemin de Commander, de la création à la page de paiement, dont
+    /// l'adresse va dans `BOOKLIBRE_ESSAI_PAGE`. Rien n'est payé ici.
+    #[test]
+    #[ignore]
+    fn essai_sandbox_jusqu_a_la_page_de_paiement() {
+        use booklibre_core::relais::{Demande, Fichier, Reseau, RELAIS_MODE, RELAIS_URL};
+        let var = |n: &str| std::env::var(n).unwrap_or_else(|_| panic!("{n} manque"));
+        assert_eq!(RELAIS_MODE, SBX, "jamais contre le relais réel");
+        let livre = PathBuf::from(var("BOOKLIBRE_ESSAI_LIVRE"));
+        let (dir, nom) = (
+            livre.parent().unwrap().parent().unwrap().to_path_buf(),
+            livre.file_name().unwrap().to_string_lossy().to_string(),
+        );
+        let reseau = Reseau::default();
+        let e = Etats::default();
+        let mut k = e.comptoir(&dir, &reseau);
+        k.relais.base = RELAIS_URL.unwrap();
+        let demande = Demande {
+            format: var("BOOKLIBRE_ESSAI_FORMAT"),
+            finition: serde_json::from_value(json!(var("BOOKLIBRE_ESSAI_FINITION"))).unwrap(),
+            pages: var("BOOKLIBRE_ESSAI_PAGES_PDF").parse().unwrap(),
+            pays: "FR".into(),
+            langue: "fr".into(),
+            fichier: Fichier::du_dossier(&livre).unwrap(),
+            acquittement: None,
+        };
+        let c = k.relais.creer(&demande).unwrap();
+        let id = c.id.clone();
+        let mut g = gardee(&id, "attente_fichier");
+        g.secret = c.secret;
+        g.format = demande.format;
+        g.finition = demande.finition;
+        g.pages = demande.pages - 2;
+        g.dos.texte = var("BOOKLIBRE_ESSAI_DOS");
+        g.depot = Some(Depot {
+            dossier: nom,
+            fichier: demande.fichier,
+            televersement: c.televersement,
+            expire: c.televersement_expire,
+        });
+        modifier(k.verrou, &dir, |s| {
+            s.livres.push(g);
+            Ok(())
+        })
+        .unwrap();
+        k.deposer(&id, &|_, _| {}).unwrap();
+        let sortie = var("BOOKLIBRE_ESSAI_PAGE");
+        k.payer(&id, false, |url| {
+            std::fs::write(&sortie, url).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert_eq!(k.relire(Some(&id)), Ok(None));
+        println!("{id} : {}", lue(&dir, &id).unwrap().etat);
     }
 }

@@ -199,7 +199,7 @@ struct Recherche {
 struct Prevol {
     /// The album: its folder name as list_albums gives it, or an absolute path.
     album: String,
-    /// Printer profile: cloudprinter (default), prodigi, lulu, generique.
+    /// Printer profile: peecho (default), prodigi, lulu, generique.
     profile: Option<String>,
 }
 
@@ -244,8 +244,9 @@ struct Composer {
     /// Where to write the album, inside a root. Default: a new folder named
     /// after the photo folder in the first root.
     out: Option<String>,
-    /// Page format: carre-21 (default), carre-30, portrait-20x25, portrait-a4,
-    /// paysage-a4, paysage-28x21, or WIDTHxHEIGHT in millimetres.
+    /// Page format: carre-21 (default), carre-29, carre-30, portrait-a4,
+    /// paysage-a4, portrait-lettre, paysage-lettre, portrait-a5, paysage-a5,
+    /// paysage-28x21, portrait-20x25, or WIDTHxHEIGHT in millimetres.
     format: Option<String>,
     /// Pace: aeree, equilibree (default), dense.
     density: Option<String>,
@@ -429,7 +430,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "A PNG of the whole cover sheet, flat (back cover, spine, front), as the printer would receive it: the real render, with the ink measured (cover_ink_percent) and a warning cover_nearly_blank under 5 %. Printer profile cloudprinter by default. Writes only a cache in the album's .booklibre-mcp folder."
+        description = "A PNG of the whole cover sheet, flat (back cover, spine, front), as the printer would receive it: the real render, with the ink measured (cover_ink_percent) and a warning cover_nearly_blank under 5 %. Printer profile peecho by default. Writes only a cache in the album's .booklibre-mcp folder."
     )]
     async fn view_cover(
         &self,
@@ -442,7 +443,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Preflight the album against a printer profile (default cloudprinter): blocking defects and warnings, spread and slot numbered from 1. Reads only."
+        description = "Preflight the album against a printer profile (default peecho): blocking defects and warnings, spread and slot numbered from 1. Reads only."
     )]
     async fn preflight(
         &self,

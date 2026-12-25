@@ -199,29 +199,9 @@ has three bled edges and not four: the fold is the middle of the ink, not an
 edge, and it only becomes one for a printer who cuts the block page by page.
 _Avoid_: overprint, margin
 
-**Rempli**:
-The strip of cover that folds behind the board and glues to its inside. It is
-printed and then never seen, which is why a photograph must run through it:
-what stops short of the fold leaves a white band on the finished edge. A
-printer profile carries it in millimetres, and it is zero for anyone who does
-not wrap boards.
-_Avoid_: turn-in, rabat, flap, wrap
-
-**Débord**:
-How far the board stands proud of the page block, on the three cut edges. Like
-the rempli it makes the sheet bigger than the book, and like it, it is a
-number of the profile and not of the album.
-_Avoid_: overhang, chasse, dépassant
-
-**Mors**:
-The hinge groove, one on each side of the spine, where the cover bends to open.
-Ink crosses it — a white line in the groove shows on every copy — but nothing
-meant to be read may sit in it, the way nothing readable sits in the bleed.
-_Avoid_: charnière, gorge, hinge, groove
-
 **Fond**:
 The colour of the cover card under the photograph and the type: one flat fill
-of the whole flat sheet, bleed, rempli and spine included, because the front,
+of the whole flat sheet, bleed and spine included, because the front,
 the spine and the back are one piece of card. Absent means paper white. It is
 `cover.fond` in `album.json`, a `#rrggbb`, and the type that sits on it takes
 whichever ink reads there.
