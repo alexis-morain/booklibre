@@ -95,10 +95,14 @@ export function TexteView({
   // dit de chaque signe nouveau, et la place se mesure sur ce qu'il imprimera.
   const [connus, setConnus] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   useEffect(() => {
-    const neufs = [...new Set(texte)].filter((c) => !connus.has(c));
+    const essai = ecrireTexte(album, cible, texte);
+    // Le moteur ne juge que ce qui s'écrit : un signe que `nettoyer` retire
+    // reste à demander.
+    const ecrit = lireTexte(essai, cible);
+    const neufs = [...new Set(ecrit)].filter((c) => !connus.has(c));
     if (neufs.length === 0) return;
     let vivant = true;
-    policeAbsents(ecrireTexte(album, cible, texte)).then(
+    policeAbsents(essai).then(
       (l) => vivant && setConnus((m) => new Map([...m, ...neufs.map((c) => [c, l.includes(c)] as const)])),
       () => {},
     );

@@ -242,6 +242,27 @@ describe("le brouillon", () => {
   });
 });
 
+it("la phrase d'un chapitre ne suit pas le rang quand la planche change", () => {
+  const boite = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", {
+    getItem: (k: string) => boite.get(k) ?? null,
+    setItem: (k: string, v: string) => void boite.set(k, v),
+    removeItem: (k: string) => void boite.delete(k),
+  });
+  const p = (s: string): Spread => ({ template: "solo", slots: [slot(s)] });
+  const c: Cible = { quoi: "chapitre", planche: 1 };
+  const avant = album([p("a"), p("b"), p("c")]);
+  retenirBrouillon("corse", avant, c, "Pour B");
+  expect(relireBrouillon("corse", avant, c)).toBe("Pour B");
+  expect(relireBrouillon("corse", album([p("a"), p("c")]), c)).toBeNull();
+  vi.unstubAllGlobals();
+});
+
+it("une page de droite ordinaire garde toute la largeur de sa case", () => {
+  const r = slotsFor("duo_paysage", 2, spreadGeometry(duo()))[1];
+  expect(placeDe(duo(), { ...legende, cell: 1 } as Cible)!.w).toBeCloseTo(r.w, 6);
+});
+
 describe("sous une photo à fond perdu", () => {
   const pleine = (n: number) => album([{ template: "g_v_p_b8", slots: Array.from({ length: n }, () => slot("a")) }]);
   it("la légende s'arrête à la marge, et ne commence jamais dans la coupe", () => {
@@ -251,7 +272,7 @@ describe("sous une photo à fond perdu", () => {
     let vues = 0;
     rs.forEach((r, cell) => {
       const p = placeDe(a, { ...legende, cell } as Cible)!;
-      expect(p.x + p.w).toBeLessThanOrEqual(g.w - g.bleed - g.margin + 1e-9);
+      expect(p.x + p.w).toBeLessThanOrEqual(g.w - g.margin + 1e-9);
       if (r.x < g.bleed) expect(legendePossible(a, 0, cell)).toBe(false);
       if (r.x < g.bleed || r.x + r.w > g.w - g.bleed) vues++;
     });

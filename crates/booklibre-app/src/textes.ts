@@ -220,14 +220,14 @@ export function placeDe(album: Album, c: Cible): { x: number; y: number; w: numb
     const r = emprises(album, c.planche, g)[c.cell];
     if (!r) return null;
     // Sous une photo à fond perdu, la marge du bord et non la coupe.
-    const fin = Math.min(r.x + r.w, g.w - g.bleed - g.margin);
+    const fin = Math.min(r.x + r.w, g.w - g.margin);
     return { x: r.x, y: r.y + r.h + PHOTO_CAPTION_DROP_MM, w: fin - r.x };
   }
   const s = c.quoi === "chapitre" ? album.spreads[c.planche] : undefined;
   if (!s) return null;
   const { x, y } = captionAnchor(s.template, s.slots.length, g);
   // Jamais à travers le pli, jamais dans la marge du bord.
-  const fin = x < g.w / 2 ? g.w / 2 - g.gutter / 2 : g.w - g.bleed - g.margin;
+  const fin = x < g.w / 2 ? g.w / 2 - g.gutter / 2 : g.w - g.margin;
   return { x, y, w: fin - x };
 }
 
@@ -342,13 +342,23 @@ export function faireTenir(album: Album, c: Cible, brut: string, face: Face): st
 // ---- la frappe en cours --------------------------------------------------
 
 const CLE = "iphone.brouillon";
+/** Les photos d'une planche la reconnaissent mieux que son rang ; une page
+ *  sans photo se reconnaît à ses voisines. */
+const porteDe = (album: Album, c: Cible & { planche: number }) => {
+  const photos = (i: number) => album.spreads[i]?.slots.map((s) => s.src) ?? null;
+  if (c.quoi === "legende") return photos(c.planche)?.[c.cell] ?? null;
+  const siennes = photos(c.planche);
+  return siennes?.length ? siennes : [photos(c.planche - 1), photos(c.planche + 1)];
+};
+
 /** La place, et ce qu'elle porte : une photo permutée ou un texte changé
  *  entre-temps ne reçoit pas la phrase commencée pour un autre. */
 const nomDe = (album: Album, c: Cible) =>
   JSON.stringify([
     c.quoi,
     "planche" in c ? c.planche : null,
-    c.quoi === "legende" ? [c.cell, album.spreads[c.planche]?.slots[c.cell]?.src] : null,
+    c.quoi === "legende" ? c.cell : null,
+    "planche" in c ? porteDe(album, c) : null,
     lireTexte(album, c),
   ]);
 
