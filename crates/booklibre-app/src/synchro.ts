@@ -147,6 +147,11 @@ const CODES = [
 /** « 1 283 » en français, « 1,283 » en anglais. */
 export const nombre = (n: number) => n.toLocaleString(langue() === "fr" ? "fr-FR" : "en-GB");
 
+/** Ce que l'écran de connexion dit du dernier passage : l'appareil déconnecté
+ *  depuis un autre, au milieu d'un passage. Un autre refus, plus ancien,
+ *  n'explique pas cet écran : il se tait. */
+export const refusSansCompte = (r: Refus | null | undefined): Refus | null => (r?.code === "deconnecte" ? r : null);
+
 /** La phrase d'un refus. Un code inconnu dit au moins que rien n'a changé. */
 export function phraseDuRefus(r: Refus): string {
   const code = (CODES as readonly string[]).includes(r.code) ? r.code : "inattendu";

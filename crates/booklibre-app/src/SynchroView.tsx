@@ -20,6 +20,7 @@ import {
   phraseDuRefus,
   place,
   quand,
+  refusSansCompte,
   synchro,
   useSuite,
   type AlbumDistant,
@@ -729,13 +730,12 @@ export function SynchroContenu({ avant, onOuvrir, onRecu }: {
     </>
   );
 
+  const quitte = refusSansCompte(suite.refus);
   if (!etat.email)
     return (
       <>
         {messages}
-        {/* Déconnecté depuis un autre appareil, au milieu d'un passage. Un refus
-            plus ancien n'explique pas cet écran : il se tait. */}
-        {suite.refus?.code === "deconnecte" && !refus && <Alerte>{phraseDuRefus(suite.refus)}</Alerte>}
+        {quitte && !refus && <Alerte>{phraseDuRefus(quitte)}</Alerte>}
         <SeConnecter
           onConnecte={() => {
             oublierLaSuite();

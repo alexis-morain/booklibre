@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { FR, setLangue, type Cle } from "./i18n";
-import { chiffres, enRefus, mener, oublierLePassage, phraseDuRefus, place, quand, useSuite, type Passage } from "./synchro";
+import { chiffres, enRefus, mener, oublierLePassage, phraseDuRefus, place, quand, refusSansCompte, useSuite, type Passage } from "./synchro";
 import { Accord, DeuxVersions, LeCompte, LigneAlbum, PhotosAConfirmer, comptePhotos, phrasesDuPassage } from "./SynchroView";
 
 const passage = (p: Partial<Passage>): Passage => ({
@@ -37,6 +37,12 @@ describe("les refus", () => {
   it("nomme la photo, au singulier comme au pluriel", () => {
     expect(phraseDuRefus({ code: "photos_introuvables", n: 1, texte: "a.jpg" })).toContain("La photo a.jpg");
     expect(phraseDuRefus({ code: "photos_introuvables", n: 3, texte: "a.jpg" })).toContain("3 photos");
+  });
+
+  it("sans compte, seul « déconnecté » se dit : un refus plus ancien se tait", () => {
+    expect(refusSansCompte({ code: "deconnecte" })?.code).toBe("deconnecte");
+    for (const code of ["hors_ligne", "texte_refuse", "inattendu"]) expect(refusSansCompte({ code })).toBeNull();
+    expect(refusSansCompte(null)).toBeNull();
   });
 
   it("un message brut reste lisible", () => {
