@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 #[command(after_help = FORMAT_HELP.as_str())]
 struct Cli {
     /// Folder of photos to build the album from
-    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "devis", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
+    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
     photos: Option<PathBuf>,
 
     /// Output directory (album.json, album.pdf, thumbnail cache)
@@ -150,7 +150,7 @@ struct Cli {
     ///
     /// Reads `album.json` from --out, or the file given here. `--format`
     /// applies: the same spreads are re-derived at that page shape, which is
-    /// how one committed album covers the six formats without being
+    /// how one committed album covers every format without being
     /// recomposed six times.
     #[arg(long, value_name = "ALBUM.JSON", num_args = 0..=1, default_missing_value = "")]
     dump_scene: Option<String>,
@@ -206,7 +206,8 @@ struct Cli {
     /// l'écran Envoi : album-print.pdf, album-cover.pdf, export.json et
     /// fiche.txt dans DOSSIER, jamais à côté de l'album, puis le prévol relu
     /// sur ces fichiers-là. Imprime le rapport, sort en échec sur un
-    /// bloquant. Seulement chez qui relie deux fichiers.
+    /// bloquant. Chez qui relie deux fichiers, et chez Peecho, sans
+    /// album-cover.pdf.
     #[arg(long, value_name = "DOSSIER")]
     preparer: Option<PathBuf>,
 
@@ -274,7 +275,7 @@ struct Cli {
     #[arg(long)]
     essai: bool,
 
-    /// Printer profile the export and the preflight read: cloudprinter,
+    /// Printer profile the export and the preflight read: peecho,
     /// prodigi, lulu, generique.
     #[arg(long, default_value = booklibre_core::printer::PROFIL_DEFAUT, value_name = "ID")]
     profil: String,
@@ -327,18 +328,6 @@ struct Cli {
     /// Tauri command takes the live album instead of the file.
     #[arg(long, hide = true)]
     remplir: bool,
-
-    /// Demande à Cloudprinter le devis d'un exemplaire de l'album ALBUM
-    /// (le compte de pages du prévol, les codes du profil cloudprinter),
-    /// livré dans --pays, et l'imprime en JSON. La clé vient de
-    /// CLOUDPRINTER_SANDBOX_API_KEY dans l'environnement, jamais d'un
-    /// argument : un devis ne dépense rien, mais la clé, si.
-    #[arg(long, value_name = "ALBUM", hide = true)]
-    devis: Option<PathBuf>,
-
-    /// Avec --devis : le pays de livraison, code ISO à deux lettres.
-    #[arg(long, value_name = "PAYS", default_value = "FR", hide = true)]
-    pays: String,
 
     /// Print the sheet of one photo of the album in --out, named by its
     /// src: the file, the shot, the place, the relevé's measures when the
@@ -754,34 +743,6 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
-    if let Some(dir) = &cli.devis {
-        use booklibre_core::commande;
-        let profil = profil("cloudprinter")?;
-        let pages = booklibre_core::prevol::prevol(dir, profil)?
-            .fiche
-            .pages_fichier;
-        let livre = commande::Livre::pour(profil, u32::try_from(pages)?)
-            .context("le profil cloudprinter n'a pas de codes de commande")?;
-        let cle = std::env::var("CLOUDPRINTER_SANDBOX_API_KEY")
-            .context("--devis lit la clé dans CLOUDPRINTER_SANDBOX_API_KEY")?;
-        let compte = commande::Compte {
-            cle: commande::Cle::new(cle),
-            mode: commande::Mode::Sandbox,
-        };
-        let devis = commande::devis(&commande::Ureq::default(), &compte, &cli.pays, &livre)?;
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&serde_json::json!({
-                "mode": compte.mode,
-                "pays": cli.pays,
-                "pages": pages,
-                "livre": livre,
-                "devis": devis,
-            }))?
-        );
-        return Ok(());
-    }
-
     if let Some(src) = &cli.fiche {
         let album: Album = booklibre_core::portable::lire(&cli.out)?;
         let fiche = booklibre_core::fiche::fiche(&cli.out, Path::new(&album.root), src)?;
@@ -1152,4 +1113,17 @@ fn main() -> Result<()> {
             .display()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    /// Un argument supprimé mais encore cité ailleurs ne se voit pas à la
+    /// compilation : `clap` panique au démarrage, en dev seulement.
+    #[test]
+    fn la_ligne_de_commande_se_tient() {
+        Cli::command().debug_assert();
+    }
 }

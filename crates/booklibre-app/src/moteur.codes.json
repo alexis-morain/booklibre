@@ -10,9 +10,14 @@
   ],
   "formats": [
     "carre-21",
+    "carre-29",
     "carre-30",
     "portrait-a4",
     "paysage-a4",
+    "portrait-lettre",
+    "paysage-lettre",
+    "portrait-a5",
+    "paysage-a5",
     "paysage-28x21",
     "portrait-20x25"
   ],
@@ -118,6 +123,11 @@
       "profil",
       "imprimeur"
     ],
+    "fichier_profil.inconnu": [
+      "fichier",
+      "profil",
+      "imprimeur"
+    ],
     "fond_perdu": [
       "album_mm",
       "imprimeur",
@@ -138,16 +148,26 @@
       "imprimeur",
       "objets"
     ],
+    "legende_coupee": [
+      "depasse_mm"
+    ],
+    "legende_coupee.gabarit": [],
     "legende_peu_contrastee": [
       "n",
       "ratio"
     ],
     "legende_peu_contrastee.fond": [],
+    "legende_reduite": [
+      "corps_pt",
+      "nominal_pt"
+    ],
+    "legende_reduite.raccourcir": [],
     "objet_coupe": [
       "n",
       "depasse_mm"
     ],
     "objet_coupe.deplacer": [],
+    "objet_coupe.raccourcir": [],
     "objet_pli": [
       "n"
     ],
@@ -177,6 +197,14 @@
       "trouvee"
     ],
     "police_desaccord.rechoisir": [],
+    "quatrieme_codes": [
+      "imprimeur"
+    ],
+    "quatrieme_codes.raccourcir": [],
+    "quatrieme_codes_photo": [
+      "imprimeur"
+    ],
+    "quatrieme_codes_photo.degager": [],
     "quatrieme_deborde": [
       "n"
     ],
@@ -211,6 +239,7 @@
       "imprimeur",
       "sure_mm"
     ],
+    "zone_sure.gabarit": [],
     "zone_sure.retirer": []
   },
   "propositions": [
@@ -234,11 +263,15 @@
     "fond_perdu",
     "format_sans_produit",
     "imposition",
+    "legende_coupee",
     "legende_peu_contrastee",
+    "legende_reduite",
     "objet_coupe",
     "objet_pli",
     "pagination",
     "police_desaccord",
+    "quatrieme_codes",
+    "quatrieme_codes_photo",
     "quatrieme_deborde",
     "quatrieme_resolution",
     "quatrieme_zone_sure",
@@ -247,15 +280,14 @@
     "zone_sure"
   ],
   "reserves": {
-    "cloudprinter": [
-      "leur documentation prévient que la main du papier et le format du carton varient d'un imprimeur à l'autre : le dos calculé ici est une moyenne",
-      "et ils ont répondu qu'on ne peut ni épingler un site de production, ni interroger le dos d'un produit avant commande : l'écart se mesurera au pied à coulisse sur l'album reçu",
-      "leur zone sûre est une recommandation à fourchette, « at least 7-10 mm », donnée à propos de la couverture : les 7 mm retenus en sont le bas, et aucun de leurs deux gabarits n'en dessine une"
-    ],
     "generique": [],
     "lulu": [
       "profil non testé : aucune commande passée chez eux",
-      "cotes du cartonné inconnues : rempli, débord et mors sont à zéro faute de gabarit, donc la feuille sortie ici est une couverture souple à plat et non un boîtier"
+      "cotes du cartonné inconnues, faute de gabarit : la feuille sortie ici est une couverture souple à plat et non un boîtier"
+    ],
+    "peecho": [
+      "aucun livre imprimé encore reçu de cet imprimeur : la rogne et le dos restent à juger sur un exemplaire",
+      "il fabrique le dos lui-même, d'une épaisseur propre à chaque livre, lue dans son API"
     ],
     "prodigi": [
       "bornes du SKU carré 210 × 210 : le 294 × 294 s'arrête à 298 pages, un autre produit aura d'autres bornes",

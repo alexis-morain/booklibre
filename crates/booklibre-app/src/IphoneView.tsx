@@ -28,7 +28,7 @@ import {
 } from "./bridge";
 import { Couverture, ListeAlbums } from "./AccueilListe";
 import { t } from "./i18n";
-import { pagesDuLivre } from "./impression";
+import { pagesDuLivre } from "./envoi";
 import {
   faitsDeComposition,
   formatParTaille,

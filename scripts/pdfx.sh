@@ -22,7 +22,7 @@ if ! command -v verapdf >/dev/null; then
   exit 2
 fi
 
-FORMATS="carre-21 carre-30 portrait-a4 paysage-a4 paysage-28x21 portrait-20x25"
+FORMATS="carre-21 carre-29 carre-30 portrait-a4 paysage-a4 portrait-lettre paysage-lettre portrait-a5 paysage-a5 paysage-28x21 portrait-20x25"
 OUT=".albums/pdfx"
 FULL="${1:-}"
 fail=0
@@ -37,7 +37,7 @@ check() { # file, label
   fi
 }
 
-echo "gabarits, six formats :"
+echo "gabarits, tous les formats :"
 for f in $FORMATS; do
   rm -rf "$OUT/$f"
   ./target/release/booklibre --sheets "$OUT/$f" --format "$f" >/dev/null 2>&1
@@ -70,7 +70,7 @@ if [ "$FULL" = "full" ] && [ -d "$TESTSETS" ]; then
       ./target/release/booklibre --print -o "$dir" >/dev/null 2>&1
       check "$dir/album-print.pdf" "$set $f impression"
       # The cover travels as its own file at the suppliers that ask for two.
-      ./target/release/booklibre --cover --profil cloudprinter -o "$dir" \
+      ./target/release/booklibre --cover --profil lulu -o "$dir" \
         >/dev/null 2>&1
       check "$dir/album-cover.pdf" "$set $f couverture"
     done

@@ -28,7 +28,6 @@ fn cle(k: &str) -> &str {
         "valeurs" => "values",
         "imprimeur" => "printer",
         "format_page_mm" => "page_size_mm",
-        "produit" => "product",
         "planches" => "spreads",
         "pages_interieur" => "interior_pages",
         "pages_fichier" => "file_pages",
@@ -223,12 +222,12 @@ mod tests {
         let v = rapport_en_anglais(defaut(
             "resolution",
             "resolution.case",
-            json!({"src": "a.jpg", "ppi": "180", "imprimeur": "Cloudprinter", "min_ppi": "250"}),
+            json!({"src": "a.jpg", "ppi": "180", "imprimeur": "Peecho", "min_ppi": "250"}),
         ));
         let d = &v["defects"][0];
         assert_eq!(
             d["cause"],
-            "a.jpg would print at 180 ppi in this cell, Cloudprinter requires 250"
+            "a.jpg would print at 180 ppi in this cell, Peecho requires 250"
         );
         assert_eq!(
             d["remedy"],

@@ -333,10 +333,16 @@ export function spreadGeometry(album: Album): SpreadGeometry {
 }
 
 /**
- * Share of the margin kept between a chapter caption and the trimmed edge.
+ * Share of the margin a text keeps, at the very least, from the trimmed edge.
  * Hydrated from the dump, like every constant below.
  */
 export let CAPTION_SAFE = 0.5;
+
+/** Part de la marge gardée entre une légende et le bord extérieur (hydratée). */
+export let CAPTION_RETRAIT = 0.57;
+
+/** Ce qu'une légende garde au moins de blanc jusqu'à la coupe (hydraté). */
+export let CAPTION_MARGE_MM = 10;
 
 /** The trim behind a geometry: exact, because the media box was built from
  *  it by additions a subtraction undoes without loss. */
@@ -393,8 +399,7 @@ export let CAPTION_SIZE_MM = 9 * 0.352778;
  */
 export function captionAnchor(template: string, n: number, g: SpreadGeometry): Rect {
   const d = geometrie(trimOf(g), g.bleed);
-  const t = d.templates[template] ?? d.templates["vide"];
-  const caps = t.captions;
+  const caps = d.templates[template]?.captions ?? [d.anchors.legende_inconnu];
   const at = caps[Math.max(0, Math.min(n, caps.length - 1))];
   return { x: at[0], y: g.h - at[1], w: 0, h: 0 };
 }
@@ -495,25 +500,92 @@ export function textAnchor(g: SpreadGeometry): { x: number; y: number } {
 
 /** The colophon spread: quieter than a text page and low on the recto. */
 export const COLOPHON_TEMPLATE = "colophon";
-export let COLOPHON_SIZE_MM = 8.5 * 0.352778;
+export let COLOPHON_SIZE_MM = 8.5 * PT_MM;
 export let COLOPHON_LEADING_MM = 4.6;
 
-export function colophonAnchor(g: SpreadGeometry): { x: number; y: number } {
-  const [x, y] = geometrie(trimOf(g), g.bleed).anchors.colophon;
-  return { x, y: g.h - y };
+/** Ce qu'une ligne de texte garde de blanc jusqu'au pli (hydraté). */
+export let MARGE_PLI_MM = 10;
+
+/** Où commence une légende, et l'échelle de son corps, pour garder sa marge au
+ *  pli et au bord extérieur : le miroir de `pdf::caption_pose`, qui dit la
+ *  règle. */
+export function captionPose(
+  x: number,
+  largeMm: number,
+  limiteMm: number,
+  g: SpreadGeometry,
+): { x: number; echelle: number } {
+  const pli = g.w / 2;
+  const retrait = g.bleed + Math.max(g.margin * CAPTION_RETRAIT, CAPTION_MARGE_MM);
+  const [debut, bord] =
+    x <= pli - MARGE_PLI_MM
+      ? [Math.max(x, retrait), pli - MARGE_PLI_MM]
+      : [Math.max(x, pli + MARGE_PLI_MM), g.w - retrait];
+  const fin = debut > x ? Math.min(Math.max(limiteMm, x + largeMm), bord) : bord;
+  return { x: debut, echelle: largeMm <= fin - debut ? 1 : (fin - debut) / largeMm };
+}
+
+/** Ce qu'un bloc de texte garde de blanc jusqu'au bord de coupe (hydraté). */
+export let TEXTE_MARGE_MM = 10;
+
+/** La largeur d'une ligne de page de texte ou de colophon : de l'ancre à la
+ *  marge de coupe. */
+export function textePlace(g: SpreadGeometry): number {
+  return g.w - g.bleed - TEXTE_MARGE_MM - textAnchor(g).x;
+}
+
+/** Où se pose une page de texte ou le colophon, et à quelle échelle : le
+ *  miroir de `colophon::pose`. Le bloc monte pour garder sa marge, et ne rapetisse que si
+ *  une ligne est trop large ou la page trop courte. */
+export function textePose(
+  g: SpreadGeometry,
+  colophon: boolean,
+  dernierMm: number,
+  largeMm: number,
+): { at: { x: number; y: number }; echelle: number } {
+  const { anchors } = geometrie(trimOf(g), g.bleed);
+  const [x, y] = colophon ? anchors.colophon : anchors.texte;
+  const corps = colophon ? COLOPHON_SIZE_MM : TEXT_SIZE_MM;
+  const marge = g.bleed + TEXTE_MARGE_MM;
+  const echelle = Math.min(
+    1,
+    (g.w - marge - x) / largeMm,
+    (g.h - 2 * marge) / (dernierMm + corps * 1.35),
+  );
+  const bas = Math.max(y, marge + (dernierMm + corps * 0.3) * echelle);
+  return { at: { x, y: g.h - bas }, echelle };
+}
+
+/** La première de couverture (hydraté) : les corps à 210 mm de large, et le
+ *  retrait du bloc de titre en part de la page. */
+export let TITLE_PT_AT_210 = 26;
+export let SUBTITLE_PT_AT_210 = 12;
+export let TITLE_INSET = 0.09;
+
+/** Le corps, en millimètres, d'une ligne de la première : le miroir de
+ *  `cover::corps_premiere`. `mesure` rend sa largeur à un corps donné. */
+export function corpsPremiere(
+  ptAt210: number,
+  trimW: number,
+  mesure: (sizeMm: number) => number,
+): number {
+  const mm = ptAt210 * PT_MM * (trimW / 210);
+  const large = mesure(mm);
+  const place = trimW * (1 - 2 * TITLE_INSET);
+  return large <= place ? mm : (mm * place) / large;
 }
 
 /** The half-title spread: two sizes on one page, so it carries its own
  *  layout (`gardeLayout`), the algorithm pinned by the dump's samples. */
 export const GARDE_TEMPLATE = "garde";
 export let GARDE_TITRE_MM = 18 * 0.352778;
-export let GARDE_TITRE_MIN_MM = 8.5 * 0.352778;
+export let GARDE_TITRE_MIN_MM = 5.9 * 0.352778;
 export let GARDE_LIGNE_MM = 9.5 * 0.352778;
 export let GARDE_LIGNE_LEADING_MM = 5;
 export let GARDE_APRES_TITRE_MM = 14;
 
-/** The longest title the field accepts. The engine measured, on the six
- *  formats and in the face the PDF embeds, that a title of this length
+/** The longest title the field accepts. The engine measured, on every
+ *  format and in the face the PDF embeds, that a title of this length
  *  still prints whole on the half-title (hydrated). */
 export let TITRE_MAX = 64;
 
@@ -533,7 +605,7 @@ export function gardeAnchor(g: SpreadGeometry): { x: number; y: number } {
   return { x, y: g.h - y };
 }
 
-/** The room a line has on that page: the recto's margined box. */
+/** The room a line has on that page, from there to the outer margin. */
 export function gardePlace(g: SpreadGeometry): number {
   return geometrie(trimOf(g), g.bleed).anchors.garde_place;
 }
@@ -559,19 +631,23 @@ export function gardeLayout(
   const lignes = text.split("\n");
   if (lignes.length === 0) return [];
   const titre = lignes[0];
-  const large = mesure(titre, GARDE_TITRE_MM);
-  const taille =
-    large <= placeMm || large <= 0
-      ? GARDE_TITRE_MM
-      : Math.max((GARDE_TITRE_MM * placeMm) / large, GARDE_TITRE_MIN_MM);
-  const out: GardeLigne[] = [{ texte: titre, tailleMm: taille, dyMm: 0 }];
+  const taille = (l: string, nominal: number) => {
+    const large = mesure(l, nominal);
+    return large <= placeMm || large <= 0
+      ? nominal
+      : Math.max((nominal * placeMm) / large, GARDE_TITRE_MIN_MM);
+  };
+  const out: GardeLigne[] = [
+    { texte: titre, tailleMm: taille(titre, GARDE_TITRE_MM), dyMm: 0 },
+  ];
   lignes
     .slice(1)
     .filter((l) => l.trim() !== "")
     .forEach((l, i) =>
       out.push({
         texte: l,
-        tailleMm: GARDE_LIGNE_MM,
+        // Une ligne écrite pour une page plus large (un album d'avant).
+        tailleMm: taille(l, GARDE_LIGNE_MM),
         dyMm: GARDE_APRES_TITRE_MM + i * GARDE_LIGNE_LEADING_MM,
       }),
     );
@@ -592,7 +668,7 @@ export type DosProfil =
 /**
  * Spine width in millimetres, or null when the supplier builds its own.
  * Port of `PrinterProfile::dos_mm`: the coefficients belong to the profile
- * and never to this file, so the day Cloudprinter confirms its formula one
+ * and never to this file, so the day a supplier confirms its formula one
  * edit moves both the editor and the printed sheet. The provisional value is
  * flagged where it shows, not here.
  */
@@ -611,9 +687,7 @@ export function spineMm(
 }
 
 /** The flat cover sheet, in millimetres. Port of `cover.rs::geometry`: back
- *  cover, spine, front, plus the profile's bleed on the outer edges — and,
- *  for a supplier who wraps boards, the turn-in, the board overhang and the
- *  hinge groove that push the panels inland. */
+ *  cover, spine, front, plus the profile's bleed on the outer edges. */
 export type CoverSheet = {
   w: number;
   h: number;
@@ -623,40 +697,23 @@ export type CoverSheet = {
   front: [number, number];
 };
 
-/** The three case-wrap cotes, as `printer.rs` serialises them. Absent on a
- *  profile that predates them, and absent is zero: a supplier who binds a
- *  soft cover has no boards to wrap, and the sheet is then exactly what this
- *  function returned before they existed. */
 export function coverSheet(
   album: { trim_mm: { w: number; h: number }; spreads: unknown[] },
   profil: {
     dos: DosProfil;
     bleed_mm: { haut: number; bas: number; exterieur: number };
-    rempli_mm?: number;
-    debord_mm?: number;
-    mors_mm?: number;
   },
 ): CoverSheet {
   const pages = album.spreads.length * 2;
   const spine = spineMm(profil.dos, pages);
   const s = spine ?? 0;
   const ext = profil.bleed_mm.exterieur;
-  const rempli = profil.rempli_mm ?? 0;
-  const debord = profil.debord_mm ?? 0;
-  const mors = profil.mors_mm ?? 0;
-  // Between the edge of the card and the finished panel: the bleed, then the
-  // board's overhang, then the turn-in that folds behind it.
-  const marge = ext + rempli + debord;
   return {
-    w: album.trim_mm.w * 2 + s + mors * 2 + marge * 2,
-    h:
-      album.trim_mm.h +
-      (profil.bleed_mm.haut + rempli + debord) +
-      (profil.bleed_mm.bas + rempli + debord),
-    back: [marge, album.trim_mm.w],
-    spine:
-      spine === null ? null : [marge + album.trim_mm.w + mors, spine],
-    front: [marge + album.trim_mm.w + mors + s + mors, album.trim_mm.w],
+    w: album.trim_mm.w * 2 + s + ext * 2,
+    h: album.trim_mm.h + profil.bleed_mm.haut + profil.bleed_mm.bas,
+    back: [ext, album.trim_mm.w],
+    spine: spine === null ? null : [ext + album.trim_mm.w, spine],
+    front: [ext + album.trim_mm.w + s, album.trim_mm.w],
   };
 }
 
@@ -726,6 +783,8 @@ export const DARK_MEAN_LUMA = 60;
 onGeometrie((d) => {
   const c = d.constantes;
   CAPTION_SAFE = c.caption_safe;
+  CAPTION_RETRAIT = c.caption_retrait;
+  CAPTION_MARGE_MM = c.caption_marge_mm;
   CAPTION_SIZE_MM = c.caption_size_mm;
   PHOTO_CAPTION_SIZE_MM = c.photo_caption_size_mm;
   PHOTO_CAPTION_DROP_MM = c.photo_caption_drop_mm;
@@ -733,6 +792,11 @@ onGeometrie((d) => {
   TEXT_LEADING_MM = c.text_leading_mm;
   COLOPHON_SIZE_MM = c.colophon_size_mm;
   COLOPHON_LEADING_MM = c.colophon_leading_mm;
+  MARGE_PLI_MM = c.marge_pli_mm;
+  TEXTE_MARGE_MM = c.texte_marge_mm;
+  TITLE_PT_AT_210 = c.title_pt_at_210;
+  SUBTITLE_PT_AT_210 = c.subtitle_pt_at_210;
+  TITLE_INSET = c.title_inset;
   GARDE_TITRE_MM = c.garde_titre_mm;
   GARDE_TITRE_MIN_MM = c.garde_titre_min_mm;
   GARDE_LIGNE_MM = c.garde_ligne_mm;

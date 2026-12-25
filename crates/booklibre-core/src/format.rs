@@ -13,6 +13,12 @@ pub const FORMATS: &[(&str, f64, f64, &str)] = &[
         "carré 21 × 21, le format d'album courant",
     ),
     (
+        "carre-29",
+        294.0,
+        294.0,
+        "carré 29 × 29, grand format de table",
+    ),
+    (
         "carre-30",
         300.0,
         300.0,
@@ -20,6 +26,20 @@ pub const FORMATS: &[(&str, f64, f64, &str)] = &[
     ),
     ("portrait-a4", 210.0, 297.0, "A4 portrait"),
     ("paysage-a4", 297.0, 210.0, "A4 paysage"),
+    (
+        "portrait-lettre",
+        216.0,
+        280.0,
+        "portrait 21,6 × 28, le format Lettre",
+    ),
+    (
+        "paysage-lettre",
+        280.0,
+        216.0,
+        "paysage 28 × 21,6, le format Lettre",
+    ),
+    ("portrait-a5", 148.0, 210.0, "A5 portrait, petit format"),
+    ("paysage-a5", 210.0, 148.0, "A5 paysage, petit format"),
     ("paysage-28x21", 280.0, 210.0, "paysage 28 × 21"),
     (
         "portrait-20x25",
