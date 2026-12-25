@@ -9,31 +9,13 @@ sur la page des releases.
 
 ## [Non publié]
 
-> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 and 1.4.0 included**:
+> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 to 1.5.0 included**:
 > photos from a trip's public link stop at 960 × 1280, too small for a printed album. The entries
 > below describe code that ships but cannot be reached from the app until the import is turned
-> back on (`VITE_COLOPHON_VOYAGE=1` at build time). Albums already imported open as before.
+> back on (`VITE_BOOKLIBRE_VOYAGE=1` at build time). Albums already imported open as before.
 
 ### Added
 
-- The app is now also the MCP server: started with `--mcp`, Booklibre opens no window and
-  serves its tools over stdio to the AI assistant that launched it, then quits when the
-  assistant closes the connection. Nothing to build or install, and no second program in the
-  download (macOS and Windows). Its libraries are listed in
-  the third-party notices.
-- The binding is chosen in Order: hardcover or softcover, on luxury paper where Peecho sells it in
-  France for that size. Each has its own page limits, checked before anything is prepared, and the
-  spine title can be changed for one order without changing the album.
-- A `peecho` printer profile, in the app, the command line and the MCP server:
-  one PDF with the front cover first and the back cover last, every page at its exact trim, the
-  spine made by the printer. The preflight stops a back-cover text that would sit under the
-  printer's codes and warns when a photo does.
-- A waiting list for countries outside France: under the country choice in Order (and on its own
-  when France is the only country), "Not in France? Leave your address and we will write when
-  delivery opens in your country." opens a country list, an email field and a Send button. The
-  address goes to the relay (`POST /v1/waitlist`, `source: "app"`), is used only to tell you once
-  when delivery opens in your country, then deleted (after 24 months at the latest). Absent from
-  any build without a relay.
 - Replace a trip's thumbnails with your original photos. A trip imported from its link
   only has 960 px thumbnails, almost all too small to print sharp. In the import summary,
   and in Page, Dates and places, "Photos d'origine" lets you pick the folder of your
@@ -52,7 +34,6 @@ sur la page des releases.
   so. Command line:
   `--originaux <FOLDER> --originaux-voyage <TRIP> [--originaux-album <ALBUM>]`, and
   `--originaux-retablir <TRIP>`.
-
 - Import a Polarsteps trip from its link (not in the Mac App Store edition). On the
   start screen, "Import a Polarsteps trip": paste the link of your trip (a public one,
   or a share link with its "?s="), and Booklibre downloads it into a folder of its own,
@@ -132,12 +113,31 @@ sur la page des releases.
 
 ### Changed
 
+- The linter measures a chapter's opening on the chapter's first photo, and in a
+  trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
+  albums are counted as before.
+
+### Fixed
+
+- After replacing a trip's thumbnails, the import summary no longer says "N photos too small
+  are left in the reserve" for photos that now have their original: it counts the ones still
+  too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
+
+## [1.5.0] - 2026-12-25
+
+### Changed
+
 - **Order now goes through Peecho**, who sells, prints and ships the book. You choose a country, a
   binding and see the price of one copy; Booklibre prepares and uploads one PDF, then opens
   Peecho's checkout page in your browser, where you choose the quantity and type your address. An
   order picks up where it was after the app is closed. The price in the footer of the book is gone:
-  it is read in Order, for the binding you choose. Orders started and never paid in an earlier
-  version are no longer listed.
+  it is read in Order, for the binding you choose. Orders made in an earlier version, paid ones
+  included, are no longer listed.
+- **Opening an album in this version converts its file (`album.json`) at once to a new format that
+  1.4.0 and earlier refuse to open**, even if you change nothing. From the command line, any command
+  on the album does it; through an AI assistant, its first change or export does. The previous file
+  is kept beside it as `album.json.bak`, but only until the next save, which replaces it: to keep
+  an album usable in 1.4.0, copy its folder before opening it here.
 - **Peecho is the default printer everywhere**: the app, the command line and the MCP server. The PDF
   that Send downloads is made for Peecho, every page at its exact trim, with no bleed; "Another
   printer?" writes one plain PDF with a 3 mm bleed. An album in a size Peecho does not sell keeps its
@@ -165,19 +165,44 @@ sur la page des releases.
 - That check now also stops a caption that falls off the page, for instance one typed under a photo
   that fills the page to its bottom edge. Before, it only warned, and the caption was missing from
   the book: change the layout, or remove the caption.
-- **Opening an album in this version converts its file (`album.json`) at once to a new format that
-  1.4.0 and earlier refuse to open**, even if you change nothing. From the command line, any command
-  on the album does it; through an AI assistant, its first change or export does. The previous file
-  is kept beside it as `album.json.bak`, but only until the next save, which replaces it: to keep
-  an album usable in 1.4.0, copy its folder before opening it here.
+
+### Added
+
+- The binding is chosen in Order: hardcover or softcover, on premium paper where Peecho sells it in
+  France for that size. Each has its own page limits, checked before anything is prepared, and the
+  spine title can be changed for one order without changing the album.
+- **An "AI" page in the sidebar**: connect the AI assistant you already use (Claude Desktop, Codex and
+  others) by copying the text shown for it. It can compose an album from a folder, look at every
+  spread, fix captions, change a theme or a layout, and export the PDF. It cannot order, pay or
+  publish a preview. The album can stay open: you see each change, and ⌘Z (Ctrl+Z) undoes it. What
+  Booklibre shows your assistant (images of the pages, captions) goes through its service.
+- The app is now also the MCP server: started with `--mcp`, Booklibre opens no window and
+  serves its tools over stdio to the AI assistant that launched it, then quits when the
+  assistant closes the connection. Nothing to build or install, and no second program in the
+  download (macOS and Windows). Its libraries are listed in
+  the third-party notices.
+- A "Destinations" map: a new album whose photos carry their location and were taken in at
+  least two places gets a map of
+  them on a page of its own, near the start of the book, drawn on your machine. It can be moved,
+  resized and deleted; one you delete does not come back when you recompose.
+- When an album's photo folder has moved, Booklibre looks in the album's folder and the ones above it,
+  and recognises it by its photos; if it is not found, "Find the folder…" lets you show where it is. A message counts the
+  photos still missing.
+- A `peecho` printer profile, in the app, the command line and the MCP server:
+  one PDF with the front cover first and the back cover last, every page at its exact trim, the
+  spine made by the printer. The preflight stops a back-cover text that would sit under the
+  printer's codes and warns when a photo does.
+- A waiting list for countries outside France: under the country choice in Order (and on its own
+  when France is the only country), "Is your country not in the list? Leave your address and we will
+  write when delivery opens there." opens a country list, an email field and a Send button. The
+  address goes to the relay (`POST /v1/waitlist`, `source: "app"`), is used only to tell you once
+  when delivery opens in your country, then deleted (after 24 months at the latest). Absent from
+  any build without a relay.
 
 ### Removed
 
 - The question "How will you print it?" and the price table read at launch.
 - "Prepare the folder" in Send, and `--devis` in the command line.
-- The linter measures a chapter's opening on the chapter's first photo, and in a
-  trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
-  albums are counted as before.
 
 ### Fixed
 
@@ -193,9 +218,6 @@ sur la page des releases.
   `.cache` folder is a symbolic link is refused instead of having its cache pruned elsewhere.
   An album whose photos sit in a linked subfolder on another disk now has to have them copied
   into the photo folder. Photos in subfolders keep working, and their info sheet now opens.
-- After replacing a trip's thumbnails, the import summary no longer says "N photos too small
-  are left in the reserve" for photos that now have their original: it counts the ones still
-  too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
 
 ## [1.4.0] - 2026-12-01
 

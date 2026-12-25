@@ -2,7 +2,7 @@
 // pas, un manifeste d'enregistrements à sa place.
 
 import { describe, expect, it } from "vitest";
-import { cleDeRoute, DEMO_EN, DEMO_FR, fileDernierArrive, lienTelecharger, premierCoupDOeil, repondre, texteDemo, type Manifeste } from "./demo";
+import { cleDeRoute, DEMO_EN, DEMO_FR, fileDernierArrive, lienAccueil, lienTelecharger, premierCoupDOeil, repondre, texteDemo, type Manifeste } from "./demo";
 
 const url = (s: string) => new URL(s, "http://demo.test");
 
@@ -134,6 +134,13 @@ describe("les textes de la démo", () => {
   it("envoient vers l'ancre de téléchargement, dans la langue de l'interface", () => {
     expect(lienTelecharger("fr")).toBe("https://booklibre.app/fr/#get");
     expect(lienTelecharger("en")).toBe("https://booklibre.app/#get");
+  });
+
+  it("renvoient un téléphone vers l'accueil du site, pas vers un téléchargement impossible", () => {
+    expect(lienAccueil("fr")).toBe("https://booklibre.app/fr/");
+    expect(lienAccueil("en")).toBe("https://booklibre.app/");
+    expect(DEMO_FR["mobile.texte"]).toContain("booklibre.app/demo");
+    expect(DEMO_EN["mobile.texte"]).toContain("booklibre.app/demo");
   });
 
   it("remplissent les trous du crédit", () => {

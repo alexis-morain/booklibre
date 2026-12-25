@@ -8,7 +8,7 @@ Glossaire : `CONTEXT.md`. Un synonyme dans un diff est un rapport de bug. Un tit
 
 ## État
 
-- Version 1.4.0, schéma d'`album.json` 8.
+- Version 1.5.0, schéma d'`album.json` 8.
 - Mac App Store : 1.0.0 (build 173) retirée de la revue, 1.1.0 (build 198) en attente, sortie manuelle.
 - iPhone : i1 à i4a faits (moteur, app, choix des photos, accueil et feuilletage).
 - Import Polarsteps en pause : ne pas coder plus loin sans levée par Alexis.
