@@ -68,17 +68,8 @@ pas, l'éditeur ne bouge pas, **aucune fiche ne bouge**, et les deux fixtures se
 `--print` sous un profil qui relie des planches rend le fichier de `main` **à l'octet**,
 95 Mo de photographies comprises (`docs/mesures/2026-09-08-les-pages-simples.json`).
 
-Deux choses arrivent à un objet en chemin, et rien d'autre. **Une photo dont la case
-atteint le pli** en donne `pli_mm` de plus vers le pli, comme elle en donne déjà sur les
-trois autres bords — c'est tout le fond perdu intérieur. **Tout le reste est translaté**
-dans le repère de sa page. Ni un texte ni un objet posé à la main ne saigne : le pli est
-de la colle, et l'éditeur y bute exprès.
-
-Le fond perdu du pli est le seul endroit où un rectangle change, donc **le prévol mesure la
-résolution sur `rect_exporte`** et non sur la case composée : `s = max(w/iw, h/ih)`, donc
-élargir la case ne coûte un pixel qu'aux photos dont le recadrage est piloté par la
-largeur. Mesuré sur corse-2013 : 4 cases sur 17 perdent du ppi, 5 ppi au pire, aucune ne
-franchit le plancher de 250.
+Une seule chose arrive à un objet en chemin : il est **translaté** dans le repère de sa page.
+Rien ne saigne au pli : le pli est de la colle.
 
 **L'imposition est dans `faces`, et `ordre` en est le seul autre lecteur** : p1 = planche 1
 recto, p2k = planche k+1 gauche, p2k+1 = sa droite, p2n = blanche. La moitié gauche de la
@@ -101,9 +92,6 @@ n'ajoute de photo à la page 1 ; ce qu'un album d'avant y porte reste. `rescuePh
 L'éditeur grise la page collée (`scene.ts::gaucheCollee`, le prédicat du prévol, profil
 courant), refuse ce qu'on y lâche en le disant, pose bloc et ornement à droite
 (`pageDePose`), et la table grise la même moitié.
-
-**`Bleed::dos` a enfin un sens** : une planche n'a pas de bord au pli, une page simple en a
-un, et il ne se lit que par `imposition::pli_mm`.
 
 La sonde est `scripts/pages-simples.py` : elle rend les deux formes du même album, compare
 chaque page à la moitié de planche dont elle sort, et **se vérifie mordante** avec

@@ -26,7 +26,6 @@ import {
   Album,
   CAPTION_SIZE_MM,
   Objet,
-  PHOTO_CAPTION_SIZE_MM,
   PT_MM,
   Rect,
   Slot,
@@ -44,6 +43,7 @@ import {
   COLOPHON_SIZE_MM,
   COLOPHON_LEADING_MM,
   gardePlace,
+  textePlace,
   GARDE_TEMPLATE,
 } from "./album";
 import { captionSuggestion, detectedFocal, PoliceOfferte } from "./bridge";
@@ -87,6 +87,7 @@ import {
   caseAuPoint,
   depotSurLaPage,
   largeurCollee,
+  legendeReduite,
   retournerBoite,
   Point,
   Role,
@@ -342,6 +343,13 @@ export function SpreadView({
     if (!onOverflow) return;
     const problems: string[] = [];
     for (const o of scene.objects) {
+      if (o.role.role !== "photo_caption" && o.role.role !== "chapter_caption") continue;
+      if (legendeReduite(o.role)) {
+        problems.push(
+          t("deborde.legende.reduite", { pt: Math.round(o.role.sizeMm / PT_MM) }),
+        );
+        continue;
+      }
       if (o.role.role !== "photo_caption") continue;
       // Sous ce que la case prend sur la page (enveloppe tournée d'une case
       // carnet, sa fenêtre sinon) : la même largeur que le rendu de la légende.
@@ -366,12 +374,10 @@ export function SpreadView({
     const bloc = scene.objects.find((o) => o.role.role === "text");
     const lignes = bloc?.role.role === "text" ? bloc.role.lines : [];
     if (spread.template === "texte") {
-      const room = geom.w / 2 - geom.margin - geom.gutter / 2;
-      const over = lignes.filter((l) => measureMm(l.text, l.sizeMm) > room).length;
-      if (over > 0) {
-        problems.push(
-          over > 1 ? t("deborde.lignes", { n: over }) : t("deborde.ligne.une"),
-        );
+      // Rien n'y déborde, la page rapetisse ; un dixième ne se voit pas.
+      const corps = lignes[0]?.sizeMm ?? TEXT_SIZE_MM;
+      if (corps < TEXT_SIZE_MM * 0.9) {
+        problems.push(t("deborde.texte", { pt: Math.round(corps / PT_MM) }));
       }
     }
     // The half-title fits its title by shrinking it, and builds its town
@@ -414,7 +420,12 @@ export function SpreadView({
    * the geometry for. An album.json repaired by hand can also hold an empty
    * caption: it wears the ghost and shows nothing, exactly as before.
    */
-  const chapitre = (text: string | null, at: Point, famille?: string) => {
+  const chapitre = (
+    text: string | null,
+    at: Point,
+    sizeMm = CAPTION_SIZE_MM,
+    famille?: string,
+  ) => {
     // L'invitation à nommer un chapitre tient la place d'un objet que la
     // planche ne porte pas : aucun proxy ne la nomme, donc elle est sa
     // propre porte d'entrée — à la souris comme avant, au clavier
@@ -426,7 +437,7 @@ export function SpreadView({
         style={{
           left: `${at.x * mm}px`,
           top: `${at.y * mm}px`,
-          fontSize: `${Math.max(CAPTION_SIZE_MM * mm * 1.35, 13)}px`,
+          fontSize: `${Math.max(sizeMm * mm * 1.35, 13)}px`,
         }}
         defaultValue={text ?? ""}
         placeholder={proposition ?? t("planche.chapitre.placeholder")}
@@ -468,7 +479,7 @@ export function SpreadView({
         style={{
           left: `${at.x * mm}px`,
           top: `${at.y * mm}px`,
-          fontSize: `${CAPTION_SIZE_MM * mm * 1.35}px`,
+          fontSize: `${sizeMm * mm * 1.35}px`,
           color: encreFond(at.x, ENCRE_LEGENDE),
           // La face des titres (T-s2), devant celle du livre.
           fontFamily: famille ? pile(famille) : undefined,
@@ -767,7 +778,7 @@ export function SpreadView({
     return () => el.removeEventListener("wheel", surMolette);
   });
 
-  const roomMm = geom.w / 2 - geom.margin - geom.gutter / 2;
+  const roomMm = textePlace(geom);
   /** The lowest line a block of text may reach on screen: half a margin
    *  above the trimmed foot, where the chapter captions stop too. */
   const basDuTexteMm = geom.h - geom.bleed - geom.margin * 0.5;
@@ -814,12 +825,14 @@ export function SpreadView({
     // et supprimer ce texte »). Deleting its spread takes it away, and so
     // does the Envoi screen.
     const colophon = spread.template === COLOPHON_TEMPLATE;
-    const sizeMm = colophon ? COLOPHON_SIZE_MM : TEXT_SIZE_MM;
+    // Le corps vient de la scène : un colophon trop large y est déjà réduit.
+    const nominalMm = colophon ? COLOPHON_SIZE_MM : TEXT_SIZE_MM;
+    const sizeMm = role.lines[0]?.sizeMm ?? nominalMm;
     const { corpsPx, interlignePx } = blocQuiTient({
       text: spread.text ?? "",
       ancreMm: role.at.y,
       sizeMm,
-      leadingMm: colophon ? COLOPHON_LEADING_MM : TEXT_LEADING_MM,
+      leadingMm: ((colophon ? COLOPHON_LEADING_MM : TEXT_LEADING_MM) * sizeMm) / nominalMm,
       mm,
       plancherPx: colophon ? 11 : 13,
       roomMm,
@@ -831,7 +844,6 @@ export function SpreadView({
         text={spread.text ?? ""}
         at={role.at}
         mm={mm}
-        sizeMm={sizeMm}
         roomMm={roomMm}
         fontPx={corpsPx}
         leadPx={interlignePx}
@@ -1089,8 +1101,9 @@ export function SpreadView({
             // past its case.
             case "photo_caption": {
               const cell = empriseDeCase.get(role.cell);
-              const over = cell !== undefined && o.rect.w > cell.w;
-              const corpsPx = Math.max(PHOTO_CAPTION_SIZE_MM * mm * GROSSISSEMENT, 9);
+              const reduite = legendeReduite(role);
+              const over = reduite || (cell !== undefined && o.rect.w > cell.w);
+              const corpsPx = Math.max(role.sizeMm * mm * GROSSISSEMENT, 9);
               const { lignePx } = legendeSousSaCase({
                 ligneMm: role.at.y,
                 basCaseMm: cell ? cell.y + cell.h : -Infinity,
@@ -1108,7 +1121,13 @@ export function SpreadView({
                     fontSize: `${corpsPx}px`,
                     color: encreFond(role.at.x, ENCRE_LEGENDE),
                   }}
-                  title={over ? t("planche.legende.deborde") : undefined}
+                  title={
+                    reduite
+                      ? t("planche.legende.reduite")
+                      : over
+                        ? t("planche.legende.deborde")
+                        : undefined
+                  }
                   // Nommée par son proxy, comme tout objet de la scène.
                   aria-hidden="true"
                 >
@@ -1120,7 +1139,7 @@ export function SpreadView({
             case "chapter_caption":
               return (
                 <Fragment key={`chapitre-${depth}`}>
-                  {chapitre(role.text, role.at, role.famille)}
+                  {chapitre(role.text, role.at, role.sizeMm, role.famille)}
                 </Fragment>
               );
 
@@ -1597,7 +1616,6 @@ export function SpreadView({
             text=""
             at={textAnchor(geom)}
             mm={mm}
-            sizeMm={TEXT_SIZE_MM}
             roomMm={roomMm}
             fontPx={Math.max(TEXT_SIZE_MM * mm * 1.35, 13)}
             leadPx={TEXT_LEADING_MM * mm * 1.35}
@@ -1824,7 +1842,6 @@ function TextBlock({
   text,
   at,
   mm,
-  sizeMm,
   fontPx,
   leadPx,
   roomMm,
@@ -1838,8 +1855,6 @@ function TextBlock({
   /** The block's first baseline, millimetres, top-left origin. */
   at: Point;
   mm: number;
-  /** Print size of a line, for the overflow measurement. */
-  sizeMm: number;
   fontPx: number;
   leadPx: number;
   roomMm: number;
@@ -1928,10 +1943,7 @@ function TextBlock({
         lines.map((l, i) => (
           <span
             key={i}
-            className={
-              "text-page-line" +
-              (measureMm(l, sizeMm) > roomMm ? " overflow" : "")
-            }
+            className="text-page-line"
           >
             {l || " "}
           </span>

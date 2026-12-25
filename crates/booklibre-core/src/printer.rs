@@ -55,25 +55,14 @@ impl Espace {
     }
 }
 
-/// Bleed per edge, in millimetres. Asymmetric on purpose: what a supplier
-/// wants on the spine side has nothing to do with what they want on the
-/// outer edge, and one number for the four would decide it by accident.
+/// Bleed per edge, in millimetres. There is none on the spine side: a spread
+/// has no edge there, and a page cut out of one stops at the fold.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Bleed {
     pub haut: f64,
     pub bas: f64,
     /// Outer edge, away from the binding.
     pub exterieur: f64,
-    /// Spine side, and the only edge that is not always an edge.
-    ///
-    /// A spread has none: its two pages are one surface and the fold is in
-    /// the middle of the ink, so this is zero for anyone who imposes our
-    /// spreads themselves. It becomes real the moment the supplier cuts the
-    /// block page by page ([`PrinterProfile::pages_simples`]): each page then
-    /// has a spine-side edge of its own, and Cloudprinter's template draws
-    /// the same 3 mm there as on the other three. Read through
-    /// [`crate::imposition::pli_mm`], never on its own.
-    pub dos: f64,
 }
 
 impl Bleed {
@@ -82,7 +71,6 @@ impl Bleed {
             haut: mm,
             bas: mm,
             exterieur: mm,
-            dos: mm,
         }
     }
 
@@ -91,7 +79,7 @@ impl Bleed {
     }
 
     pub fn max(&self) -> f64 {
-        self.haut.max(self.bas).max(self.exterieur).max(self.dos)
+        self.haut.max(self.bas).max(self.exterieur)
     }
 }
 
@@ -128,20 +116,6 @@ pub struct PrinterProfile {
     pub pdf_x: PdfX,
     pub espace: Espace,
     pub bleed_mm: Bleed,
-    /// Turn-in: the strip of cover that folds behind the board and glues to
-    /// its inside. Printed, never seen once the book is built.
-    pub rempli_mm: f64,
-    /// Board overhang: how far the board stands proud of the page block, on
-    /// the three cut edges.
-    pub debord_mm: f64,
-    /// Hinge groove, on both sides of the spine. The cover bends here, so
-    /// nothing meant to be read may land in it.
-    ///
-    /// The three above are zero for every supplier who does not wrap boards,
-    /// and a sheet then measures exactly what it measured before they
-    /// existed: a soft cover laid flat is the same code with the cotes at
-    /// zero, never a branch of its own.
-    pub mors_mm: f64,
     /// Keep-clear margin inside the trim. Text or a face closer than this to
     /// the cut is at the mercy of the trimming tolerance.
     pub safe_mm: f64,
@@ -154,6 +128,13 @@ pub struct PrinterProfile {
     /// [`crate::imposition`]. The album is composed in spreads either way:
     /// what changes is the frame the emitter writes in, never the book.
     pub pages_simples: bool,
+    /// Chaque page du fichier mesure exactement la page finie.
+    ///
+    /// L'album garde ses trois millimètres de débord ; l'export les laisse
+    /// hors de la feuille ([`crate::imposition::feuille`]). Pour qui refuse
+    /// tout fond perdu **et** ne rogne rien : une feuille plus grande y
+    /// serait réduite, ou coupée d'un côté différent à chaque page.
+    pub rogne_exacte: bool,
     pub dos: Dos,
     pub pages_min: usize,
     pub pages_max: usize,
@@ -165,22 +146,52 @@ pub struct PrinterProfile {
     pub certitude: Certitude,
     /// What still has to be confirmed, in words, for the spec sheet.
     pub reserves: &'static [&'static str],
-    /// Les options à choisir à la commande, sous les codes du fournisseur,
-    /// quand on les connaît. `fiche.txt` les recopie dans le dossier préparé,
-    /// pour que la personne qui commande n'ait rien à deviner.
-    pub commande: Option<OptionsCommande>,
+    /// Les formats que l'app sait commander chez lui, sous leur nom de
+    /// [`crate::format::FORMATS`] et dans son ordre. Vide : rien n'est dit, et
+    /// le prévol se tait sur le format.
+    pub formats: &'static [&'static str],
+    /// Les deux coins du bas de la quatrième où l'imprimeur pose ses codes.
+    pub codes_quatrieme: Option<CodesQuatrieme>,
+    /// Le dos mesuré chez qui le fabrique lui-même, quand on le connaît. `None`
+    /// chez Peecho : il dépend du livre ([`crate::livres::dos_mesure`]).
+    pub dos_mesure: Option<DosMesure>,
 }
 
-/// Ce qu'un fournisseur demande de choisir à la commande, sous ses propres
-/// codes, tels que son API les rend.
+/// L'épaisseur du dos que l'imprimeur annonce, relevée à quelques comptes de
+/// pages. Entre deux relevés, la plus basse des deux : un titre ne part jamais sur
+/// un dos plus mince que prévu. Au-delà, on ne sait pas.
 #[derive(Debug, Clone, Copy, Serialize)]
-pub struct OptionsCommande {
-    /// Le papier de l'intérieur.
-    pub papier: &'static str,
-    /// Le papier de la couverture.
-    pub couverture: &'static str,
-    /// La finition de la couverture.
-    pub finition: &'static str,
+pub struct DosMesure {
+    /// `(pages du fichier, millimètres)`, par pages croissantes.
+    pub points: &'static [(usize, f64)],
+    /// L'épaisseur à partir de laquelle le titre s'y imprime, comprise.
+    pub titre_min_mm: f64,
+}
+
+impl DosMesure {
+    pub fn mm(&self, pages: usize) -> Option<f64> {
+        self.points.windows(2).find_map(|w| {
+            let ((p0, m0), (p1, m1)) = (w[0], w[1]);
+            match pages {
+                p if p == p1 => Some(m1),
+                p if (p0..p1).contains(&p) => Some(if p == p0 { m0 } else { m0.min(m1) }),
+                _ => None,
+            }
+        })
+    }
+
+    /// Hors des relevés, le dos sort nu : rien ne dit qu'un titre y tient.
+    pub fn porte_titre(&self, pages: usize) -> bool {
+        self.mm(pages).is_some_and(|mm| mm >= self.titre_min_mm)
+    }
+}
+
+/// Les coins du bas de la quatrième que l'imprimeur couvre, `[largeur,
+/// hauteur]` en millimètres depuis chaque coin de la page finie.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct CodesQuatrieme {
+    pub gauche_mm: [f64; 2],
+    pub droite_mm: [f64; 2],
 }
 
 impl PrinterProfile {
@@ -202,9 +213,21 @@ impl PrinterProfile {
         }
     }
 
+    /// Les pages du fichier pour un intérieur de `pages` : la couverture en
+    /// ajoute deux chez qui relie un seul fichier.
+    pub fn pages_fichier(&self, pages: usize) -> usize {
+        pages + if self.fichiers == Fichiers::Un { 2 } else { 0 }
+    }
+
     /// Page count accepted by the binding, parity included.
     pub fn pagination_ok(&self, pages: usize) -> bool {
         pages >= self.pages_min && pages <= self.pages_max && pages % self.pas_pagination == 0
+    }
+
+    /// Une commande peut partir chez lui depuis un dossier préparé : il relie
+    /// deux fichiers, ou on lui connaît des formats ouverts.
+    pub fn se_prepare(&self) -> bool {
+        self.fichiers == Fichiers::Deux || !self.formats.is_empty()
     }
 
     pub fn tous() -> &'static [PrinterProfile] {
@@ -216,7 +239,7 @@ impl PrinterProfile {
     }
 
     /// Le profil qu'un album neuf vise sans qu'on le lui dise : celui de la
-    /// CLI (`--profil`) et des deux portes d'Envoi. Le Composer le lit pour
+    /// CLI (`--profil`), du serveur MCP et d'Envoi. Le Composer le lit pour
     /// savoir si la première page de gauche s'imprimera (1.1-d).
     pub fn defaut() -> &'static PrinterProfile {
         Self::par_id(PROFIL_DEFAUT).expect("le profil par défaut est dans la liste")
@@ -224,7 +247,7 @@ impl PrinterProfile {
 }
 
 /// L'identifiant du profil par défaut, en toutes lettres pour `clap`.
-pub const PROFIL_DEFAUT: &str = "cloudprinter";
+pub const PROFIL_DEFAUT: &str = "peecho";
 
 /// Reference paper weight of the spine coefficients, in g/m².
 pub const GRAMMAGE_REFERENCE: f64 = 150.0;
@@ -233,77 +256,7 @@ pub const GRAMMAGE_REFERENCE: f64 = 150.0;
 pub const GRAMMAGE_DEFAUT: f64 = 150.0;
 
 static PROFILS: &[PrinterProfile] = &[
-    // Main supplier. Accepts FOGRA39 or RGB, binds from two files, and wants
-    // the spine from us. The exact coefficient is the pre-sales question.
-    PrinterProfile {
-        id: "cloudprinter",
-        nom: "Cloudprinter",
-        pdf_x: PdfX::X4,
-        espace: Espace::Rgb,
-        // Leur gabarit de page intérieure, `photobook_cw_s210_s_inside_page`,
-        // est une page simple de 216 × 216 avec BLEEDS 3 mm sur les quatre
-        // bords. Le dos en est un : ils coupent le bloc page par page, donc
-        // une pleine page saigne aussi vers la reliure.
-        bleed_mm: Bleed { haut: 3.0, bas: 3.0, exterieur: 3.0, dos: 3.0 },
-        // Cotes du cartonné, dessinées et nommées dans leur gabarit
-        // `photobook_cw_s210_s_fc_cover` : COVER WRAP 18, COVER OVERLAP 3,
-        // COVER SQUEEZE 5. Elles reconstruisent sa feuille au centième — à
-        // condition de lire le dos qu'on lui donne. Leur gabarit est dessiné
-        // pour 14 mm et mesure 492,00 ; les 96 pages de MCS qu'on commande
-        // font 12,48, et la feuille tombe alors à 490,48 × 258 mm. C'est le
-        // chiffre que Cloudprinter a écrit dans son mail du 08/09 : la feuille
-        // n'est plus notre lecture de leur gabarit, elle est confirmée.
-        rempli_mm: 18.0,
-        debord_mm: 3.0,
-        mors_mm: 5.0,
-        // Le bas de leur fourchette, « at least 7-10 mm away from the
-        // margins/fold line », mail du 08/09. Les 5 mm d'avant n'étaient pas
-        // une cote relevée chez eux : c'était la seule valeur qui faisait
-        // taire une règle bloquante, et un seuil réglé pour taire une règle ne
-        // mesure plus rien. La règle est un avertissement depuis, donc ce
-        // champ peut enfin porter le vrai chiffre.
-        safe_mm: 7.0,
-        fichiers: Fichiers::Deux,
-        // Leur pageblock se compte en pages simples : « 96 pages » veut dire
-        // 96 pages du PDF, et leur gabarit en est une. L'export découpe donc
-        // chaque planche composée en deux à la sortie.
-        pages_simples: true,
-        // Their own formula, docs.cloudprinter.com : gsm × main d'œuvre × (pages
-        // / 2) / 1000 + 2 × épaisseur du carton. À 150 g/m² et main 0,90 (MCS,
-        // le papier commandé), la feuille pèse 0,135 mm ; le carton fait 3 mm,
-        // deux plats font 6. La main 0,80 relevée jusqu'ici était celle du MCG.
-        dos: Dos::Calcule {
-            mm_par_feuille: 0.135,
-            constante_mm: 6.0,
-            certitude: Certitude::Confirme,
-        },
-        // Mesuré au devis du sandbox le 26/09 : le même produit, le même
-        // papier, accepte tout compte de 24 à 800 pages et refuse 22 et 1000
-        // (`total_pages_value_not_supported_by_available_productions`). Le
-        // 200 d'avant n'avait de source dans aucun mail. Le plancher est celui
-        // de leur guide, et le pas reste 2 : le devis prend un compte impair,
-        // un livre relié n'en a jamais.
-        pages_min: 24,
-        pages_max: 800,
-        pas_pagination: 2,
-        min_ppi: 250.0,
-        certitude: Certitude::Provisoire,
-        reserves: &[
-            "leur documentation prévient que la main du papier et le format du carton varient d'un imprimeur à l'autre : le dos calculé ici est une moyenne",
-            "et ils ont répondu qu'on ne peut ni épingler un site de production, ni interroger le dos d'un produit avant commande : l'écart se mesurera au pied à coulisse sur l'album reçu",
-            "leur zone sûre est une recommandation à fourchette, « at least 7-10 mm », donnée à propos de la couverture : les 7 mm retenus en sont le bas, et aucun de leurs deux gabarits n'en dessine une",
-        ],
-        // Lus sur `products/info` du compte le 26/09 (photobook_cw_s210_s_fc) :
-        // le papier du devis de Nataliia, la seule couverture proposée, et la
-        // finition mate du devis sandbox.
-        commande: Some(OptionsCommande {
-            papier: "pageblock_150mcs",
-            couverture: "cover_130mcg",
-            finition: "cover_finish_matte",
-        }),
-    },
-    // Second supplier, and the only one that takes a single file and builds
-    // the spine itself. That is why it is the fallback for the paper test.
+    // Second supplier: a single file, and it builds the spine itself.
     // Bornes et marge relevées sur leur guide « Hardcover photo books, file
     // set up guidelines » (8 pages, éd. 14/08/2026), confirmées par mail.
     PrinterProfile {
@@ -314,15 +267,11 @@ static PROFILS: &[PrinterProfile] = &[
         // Ils fabriquent le fond perdu eux-mêmes et refusent les traits de
         // coupe : « do not add bleed or cut marks ».
         bleed_mm: Bleed::aucun(),
-        // Ils habillent le carton eux-mêmes et ne nous demandent qu'un
-        // feuillet : aucune de ces trois cotes ne nous regarde.
-        rempli_mm: 0.0,
-        debord_mm: 0.0,
-        mors_mm: 0.0,
         // 10 mm depuis le bord, pas le quart de pouce supposé jusqu'ici.
         safe_mm: 10.0,
         fichiers: Fichiers::Un,
         pages_simples: true,
+        rogne_exacte: false,
         dos: Dos::Fourni,
         // Bornes du SKU carré BOOK-FE-8_3-SQ-HARD-G (210 × 210), comptées sur
         // le PDF entier, couverture comprise.
@@ -337,7 +286,56 @@ static PROFILS: &[PrinterProfile] = &[
             "ils refusent tout fond perdu et l'album en porte trois millimètres sur les bords extérieurs : leur massicot les prendra, la page finie est la même",
             "ils recommandent un contrôle X-4 en FOGRA39 tout en demandant des images RVB : notre intention de sortie reste sRGB",
         ],
-        commande: None,
+        formats: &[],
+        codes_quatrieme: None,
+        dos_mesure: None,
+    },
+    // Couverture rigide, un seul fichier, vendu par Peecho sur sa page de
+    // paiement. Cotes de sa notice et du bac à sable, le 23/12/2026.
+    PrinterProfile {
+        id: "peecho",
+        nom: "Peecho",
+        pdf_x: PdfX::X4,
+        espace: Espace::Rgb,
+        // Sa notice refuse le fond perdu et les traits de coupe.
+        bleed_mm: Bleed::aucun(),
+        safe_mm: 10.0,
+        fichiers: Fichiers::Un,
+        pages_simples: true,
+        rogne_exacte: true,
+        // Il fabrique le dos et n'attend de nous qu'un titre et ses couleurs
+        // ([`crate::cover::dos_fourni`]).
+        dos: Dos::Fourni,
+        // Comptées sur le PDF entier, couverture comprise. Celles du rigide ;
+        // chaque reliure a les siennes ([`crate::livres`]).
+        pages_min: 24,
+        pages_max: 300,
+        pas_pagination: 2,
+        // Il demande 300 ppi, la résolution de sortie (`print::PRINT_DPI`). Ce
+        // champ-ci est le plancher sous lequel l'auteur tranche, et il reste
+        // celui des autres : `build` choisit la couverture d'un album neuf sur
+        // le plus exigeant des profils, et 300 changerait la composition.
+        min_ppi: 250.0,
+        certitude: Certitude::Provisoire,
+        reserves: &[
+            "aucun livre imprimé encore reçu de cet imprimeur : la rogne et le dos restent à juger sur un exemplaire",
+            "il fabrique le dos lui-même, d'une épaisseur propre à chaque livre, lue dans son API",
+        ],
+        formats: &[
+            "carre-21",
+            "carre-29",
+            "portrait-a4",
+            "paysage-a4",
+            "portrait-lettre",
+            "paysage-lettre",
+            "portrait-a5",
+            "paysage-a5",
+        ],
+        codes_quatrieme: Some(CodesQuatrieme {
+            gauche_mm: [20.0, 25.0],
+            droite_mm: [50.0, 25.0],
+        }),
+        dos_mesure: None,
     },
     // Kept as a comparison point: symmetric bleed and CMYK, the opposite of
     // Prodigi on every field, which is exactly why the profile is data.
@@ -347,14 +345,10 @@ static PROFILS: &[PrinterProfile] = &[
         pdf_x: PdfX::X4,
         espace: Espace::Fogra39,
         bleed_mm: Bleed::uniforme(3.0),
-        // À zéro faute de les connaître, pas parce qu'elles vaudraient zéro :
-        // Lulu relie du cartonné et n'a jamais écrit. La réserve le dit.
-        rempli_mm: 0.0,
-        debord_mm: 0.0,
-        mors_mm: 0.0,
         safe_mm: 12.7,
         fichiers: Fichiers::Deux,
         pages_simples: false,
+        rogne_exacte: false,
         dos: Dos::Calcule {
             mm_par_feuille: 0.2,
             constante_mm: 0.0,
@@ -367,9 +361,11 @@ static PROFILS: &[PrinterProfile] = &[
         certitude: Certitude::Provisoire,
         reserves: &[
             "profil non testé : aucune commande passée chez eux",
-            "cotes du cartonné inconnues : rempli, débord et mors sont à zéro faute de gabarit, donc la feuille sortie ici est une couverture souple à plat et non un boîtier",
+            "cotes du cartonné inconnues, faute de gabarit : la feuille sortie ici est une couverture souple à plat et non un boîtier",
         ],
-        commande: None,
+        formats: &[],
+        codes_quatrieme: None,
+        dos_mesure: None,
     },
     // The one that owes nothing to anybody: the file you hand to the printer
     // down the street. Loosest constraints, no conformance demanded.
@@ -379,14 +375,10 @@ static PROFILS: &[PrinterProfile] = &[
         pdf_x: PdfX::Aucun,
         espace: Espace::Rgb,
         bleed_mm: Bleed::uniforme(3.0),
-        // Un imprimeur qui relie lui-même les met à zéro, et reçoit la feuille
-        // que ce projet a toujours rendue.
-        rempli_mm: 0.0,
-        debord_mm: 0.0,
-        mors_mm: 0.0,
         safe_mm: 5.0,
         fichiers: Fichiers::Un,
         pages_simples: false,
+        rogne_exacte: false,
         dos: Dos::Fourni,
         pages_min: 2,
         pages_max: 1000,
@@ -394,9 +386,40 @@ static PROFILS: &[PrinterProfile] = &[
         min_ppi: 250.0,
         certitude: Certitude::Confirme,
         reserves: &[],
-        commande: None,
+        formats: &[],
+        codes_quatrieme: None,
+        dos_mesure: None,
     },
 ];
+
+/// Un relieur qui n'existe pas, pour les tests : deux fichiers, et un bloc
+/// coupé page par page. Aucun profil réel ne tient les deux à la fois, et le
+/// prévol comme l'export les croisent.
+#[cfg(test)]
+pub(crate) fn relieur() -> &'static PrinterProfile {
+    static RELIEUR: std::sync::LazyLock<PrinterProfile> =
+        std::sync::LazyLock::new(|| PrinterProfile {
+            id: "relieur",
+            nom: "Relieur",
+            espace: Espace::Rgb,
+            safe_mm: 7.0,
+            pages_simples: true,
+            pages_min: 24,
+            dos: Dos::Calcule {
+                mm_par_feuille: 0.135,
+                constante_mm: 6.0,
+                certitude: Certitude::Confirme,
+            },
+            ..PrinterProfile::par_id("lulu").unwrap().clone()
+        });
+    &RELIEUR
+}
+
+/// Les formats que l'écran de création offre : ceux des livres que l'app
+/// commande. Les autres, et la taille libre, restent à la ligne de commande.
+pub fn formats_imprimables() -> Vec<&'static str> {
+    PrinterProfile::defaut().formats.to_vec()
+}
 
 #[cfg(test)]
 mod tests {
@@ -406,105 +429,48 @@ mod tests {
     /// same questions, and they genuinely disagree.
     #[test]
     fn profiles_disagree_on_every_field() {
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let pe = PrinterProfile::par_id("peecho").unwrap();
         let pr = PrinterProfile::par_id("prodigi").unwrap();
         let lu = PrinterProfile::par_id("lulu").unwrap();
 
-        // Bleed: on all four edges, refused outright, symmetric.
-        assert!(cp.bleed_mm.exterieur > 0.0);
+        // Bleed: refused outright, or asked for on every outer edge.
         assert_eq!(pr.bleed_mm.max(), 0.0);
-        assert_eq!(lu.bleed_mm.dos, lu.bleed_mm.exterieur);
+        assert!(lu.bleed_mm.exterieur > 0.0);
 
-        // And how the interior is bound, which is what decides whether the
-        // spine-side value is an edge at all.
-        assert!(cp.pages_simples, "Cloudprinter coupe le bloc page par page");
+        // The sheet: the album's own bleed left on it, or the bare page.
+        assert!(pe.rogne_exacte && !pr.rogne_exacte);
+
+        // And how the interior is bound.
+        assert!(pr.pages_simples, "Prodigi coupe le bloc page par page");
         assert!(!lu.pages_simples, "Lulu impose nos planches lui-même");
 
         // Files, colour space, spine: all different.
         assert_eq!(pr.fichiers, Fichiers::Un);
-        assert_eq!(cp.fichiers, Fichiers::Deux);
+        assert_eq!(lu.fichiers, Fichiers::Deux);
         assert_eq!(lu.espace, Espace::Fogra39);
-        assert_eq!(cp.espace, Espace::Rgb);
+        assert_eq!(pr.espace, Espace::Rgb);
         assert!(pr.dos_mm(80, GRAMMAGE_DEFAUT).is_none());
-        assert!(cp.dos_mm(80, GRAMMAGE_DEFAUT).is_some());
+        assert!(lu.dos_mm(80, GRAMMAGE_DEFAUT).is_some());
     }
 
     /// The spine grows with the page count and with the paper.
     #[test]
     fn spine_follows_pages_and_paper() {
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
-        // 80 pages = 40 sheets at 0.135 mm, plus the two 3 mm boards.
-        let d = cp.dos_mm(80, 150.0).unwrap();
-        assert!((d - (40.0 * 0.135 + 6.0)).abs() < 1e-9, "{d}");
+        let lu = PrinterProfile::par_id("lulu").unwrap();
+        // 80 pages = 40 sheets at 0.2 mm.
+        let d = lu.dos_mm(80, 150.0).unwrap();
+        assert!((d - 40.0 * 0.2).abs() < 1e-9, "{d}");
         // Twice the pages is thicker, heavier paper is thicker.
-        assert!(cp.dos_mm(160, 150.0).unwrap() > d);
-        assert!(cp.dos_mm(80, 200.0).unwrap() > d);
+        assert!(lu.dos_mm(160, 150.0).unwrap() > d);
+        assert!(lu.dos_mm(80, 200.0).unwrap() > d);
     }
 
-    /// Cloudprinter publishes a formula, not a coefficient: gsm × bulk ×
-    /// sheets / 1000 + two boards. Our two numbers are that formula folded
-    /// down to a 150 g/m² reference, and the fold has to stay exact or the
-    /// spine drifts silently on every other paper weight.
-    ///
-    /// The bulk is the one of the paper actually ordered, MCS at 0.90, and
-    /// not the 0.80 of the machine-coated gloss we had read off their table.
+    /// Un identifiant que cette version ne connaît pas n'est aucun profil :
+    /// à qui l'a lu de retomber sur le défaut, qui est Peecho.
     #[test]
-    fn cloudprinter_spine_matches_the_published_formula() {
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
-        const BULK_MCS: f64 = 0.90;
-        const CARTON_MM: f64 = 3.0;
-        for (pages, gsm) in [(24usize, 150.0), (96, 150.0), (200, 170.0), (96, 200.0)] {
-            let leur = gsm * BULK_MCS * (pages as f64 / 2.0) / 1000.0 + 2.0 * CARTON_MM;
-            let notre = cp.dos_mm(pages, gsm).unwrap();
-            assert!(
-                (notre - leur).abs() < 1e-9,
-                "{pages} p à {gsm} g : {notre} ≠ {leur}"
-            );
-        }
-    }
-
-    /// The counter-proof of the formula's *shape*, which no coefficient of
-    /// ours can flatter: their own cover template is drawn for a 14 mm spine
-    /// and says what it is drawn for — 100 pages of 200 gsm machine coated
-    /// gloss, whose bulk is the 0.80 we used to carry. Folded to the 150 g
-    /// reference that bulk is 0.12 mm a sheet, and the formula has to give
-    /// their 14,00 back. If it does not, the arithmetic is wrong and the
-    /// coefficient is innocent.
-    #[test]
-    fn the_formula_reproduces_the_spine_of_their_own_template() {
-        let mcg = PrinterProfile {
-            dos: Dos::Calcule {
-                mm_par_feuille: 150.0 * 0.80 / 1000.0,
-                constante_mm: 6.0,
-                certitude: Certitude::Confirme,
-            },
-            ..PrinterProfile::par_id("cloudprinter").unwrap().clone()
-        };
-        let dos = mcg.dos_mm(100, 200.0).unwrap();
-        assert!(
-            (dos - 14.0).abs() < 1e-9,
-            "leur gabarit annonce 14,00 mm, on rend {dos}"
-        );
-    }
-
-    /// The three case-wrap cotes are the supplier's, never the renderer's:
-    /// only the one who wraps boards carries them, and everybody else gets
-    /// the flat sheet this project has always produced.
-    #[test]
-    fn only_a_case_wrap_supplier_carries_the_three_cotes() {
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
-        assert_eq!((cp.rempli_mm, cp.debord_mm, cp.mors_mm), (18.0, 3.0, 5.0));
-        for p in PrinterProfile::tous()
-            .iter()
-            .filter(|p| p.id != "cloudprinter")
-        {
-            assert_eq!(
-                (p.rempli_mm, p.debord_mm, p.mors_mm),
-                (0.0, 0.0, 0.0),
-                "{} n'habille aucun carton",
-                p.id
-            );
-        }
+    fn le_profil_par_defaut_est_peecho() {
+        assert_eq!(PrinterProfile::defaut().id, "peecho");
+        assert!(PrinterProfile::par_id("un-imprimeur-d-avant").is_none());
     }
 
     /// Prodigi's guide is the authority on its own file: 10 mm of safe area,
@@ -522,48 +488,27 @@ mod tests {
         assert!(!pr.pagination_ok(25), "pagination impaire");
     }
 
-    /// Les trois zones sûres sont celles des trois fournisseurs, et elles vont
-    /// du simple au double. Cloudprinter portait 5 mm, qui n'étaient écrits
-    /// nulle part chez eux : c'était la seule valeur qui faisait taire une
-    /// règle bloquante que la ligne de base d'une légende ne pouvait pas
-    /// satisfaire. La règle avertit depuis, donc le champ porte le chiffre du
-    /// mail, et un chiffre qu'on choisit pour taire une règle est exactement
-    /// ce que ce test empêche de revenir.
+    /// Les zones sûres sont celles des fournisseurs. La règle avertit au lieu
+    /// de bloquer, donc le champ porte leur chiffre et jamais un chiffre
+    /// choisi pour la faire taire.
     #[test]
     fn les_zones_sures_sont_celles_des_fournisseurs() {
         let z = |id: &str| PrinterProfile::par_id(id).unwrap().safe_mm;
-        assert_eq!(z("cloudprinter"), 7.0, "bas de leur fourchette 7-10 mm");
+        assert_eq!(z("peecho"), 10.0, "leur notice");
         assert_eq!(z("prodigi"), 10.0, "leur guide");
         assert_eq!(z("lulu"), 12.7, "le demi-pouce");
-        // Et la fourchette voyage avec le chiffre : une recommandation n'est
-        // pas une cote de gabarit, et la fiche doit pouvoir le dire.
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
-        assert!(
-            cp.reserves.iter().any(|r| r.contains("7-10")),
-            "{:?}",
-            cp.reserves
-        );
     }
 
     /// A binding refuses an odd page count and anything out of its range.
-    ///
-    /// Les bornes de Cloudprinter sont celles que leur devis a rendues sur le
-    /// sandbox le 26/09 : 24 à 800 pages acceptées, 22 et 1000 refusées
-    /// (`total_pages_value_not_supported_by_available_productions`). Le devis
-    /// prend aussi un compte impair ; un livre relié n'en a jamais, et
-    /// l'imposition émet toujours 2n pages, donc le pas reste 2.
     #[test]
     fn pagination_bounds_are_enforced() {
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
-        assert!(cp.pagination_ok(96));
-        assert!(!cp.pagination_ok(97), "pagination impaire");
-        assert!(!cp.pagination_ok(12), "sous le minimum");
-        assert!(!cp.pagination_ok(22), "refusé au devis du 26/09");
-        assert!(cp.pagination_ok(24), "le plancher de leur guide");
-        assert!(cp.pagination_ok(400), "accepté au devis du 26/09");
-        assert!(cp.pagination_ok(800), "le plafond mesuré au devis du 26/09");
-        assert!(!cp.pagination_ok(802), "au-dessus du plafond mesuré");
-        assert!(!cp.pagination_ok(1000), "refusé au devis du 26/09");
+        let pe = PrinterProfile::par_id("peecho").unwrap();
+        assert!(pe.pagination_ok(96));
+        assert!(!pe.pagination_ok(97), "pagination impaire");
+        assert!(!pe.pagination_ok(22), "sous le minimum");
+        assert!(pe.pagination_ok(24));
+        assert!(pe.pagination_ok(300));
+        assert!(!pe.pagination_ok(302), "au-dessus du plafond");
     }
 
     /// A provisional profile says what it is waiting for. Silence would let a
@@ -579,21 +524,5 @@ mod tests {
                 );
             }
         }
-        // And a spine whose coefficient the supplier has written down says
-        // so, so the cover editor stops calling it provisional. What stays
-        // provisional at Cloudprinter is the profile, not the spine: the
-        // paper stock was never answered and the site variance is their own
-        // declared unknown, which is what its two reserves say.
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
-        match cp.dos {
-            Dos::Calcule { certitude, .. } => assert_eq!(certitude, Certitude::Confirme),
-            Dos::Fourni => panic!("Cloudprinter calcule son dos"),
-        }
-        assert_eq!(cp.certitude, Certitude::Provisoire);
-        assert!(
-            !cp.reserves.iter().any(|r| r.contains("0,80")),
-            "{:?}",
-            cp.reserves
-        );
     }
 }

@@ -8,12 +8,9 @@ Extrait du CLAUDE.md le 2026-12-24. Chemins relatifs à la racine du projet.
 
 **Les chantiers A à L du test à l'écran sont fusionnés (#55 à #77), avec #41 et #52.**
 Ce qu'ils ont posé, et qui se lit plus bas : la fiche d'une photo et son original
-(F-s1), l'alerte de qualité (G-s1), les dates dans les légendes (H-s1), Envoi pour
-Cloudprinter seul avec le dossier préparé et la couverture composée (K-s1), la sortie
-d'un export bloqué par la résolution et le glisser depuis la réserve (L-s1), lopdf 0.42
-(#41) et le passe-plat JPEG vérifié (#52). Le code de commande de K-s2 reste dans le
-moteur et la CLI ; l'écran de K-s3 est retiré de l'app (S-s3a), et Commander revient par le
-relais (S-s3), inerte dans un build de release publié.
+(F-s1), l'alerte de qualité (G-s1), les dates dans les légendes (H-s1), la couverture
+composée (K-s1), la sortie d'un export bloqué par la résolution et le glisser depuis la
+réserve (L-s1), lopdf 0.42 (#41) et le passe-plat JPEG vérifié (#52).
 Ce qui suit est l'état laissé par les vagues 2 à 6.
 
 **La vague 3 est close** (3.1, 3.2 et 3.3 dans `main`). 3.1 a fait de `focal` un point

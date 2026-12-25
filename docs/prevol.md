@@ -2,41 +2,36 @@ Extrait du CLAUDE.md le 2026-12-24. Chemins relatifs à la racine du projet.
 
 # Le prévol, le linter et la reprise
 
-**L'intérieur sort page par page chez qui relie page par page (08/09).** La session B du
-plan Cloudprinter : `core::imposition` découpe une planche composée en deux pages, à la
-sortie et nulle part ailleurs (voir « L'imposition »). Cloudprinter passe en
-`pages_simples`, Prodigi redevient livrable, et le prévol perd `planches_doubles` et gagne
-`imposition`.
+**L'intérieur sort page par page chez qui relie page par page (08/09).** `core::imposition` découpe une planche composée en deux pages, à la
+sortie et nulle part ailleurs (voir « L'imposition »), chez Peecho comme chez Prodigi ; la
+règle du prévol est `imposition`.
 
-**Un seuil réglé pour taire une règle ne mesure rien (08/09).** La session C, qui clôt le
-plan Cloudprinter. **`zone_sure` avertit au lieu de bloquer**, et c'est la mesure qui l'a
-décidé : la ligne de base d'une légende vaut `bleed + marge × CAPTION_SAFE`, soit la
-moitié de la marge du format — 7,00 mm sur cinq formats, 6,75 sur `portrait-20x25` —, donc
-ni la raccourcir ni changer de gabarit ne la déplace, et le remède affiché était faux quoi
-qu'on décide du reste. Bloquante, la règle refusait **tout album légendé** chez Prodigi et
-Lulu, et le seul silence de Cloudprinter venait d'un `safe_mm` de 5 que rien chez eux
-n'écrit. Molle, les trois vrais chiffres entrent : **7,0 / 10 / 12,7**, le premier étant
-le bas de la fourchette de leur mail (« at least 7-10 mm »), et la fourchette voyage en
-réserve. C'est la doctrine de 6.4 étendue d'un cran : le pli bute, la marge avertit. Le
-vrai correctif est en amont — légende à `max(0,5 × marge, plancher)` — il déplace toutes
-les légendes de tous les albums, donc c'est sa propre vague.
+**Un seuil réglé pour taire une règle ne mesure rien (08/09).** **`zone_sure` avertit au lieu de bloquer**, et c'est la mesure qui l'a
+décidé : la ligne de base d'une légende de planche vient de la marge du format
+(`pdf::caption_marge` : la moitié de la marge, jamais moins de 10 mm de la coupe ; 57 % et 10 mm sur le côté), donc
+la raccourcir ne la déplace pas, et le remède affiché était faux quoi qu'on décide du reste. Celle
+d'une photo suit sa case : son remède à elle est de changer de gabarit (`zone_sure.gabarit`). **Une légende dont l'encre passe la coupe bloque**
+(`legende_coupee`, `distance_to_trim` sur le rectangle de la scène) : sous une pleine page, la légende tapée tombe
+hors du papier. Bloquante, la règle refusait **tout album légendé** chez Prodigi et
+Lulu. Molle, les vrais chiffres entrent (10 chez Peecho et Prodigi, 12,7 chez Lulu), et ce
+qu'un imprimeur nuance voyage en
+réserve. C'est la doctrine de 6.4 étendue d'un cran : le pli bute, la marge avertit. **Sous une
+photo qui occupe les 10 mm, la légende de planche reprend l'ancienne hauteur** (`bleed + marge × CAPTION_SAFE`,
+`caption_anchor_free`) avant d'essayer l'autre page : sans ce repli elle s'imprime sur la photo. Elle y garde
+l'avertissement.
 
 **Et le prévol voit enfin la couverture.** La fiche porte la **feuille à plat** quand
-c'est nous qui la livrons (les trois cotes du cartonné vivaient dans le profil sans
-atteindre personne) ; `couverture_resolution` mesure la photo de couverture sur la
-surface de **ce** fournisseur — `cover::photo_rect_du_profil`, seule porte, parce qu'une
-feuille cartonnée fait 239 × 258 mm là où un feuillet volant fait 216 × 216 — et
-`dos_nu` prévient qu'un dos sous `SPINE_TEXT_MIN_MM` sortira sans titre. Mesuré sur
-`corse-2013` : une 12 Mpx tombe à **241 ppi** en couverture cartonnée et passe chez
-Prodigi, avec les mêmes pixels. Le verdict à trois est refait dans
-`docs/mesures/2026-09-08-le-verdict-a-trois.json` : **Prodigi livrable**, Lulu toujours
-dehors pour son CMJN, et plus un seul bloquant imputable à un profil chez Cloudprinter —
-ce qui reste est le plancher de 250 ppi de l'album, que le Composer n'a jamais garanti.
+c'est nous qui la livrons ; `couverture_resolution` mesure la photo de couverture sur la
+surface de **ce** fournisseur — `cover::photo_rect_du_profil`, seule porte —, et
+`dos_nu` prévient qu'un dos sous `SPINE_TEXT_MIN_MM` sortira sans titre. Le verdict par
+profil est dans `docs/mesures/2026-09-08-le-verdict-a-trois.json` : **Prodigi livrable**, Lulu
+dehors pour son CMJN ; chez les autres, ce qui reste est le plancher de 250 ppi de
+l'album, que le Composer n'a jamais garanti.
 
 **Le prévol regarde enfin les fichiers qu'on s'apprête à envoyer (08/09).** Il mesurait
 l'album contre un profil et n'avait jamais ouvert le dossier : le 08/09 la couverture
-posée pour la commande était le rendu `generique` — 426 × 216, sans dos, sans rempli —
-pendant que la fiche annonçait 490,48 × 258, et le rapport disait `ok: true`.
+posée pour la commande était le rendu `generique` — 426 × 216, sans dos —
+pendant que la fiche annonçait une autre feuille, et le rapport disait `ok: true`.
 **Quarante-quatre octets** séparaient les deux feuilles, sous le même nom, et ce qui a
 rattrapé l'erreur est une empreinte notée à la main dans un journal. Deux règles,
 `fichier_interieur` et `fichier_couverture` : **absent ne produit rien** — la plupart des
@@ -86,7 +81,7 @@ cas rare, donc une photo réécrite hors de Booklibre n'est pas vue, et un `root
 sur un autre dossier aux mêmes noms non plus. `octets` attrape le reste pour le prix d'un
 `stat`. **Deux appelants notent, par la même fonction `export::noter`** : la CLI
 (`main.rs`, après `--print` et après `--cover`) dans le dossier de l'album, et
-`export::preparer` dans le dossier préparé (K-s1, voir « Envoi, le dossier préparé et
+`export::preparer` dans le dossier préparé (voir « Envoi, le dossier préparé et
 la commande »). `export_pdf` de l'app, le PDF sans contrainte, écrit un seul fichier à
 la destination choisie et ne pose aucun manifeste.
 

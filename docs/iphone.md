@@ -32,9 +32,7 @@ L'iPhone a `Info.ios.plist` (nom, FR et EN, catégorie Photo, `ITSAppUsesNonExem
 faux, `UIFileSharingEnabled` et `LSSupportsOpeningDocumentsInPlace` vrais) ; aucune demande de
 photothèque. **Ce qui n'existe que sur ordinateur est sous `cfg(desktop)`** (la cfg de
 tauri-build) et en dépendances `cfg(not(any(ios, android)))` : updater, process, `booklibre-mcp`
-et `--mcp`, le pont et le marqueur `.booklibre-ouvert`, `mcp_chemin_serveur`, le choix d'un
-dossier (`choisir_un_dossier` : le greffon de dialogue compile sur iOS mais n'y choisit pas de
-dossier, `preparer_dossier` y refuse en le disant). Capacités : `default.json` (toutes
+et `--mcp`, le pont et le marqueur `.booklibre-ouvert`, `mcp_chemin_serveur`. Capacités : `default.json` (toutes
 plates-formes), `default-bureau.json` (quitter) et `maj.json` portent `"platforms"` d'ordinateur ;
 la saveur `mas` charge `default*.json`. **Les albums vivent dans `Documents/Albums`** du conteneur
 (`maison::dossiers_des_albums`, branche iOS sur `$HOME`, qui y est le conteneur ;

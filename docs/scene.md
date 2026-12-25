@@ -27,7 +27,7 @@ sur neuf planches) : ce qu'un rendu peint est du décor, marqué objet par objet
 
 **La géométrie a une seule source** (`gabarit.rs`, dump lu par le TS via `geometrie.ts`).
 Restent portés et sous parité : fenêtres de recadrage, `coverSheet`, `gardeLayout`, et
-l'assemblage de la scène, épinglé objet par objet sur neuf planches × six formats. Seule
+l'assemblage de la scène, épinglé objet par objet sur neuf planches, dans chaque format. Seule
 l'encre mesurée échappe, faute de fonte sous Vitest, et court la mesure synthétique des
 deux côtés. **Les deux fixtures se régénèrent** quand le dump ou la scène change
 (`--dump-geometry`, `scripts/fixture-scene.sh`) : leur fraîcheur est un test.

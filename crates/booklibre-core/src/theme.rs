@@ -925,5 +925,30 @@ pub fn lire_theme(fichier: &str, src: &str) -> Result<Theme, RefusTheme> {
     })
 }
 
+/// La face du livre et celles des thèmes, pour les tests qui mesurent un texte
+/// dans tout ce qu'un album peut porter.
+#[cfg(test)]
+pub(crate) fn faces_des_tests() -> Vec<(&'static str, crate::font::Embarquee)> {
+    let mut faces = vec![(
+        "livre",
+        crate::font::Embarquee::depuis(crate::font::FONT_DATA.to_vec(), 0).unwrap(),
+    )];
+    for famille in [
+        "Cormorant Garamond",
+        "EB Garamond",
+        "Fraunces",
+        "Nunito",
+        "Caveat",
+        "Work Sans",
+    ] {
+        let octets = crate::theme::face_embarquee(famille).expect(famille);
+        faces.push((
+            famille,
+            crate::font::Embarquee::depuis(octets.to_vec(), 0).unwrap(),
+        ));
+    }
+    faces
+}
+
 #[cfg(test)]
 mod tests;

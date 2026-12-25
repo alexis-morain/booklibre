@@ -1,25 +1,25 @@
-// Ce que l'écran Envoi décide, hors du DOM : quel imprimeur il nomme, ce que
-// fait son bouton, et la phrase qu'il dit une fois le dossier préparé.
+// Ce que l'écran Envoi décide, hors du DOM : quel imprimeur il nomme, quelles
+// portes il ouvre, et ce que chaque défaut du contrôle demande.
 //
-// L'écran n'offre plus qu'un imprimeur. Cloudprinter est celui qu'on
-// commande ; Prodigi et Lulu restent des profils du moteur et de la CLI
-// (`--profil`), et ne s'affichent plus. Le PDF sans contrainte reste à un
-// lien de distance : l'export gratuit, hors ligne et sans compte ne dépend
-// d'aucun imprimeur.
+// L'écran n'offre qu'un imprimeur, Peecho, celui qu'on commande ; Prodigi et
+// Lulu sont des profils du moteur et de la CLI (`--profil`). Le PDF sans
+// contrainte est à un lien de distance : l'export gratuit, hors ligne et sans
+// compte ne dépend d'aucun imprimeur.
 
 import type { Album } from "./album";
-import type { Defaut, PageSousSeuil, Preparation, Printer } from "./bridge";
+import type { Defaut, FormatPreset, PageSousSeuil, Printer } from "./bridge";
 import type { Relais } from "./commande";
 import { Cle, FR, langue, t } from "./i18n";
 import codes from "./moteur.codes.json";
 
-/** L'imprimeur que l'écran nomme et prépare. */
-export const PROFIL_ENVOI = "cloudprinter";
+/** L'imprimeur des deux portes ; la commande en hérite (`livres.rs` y règle
+ *  chaque reliure). */
+export const PROFIL_ENVOI = "peecho";
 /** Le PDF sans contrainte, derrière le lien « Un autre imprimeur ? ». */
 export const PROFIL_LIBRE = "generique";
 
 /** Le profil que l'écran montre : le PDF sans contrainte quand on l'a
- *  choisi, Cloudprinter dans tous les autres cas. Null tant que le moteur
+ *  choisi, Peecho dans tous les autres cas. Null tant que le moteur
  *  n'a pas rendu la liste : l'écran attend plutôt que d'inventer. */
 export function imprimeurAffiche(
   printers: Printer[] | null,
@@ -28,6 +28,28 @@ export function imprimeurAffiche(
   if (!printers) return null;
   const id = profil === PROFIL_LIBRE ? PROFIL_LIBRE : PROFIL_ENVOI;
   return printers.find((p) => p.id === id) ?? null;
+}
+
+/** Le nom du format de l'album, par ses cotes, parmi ceux du moteur. */
+export function formatDe(formats: FormatPreset[], trim: { w: number; h: number }): string | null {
+  return formats.find((f) => f.w === trim.w && f.h === trim.h)?.name ?? null;
+}
+
+/** Les pages intérieures du livre : deux par planche. */
+export function pagesDuLivre(album: Pick<Album, "spreads">): number {
+  return album.spreads.length * 2;
+}
+
+/** L'imprimeur de l'écran ne fait pas ce format : l'album ne part qu'en PDF
+ *  sans contrainte. Faux tant que le moteur n'a pas tout rendu. */
+export function exportSeul(
+  printers: Printer[] | null,
+  formats: FormatPreset[],
+  trim: { w: number; h: number },
+): boolean {
+  const offerts = printers?.find((p) => p.id === PROFIL_ENVOI)?.formats ?? [];
+  if (offerts.length === 0 || formats.length === 0) return false;
+  return !offerts.includes(formatDe(formats, trim) ?? "");
 }
 
 /** Les deux portes d'Envoi : le PDF, pour l'imprimeur de son choix, et le
@@ -50,21 +72,10 @@ export function porteEffective(choisie: Porte | null, relais: Relais | null): Po
   return relais?.etat === "joignable" ? "booklibre" : "pdf";
 }
 
-/** Le bouton de l'écran, qui suit la porte. Par la porte PDF il télécharge :
- *  chez qui relie deux fichiers, le dossier préparé dans une boîte qu'on
- *  choisit ; sinon un seul PDF. Par la porte Booklibre, chez Cloudprinter, il
- *  devient « Faire imprimer » : la préparation se fait sans boîte, dans le
- *  dossier de données, et mène droit à la commande (`commande`). */
-export function actionEnvoi(
-  p: Printer,
-  porte: Porte = "pdf",
-): { prepare: boolean; commande: boolean; texte: string; titre: string } {
-  if (porte === "booklibre" && p.id === PROFIL_ENVOI && p.fichiers === "deux") {
-    return { prepare: true, commande: true, texte: t("envoi.faire_imprimer"), titre: t("envoi.faire_imprimer.titre") };
-  }
-  return p.fichiers === "deux"
-    ? { prepare: true, commande: false, texte: t("envoi.telecharger"), titre: t("envoi.preparer.titre") }
-    : { prepare: false, commande: false, texte: t("envoi.telecharger"), titre: t("envoi.exporter.titre") };
+/** La porte ouverte à l'écran. Le PDF sans contrainte est une affaire de la
+ *  porte PDF : y être arrivé l'ouvre, tant qu'on n'a pas choisi l'autre. */
+export function porteOuverte(choisie: Porte | null, relais: Relais | null, profil: string): Porte {
+  return profil === PROFIL_LIBRE && choisie === null ? "pdf" : porteEffective(choisie, relais);
 }
 
 /** Le format d'une page, en centimètres, à la virgule de la langue. */
@@ -74,39 +85,6 @@ export function formatEnCm([w, h]: [number, number]): string {
     return (Number.isInteger(v) ? String(v) : v.toFixed(1)).replace(".", langue() === "fr" ? "," : ".");
   };
   return `${cm(w)} × ${cm(h)} cm`;
-}
-
-const FINITIONS: Record<string, Cle> = {
-  cover_finish_matte: "envoi.papier.finition.matte",
-  cover_finish_gloss: "envoi.papier.finition.gloss",
-  cover_finish_soft_touch: "envoi.papier.finition.soft_touch",
-};
-
-/** Le papier en clair, tiré du profil et jamais de ses codes : le grammage
- *  de la fiche, « couverture rigide » quand le profil cartonne (un rempli
- *  autour des plats), et la finition quand l'app la connaît. Null pour un
- *  profil sans options de commande : c'est l'imprimeur choisi qui décide. */
-export function papierEnClair(p: Printer, grammage: number): string | null {
-  if (!p.commande) return null;
-  const papier = t("envoi.papier.grammage", { g: grammage });
-  if (p.rempli_mm <= 0) return papier;
-  const f = Object.prototype.hasOwnProperty.call(FINITIONS, p.commande.finition)
-    ? FINITIONS[p.commande.finition]
-    : null;
-  const couverture = f
-    ? t("envoi.papier.rigide.finition", { finition: t(f) })
-    : t("envoi.papier.rigide");
-  return `${papier}, ${couverture}`;
-}
-
-/** Une phrase : le dossier est prêt, ou ce que le contrôle relu sur ses
- *  fichiers y a trouvé. */
-export function phrasePreparation(p: Preparation): string {
-  const n = p.rapport.bloquants;
-  if (p.rapport.ok) return t("envoi.prepare.ok", { dossier: p.dossier });
-  return n === 1
-    ? t("envoi.prepare.ko.un", { dossier: p.dossier })
-    : t("envoi.prepare.ko", { dossier: p.dossier, n });
 }
 
 /** Un geste offert sur une ligne de défaut d'Envoi. */
@@ -140,12 +118,12 @@ export function ppiDe(d: Defaut): number | null {
  *  - `planche` : le saut existant, quand le défaut en nomme une ;
  *  - `couverture` : l'éditeur de couverture (l'index `COVER` d'App) ;
  *  - `format` : le panneau Recomposer, où se choisit le format ;
- *  - `preparer` : refaire le dossier préparé, seul endroit où un fichier se
- *    juge depuis que la fenêtre ne regarde plus ceux d'à côté de l'album ;
+ *  - `preparer` : le fichier s'écrit à nouveau ; aucun geste ici, le bouton du
+ *    bas est déjà la porte ;
  *  - `ici` : le geste est sur cet écran même (une page à décocher) ;
  *  - `composition` : rien dans la fenêtre ne le change, l'album se compose à
- *    nouveau. Le fond perdu est fixé à la composition, et l'app compose
- *    toujours aux trois millimètres que Cloudprinter demande. */
+ *    nouveau. Le fond perdu est fixé à la composition, toujours à trois
+ *    millimètres. */
 export type Destination = "planche" | "couverture" | "format" | "preparer" | "ici" | "composition";
 
 /** Une destination par règle du prévol, et la liste est celle du moteur
@@ -169,13 +147,17 @@ export const DESTINATIONS: Record<string, Destination> = {
   fond_perdu: "composition",
   format_sans_produit: "format",
   imposition: "planche",
+  legende_coupee: "planche",
   legende_peu_contrastee: "planche",
+  legende_reduite: "planche",
   objet_coupe: "planche",
   objet_pli: "planche",
   pagination: "format",
   police_desaccord: "ici",
   quatrieme_deborde: "couverture",
   quatrieme_resolution: "couverture",
+  quatrieme_codes: "couverture",
+  quatrieme_codes_photo: "couverture",
   quatrieme_zone_sure: "couverture",
   resolution: "planche",
   zone_sure: "planche",
@@ -279,28 +261,14 @@ export function libelleAcquittement(pages: PageSousSeuil[]): string {
   return t(pages.length === 1 ? "envoi.acquittement.un" : "envoi.acquittement", { pages: pagesEnClair(pages) });
 }
 
-/** Une clé par liste de pages : la case se décoche quand elle change. */
-export function cleAcquittement(pages: PageSousSeuil[]): string {
-  return pages.map((p) => `${p.fichier}:${p.page}:${p.ppi}`).join(",");
-}
-
 /** Le verdict vert, avec le compte des photos à vous de voir. */
 export function verdictPret(aVoir: number): string {
   if (aVoir === 0) return t("envoi.pret");
   return aVoir === 1 ? t("envoi.pret.a_voir.un") : t("envoi.pret.a_voir", { n: aVoir });
 }
 
-/** Le bouton d'Envoi. Un refus de l'imprimeur le grise. Sinon, par la porte
- *  PDF, des pages sous le plancher demandent une confirmation qui les nomme ;
- *  par la porte Booklibre, la case qui les nomme doit être cochée. */
-export function boutonEnvoi(e: {
-  ok: boolean;
-  pages: PageSousSeuil[];
-  commande: boolean;
-  acquitte: boolean;
-}): { actif: boolean; confirmer: boolean } {
-  if (!e.ok) return { actif: false, confirmer: false };
-  if (e.pages.length === 0) return { actif: true, confirmer: false };
-  if (e.commande) return { actif: e.acquitte, confirmer: false };
-  return { actif: true, confirmer: true };
+/** Le bouton de la porte PDF. Un refus de l'imprimeur le grise ; des pages
+ *  sous le plancher demandent une confirmation qui les nomme. */
+export function boutonEnvoi(ok: boolean, pages: PageSousSeuil[]): { actif: boolean; confirmer: boolean } {
+  return { actif: ok, confirmer: ok && pages.length > 0 };
 }

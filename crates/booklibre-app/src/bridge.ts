@@ -15,7 +15,7 @@ import type { BilanComposition } from "./voyage";
 import { albumDOrigine, texteDemo } from "./demo";
 import { Dump, setGeometrie, setGeometrieFormat } from "./geometrie";
 import { Lang, langue, t } from "./i18n";
-import type { IntentionVue, Offre, Pays, Progres } from "./commande";
+import type { CommandeVue, Finition, LivreOuvert, Prix, Progres } from "./commande";
 import type { VueApercu } from "./apercu";
 import { saveurMas } from "./saveur";
 import { surIphone } from "./iphone";
@@ -64,14 +64,19 @@ export async function listFormats(): Promise<FormatPreset[]> {
 
 const DEV_FORMATS: FormatPreset[] = [
   { name: "carre-21", w: 210, h: 210, about: "carré 21 × 21, le format d’album courant" },
+  { name: "carre-29", w: 294, h: 294, about: "carré 29 × 29, grand format de table" },
   { name: "carre-30", w: 300, h: 300, about: "carré 30 × 30, grand format de table" },
   { name: "portrait-a4", w: 210, h: 297, about: "A4 portrait" },
   { name: "paysage-a4", w: 297, h: 210, about: "A4 paysage" },
+  { name: "portrait-lettre", w: 216, h: 280, about: "portrait 21,6 × 28, le format Lettre" },
+  { name: "paysage-lettre", w: 280, h: 216, about: "paysage 28 × 21,6, le format Lettre" },
+  { name: "portrait-a5", w: 148, h: 210, about: "A5 portrait, petit format" },
+  { name: "paysage-a5", w: 210, h: 148, about: "A5 paysage, petit format" },
   { name: "paysage-28x21", w: 280, h: 210, about: "paysage 28 × 21" },
   { name: "portrait-20x25", w: 203.2, h: 254, about: "portrait 20 × 25, le 8 × 10 pouces" },
 ];
 
-/** The formats Colophon can have printed (`commande::formats_imprimables`),
+/** The formats Booklibre can have printed (`printer::formats_imprimables`),
  *  the only ones the creation screen offers. Mirrored for the browser
  *  harness like the formats themselves. */
 export async function formatsImprimables(): Promise<string[]> {
@@ -79,7 +84,16 @@ export async function formatsImprimables(): Promise<string[]> {
   return invoke<string[]>("formats_imprimables");
 }
 
-const DEV_IMPRIMABLES = ["carre-21", "carre-30", "portrait-a4", "paysage-a4", "portrait-20x25"];
+const DEV_IMPRIMABLES = [
+  "carre-21",
+  "carre-29",
+  "portrait-a4",
+  "paysage-a4",
+  "portrait-lettre",
+  "paysage-lettre",
+  "portrait-a5",
+  "paysage-a5",
+];
 
 /** The miniature a photo embeds, oriented, as a data URL (`survol.rs`).
  *  Never the album's thumbnail cache, which does not exist yet. */
@@ -1158,12 +1172,7 @@ export type Printer = {
   nom: string;
   pdf_x: "x4" | "aucun";
   espace: "rgb" | "fogra39";
-  bleed_mm: { haut: number; bas: number; exterieur: number; dos: number };
-  /** Case-wrap cotes: turn-in, board overhang, hinge groove. Zero for every
-   *  supplier who does not wrap boards, and the sheet is then the flat one. */
-  rempli_mm: number;
-  debord_mm: number;
-  mors_mm: number;
+  bleed_mm: { haut: number; bas: number; exterieur: number };
   safe_mm: number;
   fichiers: "un" | "deux";
   /** The supplier reads one PDF page as one book page. The album is composed
@@ -1176,9 +1185,8 @@ export type Printer = {
   min_ppi: number;
   certitude: Certitude;
   reserves: string[];
-  /** Les options choisies à la commande, sous les codes du fournisseur
-   *  (`printer.rs::OptionsCommande`). Null chez qui ne commande rien. */
-  commande?: { papier: string; couverture: string; finition: string } | null;
+  /** Les formats qu'il fait, sous leur nom du moteur. Vide : rien n'est dit. */
+  formats: string[];
 };
 
 export type Certitude = "confirme" | "provisoire";
@@ -1209,14 +1217,12 @@ export type PhraseDefaut = {
 export type Fiche = {
   imprimeur: string;
   format_page_mm: [number, number];
-  /** Le produit de l'imprimeur à ces cotes, quand l'app sait le commander. */
-  produit?: string;
   planches: number;
   pages_interieur: number;
   /** Pages in the delivered PDF, cover leaves included when there is one
    *  file: the count to declare at the order. */
   pages_fichier: number;
-  fond_perdu_mm: { haut: number; bas: number; exterieur: number; dos: number };
+  fond_perdu_mm: { haut: number; bas: number; exterieur: number };
   zone_sure_mm: number;
   /** The flat cover sheet, when the supplier expects one from us. Absent when
    *  they bind a single file and build their own cover. */
@@ -1226,7 +1232,8 @@ export type Fiche = {
   conformite: "x4" | "aucun";
   fichiers: "un" | "deux";
   dos_mm?: number;
-  grammage_g_m2: number;
+  /** L'hypothèse du calcul du dos ; absente quand l'imprimeur fait le sien. */
+  grammage_g_m2?: number;
   resolution_cible_dpi: number;
 };
 
@@ -1309,7 +1316,7 @@ export async function reportData(): Promise<ReportData> {
       "2026-08-16 10:02:11 démarrage, version dev",
       "2026-08-16 10:02:40 scan: 575 photos",
       "2026-08-16 10:02:44 layout: 48 planches",
-      "2026-08-16 10:03:02 export 300 dpi, profil cloudprinter",
+      "2026-08-16 10:03:02 export 300 dpi, profil peecho",
       "2026-08-16 10:05:19 export terminé",
     ].join("\n"),
     audit: {
@@ -1460,10 +1467,10 @@ export async function colophonSpread(album: Album): Promise<Spread | null> {
         langue() === "en"
           ? "Colophon\n\n152 photographs kept out of 575, taken from 21 to 29 October 2013.\n" +
             "Porto-Vecchio and Bonifacio.\nCanon EOS 550D.\n\n" +
-            "Composed on 17 August 2026 with Booklibre dev.\n210 × 210 mm, 150 g/m² paper."
+            "Composed on 17 August 2026 with Booklibre dev.\n210 × 210 mm."
           : "Colophon\n\n152 photographies retenues sur 575, prises du 21 au 29 octobre 2013.\n" +
             "Porto-Vecchio et Bonifacio.\nCanon EOS 550D.\n\n" +
-            "Composé le 17 août 2026 avec Booklibre dev.\n210 × 210 mm, papier 150 g/m².",
+            "Composé le 17 août 2026 avec Booklibre dev.\n210 × 210 mm.",
     };
   }
   return invoke<Spread | null>("colophon_spread", { album, langue: langue() });
@@ -1623,9 +1630,10 @@ export async function revealDataDir(): Promise<void> {
 }
 
 /** Preflight the saved album against one profile. Seconds on a big album:
- *  it reopens every original to measure the effective resolution. */
-export async function preflight(profil: string): Promise<PrevolReport> {
-  if (inTauri) return invoke<PrevolReport>("preflight", { profil });
+ *  it reopens every original to measure the effective resolution. `finition`:
+ *  the book being ordered, whose page bounds and spine differ. */
+export async function preflight(profil: string, finition: Finition | null = null): Promise<PrevolReport> {
+  if (inTauri) return invoke<PrevolReport>("preflight", { profil, finition });
   const res = await fetch(`/__dev/prevol?profil=${encodeURIComponent(profil)}`);
   const text = await res.text();
   try {
@@ -1635,61 +1643,27 @@ export async function preflight(profil: string): Promise<PrevolReport> {
   }
 }
 
-/** Ce que « Préparer » a écrit : le nom du dossier (jamais son chemin), les
- *  fichiers posés, et le prévol relu sur ces fichiers-là. */
+/** Ce que la préparation d'une commande a écrit : le nom du dossier (jamais
+ *  son chemin), les fichiers posés, et le prévol relu sur eux. */
 export type Preparation = {
   dossier: string;
   fichiers: string[];
   rapport: PrevolReport;
-  /** Préparé par « Faire imprimer », dans le dossier de données de l'app :
-   *  le parcours de commande s'ouvre de lui-même (A1). */
-  commande?: boolean;
+  /** Le dos de cette commande : assez épais pour un titre (`porte`), le
+   *  titre de l'album, et les couleurs de Peecho. */
+  dos: { porte: boolean; texte: string; fond: string; encre: string };
 };
 
-/** Prépare le dossier de la commande : la boîte native choisit un dossier,
- *  le moteur y écrit l'intérieur, la couverture, `export.json` et
- *  `fiche.txt`, puis relit le prévol sur eux. Null quand la boîte est
- *  fermée. Le chemin reste côté moteur, comme pour `exportPdf`.
- *
- *  Au harnais, le serveur de dev appelle `booklibre --preparer` dans le
- *  dossier jetable que `BOOKLIBRE_PREPARER` nomme (le répertoire temporaire
- *  du système à défaut), jamais à côté de l'album. */
-export async function preparerDossier(
-  title: string,
-  profil: string,
-  onProgress?: (done: number, total: number) => void,
-): Promise<Preparation | null> {
-  if (!inTauri) {
-    const res = await fetch(`/__dev/preparer?profil=${encodeURIComponent(profil)}`, {
-      method: "POST",
-    });
-    const text = await res.text();
-    if (!res.ok) throw new Error(text);
-    return JSON.parse(text);
-  }
-  const { listen } = await import("@tauri-apps/api/event");
-  const off = await listen<string>("export:progress", (e) => {
-    const m = /^render: (\d+)\/(\d+)/.exec(e.payload);
-    if (m && onProgress) onProgress(Number(m[1]), Number(m[2]));
-  });
-  try {
-    return await invoke<Preparation | null>("preparer_dossier", { titre: title, profil });
-  } finally {
-    off();
-  }
-}
-
-/** « Faire imprimer » : le même dossier que `preparerDossier`, pour
- *  Cloudprinter, mais sans boîte. Le moteur l'écrit dans le dossier de
- *  données de l'app (`commandes/<nom>`), le remplace à chaque fois, et
- *  n'en rend que le nom. Au harnais, `/__dev/preparer-commande` fait de même
- *  dans le répertoire temporaire. */
+/** Le PDF d'une commande : un seul fichier, couverture comprise, pour la
+ *  reliure choisie, et sans boîte. Le moteur l'écrit dans le dossier de
+ *  données de l'app, le remplace à chaque fois, et n'en rend que le nom. */
 export async function preparerPourCommande(
   title: string,
+  finition: Finition,
   onProgress?: (done: number, total: number) => void,
 ): Promise<Preparation> {
   if (!inTauri) {
-    const res = await fetch("/__dev/preparer-commande", { method: "POST" });
+    const res = await fetch(`/__dev/preparer-commande?finition=${finition}`, { method: "POST" });
     const text = await res.text();
     if (!res.ok) throw new Error(text);
     return JSON.parse(text);
@@ -1700,17 +1674,10 @@ export async function preparerPourCommande(
     if (m && onProgress) onProgress(Number(m[1]), Number(m[2]));
   });
   try {
-    return await invoke<Preparation>("preparer_pour_commande", { titre: title });
+    return await invoke<Preparation>("preparer_pour_commande", { titre: title, finition });
   } finally {
     off();
   }
-}
-
-/** Rouvre le dernier dossier préparé dans le Finder. Le moteur tient le
- *  chemin ; au harnais il n'y a pas de Finder, rien ne se passe. */
-export async function montrerDossierPrepare(): Promise<void> {
-  if (!inTauri) return;
-  return invoke("montrer_dossier_prepare");
 }
 
 /** Ask where to keep the PDF (Téléchargements by default), then render it
@@ -1746,11 +1713,12 @@ export async function exportPdf(
 // ---- Commander, par le relais (S-s3) ----------------------------------------
 //
 // Toutes les commandes passent par le moteur, qui seul parle au relais et
-// tient le secret de chaque intention dans `commande.json` : la fenêtre ne
-// reçoit qu'identifiant, mode, état, dernier code et grille. Au harnais,
+// tient dans `commande.json` le secret de chaque commande et l'adresse de sa
+// page de paiement : la fenêtre ne reçoit ni l'un ni l'autre. Les refus sont
+// des mots que `commande.ts::phraseErreur` traduit. Au harnais,
 // `/__dev/relais/*` rejoue un faux relais en mémoire, aucun réseau.
 
-export type Relu = { intentions: IntentionVue[]; erreur: string | null };
+export type Relu = { commandes: CommandeVue[]; erreur: string | null };
 
 async function relaisDev<T>(action: string, corps: object = {}): Promise<T> {
   const res = await fetch(`/__dev/relais/${action}`, {
@@ -1767,9 +1735,18 @@ function relaisAppel<T>(commande: string, action: string, args: Record<string, u
   return inTauri ? invoke<T>(commande, args) : relaisDev<T>(action, args);
 }
 
-/** Les pays ouverts à la commande, ou null quand ce build ne porte aucun
- *  relais : Commander ne s'affiche alors pas. */
-export const relaisPays = () => relaisAppel<Pays[] | null>("relais_pays", "pays");
+/** Les livres ouverts à la commande et leurs pays, ou null quand ce build ne
+ *  porte aucun relais : Commander ne s'affiche alors pas. */
+export const relaisLivres = () => relaisAppel<LivreOuvert[] | null>("relais_livres", "livres");
+
+/** Le prix d'un exemplaire livré dans ce pays. `pages` : les intérieures, le
+ *  moteur y ajoute les deux de la couverture. */
+export const relaisPrix = (format: string, finition: Finition, pages: number, pays: string) =>
+  relaisAppel<Prix>("relais_prix", "prix", { format, finition, pages, pays });
+
+/** Le titre du dos tient-il ? Null s'il tient. Rien ne sort de la machine. */
+export const verifierDos = (texte: string) =>
+  relaisAppel<"caracteres" | "longueur" | null>("verifier_dos", "dos", { texte });
 
 /** Inscrit une adresse et un pays à la liste d'attente hors de France. Le
  *  refus est un mot du moteur (`relais::code_d_attente`), lu par
@@ -1777,67 +1754,38 @@ export const relaisPays = () => relaisAppel<Pays[] | null>("relais_pays", "pays"
 export const relaisAttente = (email: string, pays: string, langue: string) =>
   relaisAppel<void>("relais_attente", "attente", { email, pays, langue });
 
-/** Une ligne de la table des tarifs : le prix TTC en centimes de `de` pages
- *  à 200, de `pas` en `pas` ; null quand aucune livraison ne tient. */
-export type LigneTarifs = { de: number; pas: number; ttc_centimes: (number | null)[] };
+/** Crée la commande du dossier préparé. `acquitte` : la case qui nomme les
+ *  pages sous le plancher est cochée ; les pages, le moteur les lit dans le
+ *  dossier. Rien n'est envoyé encore. */
+export const relaisCreer = (pays: string, langue: string, dos: string, acquitte: boolean) =>
+  relaisAppel<CommandeVue>("relais_creer", "creer", { pays, langue, dos, acquitte });
 
-/** La table publiée par le Worker des tarifs (`core::tarifs`). */
-export type Tarifs = {
-  mode: "sandbox" | "reel";
-  genere_le: string;
-  devise: string;
-  pays: string[];
-  formats: Record<string, Record<string, LigneTarifs>>;
-  /** Le plus grand livre que le relais vend (`tarifs::PAGES_MAX`) : le moteur
-   *  l'ajoute à la table, l'écran n'en recopie aucune. */
-  pages_max: number;
-};
-
-/** Ce build a-t-il un Worker de tarifs ? Sans réseau. Faux dans la version
- *  App Store. */
-export const tarifsOfferts = () => relaisAppel<boolean>("tarifs_offerts", "tarifs-offerts");
-
-/** La table des tarifs, ou null sans Worker compilé. Ne s'appelle qu'après
- *  « Par Booklibre » (`impression.ts`). */
-export const lireTarifs = () => relaisAppel<Tarifs | null>("tarifs_lire", "tarifs");
-
-/** Ouvre une intention pour le dossier préparé et rend sa grille.
- *  `acquitte` : la case qui nomme les pages sous le plancher est cochée ;
- *  les pages elles-mêmes, le moteur les lit dans le dossier préparé. */
-export const relaisCreer = (pays: string, etatRegion: string | null, acquitte: boolean) =>
-  relaisAppel<Offre>("relais_creer", "creer", { pays, etatRegion, acquitte });
-
-/** Envoie les deux PDF, le gros d'abord ; la progression arrive en octets. */
-export async function relaisEnvoyer(id: string, onProgres?: (p: Progres) => void): Promise<IntentionVue> {
-  if (!inTauri) return relaisDev<IntentionVue>("envoyer", { id });
+/** Envoie le PDF ; la progression arrive en octets. */
+export async function relaisEnvoyer(id: string, onProgres?: (p: Progres) => void): Promise<void> {
+  if (!inTauri) return relaisDev<void>("envoyer", { id });
   const { listen } = await import("@tauri-apps/api/event");
   const off = await listen<Progres>("relais:progres", (e) => onProgres?.(e.payload));
   try {
-    return await invoke<IntentionVue>("relais_envoyer", { id });
+    await invoke<void>("relais_envoyer", { id });
   } finally {
     off();
   }
 }
 
-/** Ouvre la page de paiement du niveau choisi dans le navigateur du
- *  système. L'URL ne passe jamais par la fenêtre. */
-export const ouvrirPaiement = (id: string, niveau: string) =>
-  relaisAppel<void>("ouvrir_paiement", "payer", { id, niveau });
+/** Ouvre la page de paiement dans le navigateur du système. Son adresse ne
+ *  passe jamais par la fenêtre. `remplacer`, après l'avertissement seulement. */
+export const ouvrirPaiement = (id: string, remplacer: boolean) =>
+  relaisAppel<void>("ouvrir_paiement", "payer", { id, remplacer });
 
-/** Garde le niveau choisi pour une intention, dès le choix. */
-export const relaisNiveau = (id: string, niveau: string) =>
-  relaisAppel<void>("relais_niveau", "niveau", { id, niveau });
+/** « Abandonner », au relais d'abord. Rend la liste, où la commande reste
+ *  tant que sa page peut encore être payée. */
+export const relaisAbandonner = (id: string) => relaisAppel<CommandeVue[]>("relais_abandonner", "abandonner", { id });
 
-/** « Abandonner » : le moteur demande l'abandon au relais (`/abandon`, qui
- *  expire chez Stripe toute page de paiement ouverte), puis oublie
- *  l'intention sur son 200 ou son 404. Rend la liste, ou le code du refus. */
-export const relaisOublier = (id: string) => relaisAppel<IntentionVue[]>("relais_oublier", "oublier", { id });
+/** Retire de la liste une commande finie, sur cette machine seulement. */
+export const relaisRetirer = (id: string) => relaisAppel<CommandeVue[]>("relais_retirer", "retirer", { id });
 
-/** Relit l'état d'une intention, ou de toutes celles qui bougent encore. */
+/** Relit l'état d'une commande, ou de toutes celles qui bougent encore. */
 export const relaisRelire = (id?: string) => relaisAppel<Relu>("relais_relire", "relire", { id: id ?? null });
-
-/** Annule une commande passée. Trop tard, l'erreur porte `trop_tard`. */
-export const relaisAnnuler = (id: string) => relaisAppel<Relu>("relais_annuler", "annuler", { id });
 
 
 // ---- L'aperçu partageable (A-s2) ---------------------------------------------

@@ -26,7 +26,7 @@ vaut 0 sur un tour du monde, et `00` n'est pas un pays). Une photo déjà là n'
 le trajet prévu (`future_directions`) n'est pas un trajet fait.
 **Absent de l'édition Mac App Store** : le module est dans le moteur, mais l'app ne l'appellera
 que derrière `cfg(not(feature = "mas"))` (P-s3), le linker ne garde rien de ce que personne n'appelle,
-et `mas.sh` refuse un binaire qui porte `api.polarsteps.com` (comme pour les tarifs). CLI :
+et `mas.sh` refuse un binaire qui porte `api.polarsteps.com`. CLI :
 `--voyage-importer <URL> --voyage-vers <DOSSIER>`, `--voyage-lire <DOSSIER>`. Mesure :
 `docs/mesures/2026-11-12-le-lien-polarsteps.json`.
 
@@ -105,14 +105,8 @@ vignettes : l'export de vos données Polarsteps ou vos photos d'origine » ; le 
 (`photos_sous_seuil`) n'est pas un ppi et n'est plus dit à l'écran. Les étapes sans photo posée ne
 sont pas un défaut : une phrase, seulement pour celles dont les photos étaient trop petites.
 « Toutes les photos du dossier sont dans l'album » exige `toutesDansLAlbum` (rien écarté ni en
-réserve). **Commander se grise au-delà de la limite du relais** (décision d'Alexis, 15/11) : la limite est
-`tarifs::PAGES_MAX`, ajoutée à `Tarifs` à la sérialisation (`pages_max`, jamais lue dans le JSON du
-Worker) et lue par `useLimitePages()` ; aucune constante côté TS. Le compte est celui des pages
-intérieures (`pagesDuLivre`, `fiche.pages_interieur`), `pagesInvendables(pages, max)` ferme à
-`max + 1`. Trois endroits : le bouton de la barre (`BoutonCommander`, `aria-describedby`), « Faire
-imprimer » (`EnvoiPage`) et « Commander » (`CommandeView`), plus la raison dans le pied
-(`LignePrix`). **Limite : la table ne se lit qu'avec le choix « Par Booklibre »** ; sans elle rien ne
-se grise et `phraseErreur(e, pages, max)` traduit le refus `relais : pages (400)` en filet. L'export
+réserve). **Commander ne se grise pas dans la barre** : le nombre de pages se
+juge par reliure (`commande.ts::refusDePages`), dans l'écran, qui dit ce qui manque. L'export
 du PDF n'a aucune limite. `OpenedAlbum::voyage` (un `voyage.json` lisible à côté des photos) montre, dans
 Planche → Dates et lieux, « Météo de l'étape » (grisée sans mention) et « Le voyage en chiffres »
 (`voyage_chiffres` = `chiffres::regler`, un pas d'annulation). Le guide du zip tient en un

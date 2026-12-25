@@ -14,9 +14,9 @@ qui attend.
 Logiciel libre d'albums photo : un dossier en entrée, composition automatique, tout
 modifiable, PDF prêt à imprimer. Tauri 2 (Rust + React), GPL-3.0, version 1.4.0 : `release.yml` refuse un tag
 si les quatre fichiers de version ou la section `## [X.Y.Z]` du CHANGELOG manquent. Depuis la
-1.1, la release compile le relais réel et les tarifs (variables du dépôt
-`BOOKLIBRE_RELAIS_REEL` et `BOOKLIBRE_TARIFS_REEL`), depuis la 1.3 l'API de l'aperçu
-(`BOOKLIBRE_APERCU_REEL`) ; `mas.sh` les retire. Le tag `v1.0.0` (`b222272`) existe, ne sort jamais (import
+1.1, la release compile le relais réel (variable du dépôt
+`BOOKLIBRE_RELAIS_REEL`), depuis la 1.3 l'API de l'aperçu
+(`BOOKLIBRE_APERCU_REEL`), que `mas.sh` retire. Le tag `v1.0.0` (`b222272`) existe, ne sort jamais (import
 Photos cassé) et ne se repose pas ; au Mac App Store, la 1.0.0 (build 173) a été retirée de la revue et la 1.1.0 (build 198) y attend, sortie manuelle.
 
 **Le logiciel s'appelle Booklibre, le code aussi (N-s2).** Tout ce
@@ -82,9 +82,9 @@ par fusion (`null`), et `mas.sh` le **prouve sur le binaire** (ni `latest.json` 
 (`BOOKLIBRE_RELAIS_REEL` de l'environnement, du `.env` de gestion ou de la variable du dépôt)
 et refuse de signer pour le Store sans lui ; `BOOKLIBRE_RELAIS_SANDBOX=1 mas.sh build --essai`
 branche le sandbox, jamais avec une signature App Store ; le binaire est prouvé porter l'hôte
-attendu et pas l'autre. Tarifs et aperçu restent dehors. `src-tauri/src/store.rs` tient que
+attendu et pas l'autre. L'aperçu reste dehors. `src-tauri/src/store.rs` tient que
 les commandes de Commander et `relais_attente` n'ont aucun `cfg` de saveur, et que
-`PrivacyInfo.xcprivacy` déclare les six types collectés de l'étiquette.
+`PrivacyInfo.xcprivacy` déclare les sept types collectés de l'étiquette.
 Sous bac à sable, `$HOME` est le conteneur : tout dossier de la personne passe par
 `core::maison::vrai_dossier_personnel` (getpwuid), et `~/Library/Fonts` n'est pas listé
 (`font::installed_avec`). `album.root` se rouvre par un **marque-page de sécurité**,
@@ -108,8 +108,7 @@ pour WebKit**, pas pour l'app : sans lui, sous bac à sable, WebContent meurt au
 fenêtre reste blanche (mesuré le 15/10). **Le dialogue d'enregistrement n'accorde que le fichier
 choisi**, jamais son dossier : un `.part` ou un second fichier d'à côté est refusé. D'où
 `print::poser_pdf` (repli par le dossier temporaire) et le dialogue propre à la couverture en `mas`
-(qu'aucun bouton n'atteint aujourd'hui : Cloudprinter passe par « Préparer », qui choisit un
-dossier, et « PDF sans contrainte » n'écrit qu'un fichier). La GPL tient par la
+(qu'aucun bouton n'atteint aujourd'hui : les deux PDF d'Envoi sont un seul fichier). La GPL tient par la
 permission additionnelle de `LICENSE-APPSTORE.md`.
 **`thumb::chemin` est la seule porte vers une vignette
 du cache**, six lecteurs y passent, un nom qui n'est pas un nom de fichier est refusé.

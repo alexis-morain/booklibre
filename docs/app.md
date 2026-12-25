@@ -36,8 +36,8 @@ se parcourt au clavier** (un arrêt de tabulation, flèches, verticales d'une ra
 et marque `edited`. Les badges de case sont l'alerte de qualité (voir plus bas).
 
 **L'écran Nouvel album n'offre que ce qui s'imprime, et ne laisse aucune colonne vide**
-(C1-C2). Cinq formats, ceux de `commande::formats_imprimables` (déduite de
-`produit_pour`, commande `formats_imprimables`) ; 28 × 21 et la taille libre restent à la
+(C1-C2). Huit formats, ceux de `printer::formats_imprimables` (les
+`formats` de Peecho, commande `formats_imprimables`) : carré 21 et 29, A4, Lettre et A5 dans les deux sens ; carré 30, 20 × 25, 28 × 21 et la taille libre restent à la
 CLI. Plus de rythme : `equilibree` part toujours, C3 rouvre le choix dans Recomposer. À
 droite, dès qu'un dossier est choisi : une couverture proposée (`nouvelAlbum.ts::couvertureProposee`,
 dite « aperçu », pas celle du Composer), la **visionneuse de format** et trois lignes
@@ -64,7 +64,7 @@ c'est ce test qui tient la table des familles historiques, seul endroit de l'app
 redit une forme du moteur. G et ⇧G lisent la même liste.
 
 **Recomposer ouvre un panneau, et c'est là que le format se change** (C3,
-`RecomposerView.tsx`, `recomposer.ts`). Les cinq formats de Nouvel album (le format
+`RecomposerView.tsx`, `recomposer.ts`). Les huit formats de Nouvel album (le format
 d'un album en 28 × 21 ou en taille libre s'y ajoute, coché, « non imprimable par
 Booklibre »), la `VisionneuseFormat` garnie des vignettes de l'album, la case « Moins de
 photos, plus grandes » (`aeree`), la phrase chiffrée des planches gardées, et le bouton.

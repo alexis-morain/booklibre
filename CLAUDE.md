@@ -48,12 +48,13 @@ Hors du Mac, seul `pdf-png` peut se sauter. Le vert des trois OS suffit pour fus
 - Sur iPhone, supprimer un album n'efface que les copies notées dans `.copies`.
 
 **Argent et commande**
-- L'app ne tient aucune clé. Le secret de `commande.json` ne quitte pas Rust ; `Cle`, `Acces` et `Secret` s'affichent `***`.
-- Jamais une intention créée pour afficher un prix, jamais un prix en dur.
-- Sandbox et réel ne se mélangent pas : adresses compilées (`BOOKLIBRE_RELAIS_REEL`, `BOOKLIBRE_TARIFS_REEL`, `BOOKLIBRE_APERCU_REEL`), aucun secret vers le relais de l'autre mode.
-- Le paiement n'ouvre que `https://checkout.stripe.com/`. Abandonner n'oublie que sur le 200 ou le 404 du relais.
+- L'app ne tient aucune clé. Peecho vend, encaisse, imprime et livre. Le secret et les adresses à jeton de `commande.json` ne quittent pas Rust ; `Secret` et `Adresse` s'affichent `***`.
+- Jamais une commande créée pour afficher un prix, jamais un prix ni un taux de TVA en dur.
+- Sandbox et réel ne se mélangent pas : adresses compilées (`BOOKLIBRE_RELAIS_REEL`, `BOOKLIBRE_APERCU_REEL`), aucun secret vers le relais de l'autre mode.
+- Le paiement n'ouvre que la page de Peecho, reconstruite par `livres::adresse_de_paiement` (l'hôte de test avec le sandbox seulement). Une commande abandonnée reste listée tant que sa page peut être payée.
+- Les livres vendus sont une seule table, `core::livres::LIVRES`, sans copie dans l'app (le harnais de `vite.config.ts` a la sienne).
 - Changer un mot de l'acquittement, c'est une version 2 : `docs/acquittement-v1.md` ne se modifie pas.
-- Papier figé sur celui du dossier préparé. L'aperçu de couverture s'écrit `album-cover.apercu.pdf`, jamais sous le nom de la livraison.
+- L'aperçu de couverture s'écrit `album-cover.apercu.pdf`, jamais sous le nom de la livraison.
 
 **Vie privée et réseau**
 - Ni télémétrie, ni compte, ni fonction captive. GPS arrondi dans les fiches publiques.
@@ -72,7 +73,7 @@ Hors du Mac, seul `pdf-png` peut se sauter. Le vert des trois OS suffit pour fus
 - Gardent l'ancien nom, exprès : identifiant `fr.morain.colophon`, `UpgradeCode` du MSI, pack d'ornements et page `colophon`, `colophon.log`. Ne jamais retirer `stockage.ts::lireCle`. `~/Pictures/Colophon` reste accepté, rien n'est déplacé.
 - Le tag `v1.0.0` ne sort jamais et ne se repose pas. Ne pas toucher aux workflows de release et de signature sans raison écrite.
 - La version vit à plusieurs endroits, comparés par `scripts/versions.py` ; un tag exige aussi sa section du CHANGELOG.
-- Édition Mac App Store : `scripts/mas.sh` seulement ; ni updater, ni tarifs, ni aperçu partageable, ni Polarsteps.
+- Édition Mac App Store : `scripts/mas.sh` seulement ; ni updater, ni aperçu partageable, ni Polarsteps.
 - Toute dépendance passe l'audit de licence avant sa première ligne. Jamais `imazen/heic` (AGPL). Les actifs gardent leur licence à côté.
 
 **Vérifier à l'écran**
@@ -106,7 +107,7 @@ Tauri 2 et React. GPL-3.0. `album.json` état unique, réparable à la main. Le 
 | `qualite`, `fiche`, `legende`, les mentions | `docs/qualite-legendes.md` |
 | `pdf`, `pdfx`, `print`, `icc`, `imposition` | `docs/pdf.md` |
 | `prevol`, `audit`, `reprise`, `export.json` | `docs/prevol.md` |
-| Envoi, `relais`, `commande`, `tarifs`, `depot` | `docs/envoi-commande.md` |
+| Envoi, `livres`, `relais`, `commande`, `export::preparer` | `docs/envoi-commande.md` |
 | `apercu`, le partage par lien | `docs/apercu-partageable.md` |
 | `App.tsx`, les menus, l'écriture automatique, `styles.css` | `docs/app.md` |
 | `feuille.ts`, `raster.ts`, `Feuilletage.tsx` | `docs/feuilletage.md` |

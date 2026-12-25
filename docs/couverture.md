@@ -8,8 +8,8 @@ Extrait du CLAUDE.md le 2026-12-24. Chemins relatifs à la racine du projet.
 version plus ancienne l'ignore et le perd à l'enregistrement, la couverture retombe en
 blanc. Il se lit par `Cover::fond_rgb` et rien d'autre ; une valeur hors grammaire vaut
 « pas de fond », se signale au journal (à l'ouverture dans `load_album`, au rendu) et
-n'empêche ni l'ouverture ni l'export. **L'aplat couvre la feuille entière** — fond perdu,
-rempli, mors et dos compris, une seule opération en tête du flux, arrondie au centième de
+n'empêche ni l'ouverture ni l'export. **L'aplat couvre la feuille entière** — fond perdu
+et dos compris, une seule opération en tête du flux, arrondie au centième de
 point par excès — sur la feuille à plat comme sur les feuillets d'un fournisseur à un
 fichier. **Sans fond, le PDF de couverture est celui d'avant à l'octet**
 (`sans_fond_la_feuille_est_celle_d_avant_a_l_octet`, empreinte relevée sur `main`). Le
@@ -57,6 +57,9 @@ l'octet (`EMPREINTE_SANS_FOND`). `quatrieme.ts` en est le port, sous parité par
 du panneau, **à la taille d'impression** (règle des blocs libres), et le champ s'ouvre au
 clic, à la même taille par `cqw`. Le prévol gagne `quatrieme_deborde` (bloque : une ligne
 sort du panneau, monte sur la photo ou ne s'imprime pas), `quatrieme_zone_sure` (avertit)
-et `quatrieme_resolution` (bloque), mesurés par `check_mesure` dans la face que
-`prevol()` lit sur le disque ; `check()` mesure dans la face du projet. **L'encre se lit** :
+et `quatrieme_resolution` (bloque), mesurés par `check_faces` dans la face que
+`prevol()` lit sur le disque ; `check()` mesure dans la face du projet. `legende_reduite`
+(avertit) : une légende tient sur une ligne, ne se replie pas et rapetisse pour rester à 10 mm du pli et à
+`caption_marge(CAPTION_RETRAIT)` du bord extérieur, 10 mm au moins (`pdf::caption_pose`, miroir `album.ts::captionPose`) ; celle de
+planche se mesure dans la face des titres. **L'encre se lit** :
 `scripts/couverture-encre.py --avec-mutant`, dans le bloc macOS de `check.sh`.

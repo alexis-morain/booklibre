@@ -34,6 +34,8 @@ export type Dump = {
   templates: Record<string, DumpTemplate>;
   fallbacks: Record<string, [string, number]>;
   anchors: {
+    /** La légende d'un gabarit que le catalogue ne connaît pas. */
+    legende_inconnu: [number, number];
     texte: [number, number];
     colophon: [number, number];
     garde: [number, number];
@@ -45,6 +47,11 @@ export type Dump = {
     place: number;
     lignes: [string, number, number][];
   }[];
+  /** `cover::corps_premiere` : texte, corps à 210 mm, corps imprimé. */
+  premiere_samples: [string, number, number][];
+  /** `colophon::pose` : colophon ou page de texte, descente, largeur, puis
+   *  ancre et échelle. */
+  pose_samples: [boolean, number, number, number, number, number][];
   /** Le repli d'un bloc libre sous la mesure synthétique. Là pour la même
    *  raison que `garde_samples` : où une ligne se coupe dépend de la face, et
    *  la parité tourne sans face — donc c'est l'algorithme qui voyage. */
@@ -92,9 +99,6 @@ export type Dump = {
       ext: number;
       haut: number;
       bas: number;
-      rempli: number;
-      debord: number;
-      mors: number;
       fichiers: "un" | "deux";
     };
     sheet: [number, number];

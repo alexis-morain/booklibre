@@ -12,7 +12,7 @@ Workspace Cargo. **`booklibre-core`** : `scan` → `meta` → `thumb` → `analy
 `imposition` (la découpe en pages simples), `export` (le manifeste `export.json`,
 l'empreinte d'un album, le dossier préparé, MD5 et SHA-256), `colophon` (la page),
 `fiche` (la fiche d'une photo), `qualite` (la mesure de l'alerte), `legende` (la
-proposition et les dates), `reserve`, `commande` (CloudCore), `depot` (le seau S3), `relais` (le client du relais
+proposition et les dates), `reserve`, `relais` (le client du relais
 marchand), `voyage` (le voyage neutre et le lecteur du lien), `carte` (le fond de carte d'un voyage).
 **`booklibre-cli`** : clap. **`booklibre-app`** : React et Vite (`bridge.ts` seule porte,
 `album.ts` géométries, `scene.ts` la scène et `hitTest`, `SceneCanvas.tsx` le peintre,

@@ -65,7 +65,7 @@ Pas de test de clic (ni jsdom ni testing-library dans le dépôt) : les gestes s
 fonctions pures testées, le composant l'est en rendu statique. **Preuves au papier** : `scripts/fond-de-page.py`
 (`check.sh`, bloc `pdf-png`) lit le raster — aplat, fond perdu, pli, encre claire sur
 noir, mutant sans fond — et passe le fichier à veraPDF PDF/A-2b (sauté et annoncé si
-absent) ; le prévol Cloudprinter ne gagne aucun défaut à cause du fond.
+absent) ; le prévol Peecho ne gagne aucun défaut à cause du fond.
 
 ### Le thème (T-s1)
 
