@@ -19,6 +19,7 @@ pub mod serveur_mcp;
 mod signet;
 #[cfg(test)]
 mod store;
+mod synchro;
 
 use booklibre_core::model::Album;
 use serde::Serialize;
@@ -70,6 +71,8 @@ struct AppState {
     /// Le dossier où cette fenêtre a posé `.booklibre-ouvert` : l'album
     /// ouvert, que le serveur MCP n'écrit pas tant qu'il porte le marqueur.
     marque: Mutex<Option<PathBuf>>,
+    /// La synchro : le passage en cours et les choix qu'il attend.
+    synchro: synchro::Tenu,
 }
 
 /// Passer le marqueur d'album ouvert de l'album tenu à `nouveau` : celui
@@ -282,6 +285,11 @@ fn ouvrir(path: String, state: State<'_, AppState>, seance: bool) -> Result<Open
     let path = booklibre_core::maison::chemin_actuel(Path::new(&path))
         .to_string_lossy()
         .into_owned();
+    // Avant la première lecture, et jusqu'au marqueur : une version qui arrive
+    // ne remplace pas l'album que l'éditeur est en train de prendre.
+    let _ouverture = state
+        .synchro
+        .ouvrir(&dossier_de_l_album(Path::new(&path)))?;
     // Sous le bac à sable, l'accès aux photos s'ouvre avant toute lecture, et
     // reste ouvert tant que l'album l'est. Ailleurs, `ouvrir` ne fait rien.
     let acces = signet::ouvrir(&dossier_de_l_album(Path::new(&path)));
@@ -338,6 +346,7 @@ fn revoir_dossier(chemin: String, state: State<'_, AppState>) -> Result<OpenedAl
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
+    let _prise = state.inner().synchro.ouvrir(&dir)?;
     let album = booklibre_core::portable::lire_fichier(&dir.join("album.json"))
         .map_err(|e| format!("{e:#}"))?;
     let choisi = PathBuf::from(&chemin);
@@ -807,6 +816,7 @@ fn dossier_ouvert(state: &State<'_, AppState>) -> Result<PathBuf, String> {
 #[tauri::command]
 fn save_album(album: Album, state: State<'_, AppState>) -> Result<(), String> {
     let dir = dossier_ouvert(&state)?;
+    let _prise = state.synchro.ouvrir(&dir)?;
     enregistrer(&dir, &album_recu(&dir, album), true)
 }
 
@@ -814,6 +824,7 @@ fn save_album(album: Album, state: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 fn ecrire_album(album: Album, state: State<'_, AppState>) -> Result<(), String> {
     let dir = dossier_ouvert(&state)?;
+    let _prise = state.synchro.ouvrir(&dir)?;
     enregistrer(&dir, &album_recu(&dir, album), false)
 }
 
@@ -1386,6 +1397,8 @@ async fn build_album_from_folder(
     let photos = PathBuf::from(&photos_dir);
     let racine = photos.clone();
     let out = album_out_dir(&app, &photos)?;
+    // Une réception ne choisit pas ce même dossier neuf pendant le calcul.
+    let _prise = state.inner().synchro.ouvrir(&out)?;
     #[cfg(target_os = "ios")]
     let neuf = !out.exists();
     let title = title
@@ -1461,6 +1474,8 @@ async fn build_album_from_folder(
         } else {
             // `lieu.json` aussi : seul, il ferait croire que ces photos ont un album.
             let _ = std::fs::remove_file(out.join("lieu.json"));
+            let _ = std::fs::remove_file(out.join("synchro.json"));
+            let _ = std::fs::remove_file(out.join(booklibre_core::portable::CHANGEES));
             std::fs::remove_file(out.join("album.json"))
         };
         format!("{e:#}")
@@ -1518,6 +1533,7 @@ fn choose_variante(id: String, state: State<'_, AppState>) -> Result<OpenedAlbum
     // Une proposition est écrite sans racine ni empreintes : la racine locale
     // se repose, et l'écriture calcule la table de ses photos.
     let parsed = album_recu(&dir, parsed);
+    let _prise = state.inner().synchro.ouvrir(&dir)?;
     booklibre_core::write_album_json(&dir, &parsed).map_err(|e| format!("{e:#}"))?;
     // Curation follows the album: a tighter proposal sets more photos aside,
     // and the sorting view must describe the book on screen.
@@ -1568,6 +1584,9 @@ async fn recompose_album(
         let guard = state.open.lock().unwrap();
         guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
     };
+    // Le calcul dure, et l'album peut se fermer pendant : ce qu'il a lu ne
+    // s'écrit pas par-dessus une version reçue entre-temps.
+    let _prise = state.inner().synchro.ouvrir(&dir)?;
 
     state.cancel_build.store(false, Ordering::Relaxed);
     let flag = state.cancel_build.clone();
@@ -3478,6 +3497,27 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_album,
             fermer_album,
+            synchro::synchro_offerte,
+            synchro::synchro_etat,
+            synchro::synchro_code,
+            synchro::synchro_connecter,
+            synchro::synchro_compte,
+            synchro::synchro_accorder,
+            synchro::synchro_activer,
+            synchro::synchro_wifi,
+            synchro::synchro_lancer,
+            synchro::synchro_choisir,
+            synchro::synchro_photos,
+            synchro::synchro_photo_vue,
+            synchro::synchro_confirmer,
+            synchro::synchro_renvoyer,
+            synchro::synchro_recevoir,
+            synchro::synchro_retirer,
+            synchro::synchro_arreter,
+            synchro::synchro_deconnecter,
+            synchro::synchro_suppression_code,
+            synchro::synchro_supprimer_compte,
+            synchro::synchro_page,
             #[cfg(desktop)]
             pont::mcp_repondre,
             theme_faces,

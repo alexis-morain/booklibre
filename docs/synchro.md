@@ -94,8 +94,8 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
 
 ## À la charge de la coquille
 
-Répondre vrai à `reserver` seulement si l'album n'est pas ouvert, et refuser alors de l'ouvrir
-ou de l'enregistrer jusqu'à la fin du passage ; demander l'accord et le garder avec la clé du
+Répondre vrai à `reserver` seulement si l'album n'est pas ouvert, et refuser alors de l'ouvrir,
+de l'enregistrer ou de le recomposer jusqu'à la fin du passage ; demander l'accord et le garder avec la clé du
 compte ; donner un geste à `JamaisEnvoye` et à
 `PhotosNonReconnues` ; enregistrer l'album ouvert avant de synchroniser et
 le recharger après une réception ; sur iPhone, noter `Recu.posees` dans `.copies`.

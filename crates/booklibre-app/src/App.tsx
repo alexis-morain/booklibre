@@ -200,6 +200,7 @@ import { useRelais } from "./CommandeView";
 import { installMenu, MenuActions, RecentAlbum } from "./menu";
 import { readRecents, pushRecent, forgetRecent, albumId } from "./recents";
 import { StockageView } from "./StockageView";
+import { SynchroView } from "./SynchroView";
 import { AProposView } from "./AProposView";
 import { PrefsView } from "./PrefsView";
 import { LegendesView } from "./LegendesView";
@@ -473,6 +474,8 @@ export default function App() {
   const [signaler, setSignaler] = useState<SignalKind | null>(null);
   // The storage panel (Fichier → Stockage…): what the app wrote on the disk.
   const [stockage, setStockage] = useState(false);
+  // La synchronisation (Fichier → Synchronisation…).
+  const [synchro, setSynchro] = useState(false);
   // The faithful preview: the book view reads the PDF instead of drawing it.
   // `pdfCle` counts re-renders, so pdf.js drops a document it has parsed.
   const [fidele, setFidele] = useState(false);
@@ -2017,6 +2020,7 @@ export default function App() {
       if (!album) return;
       setShortcuts(false);
       setStockage(false);
+      setSynchro(false);
       setApropos(false);
       setSignaler(null);
       setPrefs(false);
@@ -2041,6 +2045,7 @@ export default function App() {
     // Échap stops doing what it says.
     raccourcis: () => {
       setStockage(false);
+      setSynchro(false);
       setApropos(false);
       setSignaler(null);
       setPrefs(false);
@@ -2053,7 +2058,16 @@ export default function App() {
       setApropos(false);
       setSignaler(null);
       setPrefs(false);
+      setSynchro(false);
       setStockage((s) => !s);
+    },
+    synchro: () => {
+      setShortcuts(false);
+      setStockage(false);
+      setApropos(false);
+      setSignaler(null);
+      setPrefs(false);
+      setSynchro((s) => !s);
     },
     // ⌘I : la fiche de la photo choisie sur la planche. Sans photo choisie,
     // la ligne de statut le dit plutôt que de ne rien faire.
@@ -2067,6 +2081,7 @@ export default function App() {
       }
       setShortcuts(false);
       setStockage(false);
+      setSynchro(false);
       setApropos(false);
       setSignaler(null);
       setPrefs(false);
@@ -2075,6 +2090,7 @@ export default function App() {
     apropos: () => {
       setShortcuts(false);
       setStockage(false);
+      setSynchro(false);
       setSignaler(null);
       setPrefs(false);
       setApropos((a) => !a);
@@ -2082,6 +2098,7 @@ export default function App() {
     preferences: () => {
       setShortcuts(false);
       setStockage(false);
+      setSynchro(false);
       setSignaler(null);
       setApropos(false);
       setPrefs((p) => !p);
@@ -2099,6 +2116,7 @@ export default function App() {
       setPrefs(false);
       setShortcuts(false);
       setStockage(false);
+      setSynchro(false);
       setApropos(false);
       setSignaler("bug");
     },
@@ -2146,6 +2164,7 @@ export default function App() {
     prefs ||
     apropos ||
     stockage ||
+    synchro ||
     signaler !== null ||
     shortcuts ||
     fiche !== null;
@@ -2332,6 +2351,7 @@ export default function App() {
       fermerAlbum: () => fire("menu", "fermerAlbum"),
       quitter: () => fire("menu", "quitter"),
       stockage: () => fire("menu", "stockage"),
+      synchro: () => fire("menu", "synchro"),
       apropos: () => fire("menu", "apropos"),
       preferences: () => fire("menu", "preferences"),
       apercuFidele: () => fire("menu", "fidele"),
@@ -2608,6 +2628,13 @@ export default function App() {
         if (e.key === "Escape") {
           e.preventDefault();
           setStockage(false);
+        }
+        return;
+      }
+      if (synchro) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setSynchro(false);
         }
         return;
       }
@@ -2925,6 +2952,7 @@ export default function App() {
     fiche,
     signaler,
     stockage,
+    synchro,
     apropos,
     prefs,
     legendesOuvert,
@@ -3056,6 +3084,15 @@ export default function App() {
             index={-1}
             selected={null}
             onClose={() => setSignaler(null)}
+          />
+        )}
+        {synchro && (
+          <SynchroView
+            onOuvrir={(dir) => {
+              setSynchro(false);
+              void openRecent(dir);
+            }}
+            onClose={() => setSynchro(false)}
           />
         )}
         {stockage && (
@@ -4040,6 +4077,16 @@ export default function App() {
           onChiffres={(actif) => void poserChiffres(actif)}
           onOriginaux={inTauri ? apresOriginaux : undefined}
           onClose={() => setLegendesOuvert(false)}
+        />
+      )}
+      {synchro && (
+        <SynchroView
+          avant={ecrire}
+          onOuvrir={(dir) => {
+            setSynchro(false);
+            void openRecent(dir);
+          }}
+          onClose={() => setSynchro(false)}
         />
       )}
       {stockage && (

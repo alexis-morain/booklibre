@@ -20,6 +20,7 @@
 
 import { useSyncExternalStore } from "react";
 import { lireCle } from "./stockage";
+import { SYNCHRO_EN, SYNCHRO_FR } from "./synchro-textes";
 
 export type Lang = "fr" | "en";
 
@@ -1760,6 +1761,7 @@ export const FR = {
   "iphone.compte.signaler": "Signaler un problème",
   "iphone.compte.apropos": "À propos de Booklibre",
   "iphone.compte.prive": "Booklibre marche sans compte. Vos albums et vos photos restent sur cet iPhone.",
+  ...SYNCHRO_FR,
 } as const;
 
 export type Cle = keyof typeof FR;
@@ -3430,6 +3432,7 @@ export const EN: Record<Cle, string> = {
   "iphone.compte.signaler": "Report a problem",
   "iphone.compte.apropos": "About Booklibre",
   "iphone.compte.prive": "Booklibre works without an account. Your albums and photos stay on this iPhone.",
+  ...SYNCHRO_EN,
 };
 
 const DICOS: Record<Lang, Record<Cle, string>> = { fr: FR, en: EN };

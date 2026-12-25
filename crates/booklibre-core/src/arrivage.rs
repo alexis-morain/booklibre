@@ -289,6 +289,17 @@ pub(crate) fn noter_copies<'a>(
     fs::write(d.join(LISTE), serde_json::to_vec(&liste)?)
 }
 
+/// Ajoute à la liste de `d` des copies posées après coup (`sync`), sans oublier
+/// celles qui y sont déjà.
+pub fn ajouter_copies(d: &Path, copies: &[(String, u64)]) -> io::Result<()> {
+    let mut liste: BTreeMap<String, u64> = fs::read(d.join(LISTE))
+        .ok()
+        .and_then(|o| serde_json::from_slice(&o).ok())
+        .unwrap_or_default();
+    liste.extend(copies.iter().cloned());
+    noter_copies(d, liste.iter().map(|(n, t)| (n.as_str(), *t)))
+}
+
 /// Les copies que [`ranger`] a posées dans `d` et qui y sont encore, d'après
 /// [`LISTE`]. Tout le reste est à la personne, qui voit ce dossier dans l'app
 /// Fichiers et peut y déposer ce qu'elle veut. Sans liste lisible, aucune.
@@ -828,6 +839,13 @@ mod tests {
         fs::write(d.join("0001-a.jpg"), b"retouche").unwrap();
         fs::write(d.join("0003-absent.jpg"), b"x").unwrap();
         assert_eq!(copies_rangees(&d), [d.join("0002-b.jpg")]);
+        fs::write(d.join("recue.jpg"), b"123").unwrap();
+        ajouter_copies(&d, &[("recue.jpg".into(), 3)]).unwrap();
+        assert_eq!(
+            copies_rangees(&d),
+            [d.join("0002-b.jpg"), d.join("recue.jpg")]
+        );
+        fs::remove_file(d.join("recue.jpg")).unwrap();
         effacer_copies(&d).unwrap();
         assert_eq!(noms(&d), ["0001-a.jpg", "0003-absent.jpg"]);
     }

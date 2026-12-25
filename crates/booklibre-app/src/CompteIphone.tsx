@@ -1,9 +1,11 @@
 // L'onglet Compte de l'iPhone : ce qui existe aujourd'hui, et rien d'autre.
-// Pas de champ e-mail ni de promesse de synchronisation avant qu'elle marche.
+// La synchronisation n'y est que si ce build a un serveur à qui parler.
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { LANGUES, setLangue, t, useLangue, type Cle } from "./i18n";
 import { Ecran } from "./IphoneView";
+import { synchro } from "./synchro";
+import { SynchroContenu } from "./SynchroView";
 
 export type PanneauIphone = "stockage" | "signaler" | "apropos";
 
@@ -16,15 +18,31 @@ const LIGNES: { id: PanneauIphone; cle: Cle }[] = [
 export function CompteIphone({
   onglets,
   onPanneau,
+  onOuvrir,
+  onRecu,
 }: {
   onglets: ReactNode;
   onPanneau: (p: PanneauIphone) => void;
+  onOuvrir: (dossier: string) => void;
+  onRecu: () => void;
 }) {
   const lang = useLangue();
+  const [offerte, setOfferte] = useState(false);
+  useEffect(() => {
+    void synchro.offerte().then(setOfferte, () => {});
+  }, []);
   return (
     <Ecran onglets={onglets}>
       <h1 className="iphone-titre grand">{t("iphone.onglet.compte")}</h1>
-      <p>{t("iphone.compte.prive")}</p>
+      {offerte ? (
+        <>
+          <h2 className="iphone-section">{t("synchro.titre")}</h2>
+          <p>{t("iphone.compte.synchro.prive")}</p>
+          <SynchroContenu onOuvrir={onOuvrir} onRecu={onRecu} />
+        </>
+      ) : (
+        <p>{t("iphone.compte.prive")}</p>
+      )}
       <h2 className="iphone-section" id="iphone-compte-langue">
         {t("iphone.compte.langue")}
       </h2>

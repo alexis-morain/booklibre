@@ -212,7 +212,7 @@ describe("les commandes", () => {
 it("le compte ne promet ni synchronisation ni e-mail", () => {
   for (const lang of ["fr", "en"] as const) {
     setLangue(lang);
-    const html = renderToStaticMarkup(<CompteIphone onglets={null} onPanneau={() => {}} />);
+    const html = renderToStaticMarkup(<CompteIphone onglets={null} onPanneau={() => {}} onOuvrir={() => {}} onRecu={() => {}} />);
     expect(html).not.toMatch(/synchro|sync|e-mail|<input/i);
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
     // Aucune clé brute : une phrase manquante se verrait ici.

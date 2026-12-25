@@ -586,7 +586,10 @@ export function IphoneAccueil({
   const barre = <OngletsIphone actif={onglet} onChoisir={setOnglet} />;
   if (onglet === "commandes")
     return <CommandesIphone onglets={barre} onAlbums={() => setOnglet("albums")} />;
-  if (onglet === "compte") return <CompteIphone onglets={barre} onPanneau={onPanneau} />;
+  if (onglet === "compte") 
+    return (
+      <CompteIphone onglets={barre} onPanneau={onPanneau} onOuvrir={onRecent} onRecu={lister} />
+    );
 
   const vide = lignes !== null && lignes.length === 0;
   const garnie = lignes !== null && lignes.length > 0;
