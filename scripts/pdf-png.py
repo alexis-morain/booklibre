@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Non-régression PDF → PNG par gabarit, sur les six formats.
+"""Non-régression PDF → PNG par gabarit, sur tous les formats.
 
 Le binaire rend une planche par gabarit avec un aplat de couleur par case
 (`booklibre --sheets`), sips rasterise le PDF, et ce script vérifie que
@@ -22,9 +22,14 @@ from PIL import Image
 BIN = sys.argv[1] if len(sys.argv) > 1 else "target/release/booklibre"
 FORMATS = [
     "carre-21",
+    "carre-29",
     "carre-30",
     "portrait-a4",
     "paysage-a4",
+    "portrait-lettre",
+    "paysage-lettre",
+    "portrait-a5",
+    "paysage-a5",
     "paysage-28x21",
     "portrait-20x25",
 ]
@@ -69,8 +74,8 @@ for fmt in FORMATS:
                 continue  # gabarits sans case (vide, texte) : rien à rasteriser
             # Les gabarits générés (retenus par le banc) passent au raster sur
             # carré-21 seulement : l'interpréteur est paramétrique et la parité
-            # couvre l'arithmétique des six formats ; rasteriser 350 gabarits
-            # sur six formats doublerait la porte pour re-mesurer le même code.
+            # couvre l'arithmétique des autres ; rasteriser 350 gabarits
+            # sur chacun doublerait la porte pour re-mesurer le même code.
             # Le catalogue historique reste contrôlé partout, comme avant.
             if name.startswith("g_") and fmt != "carre-21":
                 continue

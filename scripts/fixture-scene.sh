@@ -9,7 +9,7 @@
 # happened to contain, and would need photographs nobody else has.
 #
 # The same committed album is re-derived at each page shape, which is how one
-# file covers the six formats without being composed six times.
+# file covers every format without being composed six times.
 #
 # Run this whenever the scene changes shape. `parity.test.ts` fails until you
 # do, which is the point: a stale fixture is a test of last month's model.
@@ -28,9 +28,14 @@ import json, subprocess, sys, pathlib
 # The page shapes the raster gate walks, in the same order.
 FORMATS = [
     "carre-21",
+    "carre-29",
     "carre-30",
     "portrait-a4",
     "paysage-a4",
+    "portrait-lettre",
+    "paysage-lettre",
+    "portrait-a5",
+    "paysage-a5",
     "paysage-28x21",
     "portrait-20x25",
 ]

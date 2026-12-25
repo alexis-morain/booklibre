@@ -8,7 +8,7 @@
       "--audit",
       "--print",
       "--cover",
-      "--prevol --profil cloudprinter",
+      "--prevol --profil <imprimeur d'alors>",
       "--reprise",
       "--bascule portrait-a4 --essai",
       "--bascule portrait-a4",

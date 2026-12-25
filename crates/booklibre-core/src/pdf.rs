@@ -575,7 +575,9 @@ pub(crate) fn carte_textes_op(
         let p = crate::scene::tourner(
             Point {
                 x: rect.x + t.x * sx,
-                y: rect.y + t.y * sy,
+                // Le dessin descend, la page monte : le même retournement que
+                // `poser_dessin`.
+                y: rect.y + rect.h - t.y * sy,
             },
             centre,
             angle_deg,
@@ -611,7 +613,13 @@ pub struct JpegAsset {
 pub fn geometry(album: &Album) -> SpreadGeometry {
     // 14 mm on a 210 mm page, kept proportional so a 30 × 30 album does not
     // get a hairline margin and an A4 a fat one.
-    let margin = album.trim_mm.w.min(album.trim_mm.h) * (14.0 / 210.0);
+    // The two A5 keep those 14 mm: in proportion they would drop to 9.9, and
+    // the caption to 4.9 mm of the cut.
+    let margin = if crate::format::nom(album.trim_mm).ends_with("-a5") {
+        14.0
+    } else {
+        album.trim_mm.w.min(album.trim_mm.h) * (14.0 / 210.0)
+    };
     SpreadGeometry {
         media_w: album.trim_mm.w * 2.0 + album.bleed_mm * 2.0,
         media_h: album.trim_mm.h + album.bleed_mm * 2.0,
@@ -816,7 +824,11 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
     let texte = text_anchor(&g);
     let colophon = colophon_anchor(&g);
     let garde = crate::garde::anchor(&g);
+    // La légende d'un gabarit que le catalogue ne connaît pas : sa seule case
+    // est celle de `slots_for`, quel que soit le nombre de photos.
+    let inconnu = caption_anchor("", &slots_for("", 1, &g), &g);
     let anchors = serde_json::json!({
+        "legende_inconnu": [inconnu.x, inconnu.y],
         "texte": [texte.x, texte.y],
         "colophon": [colophon.x, colophon.y],
         "garde": [garde.x, garde.y],
@@ -825,12 +837,17 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
     let constantes = serde_json::json!({
         "caption_size_mm": CAPTION_SIZE_PT * PT_MM,
         "caption_safe": CAPTION_SAFE,
+        "caption_retrait": CAPTION_RETRAIT,
+        "caption_marge_mm": CAPTION_MARGE_MM,
         "photo_caption_size_mm": PHOTO_CAPTION_SIZE_PT * PT_MM,
         "photo_caption_drop_mm": PHOTO_CAPTION_DROP_MM,
-        "text_size_mm": TEXT_SIZE_PT * PT_MM,
+        // Exacts, pas arrondis : la page monte et rapetisse d'après eux.
+        "text_size_mm": TEXT_SIZE_PT * 25.4 / 72.0,
         "text_leading_mm": TEXT_LEADING_MM,
-        "colophon_size_mm": crate::colophon::SIZE_PT * PT_MM,
+        "colophon_size_mm": crate::colophon::SIZE_PT * 25.4 / 72.0,
         "colophon_leading_mm": crate::colophon::LEADING_MM,
+        "marge_pli_mm": MARGE_PLI_MM,
+        "texte_marge_mm": crate::colophon::MARGE_COUPE_MM,
         "garde_titre_mm": crate::garde::TITRE_PT * PT_MM,
         "garde_titre_min_mm": crate::garde::TITRE_PT_MIN * PT_MM,
         "garde_ligne_mm": crate::garde::LIGNE_PT * PT_MM,
@@ -838,6 +855,9 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "garde_apres_titre_mm": crate::garde::APRES_TITRE_MM,
         "titre_max": crate::garde::TITRE_MAX,
         "spine_text_min_mm": crate::cover::SPINE_TEXT_MIN_MM,
+        "title_pt_at_210": crate::cover::TITLE_PT_AT_210,
+        "subtitle_pt_at_210": crate::cover::SUBTITLE_PT_AT_210,
+        "title_inset": crate::cover::TITLE_INSET,
         "back_text_pt_at_210": crate::cover::BACK_TEXT_PT_AT_210,
         "grammage_reference": crate::printer::GRAMMAGE_REFERENCE,
         "grammage_defaut": crate::printer::GRAMMAGE_DEFAUT,
@@ -865,6 +885,38 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         serde_json::json!({ "texte": text, "place": place, "lignes": lignes })
     })
     .collect();
+
+    // Le corps des lignes de la première : une qui tient, deux qui débordent.
+    let premiere_samples: Vec<serde_json::Value> = [
+        ("Corse", crate::cover::TITLE_PT_AT_210),
+        (
+            "Un titre de soixante signes qui ne tient pas sur une page",
+            crate::cover::TITLE_PT_AT_210,
+        ),
+        (
+            "Un sous-titre bien trop long pour la page, avec les prénoms de toute la bande",
+            crate::cover::SUBTITLE_PT_AT_210,
+        ),
+    ]
+    .iter()
+    .map(|&(texte, pt)| {
+        let corps = crate::cover::corps_premiere(pt, album.trim_mm.w, |t| garde_mesure(texte, t));
+        serde_json::json!([texte, pt, corps])
+    })
+    .collect();
+
+    // La pose d'un bloc, page de texte et colophon : court, long, trop large,
+    // trop haut.
+    let pose_samples: Vec<serde_json::Value> =
+        [(32.2, 90.0), (46.0, 90.0), (32.2, 400.0), (271.4, 20.0)]
+            .iter()
+            .flat_map(|&(dernier, large)| {
+                [false, true].map(|est_colophon| {
+                    let (at, echelle) = crate::colophon::pose(&g, est_colophon, dernier, large);
+                    serde_json::json!([est_colophon, dernier, large, at.x, at.y, echelle])
+                })
+            })
+            .collect();
 
     // The wrapping of a free block under the same synthetic measure. It is
     // here for the reason the half-title samples are here: where a line breaks
@@ -1038,9 +1090,6 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
                         "ext": p.bleed_mm.exterieur,
                         "haut": p.bleed_mm.haut,
                         "bas": p.bleed_mm.bas,
-                        "rempli": p.rempli_mm,
-                        "debord": p.debord_mm,
-                        "mors": p.mors_mm,
                         "fichiers": p.fichiers,
                     },
                     "sheet": [c.media_w, c.media_h],
@@ -1067,6 +1116,8 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "anchors": anchors,
         "constantes": constantes,
         "garde_samples": garde_samples,
+        "pose_samples": pose_samples,
+        "premiere_samples": premiere_samples,
         "libre_samples": libre_samples,
         "quatrieme_samples": quatrieme_samples,
         // La boîte de contenu de chaque page. L'éditeur y pose un bloc libre
@@ -1125,34 +1176,84 @@ fn caption_box(at: Point, g: &SpreadGeometry) -> Rect {
 /// The first caption spot no image covers, tried in reading order, or None
 /// when every candidate is covered. The linter counts the None case: it means
 /// the caption will print over a photo.
+///
+/// En bas, une photo peut occuper la hauteur que l'imprimeur demande : la
+/// légende reprend alors, sur la même page, la hauteur d'avant
+/// ([`CAPTION_SAFE`]), qui passe dessous. De même si la photo est plus loin sur
+/// la ligne que la boîte réservée : une longue légende l'atteindrait.
 pub fn caption_anchor_free(rects: &[Rect], g: &SpreadGeometry) -> Option<Point> {
-    caption_candidates(g).into_iter().find(|at| {
+    let libre = |at: &Point| {
         let b = caption_box(*at, g);
         rects.iter().all(|r| !overlaps(r, &b))
-    })
+    };
+    let ligne = |at: Point| Rect {
+        w: g.media_w / 2.0 - MARGE_PLI_MM - caption_marge(CAPTION_RETRAIT, g),
+        ..caption_box(at, g)
+    };
+    let en_bas = |at: Point| {
+        let repli = Point {
+            y: g.bleed + g.margin * CAPTION_SAFE,
+            ..at
+        };
+        let atteinte = rects
+            .iter()
+            .any(|r| overlaps(r, &ligne(at)) && !overlaps(r, &ligne(repli)));
+        [at, repli]
+            .into_iter()
+            .skip(usize::from(atteinte))
+            .find(libre)
+    };
+    let [gauche, droite, hauts @ ..] = caption_candidates(g);
+    en_bas(gauche)
+        .or_else(|| en_bas(droite))
+        .or_else(|| hauts.into_iter().find(libre))
 }
 
 fn caption_candidates(g: &SpreadGeometry) -> [Point; 4] {
     let half = g.media_w / 2.0;
     // Measured from the trimmed edge, not from the media: a caption placed
     // 5 mm from the media edge comes back from the press 5 mm minus the bleed
-    // from the cut, and every supplier's safe zone rejects it. Anchored here,
-    // the baseline clears half the margin — 7,00 mm on five formats, 6,75 on
-    // `portrait-20x25`, whose margin is 13,5 — which lands exactly on
-    // Cloudprinter's 7 and short of Prodigi's 10 and Lulu's 12,7. Their
-    // preflight says so, as a warning: a supplier's preference is not a defect
-    // of the file, and the number that would move all three is this one, in a
-    // wave of its own.
-    let low = g.bleed + g.margin * CAPTION_SAFE;
+    // from the cut, and every supplier's safe zone rejects it.
+    let low = caption_marge(CAPTION_SAFE, g);
     let high = g.media_h - g.bleed - g.margin * 0.75;
-    let left = g.bleed + g.margin * 0.57;
-    let right = half + g.gutter / 2.0;
+    let left = caption_marge(CAPTION_RETRAIT, g);
+    let right = half + MARGE_PLI_MM;
     [
         Point { x: left, y: low },
         Point { x: right, y: low },
         Point { x: left, y: high },
         Point { x: right, y: high },
     ]
+}
+
+/// Où commence une légende, et l'échelle de son corps, pour qu'aucune encre ne
+/// passe à moins de [`MARGE_PLI_MM`] du pli, ni à moins de [`caption_marge`] du
+/// bord extérieur : sous une photo à fond perdu, le massicot emporterait son
+/// premier mot.
+///
+/// La légende reste sur la page où elle commence. Son début ne recule que s'il
+/// est hors de cette bande ; alors sa fin ne passe ni là où elle finissait ni
+/// `limite_mm` (le bord droit de sa photo), selon le plus loin des deux, pour ne
+/// pas entrer chez sa voisine. Elle tient sur une ligne : ce qui ne tient pas
+/// rapetisse, et le prévol le dit (`legende_reduite`). Une légende déjà dans la
+/// bande ne change pas ; celle de planche y est ancrée ([`caption_candidates`]).
+pub fn caption_pose(x: f64, large_mm: f64, limite_mm: f64, g: &SpreadGeometry) -> (f64, f64) {
+    let pli = g.media_w / 2.0;
+    let retrait = caption_marge(CAPTION_RETRAIT, g);
+    let (debut, bord) = if x <= pli - MARGE_PLI_MM {
+        (x.max(retrait), pli - MARGE_PLI_MM)
+    } else {
+        (x.max(pli + MARGE_PLI_MM), g.media_w - retrait)
+    };
+    let fin = if debut > x {
+        limite_mm.max(x + large_mm).min(bord)
+    } else {
+        bord
+    };
+    if large_mm <= fin - debut {
+        return (debut, 1.0);
+    }
+    (debut, (fin - debut) / large_mm)
 }
 
 /// Where the chapter caption goes, driven by the template's signed caption
@@ -1227,13 +1328,25 @@ pub fn caption_height_of(
     }
 }
 
-/// Share of the margin kept between a chapter caption and the trimmed edge.
-/// 7 mm on a 210 mm page: clear of Cloudprinter's 5 mm safe zone, the
-/// supplier the album is composed for. Stricter fallbacks (Prodigi at 10,
-/// Lulu at 12.7) are flagged by their own preflight instead: composing for
-/// the strictest profile of all would push every caption into the middle of
-/// the page.
+/// Share of the margin a text keeps, at the very least, from the trimmed edge:
+/// 7 mm on a 210 mm page, clear of a trimming tolerance. A chapter caption sits
+/// higher, at [`caption_marge`], and comes down to this line only to pass under
+/// a photo. Short of the zone the suppliers keep (Peecho and Prodigi 10, Lulu
+/// 12.7), so their preflight then warns.
 pub const CAPTION_SAFE: f64 = 0.5;
+
+/// Part de la marge gardée entre une légende et le bord extérieur de la page, à
+/// gauche comme à droite, sans descendre sous [`CAPTION_MARGE_MM`].
+pub const CAPTION_RETRAIT: f64 = 0.57;
+
+/// Ce que Peecho et Prodigi demandent de garder libre au bord de la page.
+pub const CAPTION_MARGE_MM: f64 = 10.0;
+
+/// La place d'une légende depuis le bord de la feuille : sa part de la marge du
+/// format, jamais moins que [`CAPTION_MARGE_MM`] à l'intérieur de la coupe.
+pub fn caption_marge(part: f64, g: &SpreadGeometry) -> f64 {
+    g.bleed + (g.margin * part).max(CAPTION_MARGE_MM)
+}
 
 /// Photo captions: 7 pt, baseline this far under the slot's bottom edge.
 pub const PHOTO_CAPTION_SIZE_PT: f64 = 7.0;
@@ -1367,11 +1480,16 @@ impl Fonds {
     }
 }
 
-/// Where a `texte` spread's first baseline sits: left margin of the recto
-/// page, at 62 % of the height. The editor mirrors this anchor.
+/// What a page of text keeps clear of the fold, on either page: a softcover is
+/// glued along it, and swallows more than the half gutter the photographs
+/// keep ([`page_box`], which this does not touch).
+pub const MARGE_PLI_MM: f64 = 10.0;
+
+/// Where a `texte` spread's first baseline sits: [`MARGE_PLI_MM`] into the
+/// recto page, at 62 % of the height. The editor mirrors this anchor.
 pub fn text_anchor(g: &SpreadGeometry) -> Point {
     Point {
-        x: g.media_w / 2.0 + g.gutter / 2.0,
+        x: g.media_w / 2.0 + MARGE_PLI_MM,
         y: g.media_h * 0.62,
     }
 }
@@ -1381,7 +1499,7 @@ pub fn text_anchor(g: &SpreadGeometry) -> Point {
 /// the book and it should read like it: quiet, at the foot, not a statement.
 pub fn colophon_anchor(g: &SpreadGeometry) -> Point {
     Point {
-        x: g.media_w / 2.0 + g.gutter / 2.0,
+        x: g.media_w / 2.0 + MARGE_PLI_MM,
         y: g.media_h * 0.30,
     }
 }
@@ -1414,7 +1532,7 @@ pub fn crop_window(
     (x0, y0, vw, vh)
 }
 
-fn overlaps(a: &Rect, b: &Rect) -> bool {
+pub(crate) fn overlaps(a: &Rect, b: &Rect) -> bool {
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
@@ -1916,14 +2034,16 @@ impl PdfWriter {
                 // Photo captions: 7 pt under the slot's bottom edge,
                 // left-aligned on the slot. Printed as typed, never
                 // truncated: the editor is the place that signals overflow.
-                Role::PhotoCaption { text, at, .. } => {
+                Role::PhotoCaption {
+                    text, at, size_pt, ..
+                } => {
                     text_op(
                         &mut content,
                         &mut self.ecrivain,
                         1,
                         at.x,
                         at.y,
-                        PHOTO_CAPTION_SIZE_PT,
+                        *size_pt,
                         fonds.encre(INK, milieu),
                         text,
                     );
@@ -1945,7 +2065,7 @@ impl PdfWriter {
                         );
                     }
                 }
-                Role::ChapterCaption { text, at } => {
+                Role::ChapterCaption { text, at, size_pt } => {
                     // La face des titres (T-s1) ; absente, celle du livre.
                     let face = if text.is_empty() {
                         1
@@ -1958,7 +2078,7 @@ impl PdfWriter {
                         face,
                         at.x,
                         at.y,
-                        SPREAD_CAPTION_SIZE_PT,
+                        *size_pt,
                         fonds.encre(INK, milieu),
                         text,
                     );
@@ -2055,21 +2175,32 @@ impl PdfWriter {
     ///
     /// The album is composed exactly as it always was: the scene is the same
     /// scene, and [`crate::imposition`] cuts it. What lands here is the half
-    /// that belongs on this sheet, in the sheet's own coordinates, with the
-    /// fold bleed already added to whatever photograph runs to the fold.
+    /// that belongs on this sheet, in the sheet's own coordinates.
     pub fn add_page_simple(
         &mut self,
         album: &Album,
         spread: &Spread,
         assets: &[JpegAsset],
         cote: crate::imposition::Cote,
-        pli_mm: f64,
+        profil: &crate::printer::PrinterProfile,
     ) -> Result<()> {
         let scene = self.scene_de(spread);
-        let objets = crate::imposition::page(&scene, cote, &self.geom, pli_mm);
-        let f = crate::imposition::page_simple(album, cote, pli_mm);
+        let objets = crate::imposition::page(&scene, cote, &self.geom);
+        let f = crate::imposition::page_simple(album, cote);
         let fonds = Fonds::page(spread, cote, [f.media_w, f.media_h]);
-        let (content, xobjects) = self.dessiner(&objets, assets, &spread.objets, &fonds);
+        let (mut content, xobjects) = self.dessiner(&objets, assets, &spread.objets, &fonds);
+        // À la rogne exacte, la page est dessinée comme ailleurs puis glissée
+        // d'un bloc : le coin de la page finie vient à l'origine, et le débord
+        // tombe hors de la feuille, qui le coupe.
+        if profil.rogne_exacte {
+            let pt = |mm: f64| -mm * 72.0 / 25.4;
+            content = format!(
+                "q 1 0 0 1 {:.4} {:.4} cm\n{content}Q\n",
+                pt(f.trim[0]),
+                pt(f.trim[1])
+            );
+        }
+        let f = crate::imposition::feuille(album, profil, cote);
         self.add_page(
             Boxes {
                 media: [f.media_w, f.media_h],
@@ -2086,8 +2217,13 @@ impl PdfWriter {
     /// A page with no ink, and not the absence of a page: the block has to
     /// come out even, and a book whose last leaf is missing its back is a book
     /// bound one page short.
-    pub fn add_page_blanche(&mut self, album: &Album, cote: crate::imposition::Cote, pli_mm: f64) {
-        let f = crate::imposition::page_simple(album, cote, pli_mm);
+    pub fn add_page_blanche(
+        &mut self,
+        album: &Album,
+        cote: crate::imposition::Cote,
+        profil: &crate::printer::PrinterProfile,
+    ) {
+        let f = crate::imposition::feuille(album, profil, cote);
         self.add_page(
             Boxes {
                 media: [f.media_w, f.media_h],
@@ -2263,6 +2399,21 @@ mod tests {
     /// ils sortent de nos propres dictionnaires, jamais d'un fichier lu.
     fn nom(o: &Object) -> &str {
         std::str::from_utf8(o.as_name().expect("un nom")).expect("de l'ASCII")
+    }
+
+    /// Les A5 gardent les 14 mm du carré 21 et leur légende à 7 mm du
+    /// rognage ; tous les autres formats restent en proportion.
+    #[test]
+    fn la_marge_des_a5_ne_descend_pas() {
+        for &(nom, w, h, _) in crate::format::FORMATS {
+            let a = Album::new("t", std::path::Path::new("."), Size { w, h });
+            let g = geometry(&a);
+            let attendue = match nom {
+                "portrait-a5" | "paysage-a5" => 14.0,
+                _ => w.min(h) * (14.0 / 210.0),
+            };
+            assert_eq!(g.margin, attendue, "{nom}");
+        }
     }
 
     /// Un `focal` est un point de l'image, donc la fenêtre se centre dessus
@@ -2656,8 +2807,9 @@ mod tests {
     }
 
     /// **Sans fond de page, le PDF est celui de `main`, à l'octet.** Le chiffre
-    /// est relevé sur `main` (d35e3fe), avant la première ligne de F-s1 : les
-    /// flux de trois planches (un duo légendé, une page de texte, un bloc et
+    /// est relevé sur `main` (d35e3fe), avant la première ligne de F-s1, puis
+    /// repris quand la page de texte s'est écartée du pli ([`MARGE_PLI_MM`]), puis
+    /// quand la légende de planche s'est mise à 10 mm de la coupe : les flux de trois planches (un duo légendé, une page de texte, un bloc et
     /// un ornement libres), plus la taille du fichier. Un album qui n'a pas
     /// choisi de couleur ne doit rien voir changer, et la planche à fond qui
     /// suit le prouve mordante.
@@ -2840,23 +2992,23 @@ mod tests {
     const EMPREINTES_THEMES: [(&str, &str); 5] = [
         (
             "anniversaire",
-            "f5c895e57a37d82f2a299209212113febebd776a42a44a472f3c0aab619cf7c3",
+            "2741b2ad2e67e220a9d732a775325f2d661f50e524414b47171d928921e162cd",
         ),
         (
             "famille",
-            "0fbb8ae9116b01965e847545ae66a8568929ca5583718d696c0a0a6ac4eac9b4",
+            "809880106662c0ea6ac773399537f2244a1fd7e1ca15488571fb4cc1bec3a26e",
         ),
         (
             "mariage",
-            "881503aca01ba93637901097572d2762421f7cd960440ddabaa8f8064357af6f",
+            "e11b80f91f87e07ceddf2f00fd5292976d45a7a463d05c4ba9663d5f5c1d2300",
         ),
         (
             "naissance",
-            "d6e6892a5dbd275b2db90865f98c75e339556ce5b0bdb3385df7cb5799d13949",
+            "80bff7067fd2fc1f5d32008fe98a0f8d3ce641bd87d82aeb361e3c59446f7b54",
         ),
         (
             "vacances",
-            "9b33116f9c68e7ae39cfe8f4704e3f6e4f0d7ef5c43e7e0c6bc13a74c3a78c60",
+            "36557eab4385b9ae6ff7671a64f6698979f1c70a205c0478d485dedc15b4b80b",
         ),
     ];
 
@@ -2887,7 +3039,7 @@ mod tests {
     /// celles des thèmes. Relevée sur le Mac ; la CI la tient sur les trois OS,
     /// `scripts/ios-test-core.sh` sur le simulateur iOS.
     const EMPREINTE_FIXTURE_I1: &str =
-        "3e060a3877475fa6e3bc5eab9f77c9ffb9a703e89c2531019cf9117880dffb3a";
+        "67f82f09f2b2c2a1d2ccf5543ac8bae2d23524bdab6fa7cb14efa76d21d6d4c1";
 
     /// **Le même album donne le même PDF partout, iOS compris** (i1). Un vrai
     /// export 300 dpi (`render_print_pdf`) d'un dossier d'album : deux photos
@@ -3572,7 +3724,7 @@ mod tests {
     }
 
     /// Une imposition page par page : chaque page porte son aplat, sur toute
-    /// sa feuille — fond perdu du pli compris —, et son encre suit son fond.
+    /// sa feuille, et son encre suit son fond.
     #[test]
     fn en_pages_simples_chaque_page_porte_son_aplat_et_son_encre() {
         use crate::imposition::{page_simple, Cote};
@@ -3584,13 +3736,13 @@ mod tests {
         let stamp =
             chrono::TimeZone::with_ymd_and_hms(&chrono::Local, 2026, 11, 29, 11, 0, 0).unwrap();
         let mut w = PdfWriter::with_stamp(&album, std::path::Path::new("."), stamp);
-        let pli_mm = 3.0;
+        let cp = crate::printer::PrinterProfile::par_id("prodigi").unwrap();
         for cote in [Cote::Gauche, Cote::Droite] {
-            w.add_page_simple(&album, &album.spreads[0], &[], cote, pli_mm)
+            w.add_page_simple(&album, &album.spreads[0], &[], cote, cp)
                 .unwrap();
         }
         let (flux, _) = ecrit_et_relit(w);
-        let f = page_simple(&album, Cote::Gauche, pli_mm);
+        let f = page_simple(&album, Cote::Gauche);
         let (feuille, haut) = (f.media_w * MM_TO_PT, f.media_h * MM_TO_PT);
         for (i, (rgb, encre_attendue)) in [
             ([0.0; 3], encre(crate::cover::PAPER)),
@@ -3606,7 +3758,7 @@ mod tests {
             assert_eq!(aplats.len(), 1, "page {i} : {}", flux[i]);
             let a = &aplats[0];
             assert_eq!(a.rgb, rgb);
-            assert_eq!(a.x, 0.0, "toute la feuille, pli compris");
+            assert_eq!(a.x, 0.0, "toute la feuille");
             assert!(
                 a.w >= feuille && a.w - feuille < 0.02,
                 "{} contre {feuille}",
@@ -3618,9 +3770,9 @@ mod tests {
     }
 
     const EMPREINTE_FLUX_SANS_FOND: [u8; 16] = [
-        12, 155, 39, 86, 228, 111, 78, 125, 44, 27, 39, 1, 31, 4, 245, 154,
+        49, 152, 148, 203, 118, 252, 247, 71, 184, 72, 95, 81, 68, 179, 247, 224,
     ];
-    const TAILLE_SANS_FOND: usize = 215_846;
+    const TAILLE_SANS_FOND: usize = 215_842;
 
     /// The content stream of a spread that carries one free object, so a test
     /// can read what the emitter actually wrote.
@@ -4970,6 +5122,19 @@ mod tests {
                 .map(|(g, _)| format!("{g:04X}"))
                 .collect();
             assert!(b.contains(&format!("<{hex}> Tj")), "{} manque", t.texte);
+        }
+        // Le dessin compte ses y vers le bas, la page vers le haut : un nom
+        // tombe à la hauteur de son épingle, pas à son reflet.
+        let sy = rect.h / d.viewbox[3];
+        for (ligne, t) in b.split("BT ").skip(1).zip(&d.textes) {
+            let td = ligne.split(" Td").next().unwrap();
+            let y: f64 = td.rsplit(' ').next().unwrap().parse().unwrap();
+            let attendu = (rect.y + rect.h - t.y * sy) * 72.0 / 25.4;
+            assert!(
+                (y - attendu).abs() < 0.01,
+                "{} : {y} au lieu de {attendu}",
+                t.texte
+            );
         }
         // Le corps suit la boîte : à demi-largeur, deux fois plus petit.
         let demi = Rect {

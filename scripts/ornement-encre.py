@@ -154,7 +154,7 @@ with tempfile.TemporaryDirectory() as td:
     # par page reçoit la même planche coupée en deux (`core::imposition`), et
     # la première page du fichier n'est alors plus la planche entière. `lulu`
     # est le seul profil qui rende un intérieur de planches doubles sans y
-    # glisser de couverture ; le défaut, `cloudprinter`, découpe.
+    # glisser de couverture ; le défaut, `peecho`, découpe.
     rendu = subprocess.run(
         [BIN, "--print", "--profil", PROFIL, "-o", dossier], capture_output=True, text=True
     )
