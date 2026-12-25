@@ -210,6 +210,7 @@ describe("la couverture", () => {
     const a = album([garde], { cover: { title: "Corse" } });
     expect(tient(a, { quoi: "titre" }, "x".repeat(TITRE_MAX), face)).toBe(true);
     expect(tient(a, { quoi: "titre" }, "x".repeat(TITRE_MAX + 1), face)).toBe(false);
+    expect(tient(a, { quoi: "titre" }, "🌊".repeat(TITRE_MAX), face)).toBe(true);
     expect(juger(a, { quoi: "titre" }, "Corse", face).reste).toBe(TITRE_MAX - 5);
     const st: Cible = { quoi: "sousTitre" };
     const court = faireTenir(a, st, LONGUE, face);

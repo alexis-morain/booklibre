@@ -261,8 +261,8 @@ export function tient(album: Album, c: Cible, brut: string, face: Face): boolean
   if (texte === "") return true;
   if (c.quoi === "page") return pageTient(album, texte, face);
   // Un titre long rapetisse sur la couverture ; le faux-titre, lui, ne porte
-  // que ce que le moteur y a mesuré. La même borne que sur l'ordinateur.
-  if (c.quoi === "titre") return texte.length <= TITRE_MAX;
+  // que ce que le moteur y a mesuré. Il compte des caractères, un emoji pour un.
+  if (c.quoi === "titre") return [...texte].length <= TITRE_MAX;
   if (c.quoi === "quatrieme") {
     const q = poseQuatrieme(album, { ...couvertureDe(album), back_text: texte }, face);
     return !q.tropLarge && ecartsQuatrieme(q, panneauDe(album), face.sur)[0] === 0;
@@ -301,7 +301,7 @@ export function juger(album: Album, c: Cible, brut: string, face: Face): Verdict
     reste: !ok
       ? null
       : c.quoi === "titre"
-        ? TITRE_MAX - texte.length
+        ? TITRE_MAX - [...texte].length
         : l && lettre > 0
           ? Math.max(0, Math.floor((l.place - l.large) / lettre))
           : null,
