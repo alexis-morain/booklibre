@@ -22,7 +22,6 @@ import {
   quitApp,
   surFermeture,
   exportPdf,
-  preparerDossier,
   preparerPourCommande,
   Preparation,
   fetchCuration,
@@ -77,7 +76,7 @@ import {
 import { creerEcrivain } from "./autosave";
 import { BandeauIA } from "./BandeauIA";
 import { usePontIA } from "./usePontIA";
-import { ouvertureDuFeuilletage } from "./envoi";
+import { PROFIL_ENVOI, PROFIL_LIBRE, exportSeul, ouvertureDuFeuilletage } from "./envoi";
 import {
   Album,
   Discard,
@@ -238,9 +237,7 @@ import { forgetPdfs } from "./raster";
 import { Tourneur } from "./Feuilletage";
 import { chargerReleve } from "./photos";
 import { LegendeQualite } from "./LegendeQualite";
-import { PrixLivre, QuestionAccueil } from "./ChoixImpression";
-import { chargerTarifs, pagesDuLivre, useLimitePages } from "./impression";
-import { BoutonCommander } from "./BoutonCommander";
+import type { Finition } from "./commande";
 import { demoRefus, premierCoupDOeil, prioriserVignettes, texteDemo } from "./demo";
 import { loadThumb, resetThumbs } from "./thumbs";
 import "./styles.css";
@@ -407,7 +404,6 @@ export default function App() {
   const [exporte, setExporte] = useState(false);
   // What the last « Préparer » wrote and what the check read on its files
   // said. Dies with the album it judged, like the verdict offer above.
-  const [preparation, setPreparation] = useState<Preparation | null>(null);
   const [view, setView] = useState<View>("livre");
   // Les gestes de l'IA s'écoutent toute la séance, onglet IA ouvert ou non.
   useEffect(demarrerEcouteIa, []);
@@ -445,7 +441,7 @@ export default function App() {
   const [overflow, setOverflow] = useState<string | null>(null);
   // The supplier the destination screen reads. One per session:
   // the album carries no printer, the file it produces does.
-  const [profil, setProfil] = useState("cloudprinter");
+  const [profilChoisi, setProfil] = useState(PROFIL_ENVOI);
   // Loaded once and shared: the cover editor draws its sheet for the same
   // supplier the destination screen preflights against.
   const [printers, setPrinters] = useState<Printer[] | null>(null);
@@ -525,12 +521,7 @@ export default function App() {
 
   useEffect(() => {
     listPrinters().then(setPrinters, () => setPrinters([]));
-  }, []);
-
-  // Les tarifs, une fois par ouverture, et seulement si quelqu'un a répondu
-  // « Par Booklibre » (`impression.ts`) : sinon rien ne part.
-  useEffect(() => {
-    void chargerTarifs();
+    listFormats().then(setBasculeFormats, () => {});
   }, []);
 
   // Le pack d'ornements, une fois. Il est compilé dans le moteur, donc il ne
@@ -956,6 +947,9 @@ export default function App() {
   // rebuilt every time a proposal is swapped in.
   const fideleRef = useRef(false);
   fideleRef.current = fidele;
+  // Un format que Peecho ne fait pas garde sa sortie : le PDF sans contrainte.
+  const horsCatalogue = !!hist && exportSeul(printers, basculeFormats, hist.album.trim_mm);
+  const profil = horsCatalogue ? PROFIL_LIBRE : profilChoisi;
   const profilRef = useRef(profil);
   profilRef.current = profil;
   const bilanRef = useRef<BuildBilan | null>(null);
@@ -1197,20 +1191,17 @@ export default function App() {
     }
   }, [ecrire, rendering, hist, profil]);
 
-  /** Prepare the order folder for a two-file supplier: the interior, the
-   *  cover, their manifest and the sheet, then the check read again on the
-   *  files written. The folder is chosen in the native dialog, and its path
-   *  never reaches this side. « Faire imprimer » (`commande`) skips the
-   *  dialog: the engine writes into the app's data folder, and Envoi opens
-   *  the order straight after. */
-  const preparer = useCallback(async (commande = false) => {
-    if (rendering || !hist || !(await ecrire())) return;
+  /** Prepare an order's file: one PDF in the app's data folder, then the
+   *  check read again on it. No dialog, and the order screen takes what comes
+   *  back. Null when nothing was written. */
+  const preparer = useCallback(async (livre: Finition): Promise<Preparation | null> => {
+    if (rendering || !hist || !(await ecrire())) return null;
     setRendering(true);
     setStatus(t("export.rendu"));
     setProgresExport(null);
     try {
       let dernier = 0;
-      const progres = (done: number, total: number) => {
+      const p = await preparerPourCommande(hist.album.title, livre, (done, total) => {
         const now = performance.now();
         // La barre d'Envoi suit chaque page ; la ligne de statut, une fois
         // par seconde.
@@ -1218,27 +1209,20 @@ export default function App() {
         if (done < total && now - dernier < 1000) return;
         dernier = now;
         setStatus(t("export.progress", { done, total }));
-      };
-      const p = commande
-        ? await preparerPourCommande(hist.album.title, progres)
-        : await preparerDossier(hist.album.title, profil, progres);
-      if (p === null) {
-        setStatus(t("export.enregistrement.annule"));
-        return;
-      }
-      setPreparation(p);
-      setStatus(t("export.dossier", { dossier: p.dossier }));
-      setExporte(true);
+      });
+      setStatus(null);
+      return p;
     } catch (e) {
       if (String(e).includes("export annulé")) {
         setStatus(t("export.annule"));
       } else {
         setError(fault(t("erreur.export"), e));
       }
+      return null;
     } finally {
       setRendering(false);
     }
-  }, [ecrire, rendering, hist, profil]);
+  }, [ecrire, rendering, hist]);
 
   /** Build an album from a photo folder, streaming the engine's progress. */
   const createAlbum = useCallback(async (
@@ -2537,7 +2521,6 @@ export default function App() {
   // Another album, another verdict: the offer dies with the album it judged.
   useEffect(() => {
     setExporte(false);
-    setPreparation(null);
   }, [opened]);
 
   // The proposed caption of the spread on screen, fetched when its field is
@@ -3003,7 +2986,6 @@ export default function App() {
   }, [revue, view, album, curation, opened]);
 
   // Hook : avant tout return anticipé (règle des hooks, app-hooks.test.ts).
-  const limitePages = useLimitePages();
 
   // La touche Menu et Maj+F10 ouvrent le menu contextuel de la planche : sans
   // elle, « Couleur du fond… », « Ajouter un décor… » et le reste n'existaient
@@ -3649,7 +3631,6 @@ export default function App() {
         themes={themesDuMoteur}
         onExporter={() => gotoView("envoi")}
         onCommander={commanderOffert ? () => (import.meta.env.VITE_DEMO === "1" ? demoRefus("commande") : gotoView("envoi")) : undefined}
-        limitePages={limitePages}
       />
       {view === "tri" ? (
         <TriView
@@ -3700,9 +3681,9 @@ export default function App() {
             appliquerDepuisEnvoi(removePhoto(album, planche - 1, cell))
           }
           reserveVide={entries.length === 0}
+          exportSeul={horsCatalogue}
           onExport={() => void regenPdf()}
-          onPrepare={(commande) => void preparer(commande)}
-          preparation={preparation}
+          onPreparerLivre={preparer}
           exporting={rendering}
           exporte={exporte}
           dirty={dirty}
@@ -4318,7 +4299,6 @@ function Bar({
   themes,
   onExporter,
   onCommander,
-  limitePages,
 }: {
   album: Album;
   canUndo: boolean;
@@ -4340,7 +4320,6 @@ function Bar({
   /** Absent quand aucun relais n'est compilé : rien n'annonce la commande. */
   onCommander?: () => void;
   /** La limite de pages du relais, `null` tant que la table n'est pas lue. */
-  limitePages: number | null;
 }) {
   const fil: string[] =
     view === "livre"
@@ -4401,11 +4380,9 @@ function Bar({
       {view !== "envoi" && (
         <>
           {onCommander && (
-            <BoutonCommander
-              pages={pagesDuLivre(album)}
-              limite={limitePages}
-              onCommander={onCommander}
-            />
+            <button className="btn-second" onClick={onCommander} title={t("bar.commander.titre")}>
+              {t("bar.commander")}
+            </button>
           )}
           <button className="cta small" onClick={onExporter} title={t("bar.exporter.titre")}>
             {t("bar.exporter")}
@@ -4587,7 +4564,6 @@ function BookFoot({
             </span>
           )}
         </div>
-        <PrixLivre album={album} />
         <LegendeQualite album={album} index={index} onSeek={onSeek} />
       </div>
     </footer>
@@ -4643,7 +4619,6 @@ function PlanchesFoot({
         <p className="foot-line" role="status">
           {status ?? t("planches.hint")}
         </p>
-        <PrixLivre album={album} />
         <LegendeQualite album={album} index={index} onSeek={onSeek} />
       </div>
     </footer>
@@ -4905,7 +4880,6 @@ function Empty({
               </button>{" "}
               (<kbd>⌘</kbd> <kbd>O</kbd>)
             </p>
-            <QuestionAccueil />
             {recents.length > 0 && (
               <div className="recents">
                 <h2 className="recents-title">{t("accueil.recents")}</h2>

@@ -157,8 +157,7 @@ describe("la réserve, sur une demi-page", () => {
 
 describe("la couverture, sur sa surface chez l'imprimeur", () => {
   it("avertit au choix, au plancher du profil", () => {
-    // La feuille de Corsica 2013 en carré 30 chez Cloudprinter : 329 × 348
-    // mm. Un iPhone de 3264 × 2448 y imprime à 179 ppi, ce que dit le prévol.
+    // Un iPhone de 3264 × 2448 imprime à 179 ppi sur 329 × 348 mm.
     const r = releve({
       "iphone.jpg": mesure({ largeur: 3264, hauteur: 2448 }),
       "leica.jpg": mesure({ largeur: 5952, hauteur: 3968 }),

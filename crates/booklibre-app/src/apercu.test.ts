@@ -50,11 +50,9 @@ const album = (n = 2): Album =>
 
 // Un profil à la feuille de couverture simple : 3 mm de fond perdu, un dos nu.
 const PRINTER = {
-  id: "cloudprinter",
+  id: "peecho",
   dos: { mode: "fourni" },
-  bleed_mm: { haut: 3, bas: 3, exterieur: 3, dos: 3 },
-  rempli_mm: 0,
-  debord_mm: 0,
+  bleed_mm: { haut: 3, bas: 3, exterieur: 3 },
 } as unknown as Printer;
 
 // ---- les faux : un canvas qui note ce qu'on lui demande ---------------------------------

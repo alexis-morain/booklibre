@@ -5,39 +5,37 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { relaisRelire } from "./bridge";
-import { aRelire, type IntentionVue } from "./commande";
-import { CarteCommande } from "./CommandeView";
-import { t, useLangue } from "./i18n";
+import { aRelire, type CommandeVue, retirable } from "./commande";
+import { CarteCommande, RELECTURE_MS } from "./CommandeView";
+import { t } from "./i18n";
 import { Ecran } from "./IphoneView";
 
-const FINIES = ["echec_remboursee", "annulee", "purgee", "abandonnee"];
-/** Expédiée, annulée, commande de test : Cloudprinter n'y touche plus. */
-const CODES_FINIS = [100, 500, 501];
+/** Livrée, annulée, remboursée : Peecho n'y touche plus. */
+const PAYEES_FINIES = ["DELIVERED", "CANCELLED", "REFUNDED"];
 
 /** Une commande à laquelle plus rien n'arrivera. Un état inconnu est encore
  *  en cours : mieux vaut le montrer en haut que le ranger trop tôt. */
-export function terminee(i: IntentionVue): boolean {
-  if (FINIES.includes(i.etat)) return true;
-  return i.etat === "commandee" && i.dernier_code !== null && CODES_FINIS.includes(i.dernier_code);
+export function terminee(c: CommandeVue): boolean {
+  if (c.commandes.length === 0) return retirable(c);
+  return c.payable === null && c.commandes.every((p) => PAYEES_FINIES.includes(p.etat));
 }
 
 /** Les commandes telles quelles, sans rien qui les lise : l'écran testable. */
 export function CommandesIphoneVue({
-  intentions,
+  commandes,
   panne,
   onglets,
   onAlbums,
 }: {
   /** `null` tant que la première lecture n'est pas revenue. */
-  intentions: IntentionVue[] | null;
+  commandes: CommandeVue[] | null;
   panne: boolean;
   onglets: ReactNode;
   onAlbums: () => void;
 }) {
-  const lang = useLangue();
   const sections = [
-    { cle: "iphone.cmd.encours" as const, liste: (intentions ?? []).filter((i) => !terminee(i)) },
-    { cle: "iphone.cmd.terminees" as const, liste: (intentions ?? []).filter(terminee) },
+    { cle: "iphone.cmd.encours" as const, liste: (commandes ?? []).filter((c) => !terminee(c)) },
+    { cle: "iphone.cmd.terminees" as const, liste: (commandes ?? []).filter(terminee) },
   ].filter((s) => s.liste.length > 0);
   return (
     <Ecran onglets={onglets}>
@@ -47,7 +45,7 @@ export function CommandesIphoneVue({
           {t("iphone.cmd.panne")}
         </p>
       )}
-      {intentions !== null && sections.length === 0 && !panne && (
+      {commandes !== null && sections.length === 0 && !panne && (
         <div className="iphone-vide">
           <h2 className="iphone-accroche">{t("iphone.cmd.vide")}</h2>
           <p>{t("iphone.cmd.vide.texte")}</p>
@@ -60,8 +58,8 @@ export function CommandesIphoneVue({
         <section key={s.cle} className="iphone-commandes">
           <h2 className="iphone-section">{t(s.cle)}</h2>
           <ul>
-            {s.liste.map((i) => (
-              <CarteCommande key={i.id} i={i} langue={lang} />
+            {s.liste.map((c) => (
+              <CarteCommande key={c.id} c={c} />
             ))}
           </ul>
         </section>
@@ -72,28 +70,28 @@ export function CommandesIphoneVue({
 }
 
 export function CommandesIphone({ onglets, onAlbums }: { onglets: ReactNode; onAlbums: () => void }) {
-  const [intentions, setIntentions] = useState<IntentionVue[] | null>(null);
+  const [commandes, setCommandes] = useState<CommandeVue[] | null>(null);
   const [panne, setPanne] = useState(false);
 
   const relire = useCallback(async () => {
     try {
       const r = await relaisRelire();
-      setIntentions(r.intentions);
+      setCommandes(r.commandes);
       setPanne(r.erreur !== null);
     } catch {
-      setIntentions((v) => v ?? []);
+      setCommandes((v) => v ?? []);
       setPanne(true);
     }
   }, []);
 
   useEffect(() => void relire(), [relire]);
   // Ce qui bouge seul se relit tant que l'onglet est ouvert, comme sur Mac.
-  const bouge = aRelire(intentions ?? []).length > 0;
+  const bouge = aRelire(commandes ?? []).length > 0;
   useEffect(() => {
     if (!bouge) return;
-    const id = window.setInterval(() => void relire(), 5000);
+    const id = window.setInterval(() => void relire(), RELECTURE_MS);
     return () => window.clearInterval(id);
   }, [bouge, relire]);
 
-  return <CommandesIphoneVue intentions={intentions} panne={panne} onglets={onglets} onAlbums={onAlbums} />;
+  return <CommandesIphoneVue commandes={commandes} panne={panne} onglets={onglets} onAlbums={onAlbums} />;
 }

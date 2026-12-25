@@ -401,13 +401,7 @@ fn les_outils_de_lecture() {
     for cle in ["profil", "bloquants", "avertissements", "fiche", "defauts"] {
         assert!(rapport.get(cle).is_none(), "{cle} reste : {rapport}");
     }
-    for cle in [
-        "printer",
-        "page_size_mm",
-        "interior_pages",
-        "bleed_mm",
-        "paper_gsm",
-    ] {
+    for cle in ["printer", "page_size_mm", "interior_pages", "bleed_mm"] {
         assert!(rapport["summary"].get(cle).is_some(), "{cle} manque");
     }
     for d in rapport["defects"].as_array().unwrap() {
@@ -419,6 +413,12 @@ fn les_outils_de_lecture() {
         json!({"album": chemin(&album), "profile": "lulu"}),
     );
     assert_eq!(lulu["profile"], "lulu");
+    // Le grammage ne se dit qu'avec le dos calculé, jamais chez Peecho.
+    assert!(
+        lulu["report"]["summary"].get("paper_gsm").is_some(),
+        "{lulu}"
+    );
+    assert!(rapport["summary"].get("paper_gsm").is_none(), "{rapport}");
     let e = c
         .outil(
             "preflight",
@@ -1627,7 +1627,7 @@ fn les_objets_libres_et_le_repere_haut_gauche() {
     );
 
     // La page de gauche de la planche 1 est collée dans la couverture chez
-    // Cloudprinter (le profil du prévol), pas chez Lulu.
+    // Peecho (le profil du prévol), pas chez Lulu.
     let e = c
         .outil(
             "add_text_block",
@@ -1895,7 +1895,7 @@ fn les_erreurs_ont_un_code_stable_et_disent_quoi_corriger() {
         .outil("preflight", avec(&album, json!({"profile": "lulu2"})))
         .unwrap_err();
     assert!(
-        e.contains("unknown_printer_profile") && e.contains("cloudprinter"),
+        e.contains("unknown_printer_profile") && e.contains("peecho"),
         "{e}"
     );
     // Un argument inconnu ou manquant est refusé par le protocole, avec son nom.
@@ -3412,7 +3412,10 @@ fn l_export_ecrit_ses_deux_fichiers_depuis_le_meme_etat_meme_avec_des_ecritures_
     let mut c = Client::lancer(&[&racine]);
     let p = planche_a_photos(&lire_album(&album));
     let rs = c.en_parallele(vec![
-        ("export_pdf", json!({"album": chemin(&album)})),
+        (
+            "export_pdf",
+            json!({"album": chemin(&album), "profile": "lulu"}),
+        ),
         (
             "set_crop",
             avec(&album, json!({"spread": p, "slot": 1, "zoom": 2.0})),

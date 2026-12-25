@@ -449,7 +449,7 @@ mod tests {
 
     /// Le banc du badge « trop petite » (1.1-a) : d'où vient-il, sur les
     /// pleines pages ? Chaque jeu de référence est composé brut depuis ses
-    /// fiches dans les cinq formats imprimables, puis chaque case est mesurée
+    /// fiches dans les formats imprimables, puis chaque case est mesurée
     /// trois fois : par le moteur (la case de la scène, la taille que le
     /// Composer a lue dans la fiche), par l'écran (`badgesDe` : la case de
     /// `slots_for`, la taille de `releve_album`), et contre l'en-tête de
@@ -477,7 +477,7 @@ mod tests {
         let mut lignes = Vec::new();
         let mut total = [0usize; 6];
         for jeu in ["corse-2013", "mauritanie-2019", "random-2024"] {
-            for format in crate::commande::formats_imprimables() {
+            for format in crate::printer::formats_imprimables() {
                 let out = tmp.join(format!("{jeu}-{format}"));
                 let releve = Releve::lire(&fiches.join(format!("{jeu}.json"))).unwrap();
                 crate::build::composer(
