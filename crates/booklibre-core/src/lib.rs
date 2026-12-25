@@ -58,6 +58,7 @@ pub mod scan;
 pub mod scene;
 pub mod sticker;
 pub mod survol;
+pub mod sync;
 pub mod theme;
 pub mod thumb;
 pub mod voyage;

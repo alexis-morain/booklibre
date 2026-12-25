@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::{Discard, Size, Slot, Spread};
 
-fn planche(srcs: &[&str]) -> Spread {
+pub(crate) fn planche(srcs: &[&str]) -> Spread {
     let mut s: Spread =
         serde_json::from_value(serde_json::json!({"template": "solo", "slots": []})).unwrap();
     s.slots = srcs
@@ -12,7 +12,7 @@ fn planche(srcs: &[&str]) -> Spread {
 }
 
 /// `<temp>/booklibre-portable-<tag>-<pid>`, neuf.
-fn base(tag: &str) -> PathBuf {
+pub(crate) fn base(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("booklibre-portable-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
@@ -20,7 +20,7 @@ fn base(tag: &str) -> PathBuf {
 }
 
 /// Une vraie photo JPEG, différente pour chaque `graine`.
-fn photo(chemin: &Path, graine: u8) {
+pub(crate) fn photo(chemin: &Path, graine: u8) {
     fs::create_dir_all(chemin.parent().unwrap()).unwrap();
     let img = image::RgbImage::from_fn(48, 32, |x, y| {
         image::Rgb([
@@ -39,7 +39,7 @@ fn sha(chemin: &Path) -> String {
 
 /// Un album de deux planches, une couverture et une photo en réserve, ses
 /// photos sous `photos/`, l'album dans `album/` : la forme de la CLI.
-fn album_et_photos(b: &Path) -> (PathBuf, PathBuf, Album) {
+pub(crate) fn album_et_photos(b: &Path) -> (PathBuf, PathBuf, Album) {
     let photos = b.join("photos");
     let dir = b.join("album");
     fs::create_dir_all(&dir).unwrap();

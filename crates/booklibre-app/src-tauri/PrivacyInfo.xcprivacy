@@ -11,18 +11,20 @@
        PDF envoyé à l'imprimeur, le titre du dos, la commande elle-même, et l'e-mail de
        la liste d'attente hors de France (une seule annonce, quand la
        livraison ouvre). Le paiement est saisi chez Peecho, hors de l'app,
-       et ne nous parvient jamais : il n'est pas collecté. Une seule famille d'API à raison
-       déclarée est appelée, les horodatages de fichiers (`stat`, par
+       et ne nous parvient jamais : il n'est pas collecté. Deux familles d'API à raison
+       déclarée sont appelées. L'espace disque (`statvfs`, `sync/disque.rs`,
+       E174.1) : la synchro s'arrête et le dit avant de remplir le disque. Et
+       les horodatages de fichiers (`stat`, par
        `std::fs::metadata(..).modified()`) : l'album déjà composé
        (`album_deja_compose`), la liste des albums (Stockage), le cache de vignettes (`thumb.rs`), la réserve
        (`reserve.rs`), et la date d'une photo sans EXIF (`meta.rs`), qui peut
        finir dans une légende sous les yeux de la personne. Inventaire du
-       15/10 : ni espace disque, ni durée de démarrage, ni UserDefaults, dans
+       15/10 : ni durée de démarrage, ni UserDefaults, dans
        notre code comme dans wry 0.55 et tao 0.35 côté macOS.
        L'iPhone (i2) embarque ce même fichier (gen/apple/project.yml). Relevé
        du 22/12 sur le binaire iOS (nm -u, puis les objets de libapp.a) :
        stat, fstat, fstatat, lstat (Rust) et NSFileModificationDate (le
-       greffon de dialogue), soit la même famille et les mêmes raisons ; le
+       greffon de dialogue), soit les horodatages et les mêmes raisons ; le
        conteneur de l'app est l'objet de C617.1. NSUserDefaults, systemUptime
        et activeInputModes n'y sont que des noms de sélecteurs des liaisons
        objc2, qu'aucun code de wry 0.57, tao 0.37, tauri 2.12 ni du greffon
@@ -121,6 +123,14 @@
   </array>
   <key>NSPrivacyAccessedAPITypes</key>
   <array>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key>
+      <string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key>
+      <array>
+        <string>E174.1</string>
+      </array>
+    </dict>
     <dict>
       <key>NSPrivacyAccessedAPIType</key>
       <string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
