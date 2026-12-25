@@ -34,6 +34,7 @@ import {
   vueSuivante,
 } from "./volume";
 import { MiniCouverture } from "./PlanchesView";
+import { useStylePremiere } from "./premiere";
 
 /** Degrés par pixel de glisser. */
 const SENSIBILITE = 0.6;
@@ -73,6 +74,7 @@ export function Livre3D({
   const encre = encreSurFond(fond);
   const aplat = fond ?? "var(--livre-papier)";
   const titre = afficher(cover.title || album.title);
+  const corps = useStylePremiere(album, titre).titre;
 
   const [angle, setAngle] = useState(deFace ? 0 : ANGLE_REPOS);
   const [incl, setIncl] = useState(deFace ? 0 : INCLINAISON_REPOS);
@@ -200,7 +202,13 @@ export function Livre3D({
       >
         {face(
           "avant",
-          { width: w, height: h, transform: `translateZ(${e / 2}px)` },
+          {
+            width: w,
+            height: h,
+            transform: `translateZ(${e / 2}px)`,
+            "--corps-titre": corps.fontSize,
+            "--face-titre": corps.fontFamily,
+          } as React.CSSProperties,
           avant ?? <MiniCouverture album={album} />,
         )}
         {face(

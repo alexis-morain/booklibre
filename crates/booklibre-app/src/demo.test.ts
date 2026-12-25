@@ -80,9 +80,8 @@ describe("repondre : l'écriture reste en mémoire", () => {
 describe("repondre : ce qui demande le moteur", () => {
   const demandes: [string, string, string][] = [
     ["POST", "/__dev/recomposer", "recomposer"],
-    ["POST", "/__dev/preparer?profil=cloudprinter", "export"],
     ["POST", "/__dev/preparer-commande", "export"],
-    ["GET", "/__dev/prevol?profil=cloudprinter", "export"],
+    ["GET", "/__dev/prevol?profil=peecho", "export"],
     ["GET", "/__dev/remplir", "remplir"],
     ["GET", "/__dev/survol", "album"],
     ["POST", "/__dev/relais/creer", "commande"],
@@ -104,17 +103,14 @@ describe("repondre : ce qui demande le moteur", () => {
   });
 
   it("dit qu'il n'y a pas de relais plutôt que de répondre en erreur", () => {
-    expect(repondre(manifeste, "POST", url("/__dev/relais/pays"), "{}", etat(), "fr")).toMatchObject({
+    expect(repondre(manifeste, "POST", url("/__dev/relais/livres"), "{}", etat(), "fr")).toMatchObject({
       status: 200,
       corps: "null",
-    });
-    expect(repondre(manifeste, "POST", url("/__dev/relais/tarifs-offerts"), "{}", etat(), "fr")).toMatchObject({
-      corps: "false",
     });
   });
 
   it("l'aperçu de couverture est déjà enregistré : le POST répond ok", () => {
-    expect(repondre(manifeste, "POST", url("/__dev/couverture?profil=cloudprinter"), "", etat(), "fr")).toMatchObject({
+    expect(repondre(manifeste, "POST", url("/__dev/couverture?profil=peecho"), "", etat(), "fr")).toMatchObject({
       status: 200,
       corps: "ok",
     });

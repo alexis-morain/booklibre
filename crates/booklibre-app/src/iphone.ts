@@ -125,9 +125,14 @@ export function faitsDeComposition(lignes: string[]): Faits {
 
 const FORMATS: Record<string, Cle> = {
   "carre-21": "iphone.format.carre-21",
+  "carre-29": "iphone.format.carre-29",
   "carre-30": "iphone.format.carre-30",
   "portrait-a4": "iphone.format.portrait-a4",
   "paysage-a4": "iphone.format.paysage-a4",
+  "portrait-lettre": "iphone.format.portrait-lettre",
+  "paysage-lettre": "iphone.format.paysage-lettre",
+  "portrait-a5": "iphone.format.portrait-a5",
+  "paysage-a5": "iphone.format.paysage-a5",
   "portrait-20x25": "iphone.format.portrait-20x25",
 };
 
@@ -155,9 +160,14 @@ export function noteDuTheme(id: string | null): string | null {
 /** Le nom d'un format depuis la taille que l'album garde. */
 const FORMATS_PAR_TAILLE: Record<string, string> = {
   "210x210": "carre-21",
+  "294x294": "carre-29",
   "300x300": "carre-30",
   "210x297": "portrait-a4",
   "297x210": "paysage-a4",
+  "216x280": "portrait-lettre",
+  "280x216": "paysage-lettre",
+  "148x210": "portrait-a5",
+  "210x148": "paysage-a5",
   "203x254": "portrait-20x25",
 };
 

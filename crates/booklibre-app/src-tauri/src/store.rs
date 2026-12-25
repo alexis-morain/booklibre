@@ -9,16 +9,16 @@
 /// Les commandes du parcours Commander, de la préparation au suivi.
 const COMMANDER: &[&str] = &[
     "preparer_pour_commande",
-    "montrer_dossier_prepare",
-    "relais_pays",
+    "relais_livres",
+    "relais_prix",
+    "verifier_dos",
     "relais_attente",
     "relais_creer",
     "relais_envoyer",
     "ouvrir_paiement",
-    "relais_niveau",
-    "relais_oublier",
+    "relais_abandonner",
+    "relais_retirer",
     "relais_relire",
-    "relais_annuler",
 ];
 
 const HORS_STORE: &str = r#"#[cfg(not(feature = "mas"))]"#;
@@ -93,26 +93,9 @@ fn le_handler_de_l_edition_app_store_porte_commander() {
     }
 }
 
-/// Les tarifs restent hors du Store (C59) : la question « Comment
-/// l'imprimer ? » et l'appel au Worker n'y existent pas, et `mas.sh` refuse
-/// un binaire qui porte son adresse.
-#[test]
-fn les_tarifs_restent_hors_de_l_edition_app_store() {
-    let lignes = source();
-    for nom in ["tarifs_offerts", "tarifs_lire"] {
-        let i = definition(&lignes, nom);
-        assert!(
-            corps(&lignes, i)
-                .iter()
-                .any(|l| l.trim() == r#"#[cfg(feature = "mas")]"#),
-            "{nom} doit rester muet dans l'édition App Store"
-        );
-    }
-}
-
 /// Le manifeste de confidentialité du Store dit ce que Commander collecte, et
-/// ce que dira l'étiquette d'App Store Connect : six types, liés à
-/// l'identité, aucun pistage, et pas le paiement (saisi chez Stripe).
+/// ce que dira l'étiquette d'App Store Connect : sept types, liés à
+/// l'identité, aucun pistage, et pas le paiement (saisi chez Peecho).
 #[test]
 fn le_manifeste_de_confidentialite_declare_commander() {
     // git rend le fichier en CRLF sur Windows : on compare des contenus.
@@ -124,6 +107,7 @@ fn le_manifeste_de_confidentialite_declare_commander() {
         "PhysicalAddress",
         "PhotosorVideos",
         "PurchaseHistory",
+        "OtherUserContent",
     ] {
         let cle = format!("<string>NSPrivacyCollectedDataType{t}</string>");
         assert_eq!(m.matches(&cle).count(), 1, "{t}");
@@ -131,12 +115,12 @@ fn le_manifeste_de_confidentialite_declare_commander() {
     assert_eq!(
         m.matches("<key>NSPrivacyCollectedDataTypeLinked</key>\n      <true/>")
             .count(),
-        6
+        7
     );
     assert_eq!(
         m.matches("<key>NSPrivacyCollectedDataTypeTracking</key>\n      <false/>")
             .count(),
-        6
+        7
     );
     assert!(m.contains("<key>NSPrivacyTracking</key>\n  <false/>"));
     assert!(!m.contains("NSPrivacyCollectedDataTypePaymentInfo"));

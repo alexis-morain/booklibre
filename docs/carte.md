@@ -1,0 +1,189 @@
+Extrait du CLAUDE.md le 2026-12-24. Chemins relatifs à la racine du projet.
+
+# La carte
+
+**La carte (P-s4, `core::carte`), sans objet dans la scène.** `carte::dessiner(&voyage, plage)`
+rend un `Dessin` (viewbox en mm, plus grand côté `COTE_MM` = 180, y vers le bas) : des **calques**
+(`Terre`, `Lacs`, `Rivieres`, `Frontieres`, `Cotes`, `Trace`, `Vol`), chacun avec son `Style`
+(remplir, ou tracer : épaisseur et pointillé en mm à cette taille) et des chemins qui **sont**
+ceux des ornements (`ornement::Chemin`, droites seulement), plus les repères des étapes. P-s5 le
+pose ; rien ici n'est dans la scène, le schéma ou le PDF. **Le fond est Natural Earth**
+(domaine public), compilé par `scripts/carte.sh compiler` (`carte/compilation.rs`, lecteur de
+`.shp` écrit à la main, `example carte_compiler`) en **un seul actif de 5,07 Mo**
+(`assets/carte/carte.bin`, format dans `carte/actif.rs`, provenance et empreinte dans
+`assets/carte/SOURCE.md`, relue par un test). `scripts/carte.sh verifier` le recompile et compare
+à l'octet ; `check.sh` le lance quand Natural Earth est là (hors dépôt, 40 Mo) et dit qu'il saute
+sinon. Simplifié par Douglas-Peucker : 0,01° pour le 1:50m, **0,001° (110 m) pour le 1:10m** (0,2 mm
+à 100 km de large). Les frontières sont les arêtes que **deux pays se partagent**, reliées en
+chaînes puis simplifiées une fois (deux voisins ne se contredisent pas) ; les arêtes posées sur
+l'antiméridien ou un pôle sont des coupures du fichier, jamais un trait. Les villes n'y sont pas
+(une carte de voyage n'écrit aucun nom ; celle des photos écrit ceux de GeoNames, C-s2).
+
+**Ce que `dessiner` décide.** Le centre est la *longitude médiane circulaire* des étapes ; la
+couture du monde est à son antipode, et `geometrie::decouper_fuseau` coupe tout ce qu'elle traverse
+(polygones bruts en `[-180, 180]`, tracés déroulés) et le ramène de chaque côté. **La coupe d'un
+polygone est subdivisée** (un point par degré) : la couture est une courbe dans Equal Earth, et la
+corde entre deux intersections mangeait 3,7 mm de terre (vu sur le voyage réel). Le niveau suit la
+diagonale des points : moins de 60 km, ville (Mercator, 1:10m) ; moins de 2 500 km, région
+(équirectangulaire, cos de la latitude du milieu, 1:10m) ; au-delà, monde (Equal Earth, 1:50m).
+L'emprise est la boîte des étapes et du tracé plus 10 %, au moins 30 km (au-delà le 1:10m ne sait plus
+rien dessiner), au plus 2,1 : 1 ; **tout est rogné à ses bords**. Le tracé : les trajets de la source
+dont les deux bouts sont dans la plage, avec leur mode (`flight` : arc de grand cercle, pointillé) ;
+sans mode, la **vitesse** (au-delà de 250 km/h, un vol) ; sans aucun trajet, la trace du tracker
+sur la fenêtre de la plage, coupée aux sauts de vitesse ; sans trace, la suite des étapes. Douglas-Peucker
+à 0,2 mm, au plus 500 sommets (la tolérance grandit jusqu'à y tenir). **Une empreinte se lit sur
+une grille** : chaque coordonnée est arrondie au micromètre avant toute simplification, parce que
+`sin`, `ln` et `atan2` ne rendent pas le même dernier bit sur les trois systèmes ; les empreintes
+d'or de `carte/tests.rs` (monde, pays, ville) en dépendent. Le voyage réel entier se dessine en
+16 ms. Rendu pour les yeux : `BOOKLIBRE_CARTE_RENDU=<dossier> cargo test -p booklibre-core --lib
+carte:: -- --include-ignored le_rendu_des_cas` (SVG, `rsvg-convert` pour les PNG ; `qlmanage`
+rogne). Sur ce Mac, la licence Xcode n'est pas signée : `DEVELOPER_DIR=/Library/Developer/CommandLineTools`
+suffit à lier.
+
+**La carte dans l'album (P-s5).** `Contenu::Carte` (depuis C-s3b : `{ source, reglages }`, la source
+`Voyage { debut, fin }` aplatie, ci-dessous) : un objet libre de plus
+(boîte, angle, origine, rien d'autre ; `fin` exclue), **schéma 4**, migration 3 → 4 qui
+estampille (test sur le fichier entier). `Role::Carte` côté scène et miroir TS
+(`scene.ts`, `estLibre`) ; la parité compare la boîte, l'angle et l'identité (`parity.ts`
+lit désormais l'identité d'un ornement et d'une carte). **Un seul dessin** : `carte::dessiner`
+puis `Dessin::pour_le_rendu` (les repères deviennent un calque), lu par l'émetteur
+(`pdf::carte_op` : trait `S`, pointillé `d`, découpe `re W n`, terre en `B` avec contour de
+même encre, qui masque le filet des moitiés coupées ; `ornement_op` n'a pas bougé, PDF
+d'ornements identique à `main` à l'octet) et par l'écran (`--dump-cartes`, commande `cartes`,
+`/__dev/cartes`, `carte.ts` ; DOM `<svg>` et canvas `Path2D` sur la même chaîne). L'encre de
+chaque calque vit dans la table des palettes (`carte::palette`, C-s3a), nulle part ailleurs. Le PDF lit `voyage.json` à
+`album.root` seulement si une planche porte une carte ; sans voyage, une carte ne peint rien et
+n'échoue pas, le prévol dit `carte_vide` (avertissement). **Couture du monde** : au milieu du
+plus grand vide de longitudes **entre les étapes** (`centre_du_monde`), pas la médiane : sur un
+tour du monde les vols comblent tous les vides, donc le tracé ne compte pas ; un trajet qui
+traverse la couture est coupé et ramené. **Placement** (`voyage::composition::{plages_de_cartes,
+Flux::carte}`) : à la première composition, le voyage entier puis chaque séjour de trois étapes
+de suite dans un pays (plage contiguë, jamais celle du voyage entier) ; une carte est une page
+entière dans le flux du texte (sa voisine : le texte suivant ou les premières photos, jamais une
+page blanche) ; deux cartes devant la même étape se font face. `BuildOptions::cartes` :
+`ParDefaut` à la création, `Seulement(plages de l'album)` à la recomposition, qui ne remet
+donc jamais une carte supprimée, et une carte déplacée épingle sa planche. Pas d'édition du
+tracé, pas de bouton « ajouter une carte » en V1. Le colophon porte « Cartes réalisées avec
+Natural Earth » (`Faits::carte`). Tests de composition : un voyage de huit étapes, composé une
+fois (`OnceLock`), 31 s en debug sur un seul fil.
+
+**L'itinéraire et les épingles (C-s1, C-s2, `core::carte::{itineraire, epingles}`).** `carte::dessiner`
+ne prend plus un `Voyage` mais un `Itineraire` (lieux ordonnés : nom, lat/lon, photos, dates ;
+trajets avec mode ; trace facultative) : `Itineraire::depuis_voyage` est le comportement de P-s4
+(empreintes d'or de `carte/tests.rs` et PDF de cartes de voyage inchangés à l'octet ; le test
+local `dessiner(&Voyage, …)` n'est que cette conversion), `Itineraire::depuis_photos(&[PhotoSituee])`
+tire l'itinéraire des photos (`meta.taken` fiable + `meta.gps`, `PhotoSituee::de`). **Aucun schéma
+touché, rien sous `cfg(target_os)`** : portable pour iOS et la démo web. Depuis les photos : tri par
+date (puis position), **groupes chronologiques** de photos de la même ville GeoNames (une photo à
+plus de 30 km de toute ville reste sans nom et se groupe avec la voisine du temps tant que les
+deux tiennent à 30 km ; grand cercle, `places::distance_km` ne passe pas l'antiméridien), puis le
+cadrage ci-dessous **sur cette suite chronologique**, puis **la fusion (D7, 22/12) : un seul lieu par
+ville GeoNames**, quel nombre de passages, au **rang de sa première visite**, au **médoïde de toutes
+ses photos** (position GPS réelle, jamais une moyenne ; à égalité la plus ancienne). Les lieux sans
+nom se regroupent par proximité (`GRAPPE_KM` = 5 km, ancrés sur la première position de la
+grappe, dans l'ordre du temps : sous le millimètre sur une carte de région). **Les noms (D8)** viennent
+de `places::nearest_carte` sur `assets/cities1000.tsv` (GeoNames, CC BY 4.0, 162 603 lieux, 5,7 Mo,
+licence dans `assets/cities1000-LICENSE.md`), même rayon de 30 km, même règle de portée ; **les titres
+de chapitre gardent `cities5000` et `places::nearest`, inchangés** (aucune fiche ne bouge). **Le trait
+(D6)** : `Itineraire::relie` (vrai pour un voyage, **faux par défaut pour des photos**) ;
+`.relier(true)` relie les lieux dans l'ordre de première visite, une jambe par paire qui se suit
+(un lieu revisité n'ajoute rien : pas de gerbe), `trace::pieces` rend rien tant que `relie` est faux ;
+le réglage persistant vient avec C-s3. **Cadrage de Polarsteps** : on écarte l'aller et le retour (sur la suite chronologique, avant la fusion par ville). Un **saut** est un trajet de lieu
+à lieu à plus de 250 km/h **et d'au moins `SAUT_MIN_KM` = 200 km** (sans plancher, deux hameaux à
+60 km et dix minutes d'écart passaient pour des vols et mangeaient le séjour). L'aller va **jusqu'au
+dernier** saut dont tout ce qui précède tient dans 48 h du début (le premier ne suffit pas : la nuit
+du départ les photos de l'aéroport et du séjour se mêlent, deux horloges, une photo de la maison
+dans le dossier, et chaque aller-retour impossible est un saut de plus) ; le retour, symétrique,
+va jusqu'au **premier** saut dont tout ce qui suit tient dans 48 h de la fin. Un cadrage qui
+laisserait moins de deux lieux n'est pas appliqué. `Itineraire::vol_min_km` (200 pour les
+photos, 0 pour un voyage : sa règle de la vitesse seule ne bouge pas) interdit aussi à `trace` de
+dessiner en pointillé un trajet plus court (le pointillé se superposait au trait plein de la même
+jambe : les « crans en escalier » de la carte Mauritanie) ; sans photo située, ou avec un seul lieu, c'est
+`Err(Raison)` nommée. Les heures des photos (naïves) se lisent en UTC, ce qui ne fausse que la
+vitesse d'un saut. **Les épingles** : `Dessin::avec_epingles(itineraire, largeur_page_mm,
+&ReglagesEpingles, mesure)` pose un calque `Role::Epingles` (goutte, disque, disque numéroté ;
+6 mm, défaut ; `Forme`), des `Texte` (numéros, noms, encre de la palette) et
+`noms_tus`, **dans le dessin**, tout en mm de page puis ramené en mm de dessin (une épingle a une
+taille d'impression, la boîte se redimensionne). **Regroupement (D5)** : paire la plus proche
+d'abord (égalité : l'ordre du voyage) tant que deux épingles sont à moins d'un diamètre plus la
+marge (1 mm) ; position du groupe = médoïde de ses membres, nom = lieu aux plus de photos, « Nom · n »
+(en disque numéroté le disque montre n et le nom reste seul). **Noms** : glouton, les plus
+photographiés d'abord, droite/gauche/dessus/dessous, dans la carte et sans toucher ni nom ni
+épingle ; sans place le nom est tu et compté ; un lieu sans nom a son épingle et pas d'étiquette.
+**Un seul dessin** : `Dessin.epingles`/`textes`/`noms_tus` sont absents du JSON et de l'empreinte
+d'une carte de voyage ; le PDF les lit (`pdf::carte_textes_op`, face de l'album, corps à
+l'échelle de la boîte, tournés comme un bloc libre) et l'écran aussi (`carte.ts::TexteCarte`,
+`peindreCarte(…, police)`, `<text>` du DOM). Branché dans l'album par C-s3b (ci-dessous). Rendu pour
+les yeux (sans trait, plus une variante `-relie` en goutte à 180 mm) : `BOOKLIBRE_CARTE_PHOTOS=<dossier> cargo test -p booklibre-core --lib
+le_rendu_des_cartes_de_photos -- --include-ignored` (lit `~/Pictures/{booklibre-demo-japon,Mauritania
+2019,Corsica 2013}`, SVG et `chiffres.json` ; `rsvg-convert` pour les PNG, dont la police n'est pas
+celle qui mesure, donc un nom peut y frôler son épingle).
+
+**Palettes et réglages (C-s3a, `core::carte::{palette, reglages}`), sans schéma.** **Un seul chemin
+du rendu** : `carte::reglages::rendre(itineraire, plage, &ReglagesCarte, &Page)` (réglages appliqués,
+`dessiner_cadre`, épingles si `Itineraire::des_photos` sinon repères, puis `Dessin::peindre`), appelé par
+`carte::dessin_d_une_carte`, que lisent le PDF (`dessin_de_carte`) et l'écran (`dessins_de_l_album`), tous
+deux avec les réglages que porte `Contenu::Carte` (C-s3b). **Palettes**
+(`Palette` : `papier` défaut, `encre_noire`, `sepia`, `nuit`, `theme`) résolues en `Encres` (une encre par
+calque et par texte) : Papier est la carte d'avant au caractère près, sans fond (empreintes d'or et PDF
+inchangés) ; Nuit et Sépia posent une mer, `Role::Fond` (dernier de l'énumération : les codes des autres ne
+bougent pas), rectangle de la vue **en premier calque** ; Thème dérive de **`album.cover.fond`**
+(`carte::accent_de`, jamais `album.theme`), Papier sans couverture. Un nom tient 4,5:1 sur la terre et la
+mer, un numéro sur son épingle, une épingle 3:1 sur la terre (test sur les cinq palettes et les couvertures
+des thèmes livrés) ; une couleur d'épingle choisie garde un numéro lisible (`encre_lisible`). Les encres
+sont des `String` dans le dessin ; l'empreinte ne les lit pas, mais lit la mer. **`ReglagesCarte`** (serde,
+additif, `{}` par défaut) : `palette`, `forme`, `taille_mm` (6, bornée 2..20 au rendu), `couleur_epingle`,
+`noms`, `relier` (absent : l'itinéraire décide), `cadrage` (`{lat, lon, demi_km}` : centre et moitié du
+plus grand côté ; niveau par la diagonale ; rapport du cadrage automatique, la boîte ne change pas de forme ;
+une étape hors du cadre n'a pas de repère), `lieux` (identifiant → `{masque, nom}`). **Identifiant de lieu**
+(`Lieu::id`, CONTEXT.md) : `JP:Kyoto@35.02,135.75` (ville GeoNames), `@20.52,-13.05` (sans nom, première
+photo), `etape:<nom>@lat,lon` (voyage). Un lieu masqué sort du cadrage automatique ; les trajets d'un voyage
+qui le touchent partent avec lui, les autres sont renumérotés, sa trace reste. Écran : `carte.ts` n'a rien
+appris (le calque `fond` est un calque rempli de plus) ; parité tenue par
+`pdf::la_palette_du_dessin_est_celle_du_flux` et `carte.test.ts`. Planches pour les yeux :
+`BOOKLIBRE_CARTE_PALETTES=<dossier> cargo test -p booklibre-core --lib les_planches_des_palettes --
+--include-ignored` (une planche par palette sur les trois jeux, Thème à l'accent de Vacances).
+
+**La source et les réglages dans l'album (C-s3b), la page « Destinations » (C-s5).** `Contenu::Carte
+{ source: SourceCarte, reglages: ReglagesCarte }` : la source est **aplatie** (`#[serde(flatten)]`,
+`try_from`/`into` d'une `SourceBrute`) : une carte de voyage s'écrit `{"type":"carte","debut":0,"fin":3}`,
+**à l'octet comme avant**, une carte des photos `{"type":"carte","source":"photos"}` ; des réglages par
+défaut ne s'écrivent pas (`ReglagesCarte::est_defaut`) ; une source inconnue ou une carte de voyage sans
+plage est un refus serde nommé. `Contenu::{carte_de_voyage, carte_des_photos, plage_de_carte}`.
+**Schéma 8**, derrière l'album portable (7) : l'étape 7 → 8 est une estampille isolée
+(`build::etape_de_la_carte_des_photos`, `SCHEMA_DE_LA_CARTE_DES_PHOTOS`) ; un 6 passe par les deux étapes.
+**La carte des photos lit `album.root` en mémoire**, donc un album ouvert par `portable::lire` (ou reçu en
+valeur puis passé par `poser_racine_locale`) : le fichier ne le porte plus. Tenu par
+`un_6_et_un_7_s_ouvrent_en_8_et_leur_carte_des_photos_se_dessine` (projet déménagé compris). **Les sources d'un album se lisent une fois** (`carte::Sources::de` : `voyage.json` si une
+carte de voyage le demande, l'itinéraire des photos si une carte des photos le demande, l'accent de la
+couverture) puis `Sources::dessin(source, reglages, largeur_mm)` ; le PDF (`dessin_de_carte`, cache par
+source + réglages + largeur), l'écran (`dessins_de_l_album`, une `CarteDessinee` par source, réglages et
+largeur) et le prévol passent tous par là. **L'itinéraire des photos** (`carte::itineraire_des_photos`,
+`itineraire_de_l_album`) : les photos **placées** (`sources_placees`, ordre du livre, une fois chacune),
+`meta::read` sur le disque (EXIF ou `.json` de Takeout, que `meta` garde en cache pour le processus),
+`PhotoSituee::de`, `Itineraire::depuis_photos`, plage `0..lieux.len()`. **Le dessin se fait à la largeur
+réelle de la boîte** (`objet.w`, plus `COTE_MM`) : une épingle a une taille d'impression et le
+regroupement se décide en mm de page ; une carte de voyage n'a pas d'épingle, son dessin et son PDF n'ont
+pas bougé. **La scène** porte la source aplatie et les réglages (`Role::Carte { index, source, reglages }`,
+réglages absents par défaut : la fixture de scène n'a pas bougé) ; la parité compare la source et les
+réglages normalisés. **L'écran** (`carte.ts`) : `setCartes(CarteDessinee[])`, `carteDe(identité,
+largeurMm)` retrouve le dessin de la même source et des mêmes réglages (`cleSource`, `cleReglages`, qui
+lit un réglage écrit à sa valeur par défaut comme absent), à la largeur la plus proche. Le MCP
+(`read_album`) dit `source` (`voyage` et `steps`, ou `photos`). **Prévol** : `carte_vide` couvre la carte
+des photos sous deux phrases (`carte_vide.photos` : aucune photo placée datée et située ;
+`carte_vide.un_lieu` ; remède `carte_vide.situer`), toujours un avertissement.
+**La page « Destinations »** (`build::destinations`) : à la **première composition** (`Cartes::ParDefaut`)
+d'un album **sans voyage**, si les photos placées (métadonnées de la composition, `base`, depuis les
+photos comme depuis les fiches) donnent au moins deux lieux, une planche `vide` porte la carte des photos,
+**pleine page à droite**, gauche blanche, **juste après le faux-titre** (sans faux-titre, elle ouvre le
+livre et aucune planche vide ne s'ajoute devant). `Cartes::Seulement(Vec<(SourceCarte, ReglagesCarte)>)`
+à la recomposition (`recomposition::cartes_de_l_album`) : une carte supprimée ne revient pas, les
+réglages sont reposés (cartes de voyage comprises, `PageDeCarte::reglages`) ; une planche gardée qui porte
+déjà la carte des photos suffit. Un album avec `voyage.json` garde exactement son comportement. Le
+colophon : « Cartes réalisées avec Natural Earth. » dès qu'une carte est posée, puis « Noms de lieux :
+GeoNames, sous licence CC BY 4.0. » quand une carte des photos écrit des noms (`Faits::noms_de_lieux`,
+additif). Tests : `build::tests::{une_page_destinations_suit_le_faux_titre…, sans_faux_titre…,
+un_seul_lieu…, la_recomposition_ne_remet_pas…}` (photos Takeout synthétiques, Calvi et Ajaccio),
+`prevol::tests::carte_vide_nomme_ce_qui_manque_a_une_carte_des_photos`. **Reste à C-s4** : le panneau
+(palettes, épingles, liste des lieux, cadrage à la souris), le bouton « Ajouter une carte », le
+rechargement des dessins (`chargeCartes`) après un changement de réglage ou de taille de boîte.

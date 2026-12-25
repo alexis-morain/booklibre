@@ -387,6 +387,104 @@
      ]
     }
    ]
+  },
+  {
+   "template": "colophon",
+   "slots": [],
+   "text": "Colophon\n\n1875 photographies retenues sur 12480, prises du\n29 décembre 2013 au 2 janvier 2014.\nVillefranche-sur-Saône, Saint-Rémy-de-Provence,\nBagnères-de-Bigorre, Châteauneuf-du-Pape et Boulogne-Billancourt.\nPanasonic DMC-TZ10 / V-LUX 20 et iPhone 15 Pro Max.\n\nComposé le 28 décembre 2026 avec Booklibre 1.4.0.\n210 × 148 mm.\nCartes réalisées avec Natural Earth.\nNoms de lieux : GeoNames, sous licence CC BY 4.0."
+  },
+  {
+   "template": "colophon",
+   "slots": [],
+   "text": "ligne 1\nligne 2\nligne 3\nligne 4\nligne 5\nligne 6\nligne 7\nligne 8\nligne 9\nligne 10\nligne 11\nligne 12\nligne 13\nligne 14\nligne 15\nligne 16\nligne 17\nligne 18\nligne 19\nligne 20\nligne 21\nligne 22\nligne 23\nligne 24\nligne 25\nligne 26\nligne 27\nligne 28\nligne 29\nligne 30\nligne 31\nligne 32\nligne 33\nligne 34\nligne 35\nligne 36\nligne 37\nligne 38\nligne 39\nligne 40\nligne 41\nligne 42\nligne 43\nligne 44\nligne 45\nligne 46\nligne 47\nligne 48\nligne 49\nligne 50\nligne 51\nligne 52\nligne 53\nligne 54\nligne 55\nligne 56\nligne 57\nligne 58\nligne 59\nligne 60"
+  },
+  {
+   "template": "quad",
+   "slots": [
+    {
+     "src": "d.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Le port de Calvi au petit matin, quand les pêcheurs rentrent et que la citadelle est encore dans l'ombre, 27 octobre 2013"
+    },
+    {
+     "src": "e.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Le port de Calvi au petit matin, quand les pêcheurs rentrent et que la citadelle est encore dans l'ombre, 27 octobre 2013"
+    },
+    {
+     "src": "f.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Le port de Calvi au petit matin, quand les pêcheurs rentrent et que la citadelle est encore dans l'ombre, 27 octobre 2013"
+    },
+    {
+     "src": "g.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Le port de Calvi au petit matin, quand les pêcheurs rentrent et que la citadelle est encore dans l'ombre, 27 octobre 2013"
+    }
+   ]
+  },
+  {
+   "template": "g_v_1x1c_b8",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Calvi"
+    }
+   ],
+   "caption": "Calvi",
+   "fond_gauche": "#1A1A1A"
+  },
+  {
+   "template": "g_v_p_b8_verso",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Calvi"
+    }
+   ],
+   "fond_gauche": "#1A1A1A"
+  },
+  {
+   "template": "g_v_1x3q",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Calvi"
+    },
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "Le port de Calvi au petit matin, quand les pêcheurs rentrent et que la citadelle est encore dans l'ombre, 27 octobre 2013"
+    }
+   ],
+   "fond_gauche": "#1A1A1A"
   }
  ]
 }

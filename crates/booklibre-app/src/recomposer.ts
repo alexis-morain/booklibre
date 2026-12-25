@@ -16,8 +16,8 @@ const memeTaille = (a: { w: number; h: number }, b: { w: number; h: number }) =>
   a.w === b.w && a.h === b.h;
 
 /**
- * Les cinq formats imprimables, ceux de l'écran de création
- * (`commande::formats_imprimables`), plus le format de l'album quand il n'en
+ * Les formats imprimables, ceux de l'écran de création
+ * (`printer::formats_imprimables`), plus le format de l'album quand il n'en
  * est pas : un album en 28 × 21 ou en taille libre le garde, coché, et
  * recomposer sans y toucher le garde. Le courant est rendu par son nom.
  */

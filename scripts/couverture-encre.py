@@ -8,13 +8,13 @@ lit ses pixels.
 
 Un album synthétique : une photo bleue en première, une photo rouge dans le
 cadre de la quatrième, un texte de deux lignes sous elle. On exporte la
-feuille de Cloudprinter, on la rasterise à dix pixels par millimètre, et on
+feuille de Lulu, on la rasterise à dix pixels par millimètre, et on
 vérifie :
 
 - que la première est encrée (la photo y est) ;
 - que l'encre rouge tombe dans le cadre de la quatrième, à un demi-millimètre ;
 - que le texte de la quatrième est imprimé, sous le cadre, dans la page ;
-- que rien de la quatrième ne passe dans le mors ni le dos.
+- que rien de la quatrième ne passe dans le dos.
 
 Le cadre attendu est **calculé ici à la main**, depuis les cotes du dump et la
 règle de 1.2-d (boîte intérieure à 9 %, côté moyen = la moitié, en haut) :
@@ -40,7 +40,7 @@ args = [a for a in sys.argv[1:] if not a.startswith("--")]
 BIN = args[0] if args else "target/release/booklibre"
 AVEC_MUTANT = "--avec-mutant" in sys.argv
 FORMAT = "carre-21"
-PROFIL = "cloudprinter"
+PROFIL = "lulu"
 PLANCHES = 48  # une des épaisseurs que le dump porte pour chaque profil
 TOLERANCE_MM = 0.5
 PX_PAR_MM = 10
@@ -70,7 +70,7 @@ couv = next(c for c in geo["covers"] if c["profil"] == PROFIL and c["spreads"] =
 media_w, media_h = couv["sheet"]
 cotes = couv["profil_cotes"]
 (bx, bw), (fx, fw) = couv["panels"]
-by = cotes["bas"] + cotes["rempli"] + cotes["debord"]
+by = cotes["bas"]
 bh = trim["h"]
 
 # Le cadre, à la main : boîte intérieure, côté moitié de son plus petit côté,
@@ -147,7 +147,7 @@ def lire(im, attendu, nom):
                     f"le cadre de quatrième, bord {bord} : {mesure:.2f} mm contre {voulu:.2f}"
                 )
         if ex1 > bx + bw:
-            echecs.append(f"la photo de quatrième passe dans le mors : {ex1:.2f} > {bx + bw:.2f}")
+            echecs.append(f"la photo de quatrième passe dans le dos : {ex1:.2f} > {bx + bw:.2f}")
 
     # 3. Le texte est imprimé sous le cadre, dans la page.
     encre = [
@@ -166,12 +166,10 @@ def lire(im, attendu, nom):
     if hors:
         echecs.append(f"{len(hors)} pixels d'encre de quatrième au-dessus du texte, hors du cadre")
 
-    # 4. Rien de la quatrième dans le mors : entre le panneau et le dos, la
-    # feuille reste nue (la photo de première, elle, y entre par l'autre côté).
-    dos_x = bx + bw + cotes["mors"]
-    mors = [p for _, _, p in zone(bx + bw + 0.3, dos_x - 0.3, by, by + bh) if est_rouge(p) or est_encre(p)]
-    if mors:
-        echecs.append(f"{len(mors)} pixels d'encre de quatrième dans le mors")
+    # 4. Rien de la quatrième dans le dos : son rouge s'arrête au panneau.
+    dos = [p for _, _, p in zone(bx + bw + 0.3, fx - 0.3, by, by + bh) if est_rouge(p)]
+    if dos:
+        echecs.append(f"{len(dos)} pixels de quatrième dans le dos")
 
     for e in echecs:
         print(f"couverture-encre ({nom}) : {e}", file=sys.stderr)
@@ -208,7 +206,7 @@ with tempfile.TemporaryDirectory() as td:
         sys.exit(1)
     print(
         f"couverture-encre : première encrée, cadre de quatrième à {TOLERANCE_MM} mm, "
-        "texte sous lui, mors nu"
+        "texte sous lui, dos nu"
     )
     if AVEC_MUTANT:
         decale = {k: v + DECALAGE_MUTANT_MM for k, v in cadre.items()}

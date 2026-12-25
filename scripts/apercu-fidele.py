@@ -14,7 +14,7 @@ appliqué à l'un et pas à l'autre.
 L'aperçu est toujours en planches doubles : c'est ce que l'écran montre. Le
 tirage doit donc l'être aussi pour que la comparaison ait un sens, et il faut
 le rendre sous un profil qui relie des planches — `--profil lulu`, le seul qui
-en rende un intérieur sans couverture dedans. Sous `cloudprinter` ou `prodigi`
+en rende un intérieur sans couverture dedans. Sous `peecho` ou `prodigi`
 le tirage sort page par page (`core::imposition`) et les deux fichiers n'ont ni
 le même nombre de pages ni le même format ; le script le dit plutôt que de
 comparer des grilles qui ne se regardent pas.

@@ -5,7 +5,7 @@ Les tests Rust lisent le flux de contenu : ce qu'ils disent, c'est que
 l'opérateur est là, au bon rang, aux bonnes bornes. Ils ne disent pas ce que
 voit le lecteur. Cette sonde fait les deux dernières mesures :
 
-  1. **le fichier** passe PDF/A-2b (veraPDF) et le prévol Cloudprinter ne
+  1. **le fichier** passe PDF/A-2b (veraPDF) et le prévol Peecho ne
      gagne aucun défaut à cause d'un fond de page (le même album sans fond sert
      de témoin) ;
   2. **le raster** : sur une planche à gauche noire, à droite crème, l'aplat
@@ -200,7 +200,7 @@ with tempfile.TemporaryDirectory() as td:
     def regles(contenu, nom):
         dossier = poser(td, nom, contenu)
         r = subprocess.run(
-            [BIN, "--prevol", "--profil", "cloudprinter", "-o", dossier],
+            [BIN, "--prevol", "--profil", "peecho", "-o", dossier],
             capture_output=True,
             text=True,
         )
@@ -214,7 +214,7 @@ with tempfile.TemporaryDirectory() as td:
     r_avec, r_sans = regles(avec, "prevol-avec"), regles(sans, "prevol-sans")
     verifier(
         r_avec == r_sans,
-        "le prévol Cloudprinter ne gagne aucun défaut à cause du fond"
+        "le prévol Peecho ne gagne aucun défaut à cause du fond"
         + ("" if r_avec == r_sans else f" : {r_avec} contre {r_sans}"),
     )
 
