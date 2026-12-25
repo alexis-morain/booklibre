@@ -7345,6 +7345,10 @@ html.iphone {
   /* Les boutons portent 12 px : leur texte tombe sur la marge. */
   padding: var(--sur-haut) calc(var(--marge-d) - 12px) 0 calc(var(--marge-g) - 12px);
 }
+/* Un titre sans retour à côté garde la hauteur de la barre. */
+.iphone-nav:has(.iphone-nav-titre) {
+  min-height: calc(44px + var(--sur-haut));
+}
 .iphone-nav > * {
   grid-row: 1;
 }
@@ -7682,6 +7686,10 @@ html.iphone {
   gap: 16px;
   align-items: start;
   margin: 4px 0 20px;
+}
+.iphone-album-infos .iphone-secondaire + .iphone-secondaire,
+.iphone-album-infos .iphone-cta + .iphone-secondaire {
+  margin-top: 10px;
 }
 .iphone-couverture .iphone-couv {
   width: 100%;
@@ -8458,16 +8466,6 @@ html.iphone {
 }
 
 /* La retouche au doigt (i4b, maquettes 4a à 4e et 6b) ---------------------- */
-.iphone-second {
-  width: 100%;
-  min-height: 44px;
-  margin-top: 8px;
-  padding: 8px 16px;
-  border: 1px solid var(--field-border);
-  border-radius: var(--r-ctl);
-  color: var(--ink);
-  font-weight: 600;
-}
 .liseuse-haut > .liseuse-retoucher {
   justify-self: end;
 }
@@ -9190,4 +9188,246 @@ html.iphone {
   .iphone-reserve {
     grid-template-columns: 1fr;
   }
+}
+
+/* L'export du PDF sur iPhone (i5). */
+.iphone-export-defaut {
+  display: flex;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 12px 16px 4px;
+  border-radius: var(--r-panel);
+  background: var(--qual);
+  color: var(--qual-ink);
+}
+.iphone-export-defaut > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.iphone-export-defaut p {
+  margin: 4px 0 0;
+}
+.iphone-export-vignette {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+}
+.iphone-export-vignette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.iphone-export-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+.iphone-export-gestes .iphone-lien {
+  padding-inline: 0;
+  color: inherit;
+  text-decoration: underline;
+}
+.iphone-export-retiree {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.iphone-export-coche {
+  display: flex;
+  gap: 12px;
+  min-height: 44px;
+  margin: 16px 0;
+}
+.iphone-export-coche input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+.iphone-export-remarques summary {
+  min-height: 44px;
+  align-content: center;
+}
+.iphone-export-remarques ul {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+.iphone-export-detail {
+  overflow-wrap: anywhere;
+}
+.iphone-export-faits {
+  margin: 16px 0;
+}
+.iphone-export-faits > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 12px 0;
+}
+.iphone-export-faits > div + div {
+  border-top: 1px solid var(--line);
+}
+.iphone-export-faits dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Commander sur iPhone (i6). */
+.iphone-commande-pays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 52px;
+  border-block: 1px solid var(--line);
+}
+.iphone-commande-pays select {
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.iphone-commande-livre {
+  margin: 0;
+}
+.iphone-reliure {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 0;
+}
+.iphone-reliure + .iphone-reliure {
+  border-top: 1px solid var(--line);
+}
+.iphone-reliure input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+.iphone-reliure:has(:checked) .iphone-reliure-nom {
+  font-weight: 600;
+}
+.iphone-commande-prix {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: var(--r-panel);
+  background: var(--wash);
+}
+.iphone-commande-prix p {
+  margin: 0;
+}
+.iphone-commande-montant {
+  font-weight: 600;
+}
+.iphone-commande-dos {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0;
+}
+.iphone-commande-dos input {
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 1rem;
+}
+.iphone-commande-dos p {
+  margin: 0;
+}
+.iphone-commandes .commandes-gestes .link {
+  min-height: 44px;
+}
+.iphone-commandes .commandes-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+/* Le geste qui fait avancer la commande, à côté de celui qui l'arrête. */
+.iphone-commandes .commandes-gestes .link:first-child:not(:only-child) {
+  padding: 0 16px;
+  border-radius: var(--r-ctl);
+  background: var(--action);
+  color: var(--on-action);
+}
+.iphone-commandes + .iphone-doux {
+  margin-top: 16px;
+}
+
+/* La liste des commandes (8g) et le suivi (8c). */
+.iphone-cmd-liste ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.iphone-cmd-liste li {
+  border-bottom: 1px solid var(--line);
+}
+.iphone-cmd-ligne {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 0;
+  text-align: start;
+}
+.iphone-cmd-ligne svg {
+  flex: none;
+  color: var(--ink-muted);
+}
+.iphone-cmd-corps {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.iphone-cmd-nom {
+  font-weight: 600;
+}
+.iphone-cmd-date {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+}
+.iphone-cmd-liste + .iphone-doux {
+  margin-top: 16px;
+}
+/* Debout, la frise descend : un jalon par ligne, le trait entre les points. */
+.iphone-suivi .jalons {
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin: 12px 0;
+}
+.iphone-suivi .jalon {
+  grid-template-columns: auto 1fr;
+  justify-items: start;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+}
+.iphone-suivi .jalon::before {
+  top: auto;
+  bottom: 50%;
+  left: 9px;
+  right: auto;
+  width: 2px;
+  height: calc(100% + 16px);
+}
+.iphone-suivi .jalon:not(.atteint) .jalon-point {
+  border-color: var(--field-border);
+}
+
+/* Un appui un peu long sur un bouton sélectionnait son texte au lieu d'agir. */
+.iphone-ecran button,
+.iphone-suppr button {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }

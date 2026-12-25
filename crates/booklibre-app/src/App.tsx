@@ -210,6 +210,10 @@ import { carnetAVenir, changerDeTheme, densiteChange, themeDe, type Theme } from
 import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
+import { ExportIphone } from "./ExportIphone";
+import { CommanderIphone } from "./CommanderIphone";
+import { relireCommande, retenirCommande } from "./commande-iphone";
+import { relireExport, retenirExport } from "./export-iphone";
 import { IphoneAccueil, IphoneAlbum, type Reprise } from "./IphoneView";
 import { RetoucheView } from "./RetoucheView";
 import {
@@ -384,6 +388,10 @@ export default function App() {
    *  l'on vient, `null` pour la fiche de l'album. */
   const [retouche, setRetouche] = useState<{ endroit: Endroit; depuis: Lieu | null } | null>(null);
   const retoucheAReprendre = useRef(surIphone ? relireRetouche() : null);
+  /** L'écran d'export de l'iPhone, sous le feuilletage qu'il ouvre. */
+  const [exportIphone, setExportIphone] = useState(false);
+  /** Son écran Commander, de même. */
+  const [commandeIphone, setCommandeIphone] = useState(false);
   /** Ce qu'une page rechargée par iOS lisait, jusqu'à ce que ce soit rouvert. */
   const aReprendre = useRef(surIphone && !relireChoix() ? relireLecture() : null);
   const reprisePartie = useRef(false);
@@ -2492,6 +2500,8 @@ export default function App() {
     const l = aReprendre.current;
     aReprendre.current = null;
     setReouvre(false);
+    setExportIphone(l?.album === opened.dir && relireExport()?.album === opened.dir);
+    setCommandeIphone(l?.album === opened.dir && relireCommande()?.album === opened.dir);
     const r = retoucheAReprendre.current;
     retoucheAReprendre.current = null;
     if (r && r.album === opened.dir) {
@@ -3182,10 +3192,10 @@ export default function App() {
         {error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
       </>
     );
-    const retoucher = (planche: number, depuis: Lieu | null) => {
+    const retoucher = (planche: number, depuis: Lieu | null, cell: number | null = null) => {
       const endroit = endroitValide(album, {
         planche,
-        cell: null,
+        cell,
         outil: planche === COUVERTURE_LUE.planche ? "couverture" : null,
       });
       retenirLecture({ album: dir, lieu: null });
@@ -3248,6 +3258,38 @@ export default function App() {
         />
       );
     }
+    const sortie = {
+      album,
+      dir,
+      erreur: panne,
+      ecrire,
+      onVoir: (planche: number | null) =>
+        void feuilleter(
+          planche === null
+            ? COUVERTURE_LUE
+            : { planche: planche - 1, cote: planche === 1 ? "droite" : "gauche" },
+          album,
+          dir,
+        ),
+      // L'écran reste demandé dessous : « OK » y ramène, et il contrôle à nouveau.
+      onRetoucher: (planche: number, cellule: number | null) => retoucher(planche - 1, null, cellule),
+      sansPhoto: (planche: number, cellule: number) => removePhoto(album, planche - 1, cellule),
+      appliquer: (suivant: Album) => apply(() => suivant),
+    };
+    if (commandeIphone) {
+      return <CommanderIphone {...sortie} onAlbum={() => setCommandeIphone(false)} />;
+    }
+    if (exportIphone) {
+      return (
+        <ExportIphone
+          {...sortie}
+          onAlbum={() => {
+            retenirExport(null);
+            setExportIphone(false);
+          }}
+        />
+      );
+    }
     return (
       <IphoneAlbum
         album={album}
@@ -3262,6 +3304,11 @@ export default function App() {
           retoucher(Math.max(0, avecPhoto), null);
         }}
         onCouverture={() => retoucher(COUVERTURE_LUE.planche, null)}
+        onExporter={() => setExportIphone(true)}
+        onCommander={() => {
+          retenirCommande({ album: dir });
+          setCommandeIphone(true);
+        }}
         onPlanche={(i) =>
           void feuilleter({ planche: i, cote: i === 0 ? "droite" : "gauche" }, album, dir)
         }
