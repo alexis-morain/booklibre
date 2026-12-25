@@ -241,23 +241,24 @@ export function groupesDefauts(defauts: Defaut[]): { refuses: Defaut[]; aVoir: D
 /** Les défauts qui disent la même chose de plusieurs planches, réunis à la
  *  place du premier : un thème qui date chaque photo répétait la même ligne à
  *  presque chaque planche. Même règle et même geste ; un défaut sans planche,
- *  ou d'une règle que la fenêtre ne connaît pas, garde sa ligne. */
+ *  d'une règle que la fenêtre ne connaît pas, ou qui ne touche qu'une planche,
+ *  garde sa ligne. */
 export function grouperParPhrase(defauts: Defaut[]): Defaut[][] {
-  const lignes: Defaut[][] = [];
   const parCle = new Map<string, Defaut[]>();
   for (const d of defauts) {
-    const cle = `${d.regle}|${d.phrase?.remede ?? ""}`;
-    const deja = parCle.get(cle);
-    if (deja) {
-      deja.push(d);
-      continue;
-    }
-    const ligne = [d];
-    lignes.push(ligne);
-    if (d.planche !== undefined && phraseSimple(d) !== null) parCle.set(cle, ligne);
+    if (d.planche === undefined || phraseSimple(d) === null) continue;
+    const cle = cleDePhrase(d);
+    parCle.set(cle, [...(parCle.get(cle) ?? []), d]);
   }
-  return lignes;
+  return defauts.flatMap((d) => {
+    const groupe = parCle.get(cleDePhrase(d));
+    if (!groupe?.includes(d) || new Set(groupe.map((x) => x.planche)).size < 2) return [[d]];
+    return groupe[0] === d ? [groupe] : [];
+  });
 }
+
+/** Le remède écrit remplace le code quand le moteur n'en donne pas. */
+const cleDePhrase = (d: Defaut): string => `${d.regle}|${d.phrase?.remede ?? d.remede}`;
 
 /** « a, b et c » dans la langue de l'écran. */
 function enumerer(mots: string[]): string {

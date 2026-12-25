@@ -736,36 +736,32 @@ function DefautLigne({ d, gestes }: { d: Defaut; gestes: Gestes }) {
 }
 
 /** Le même avertissement sur plusieurs planches : la phrase une fois, un
- *  bouton par planche, et sous « Détails » chaque phrase distincte du moteur. */
+ *  bouton par planche, et sous « Détails » la mesure de chacune. */
 function DefautsReunis({ defauts, onPlanche }: { defauts: Defaut[]; onPlanche: (planche: number) => void }) {
-  const planches = [...new Set(defauts.map((d) => d.planche!))];
-  const causes = [...new Set(defauts.map((d) => phraseDefaut(d, "cause")))];
+  const fois = new Map<number, number>();
+  for (const d of defauts) fois.set(d.planche!, (fois.get(d.planche!) ?? 0) + 1);
   return (
     <div className="envoi-defaut envoi-defaut-reunis">
-      <span className="envoi-defaut-ou">
-        {planches.length > 1
-          ? t("envoi.defaut.planches", { n: planches.length })
-          : t("envoi.defaut.planche", { n: planches[0] })}
-      </span>
+      <span className="envoi-defaut-ou">{t("envoi.defaut.planches", { n: fois.size })}</span>
       <span className="envoi-defaut-simple">{phraseSimple(defauts[0])}</span>
       <span className="envoi-defaut-sauts">
-        {planches.map((n) => (
+        {[...fois].map(([n, k]) => (
           <button
             key={n}
             type="button"
             className="envoi-defaut-saut"
-            aria-label={t("envoi.defaut.planche", { n })}
+            aria-label={k > 1 ? t("envoi.defaut.planche.fois", { n, k }) : t("envoi.defaut.planche", { n })}
             onClick={() => onPlanche(n)}
           >
-            {n}
+            {k > 1 ? `${n} × ${k}` : n}
           </button>
         ))}
       </span>
       <details className="envoi-defaut-details">
         <summary>{t("envoi.details")}</summary>
-        {causes.map((c) => (
-          <span key={c} className="envoi-defaut-cause">
-            {c}
+        {defauts.map((d, i) => (
+          <span key={i} className="envoi-defaut-cause">
+            {`${t("envoi.defaut.planche", { n: d.planche! })}${t("envoi.defaut.deux.points")}${phraseDefaut(d, "cause")}`}
           </span>
         ))}
         <span className="envoi-defaut-remede">{phraseDefaut(defauts[0], "remede")}</span>

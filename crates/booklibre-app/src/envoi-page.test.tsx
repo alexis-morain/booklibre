@@ -314,6 +314,29 @@ describe("des avertissements répétés", () => {
   }
 });
 
+describe("des avertissements réunis, sous « Détails »", () => {
+  const reduite = (planche: number, corps_pt: string): Defaut => ({
+    regle: "legende_reduite",
+    bloquant: false,
+    planche,
+    cause: `la légende est trop longue pour sa place : elle s'imprime en ${corps_pt} pt au lieu de 7`,
+    remede: "raccourcissez cette légende",
+    phrase: { cause: "legende_reduite", remede: "legende_reduite.raccourcir", valeurs: { corps_pt, nominal_pt: "7" } },
+  });
+
+  it("gardent la mesure de chaque planche, et disent celle qui est touchée deux fois", () => {
+    const html = rendu("fr", FRANCE, "pdf", "peecho", {
+      report: { ...REPORT, avertissements: 3, defauts: [reduite(3, "6.0"), reduite(9, "4.1"), reduite(9, "4.1")] },
+    });
+    const causes = [...html.matchAll(/class="envoi-defaut-cause">([\s\S]*?)<\/span>/g)].map((m) => m[1]);
+    expect(causes).toHaveLength(3);
+    expect(causes[0]).toMatch(/^Planche 3.*6[.,]0/);
+    expect(causes[1]).toMatch(/^Planche 9.*4[.,]1/);
+    expect(html).toContain('aria-label="Planche 9, 2 fois"');
+    expect(visible(html)).toContain("9 × 2");
+  });
+});
+
 describe("Comment ça se passe", () => {
   // Signaler ouvre une issue GitHub publique : quelqu'un y citerait sa
   // commande. L'encadré n'y mène donc nulle part (A4, décision 10).

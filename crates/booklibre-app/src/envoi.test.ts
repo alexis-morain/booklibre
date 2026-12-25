@@ -362,6 +362,22 @@ describe("à vous de voir", () => {
     ]);
   });
 
+  it("ne réunit ni deux défauts d'une seule planche, ni deux remèdes écrits différents", () => {
+    const sur = (planche: number, remede: string, phrase?: string): Defaut => ({
+      regle: "legende_reduite",
+      bloquant: false,
+      planche,
+      cause: "",
+      remede,
+      phrase: phrase ? { cause: "legende_reduite", remede: phrase, valeurs: {} } : undefined,
+    });
+    const r = "legende_reduite.raccourcir";
+    expect(grouperParPhrase([sur(5, "a", r), sur(5, "a", r)]).map((l) => l.length)).toEqual([1, 1]);
+    expect(grouperParPhrase([sur(5, "a", r), sur(5, "a", r), sur(6, "a", r)]).map((l) => l.length)).toEqual([3]);
+    // Un moteur d'avant le champ `phrase` : le remède écrit fait foi.
+    expect(grouperParPhrase([sur(4, "a"), sur(7, "b"), sur(9, "a")]).map((l) => l.map((d) => d.planche))).toEqual([[4, 9], [7]]);
+  });
+
   const p = (fichier: "interieur" | "couverture", page: number): PageSousSeuil => ({ fichier, page, ppi: 180 });
 
   it("nomme les pages en clair, en français et en anglais", () => {
