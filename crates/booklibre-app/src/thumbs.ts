@@ -4,6 +4,7 @@
 
 import type { Reglage } from "./album";
 import { fetchThumb } from "./bridge";
+import { reduire } from "./petite";
 import { transfert } from "./reglage";
 
 // Sized for the sorting view: a couple of screens of grid cells plus the
@@ -53,8 +54,177 @@ function evict() {
   }
 }
 
+// ---- the phone's small thumbnails -------------------------------------------
+//
+// A cell of the phone's grid is 38 to 150 points wide. The cache holds one
+// size, 1600 px, some seven megabytes once decoded: three hundred of them on
+// one screen took the page past a gigabyte. The reduction happens in a worker,
+// in memory: neither the cache on disk nor the other views change.
+
+/** How many large images are ever decoded at the same time. */
+const DE_FRONT = 2;
+const PETITES_MAX = 1000;
+/** Past this, whoever holds a place gives it back: two silent images would
+ *  otherwise leave the whole grid empty. */
+const DELAI_MS = 10_000;
+
+const petites = new Map<string, string>();
+const petitesEnCours = new Map<string, Promise<string>>();
+/** Who waits for a turn, and how far from the screen it stands. */
+const file: { src: string; distance: () => number; tour: () => void; non: (e: Error) => void }[] = [];
+let enTrain = 0;
+/** Bumped when another album opens: a late image is then thrown away. */
+let generation = 0;
+
+let ouvrier: Worker | undefined;
+let numero = 0;
+const attendus = new Map<number, { oui: (b: Blob) => void; non: (e: Error) => void }>();
+
+/** The worker died or went silent: the photograph itself is not to blame. */
+class OuvrierPerdu extends Error {}
+
+/** Stops the worker and frees whoever waits for it; the next image starts
+ *  another one. */
+function arreterOuvrier() {
+  ouvrier?.terminate();
+  ouvrier = undefined;
+  const laisses = [...attendus.values()];
+  attendus.clear();
+  for (const a of laisses) a.non(new OuvrierPerdu("the thumbnail worker stopped"));
+}
+
+function avecDelai<T>(travail: Promise<T>, trop: () => void = () => {}): Promise<T> {
+  return new Promise<T>((oui, non) => {
+    const garde = setTimeout(() => {
+      non(new OuvrierPerdu("the thumbnail took too long"));
+      trop();
+    }, DELAI_MS);
+    travail.then(oui, non).finally(() => clearTimeout(garde));
+  });
+}
+
+/** The reduction, in a worker: nothing of it runs under the finger. */
+function reduireAilleurs(bytes: ArrayBuffer): Promise<Blob> {
+  if (!ouvrier) {
+    let w: Worker;
+    try {
+      w = new Worker(new URL("./petite.worker.ts", import.meta.url), { type: "module" });
+    } catch {
+      // No worker here: slower under the finger, but the cell is not empty.
+      return reduire(bytes);
+    }
+    w.onmessage = ({ data }: MessageEvent<{ id: number; blob?: Blob; erreur?: string }>) => {
+      const attendu = attendus.get(data.id);
+      attendus.delete(data.id);
+      if (data.blob) attendu?.oui(data.blob);
+      else attendu?.non(new Error(data.erreur ?? "empty thumbnail"));
+    };
+    w.onerror = () => {
+      if (ouvrier === w) arreterOuvrier();
+    };
+    ouvrier = w;
+  }
+  const w = ouvrier;
+  return new Promise((oui, non) => {
+    const id = numero++;
+    attendus.set(id, { oui, non });
+    w.postMessage({ id, bytes }, [bytes]);
+  });
+}
+
+/** One image, small. A lost worker gets a second chance with a new one: the
+ *  bytes left with the first, so they are read again. */
+async function lireEnPetit(src: string, perimee: () => void): Promise<Blob> {
+  for (let essai = 0; ; essai++) {
+    const bytes = await avecDelai(fetchThumb(src));
+    perimee();
+    try {
+      return await avecDelai(reduireAilleurs(bytes), arreterOuvrier);
+    } catch (e) {
+      perimee();
+      if (essai > 0 || !(e instanceof OuvrierPerdu)) throw e;
+    }
+  }
+}
+
+/** Nearest to the screen first, judged when a place frees up and not when
+ *  the image was asked for: the page has scrolled since. */
+function avancer() {
+  while (enTrain < DE_FRONT && file.length > 0) {
+    let choisi = 0;
+    let pres = Infinity;
+    file.forEach((f, i) => {
+      const d = f.distance();
+      if (d < pres) [choisi, pres] = [i, d];
+    });
+    enTrain++;
+    file.splice(choisi, 1)[0].tour();
+  }
+}
+
+export function cachedPetite(src: string): string | undefined {
+  return petites.get(src);
+}
+
+export function loadPetite(src: string, distance: () => number = () => 0): Promise<string> {
+  const hit = petites.get(src);
+  if (hit) return Promise.resolve(hit);
+  const inflight = petitesEnCours.get(src);
+  if (inflight) {
+    // Asked again by a cell that has just mounted: the nearest one counts.
+    const attend = file.find((f) => f.src === src);
+    if (attend) {
+      const avant = attend.distance;
+      attend.distance = () => Math.min(avant(), distance());
+    }
+    return inflight;
+  }
+
+  const nee = generation;
+  const perimee = () => {
+    if (nee !== generation) throw new Error("another album is open");
+  };
+  const job = new Promise<void>((tour, non) => {
+    file.push({ src, distance, tour, non });
+    // Every image of the screen asks in the same breath: wait for all of them.
+    queueMicrotask(avancer);
+  })
+    .then(async () => {
+      try {
+        const blob = await lireEnPetit(src, perimee);
+        perimee();
+        const url = URL.createObjectURL(blob);
+        petites.set(src, url);
+        if (petites.size > PETITES_MAX) {
+          const [vieille, son] = petites.entries().next().value!;
+          URL.revokeObjectURL(son);
+          petites.delete(vieille);
+        }
+        return url;
+      } finally {
+        // The place of a closed album was already given back.
+        if (nee === generation) {
+          enTrain--;
+          avancer();
+        }
+      }
+    })
+    .finally(() => {
+      if (petitesEnCours.get(src) === job) petitesEnCours.delete(src);
+    });
+  petitesEnCours.set(src, job);
+  return job;
+}
+
 /** Drop everything: called when another album is opened. */
 export function resetThumbs() {
+  generation++;
+  for (const url of petites.values()) URL.revokeObjectURL(url);
+  petites.clear();
+  petitesEnCours.clear();
+  enTrain = 0;
+  for (const f of file.splice(0)) f.non(new Error("another album is open"));
+  arreterOuvrier();
   for (const url of urls.values()) URL.revokeObjectURL(url);
   urls.clear();
   pending.clear();
