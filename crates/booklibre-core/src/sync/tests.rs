@@ -1102,12 +1102,12 @@ fn ce_qui_empeche_un_album_de_partir_se_nomme() {
     let (_, dir, photos, _) = album_ecrit("empeche");
     let (f, m) = (Faux::default(), connecte());
     let c = client(&f, &m);
-    modifier(&dir, "/ un titre");
+    let mut a: Album = crate::portable::lire(&dir).unwrap();
+    a.theme = Some("/Users/x/theme".into());
     assert_eq!(
-        c.mener(&dir, &suivi()).unwrap_err(),
-        Erreur::TexteRefuse("/ un titre".into())
+        enveloppe::preparer(&a).err(),
+        Some(Erreur::TexteRefuse("/Users/x/theme".into()))
     );
-    modifier(&dir, "Un titre");
     fs::remove_file(photos.join("b.jpg")).unwrap();
     assert_eq!(
         c.mener(&dir, &suivi()).unwrap_err(),
@@ -1178,6 +1178,56 @@ fn les_photos_de_l_enveloppe_sont_celles_que_l_album_cite() {
     // Citée par un réglage seul : personne ne la voit dans l'album.
     assert!(citees.remove("r.jpg"));
     assert_eq!(cles, citees);
+}
+
+/// La même liste que le serveur (`booklibre-sync`, `TEXTES_LIBRES`).
+#[test]
+fn le_texte_de_la_personne_n_est_pas_un_chemin() {
+    let (_, dir, _, _) = album_ecrit("texte-libre");
+    let a: Album = crate::portable::lire(&dir).unwrap();
+    for s in [
+        "/ un titre",
+        "\\o/",
+        "chez moi : /Users/camille",
+        "C:\\Photos",
+    ] {
+        let case = json!({ "src": "a.jpg", "focal": [0.5, 0.5], "caption": s, "mention": s });
+        let mut v = serde_json::to_value(&a).unwrap();
+        v["title"] = json!(s);
+        v["cover"] = json!({
+            "title": s, "subtitle": s, "back_text": s,
+            "photo": case, "back_photo": { "photo": case }
+        });
+        v["spreads"][0]["caption"] = json!(s);
+        v["spreads"][0]["text"] = json!(s);
+        v["spreads"][0]["slots"] = json!([case]);
+        v["spreads"][0]["objets"] = json!([
+            { "x": 0.0, "y": 0.0, "w": 9.0, "h": 9.0, "type": "texte", "texte": s, "taille_pt": 9.0 },
+            { "x": 0.0, "y": 0.0, "w": 9.0, "h": 9.0, "type": "carte", "source": "photos",
+              "reglages": { "lieux": { "3038789": { "nom": s } } } }
+        ]);
+        let b: Album = serde_json::from_value(v.clone()).unwrap();
+        let e = enveloppe::preparer(&b).map(|e| e.corps["album"].to_string());
+        assert_eq!(e.unwrap().matches(&json!(s).to_string()).count(), 14, "{s}");
+        for (ou, quoi) in [
+            ("/theme", json!(s)),
+            ("/spreads/0/fond_gauche", json!(s)),
+            ("/spreads/0/objets/0/couleur", json!(s)),
+            (
+                "/spreads/0/objets/1/reglages/lieux",
+                json!({ s: { "nom": "x" } }),
+            ),
+        ] {
+            let (parent, cle) = ou.rsplit_once('/').unwrap();
+            let mut v = v.clone();
+            v.pointer_mut(parent).unwrap()[cle] = quoi;
+            let b: Album = serde_json::from_value(v).unwrap();
+            assert!(
+                matches!(enveloppe::preparer(&b), Err(Erreur::TexteRefuse(t)) if t == s),
+                "{ou} {s}"
+            );
+        }
+    }
 }
 
 #[test]

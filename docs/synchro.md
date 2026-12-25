@@ -107,8 +107,10 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
 - La réserve (`curation.json`) et les fichiers de police ne voyagent pas. Les polices
   absentes reviennent dans `Recu.polices_absentes`.
 - Tout nom du serveur passe `confinement`, tous vérifiés avant le premier octet écrit.
-- Un texte qui ressemble à une adresse de fichier (`/Users/…`, ou commençant par `/`) fait
-  refuser l'album par le serveur. Le client le voit avant et le nomme (`TexteRefuse`).
+- Une valeur qui ressemble à une adresse de fichier (`/Users/…`, ou commençant par `/`) fait
+  refuser l'album par le serveur. Le client la voit avant et la nomme (`TexteRefuse`). Le
+  texte que la personne écrit n'est pas jugé : `LIBRES` ici, `TEXTES_LIBRES` au serveur, la
+  même liste. Un champ de texte neuf s'ajoute aux deux, le serveur déployé d'abord.
 
 ## À la charge de la coquille
 
