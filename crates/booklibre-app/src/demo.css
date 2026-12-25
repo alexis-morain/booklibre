@@ -14,7 +14,8 @@
   gap: 8px;
   padding: 4px 12px;
   font-size: var(--fs-12);
-  color: var(--ink-muted);
+  /* Le papier reste crème en thème sombre : l'encre du papier, pas celle de l'app. */
+  color: var(--paper-ink-soft);
   background: var(--paper);
   border-bottom: 1px solid rgb(var(--ink-rgb) / 0.08);
 }

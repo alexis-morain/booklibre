@@ -271,7 +271,7 @@ dependencies = [
 
 [[package]]
 name = "booklibre-app"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "anyhow",
  "booklibre-core",
@@ -289,7 +289,7 @@ dependencies = [
 
 [[package]]
 name = "booklibre-cli"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "anyhow",
  "booklibre-core",
@@ -299,7 +299,7 @@ dependencies = [
 
 [[package]]
 name = "booklibre-core"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -324,7 +324,7 @@ dependencies = [
 
 [[package]]
 name = "booklibre-mcp"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -338,7 +338,7 @@ dependencies = [
 
 [[package]]
 name = "booklibre-photos-ios"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "serde",
  "tauri",
