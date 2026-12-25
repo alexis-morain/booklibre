@@ -23,10 +23,14 @@ import { sceneOf } from "./scene";
 import { SceneCanvas } from "./SceneCanvas";
 import {
   aEcrire,
+  conclure,
   ecrireTexte,
   emprises,
+  faceImprimee,
   faireTenir,
+  imprimer,
   juger,
+  jugerSignes,
   lireTexte,
   nettoyer,
   placeDe,
@@ -34,6 +38,7 @@ import {
   retenirBrouillon,
   surPlusieursLignes,
   type Cible,
+  type Connus,
   type Face,
 } from "./textes";
 
@@ -93,32 +98,20 @@ export function TexteView({
   const champ = useRef<HTMLTextAreaElement>(null);
   // Ce que la police du livre ne sait pas écrire s'imprime « ? » : le moteur le
   // dit de chaque signe nouveau, et la place se mesure sur ce qu'il imprimera.
-  const [connus, setConnus] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [connus, setConnus] = useState<Connus>(() => new Map());
   useEffect(() => {
-    const essai = ecrireTexte(album, cible, texte);
-    // Le moteur ne juge que ce qui s'écrit : un signe que `nettoyer` retire
-    // reste à demander.
-    const ecrit = lireTexte(essai, cible);
-    const neufs = [...new Set(ecrit)].filter((c) => !connus.has(c));
-    if (neufs.length === 0) return;
     let vivant = true;
-    policeAbsents(essai).then(
-      (l) => vivant && setConnus((m) => new Map([...m, ...neufs.map((c) => [c, l.includes(c)] as const)])),
+    jugerSignes(album, cible, texte, connus, policeAbsents)?.then(
+      (c) => vivant && setConnus(c),
       () => {},
     );
     return () => {
       vivant = false;
     };
   }, [album, texte, connus]);
-  const imprime = useMemo(
-    () => (s: string) => [...s].map((c) => (connus.get(c) ? "?" : c)).join(""),
-    [connus],
-  );
   const absents = [...new Set(texte)].filter((c) => connus.get(c));
-  const face = useMemo((): Face => {
-    const f = faceDe(album, profil);
-    return { ...f, mesure: (s, mm, famille) => f.mesure(imprime(s), mm, famille) };
-  }, [album, profil, imprime]);
+  const nue = useMemo(() => faceDe(album, profil), [album, profil]);
+  const face = useMemo(() => faceImprimee(nue, connus), [nue, connus]);
   const v = useMemo(() => juger(album, cible, texte, face), [album, cible, texte, face]);
   const inchange = texte === depart;
   const vide = nettoyer(cible, texte) === "";
@@ -130,11 +123,38 @@ export function TexteView({
     setTexte(s);
     retenirBrouillon(cle, album, cible, s === depart ? null : s);
   };
-  const finir = () => {
-    if (!pret) return;
+  // Ce qu'un « OK » en attente du moteur doit retrouver : le même texte, sur un
+  // écran encore ouvert.
+  const enCours = useRef<string | null>(null);
+  enCours.current = texte;
+  useEffect(
+    () => () => {
+      enCours.current = null;
+    },
+    [],
+  );
+  const conclut = useRef(false);
+  const finir = async () => {
+    if (!pret || conclut.current) return;
+    if (inchange) {
+      retenirBrouillon(cle, album, cible, null);
+      onAnnuler();
+      return;
+    }
+    conclut.current = true;
+    const fin = await conclure(album, cible, texte, nue, connus, policeAbsents).catch(() => ({
+      connus,
+      ecrit: aEcrire(album, cible, texte, face),
+    }));
+    conclut.current = false;
+    if (enCours.current !== texte) return;
+    if (fin.ecrit === null) {
+      setConnus(fin.connus);
+      return;
+    }
+    enCours.current = null;
     retenirBrouillon(cle, album, cible, null);
-    if (inchange) onAnnuler();
-    else onEcrire(aEcrire(album, cible, texte, face));
+    onEcrire(fin.ecrit);
   };
 
   // Le clavier ne monte que si le champ prend le focus dans le geste même qui
@@ -155,8 +175,8 @@ export function TexteView({
 
   const vu = useDeferredValue(texte);
   const essai = useMemo(
-    () => ecrireTexte(album, cible, imprime(aEcrire(album, cible, vu, face))),
-    [album, cible, vu, face, imprime],
+    () => ecrireTexte(album, cible, imprimer(connus, aEcrire(album, cible, vu, face))),
+    [album, cible, vu, face, connus],
   );
   const mention =
     cible.quoi === "legende" ? album.spreads[cible.planche]?.slots[cible.cell]?.mention : undefined;

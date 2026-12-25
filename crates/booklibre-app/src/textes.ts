@@ -345,6 +345,56 @@ export function faireTenir(album: Album, c: Cible, brut: string, face: Face): st
   return (mot > 0 ? garde.slice(0, mot) : garde).trimEnd();
 }
 
+// ---- les signes que la police n'a pas ------------------------------------
+
+/** Chaque signe déjà jugé par le moteur, et s'il manque à la police. */
+export type Connus = ReadonlyMap<string, boolean>;
+
+/** Le texte tel qu'il s'imprime : un signe absent sort « ? ». */
+export const imprimer = (connus: Connus, s: string) =>
+  [...s].map((c) => (connus.get(c) ? "?" : c)).join("");
+
+/** La face qui mesure ce qui s'imprimera, et non ce qui est tapé. */
+export const faceImprimee = (face: Face, connus: Connus): Face => ({
+  ...face,
+  mesure: (s, mm, famille) => face.mesure(imprimer(connus, s), mm, famille),
+});
+
+/** Demande au moteur les signes pas encore jugés, ou rien s'il n'y en a pas.
+ *  Il ne juge que ce qui s'écrit : un signe que `nettoyer` retire reste à
+ *  demander. */
+export function jugerSignes(
+  album: Album,
+  c: Cible,
+  texte: string,
+  connus: Connus,
+  absents: (essai: Album) => Promise<string[]>,
+): Promise<Connus> | null {
+  const essai = ecrireTexte(album, c, texte);
+  const neufs = [...new Set(lireTexte(essai, c))].filter((s) => !connus.has(s));
+  if (neufs.length === 0) return null;
+  return absents(essai).then(
+    (l) => new Map([...connus, ...neufs.map((s) => [s, l.includes(s)] as const)]),
+  );
+}
+
+/** « OK » : ce qui s'écrit, une fois tous les signes jugés, ou rien si le texte
+ *  se révèle trop long. Un moteur muet ne retient pas la personne : le livre
+ *  rapetisserait la ligne, et le prévol le dirait. */
+export async function conclure(
+  album: Album,
+  c: Cible,
+  texte: string,
+  face: Face,
+  connus: Connus,
+  absents: (essai: Album) => Promise<string[]>,
+): Promise<{ connus: Connus; ecrit: string | null }> {
+  const juges = await (jugerSignes(album, c, texte, connus, absents) ?? connus);
+  const f = faceImprimee(face, juges);
+  const ecrit = aEcrire(album, c, texte, f);
+  return { connus: juges, ecrit: tient(album, c, ecrit, f) ? ecrit : null };
+}
+
 // ---- la frappe en cours --------------------------------------------------
 
 const CLE = "iphone.brouillon";

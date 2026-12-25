@@ -20,6 +20,7 @@ import { sceneOf } from "./scene";
 import {
   chapitrePossible,
   cibleDe,
+  conclure,
   ecrireTexte,
   faireTenir,
   juger,
@@ -315,4 +316,22 @@ it("un titre fait d'un signe invisible est vide", () => {
   const a = duo();
   expect(nettoyer({ quoi: "titre" }, "\u200B")).toBe("");
   expect(ecrireTexte(a, { quoi: "titre" }, " \u200B")).toBe(a);
+});
+
+describe("« OK » avant la réponse du moteur", () => {
+  // La face écrit un signe absent dix fois plus étroit que le « ? » imprimé.
+  const etroite: Face = { mesure: (s, mm) => [...s].reduce((n, c) => n + (c === "ж" ? 0.05 : 0.5), 0) * mm, sur: 5 };
+  const texte = "ж".repeat(400);
+  it("ne laisse pas passer un texte que ses signes absents rendent trop long", async () => {
+    expect(tient(duo(), legende, texte, etroite)).toBe(true);
+    const fin = await conclure(duo(), legende, texte, etroite, new Map(), async () => ["ж"]);
+    expect(fin.ecrit).toBeNull();
+    expect(fin.connus.get("ж")).toBe(true);
+  });
+  it("écrit les vrais signes quand ils tiennent, sans redemander ce qui est jugé", async () => {
+    const absents = vi.fn(async () => ["ж"]);
+    const un = await conclure(duo(), legende, "жж", etroite, new Map(), absents);
+    const deux = await conclure(duo(), legende, "жжж", etroite, un.connus, absents);
+    expect([un.ecrit, deux.ecrit, absents.mock.calls.length]).toEqual(["жж", "жжж", 1]);
+  });
 });
