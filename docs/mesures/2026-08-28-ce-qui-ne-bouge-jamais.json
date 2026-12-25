@@ -1,6 +1,6 @@
 {
   "quoi": "3.3 — ce qui ne bouge jamais : la reprise refuse de mentir a travers une bascule, et le prevol perd sa derniere copie de l'echange EXIF",
-  "comment": "trois jeux composes en carre-21 depuis les photos, binaire de 3.3-ce-qui-ne-bouge-jamais. Pour chaque jeu : --reprise avant et apres le changement de code (identite a l'octet exigee sur album non bascule), copie du dossier, --bascule paysage-28x21, --reprise sur la copie avant et apres le code. Prevol cloudprinter releve avant et apres le remplacement de l'echange (5..=8) par heic::oriente, diff a l'octet.",
+  "comment": "trois jeux composes en carre-21 depuis les photos, binaire de 3.3-ce-qui-ne-bouge-jamais. Pour chaque jeu : --reprise avant et apres le changement de code (identite a l'octet exigee sur album non bascule), copie du dossier, --bascule paysage-28x21, --reprise sur la copie avant et apres le code. Prevol de l'imprimeur d'alors releve avant et apres le remplacement de l'echange (5..=8) par heic::oriente, diff a l'octet.",
   "le_mensonge_mesure_puis_supprime": {
     "corse-2013": {
       "reprise_avant_bascule": { "pourcentage": 0.0, "verdict": "bon" },
@@ -64,7 +64,7 @@
     "et_la_note_d_une_phrase": "l'album est passé de carre-21 à paysage-28x21 depuis la proposition : les gabarits repliés par la bascule se comptent comme des mains, le verdict est retiré"
   },
   "prevol_sans_quatrieme_copie": {
-    "quoi": "original_dimensions lit heic::oriente au lieu de porter son propre echange (5..=8) ; --prevol --profil cloudprinter releve avant et apres, compare a l'octet",
+    "quoi": "original_dimensions lit heic::oriente au lieu de porter son propre echange (5..=8) ; --prevol --profil <imprimeur d'alors> releve avant et apres, compare a l'octet",
     "corse-2013": {
       "identique": true,
       "ok": false,

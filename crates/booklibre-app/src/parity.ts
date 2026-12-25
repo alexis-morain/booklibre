@@ -14,12 +14,13 @@ import { cleReglages, cleSource, SourceCarte } from "./carte";
 import {
   boiteDePage,
   captionAnchor,
-  CAPTION_SIZE_MM,
+  textePose,
+  corpsPremiere,
   coverSheet,
   surfacePhotoCouverture,
   cropWindow,
   gardeLayout,
-  PHOTO_CAPTION_SIZE_MM,
+  PT_MM as PT_MM_EXACT,
   Spread,
   spreadGeometry,
   SpreadGeometry,
@@ -37,6 +38,7 @@ export const PARITY_FORMATS = [
   "carre-30",
   "portrait-a4",
   "paysage-a4",
+  "portrait-a5",
   "240x180",
 ];
 
@@ -222,6 +224,26 @@ export function geometryProblems(dump: Dump, label: string): string[] {
     });
   }
 
+  // Le titre et le sous-titre de la première, réduits à leur place.
+  for (const [texte, pt, corps] of dump.premiere_samples) {
+    const large = (mm: number) => ([...texte].length * mm * 0.2) / PT_MM_EXACT;
+    const got = corpsPremiere(pt, dump.trim_mm.w, large) / PT_MM_EXACT;
+    if (!near(got, corps)) {
+      problems.push(`${label} première « ${texte} » : rust ${corps}, ts ${got}`);
+    }
+  }
+
+  // La pose d'une page de texte et du colophon : la montée et la réduction, rejouées sur les
+  // blocs du moteur.
+  for (const [colophon, dernier, large, x, y, echelle] of dump.pose_samples) {
+    const got = textePose(g, colophon, dernier, large);
+    if (!near(got.at.x, x) || !near(g.h - got.at.y, y) || !near(got.echelle, echelle)) {
+      problems.push(
+        `${label} pose ${colophon ? "colophon" : "texte"} ${dernier}×${large}: rust ${x}, ${y}, ${echelle}, ts ${JSON.stringify(got)}`,
+      );
+    }
+  }
+
   // Crop windows: the drag arithmetic is written twice, and a drift here
   // silently shifts every recadrage between the preview and the print.
   for (const c of dump.crop_windows ?? []) {
@@ -260,9 +282,6 @@ export function geometryProblems(dump: Dump, label: string): string[] {
       {
         dos: p.dos,
         bleed_mm: { haut: p.haut, bas: p.bas, exterieur: p.ext },
-        rempli_mm: p.rempli,
-        debord_mm: p.debord,
-        mors_mm: p.mors,
       },
     );
     const tag = `${label} couverture ${c.profil} ${c.spreads}pl`;
@@ -280,9 +299,6 @@ export function geometryProblems(dump: Dump, label: string): string[] {
       {
         dos: p.dos,
         bleed_mm: { haut: p.haut, bas: p.bas, exterieur: p.ext },
-        rempli_mm: p.rempli,
-        debord_mm: p.debord,
-        mors_mm: p.mors,
         fichiers: p.fichiers,
       },
     );
@@ -309,7 +325,7 @@ export function geometryProblems(dump: Dump, label: string): string[] {
 // the PDF. It declares no dimension of its own — every rectangle and anchor
 // it uses comes from the dump — so what can drift is an order, a role, a
 // reading rank or a line break. That is what the golden fixture pins, and
-// what this compares, object by object, on the six page shapes.
+// what this compares, object by object, on every page shape.
 
 /** One object as the engine serialises it: millimetres, origin bottom-left
  *  of the media box, type sizes in points. */
@@ -340,9 +356,9 @@ const NEAR_TEXTE_MM = 1e-4;
  *
  * **The measured ink is the one thing this cannot reproduce.** A width in
  * the embedded face needs the face, and Vitest runs without a document — so
- * both sides run the synthetic measure the half-title samples already use,
- * and the ink width is checked to be exactly what that measure returned,
- * rather than compared against a number obtained from a font file. The
+ * a caption is handed the width the engine read, because its place depends
+ * on it, and every other line runs the synthetic measure the half-title
+ * samples already use. The
  * browser hands `font.ts::measureMm` in its place, and the widths then are
  * the print's own.
  */
@@ -377,7 +393,17 @@ export function sceneProblems(
 
   scenes.forEach((attendu, i) => {
     const tag = `${label} planche ${i + 1}`;
-    const scene: Scene = sceneOf(spreads[i], g, mesureSynthetique);
+    // Une légende rapetisse selon la largeur que le moteur a lue dans la face :
+    // le port reçoit cette largeur, et doit en tirer la même place.
+    const largeurs = new Map(
+      attendu.objects
+        .filter((o) => ["photo_caption", "chapter_caption"].includes(o.role.role))
+        .map((o) => [o.role.text as string, o.rect.w / o.role.size_pt]),
+    );
+    const scene: Scene = sceneOf(spreads[i], g, (s, mm) => {
+      const parPoint = largeurs.get(s);
+      return parPoint === undefined ? mesureSynthetique(s, mm) : (parPoint * mm) / PT_MM;
+    });
     // Le fond de chaque page : lu de la même façon des deux côtés (`#rrggbb`
     // rangé en minuscules, une valeur illisible n'est pas un fond).
     for (const [quoi, moteur, port] of [
@@ -460,15 +486,9 @@ function objetProblems(
       if (got.role.role === "photo_caption") egal("case", want.role.cell, got.role.cell);
       egal("texte", want.role.text, got.role.text);
       ecart("ancre.x", want.role.at.x, got.role.at.x, NEAR_MM);
-      ecart("ancre.y", flipY(want.role.at.y), got.role.at.y, NEAR_MM);
-      const taille =
-        got.role.role === "photo_caption" ? PHOTO_CAPTION_SIZE_MM : CAPTION_SIZE_MM;
-      ecart(
-        "encre mesurée",
-        mesureSynthetique(got.role.text, taille),
-        got.rect.w,
-        NEAR_MM,
-      );
+      ecart("ancre.y", flipY(want.role.at.y), got.role.at.y, NEAR_TEXTE_MM);
+      ecart("corps", want.role.size_pt * PT_MM, got.role.sizeMm, NEAR_TEXTE_MM);
+      ecart("encre mesurée", want.rect.w, got.rect.w, NEAR_TEXTE_MM);
       break;
     }
     case "text": {

@@ -196,7 +196,7 @@ done
 "$PY" scripts/petit-dossier.py "$FICHES/corse-2013.json" .albums/check/petit-dossier
 
 # PDF → PNG : le rendu réel de chaque gabarit, rasterisé et vérifié case
-# par case sur les six formats. macOS seulement (sips) et Pillow requis ;
+# par case sur tous les formats. macOS seulement (sips) et Pillow requis ;
 # ailleurs le test passe son tour en le disant.
 if command -v sips >/dev/null && "$PY" -c "import PIL" 2>/dev/null; then
   "$PY" scripts/pdf-png.py
@@ -210,12 +210,12 @@ if command -v sips >/dev/null && "$PY" -c "import PIL" 2>/dev/null; then
   "$PY" -W ignore scripts/carnet-encre.py
   # L'encre de la feuille de couverture, pas seulement ses cotes : la
   # première encrée, la photo de quatrième dans son cadre, son texte sous
-  # elle, le mors nu. Le mutant tourne sur le même raster (1.2-d).
+  # elle, le dos nu. Le mutant tourne sur le même raster (1.2-d).
   "$PY" scripts/couverture-encre.py target/release/booklibre --avec-mutant
   # Le fond de page (F-s1), lu sur le papier : l'aplat couvre sa page fond
   # perdu compris et change au pli, l'encre par défaut d'un bloc et d'un
   # ornement posés sur du noir est claire, le fichier passe PDF/A-2b et le
-  # prévol Cloudprinter n'y gagne aucun défaut. Mutant dans la foulée.
+  # prévol Peecho n'y gagne aucun défaut. Mutant dans la foulée.
   "$PY" scripts/fond-de-page.py target/release/booklibre
 else
   echo "pdf-png : sauté (sips ou Pillow absent)"

@@ -1100,8 +1100,8 @@ pub fn compose_album(racines: &Racines, c: Composition) -> R {
         Erreur::argument(
             "format",
             format!(
-                "{e:#}. Known: carre-21, carre-30, portrait-20x25, portrait-a4, paysage-a4, \
-                 paysage-28x21, or WIDTHxHEIGHT in millimetres."
+                "{e:#}. Known: {}, or WIDTHxHEIGHT in millimetres.",
+                booklibre_core::format::names()
             ),
         )
     })?;

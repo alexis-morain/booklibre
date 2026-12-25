@@ -127,7 +127,7 @@
   "photos": 8,
   "planches": 7,
   "decodages_pleins": 0,
-  "cli": "scan: 8 images (0 HEIC skipped, 0 RAW skipped, 0 unknown skipped), done in 317 ms, audit 10 compteurs à zéro, prévol Cloudprinter zéro bloquant (l'avertissement du dos, seul)"
+  "cli": "scan: 8 images (0 HEIC skipped, 0 RAW skipped, 0 unknown skipped), done in 317 ms, audit 10 compteurs à zéro, prévol de l'imprimeur d'alors zéro bloquant (l'avertissement du dos, seul)"
  },
  "quels_pixels_vont_au_papier": {
   "quoi": "Décision 2 de la note du 03/09 vue dans le PDF : pdfimages -list sur album-print.pdf. Une largeur qu'un aperçu ne peut pas donner prouve le capteur.",

@@ -40,7 +40,7 @@
 # l'environnement, le .env de gestion ou la variable du dépôt GitHub) et refuse
 # de signer pour le Store sans lui. `BOOKLIBRE_RELAIS_SANDBOX=1 mas.sh build
 # --essai` branche le sandbox, pour rejouer le parcours sans payer ; jamais
-# avec une signature App Store. Les tarifs et l'aperçu partageable restent
+# avec une signature App Store. L'aperçu partageable reste
 # hors du Store, quel que soit le shell.
 #
 # Ce que `build` prouve sur ce qu'il vient de produire, au lieu de le supposer :
@@ -163,7 +163,7 @@ PY
   # Commander (C-s1, D8) : le relais de la release DMG. Une app qui part chez
   # Apple porte le relais réel et lui seul ; le sandbox n'est permis qu'à
   # l'essai local (`BOOKLIBRE_RELAIS_SANDBOX=1`, ad hoc), pour rejouer le
-  # parcours sans rien payer. Ni tarifs ni aperçu, dans aucun cas.
+  # parcours sans rien payer. L'aperçu, dans aucun cas.
   local relais="" sandbox=""
   if [ "${BOOKLIBRE_RELAIS_SANDBOX:-}" = "1" ]; then
     [ "$identite" = "-" ] || echouer "BOOKLIBRE_RELAIS_SANDBOX=1 : jamais dans une app signée pour le Store, seulement avec --essai"
@@ -192,7 +192,7 @@ PY
     cd "$APP_DIR"
     env -u APPLE_ID -u APPLE_PASSWORD -u APPLE_TEAM_ID -u APPLE_API_KEY -u APPLE_API_ISSUER \
       -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD \
-      -u BOOKLIBRE_RELAIS_REEL -u BOOKLIBRE_RELAIS_SANDBOX -u BOOKLIBRE_TARIFS_REEL -u BOOKLIBRE_APERCU_REEL \
+      -u BOOKLIBRE_RELAIS_REEL -u BOOKLIBRE_RELAIS_SANDBOX -u BOOKLIBRE_APERCU_REEL \
       ${branche[@]+"${branche[@]}"} \
       APPLE_SIGNING_IDENTITY="$identite" VITE_BOOKLIBRE_MAS=1 \
       npm run tauri build -- --target "$CIBLE" --bundles app \
@@ -224,11 +224,6 @@ prouver() {
   if grep -aqF "latest.json" "$binaire"; then echouer "le binaire porte encore le flux des versions"; fi
   if grep -aqF "${cle:0:40}" "$binaire"; then echouer "le binaire porte encore la clé de l'updater"; fi
   if grep -rqF "plugin:updater" "$APP_DIR/dist"; then echouer "le bundle web porte encore le plugin updater"; fi
-  # Les tarifs (1.1-f, C59) : ni l'adresse du Worker ni sa ressource. La
-  # version App Store n'appelle que le relais, pour Commander.
-  if grep -aqF "booklibre-tarifs" "$binaire" || grep -aqF "/v1/prices" "$binaire"; then
-    echouer "le binaire porte encore l'adresse des tarifs"
-  fi
   # Le lecteur du lien d'un voyage (P-s1, plan D2) : l'adresse de l'API d'un
   # service tiers dont les CGU interdisent le scraping, absente du Store
   # (règle 5.2.2). L'app ne l'appelle que derrière `cfg(not(feature = "mas"))`.

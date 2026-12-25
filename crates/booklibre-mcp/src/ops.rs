@@ -365,7 +365,7 @@ pub struct AddTextBlock {
     /// Rotation in degrees, counter-clockwise.
     pub angle: Option<f64>,
     /// Printer profile that says whether the left page of spread 1 is glued
-    /// (default cloudprinter, as the preflight).
+    /// (default peecho, as the preflight).
     pub printer: Option<String>,
 }
 
@@ -582,7 +582,7 @@ fn langue_de(album: &Album, code: Option<&str>) -> Result<booklibre_core::langue
     }
 }
 
-/// `pages_simples` du profil d'imprimeur (Cloudprinter par défaut, celui du
+/// `pages_simples` du profil d'imprimeur (Peecho par défaut, celui du
 /// prévol) : la page de gauche de la planche 1 y est collée dans la couverture.
 fn pages_simples(printer: Option<&str>) -> Result<bool, Erreur> {
     let id = printer.unwrap_or(booklibre_core::printer::PROFIL_DEFAUT);
@@ -908,7 +908,7 @@ fn fournisseur() -> &'static booklibre_core::printer::PrinterProfile {
 
 /// Le ppi effectif de chaque case de la planche `i` (de 0), arrondi vers le bas.
 pub fn ppi_des_cases(album: &Album, i: usize) -> Vec<Option<u32>> {
-    booklibre_core::prevol::ppi_des_cases(album, fournisseur(), i)
+    booklibre_core::prevol::ppi_des_cases(album, i)
         .into_iter()
         .map(|p| p.map(|v| v.floor().max(0.0) as u32))
         .collect()
@@ -973,7 +973,7 @@ fn ppi_par_photo(album: &Album, i: usize) -> std::collections::HashMap<String, u
 /// sous le seuil au même ppi ne se redit pas (`effective_ppi` le rappelle, en
 /// discret). Rien quand l'original n'est pas sur le disque.
 fn avertir_resolution(avant: &Album, album: &Album, i: usize, seule: Option<usize>) -> Vec<Value> {
-    let ppis = booklibre_core::prevol::ppi_des_cases(album, fournisseur(), i);
+    let ppis = booklibre_core::prevol::ppi_des_cases(album, i);
     let slots = &album.spreads[i].slots;
     let d_avant = if i < avant.spreads.len() {
         ppi_par_photo(avant, i)
@@ -1574,7 +1574,6 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
                 Some(booklibre_core::colophon::spread(
                     f,
                     album.trim_mm,
-                    booklibre_core::printer::GRAMMAGE_DEFAUT,
                     env!("CARGO_PKG_VERSION"),
                     langue,
                 ))

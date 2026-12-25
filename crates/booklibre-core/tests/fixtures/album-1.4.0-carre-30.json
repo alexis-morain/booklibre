@@ -1,0 +1,386 @@
+{
+  "version": 6,
+  "title": "Témoin 1.4.0",
+  "root": ".",
+  "trim_mm": {
+    "w": 300.0,
+    "h": 300.0
+  },
+  "bleed_mm": 3.0,
+  "spreads": [
+    {
+      "template": "vide",
+      "slots": []
+    },
+    {
+      "template": "duo_paysage",
+      "slots": [
+        {
+          "src": "001-Hozomon-with-visitors-under-their-umbrellas-a-rainy-day-in-Tokyo-Japan.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        },
+        {
+          "src": "003-Exterior-view-of-the-illuminated-facade-of-Maison-Herm-s-Ginza-Tokyo-J.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ],
+      "caption": "Tokyo, 7–8 juin 2019"
+    },
+    {
+      "template": "solo_paysage_verso",
+      "slots": [
+        {
+          "src": "004-Exterior-view-of-the-illuminated-facade-of-Maison-Herm-s-made-of-glass.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ]
+    },
+    {
+      "template": "solo_paysage",
+      "slots": [
+        {
+          "src": "006-Golden-gate-of-Ueno-T-sh-g-Shinto-shrine-Tokyo-Japan.jpg",
+          "focal": [
+            0.5,
+            0.46875
+          ]
+        }
+      ]
+    },
+    {
+      "template": "solo_verso",
+      "slots": [
+        {
+          "src": "002-Illuminated-wooden-shelf-with-many-glass-jars-containing-cookies-for-s.jpg",
+          "focal": [
+            0.22970760879412447,
+            0.44637977990217875
+          ]
+        }
+      ]
+    },
+    {
+      "template": "duo_paysage",
+      "slots": [
+        {
+          "src": "014-Interior-view-of-the-Buddhist-temple-Amidado-with-a-golden-statue-of-t.jpg",
+          "focal": [
+            0.4984374999999999,
+            0.46875
+          ]
+        },
+        {
+          "src": "008-Founder-s-Hall-gate-of-Higashi-Honganji-Temple-with-water-reflection-K.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ],
+      "caption": "Kyoto, 9 juin 2019"
+    },
+    {
+      "template": "solo_paysage_verso",
+      "slots": [
+        {
+          "src": "016-Portrait-photograph-of-a-walking-woman-wearing-a-red-yukata-with-an-oi.jpg",
+          "focal": [
+            0.48671875,
+            0.34613583138173304
+          ]
+        }
+      ]
+    },
+    {
+      "template": "solo_carre",
+      "slots": [
+        {
+          "src": "009-Multi-coloured-kukuri-zaru-talismans-at-Kongoji-Yasaka-Koshin-do-templ.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ]
+    },
+    {
+      "template": "solo_paysage",
+      "slots": [
+        {
+          "src": "018-Torii-path-with-lantern-at-Fushimi-Inari-Taisha-Shrine-Kyoto-Japan.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ],
+      "caption": "Arashiyama, 10 juin 2019"
+    },
+    {
+      "template": "quad",
+      "slots": [
+        {
+          "src": "017-Double-torii-path-at-Fushimi-Inari-Taisha-Shrine-Kyoto-Japan.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        },
+        {
+          "src": "019-Wooden-gate-in-Okochi-Sanso-Garden-Kyoto-Japan-2.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        },
+        {
+          "src": "026-Togetsu-kyo-bridge-at-dusk-Kyoto-Japan.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        },
+        {
+          "src": "028-Katsura-River-bank-with-pleasure-boat-and-illuminated-building-at-suns.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ]
+    },
+    {
+      "template": "duo_paysage",
+      "slots": [
+        {
+          "src": "021-Bamboo-Forest-Arashiyama-Kyoto-Japan.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        },
+        {
+          "src": "027-Katsura-River-bank-with-pleasure-boats-and-illuminated-building-at-sun.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ]
+    },
+    {
+      "template": "duo_portrait",
+      "slots": [
+        {
+          "src": "022-Bamboo-Grove-Arashiyama-Kyoto-Japan.jpg",
+          "focal": [
+            0.5,
+            0.44458333333333333
+          ]
+        },
+        {
+          "src": "031-Bottom-view-of-Kyoto-Tower-at-night-Japan.jpg",
+          "focal": [
+            0.5,
+            0.44458333333333333
+          ]
+        }
+      ]
+    },
+    {
+      "template": "solo_pano_verso",
+      "slots": [
+        {
+          "src": "024-Togetsu-ky-bridge-at-golden-hour-Kyoto-Japan-2.jpg",
+          "focal": [
+            0.5,
+            0.4444444444444444
+          ]
+        }
+      ]
+    },
+    {
+      "template": "duo_paysage",
+      "slots": [
+        {
+          "src": "032-Illuminated-white-and-purple-facade-of-the-office-building-Rohm-Semico.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        },
+        {
+          "src": "029-Togetsu-Caf-old-building-with-yellow-lights-at-sunset-on-the-river-ban.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ]
+    },
+    {
+      "template": "solo",
+      "slots": [
+        {
+          "src": "034-Stone-statue-of-the-Buddha-seated-with-moss-covered-stone-alms-bowl-in.jpg",
+          "focal": [
+            0.5023419203747073,
+            0.44458333333333333
+          ]
+        }
+      ],
+      "caption": "Kyoto, 11 juin 2019"
+    },
+    {
+      "template": "solo",
+      "slots": [
+        {
+          "src": "033-Water-reflection-of-Kinkaku-ji-Temple-side-view-a-cloudy-day-Kyoto-Jap.jpg",
+          "focal": [
+            0.5,
+            0.44458333333333333
+          ]
+        }
+      ]
+    },
+    {
+      "template": "solo_pano_verso",
+      "slots": [
+        {
+          "src": "036-Exterior-facade-of-Kannon-Hall-Buddhist-temple-with-Goshikimaku-Buddhi.jpg",
+          "focal": [
+            0.5,
+            0.4444444444444444
+          ]
+        }
+      ]
+    },
+    {
+      "template": "solo_pano",
+      "slots": [
+        {
+          "src": "037-Ninna-ji-s-Golden-Hall-front-view-of-the-Shingon-Buddhist-temple-Uky-k.jpg",
+          "focal": [
+            0.5,
+            0.4444444444444444
+          ]
+        }
+      ]
+    },
+    {
+      "template": "duo_paysage",
+      "slots": [
+        {
+          "src": "038-Dry-sand-Zen-garden-made-of-beige-stripes-a-sunny-day-at-Higashiyama-J.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        },
+        {
+          "src": "039-Sunlight-through-clouds-and-view-of-Ginkaku-ji-Temple-from-above-Kyoto.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ]
+    },
+    {
+      "template": "duo_paysage",
+      "slots": [
+        {
+          "src": "041-Pedestrian-road-with-pavements-and-paper-umbrellas-Higashiyama-ku-Kyot.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        },
+        {
+          "src": "043-White-paper-lanterns-hanging-in-Buden-Yasaka-Shrine-in-Kyoto-Japan.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ],
+      "caption": "12 juin 2019"
+    },
+    {
+      "template": "solo_paysage_verso",
+      "slots": [
+        {
+          "src": "044-Wooden-and-bamboo-facades-of-dwellings-with-sudare-in-a-cobbled-street.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ]
+    },
+    {
+      "template": "solo",
+      "slots": [
+        {
+          "src": "042-View-from-a-pedestrian-tunnel-with-bamboo-walls-and-symmetrical-center.jpg",
+          "focal": [
+            0.5,
+            0.44458333333333333
+          ]
+        }
+      ]
+    },
+    {
+      "template": "solo_paysage_verso",
+      "slots": [
+        {
+          "src": "046-Stone-bridge-leading-to-a-cemetery-surrounded-by-trees-in-the-compound.jpg",
+          "focal": [
+            0.5,
+            0.42
+          ]
+        }
+      ]
+    },
+    {
+      "template": "colophon",
+      "slots": [],
+      "text": "Colophon\n\n32 photographies retenues sur 46, prises du 7 au 12 juin 2019.\nTokyo, Kyoto et Arashiyama.\nCanon EOS 5D Mark IV.\n\nComposé le 23 décembre 2026 avec Booklibre 1.4.0.\n300 × 300 mm, papier 150 g/m²."
+    }
+  ],
+  "cover": {
+    "title": "Témoin 1.4.0",
+    "subtitle": "Du 7 au 12 juin 2019",
+    "photo": {
+      "src": "014-Interior-view-of-the-Buddhist-temple-Amidado-with-a-golden-statue-of-t.jpg",
+      "focal": [
+        0.4984374999999999,
+        0.36171875
+      ]
+    }
+  },
+  "colophon": {
+    "photos_retenues": 32,
+    "photos_scannees": 46,
+    "debut": "2019-06-07",
+    "fin": "2019-06-12",
+    "lieux": [
+      "Tokyo",
+      "Kyoto",
+      "Arashiyama"
+    ],
+    "appareils": [
+      "Canon EOS 5D Mark IV"
+    ],
+    "compose_le": "2026-12-23"
+  }
+}
