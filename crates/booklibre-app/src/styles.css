@@ -8684,6 +8684,201 @@ html.iphone {
   color: var(--link);
   font-weight: 600;
 }
+.iphone-outils.cinq {
+  grid-template-columns: repeat(5, 1fr);
+  padding-inline: 4px;
+}
+.iphone-outils.cinq button {
+  font-size: min(0.75rem, 3.4cqw);
+}
+/* Un ajout pris en main : son contour, et des prises autour de lui. */
+.iphone-calque {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.iphone-calque > * {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.iphone-calque-objet {
+  padding: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--link),
+    0 0 0 3px var(--paper);
+}
+/* À cette échelle, une ligne de texte est plus mince qu'un doigt. */
+.iphone-calque-objet::before,
+.iphone-retouche-objet::before {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - 44px) / 2));
+}
+.iphone-retouche-objet::before {
+  inset: min(0px, calc((100% - 32px) / 2));
+}
+.iphone-prise {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  color: var(--paper);
+}
+.iphone-prise::before {
+  content: "";
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--link);
+  box-shadow: 0 0 0 1px var(--link);
+}
+.iphone-prise svg {
+  grid-area: 1 / 1;
+  z-index: 1;
+}
+.iphone-calque.geste .iphone-prise {
+  opacity: 0;
+}
+.iphone-ecran .iphone-alerte-ajout {
+  margin: 0 0 12px;
+  color: var(--error);
+}
+.iphone-ajouts button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 60px;
+  font-weight: 600;
+}
+.iphone-ajouts svg {
+  flex: none;
+  color: var(--link);
+}
+.iphone-ajouts small {
+  font-weight: 400;
+}
+.iphone-dessins h3 {
+  margin: 4px 0 8px;
+  font-size: min(0.88rem, 24px);
+  font-weight: 600;
+}
+.iphone-dessins ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.iphone-dessins ul.ornement {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+}
+.iphone-dessins button {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 72px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  color: var(--ink);
+}
+.iphone-dessins svg {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.iphone-reglage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.iphone-feuille .iphone-reglage p {
+  margin: 0;
+}
+.iphone-reglage p .iphone-doux {
+  display: block;
+}
+.iphone-reglage > div,
+.iphone-pastilles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.iphone-reglage button {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 48px;
+  min-height: 44px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+  color: var(--ink);
+}
+.iphone-reglage button:disabled {
+  opacity: 0.35;
+}
+.iphone-reglage button[aria-pressed="true"] {
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 2px var(--link);
+}
+.iphone-reglage .large {
+  display: flex;
+  gap: 8px;
+  padding: 0 12px;
+  overflow-wrap: anywhere;
+}
+.iphone-reglage svg[width="12"] {
+  width: 20px;
+  height: 20px;
+}
+.iphone-pastilles {
+  gap: 4px;
+}
+.iphone-pastilles button {
+  min-width: 44px;
+}
+.iphone-pastilles span {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--field-border);
+}
+.iphone-polices .police-suggerees {
+  grid-template-columns: 1fr;
+}
+.iphone-polices .police-familles {
+  max-height: none;
+  overflow: visible;
+}
+.iphone-polices :is(.police-carte, .police-toutes, .police-face, .police-filtre input) {
+  min-height: 44px;
+}
+.iphone-polices :is(.police-carte-note, .police-note, .police-filtre-label, .police-famille-nom, .police-face-refus, .police-toutes, .police-titre) {
+  font-size: 0.88rem;
+}
+.iphone-polices :is(.police-carte-nom, .police-carte-specimen, .police-face, .police-filtre input) {
+  font-size: max(16px, 1rem);
+}
+.iphone-polices .police-face {
+  flex-wrap: wrap;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
 .iphone-ruban {
   display: flex;
   gap: 12px;

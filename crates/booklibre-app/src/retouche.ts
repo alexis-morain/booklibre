@@ -21,6 +21,12 @@ const SUR_LA_PLANCHE = [
   "chapitre",
   "page",
   "objets",
+  "ajouter",
+  "texteLibre",
+  "sticker",
+  "ornement",
+  "reglages",
+  "police",
 ] as const;
 
 /** La couverture se retouche comme une planche, avant la première. */
@@ -45,11 +51,17 @@ const SUR_PHOTO: readonly Outil[] = ["permuter", "recadrer", "remplacer", "legen
 export const surLaCouverture = (o: Outil | null): boolean =>
   (SUR_LA_COUVERTURE as readonly (Outil | null)[]).includes(o);
 
-/** Où en est la retouche : la planche, la photo choisie, l'outil ouvert. */
+/** Les outils qui n'ont de sens que sur un ajout choisi. */
+const SUR_OBJET: readonly Outil[] = ["reglages", "police"];
+
+/** Où en est la retouche : la planche, la photo ou l'ajout choisi, jamais les
+ *  deux, et l'outil ouvert. */
 export interface Endroit {
   planche: number;
   cell: number | null;
   outil: Outil | null;
+  /** Le rang d'un texte ou d'un dessin posé sur la planche. */
+  objet?: number;
 }
 
 /** Ramène un endroit à ce que l'album porte vraiment. Une annulation peut
@@ -59,8 +71,17 @@ export function endroitValide(album: Album, e: Endroit): Endroit {
   const planche = Math.max(0, Math.min(album.spreads.length - 1, e.planche));
   const n = album.spreads[planche]?.slots.length ?? 0;
   const cell = planche === e.planche && e.cell !== null && e.cell < n ? e.cell : null;
-  const outil = e.outil && cell === null && SUR_PHOTO.includes(e.outil) ? null : e.outil;
-  return { planche, cell, outil };
+  const pose = e.objet === undefined ? undefined : album.spreads[planche]?.objets?.[e.objet];
+  const tenu = planche === e.planche && cell === null && !!pose && pose.type !== "carte";
+  const perdu =
+    !!e.outil &&
+    ((cell === null && SUR_PHOTO.includes(e.outil)) ||
+      (!tenu && SUR_OBJET.includes(e.outil)) ||
+      (e.outil === "police" && pose?.type !== "texte") ||
+      // Un texte à réécrire qui n'est plus là n'en devient pas un neuf.
+      (e.outil === "texteLibre" && e.objet !== undefined && !(tenu && pose.type === "texte")));
+  const endroit: Endroit = { planche, cell, outil: perdu ? null : e.outil };
+  return tenu ? { ...endroit, objet: e.objet } : endroit;
 }
 
 const CLE = "iphone.retouche";
@@ -87,6 +108,7 @@ export function relireRetouche(): { album: string; endroit: Endroit } | null {
         planche: e.planche,
         cell: Number.isInteger(e.cell) && e.cell >= 0 ? e.cell : null,
         outil: OUTILS.includes(e.outil) ? e.outil : null,
+        ...(Number.isInteger(e.objet) && e.objet >= 0 ? { objet: e.objet } : {}),
       },
     };
   } catch {
@@ -115,7 +137,15 @@ export type Pas =
   | "quatrieme"
   | "photoPremiere"
   | "photoQuatrieme"
-  | "objets";
+  | "objets"
+  | "ajouterTexte"
+  | "ajouterSticker"
+  | "ajouterOrnement"
+  | "ecrireObjet"
+  | "deplacerObjet"
+  | "tournerObjet"
+  | "tailleObjet"
+  | "reglerObjet";
 
 export function nommerPas(album: Album, nom: Pas): Album {
   NOMS.set(album, nom);

@@ -10,6 +10,7 @@ import { Dump, setGeometrie } from "./geometrie";
 import {
   couperAuMilieu,
   endroitValide,
+  type Endroit,
   glisser,
   memeCadre,
   nomDuPas,
@@ -106,6 +107,35 @@ describe("la couverture", () => {
   });
 });
 
+describe("l'ajout choisi", () => {
+  const objets = [
+    { x: 0, y: 0, w: 9, h: 9, type: "texte", texte: "a", taille_pt: 12 },
+    { x: 0, y: 0, w: 9, h: 9, type: "carte" },
+    { x: 0, y: 0, w: 9, h: 9, type: "sticker", pack: "p", id: "i" },
+  ];
+  const a = { spreads: [{ slots: [{ src: "x" }], objets }, { slots: [] }] } as unknown as Album;
+  const la = (e: Partial<Endroit>) => endroitValide(a, { planche: 0, cell: null, outil: null, ...e });
+
+  it("se tient, sauf une carte et ce qui n'est plus là", () => {
+    expect(la({ objet: 0 }).objet).toBe(0);
+    expect(la({ objet: 1 })).not.toHaveProperty("objet");
+    expect(la({ objet: 7 })).not.toHaveProperty("objet");
+    expect(la({ planche: 9, objet: 0 })).not.toHaveProperty("objet");
+  });
+
+  it("ne se tient pas en même temps qu'une photo", () => {
+    expect(la({ cell: 0, objet: 0 })).toEqual({ planche: 0, cell: 0, outil: null });
+  });
+
+  it("ferme ses réglages quand il s'en va, et n'écrit pas un autre texte à sa place", () => {
+    expect(la({ objet: 7, outil: "reglages" }).outil).toBeNull();
+    expect(la({ objet: 2, outil: "police" }).outil).toBeNull();
+    expect(la({ objet: 2, outil: "reglages" }).outil).toBe("reglages");
+    expect(la({ objet: 7, outil: "texteLibre" }).outil).toBeNull();
+    expect(la({ outil: "texteLibre" }).outil).toBe("texteLibre");
+  });
+});
+
 describe("la page tuée", () => {
   const garde = new Map<string, string>();
   beforeEach(() => {
@@ -121,6 +151,9 @@ describe("la page tuée", () => {
     const endroit = { planche: 3, cell: 1, outil: "permuter" as const };
     retenirRetouche("corse", endroit);
     expect(relireRetouche()).toEqual({ album: "corse", endroit });
+    const tenu = { planche: 3, cell: null, outil: "texteLibre" as const, objet: 2 };
+    retenirRetouche("corse", tenu);
+    expect(relireRetouche()?.endroit).toEqual(tenu);
     retenirRetouche("corse", null);
     expect(relireRetouche()).toBeNull();
   });
