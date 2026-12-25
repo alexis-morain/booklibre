@@ -1,14 +1,23 @@
 // Ce qu'un texte du livre a de place, mesuré et jamais compté ; et la frappe
 // que l'iPhone retrouve.
 
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Album, Slot, Spread } from "./album";
-import { slotsFor, spreadGeometry } from "./album";
+import {
+  CAPTION_SIZE_MM,
+  corpsPremiere,
+  MARGE_PLI_MM,
+  PHOTO_CAPTION_SIZE_MM,
+  PT_MM,
+  slotsFor,
+  spreadGeometry,
+  SUBTITLE_PT_AT_210,
+  TITRE_MAX,
+} from "./album";
 import fixture from "./geometrie.fixture.json";
 import { Dump, setGeometrie } from "./geometrie";
+import { sceneOf } from "./scene";
 import {
-  boitePage,
   chapitrePossible,
   cibleDe,
   ecrireTexte,
@@ -20,9 +29,7 @@ import {
   placeDe,
   relireBrouillon,
   retenirBrouillon,
-  SOUS_TITRE_PT_A_210,
   tient,
-  TITRE_PT_A_210,
   type Cible,
   type Face,
 } from "./textes";
@@ -55,7 +62,8 @@ describe("ce que l'écran ouvre", () => {
     const r = slotsFor("duo_paysage", 2, g)[0];
     const p = placeDe(a, legende)!;
     expect(p.y).toBeGreaterThan(r.y + r.h);
-    expect([p.x, p.w]).toEqual([r.x, r.w]);
+    expect(p.x).toBe(r.x);
+    expect(p.x + p.w).toBeCloseTo(g.w / 2 - MARGE_PLI_MM, 6);
     const c = placeDe(a, { quoi: "chapitre", planche: 0 })!;
     expect(c.x < g.w / 2 ? c.x + c.w < g.w / 2 : c.x + c.w < g.w).toBe(true);
     expect(placeDe(a, { quoi: "titre" })).toBeNull();
@@ -65,7 +73,7 @@ describe("ce que l'écran ouvre", () => {
 describe("une légende", () => {
   it("a la largeur de sa case, pas un nombre de signes", () => {
     const a = duo();
-    const place = slotsFor("duo_paysage", 2, spreadGeometry(a))[0].w;
+    const place = placeDe(a, legende)!.w;
     const parLettre = face.mesure("x", 7 * 0.352778);
     const juste = "x".repeat(Math.floor(place / parLettre));
     expect(tient(a, legende, juste, face)).toBe(true);
@@ -74,7 +82,7 @@ describe("une légende", () => {
   });
 
   it("compte la date que le livre ajoute après elle", () => {
-    const place = slotsFor("duo_paysage", 2, spreadGeometry(duo()))[0].w;
+    const place = placeDe(duo(), legende)!.w;
     const juste = "x".repeat(Math.floor(place / face.mesure("x", 7 * 0.352778)));
     expect(tient(duo({ mention: "12 juin 2019" }), legende, juste, face)).toBe(false);
   });
@@ -157,7 +165,9 @@ describe("une page de texte", () => {
     expect(tient(a, c, court, face)).toBe(true);
   });
   it("a un nombre de lignes", () => {
-    const n = boitePage(spreadGeometry(a)).lignes;
+    let n = 1;
+    while (tient(a, c, Array(n + 1).fill("x").join("\n"), face)) n++;
+    expect(n).toBeGreaterThan(10);
     expect(tient(a, c, Array(n).fill("x").join("\n"), face)).toBe(true);
     expect(tient(a, c, Array(n + 1).fill("x").join("\n"), face)).toBe(false);
     expect(faireTenir(a, c, Array(n + 3).fill("x").join("\n"), face).split("\n")).toHaveLength(n);
@@ -196,11 +206,16 @@ describe("la couverture", () => {
     expect(tient(a, { quoi: "quatrieme" }, trop, face)).toBe(false);
     expect(tient(a, { quoi: "quatrieme" }, faireTenir(a, { quoi: "quatrieme" }, trop, face), face)).toBe(true);
   });
-  it("a les corps du moteur", () => {
-    const rs = readFileSync(new URL("../../booklibre-core/src/cover.rs", import.meta.url), "utf8");
-    const lu = (nom: string) => Number(new RegExp(`const ${nom}: f64 = ([\\d.]+)`).exec(rs)?.[1]);
-    expect(lu("TITLE_PT_AT_210")).toBe(TITRE_PT_A_210);
-    expect(lu("SUBTITLE_PT_AT_210")).toBe(SOUS_TITRE_PT_A_210);
+  it("réduit un titre long comme le livre, jusqu'à la borne du moteur", () => {
+    const a = album([garde], { cover: { title: "Corse" } });
+    expect(tient(a, { quoi: "titre" }, "x".repeat(TITRE_MAX), face)).toBe(true);
+    expect(tient(a, { quoi: "titre" }, "x".repeat(TITRE_MAX + 1), face)).toBe(false);
+    expect(juger(a, { quoi: "titre" }, "Corse", face).reste).toBe(TITRE_MAX - 5);
+    const st: Cible = { quoi: "sousTitre" };
+    const court = faireTenir(a, st, LONGUE, face);
+    const mm = corpsPremiere(SUBTITLE_PT_AT_210, trim.w, (c) => face.mesure(court, c));
+    expect(mm).toBeLessThan(SUBTITLE_PT_AT_210 * (trim.w / 210) * PT_MM);
+    expect(mm).toBeGreaterThanOrEqual(PHOTO_CAPTION_SIZE_MM - 1e-6);
   });
 });
 
@@ -258,26 +273,41 @@ it("la phrase d'un chapitre ne suit pas le rang quand la planche change", () => 
   vi.unstubAllGlobals();
 });
 
-it("une page de droite ordinaire garde toute la largeur de sa case", () => {
+it("à droite, la légende part de la marge du pli et finit avec sa photo", () => {
   const r = slotsFor("duo_paysage", 2, spreadGeometry(duo()))[1];
-  expect(placeDe(duo(), { ...legende, cell: 1 } as Cible)!.w).toBeCloseTo(r.w, 6);
+  const g = spreadGeometry(duo());
+  const p = placeDe(duo(), { ...legende, cell: 1 } as Cible)!;
+  expect([p.x, p.x + p.w]).toEqual([g.w / 2 + MARGE_PLI_MM, expect.closeTo(r.x + r.w, 6)]);
 });
 
-describe("sous une photo à fond perdu", () => {
-  const pleine = (n: number) => album([{ template: "g_v_p_b8", slots: Array.from({ length: n }, () => slot("a")) }]);
-  it("la légende s'arrête à la marge, et ne commence jamais dans la coupe", () => {
-    const a = pleine(2);
-    const g = spreadGeometry(a);
-    const rs = slotsFor("g_v_p_b8", 2, g);
-    let vues = 0;
-    rs.forEach((r, cell) => {
-      const p = placeDe(a, { ...legende, cell } as Cible)!;
-      expect(p.x + p.w).toBeLessThanOrEqual(g.w - g.margin + 1e-9);
-      if (r.x < g.bleed) expect(legendePossible(a, 0, cell)).toBe(false);
-      if (r.x < g.bleed || r.x + r.w > g.w - g.bleed) vues++;
-    });
-    expect(vues).toBeGreaterThan(0);
-  });
+it("ce que l'écran accepte s'imprime en entier, au corps plein, sur chaque gabarit", () => {
+  let vues = 0;
+  for (const [nom, par] of Object.entries((fixture as unknown as { templates: Record<string, { slots: unknown[] }> }).templates)) {
+    const n = par.slots.length;
+    if (n > 0) {
+      const base = album([{ template: nom, slots: Array.from({ length: n }, (_, i) => slot(`p${i}`)) }]);
+      const g = spreadGeometry(base);
+      const cibles: Cible[] = [
+        ...base.spreads[0].slots.map((_, cell): Cible => ({ quoi: "legende", planche: 0, cell })),
+        { quoi: "chapitre", planche: 0 },
+      ];
+      for (const c of cibles) {
+        if (c.quoi === "legende" ? !legendePossible(base, 0, c.cell) : !chapitrePossible(base, 0)) continue;
+        const ecrit = ecrireTexte(base, c, faireTenir(base, c, "x".repeat(400), face));
+        const o = sceneOf(ecrit.spreads[0], g, face.mesure).objects.find(
+          (o) => o.role.role === "photo_caption" || o.role.role === "chapter_caption",
+        );
+        if (!o || (o.role.role !== "photo_caption" && o.role.role !== "chapter_caption")) continue;
+        vues++;
+        expect(o.role.sizeMm).toBeCloseTo(c.quoi === "legende" ? PHOTO_CAPTION_SIZE_MM : CAPTION_SIZE_MM, 9);
+        const fin = o.role.at.x + face.mesure(o.role.text, o.role.sizeMm);
+        expect(o.role.at.x).toBeGreaterThan(g.bleed);
+        expect(fin).toBeLessThan(g.w - g.bleed);
+        expect(o.role.at.x < g.w / 2 && fin > g.w / 2).toBe(false);
+      }
+    }
+  }
+  expect(vues).toBeGreaterThan(50);
 });
 
 it("un titre fait d'un signe invisible est vide", () => {

@@ -119,10 +119,12 @@ refuse commande, synchro et PDF tant qu'ils n'y sont pas. Épreuve : `scripts/ip
 **Les textes et la couverture au doigt (i4c).** `TexteView.tsx` (l'écran, calé sur `visualViewport`,
 seul à savoir la place que laisse le clavier) et `textes.ts`, pur : où chaque texte s'imprime, ce qui
 y tient, la frappe à retrouver (`iphone.brouillon`). **La limite est une largeur mesurée** dans la face
-et au corps du livre, jamais un nombre de signes ; ce qui dépasse est montré, « OK » attend, et rien
-n'est coupé sans « Garder ce qui tient ». Une page de texte va à la ligne à l'écriture (`aEcrire`) : le
-moteur ne la replie pas. Les corps de la première sont recopiés de `cover.rs`, un test relit le
-fichier. La couverture (`CouvertureRetouche.tsx`) est une planche avant la première, par des outils
+du livre, jamais un nombre de signes ; ce qui dépasse est montré, « OK » attend, et rien n'est coupé
+sans « Garder ce qui tient ». Le moteur rapetisse une ligne trop longue (`captionPose`, `textePose`,
+`corpsPremiere`) ; l'écran garde légende, chapitre et page de texte au corps plein, la légende au bout
+de sa photo, le sous-titre au moins au corps d'une légende, le titre dans `TITRE_MAX`, la borne que le
+moteur a mesurée. Une page de texte va à la ligne à l'écriture (`aEcrire`) : le moteur ne la replie pas.
+La couverture (`CouvertureRetouche.tsx`) est une planche avant la première, par des outils
 d'`Endroit` ; son titre suit celui de l'album tant qu'ils sont égaux. **`SceneCanvas` prend `fidele`
 sur iPhone** : sans grossissement ni plancher, une légende qui tient ne sort plus de la page à l'écran.
 Un objet de l'ordinateur (`ObjetsPlanche.tsx`) se montre, dit pourquoi il ne bouge pas, se retire.

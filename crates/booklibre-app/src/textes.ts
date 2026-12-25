@@ -9,6 +9,7 @@
 import type { Album, Cover, Rect, SpreadGeometry } from "./album";
 import {
   captionAnchor,
+  captionPose,
   CAPTION_SIZE_MM,
   carnetsFor,
   COLOPHON_TEMPLATE,
@@ -18,9 +19,13 @@ import {
   PT_MM,
   slotsFor,
   spreadGeometry,
+  SUBTITLE_PT_AT_210,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
-  textAnchor,
+  textePlace,
+  textePose,
+  TITLE_INSET,
+  TITRE_MAX,
   titreDuLivre,
 } from "./album";
 import {
@@ -30,14 +35,9 @@ import {
   setSpreadCaption,
   setSpreadText,
 } from "./edits";
-import { ecartsQuatrieme, quatrieme, tailleQuatrieme, TITLE_INSET } from "./quatrieme";
+import { ecartsQuatrieme, quatrieme, tailleQuatrieme } from "./quatrieme";
 import type { Endroit } from "./retouche";
 import { emprise, legendeImprimee, replier, type Measure } from "./scene";
-
-/** Les corps de la première, à l'échelle d'un livre de 210 mm : ceux de
- *  `cover.rs`, qu'un test relit. */
-export const TITRE_PT_A_210 = 26;
-export const SOUS_TITRE_PT_A_210 = 12;
 
 export type Cible =
   | { quoi: "legende"; planche: number; cell: number }
@@ -153,13 +153,12 @@ export function emprises(album: Album, planche: number, g: SpreadGeometry): (Rec
   );
 }
 
-/** Une légende s'imprime-t-elle sous cette photo ? Au bord de la page, elle
- *  partirait à la coupe : la règle de `SpreadView`. À fond perdu à gauche, elle
- *  commencerait dans le papier coupé : on ne la propose pas. */
+/** Une légende s'imprime-t-elle sous cette photo ? Au bas de la page, elle
+ *  partirait à la coupe : la règle de `SpreadView`. */
 export function legendePossible(album: Album, planche: number, cell: number): boolean {
   const g = spreadGeometry(album);
   const r = emprises(album, planche, g)[cell];
-  return !!r && r.x >= g.bleed && r.y + r.h + PHOTO_CAPTION_DROP_MM <= g.h - 4;
+  return !!r && r.y + r.h + PHOTO_CAPTION_DROP_MM <= g.h - 4;
 }
 
 /** Un chapitre peut-il commencer ici ? Les deux pages que le moteur écrit
@@ -194,17 +193,15 @@ function ligne(
       const famille = face.titres;
       return { large: face.mesure(texte, corps, famille), place: ou.w, corps, famille };
     }
-    case "titre":
     case "sousTitre": {
-      const titre = c.quoi === "titre";
-      const pt = titre ? TITRE_PT_A_210 : SOUS_TITRE_PT_A_210;
-      const corps = pt * (album.trim_mm.w / 210) * PT_MM;
-      const famille = titre ? face.titres : undefined;
+      // Trop long, le livre le rapetisse : jusqu'au corps d'une légende, le plus
+      // petit qu'on y lise.
+      const corps = SUBTITLE_PT_AT_210 * (album.trim_mm.w / 210) * PT_MM;
+      const place = album.trim_mm.w * (1 - 2 * TITLE_INSET);
       return {
-        large: face.mesure(texte, corps, famille),
-        place: album.trim_mm.w * (1 - 2 * TITLE_INSET),
+        large: face.mesure(texte, corps),
+        place: place * Math.max(1, corps / PHOTO_CAPTION_SIZE_MM),
         corps,
-        famille,
       };
     }
     default:
@@ -212,32 +209,37 @@ function ligne(
   }
 }
 
-/** Où se pose la ligne d'une légende ou d'un chapitre : sa ligne de base, et la
- *  largeur qu'elle a. */
+/** Où se pose la ligne d'une légende ou d'un chapitre, et la largeur qu'elle a
+ *  avant que le moteur la rapetisse : son début et son bord sont ceux de
+ *  `captionPose`. Une légende s'arrête aussi au bout de sa photo, pour ne pas
+ *  entrer chez la voisine. */
 export function placeDe(album: Album, c: Cible): { x: number; y: number; w: number } | null {
   const g = spreadGeometry(album);
+  let ancre: { x: number; y: number };
+  let bout = Infinity;
   if (c.quoi === "legende") {
     const r = emprises(album, c.planche, g)[c.cell];
     if (!r) return null;
-    // Sous une photo à fond perdu, la marge du bord et non la coupe.
-    const fin = Math.min(r.x + r.w, g.w - g.margin);
-    return { x: r.x, y: r.y + r.h + PHOTO_CAPTION_DROP_MM, w: fin - r.x };
+    ancre = { x: r.x, y: r.y + r.h + PHOTO_CAPTION_DROP_MM };
+    bout = r.x + r.w;
+  } else {
+    const s = c.quoi === "chapitre" ? album.spreads[c.planche] : undefined;
+    if (!s) return null;
+    ancre = captionAnchor(s.template, s.slots.length, g);
   }
-  const s = c.quoi === "chapitre" ? album.spreads[c.planche] : undefined;
-  if (!s) return null;
-  const { x, y } = captionAnchor(s.template, s.slots.length, g);
-  // Jamais à travers le pli, jamais dans la marge du bord.
-  const fin = x < g.w / 2 ? g.w / 2 - g.gutter / 2 : g.w - g.margin;
-  return { x, y, w: fin - x };
+  // Une ligne plus longue que la planche remplit la place, réduite : sa largeur
+  // imprimée est la place.
+  const trop = 10 * g.w;
+  const { x, echelle } = captionPose(ancre.x, trop, bout, g);
+  return { x, y: ancre.y, w: Math.max(0, Math.min(trop * echelle, bout - x)) };
 }
 
-/** La boîte d'une page de texte : la largeur d'une ligne, et combien tiennent. */
-export function boitePage(g: SpreadGeometry): { place: number; lignes: number } {
-  const haut = textAnchor(g).y;
-  return {
-    place: g.w / 2 - g.margin - g.gutter / 2,
-    lignes: Math.floor((g.h - g.bleed - g.margin - haut) / TEXT_LEADING_MM) + 1,
-  };
+/** Une page de texte que le moteur poserait sans la rapetisser. */
+function pageTient(album: Album, texte: string, face: Face): boolean {
+  const ls = texte.split("\n");
+  const large = Math.max(...ls.map((l) => face.mesure(l, TEXT_SIZE_MM)));
+  const g = spreadGeometry(album);
+  return textePose(g, false, (ls.length - 1) * TEXT_LEADING_MM, large).echelle > 1 - 1e-6;
 }
 
 /** Le panneau de la quatrième, seul, en repère du moteur. */
@@ -257,11 +259,10 @@ export function poseQuatrieme(album: Album, cover: Cover, face: Face) {
 export function tient(album: Album, c: Cible, brut: string, face: Face): boolean {
   const texte = nettoyer(c, brut);
   if (texte === "") return true;
-  if (c.quoi === "page") {
-    const b = boitePage(spreadGeometry(album));
-    const ls = texte.split("\n");
-    return ls.length <= b.lignes && ls.every((l) => face.mesure(l, TEXT_SIZE_MM) <= b.place);
-  }
+  if (c.quoi === "page") return pageTient(album, texte, face);
+  // Un titre long rapetisse sur la couverture ; le faux-titre, lui, ne porte
+  // que ce que le moteur y a mesuré. La même borne que sur l'ordinateur.
+  if (c.quoi === "titre") return texte.length <= TITRE_MAX;
   if (c.quoi === "quatrieme") {
     const q = poseQuatrieme(album, { ...couvertureDe(album), back_text: texte }, face);
     return !q.tropLarge && ecartsQuatrieme(q, panneauDe(album), face.sur)[0] === 0;
@@ -275,8 +276,7 @@ export function tient(album: Album, c: Cible, brut: string, face: Face): boolean
 export function aEcrire(album: Album, c: Cible, brut: string, face: Face): string {
   const texte = nettoyer(c, brut);
   if (c.quoi !== "page" || tient(album, c, texte, face)) return texte;
-  const b = boitePage(spreadGeometry(album));
-  return replier(texte, b.place, TEXT_SIZE_MM, face.mesure).lignes.join("\n");
+  return replier(texte, textePlace(spreadGeometry(album)), TEXT_SIZE_MM, face.mesure).lignes.join("\n");
 }
 
 export interface Verdict {
@@ -298,7 +298,13 @@ export function juger(album: Album, c: Cible, brut: string, face: Face): Verdict
   const lettre = l ? face.mesure(PHRASE, l.corps, l.famille) / PHRASE.length : 0;
   return {
     tient: ok,
-    reste: ok && l && lettre > 0 ? Math.max(0, Math.floor((l.place - l.large) / lettre)) : null,
+    reste: !ok
+      ? null
+      : c.quoi === "titre"
+        ? TITRE_MAX - texte.length
+        : l && lettre > 0
+          ? Math.max(0, Math.floor((l.place - l.large) / lettre))
+          : null,
     dehors: ok ? "" : texte.slice(quiTient(album, c, texte, face).length),
   };
 }

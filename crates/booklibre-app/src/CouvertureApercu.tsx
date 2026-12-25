@@ -3,12 +3,20 @@
 // imprimera, à une autre échelle.
 
 import type { CSSProperties } from "react";
-import { PT_MM, titreDuLivre, type Album, type Slot } from "./album";
+import {
+  corpsPremiere,
+  PT_MM,
+  SUBTITLE_PT_AT_210,
+  TITLE_INSET,
+  TITLE_PT_AT_210,
+  titreDuLivre,
+  type Album,
+  type Slot,
+} from "./album";
 import { couleurValide, encreSurFond } from "./couleur";
 import { afficher, pile } from "./font";
-import { TITLE_INSET } from "./quatrieme";
 import { filtreDe, useReglages } from "./reglages";
-import { couvertureDe, poseQuatrieme, SOUS_TITRE_PT_A_210, TITRE_PT_A_210, type Face } from "./textes";
+import { couvertureDe, poseQuatrieme, type Face } from "./textes";
 import { useVignette } from "./useVignette";
 
 const fondDe = (album: Album) => {
@@ -44,16 +52,19 @@ export function ApercuPremiere({ album, face }: { album: Album; face: Face }) {
   const { w, h } = album.trim_mm;
   const cover = couvertureDe(album);
   const fond = fondDe(album);
-  const echelle = (w / 210) * PT_MM;
-  const [grand, petit] = [TITRE_PT_A_210 * echelle, SOUS_TITRE_PT_A_210 * echelle];
+  const titre = titreDuLivre(album);
+  const sous = cover.subtitle ?? "";
+  const corps = (pt: number, texte: string, famille?: string) =>
+    corpsPremiere(pt, w, (mm) => face.mesure(texte, mm, famille));
   const x = w * TITLE_INSET;
   const y = h * (1 - TITLE_INSET);
   const lignes = [
-    { texte: cover.subtitle ?? "", y, corps: petit, famille: undefined },
+    { texte: sous, y, corps: corps(SUBTITLE_PT_AT_210, sous), famille: undefined },
     {
-      texte: titreDuLivre(album),
-      y: cover.subtitle ? y - grand * 1.25 : y,
-      corps: grand,
+      texte: titre,
+      // L'écart au sous-titre est celui du corps plein, même réduit.
+      y: sous ? y - TITLE_PT_AT_210 * (w / 210) * PT_MM * 1.25 : y,
+      corps: corps(TITLE_PT_AT_210, titre, face.titres),
       famille: face.titres,
     },
   ];
