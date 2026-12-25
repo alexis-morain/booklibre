@@ -38,7 +38,7 @@ describe("les cotes du livre", () => {
   });
 
   it("un 24 pages et un 200 pages ne se ressemblent pas", () => {
-    // Les dos de Cloudprinter à 150 g : 7,62 mm et 19,5 mm environ.
+    // Un dos mince et un dos épais.
     const mince = cotesLivre({ wMm: 210, hMm: 210, dosMm: 7.62 }, 260);
     const epais = cotesLivre({ wMm: 210, hMm: 210, dosMm: 19.5 }, 260);
     expect(epais.epaisseur / mince.epaisseur).toBeCloseTo(19.5 / 7.62, 6);

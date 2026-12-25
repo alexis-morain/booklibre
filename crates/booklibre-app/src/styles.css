@@ -1150,11 +1150,6 @@ textarea {
   pointer-events: none;
 }
 
-.text-page-line.overflow {
-  color: var(--paper-warn);
-  border-bottom: 1px dashed var(--paper-warn);
-}
-
 .text-page-ghost {
   color: rgb(var(--paper-ink-rgb) / 0.42);
 }
@@ -1754,20 +1749,6 @@ textarea {
 
 .recents {
   margin-top: 30px;
-}
-
-/* « Comment l’imprimer ? » sur l’accueil (1.1-f), au-dessus des récents. */
-.accueil-impression {
-  margin-top: 30px;
-}
-
-.impression-pays {
-  margin-top: 10px;
-  font-size: var(--fs-13);
-}
-
-.impression-pays select {
-  font: inherit;
 }
 
 .recents-title {
@@ -4071,6 +4052,8 @@ kbd {
   position: relative;
   min-width: 0;
   overflow: hidden;
+  /* Le titre et le sous-titre se mesurent en part de la page. */
+  container-type: inline-size;
 }
 
 .cover-photo {
@@ -4165,12 +4148,7 @@ kbd {
 }
 
 .cover-title-input {
-  font-size: clamp(18px, 2.6vw, 34px);
   font-weight: 600;
-}
-
-.cover-subtitle-input {
-  font-size: clamp(11px, 1.3vw, 16px);
 }
 
 .cover-title-input:hover,
@@ -5129,6 +5107,7 @@ button.envoi-defaut-ou:focus-visible {
   position: relative;
   background: var(--livre-papier);
   overflow: hidden;
+  container-type: inline-size;
 }
 
 /* Le titre posé sur la photo est un objet imprimé, pas un texte de
@@ -5136,7 +5115,13 @@ button.envoi-defaut-ou:focus-visible {
    le thème. Sans photo, la règle de `.mini-cover` et l'encre du fond
    reprennent la main. */
 .livre3d-avant .mini-cover-title {
-  font-size: var(--fs-14);
+  left: 9%;
+  right: 9%;
+  bottom: 9%;
+  /* Le corps et la face que le PDF imprime (`premiere.ts`). */
+  font-family: var(--face-titre, var(--font-book));
+  font-size: var(--corps-titre);
+  text-overflow: clip;
   color: rgb(252 247 240);
   text-shadow: 0.5px 0.5px 0 rgb(23 20 15);
 }
@@ -5343,29 +5328,13 @@ button.envoi-defaut-ou:focus-visible {
   cursor: not-allowed;
 }
 
-/* What the prepared folder holds, said in one sentence under the button,
-   with the way to it. The defects the reread found sit between the two. */
-.envoi-prepare {
-  margin: 14px 0 0;
-  max-width: 58ch;
-}
-
-.envoi-prepare p {
-  margin: 0 0 6px;
-  line-height: var(--lh-ui);
-}
-
-.envoi-prepare-ko {
-  color: var(--error);
-}
-
 /* The way to the PDF without constraints: a link, at the foot, and quiet. */
 .envoi-autre {
   margin: 18px 0 0;
   font-size: var(--fs-13);
 }
 
-/* Said at the head when the screen no longer aims at Cloudprinter. */
+/* Said at the head when the screen no longer aims at Peecho. */
 .envoi-libre {
   margin: 0 0 14px;
   padding: 8px 12px;
@@ -5614,10 +5583,16 @@ button.envoi-defaut-ou:focus-visible {
 
 /* ---- Commander, par le relais (S-s3) -------------------------------------- */
 
-/* Commander sits under the prepared folder, the same weight as Préparer:
-   it is the next step, not an aside. */
 .commande-ouvrir {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
   margin: 16px 0 0;
+}
+
+.commande-ouvrir > p {
+  flex-basis: 100%;
 }
 
 .commande {
@@ -5668,7 +5643,7 @@ button.envoi-defaut-ou:focus-visible {
 }
 
 .commande-offres {
-  margin: 0;
+  margin: 14px 0 0;
   padding: 0;
   border: 0;
   min-width: 0;
@@ -5688,11 +5663,6 @@ button.envoi-defaut-ou:focus-visible {
   align-items: baseline;
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
-}
-
-.commande-offre-prix {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
 }
 
 .commande-offre-delai {
@@ -5728,27 +5698,84 @@ button.envoi-defaut-ou:focus-visible {
   font-size: var(--fs-12);
 }
 
-.commande-attente {
-  margin: 4px 0 0;
+/* Le prix d'un exemplaire, le plus gros texte du parcours. */
+.commande-prix {
+  margin: 14px 0;
+  max-width: 62ch;
 }
 
-.commande-attente p {
-  margin: 0 0 6px;
-  padding-left: 10px;
+.commande-prix p {
+  margin: 0;
+}
+
+.commande-prix .commande-prix-principal {
+  margin-bottom: 4px;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Le titre du dos : son champ, puis la bande telle que Peecho la compose à
+   peu près (Arial, dans ses couleurs). Indicative, comme la note le dit. */
+.commande-dos {
+  display: grid;
+  gap: 6px;
+  max-width: 460px;
+  margin: 0 0 14px;
+  font-size: var(--fs-13);
+}
+
+.commande-dos input {
+  font: inherit;
+  color: var(--ink);
+  background: var(--ground);
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+  padding: 6px 8px;
+}
+
+.commande-dos input:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+
+.commande-dos p {
+  margin: 0;
+}
+
+.commande-dos-apercu {
+  height: 28px;
+  padding: 0 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 16px;
+  line-height: 26px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Ce qu'on accepte avant que rien ne parte. */
+.commande-consentement {
+  display: grid;
+  gap: 6px;
+  max-width: 62ch;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  font-size: var(--fs-13);
   line-height: var(--lh-ui);
-  padding: 8px 10px;
   background: var(--wash);
   border-radius: var(--r-ctl);
 }
 
-/* Le sandbox se dit au-dessus du parcours : rien ne sera imprimé ni payé. */
-.commande-sandbox {
-  margin: 0 0 12px;
-  padding: 8px 10px;
-  font-size: var(--fs-13);
-  line-height: var(--lh-ui);
-  background: var(--qual);
-  border-radius: var(--r-ctl);
+.commande-consentement p {
+  margin: 0;
+}
+
+.commande-encours {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* Une ligne par étape : ce qui se passe, et ce qui ne se passe pas. */
@@ -5763,14 +5790,6 @@ button.envoi-defaut-ou:focus-visible {
   margin-top: 10px;
 }
 
-.commande-livraison {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-  margin: 0 0 10px;
-  font-size: var(--fs-13);
-}
-
 .commande-erreur {
   margin: 10px 0 0;
   color: var(--error);
@@ -5779,7 +5798,7 @@ button.envoi-defaut-ou:focus-visible {
 
 /* Un format sans produit chez l'imprimeur : une explication, pas une erreur. */
 .commande-format {
-  margin: 10px 0 0;
+  margin: 10px 0 12px;
   max-width: 62ch;
   line-height: var(--lh-ui);
 }
@@ -6002,43 +6021,13 @@ button.envoi-defaut-ou:focus-visible {
   color: var(--ink-muted);
 }
 
+.commande-resume + .envoi-sub {
+  margin: -8px 0 12px;
+}
+
 .commande-resume-coche {
   margin-right: 6px;
   color: var(--pret-ink);
-}
-
-/* « Votre livre » : la couverture, ce qu'on commande, la barre. */
-.commande-livre {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-  margin-bottom: 8px;
-}
-
-.commande-livre-plat .mini-cover {
-  position: relative;
-  width: 100%;
-  background: var(--paper);
-  overflow: hidden;
-  box-shadow: 0 6px 14px -8px rgb(var(--ink-rgb) / 0.5);
-}
-
-.commande-livre-quoi p {
-  margin: 0 0 8px;
-}
-
-.commande-livre-verifies {
-  color: var(--ink);
-}
-
-.commande-livre-verifies span {
-  color: var(--pret-ink);
-}
-
-.commande-livre .commande-barre {
-  grid-template-columns: max-content minmax(0, 1fr);
-  margin-bottom: 8px;
 }
 
 /* ---- ce qui rassure, à droite du parcours (A3) ---- */
@@ -6889,10 +6878,6 @@ button.envoi-defaut-ou:focus-visible {
   border: 0;
 }
 
-.foot-prix-trop {
-  white-space: normal;
-}
-
 .commande-ouvrir .commande-format {
   margin-bottom: 12px;
 }
@@ -7077,6 +7062,10 @@ button.envoi-defaut-ou:focus-visible {
 .attente-invite {
   margin: 12px 0 0;
   font-size: var(--fs-13);
+}
+
+.attente-invite .link {
+  text-align: left;
 }
 
 .attente {
@@ -7510,12 +7499,11 @@ html.iphone .app-main {
 .iphone-formats {
   /* Le plus grand côté des formats dessinés. */
   --cote: 3.6rem;
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  gap: 12px 4px;
 }
 .iphone-format {
-  flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -7725,10 +7713,9 @@ html.iphone .app-main {
 @container (max-width: 15.8rem) {
   .iphone-formats {
     --cote: 52px;
-    flex-direction: column;
+    grid-template-columns: 1fr;
   }
   .iphone-format {
-    flex: none;
     gap: 16px;
     flex-direction: row;
     min-height: 44px;

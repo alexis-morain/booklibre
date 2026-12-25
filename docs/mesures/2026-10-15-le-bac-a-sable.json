@@ -39,7 +39,7 @@
   },
   "pas_vu": [
     "l'import depuis Photos au-delà de la demande d'accès : le sélecteur d'albums n'a pas été atteint (voir verification_16_10.photos)",
-    "le dialogue de couverture d'export_pdf en mas : aucun bouton n'y mène (Cloudprinter passe par « Préparer », « PDF sans contrainte » est un fichier unique)"
+    "le dialogue de couverture d'export_pdf en mas : aucun bouton n'y mène (l'imprimeur d'alors passe par « Préparer », « PDF sans contrainte » est un fichier unique)"
   ],
   "contexte_2": "Après redémarrage, fseventsd rendu : `CARGO_BUILD_JOBS=4 scripts/mas.sh build` passe de bout en bout (code=0) : binaire x86_64 + arm64, preuves du script vertes, signature ad hoc + runtime, six droits lus par codesign dont network.client. App lancée depuis target/mas, pilotée par System Events, /Applications jamais touché.",
   "parcours_vu": {
@@ -63,7 +63,7 @@
   "verification_16_10": {
     "app": "mas.sh build --essai (ad hoc, universel, preuves vertes), lancée depuis target/mas ; /Applications jamais touché",
     "export_sans_contrainte": "dossier target/mas-export-2 : hors-images.pdf seul (19 074 408 octets), rien d'autre écrit à côté ; 14 pages PDF lues par pypdfium2, encre 0,3 à 100 % selon la planche",
-    "preparer_cloudprinter": "dossier choisi par le panneau : sous-dossier « hors-images – Cloudprinter » avec album-print.pdf (24 pages 216 × 216 mm), album-cover.pdf (485,6 × 258,0 mm, encre 49,3 %), export.json, fiche.txt ; le Finder s'ouvre dessus (NSWorkspace)",
+    "preparer_imprimeur_d_alors": "dossier choisi par le panneau : sous-dossier « hors-images – l'imprimeur d'alors » avec album-print.pdf (24 pages 216 × 216 mm), album-cover.pdf (485,6 × 258,0 mm, encre 49,3 %), export.json, fiche.txt ; le Finder s'ouvre dessus (NSWorkspace)",
     "hors_images": {
       "dossier": "target/mas-photos/hors-images (30 JPEG), hors de ~/Pictures donc hors de assets.pictures",
       "compose": "30 lues, 24 gardées, 16 planches ; root.bookmark de 844 octets ; prévol lit les originaux (4 photos sous 250 ppi, retirées)",

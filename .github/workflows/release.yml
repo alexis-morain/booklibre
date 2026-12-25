@@ -165,12 +165,9 @@ jobs:
           S_APPLE_ID: ${{ secrets.APPLE_ID }}
           S_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           S_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          # Le Worker des tarifs (1.1-f), une variable du dépôt et pas un
-          # secret : une adresse publique. Absente, la release n'a ni la
-          # question « Comment l'imprimer ? » ni aucun prix.
-          S_TARIFS: ${{ vars.BOOKLIBRE_TARIFS_REEL }}
-          # Le relais réel (Commander), une variable du dépôt elle aussi :
-          # absente, la release n'a pas le bouton Commander.
+          # Le relais réel (Commander), une variable du dépôt et pas un
+          # secret : une adresse publique. Absente, la release n'a pas le
+          # bouton Commander.
           S_RELAIS: ${{ vars.BOOKLIBRE_RELAIS_REEL }}
           # L'API de l'aperçu partageable (A24, A30), une adresse publique :
           # absente, la release n'a pas le bouton « Partager un aperçu ».
@@ -193,9 +190,8 @@ jobs:
             export APPLE_PASSWORD="$S_APPLE_PASSWORD"
             export APPLE_TEAM_ID="$S_APPLE_TEAM_ID"
           fi
-          # Exportée seulement posée : vide, `core::tarifs` la refuserait et
+          # Exportée seulement posée : vide, `core::relais` la refuserait et
           # le build s'arrêterait.
-          if [ -n "$S_TARIFS" ]; then export BOOKLIBRE_TARIFS_REEL="$S_TARIFS"; fi
           if [ -n "$S_RELAIS" ]; then export BOOKLIBRE_RELAIS_REEL="$S_RELAIS"; fi
           if [ -n "$S_APERCU" ]; then export BOOKLIBRE_APERCU_REEL="$S_APERCU"; fi
           npm run tauri build -- \

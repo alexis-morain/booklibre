@@ -1301,3 +1301,52 @@ fn la_page_de_chiffres_survit_a_une_recomposition() {
 }
 
 mod cartes;
+
+/// Les récits gardent 10 mm au pli des deux côtés, dans tous les formats, sans
+/// sortir de la boîte de leur page ; et une page de récit pleine tient en
+/// hauteur, donc ses lignes se comptent à la largeur où elles se posent.
+#[test]
+fn les_recits_restent_a_dix_millimetres_du_pli_et_dans_leur_page() {
+    let recit = "Une longue journée de marche dans la vallée, sous un ciel changeant. ".repeat(60);
+    let mesure = |s: &str, pt: f64| crate::font::text_width_mm(s, pt);
+    for (nom, w, h, _) in crate::format::FORMATS {
+        let trim = crate::model::Size { w: *w, h: *h };
+        let g = pdf::geometry(&Album::new("t", Path::new("/p"), trim));
+        let bloc = Bloc {
+            titre: "Une étape".into(),
+            mention: Some("Le 12 novembre".into()),
+            recit: Some(recit.trim_end().into()),
+        };
+        let mut resumes = vec![Resume::neuf(
+            &g,
+            "Une étape",
+            bloc.recit.as_deref(),
+            0,
+            Placement::EnPage,
+            &mesure,
+        )];
+        let (mut flux, mut sp) = (Flux::default(), Vec::new());
+        flux.ajouter(&g, &mesure, bloc, 0, false, &mut resumes, &mut sp);
+        flux.vider(&g, &mesure, &mut resumes, &mut sp);
+        let pli = g.media_w / 2.0;
+        // Un récit trop long pour deux pages se dit ; la première page, elle,
+        // est toujours pleine et jamais plus.
+        let premiere = sp[0].objets.iter().filter(|o| o.x < pli);
+        for o in sp[0].objets.iter() {
+            let d = if o.x < pli {
+                pli - (o.x + o.w)
+            } else {
+                o.x - pli
+            };
+            assert!(d >= 10.0 - 1e-9, "{nom} : {d:.1} mm du pli");
+            let pb = pdf::page_box(o.x > pli, &g);
+            assert!(
+                o.x >= pb.x - 1e-9 && o.x + o.w <= pb.x + pb.w + 1e-9,
+                "{nom} : hors de sa page"
+            );
+        }
+        for o in premiere {
+            assert!(o.y >= g.margin, "{nom} : descend à {:.1} mm", o.y);
+        }
+    }
+}

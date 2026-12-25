@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""La découpe en pages simples ne déplace rien, et le pli saigne.
+"""La découpe en pages simples ne déplace rien.
 
 Le même album sort dans les deux formes : en planches doubles chez un
 imprimeur qui les impose lui-même, en pages simples chez celui qui relie une
@@ -9,21 +9,17 @@ seule qui compte : **est-ce le même livre**.
 Le raster est le seul juge possible. Les tests Rust mesurent des rectangles, et
 un rectangle juste posé sur la mauvaise page reste un rectangle juste ; une
 page rasterisée à côté de la moitié de planche dont elle sort, elle, ne ment
-pas. Quatre choses sont mesurées :
+pas. Trois choses sont mesurées :
 
 1. **la géométrie** : n planches de `2·trim + 2·fond perdu` × `trim + 2·fond
-   perdu` d'un côté, 2n pages de `trim + fond perdu + pli` de l'autre ;
+   perdu` d'un côté, 2n + 2 pages de `trim` × `trim` de l'autre, couverture
+   en tête et quatrième en queue ;
 2. **l'imposition** : page par page, la page simple et la moitié de planche
-   dont elle sort doivent coïncider — p1 est le recto de la planche 1, p2k la
-   gauche de la planche k+1, p2k+1 sa droite, p2n une blanche. Les cases qui
-   atteignent le pli sont masquées : elles changent, exprès, et c'est le
-   point 3 ;
-3. **le fond perdu du pli** : une photo qui atteignait le pli déborde
-   maintenant de trois millimètres au-delà, et cette bande doit prolonger la
-   photo au lieu de rester blanche ;
-4. **les deux pages que l'imposition fabrique** : la moitié gauche de la
-   première planche, qui ne s'imprime pas, doit être blanche, et la dernière
-   page du fichier aussi.
+   dont elle sort, rognée, doivent coïncider — p1 est le recto de la planche
+   1, p2k la gauche de la planche k+1, p2k+1 sa droite ;
+3. **les deux pages que l'imposition fabrique** : la moitié gauche de la
+   première planche, qui ne s'imprime pas, doit être blanche, et la page qui
+   ferme le bloc aussi.
 
 **Deux précautions, et elles ont coûté cher à trouver** (mesurées le 08/09).
 D'abord l'échelle du raster se déduit de la taille voulue, jamais l'inverse :
@@ -69,10 +65,12 @@ BIN = "target/release/booklibre"
 # l'intérieur, et celui qui relie page par page. Nommés, pas devinés : le
 # défaut de la ligne de commande découpe désormais.
 PROFIL_PLANCHES = "lulu"
-PROFIL_SIMPLES = "cloudprinter"
+PROFIL_SIMPLES = "peecho"
+# La couverture ouvre le fichier de Peecho : l'intérieur commence à la page 2.
+PAGES_DE_TETE = 1
 
 # Huit pixels par millimètre : les deux fichiers tombent sur des tailles
-# entières (426 × 8 = 3408, 216 × 8 = 1728) et un millimètre reste un carré de
+# entières (426 × 8 = 3408, 210 × 8 = 1680) et un millimètre reste un carré de
 # 64 pixels à moyenner.
 PX_PAR_MM = 8
 # Le recalage cherche dans un pixel, pas plus. Voir l'en-tête : deux microns
@@ -84,10 +82,6 @@ ALIGNEMENT_PX = 1
 # à quatre fois le bruit mesuré et à cinquante fois sous le mensonge.
 SEUIL_MOYEN = 3.0
 SEUIL_PIRE_MM = 60.0
-# Le fond perdu du pli prolonge la photo : la couleur moyenne de la bande neuve
-# doit rester proche des trois derniers millimètres imprimés à l'intérieur de
-# la coupe. Une bande restée blanche sortirait très au-delà.
-SEUIL_PLI = 40.0
 
 
 def rendre(album: Path, profil: str, sortie: Path) -> Path:
@@ -159,18 +153,6 @@ def blanche(im: Image.Image) -> bool:
     return all(lo >= 250 for lo, _ in im.getextrema())
 
 
-def cases_au_pli(scene, pli: float, cote: str):
-    """Les cases de cette moitié dont le bord touche le pli. Ce sont les seules
-    que l'export recadre, donc les seules que la comparaison masque."""
-    for o in scene["objects"]:
-        if o["role"]["role"] != "photo":
-            continue
-        r = o["rect"]
-        bord = r["x"] + r["w"] if cote == "gauche" else r["x"]
-        if abs(bord - pli) < 1e-9:
-            yield r
-
-
 def main() -> int:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     mutant = "--mutant" in sys.argv
@@ -189,24 +171,7 @@ def main() -> int:
     planches = len(modele["spreads"])
     media_w = trim["w"] * 2 + bleed * 2
     media_h = trim["h"] + bleed * 2
-    # Le pli vient du profil, jamais d'ici : le lire garde ce script juste chez
-    # un imprimeur qui en demanderait un autre.
-    profil = next(
-        p
-        for p in json.loads(subprocess.check_output([BIN, "--profils-json"], text=True))
-        if p["id"] == PROFIL_SIMPLES
-    )
-    pli_mm = profil["bleed_mm"]["dos"]
-    page_w = trim["w"] + bleed + pli_mm
     pli = media_w / 2.0
-
-    # Ce que chaque planche porte, dit par la composition et non par l'export :
-    # si l'imposition se trompe, ce dump reste juste, ce qui est exactement ce
-    # qu'on attend d'une référence.
-    scenes = json.loads(
-        subprocess.check_output([BIN, "--dump-scene", str(album / "album.json")], text=True)
-    )
-
 
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
@@ -216,7 +181,7 @@ def main() -> int:
         )
         simples = Fichier(
             rendre(album, PROFIL_SIMPLES, td / "simples.pdf"),
-            (mm(px_par_mm, page_w), mm(px_par_mm, media_h)),
+            (mm(px_par_mm, trim["w"]), mm(px_par_mm, trim["h"])),
         )
 
         def mesurer(decalage: int) -> int:
@@ -231,11 +196,11 @@ def main() -> int:
             p0, s0 = doubles.page(0), simples.page(0)
             for lu, veut, quoi in [
                 (len(doubles), planches, "planches doubles"),
-                (len(simples), planches * 2, "pages simples"),
+                (len(simples), planches * 2 + 2, "pages simples, couverture comprise"),
                 (p0.width, mm(px_par_mm, media_w), "largeur d'une planche"),
                 (p0.height, mm(px_par_mm, media_h), "hauteur d'une planche"),
-                (s0.width, mm(px_par_mm, page_w), "largeur d'une page"),
-                (s0.height, mm(px_par_mm, media_h), "hauteur d'une page"),
+                (s0.width, mm(px_par_mm, trim["w"]), "largeur d'une page"),
+                (s0.height, mm(px_par_mm, trim["h"]), "hauteur d'une page"),
             ]:
                 etat = "ok  " if lu == veut else "ÉCART"
                 print(f"  {etat} {quoi} : {lu} (attendu {veut})")
@@ -253,52 +218,20 @@ def main() -> int:
             )
             echecs += not vide
 
-            pire_moyen, pire_mm, pire_page, glissees, masquees = 0.0, 0.0, "", 0, 0
-            bandes, pire_pli, pire_pli_page = 0, 0.0, ""
+            pire_moyen, pire_mm, pire_page, glissees = 0.0, 0.0, "", 0
             for s in range(planches):
                 planche = doubles.page(s)
                 for cote in ("gauche", "droite"):
                     if s == 0 and cote == "gauche":
                         continue  # la page qui ne s'imprime pas
-                    idx = ((2 * s - 1) if cote == "gauche" else (2 * s)) + decalage
+                    idx = ((2 * s - 1) if cote == "gauche" else (2 * s))
+                    idx += PAGES_DE_TETE + decalage
                     if idx >= len(simples):
                         continue
-                    page = simples.page(idx)
-
-                    if cote == "gauche":
-                        a = planche.crop((0, 0, mm(px_par_mm, pli), planche.height))
-                        b = page.crop((0, 0, mm(px_par_mm, trim["w"] + bleed), page.height))
-                    else:
-                        a = planche.crop((mm(px_par_mm, pli), 0, planche.width, planche.height))
-                        b = page.crop((mm(px_par_mm, pli_mm), 0, page.width, page.height))
-
-                    # Le fond perdu du pli, avant de masquer les cases.
-                    for r in cases_au_pli(scenes[s], pli, cote):
-                        y0 = mm(px_par_mm, media_h - (r["y"] + r["h"]))
-                        y1 = y0 + mm(px_par_mm, r["h"])
-                        large = mm(px_par_mm, pli_mm)
-                        if cote == "gauche":  # la bande neuve est au bord droit
-                            neuf = (page.width - large, y0, page.width, y1)
-                            dedans = (page.width - 2 * large, y0, page.width - large, y1)
-                        else:
-                            neuf = (0, y0, large, y1)
-                            dedans = (large, y0, 2 * large, y1)
-                        ma = ImageStat.Stat(page.crop(neuf)).mean
-                        mb = ImageStat.Stat(page.crop(dedans)).mean
-                        d = sum(abs(x - y) for x, y in zip(ma, mb)) / 3.0
-                        bandes += 1
-                        if d > pire_pli:
-                            pire_pli, pire_pli_page = d, f"planche {s + 1} {cote}"
-
-                    # L'imposition. Une case qui atteint le pli est recadrée
-                    # pour saigner : elle change, et on vient de la mesurer.
-                    for r in cases_au_pli(scenes[s], pli, cote):
-                        masquees += 1
-                        x0 = mm(px_par_mm, r["x"] - (0 if cote == "gauche" else pli))
-                        y0 = mm(px_par_mm, media_h - (r["y"] + r["h"]))
-                        cache = (x0, y0, x0 + mm(px_par_mm, r["w"]), y0 + mm(px_par_mm, r["h"]))
-                        for im in (a, b):
-                            im.paste((255, 255, 255), cache)
+                    x0 = bleed if cote == "gauche" else pli
+                    rogne = (x0, bleed, x0 + trim["w"], bleed + trim["h"])
+                    a = planche.crop(tuple(mm(px_par_mm, v) for v in rogne))
+                    b = simples.page(idx)
 
                     moyen, maxi, dx = compare(a, b, px_par_mm)
                     glissees += bool(dx)
@@ -310,21 +243,15 @@ def main() -> int:
                 f"  {etat} imposition : {planches * 2 - 1} pages, pire moyenne "
                 f"{pire_moyen:.2f}/255 et pire millimètre {pire_mm:.0f}/255"
                 f"{' sur ' + pire_page if pire_page else ''} "
-                f"({masquees} cases au pli masquées, {glissees} pages recalées d'un pixel)"
+                f"({glissees} pages recalées d'un pixel)"
             )
             echecs += etat != "ok  "
 
-            etat = "ok  " if bandes and pire_pli <= SEUIL_PLI else "ÉCART"
-            print(
-                f"  {etat} fond perdu du pli : {bandes} bandes, pire écart à la photo "
-                f"{pire_pli:.0f}/255{' sur ' + pire_pli_page if pire_pli_page else ''}"
-            )
-            echecs += etat != "ok  " or bandes == 0
-
             # La blanche de queue, qui ferme le bloc.
-            vide = blanche(simples.page(len(simples) - 1))
+            queue = planches * 2 + PAGES_DE_TETE
+            vide = blanche(simples.page(queue - 1))
             print(
-                f"  {'ok  ' if vide else 'ÉCART'} page {len(simples)} : "
+                f"  {'ok  ' if vide else 'ÉCART'} page {queue} : "
                 f"{'blanche' if vide else 'elle porte de l’encre'}"
             )
             echecs += not vide

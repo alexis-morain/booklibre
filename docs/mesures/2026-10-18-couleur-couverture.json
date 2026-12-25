@@ -2,8 +2,8 @@
   "date": "2026-10-18",
   "session": "A4, la couleur de la couverture",
   "jeu": "mauritanie-2019 (59 planches, 118 pages), couverture composée, quatrième ajoutée pour la mesure",
-  "profil": "cloudprinter",
-  "commande": "COLOPHON=target/release/colophon ; SOURCE_DATE_EPOCH=1792000000 colophon --cover --profil cloudprinter -o <copie de l'album>, puis --prevol pour la fiche",
+  "profil": "imprimeur d'alors",
+  "commande": "COLOPHON=target/release/colophon ; SOURCE_DATE_EPOCH=1792000000 colophon --cover --profil <imprimeur d'alors> -o <copie de l'album>, puis --prevol pour la fiche",
   "script": "dossier de gestion, scripts/mesure-couleur-couverture.py (pypdfium2 sur fond blanc, 4 px/mm ; veraPDF -f 2b)",
   "lecture": {
     "cotes": "MediaBox égale à feuille_couverture_mm de la fiche, au millième, pour les trois rendus",
