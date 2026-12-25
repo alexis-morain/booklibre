@@ -12,7 +12,7 @@ sur la page des releases.
 > **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 to 1.5.0 included**:
 > photos from a trip's public link stop at 960 × 1280, too small for a printed album. The entries
 > below describe code that ships but cannot be reached from the app until the import is turned
-> back on (`VITE_COLOPHON_VOYAGE=1` at build time). Albums already imported open as before.
+> back on (`VITE_BOOKLIBRE_VOYAGE=1` at build time). Albums already imported open as before.
 
 ### Added
 
@@ -131,8 +131,8 @@ sur la page des releases.
   binding and see the price of one copy; Booklibre prepares and uploads one PDF, then opens
   Peecho's checkout page in your browser, where you choose the quantity and type your address. An
   order picks up where it was after the app is closed. The price in the footer of the book is gone:
-  it is read in Order, for the binding you choose. Orders started and never paid in an earlier
-  version are no longer listed.
+  it is read in Order, for the binding you choose. Orders made in an earlier version, paid ones
+  included, are no longer listed.
 - **Opening an album in this version converts its file (`album.json`) at once to a new format that
   1.4.0 and earlier refuse to open**, even if you change nothing. From the command line, any command
   on the album does it; through an AI assistant, its first change or export does. The previous file
@@ -168,7 +168,7 @@ sur la page des releases.
 
 ### Added
 
-- The binding is chosen in Order: hardcover or softcover, on luxury paper where Peecho sells it in
+- The binding is chosen in Order: hardcover or softcover, on premium paper where Peecho sells it in
   France for that size. Each has its own page limits, checked before anything is prepared, and the
   spine title can be changed for one order without changing the album.
 - **An "AI" page in the sidebar**: connect the AI assistant you already use (Claude Desktop, Codex and
@@ -181,16 +181,20 @@ sur la page des releases.
   assistant closes the connection. Nothing to build or install, and no second program in the
   download (macOS and Windows). Its libraries are listed in
   the third-party notices.
-- A "Destinations" map: a new album whose photos were taken in at least two places gets a map of
+- A "Destinations" map: a new album whose photos carry their location and were taken in at
+  least two places gets a map of
   them on a page of its own, near the start of the book, drawn on your machine. It can be moved,
   resized and deleted; one you delete does not come back when you recompose.
+- When an album's photo folder has moved, Booklibre looks in the album's folder and the ones above it,
+  and recognises it by its photos; if it is not found, "Find the folder…" lets you show where it is. A message counts the
+  photos still missing.
 - A `peecho` printer profile, in the app, the command line and the MCP server:
   one PDF with the front cover first and the back cover last, every page at its exact trim, the
   spine made by the printer. The preflight stops a back-cover text that would sit under the
   printer's codes and warns when a photo does.
 - A waiting list for countries outside France: under the country choice in Order (and on its own
-  when France is the only country), "Not in France? Leave your address and we will write when
-  delivery opens in your country." opens a country list, an email field and a Send button. The
+  when France is the only country), "Is your country not in the list? Leave your address and we will
+  write when delivery opens there." opens a country list, an email field and a Send button. The
   address goes to the relay (`POST /v1/waitlist`, `source: "app"`), is used only to tell you once
   when delivery opens in your country, then deleted (after 24 months at the latest). Absent from
   any build without a relay.
