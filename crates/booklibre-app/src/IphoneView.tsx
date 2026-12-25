@@ -50,6 +50,7 @@ import { MiniCouverture, MiniSpread } from "./PlanchesView";
 import { buildStage } from "./progression";
 import { largeurCollee } from "./scene";
 import type { Theme } from "./theme";
+import { TutoIphone, noterTutoVu, tutoAMontrer, tutoVu } from "./TutoIphone";
 import { nomDuTheme } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
 
@@ -408,12 +409,24 @@ export function IphoneAccueil({
   const [miniatures, setMiniatures] = useState<Miniature[]>([]);
   const themes = useThemes();
   const [onglet, setOnglet] = useState<Onglet>("albums");
+  const [presente, setPresente] = useState(tutoVu);
+  const [relecture, setRelecture] = useState(false);
   const [lignes, setLignes] = useState<LigneAccueil[] | null>(null);
   const [listePanne, setListePanne] = useState(false);
   const [statut, setStatut] = useState("");
   const lister = useCallback(() => {
     setListePanne(false);
-    accueilLister().then(setLignes, () => setListePanne(true));
+    accueilLister().then(
+      (ls) => {
+        setLignes(ls);
+        // Qui a déjà un album n'est plus nouveau, même s'il supprime le dernier.
+        if (ls.length > 0) {
+          noterTutoVu();
+          setPresente(true);
+        }
+      },
+      () => setListePanne(true),
+    );
   }, []);
   useEffect(lister, [lister, revision]);
 
@@ -583,10 +596,24 @@ export function IphoneAccueil({
     );
   }
 
+  // Le bouton touché part avec l'écran : le focus va à celui qui fait la suite.
+  const finTuto = (suite: string) => () => {
+    setPresente(true);
+    setRelecture(false);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(suite)?.focus());
+  };
+  if (relecture) return <TutoIphone relecture onFin={finTuto(".iphone-relire")} />;
+  // Une panne ou une copie en cours passent avant la présentation.
+  if (onglet === "albums" && !erreur && !panne && !listePanne && !copie && tutoAMontrer(presente, lignes?.length ?? null))
+    return <TutoIphone onFin={finTuto(".iphone-cta")} />;
+
   const barre = <OngletsIphone actif={onglet} onChoisir={setOnglet} />;
   if (onglet === "commandes")
     return <CommandesIphone onglets={barre} onAlbums={() => setOnglet("albums")} />;
-  if (onglet === "compte") return <CompteIphone onglets={barre} onPanneau={onPanneau} />;
+  if (onglet === "compte")
+    return (
+      <CompteIphone onglets={barre} onPanneau={onPanneau} onPresentation={() => setRelecture(true)} />
+    );
 
   const vide = lignes !== null && lignes.length === 0;
   const garnie = lignes !== null && lignes.length > 0;
