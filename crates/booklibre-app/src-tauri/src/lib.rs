@@ -3121,15 +3121,32 @@ fn resolve_album_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Efface un dossier d'album et rend les octets libérés, sauf s'il en contient
+/// un autre : la suppression les emporterait tous les deux, et la liste n'en
+/// montre qu'un. Le refus est un code que `StockageView.tsx` met en phrase.
+fn effacer_dossier_d_album(dir: &Path, id: &str) -> Result<u64, String> {
+    match booklibre_core::arrivage::albums_dedans(dir) {
+        Ok(0) => {}
+        Ok(n) => return Err(format!("refus-supprimer:dedans:{n}")),
+        Err(e) => return Err(format!("refus-supprimer:illisible:{e}")),
+    }
+    let freed = dir_size(dir);
+    std::fs::remove_dir_all(dir).map_err(|e| format!("suppression de {id} : {e}"))?;
+    Ok(freed)
+}
+
 /// Delete one album folder: the composition, its preview PDF and its cache.
 /// The photos it was composed from are not touched and cannot be, the folder
 /// this removes is the app's own.
 #[tauri::command]
-fn delete_album(
+async fn delete_album(
     app: tauri::AppHandle,
     id: String,
     state: State<'_, AppState>,
 ) -> Result<u64, String> {
+    // Rien ne s'efface sous une composition en cours.
+    #[cfg(target_os = "ios")]
+    let _composition = arrivage::COMPOSITION.lock().await;
     let dir = resolve_album_dir(&albums_dir(&app)?, &id)?;
     {
         let guard = state.open.lock().unwrap();
@@ -3143,8 +3160,7 @@ fn delete_album(
             }
         }
     }
-    let freed = dir_size(&dir);
-    std::fs::remove_dir_all(&dir).map_err(|e| format!("suppression de {id} : {e}"))?;
+    let freed = effacer_dossier_d_album(&dir, &id)?;
     booklibre_core::log::line(&format!("album supprimé, {freed} octets libérés"));
     Ok(freed)
 }
@@ -4125,6 +4141,56 @@ mod tests {
         let err = resolve_album_dir(&root, "piege").expect_err("le lien doit être refusé");
         assert!(err.contains("hors du dossier de données"), "{err}");
         assert!(base.join("photos-de-la-famille").is_dir());
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    /// Le panneau Stockage n'emporte jamais un album rangé dans un autre.
+    #[test]
+    fn le_stockage_refuse_un_album_qui_en_contient_un_autre() {
+        let base = albums_root("imbrique");
+        let dessus = base.join("albums/corse-2013-abcd1234");
+        std::fs::write(dessus.join("album.json"), "{}").unwrap();
+        let dedans = dessus.join("ranges/deux");
+        std::fs::create_dir_all(&dedans).unwrap();
+        std::fs::write(dedans.join("album.json"), "{}").unwrap();
+        assert_eq!(
+            effacer_dossier_d_album(&dessus, "corse"),
+            Err("refus-supprimer:dedans:1".into())
+        );
+        assert!(dessus.join("album.json").is_file() && dedans.join("album.json").is_file());
+        // Une fois sorti, l'album du dessus s'efface et l'autre reste.
+        let sorti = base.join("albums/deux");
+        std::fs::rename(&dedans, &sorti).unwrap();
+        assert!(effacer_dossier_d_album(&dessus, "corse").is_ok());
+        assert!(!dessus.exists() && sorti.join("album.json").is_file());
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    /// Un sous-dossier qui se liste sans se laisser lire arrête aussi le
+    /// panneau Stockage, et rien ne part.
+    #[cfg(unix)]
+    #[test]
+    fn le_stockage_refuse_un_album_dont_un_sous_dossier_ne_se_lit_pas() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = albums_root("illisible");
+        let dessus = base.join("albums/corse-2013-abcd1234");
+        let ferme = dessus.join("ferme");
+        std::fs::create_dir_all(&ferme).unwrap();
+        for f in ["album.json", "ferme/album.json"] {
+            std::fs::write(dessus.join(f), "{}").unwrap();
+        }
+        std::fs::set_permissions(&ferme, std::fs::Permissions::from_mode(0o444)).unwrap();
+        // Root lit tout : rien à prouver sous ce compte.
+        let mure = std::fs::metadata(ferme.join("album.json")).is_err();
+        let rendu = effacer_dossier_d_album(&dessus, "corse");
+        if dessus.exists() {
+            std::fs::set_permissions(&ferme, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        if mure {
+            let e = rendu.expect_err("le sous-dossier illisible doit arrêter");
+            assert!(e.starts_with("refus-supprimer:illisible:"), "{e}");
+            assert!(dessus.join("album.json").is_file() && ferme.join("album.json").is_file());
+        }
         std::fs::remove_dir_all(&base).ok();
     }
 
