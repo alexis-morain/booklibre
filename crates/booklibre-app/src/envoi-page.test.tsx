@@ -295,6 +295,25 @@ describe("à vous de voir", () => {
   });
 });
 
+describe("des avertissements répétés", () => {
+  const phrase = { cause: "zone_sure", remede: "zone_sure.gabarit", valeurs: { marge_mm: "7.6", imprimeur: "Peecho", sure_mm: "10.0" } };
+  const legendes = [4, 7, 12].map((planche): Defaut => ({ ...zoneSure, planche, phrase }));
+
+  for (const [lang, tete, saut] of [["fr", "3 planches", "Planche 7"], ["en", "3 spreads", "Spread 7"]] as const) {
+    it(`tiennent sur une ligne, avec un bouton par planche (${lang})`, () => {
+      const html = rendu(lang, FRANCE, "pdf", "peecho", {
+        report: { ...REPORT, avertissements: 3, defauts: legendes },
+      });
+      expect(html.match(/class="envoi-defaut[ "]/g)).toHaveLength(1);
+      expect(visible(html)).toContain(tete);
+      expect(html.match(/class="envoi-defaut-saut"/g)).toHaveLength(3);
+      expect(html).toContain(`aria-label="${saut}"`);
+      // La même phrase du moteur ne se répète pas sous « Détails ».
+      expect(html.match(/class="envoi-defaut-remede"/g)).toHaveLength(1);
+    });
+  }
+});
+
 describe("Comment ça se passe", () => {
   // Signaler ouvre une issue GitHub publique : quelqu'un y citerait sa
   // commande. L'encadré n'y mène donc nulle part (A4, décision 10).

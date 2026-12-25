@@ -238,6 +238,27 @@ export function groupesDefauts(defauts: Defaut[]): { refuses: Defaut[]; aVoir: D
   };
 }
 
+/** Les défauts qui disent la même chose de plusieurs planches, réunis à la
+ *  place du premier : un thème qui date chaque photo répétait la même ligne à
+ *  presque chaque planche. Même règle et même geste ; un défaut sans planche,
+ *  ou d'une règle que la fenêtre ne connaît pas, garde sa ligne. */
+export function grouperParPhrase(defauts: Defaut[]): Defaut[][] {
+  const lignes: Defaut[][] = [];
+  const parCle = new Map<string, Defaut[]>();
+  for (const d of defauts) {
+    const cle = `${d.regle}|${d.phrase?.remede ?? ""}`;
+    const deja = parCle.get(cle);
+    if (deja) {
+      deja.push(d);
+      continue;
+    }
+    const ligne = [d];
+    lignes.push(ligne);
+    if (d.planche !== undefined && phraseSimple(d) !== null) parCle.set(cle, ligne);
+  }
+  return lignes;
+}
+
 /** « a, b et c » dans la langue de l'écran. */
 function enumerer(mots: string[]): string {
   if (mots.length <= 1) return mots.join("");

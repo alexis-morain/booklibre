@@ -25,6 +25,7 @@ import {
   ppiDe,
   aVousDeVoir,
   groupesDefauts,
+  grouperParPhrase,
   pagesEnClair,
   libelleAcquittement,
   verdictPret,
@@ -332,6 +333,33 @@ describe("à vous de voir", () => {
     expect(g.refuses.map((x) => x.regle)).toEqual(["pagination"]);
     expect(g.aVoir.map((x) => x.regle)).toEqual(["resolution", "couverture_resolution"]);
     expect(g.avertissements.map((x) => x.regle)).toEqual(["zone_sure"]);
+  });
+
+  it("réunit les avertissements qui disent la même chose de plusieurs planches", () => {
+    const sur = (regle: string, planche: number | undefined, remede: string): Defaut => ({
+      regle,
+      bloquant: false,
+      planche,
+      cause: "",
+      remede: "",
+      phrase: { cause: regle, remede, valeurs: {} },
+    });
+    const g = grouperParPhrase([
+      sur("zone_sure", 4, "zone_sure.gabarit"),
+      sur("legende_reduite", 5, "legende_reduite.raccourcir"),
+      sur("zone_sure", 7, "zone_sure.gabarit"),
+      // Même règle, autre geste : sa ligne à elle.
+      sur("zone_sure", 8, "zone_sure.retirer"),
+      sur("zone_sure", 9, "zone_sure.gabarit"),
+      // Sans planche, ou inconnue de la fenêtre : jamais réunies.
+      sur("dos_nu", undefined, "dos_nu.x"),
+      sur("dos_nu", undefined, "dos_nu.x"),
+      sur("regle_future", 1, "r"),
+      sur("regle_future", 2, "r"),
+    ]);
+    expect(g.map((l) => l.map((d) => d.planche))).toEqual([
+      [4, 7, 9], [5], [8], [undefined], [undefined], [1], [2],
+    ]);
   });
 
   const p = (fichier: "interieur" | "couverture", page: number): PageSousSeuil => ({ fichier, page, ppi: 180 });
