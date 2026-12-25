@@ -21,6 +21,11 @@ export function lienTelecharger(l: Lang = langue()): string {
   return l === "fr" ? "https://booklibre.app/fr/#get" : "https://booklibre.app/#get";
 }
 
+/** L'accueil du site, dans la langue de l'interface. */
+export function lienAccueil(l: Lang = langue()): string {
+  return l === "fr" ? "https://booklibre.app/fr/" : "https://booklibre.app/";
+}
+
 /** Au démarrage la démo n'ouvre pas la planche 1, page collée dans la
  *  couverture et vide : la première planche qui porte au moins deux photos,
  *  à défaut une seule, à défaut la première. */
@@ -59,8 +64,8 @@ export const DEMO_FR = {
     "Rendre une planche à l’automatique relit la composition d’origine, que seule l’application garde. Téléchargement : booklibre.app",
   "mobile.titre": "La démo est faite pour un ordinateur",
   "mobile.texte":
-    "L’éditeur d’album a besoin d’un grand écran et d’une souris. Téléchargez Booklibre pour Mac et Windows.",
-  "mobile.telecharger": "Télécharger Booklibre",
+    "L’éditeur d’album a besoin d’un grand écran et d’une souris. Ouvrez booklibre.app/demo sur votre Mac ou votre PC.",
+  "mobile.accueil": "Voir Booklibre en images",
   "fidele.demo": "Aperçu fidèle : le PDF enregistré de la démo, sans vos modifications",
   "chargement": "Ouverture de l’album…",
   "apropos.demo":
@@ -93,8 +98,8 @@ export const DEMO_EN: typeof DEMO_FR = {
     "Handing a spread back to automatic reads the original composition, which only the app keeps. Download: booklibre.app",
   "mobile.titre": "The demo is made for a computer",
   "mobile.texte":
-    "The album editor needs a large screen and a mouse. Download Booklibre for Mac and Windows.",
-  "mobile.telecharger": "Download Booklibre",
+    "The album editor needs a large screen and a mouse. Open booklibre.app/demo on your Mac or PC.",
+  "mobile.accueil": "See what Booklibre looks like",
   "fidele.demo": "Faithful preview: the demo’s saved PDF, without your edits",
   "chargement": "Opening the album…",
   "apropos.demo":
