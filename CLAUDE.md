@@ -10,14 +10,14 @@ Glossaire : `CONTEXT.md`. Un synonyme dans un diff est un rapport de bug. Un tit
 
 - Version 1.5.0, schéma d'`album.json` 8.
 - Mac App Store : 1.0.0 (build 173) retirée de la revue, 1.1.0 (build 198) en attente, sortie manuelle.
-- iPhone : i1 à i4a faits (moteur, app, choix des photos, accueil et feuilletage).
+- iPhone : i1 à i4b faits (moteur, app, choix des photos, accueil et feuilletage, retouche au doigt).
 - Import Polarsteps en pause : ne pas coder plus loin sans levée par Alexis.
 - Vagues 0 à 6 codées, sauf 4.2, différée faute d'épreuve imprimée. La vague 5 attend encore le parcours depuis Photos dans la fenêtre.
 
 ## Prochaines actions
 
 - Carte, C-s4 : panneau de réglages, bouton « Ajouter une carte », rechargement des dessins.
-- iPhone, i4b : l'éditeur derrière « Retoucher » est encore celui de l'ordinateur.
+- iPhone, i4c : textes, légendes et couverture au doigt.
 - Prompt de la session en cours, s'il y en a un : `docs/prompts/en-cours.md`.
 
 ## Commandes

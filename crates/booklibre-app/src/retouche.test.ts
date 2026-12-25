@@ -1,0 +1,152 @@
+// La retouche sur iPhone n'a aucune règle d'édition à elle : ces épreuves
+// tiennent ce qu'elle ajoute autour des gestes d'`edits.ts`.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Album, Slot, Spread } from "./album";
+import { ZOOM_MAX, ZOOM_MIN } from "./album";
+import { swapPhotos } from "./edits";
+import fixture from "./geometrie.fixture.json";
+import { Dump, setGeometrie } from "./geometrie";
+import {
+  couperAuMilieu,
+  endroitValide,
+  glisser,
+  memeCadre,
+  nomDuPas,
+  nommerPas,
+  permuterEntre,
+  plancheChangee,
+  ramener,
+  relireRetouche,
+  retenirRetouche,
+  zoomer,
+} from "./retouche";
+
+setGeometrie(fixture as unknown as Dump);
+
+const slot = (src: string): Slot => ({ src, focal: [0.5, 0.5] });
+const planche = (template: string, ...srcs: string[]): Spread => ({ template, slots: srcs.map(slot) });
+const album = (...spreads: Spread[]) =>
+  ({ version: 8, trim_mm: { w: 210, h: 210 }, spreads }) as unknown as Album;
+const srcs = (a: Album) => a.spreads.map((s) => s.slots.map((x) => x.src));
+
+const deux = () => album(planche("duo_paysage", "a", "b"), planche("duo_paysage", "c", "d"));
+
+describe("permuterEntre", () => {
+  it("échange deux photos de deux planches, sans toucher au reste", () => {
+    const a = deux();
+    expect(srcs(permuterEntre(a, { planche: 0, cell: 1 }, { planche: 1, cell: 0 }))).toEqual([
+      ["a", "c"],
+      ["b", "d"],
+    ]);
+    expect(srcs(a)).toEqual([["a", "b"], ["c", "d"]]);
+  });
+
+  it("ne fait rien si l'une des photos est déjà sur l'autre planche, dans les deux sens", () => {
+    const a = album(planche("duo_paysage", "a", "b"), planche("duo_paysage", "a", "d"));
+    expect(permuterEntre(a, { planche: 0, cell: 0 }, { planche: 1, cell: 1 })).toBe(a);
+    expect(permuterEntre(a, { planche: 1, cell: 1 }, { planche: 0, cell: 0 })).toBe(a);
+  });
+
+  it("refuse une case qui n'existe pas et une planche avec elle-même", () => {
+    const a = deux();
+    expect(permuterEntre(a, { planche: 0, cell: 5 }, { planche: 1, cell: 0 })).toBe(a);
+    expect(permuterEntre(a, { planche: 0, cell: 0 }, { planche: 0, cell: 1 })).toBe(a);
+  });
+});
+
+describe("l'endroit", () => {
+  it("garde la photo et l'outil quand l'album les porte encore", () => {
+    const e = { planche: 1, cell: 1, outil: "recadrer" as const };
+    expect(endroitValide(deux(), e)).toEqual(e);
+  });
+
+  it("lâche la photo et son outil quand une annulation les a retirés", () => {
+    expect(endroitValide(deux(), { planche: 0, cell: 4, outil: "recadrer" })).toEqual({
+      planche: 0,
+      cell: null,
+      outil: null,
+    });
+    // La planche d'avant n'est pas celle qu'on tenait : sa photo non plus.
+    expect(endroitValide(deux(), { planche: 7, cell: 0, outil: "disposition" })).toEqual({
+      planche: 1,
+      cell: null,
+      outil: "disposition",
+    });
+  });
+
+  it("montre la première planche qui diffère", () => {
+    const a = deux();
+    expect(plancheChangee(a, swapPhotos(a, 1, 0, 1))).toBe(1);
+    expect(plancheChangee(a, a)).toBeNull();
+    expect(plancheChangee(a, { ...a, spreads: a.spreads.slice(0, 1) })).toBe(1);
+  });
+});
+
+describe("la page tuée", () => {
+  const garde = new Map<string, string>();
+  beforeEach(() => {
+    garde.clear();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => garde.get(k) ?? null,
+      setItem: (k: string, v: string) => void garde.set(k, v),
+      removeItem: (k: string) => void garde.delete(k),
+    });
+  });
+
+  it("retrouve l'album, la planche et l'outil", () => {
+    const endroit = { planche: 3, cell: 1, outil: "permuter" as const };
+    retenirRetouche("corse", endroit);
+    expect(relireRetouche()).toEqual({ album: "corse", endroit });
+    retenirRetouche("corse", null);
+    expect(relireRetouche()).toBeNull();
+  });
+
+  it("ne se laisse pas tromper par un reste illisible", () => {
+    for (const v of ["{", "3", '{"album":"a"}', '{"album":"a","endroit":{"planche":-1}}']) {
+      garde.set("iphone.retouche", v);
+      expect(relireRetouche()).toBeNull();
+    }
+    garde.set("iphone.retouche", '{"album":"a","endroit":{"planche":2,"cell":-4,"outil":"scier"}}');
+    expect(relireRetouche()?.endroit).toEqual({ planche: 2, cell: null, outil: null });
+  });
+});
+
+describe("le cadre", () => {
+  // Une case carrée, une photo deux fois plus large : elle ne glisse qu'en x.
+  const r = { x: 0, y: 0, w: 100, h: 100 };
+  const c = { focal: [0.5, 0.5] as [number, number], zoom: 1 };
+
+  it("suit le doigt, et seulement dans l'axe où il y a du jeu", () => {
+    const g = glisser(c, r, 2000, 1000, 20, 20);
+    expect(g.focal[0]).toBeCloseTo(0.4);
+    expect(g.focal[1]).toBe(0.5);
+    expect(glisser(c, r, 2000, 1000, -9999, 0).focal[0]).toBe(1);
+  });
+
+  it("ramène un point hors de portée au bord que l'image atteint", () => {
+    expect(ramener({ focal: [0, 0.5], zoom: 1 }, r, 2000, 1000).focal[0]).toBeCloseTo(0.25);
+    expect(ramener(c, r, 2000, 1000)).toEqual(c);
+  });
+
+  it("borne l'agrandissement", () => {
+    expect(zoomer(c, 100).zoom).toBe(ZOOM_MAX);
+    expect(zoomer(c, 0.01).zoom).toBe(ZOOM_MIN);
+    expect(memeCadre(c, zoomer(c, 1))).toBe(true);
+  });
+});
+
+it("un pas garde son nom sans rien écrire dans l'album", () => {
+  const a = deux();
+  const b = nommerPas(swapPhotos(a, 0, 0, 1), "permuter");
+  expect(nomDuPas(b)).toBe("permuter");
+  expect(nomDuPas(a)).toBeNull();
+  expect(JSON.stringify(b)).toBe(JSON.stringify(swapPhotos(a, 0, 0, 1)));
+});
+
+it("un nom de fichier perd son milieu, jamais sa fin", () => {
+  expect(couperAuMilieu("IMG_1.jpg")).toBe("IMG_1.jpg");
+  const long = couperAuMilieu("PXL_20190612_180409123.PORTRAIT-01.COVER_retouche.jpg");
+  expect([...long]).toHaveLength(26);
+  expect(long).toMatch(/^PXL_.*….*\.jpg$/);
+});

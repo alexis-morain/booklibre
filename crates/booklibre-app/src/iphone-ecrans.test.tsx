@@ -145,6 +145,7 @@ describe("la fiche de l'album", () => {
         onAlbums={() => {}}
         onFeuilleter={() => {}}
         onPlanche={() => {}}
+        onRetoucher={() => {}}
       />,
     );
     return html.slice(html.indexOf("iphone-planches"));
