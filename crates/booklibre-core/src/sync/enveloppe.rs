@@ -164,11 +164,13 @@ pub fn ouvrir(corps: &Value, id: &str) -> Res<Album> {
         return Err(mauvais("empreinte de photo"));
     }
     // Écarté sans refus : une version d'avant cette règle en portait.
-    if let Some(s) = sans_hors_page(&mut a)
-        .into_iter()
-        .find(|s| !a.photos.contains_key(s))
+    // Le nom d'une photo citée sans empreinte n'a pas été vérifié : il ne se
+    // montre pas.
+    if sans_hors_page(&mut a)
+        .iter()
+        .any(|s| !a.photos.contains_key(s))
     {
-        return Err(Erreur::PhotosIntrouvables(vec![s]));
+        return Err(mauvais("photo sans empreinte"));
     }
     if polices(&a).iter().any(|(p, livre)| {
         let bonne = if *livre {
@@ -210,9 +212,34 @@ fn chercher_polices(v: &Value, dans: &mut Vec<(Police, bool)>) {
     }
 }
 
-/// Le premier texte de l'album que le serveur prendrait pour l'adresse d'un
-/// fichier. Sa règle, recopiée : la dire ici permet de montrer lequel.
+/// Où la personne écrit ; `*`, tout rang d'une liste ou toute clé. La même liste
+/// que le serveur (`TEXTES_LIBRES`), à changer des deux côtés, le serveur
+/// déployé d'abord.
+const LIBRES: [&str; 14] = [
+    "title",
+    "cover/title",
+    "cover/subtitle",
+    "cover/back_text",
+    "cover/photo/caption",
+    "cover/photo/mention",
+    "cover/back_photo/photo/caption",
+    "cover/back_photo/photo/mention",
+    "spreads/*/caption",
+    "spreads/*/text",
+    "spreads/*/slots/*/caption",
+    "spreads/*/slots/*/mention",
+    "spreads/*/objets/*/texte",
+    "spreads/*/objets/*/reglages/lieux/*/nom",
+];
+
+/// La première valeur de l'album, hors texte de la personne, que le serveur
+/// prendrait pour l'adresse d'un fichier. Sa règle, recopiée : la dire ici
+/// permet de montrer laquelle.
 fn texte_refuse(v: &Value) -> Option<String> {
+    chercher_refuse(v, &mut Vec::new())
+}
+
+fn chercher_refuse<'a>(v: &'a Value, ou: &mut Vec<&'a str>) -> Option<String> {
     let refuse = |s: &str| {
         let b = s.as_bytes();
         s.starts_with(['/', '\\'])
@@ -224,16 +251,29 @@ fn texte_refuse(v: &Value) -> Option<String> {
                 && b[1] == b':'
                 && matches!(b[2], b'/' | b'\\'))
     };
+    let mut entrer = |cle: &'a str, v: &'a Value| {
+        ou.push(cle);
+        let r = chercher_refuse(v, ou);
+        ou.pop();
+        r
+    };
     match v {
-        Value::String(s) => refuse(s).then(|| s.clone()),
-        Value::Array(l) => l.iter().find_map(texte_refuse),
+        Value::String(s) => (refuse(s) && !libre(ou)).then(|| s.clone()),
+        Value::Array(l) => l.iter().find_map(|v| entrer("*", v)),
         Value::Object(o) => o.iter().find_map(|(k, v)| {
             if refuse(k) {
                 Some(k.clone())
             } else {
-                texte_refuse(v)
+                entrer(k, v)
             }
         }),
         _ => None,
     }
+}
+
+fn libre(ou: &[&str]) -> bool {
+    LIBRES.iter().any(|l| {
+        let l: Vec<&str> = l.split('/').collect();
+        l.len() == ou.len() && l.iter().zip(ou).all(|(l, o)| *l == "*" || l == o)
+    })
 }

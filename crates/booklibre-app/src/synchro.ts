@@ -147,6 +147,11 @@ const CODES = [
 /** « 1 283 » en français, « 1,283 » en anglais. */
 export const nombre = (n: number) => n.toLocaleString(langue() === "fr" ? "fr-FR" : "en-GB");
 
+/** Ce que l'écran de connexion dit du dernier passage : l'appareil déconnecté
+ *  depuis un autre, au milieu d'un passage. Un autre refus, plus ancien,
+ *  n'explique pas cet écran : il se tait. */
+export const refusSansCompte = (r: Refus | null | undefined): Refus | null => (r?.code === "deconnecte" ? r : null);
+
 /** La phrase d'un refus. Un code inconnu dit au moins que rien n'a changé. */
 export function phraseDuRefus(r: Refus): string {
   const code = (CODES as readonly string[]).includes(r.code) ? r.code : "inattendu";
@@ -217,6 +222,11 @@ export function useSuite(): Suite {
 /** Oublie les résultats : un autre compte n'a pas à les voir. */
 export function oublierLaSuite() {
   poser({ passages: {}, refus: null, avance: null, tour: suite.tour + 1 });
+}
+
+/** Oublie le résultat d'un seul album : effacé du serveur, il n'est plus « À jour ». */
+export function oublierLePassage(album: string) {
+  poser({ passages: Object.fromEntries(Object.entries(suite.passages).filter(([id]) => id !== album)) });
 }
 
 /** Mène un transfert et retient ce qu'il rend. Un seul à la fois. */
