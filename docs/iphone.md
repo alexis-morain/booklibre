@@ -124,6 +124,8 @@ sans « Garder ce qui tient ». Le moteur rapetisse une ligne trop longue (`capt
 `corpsPremiere`) ; l'écran garde légende, chapitre et page de texte au corps plein, la légende au bout
 de sa photo, le sous-titre au moins au corps d'une légende, le titre dans `TITRE_MAX`, la borne que le
 moteur a mesurée. Une page de texte va à la ligne à l'écriture (`aEcrire`) : le moteur ne la replie pas.
+« OK » attend que le moteur ait jugé les signes tapés (`conclure`) : un signe absent s'imprime « ? », plus
+ou moins large. La frappe survit à la page qu'iOS tue, pas à l'app fermée (`sessionStorage`).
 La couverture (`CouvertureRetouche.tsx`) est une planche avant la première, par des outils
 d'`Endroit` ; son titre suit celui de l'album tant qu'ils sont égaux. **`SceneCanvas` prend `fidele`
 sur iPhone** : sans grossissement ni plancher, une légende qui tient ne sort plus de la page à l'écran.
