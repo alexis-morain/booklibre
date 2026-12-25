@@ -234,6 +234,16 @@ export function RetoucheView({
     if (outil === null && document.activeElement === document.body) recentrer();
   }, [outil]);
 
+  // Un texte ou un recadrage prend tout l'écran : au retour, la quatrième
+  // revient sous les yeux, et non la première, tout en haut.
+  const outilAvant = useRef(outil);
+  useLayoutEffect(() => {
+    const avant = outilAvant.current;
+    outilAvant.current = outil;
+    if (outil === "couverture" && (avant === "quatrieme" || avant === "cadreQuatrieme"))
+      racine.current?.querySelector(".iphone-couv-verso")?.scrollIntoView({ block: "start" });
+  }, [outil]);
+
   const defaire = () => {
     // Touché dans le bandeau, le bouton disparaît avec lui.
     if ((document.activeElement as HTMLElement | null)?.closest(".iphone-bandeau")) recentrer();

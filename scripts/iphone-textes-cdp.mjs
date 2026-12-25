@@ -238,7 +238,8 @@ try {
     await toucher(ok);
     await clavier(0);
     juge(nom("la quatrième s'écrit"), await attendreEcrit((a) => a.cover?.back_text === LONGUE), relire().cover);
-    await lire(`${q(".iphone-couv-verso")}.scrollIntoView()`);
+    const haut = await lire(`${q(".iphone-couv-verso")}.getBoundingClientRect().top / innerHeight`);
+    juge(nom("après « OK », la quatrième est sous les yeux"), haut >= 0 && haut < 0.5, haut);
     await mesurer(nom("17 quatrieme posee"));
 
     if (!cas) {
