@@ -198,7 +198,8 @@ la boîte ; mêmes réglages et même rapport : l'album inchangé. Refus `not_a_
 source, reglages, largeur_mm) -> InfosCarte` (raison du vide sous le code du prévol, rapport, cadrage
 dessiné, `relie_par_defaut`, lieux avec identifiant, nom GeoNames, nom donné, photos et masque, nuanciers
 des cinq palettes), commande Tauri `carte_infos`, CLI `--carte-infos <json> [--album-stdin]`, harnais
-`POST /__dev/carte-infos`. **`Dessin::cadrage`** (hors empreinte) : le cadrage manuel tel quel, ou
+`POST /__dev/carte-infos`. L'album reçu en valeur (fenêtre, `--album-stdin`)
+passe par `poser_racine_locale` : sans racine, la carte des photos serait vide. **`Dessin::cadrage`** (hors empreinte) : le cadrage manuel tel quel, ou
 l'équivalent du cadrage automatique (`cadrage_de`, centre inverse du plan ; Equal Earth approché) ; c'est
 le point de départ du cadrage à la souris (test `le_cadrage_rapporte_redessine_le_meme_cadre`).
 **L'écran** : `CartePanneau.tsx` s'ouvre dans la colonne des propriétés quand une carte est choisie
