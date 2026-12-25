@@ -1180,6 +1180,33 @@ fn les_photos_de_l_enveloppe_sont_celles_que_l_album_cite() {
     assert_eq!(cles, citees);
 }
 
+#[test]
+fn une_photo_citee_sans_empreinte_ne_montre_pas_son_nom() {
+    let (_, dir, _, _) = album_ecrit("sans-empreinte");
+    let a: Album = crate::portable::lire(&dir).unwrap();
+    let mut v = serde_json::to_value(&a).unwrap();
+    let o = v.as_object_mut().unwrap();
+    o.remove("root");
+    o.remove("apercu");
+    assert!(enveloppe::ouvrir(&json!({ "album": v }), &a.album_id).is_ok());
+    v["photos"] = json!({});
+    let e = enveloppe::ouvrir(&json!({ "album": v }), &a.album_id).unwrap_err();
+    assert_eq!(e, Erreur::ReponseDangereuse("photo sans empreinte".into()));
+}
+
+#[test]
+fn une_panne_ne_dit_que_sa_nature() {
+    let secret = "https://exemple.invalid/x?X-Amz-Signature=abc";
+    for e in [
+        ureq::Error::BadUri(secret.into()),
+        ureq::Error::Io(std::io::Error::other(secret)),
+        ureq::Error::Other(secret.into()),
+    ] {
+        let dit = nature(&e);
+        assert!(!dit.is_empty() && !dit.contains("exemple"), "{dit}");
+    }
+}
+
 /// Le vrai trousseau du système : `cargo test -- --ignored trousseau`.
 #[test]
 #[ignore = "écrit dans le trousseau de la machine"]

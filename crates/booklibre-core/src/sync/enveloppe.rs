@@ -164,11 +164,13 @@ pub fn ouvrir(corps: &Value, id: &str) -> Res<Album> {
         return Err(mauvais("empreinte de photo"));
     }
     // Écarté sans refus : une version d'avant cette règle en portait.
-    if let Some(s) = sans_hors_page(&mut a)
-        .into_iter()
-        .find(|s| !a.photos.contains_key(s))
+    // Le nom d'une photo citée sans empreinte n'a pas été vérifié : il ne se
+    // montre pas.
+    if sans_hors_page(&mut a)
+        .iter()
+        .any(|s| !a.photos.contains_key(s))
     {
-        return Err(Erreur::PhotosIntrouvables(vec![s]));
+        return Err(mauvais("photo sans empreinte"));
     }
     if polices(&a).iter().any(|(p, livre)| {
         let bonne = if *livre {

@@ -733,8 +733,9 @@ export function SynchroContenu({ avant, onOuvrir, onRecu }: {
     return (
       <>
         {messages}
-        {/* Déconnecté depuis un autre appareil, au milieu d'un passage. */}
-        {suite.refus && !refus && <Alerte>{phraseDuRefus(suite.refus)}</Alerte>}
+        {/* Déconnecté depuis un autre appareil, au milieu d'un passage. Un refus
+            plus ancien n'explique pas cet écran : il se tait. */}
+        {suite.refus?.code === "deconnecte" && !refus && <Alerte>{phraseDuRefus(suite.refus)}</Alerte>}
         <SeConnecter
           onConnecte={() => {
             oublierLaSuite();
