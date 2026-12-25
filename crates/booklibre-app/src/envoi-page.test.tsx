@@ -308,7 +308,7 @@ describe("des avertissements répétés", () => {
       expect(visible(html)).toContain(tete);
       expect(html.match(/class="envoi-defaut-saut"/g)).toHaveLength(3);
       expect(html).toContain(`aria-label="${saut}"`);
-      // La même phrase du moteur ne se répète pas sous « Détails ».
+      // Le remède, le même partout, ne se dit qu'une fois sous « Détails ».
       expect(html.match(/class="envoi-defaut-remede"/g)).toHaveLength(1);
     });
   }
