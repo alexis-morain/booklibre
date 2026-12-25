@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { FR, setLangue, type Cle } from "./i18n";
-import { chiffres, enRefus, phraseDuRefus, place, quand, type Passage } from "./synchro";
+import { chiffres, enRefus, mener, oublierLePassage, phraseDuRefus, place, quand, useSuite, type Passage } from "./synchro";
 import { Accord, DeuxVersions, LeCompte, LigneAlbum, PhotosAConfirmer, comptePhotos, phrasesDuPassage } from "./SynchroView";
 
 const passage = (p: Partial<Passage>): Passage => ({
@@ -91,6 +91,14 @@ describe("un album", () => {
     expect(phrasesDuPassage(passage({ etat: "recu", gardee: false })).join()).toContain("dossier de l’album");
     expect(phrasesDuPassage(passage({ etat: "refus", gardee: false, refus: { code: "hors_ligne" } }))).toHaveLength(1);
   });
+});
+
+it("un album effacé du serveur perd son dernier résultat, les autres le gardent", async () => {
+  const Vus = () => <>{Object.keys(useSuite().passages).join()}</>;
+  await mener(async () => [passage({}), passage({ album_id: "a2" })]);
+  expect(renderToStaticMarkup(<Vus />)).toBe("a1,a2");
+  oublierLePassage("a1");
+  expect(renderToStaticMarkup(<Vus />)).toBe("a2");
 });
 
 it("deux versions : aucune n'est cochée d'avance, et le bouton attend", () => {

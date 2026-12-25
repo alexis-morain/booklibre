@@ -123,3 +123,24 @@ le recharger après une réception ; sur iPhone, noter `Recu.posees` dans `.copi
 `cargo test -p booklibre-core --lib sync::` joue tout contre un faux serveur. Deux tests
 restent ignorés : `trousseau_du_systeme` (écrit dans le trousseau de la machine) et
 `serveur_d_essai` (réseau, jeton d'un compte jetable dans `BOOKLIBRE_SYNC_JETON_ESSAI`).
+
+## Parcours réel du 25 décembre 2026
+
+App Mac d'essai et simulateur iPhone, serveur d'essai, copies de deux albums. Le compte
+était un compte jetable posé en base : **la connexion par code e-mail n'a pas été jouée**.
+L'éditeur n'étant pas dans cette branche sur iPhone, ses modifications ont été écrites
+dans l'`album.json` du simulateur.
+
+| Cas | Résultat |
+|---|---|
+| Mac vers iPhone, puis retour | `album.json` et photos identiques des deux côtés |
+| Photos non posées du Mac | les dix sont encore là après un retour de l'iPhone |
+| Coupure pendant une réception | rien d'inachevé à l'accueil, reprise sans retélécharger |
+| Coupure pendant un envoi | la version du serveur ne bouge pas, l'envoi suivant finit |
+| Ouvrir un album pendant sa réception | refusé, avec la raison |
+| Modifié des deux côtés | la personne choisit, rien n'est coché d'avance |
+| Choisir le serveur, album ouvert ici | refusé, avec la marche à suivre |
+| Photo remplacée sur le disque | rien ne part avant un oui ; l'iPhone garde les deux |
+| Tout effacer, tout déconnecter | aucun fichier local ne change (empreintes comparées), trousseau vidé |
+
+Pas joué : code e-mail, suppression du compte, Windows, trousseau d'un vrai iPhone.

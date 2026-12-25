@@ -219,6 +219,11 @@ export function oublierLaSuite() {
   poser({ passages: {}, refus: null, avance: null, tour: suite.tour + 1 });
 }
 
+/** Oublie le résultat d'un seul album : effacé du serveur, il n'est plus « À jour ». */
+export function oublierLePassage(album: string) {
+  poser({ passages: Object.fromEntries(Object.entries(suite.passages).filter(([id]) => id !== album)) });
+}
+
 /** Mène un transfert et retient ce qu'il rend. Un seul à la fois. */
 export async function mener(geste: () => Promise<Passage[] | Bilan>): Promise<void> {
   if (suite.actif) return;
