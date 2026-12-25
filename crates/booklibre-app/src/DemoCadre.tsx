@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Dialogue } from "./Dialogue";
-import { LARGEUR_MIN, lienTelecharger, Quoi, surRefus, texteDemo } from "./demo";
+import { LARGEUR_MIN, lienAccueil, lienTelecharger, Quoi, surRefus, texteDemo } from "./demo";
 import { useLangue } from "./i18n";
 import "./demo.css";
 
@@ -62,8 +62,8 @@ export function DemoCadre({ children }: { children: React.ReactNode }) {
       <main className="demo-mobile">
         <h1>{texteDemo("mobile.titre")}</h1>
         <p>{texteDemo("mobile.texte")}</p>
-        <a className="cta" href={lien} target="_blank" rel="noopener">
-          {texteDemo("mobile.telecharger")}
+        <a className="cta" href={lienAccueil(l)}>
+          {texteDemo("mobile.accueil")}
         </a>
       </main>
     );

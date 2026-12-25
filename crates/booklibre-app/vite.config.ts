@@ -839,6 +839,9 @@ function facesDesThemes(emporter: boolean): Plugin {
   };
 }
 
+const DESCRIPTION_DEMO =
+  "Try the Booklibre photo book editor in your browser, on a ready-made album. Nothing is saved, nothing to install.";
+
 /**
  * L'icône de l'onglet, pour la démo seulement : la fenêtre Tauri n'en a pas
  * besoin, et le build normal ne doit rien porter de la démo. Le fichier est
@@ -856,13 +859,25 @@ function demoFavicon(): Plugin {
         source: readFileSync(new URL("./src-tauri/icons/32x32.png", import.meta.url)),
       });
     },
-    transformIndexHtml: () => [
-      {
-        tag: "link",
-        attrs: { rel: "icon", type: "image/png", sizes: "32x32", href: "/demo/favicon.png" },
-        injectTo: "head",
-      },
-    ],
+    transformIndexHtml: (html) => ({
+      html: html.replace("<title>Booklibre</title>", "<title>Booklibre, online demo</title>"),
+      tags: [
+        {
+          tag: "link",
+          attrs: { rel: "icon", type: "image/png", sizes: "32x32", href: "/demo/favicon.png" },
+          injectTo: "head",
+        },
+        // La page est publique : un lien partagé doit dire ce qu'il ouvre.
+        ...[
+          { name: "description", content: DESCRIPTION_DEMO },
+          { property: "og:title", content: "Booklibre, online demo" },
+          { property: "og:description", content: DESCRIPTION_DEMO },
+          { property: "og:url", content: "https://booklibre.app/demo/" },
+          { property: "og:image", content: "https://booklibre.app/social.png" },
+        ].map((attrs) => ({ tag: "meta", attrs, injectTo: "head" as const })),
+        { tag: "link", attrs: { rel: "canonical", href: "https://booklibre.app/demo/" }, injectTo: "head" },
+      ],
+    }),
   };
 }
 
