@@ -37,7 +37,7 @@ The editor runs from `crates/booklibre-app` with `npm install` then
 ./scripts/check.sh
 ```
 
-It builds, runs the Rust tests, composes the three test sets in six formats
+It builds, runs the Rust tests, composes the three test sets in every format
 and lints them, measures rework, rasterises the PDF back to PNG and checks
 420 cells, then runs `tsc` and vitest. It has to be green before and after
 your change. If it is red on a fresh clone, that is a bug, please report it.

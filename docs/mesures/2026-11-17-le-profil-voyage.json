@@ -400,6 +400,6 @@
  "autres_chiffres": {
   "corse-2013": "album.pdf, album-print.pdf, album-cover.pdf et les 572 vignettes identiques à l'octet entre main et la branche",
   "random-2024": "les trois PDF et les 575 vignettes (sRGB, écart 0) identiques à l'octet",
-  "mauritanie-2019": "33 images ICCBased + couverture, 64 DeviceRGB, 2 flux de profil (le Display P3 des JPEG et celui qu'ImageIO rend pour les HEIC, octets différents) ; veraPDF PDF/A-2b PASS sur album-print.pdf, album-cover.pdf et album.pdf ; prévol cloudprinter, prodigi et lulu identique à main à album égal ; vignettes : 316 non-P3 identiques, 188 P3 changées et déclarées Display P3"
+  "mauritanie-2019": "33 images ICCBased + couverture, 64 DeviceRGB, 2 flux de profil (le Display P3 des JPEG et celui qu'ImageIO rend pour les HEIC, octets différents) ; veraPDF PDF/A-2b PASS sur album-print.pdf, album-cover.pdf et album.pdf ; prévol de l'imprimeur d'alors, prodigi et lulu identique à main à album égal ; vignettes : 316 non-P3 identiques, 188 P3 changées et déclarées Display P3"
  }
 }

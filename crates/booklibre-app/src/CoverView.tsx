@@ -9,7 +9,8 @@
 // arithmetic as `cover.rs`, and the parity check compares the two.
 
 import { useEffect, useRef, useState } from "react";
-import { afficher, faceObjetManque, familleObjet, pile } from "./font";
+import { afficher } from "./font";
+import { useStylePremiere } from "./premiere";
 import {
   Album,
   Cover,
@@ -74,14 +75,10 @@ export function CoverView({
   onPolices?: () => void;
 }) {
   const cover: Cover = album.cover ?? { title: album.title };
-  // La face des titres (T-s2) : le titre de couverture et celui du dos s'y
-  // dessinent, comme au PDF ; le sous-titre reste dans la face du livre.
-  const titres = album.police_titres;
-  const faceDesTitres =
-    titres && !faceObjetManque(titres.fichier) ? pile(familleObjet(titres)) : undefined;
   // Text fields edit a local form and land on the undo stack at blur:
   // one ⌘Z per field touched, not one per keystroke.
   const [form, setForm] = useState<Cover>(cover);
+  const corps = useStylePremiere(album, form.title || album.title, form.subtitle);
   // Le choix de photo sert les deux faces : la première, ou la quatrième.
   const [picking, setPicking] = useState<false | "premiere" | "quatrieme">(
     choixALOuverture ? "premiere" : false,
@@ -96,9 +93,6 @@ export function CoverView({
   const sheet = coverSheet(album, {
     dos: printer?.dos ?? { mode: "fourni" },
     bleed_mm: printer?.bleed_mm ?? { haut: 0, bas: 0, exterieur: 0 },
-    rempli_mm: printer?.rempli_mm,
-    debord_mm: printer?.debord_mm,
-    mors_mm: printer?.mors_mm,
   });
   const spine = sheet.spine?.[1] ?? 0;
   // The note beside the spine is about the spine, so it reads the spine's own
@@ -188,7 +182,7 @@ export function CoverView({
             }
           >
             {spine >= SPINE_TEXT_MIN_MM && (
-              <span className="cover-spine-title" style={{ fontFamily: faceDesTitres }}>{afficher(form.title || album.title)}</span>
+              <span className="cover-spine-title" style={{ fontFamily: corps.titre.fontFamily }}>{afficher(form.title || album.title)}</span>
             )}
           </div>
         )}
@@ -208,7 +202,7 @@ export function CoverView({
           <div className="cover-titles" onClick={(e) => e.stopPropagation()}>
             <input
               className="cover-title-input"
-              style={{ fontFamily: faceDesTitres }}
+              style={corps.titre}
               value={form.title}
               placeholder={album.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
@@ -218,6 +212,7 @@ export function CoverView({
             />
             <input
               className="cover-subtitle-input"
+              style={corps.sousTitre}
               value={form.subtitle ?? ""}
               placeholder={t("couverture.soustitre.placeholder")}
               onChange={(e) => setForm({ ...form, subtitle: e.target.value })}

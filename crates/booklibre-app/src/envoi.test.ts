@@ -1,34 +1,32 @@
-// L'écran Envoi, sans DOM : quel imprimeur il nomme, ce que fait son bouton,
-// et la phrase qu'il dit après avoir préparé le dossier. Vitest tourne sans
+// L'écran Envoi, sans DOM : quel imprimeur il nomme, quelles portes il ouvre,
+// et ce que chaque défaut du contrôle demande. Vitest tourne sans
 // `navigator`, langue anglaise par défaut : chaque cas pose la sienne.
 
 import { afterEach, describe, expect, it } from "vitest";
 import type { Album } from "./album";
-import type { Defaut, Preparation, Printer, PrevolReport } from "./bridge";
+import type { Defaut, FormatPreset, Printer } from "./bridge";
 import { FR, EN, setLangue } from "./i18n";
 import codes from "./moteur.codes.json";
 import {
   DESTINATIONS,
   PROFIL_ENVOI,
   PROFIL_LIBRE,
-  actionEnvoi,
   actionsDefaut,
   destinationDe,
   formatEnCm,
   imprimeurAffiche,
-  papierEnClair,
   porteEffective,
+  porteOuverte,
   portesOffertes,
   libelleDestination,
   ouvertureDuFeuilletage,
-  phrasePreparation,
+  exportSeul,
   phraseSimple,
   ppiDe,
   aVousDeVoir,
   groupesDefauts,
   pagesEnClair,
   libelleAcquittement,
-  cleAcquittement,
   verdictPret,
   boutonEnvoi,
 } from "./envoi";
@@ -41,10 +39,7 @@ const profil = (id: string, nom: string, fichiers: "un" | "deux"): Printer => ({
   nom,
   pdf_x: "x4",
   espace: "rgb",
-  bleed_mm: { haut: 3, bas: 3, exterieur: 3, dos: 3 },
-  rempli_mm: 0,
-  debord_mm: 0,
-  mors_mm: 0,
+  bleed_mm: { haut: 3, bas: 3, exterieur: 3 },
   safe_mm: 7,
   fichiers,
   pages_simples: true,
@@ -55,60 +50,51 @@ const profil = (id: string, nom: string, fichiers: "un" | "deux"): Printer => ({
   min_ppi: 250,
   certitude: "confirme",
   reserves: [],
+  formats: id === "peecho" ? ["carre-21", "portrait-a4", "paysage-a4"] : [],
 });
 
 /** Les quatre profils du moteur, dans son ordre. */
 const PROFILS: Printer[] = [
-  profil("cloudprinter", "Cloudprinter", "deux"),
+  profil("peecho", "Peecho", "un"),
   profil("prodigi", "Prodigi", "un"),
   profil("lulu", "Lulu", "deux"),
   profil("generique", "Imprimeur local (PDF sans contrainte)", "un"),
 ];
 
 describe("imprimeurAffiche", () => {
-  it("ne nomme que Cloudprinter, ou le PDF sans contrainte quand on l'a choisi", () => {
-    expect(PROFIL_ENVOI).toBe("cloudprinter");
+  it("ne nomme que Peecho, ou le PDF sans contrainte quand on l'a choisi", () => {
+    expect(PROFIL_ENVOI).toBe("peecho");
     expect(PROFIL_LIBRE).toBe("generique");
-    expect(imprimeurAffiche(PROFILS, "cloudprinter")?.id).toBe("cloudprinter");
+    expect(imprimeurAffiche(PROFILS, "peecho")?.id).toBe("peecho");
     expect(imprimeurAffiche(PROFILS, "generique")?.id).toBe("generique");
   });
 
   it("ne montre jamais Prodigi ni Lulu, qui restent au moteur et à la CLI", () => {
     // Un profil hérité d'ailleurs retombe sur l'imprimeur de l'écran.
-    expect(imprimeurAffiche(PROFILS, "prodigi")?.id).toBe("cloudprinter");
-    expect(imprimeurAffiche(PROFILS, "lulu")?.id).toBe("cloudprinter");
+    expect(imprimeurAffiche(PROFILS, "prodigi")?.id).toBe("peecho");
+    expect(imprimeurAffiche(PROFILS, "lulu")?.id).toBe("peecho");
   });
 
   it("attend la liste plutôt que d'inventer un imprimeur", () => {
-    expect(imprimeurAffiche(null, "cloudprinter")).toBeNull();
+    expect(imprimeurAffiche(null, "peecho")).toBeNull();
   });
 });
 
-describe("actionEnvoi", () => {
-  it("télécharge le PDF par la porte PDF : le dossier préparé chez Cloudprinter, sans boîte de commande", () => {
-    setLangue("fr");
-    const a = actionEnvoi(PROFILS[0], "pdf");
-    expect(a).toMatchObject({ prepare: true, commande: false, texte: "Télécharger le PDF" });
-    setLangue("en");
-    expect(actionEnvoi(PROFILS[0], "pdf").texte).toBe("Download the PDF");
+describe("les formats que Peecho ne fait pas", () => {
+  const formats = [
+    { name: "carre-21", w: 210, h: 210 },
+    { name: "carre-30", w: 300, h: 300 },
+  ] as FormatPreset[];
+
+  it("sortent en PDF sans contrainte, comme une taille libre", () => {
+    expect(exportSeul(PROFILS, formats, { w: 210, h: 210 })).toBe(false);
+    expect(exportSeul(PROFILS, formats, { w: 300, h: 300 })).toBe(true);
+    expect(exportSeul(PROFILS, formats, { w: 240, h: 180 })).toBe(true);
   });
 
-  it("enregistre un seul PDF, comme avant, sous le profil sans contrainte", () => {
-    setLangue("fr");
-    const a = actionEnvoi(PROFILS[3], "pdf");
-    expect(a).toMatchObject({ prepare: false, commande: false, texte: "Télécharger le PDF" });
-  });
-
-  it("devient « Faire imprimer » par la porte Booklibre, chez Cloudprinter seulement", () => {
-    setLangue("fr");
-    expect(actionEnvoi(PROFILS[0], "booklibre")).toMatchObject({ prepare: true, commande: true, texte: "Faire imprimer" });
-    setLangue("en");
-    expect(actionEnvoi(PROFILS[0], "booklibre").texte).toBe("Have it printed");
-    for (const p of PROFILS.slice(1)) expect(actionEnvoi(p, "booklibre").commande, p.id).toBe(false);
-  });
-
-  it("garde la porte PDF par défaut", () => {
-    expect(actionEnvoi(PROFILS[0])).toMatchObject({ commande: false });
+  it("ne se décident pas avant que le moteur ait répondu", () => {
+    expect(exportSeul(null, formats, { w: 300, h: 300 })).toBe(false);
+    expect(exportSeul(PROFILS, [], { w: 300, h: 300 })).toBe(false);
   });
 });
 
@@ -119,12 +105,12 @@ describe("les deux portes", () => {
   });
 
   it("offrent les deux dès qu'un relais est compilé, même en panne", () => {
-    expect(portesOffertes({ etat: "joignable", pays: [] })).toEqual(["pdf", "booklibre"]);
+    expect(portesOffertes({ etat: "joignable", livres: [] })).toEqual(["pdf", "booklibre"]);
     expect(portesOffertes({ etat: "injoignable" })).toEqual(["pdf", "booklibre"]);
   });
 
   it("ouvrent sur Booklibre quand le relais répond, sur le PDF sinon, et gardent le choix fait", () => {
-    const joignable = { etat: "joignable" as const, pays: [] };
+    const joignable = { etat: "joignable" as const, livres: [] };
     expect(porteEffective(null, joignable)).toBe("booklibre");
     expect(porteEffective(null, { etat: "injoignable" })).toBe("pdf");
     expect(porteEffective("pdf", joignable)).toBe("pdf");
@@ -132,6 +118,15 @@ describe("les deux portes", () => {
     // Une porte qui n'existe plus ne reste pas choisie.
     expect(porteEffective("booklibre", { etat: "absent" })).toBe("pdf");
     expect(porteEffective("booklibre", null)).toBe("pdf");
+  });
+});
+
+describe("porteOuverte", () => {
+  it("reste au PDF sous le profil sans contrainte, tant qu'on n'a pas choisi l'autre porte", () => {
+    const joignable = { etat: "joignable" as const, livres: [] };
+    expect(porteOuverte(null, joignable, PROFIL_LIBRE)).toBe("pdf");
+    expect(porteOuverte("booklibre", joignable, PROFIL_LIBRE)).toBe("booklibre");
+    expect(porteOuverte(null, joignable, PROFIL_ENVOI)).toBe("booklibre");
   });
 });
 
@@ -143,60 +138,6 @@ describe("le livre en clair", () => {
     setLangue("en");
     expect(formatEnCm([203.2, 254])).toBe("20.3 × 25.4 cm");
     expect(formatEnCm([297, 210])).toBe("29.7 × 21 cm");
-  });
-
-  it("tire le papier du profil : grammage, couverture rigide quand elle est cartonnée, finition connue", () => {
-    const cp: Printer = {
-      ...PROFILS[0],
-      rempli_mm: 18,
-      commande: { papier: "pageblock_150mcs", couverture: "cover_130mcg", finition: "cover_finish_matte" },
-    };
-    setLangue("fr");
-    expect(papierEnClair(cp, 150)).toBe("Papier 150 g, couverture rigide mate");
-    setLangue("en");
-    expect(papierEnClair(cp, 150)).toBe("150 gsm paper, matte hardcover");
-    // Une finition que l'app ne connaît pas ne s'invente pas.
-    setLangue("fr");
-    expect(papierEnClair({ ...cp, commande: { ...cp.commande!, finition: "cover_finish_x" } }, 150)).toBe(
-      "Papier 150 g, couverture rigide",
-    );
-  });
-
-  it("ne dit rien du papier sans options de commande : l'imprimeur choisi le décidera", () => {
-    expect(papierEnClair(PROFILS[3], 150)).toBeNull();
-  });
-});
-
-const rapport = (bloquants: number): PrevolReport =>
-  ({
-    album: "Corse",
-    profil: "cloudprinter",
-    ok: bloquants === 0,
-    bloquants,
-    avertissements: 0,
-    defauts: [],
-  }) as unknown as PrevolReport;
-
-const preparation = (bloquants: number): Preparation => ({
-  dossier: "Corse – Cloudprinter",
-  fichiers: ["album-print.pdf", "album-cover.pdf", "export.json", "fiche.txt"],
-  rapport: rapport(bloquants),
-});
-
-describe("phrasePreparation", () => {
-  it("dit en une phrase que le dossier est prêt, et lequel", () => {
-    setLangue("fr");
-    expect(phrasePreparation(preparation(0))).toBe(
-      "Dossier « Corse – Cloudprinter » prêt : les deux PDF relus, rien ne s’oppose à l’impression.",
-    );
-  });
-
-  it("dit ce que le contrôle relu a trouvé, au singulier et au pluriel", () => {
-    setLangue("fr");
-    expect(phrasePreparation(preparation(1))).toContain("un défaut");
-    expect(phrasePreparation(preparation(3))).toContain("3 défauts");
-    setLangue("en");
-    expect(phrasePreparation(preparation(3))).toContain("3 defects");
   });
 });
 
@@ -220,7 +161,7 @@ describe("actionsDefaut", () => {
     planche: 10,
     case: 1,
     src: "IMG_2217.jpg",
-    cause: "IMG_2217.jpg imprimerait à 130 ppi dans cette case, Cloudprinter exige 250",
+    cause: "IMG_2217.jpg imprimerait à 130 ppi dans cette case, Peecho exige 250",
     remede: "mettez-la dans une case plus petite, remplacez-la, ou retirez-la",
   };
 
@@ -254,7 +195,7 @@ describe("ppiDe", () => {
     const d = {
       regle: "resolution",
       bloquant: true,
-      cause: "IMG_2217.jpg imprimerait à 130 ppi dans cette case, Cloudprinter exige 250",
+      cause: "IMG_2217.jpg imprimerait à 130 ppi dans cette case, Peecho exige 250",
       remede: "",
     };
     expect(ppiDe(d)).toBe(130);
@@ -335,7 +276,7 @@ describe("la phrase simple", () => {
     setLangue("fr");
     const d = defaut("couverture_resolution", {
       src: "IMG_1148.heic",
-      cause: "IMG_1148.heic imprimerait à 221 ppi sur la couverture de 329 × 348 mm, Cloudprinter exige 250",
+      cause: "IMG_1148.heic imprimerait à 221 ppi sur la couverture de 329 × 348 mm, Peecho exige 250",
     });
     expect(phraseSimple(d)).toBe(
       "Cette photo est trop petite pour la couverture : elle risque d’imprimer floue. Choisissez-en une autre, ou gardez-la.",
@@ -422,12 +363,6 @@ describe("à vous de voir", () => {
     );
   });
 
-  it("change de clé quand la liste change, pour que la case se décoche", () => {
-    expect(cleAcquittement([])).toBe("");
-    expect(cleAcquittement([p("interieur", 5)])).not.toBe(cleAcquittement([p("interieur", 7)]));
-    expect(cleAcquittement([p("interieur", 5)])).toBe(cleAcquittement([p("interieur", 5)]));
-  });
-
   it("dit prêt, avec le compte des photos à vous de voir", () => {
     setLangue("fr");
     expect(verdictPret(0)).toBe("Votre livre est prêt.");
@@ -435,12 +370,10 @@ describe("à vous de voir", () => {
     expect(verdictPret(3)).toBe("Votre livre est prêt. 3 photos sont à vous de voir.");
   });
 
-  it("ne grise le bouton que sur un refus, ou sur la case non cochée par la porte Booklibre", () => {
+  it("ne grise le bouton que sur un refus, et confirme des pages sous le plancher", () => {
     const pages = [p("interieur", 5)];
-    expect(boutonEnvoi({ ok: true, pages: [], commande: false, acquitte: false })).toEqual({ actif: true, confirmer: false });
-    expect(boutonEnvoi({ ok: true, pages, commande: false, acquitte: false })).toEqual({ actif: true, confirmer: true });
-    expect(boutonEnvoi({ ok: true, pages, commande: true, acquitte: false })).toEqual({ actif: false, confirmer: false });
-    expect(boutonEnvoi({ ok: true, pages, commande: true, acquitte: true })).toEqual({ actif: true, confirmer: false });
-    expect(boutonEnvoi({ ok: false, pages, commande: false, acquitte: true }).actif).toBe(false);
+    expect(boutonEnvoi(true, [])).toEqual({ actif: true, confirmer: false });
+    expect(boutonEnvoi(true, pages)).toEqual({ actif: true, confirmer: true });
+    expect(boutonEnvoi(false, pages)).toEqual({ actif: false, confirmer: false });
   });
 });

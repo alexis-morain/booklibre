@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ListeAlbums, mesurer, phraseDedans, phraseEffacement, phrasePhotos, quand } from "./AccueilListe";
 import type { LigneAccueil } from "./bridge";
-import type { IntentionVue } from "./commande";
+import type { CommandeVue } from "./commande";
 import { CommandesIphoneVue, terminee } from "./CommandesIphone";
 import { CompteIphone } from "./CompteIphone";
 import { setLangue } from "./i18n";
@@ -158,17 +158,32 @@ describe("la barre d'onglets", () => {
 });
 
 describe("les commandes", () => {
-  const i = (etat: string, dernier_code: number | null = null, id = etat) =>
-    ({ id, mode: "reel", etat, dernier_code, niveau: null, date: "2026-12-20T10:00:00Z" }) as unknown as IntentionVue;
-  const vue = (intentions: IntentionVue[] | null, panne = false) =>
+  const c = (etat: string, ...payees: string[]): CommandeVue => ({
+    id: etat,
+    mode: "reel",
+    date: "2026-12-20",
+    format: "carre-21",
+    finition: "rigide",
+    pays: "FR",
+    pages: 48,
+    etat,
+    payable: null,
+    commandes: payees.map((p) => ({ etat: p, fichier: "lu" })),
+    suite: null,
+  });
+  const vue = (commandes: CommandeVue[] | null, panne = false) =>
     renderToStaticMarkup(
-      <CommandesIphoneVue intentions={intentions} panne={panne} onglets={null} onAlbums={() => {}} />,
+      <CommandesIphoneVue commandes={commandes} panne={panne} onglets={null} onAlbums={() => {}} />,
     );
 
   it("sont finies quand plus rien ne peut leur arriver, et un état inconnu ne l'est pas", () => {
-    expect(["echec_remboursee", "annulee", "purgee", "abandonnee"].map((e) => terminee(i(e)))).toEqual(Array(4).fill(true));
-    expect([100, 500, 501].map((c) => terminee(i("commandee", c)))).toEqual([true, true, true]);
-    expect([i("commandee"), i("commandee", 30), i("payee"), i("inedit")].map(terminee)).toEqual(Array(4).fill(false));
+    expect(["terminee", "arretee", "purgee", "expiree", "abandonnee"].map((e) => terminee(c(e)))).toEqual(Array(5).fill(true));
+    expect(["DELIVERED", "CANCELLED", "REFUNDED"].map((p) => terminee(c("payee", p)))).toEqual([true, true, true]);
+    expect(["PAID", "IN_PRODUCTION", "SHIPPED", "INEDIT"].map((p) => terminee(c("payee", p)))).toEqual(Array(4).fill(false));
+    // Deux paiements, un seul livré ; une page encore payable ; un état inconnu.
+    expect(terminee(c("payee", "DELIVERED", "PAID"))).toBe(false);
+    expect(terminee({ ...c("abandonnee"), payable: "2026-12-24T10:30:00.000Z" })).toBe(false);
+    expect(terminee(c("inedit"))).toBe(false);
   });
 
   it("absentes, mènent aux albums ; pas encore lues, ne disent rien", () => {
@@ -180,11 +195,17 @@ describe("les commandes", () => {
   });
 
   it("se rangent en deux sections, une section vide n'existe pas", () => {
-    const deux = vue([i("payee"), i("annulee")]);
+    const deux = vue([c("payee", "PAID"), c("abandonnee")]);
     expect(deux.indexOf("En cours")).toBeGreaterThan(-1);
     expect(deux.indexOf("Terminées")).toBeGreaterThan(deux.indexOf("En cours"));
-    expect(vue([i("payee")])).not.toContain("Terminées");
-    expect(vue([i("payee")])).toContain("depuis cet iPhone");
+    expect(vue([c("payee", "PAID")])).not.toContain("Terminées");
+    expect(vue([c("payee", "PAID")])).toContain("depuis cet iPhone");
+  });
+
+  it("se lisent seulement : aucun geste, et les états de Peecho", () => {
+    const html = vue([{ ...c("page_ouverte"), suite: "page" }, c("payee", "SHIPPED"), c("terminee")]);
+    expect(html).not.toContain("<button");
+    expect(html).toContain("Expédiée par Peecho");
   });
 });
 

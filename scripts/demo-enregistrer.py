@@ -213,7 +213,7 @@ def main() -> None:
             pdf_album = alleger_pdf(pdf_album, a.qualite)
             print(f"PDF d'aperçu ({l}) allégé : {avant / 2**20:.1f} -> {len(pdf_album) / 2**20:.1f} Mio")
         poser("/__dev/pdf", {"quoi": "album"}, f"album-{l}.pdf", pdf_album, "application/pdf", l)
-        h.demander("/__dev/couverture", {"profil": "cloudprinter"}, "POST")
+        h.demander("/__dev/couverture", {"profil": "peecho"}, "POST")
         poser("/__dev/pdf", {"quoi": "couverture"}, f"couverture-{l}.pdf",
               h.demander("/__dev/pdf", {"quoi": "couverture"}), "application/pdf", l)
         print(f"livre en {l} : « {ouvert['album']['title']} »")
