@@ -221,7 +221,7 @@ pub fn preparer(
     cancel: crate::print::CancelFlag,
 ) -> Result<Preparation> {
     anyhow::ensure!(
-        profil.fichiers == crate::printer::Fichiers::Deux,
+        profil.se_prepare(),
         "{} relie un seul fichier : le dossier prêt ne sert que chez qui attend deux fichiers",
         profil.nom
     );
@@ -236,15 +236,20 @@ pub fn preparer(
         cancel,
     )?;
     noter(dest, &album, LIVRAISON_INTERIEUR, profil.id)?;
-    progress("cover: couverture");
-    crate::cover::render_cover_pdf(dir, profil, &dest.join(LIVRAISON_COUVERTURE))
-        .context("couverture")?;
-    noter(dest, &album, LIVRAISON_COUVERTURE, profil.id)?;
+    let mut poses = vec![LIVRAISON_INTERIEUR];
+    // Chez qui relie un seul fichier, la couverture vient de partir dedans.
+    if profil.fichiers == crate::printer::Fichiers::Deux {
+        progress("cover: couverture");
+        crate::cover::render_cover_pdf(dir, profil, &dest.join(LIVRAISON_COUVERTURE))
+            .context("couverture")?;
+        noter(dest, &album, LIVRAISON_COUVERTURE, profil.id)?;
+        poses.push(LIVRAISON_COUVERTURE);
+    }
 
     let rapport = crate::prevol::prevol_dossier(dir, dest, profil)?;
 
     let mut livres = Vec::new();
-    for f in [LIVRAISON_INTERIEUR, LIVRAISON_COUVERTURE] {
+    for f in &poses {
         livres.push(empreintes_fichier(&dest.join(f), f)?);
     }
     let fiche = fiche_txt(&album, profil, &rapport, &livres);
@@ -252,9 +257,11 @@ pub fn preparer(
         .with_context(|| format!("écriture de {}", dest.join(FICHE).display()))?;
 
     Ok(Preparation {
-        fichiers: [LIVRAISON_INTERIEUR, LIVRAISON_COUVERTURE, NOM, FICHE]
+        fichiers: poses
+            .into_iter()
+            .chain([NOM, FICHE])
             .map(String::from)
-            .to_vec(),
+            .collect(),
         rapport,
     })
 }
@@ -282,8 +289,8 @@ fn empreintes_fichier(chemin: &Path, nom: &'static str) -> Result<Livre> {
     })
 }
 
-/// Le MD5 d'un fichier livré, en hexadécimal : le `md5sum` que la commande
-/// Cloudprinter porte pour chaque URL qu'elle tirera. Le même hachage que la
+/// Le MD5 d'un fichier livré, en hexadécimal, que le relais demande pour le
+/// fichier qu'il va recevoir. Le même hachage que la
 /// fiche, lu par les mêmes tranches.
 pub fn md5_du_fichier(chemin: &Path) -> Result<String> {
     let mut md5 = Md5::new();
@@ -361,11 +368,10 @@ fn fiche_txt(album: &Album, profil: &PrinterProfile, r: &PrevolReport, livres: &
     ));
     let b = &f.fond_perdu_mm;
     l.push(format!(
-        "Fond perdu : haut {}, bas {}, extérieur {}, dos {} mm",
+        "Fond perdu : haut {}, bas {}, extérieur {} mm",
         mm(b.haut, 1),
         mm(b.bas, 1),
-        mm(b.exterieur, 1),
-        mm(b.dos, 1)
+        mm(b.exterieur, 1)
     ));
     if let Some([w, h]) = f.feuille_couverture_mm {
         l.push(format!(
@@ -374,18 +380,12 @@ fn fiche_txt(album: &Album, profil: &PrinterProfile, r: &PrevolReport, livres: &
             mm(h, 2)
         ));
     }
-    if let Some(d) = f.dos_mm {
+    if let (Some(d), Some(g)) = (f.dos_mm, f.grammage_g_m2) {
         l.push(format!(
-            "Dos : {} mm pour {} pages à {} g/m²",
+            "Dos : {} mm pour {} pages à {g} g/m²",
             mm(d, 2),
-            f.pages_interieur,
-            f.grammage_g_m2
+            f.pages_interieur
         ));
-    }
-    if let Some(c) = &profil.commande {
-        l.push(format!("Papier de l'intérieur : {}", c.papier));
-        l.push(format!("Papier de la couverture : {}", c.couverture));
-        l.push(format!("Finition de la couverture : {}", c.finition));
     }
     l.push(format!(
         "Prévol relu sur ce dossier : {}",
@@ -407,8 +407,8 @@ fn fiche_txt(album: &Album, profil: &PrinterProfile, r: &PrevolReport, livres: &
 
 // ---- les empreintes d'un fichier livré --------------------------------------
 //
-// L'API de Cloudprinter demande, pour chaque fichier qu'elle va tirer, son
-// `md5sum` ; la fiche donne aussi le SHA-256, l'empreinte que la release
+// Le relais demande le MD5 du fichier qu'il va recevoir ; la fiche donne
+// aussi le SHA-256, l'empreinte que la release
 // publie déjà pour ses binaires. Le workspace n'a aucun crate de hachage et
 // n'en gagne pas un pour hacher deux fichiers : les deux algorithmes sont
 // écrits ici, contre leurs vecteurs publiés (RFC 1321, FIPS 180-4). Ni l'un
@@ -1027,8 +1027,8 @@ mod tests {
         fs::write(dir.join("album-cover.pdf"), b"y".repeat(7)).unwrap();
 
         noter(&dir, &a, "album-print.pdf", "generique").unwrap();
-        noter(&dir, &a, "album-cover.pdf", "cloudprinter").unwrap();
-        noter(&dir, &a, "album-print.pdf", "cloudprinter").unwrap();
+        noter(&dir, &a, "album-cover.pdf", "lulu").unwrap();
+        noter(&dir, &a, "album-print.pdf", "lulu").unwrap();
 
         let m = Manifeste::lire(&dir);
         assert_eq!(m.artefacts.len(), 2, "{m:?}");
@@ -1036,7 +1036,7 @@ mod tests {
         // fichier.
         assert_eq!(m.artefacts[0].fichier, "album-cover.pdf");
         let print = m.artefact("album-print.pdf").unwrap();
-        assert_eq!(print.profil, "cloudprinter");
+        assert_eq!(print.profil, "lulu");
         assert_eq!(print.octets, 11);
         assert_eq!(print.album, empreinte_album(&a));
         assert_eq!(m.artefact("album-cover.pdf").unwrap().octets, 7);
@@ -1058,14 +1058,13 @@ mod tests {
     }
 
     /// Un album de douze planches aux vraies photographies, assez grandes
-    /// pour Cloudprinter : chaque planche une pleine page au recto, et une
-    /// couverture composée. Le plus petit album que leur prévol laisse
-    /// passer, 24 pages.
+    /// pour passer partout : chaque planche une pleine page au recto, et une
+    /// couverture composée. Vingt-quatre pages, le plancher du relieur.
     ///
     /// 2540 px de côté : sous les 2551 qu'une page de 216 mm demande à
     /// 300 dpi, donc l'intérieur passe la photo telle quelle au lieu de la
     /// rééchantillonner (soixante-dix secondes en debug à 3000 px, une et demie
-    /// ici), et au-dessus des 250 ppi que la feuille cartonnée exige.
+    /// ici), et au-dessus du plancher de 250 ppi.
     fn album_imprimable(nom: &str) -> PathBuf {
         let dir = dossier(nom);
         let photos = dir.join("photos");
@@ -1104,14 +1103,14 @@ mod tests {
     }
 
     /// Le dossier prêt : les quatre fichiers, et rien d'autre ; le prévol
-    /// relu **sur ce dossier** rend `ok` ; la fiche porte les empreintes que
-    /// l'API demande, et elles sont justes. Et rien n'est écrit à côté de
+    /// relu **sur ce dossier** rend `ok` ; la fiche porte les empreintes des
+    /// fichiers, et elles sont justes. Et rien n'est écrit à côté de
     /// l'album : le dossier de l'album n'est pas le dossier de la commande.
     #[test]
     fn preparer_pose_quatre_fichiers_que_le_prevol_relu_laisse_passer() {
         let dir = album_imprimable("preparer");
-        let dest = dir.join("Corse – Cloudprinter");
-        let cp = PrinterProfile::par_id("cloudprinter").unwrap();
+        let dest = dir.join("Corse – Relieur");
+        let cp = crate::printer::relieur();
 
         let p = preparer(&dir, cp, &dest, &|_| {}, &|| false).expect("le dossier se prépare");
 
@@ -1154,7 +1153,7 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(dir.join("album.json")).unwrap()).unwrap();
         for f in [LIVRAISON_INTERIEUR, LIVRAISON_COUVERTURE] {
             let a = m.artefact(f).expect(f);
-            assert_eq!(a.profil, "cloudprinter");
+            assert_eq!(a.profil, "relieur");
             assert_eq!(a.album, empreinte_album(&album));
             assert_eq!(a.octets, fs::metadata(dest.join(f)).unwrap().len());
         }
@@ -1163,9 +1162,6 @@ mod tests {
         // recalculées ici sur les octets du disque.
         let fiche = fs::read_to_string(dest.join(FICHE)).unwrap();
         for attendu in [
-            "pageblock_150mcs",
-            "cover_130mcg",
-            "cover_finish_matte",
             "24 pages",
             "12 planches",
             "Feuille de couverture :",
@@ -1208,7 +1204,61 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// Préparer ne sert que chez qui relie deux fichiers : ailleurs, la
+    /// Chez Peecho, un seul PDF : première, intérieur, quatrième, et chaque
+    /// page à 210 × 210 mm exactement, rogne à l'origine. L'essai du
+    /// 23/12/2026 avait un intérieur à 213 × 216 et sa rogne décalée tantôt à
+    /// gauche, tantôt à droite.
+    #[test]
+    fn preparer_chez_peecho_pose_un_seul_pdf_a_la_rogne_exacte() {
+        let dir = album_imprimable("preparer-peecho");
+        let dest = dir.join("Corse – Peecho");
+        let pe = PrinterProfile::par_id("peecho").unwrap();
+        let p = preparer(&dir, pe, &dest, &|_| {}, &|| false).expect("le dossier se prépare");
+        assert_eq!(p.fichiers, ["album-print.pdf", "export.json", "fiche.txt"]);
+        let fiche = fs::read_to_string(dest.join(FICHE)).unwrap();
+        assert!(!fiche.contains("g/m"), "{fiche}");
+        assert!(!dest.join(LIVRAISON_COUVERTURE).exists());
+        assert!(p.rapport.ok, "{:?}", p.rapport.defauts);
+
+        let doc = lopdf::Document::load(dest.join(LIVRAISON_INTERIEUR)).unwrap();
+        let pages = doc.get_pages();
+        assert_eq!(pages.len(), 26, "24 pages et deux faces de couverture");
+        // Peecho ajoute une feuille de garde en tête et une en queue, jamais
+        // dans le PDF : sa page 2 tombe à droite, l'avant-dernière à gauche.
+        // Chaque planche de l'album porte sa photo à droite, donc les photos
+        // sont aux pages paires du fichier et la blanche du bloc à la 25.
+        let photos: Vec<u32> = pages
+            .iter()
+            .filter(|(_, id)| {
+                let page = doc.get_dictionary(**id).unwrap();
+                let res = page.get(b"Resources").unwrap().as_dict().unwrap();
+                !res.get(b"XObject").unwrap().as_dict().unwrap().is_empty()
+            })
+            .map(|(n, _)| *n)
+            .collect();
+        let mut attendues = vec![1];
+        attendues.extend((2..=24).step_by(2));
+        assert_eq!(photos, attendues, "recto seul en tête, blanche en queue");
+        for (n, id) in pages {
+            let page = doc.get_dictionary(id).unwrap();
+            for boite in [&b"MediaBox"[..], b"TrimBox"] {
+                let mm: Vec<f64> = page
+                    .get(boite)
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| f64::from(v.as_float().unwrap()) * 25.4 / 72.0)
+                    .collect();
+                for (lu, attendu) in mm.iter().zip([0.0, 0.0, 210.0, 210.0]) {
+                    assert!((lu - attendu).abs() < 0.01, "page {n} : {mm:?}");
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Préparer ne sert que chez qui une commande part ainsi : ailleurs, la
     /// couverture voyage dans l'intérieur et le dossier n'aurait pas de sens.
     #[test]
     fn preparer_refuse_un_profil_a_un_seul_fichier() {

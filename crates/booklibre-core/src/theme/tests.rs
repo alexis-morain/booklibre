@@ -1230,7 +1230,7 @@ fn un_desaccord_de_face_est_signale_refuse_puis_repare_dans_les_deux_sens() {
     );
     a.spreads.push(Spread::vide());
     crate::build::write_album_json(&dir, &a).unwrap();
-    let profil = crate::printer::PrinterProfile::par_id("cloudprinter").unwrap();
+    let profil = crate::printer::relieur();
     let regles = |a: &Album| -> Vec<(&'static str, bool)> {
         crate::build::write_album_json(&dir, a).unwrap();
         crate::prevol::prevol_album(&dir, profil)

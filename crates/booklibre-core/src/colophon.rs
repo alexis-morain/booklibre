@@ -16,11 +16,8 @@
 //! recomputing them would mean reopening every original, and none of them
 //! changes when the album is edited.
 //!
-//! The paper is the one figure that does not belong to the album. Today every
-//! profile reads [`crate::printer::GRAMMAGE_DEFAUT`], the same figure the
-//! preflight sheet declares, because no supplier has confirmed a grammage
-//! yet. [`texte`] takes it as an argument rather than reading it, so the day
-//! a profile carries its own the page follows the file being written.
+//! The paper is not named: no supplier has confirmed the grammage of the book
+//! being ordered, and a page that will be printed does not guess.
 
 use crate::langue::Langue;
 use crate::model::Size;
@@ -33,6 +30,38 @@ pub const TEMPLATE: &str = "colophon";
 /// Quieter than a text page (11 pt): this is the page nobody has to read.
 pub const SIZE_PT: f64 = 8.5;
 pub const LEADING_MM: f64 = 4.6;
+/// Ce qu'un bloc de texte garde de blanc jusqu'aux trois bords de coupe : en
+/// haut, en bas et à droite. À gauche c'est le pli
+/// ([`crate::pdf::MARGE_PLI_MM`]).
+pub const MARGE_COUPE_MM: f64 = 10.0;
+
+/// Où se pose le bloc d'une page de texte ou du colophon : sa première ligne de
+/// base, et l'échelle de son corps.
+///
+/// Il monte de ce qu'il faut pour garder [`MARGE_COUPE_MM`] sous lui, et ne
+/// rapetisse que si une ligne est trop large dans la face du livre ou la page
+/// trop courte. `dernier_mm` est la descente de sa dernière ligne, `large_mm`
+/// sa ligne la plus large, toutes deux au corps nominal. Un bloc qui tenait
+/// reste à son ancre, à l'échelle 1.
+pub fn pose(
+    g: &crate::pdf::SpreadGeometry,
+    colophon: bool,
+    dernier_mm: f64,
+    large_mm: f64,
+) -> (crate::pdf::Point, f64) {
+    let (mut at, corps_pt) = if colophon {
+        (crate::pdf::colophon_anchor(g), SIZE_PT)
+    } else {
+        (crate::pdf::text_anchor(g), crate::pdf::TEXT_SIZE_PT)
+    };
+    let marge = g.bleed + MARGE_COUPE_MM;
+    let corps = corps_pt * 25.4 / 72.0;
+    let echelle = ((g.media_w - marge - at.x) / large_mm)
+        .min((g.media_h - 2.0 * marge) / (dernier_mm + corps * 1.35))
+        .min(1.0);
+    at.y = at.y.max(marge + (dernier_mm + corps * 0.3) * echelle);
+    (at, echelle)
+}
 
 /// At most this many towns and cameras. A list of fifteen villages is a
 /// database dump, not a colophon; the first ones are the ones that matter.
@@ -148,11 +177,7 @@ pub fn periode(
 
 /// The page as it prints, line by line. Blank lines separate the three
 /// blocks: what was kept, where and with what, and what the object is.
-///
-/// `grammage` comes from the supplier chosen at export time, which is why
-/// this takes it rather than reading it from the album: the paper named on
-/// the page is the paper of the file being written.
-pub fn texte(f: &Faits, trim: Size, grammage: f64, version: &str, langue: Langue) -> String {
+pub fn texte(f: &Faits, trim: Size, version: &str, langue: Langue) -> String {
     let mut l: Vec<String> = Vec::new();
     l.push("Colophon".into());
     l.push(String::new());
@@ -193,11 +218,7 @@ pub fn texte(f: &Faits, trim: Size, grammage: f64, version: &str, langue: Langue
         Langue::Fr => format!("Composé le {le} avec Booklibre {version}."),
         Langue::En => format!("Composed on {le} with Booklibre {version}."),
     });
-    let (w, h, g) = (arrondi(trim.w), arrondi(trim.h), arrondi(grammage));
-    l.push(match langue {
-        Langue::Fr => format!("{w} × {h} mm, papier {g} g/m\u{b2}."),
-        Langue::En => format!("{w} × {h} mm, {g} g/m\u{b2} paper."),
-    });
+    l.push(format!("{} × {} mm.", arrondi(trim.w), arrondi(trim.h)));
     if f.carte {
         l.push(match langue {
             Langue::Fr => "Cartes réalisées avec Natural Earth.".into(),
@@ -210,7 +231,36 @@ pub fn texte(f: &Faits, trim: Size, grammage: f64, version: &str, langue: Langue
             Langue::En => "Place names: GeoNames, licensed under CC BY 4.0.".into(),
         });
     }
-    l.join("\n")
+    let g = crate::pdf::geometry(&crate::model::Album::new(
+        "",
+        std::path::Path::new(""),
+        trim,
+    ));
+    let place = crate::garde::place(&g);
+    l.iter()
+        .flat_map(|ligne| replier(ligne, place))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Une ligne trop longue pour la page se replie entre deux mots. Seuls les A5
+/// en ont besoin ; ailleurs la plus longue tient, et ressort telle quelle.
+fn replier(ligne: &str, place_mm: f64) -> Vec<String> {
+    let mut out = vec![String::new()];
+    for mot in ligne.split(' ') {
+        let courante = out.last_mut().unwrap();
+        let suite = if courante.is_empty() {
+            mot.to_string()
+        } else {
+            format!("{courante} {mot}")
+        };
+        if courante.is_empty() || crate::font::text_width_mm(&suite, SIZE_PT) <= place_mm {
+            *courante = suite;
+        } else {
+            out.push(mot.to_string());
+        }
+    }
+    out
 }
 
 /// « a, b et c ». The last separator is a word, the way a sentence joins
@@ -234,18 +284,12 @@ fn arrondi(v: f64) -> String {
 /// a late-bound flag on purpose: the page then counts in the pagination the
 /// suppliers sanction, shows up in the editor, and travels through the
 /// preflight, all without a single special case.
-pub fn spread(
-    f: &Faits,
-    trim: Size,
-    grammage: f64,
-    version: &str,
-    langue: Langue,
-) -> crate::model::Spread {
+pub fn spread(f: &Faits, trim: Size, version: &str, langue: Langue) -> crate::model::Spread {
     crate::model::Spread {
         template: TEMPLATE.into(),
         slots: Vec::new(),
         caption: None,
-        text: Some(texte(f, trim, grammage, version, langue)),
+        text: Some(texte(f, trim, version, langue)),
         edited: false,
         locked: false,
         fond_gauche: None,
@@ -278,13 +322,16 @@ mod tests {
 
     #[test]
     fn the_page_says_what_only_the_machine_knows() {
-        let t = texte(&faits_test(), trim(), 150.0, "0.9.0", Langue::Fr);
+        let t = texte(&faits_test(), trim(), "0.9.0", Langue::Fr);
         assert!(t.contains("152 photographies retenues sur 575"));
         assert!(t.contains("prises du 21 au 29 octobre 2013."), "{t}");
         assert!(t.contains("Porto-Vecchio et Bonifacio."));
         assert!(t.contains("Canon EOS 550D."));
         assert!(t.contains("Composé le 17 août 2026 avec Booklibre 0.9.0."));
-        assert!(t.contains("210 × 210 mm, papier 150 g/m²"));
+        // Aucun imprimeur n'a donné le papier du livre commandé : la page
+        // s'arrête au format.
+        assert!(t.contains("\n210 × 210 mm."), "{t}");
+        assert!(!t.contains("g/m") && !t.contains("papier"), "{t}");
     }
 
     /// Same forbidden list as the report channel. A page that leaked a path
@@ -294,12 +341,12 @@ mod tests {
     #[test]
     fn la_page_credite_natural_earth_seulement_avec_une_carte() {
         let mut f = faits_test();
-        let sans_fr = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
-        let sans_en = texte(&f, trim(), 150.0, "0.9.0", Langue::En);
+        let sans_fr = texte(&f, trim(), "0.9.0", Langue::Fr);
+        let sans_en = texte(&f, trim(), "0.9.0", Langue::En);
         assert!(!sans_fr.contains("Natural Earth") && !sans_en.contains("Natural Earth"));
         f.carte = true;
-        let fr = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
-        let en = texte(&f, trim(), 150.0, "0.9.0", Langue::En);
+        let fr = texte(&f, trim(), "0.9.0", Langue::Fr);
+        let en = texte(&f, trim(), "0.9.0", Langue::En);
         assert!(fr.ends_with("Cartes réalisées avec Natural Earth."), "{fr}");
         assert!(en.ends_with("Maps made with Natural Earth."), "{en}");
         assert_eq!(
@@ -314,11 +361,11 @@ mod tests {
     fn la_page_credite_geonames_quand_une_carte_ecrit_des_noms() {
         let mut f = faits_test();
         f.carte = true;
-        let sans = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let sans = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(!sans.contains("GeoNames"), "{sans}");
         f.noms_de_lieux = true;
-        let fr = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
-        let en = texte(&f, trim(), 150.0, "0.9.0", Langue::En);
+        let fr = texte(&f, trim(), "0.9.0", Langue::Fr);
+        let en = texte(&f, trim(), "0.9.0", Langue::En);
         assert!(
             fr.ends_with("Cartes réalisées avec Natural Earth.\nNoms de lieux : GeoNames, sous licence CC BY 4.0."),
             "{fr}"
@@ -333,7 +380,7 @@ mod tests {
     fn the_page_never_carries_a_path_a_coordinate_or_a_caption() {
         let mut f = faits_test();
         f.lieux = vec!["Bonifacio".into()];
-        let t = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let t = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(!t.contains('\\'), "{t}");
         for ext in [".jpg", ".JPG", ".png", ".heic", ".HEIC"] {
             assert!(!t.contains(ext), "{ext} dans la page : {t}");
@@ -341,10 +388,8 @@ mod tests {
         // A coordinate would print as a decimal degree pair; only the town
         // travels, and only from the gazetteer.
         assert!(!t.contains('\u{b0}'), "{t}");
-        // The one slash the page may hold is the one in « g/m² ». Any other
-        // is a path that escaped.
-        assert_eq!(t.matches('/').count(), 1, "{t}");
-        assert!(t.contains("g/m\u{b2}"), "{t}");
+        // A slash is a path that escaped.
+        assert!(!t.contains('/'), "{t}");
     }
 
     /// No trusted capture date anywhere: the page counts and stops rather
@@ -354,7 +399,7 @@ mod tests {
         let mut f = faits_test();
         f.debut = None;
         f.fin = None;
-        let t = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let t = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(t.contains("152 photographies retenues sur 575."));
         assert!(!t.contains("prises"));
     }
@@ -373,7 +418,7 @@ mod tests {
             carte: false,
             noms_de_lieux: false,
         };
-        let t = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let t = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(t.contains("1 photographie retenue sur 1, prises le 21 octobre 2013."));
         assert!(t.contains("Bonifacio."));
     }
@@ -385,24 +430,15 @@ mod tests {
         let mut f = faits_test();
         f.debut = chrono::NaiveDate::from_ymd_opt(2013, 12, 29);
         f.fin = chrono::NaiveDate::from_ymd_opt(2014, 1, 2);
-        let t = texte(&f, trim(), 150.0, "0.9.0", Langue::Fr);
+        let t = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(t.contains("du 29 décembre 2013 au 2 janvier 2014"), "{t}");
-    }
-
-    /// The paper is the supplier's, so it follows the profile and not the
-    /// album: two exports of the same book can name two papers.
-    #[test]
-    fn the_paper_follows_the_supplier() {
-        let f = faits_test();
-        assert!(texte(&f, trim(), 170.0, "0.9.0", Langue::Fr).contains("papier 170 g/m²"));
-        assert!(texte(&f, trim(), 115.0, "0.9.0", Langue::Fr).contains("papier 115 g/m²"));
     }
 
     /// The spread carries no photo and no caption: every geometry, every
     /// counter and every preflight already knows what to do with that.
     #[test]
     fn the_spread_holds_text_and_nothing_else() {
-        let s = spread(&faits_test(), trim(), 150.0, "0.9.0", Langue::Fr);
+        let s = spread(&faits_test(), trim(), "0.9.0", Langue::Fr);
         assert_eq!(s.template, TEMPLATE);
         assert!(s.slots.is_empty());
         assert!(s.caption.is_none());
@@ -445,13 +481,12 @@ mod tests {
                     std::path::Path::new("/p"),
                     Size { w: *w, h: *h },
                 );
-                a.spreads
-                    .push(spread(&plein, a.trim_mm, 150.0, "0.9.0", langue));
+                a.spreads.push(spread(&plein, a.trim_mm, "0.9.0", langue));
                 let g = crate::pdf::geometry(&a);
                 let at = crate::pdf::colophon_anchor(&g);
                 // From the first baseline to the trimmed edge of the recto page.
                 let place = g.media_w - g.bleed - at.x;
-                for ligne in texte(&plein, a.trim_mm, 150.0, "0.9.0", langue).lines() {
+                for ligne in texte(&plein, a.trim_mm, "0.9.0", langue).lines() {
                     let large = crate::font::text_width_mm(ligne, SIZE_PT);
                     assert!(
                         large <= place,
@@ -459,13 +494,99 @@ mod tests {
                     );
                 }
                 // And the block has to stop above the bottom of the page.
-                let lignes = texte(&plein, a.trim_mm, 150.0, "0.9.0", langue)
-                    .lines()
-                    .count();
+                let lignes = texte(&plein, a.trim_mm, "0.9.0", langue).lines().count();
+                // Seul l'A5 portrait replie une ligne, celle des villes.
+                assert_eq!(lignes, if *nom == "portrait-a5" { 9 } else { 8 }, "{nom}");
                 let bas = at.y - (lignes - 1) as f64 * LEADING_MM;
                 assert!(bas > g.bleed, "{nom} : le bloc descend sous la coupe");
             }
         }
+    }
+
+    /// **Le bloc entier reste à 10 mm du bord de coupe**, dans tous les
+    /// formats, au pire cas : toutes les lignes, les deux crédits de carte, les
+    /// listes repliées, dans la face du livre et dans celles des thèmes. Un
+    /// bloc qui tenait déjà ne bouge pas d'un point.
+    #[test]
+    fn le_colophon_reste_a_dix_millimetres_de_la_coupe() {
+        let mut plein = faits_test();
+        plein.photos_retenues = 1875;
+        plein.photos_scannees = 12480;
+        plein.debut = chrono::NaiveDate::from_ymd_opt(2013, 12, 29);
+        plein.fin = chrono::NaiveDate::from_ymd_opt(2014, 1, 2);
+        plein.compose_le = chrono::NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        plein.lieux = [
+            "Villefranche-sur-Saône",
+            "Saint-Rémy-de-Provence",
+            "Bagnères-de-Bigorre",
+            "Châteauneuf-du-Pape",
+            "Fontenay-sous-Bois",
+            "Boulogne-Billancourt",
+        ]
+        .map(String::from)
+        .to_vec();
+        plein.appareils = [
+            "Panasonic DMC-TZ10 / V-LUX 20",
+            "Canon EOS 5D Mark III",
+            "iPhone 15 Pro Max",
+        ]
+        .map(String::from)
+        .to_vec();
+        plein.carte = true;
+        plein.noms_de_lieux = true;
+
+        let faces = crate::theme::faces_des_tests();
+        let mut fautes = Vec::new();
+        let mut tenaient = 0;
+        for (nom, w, h, _) in crate::format::FORMATS {
+            for langue in [Langue::Fr, Langue::En] {
+                for f in [&plein, &faits_test()] {
+                    let mut a = crate::model::Album::new(
+                        "t",
+                        std::path::Path::new("/p"),
+                        Size { w: *w, h: *h },
+                    );
+                    a.spreads.push(spread(f, a.trim_mm, "0.9.0", langue));
+                    let g = crate::pdf::geometry(&a);
+                    for (face, police) in &faces {
+                        let mesure = |s: &str, pt: f64| police.largeur_mm(s, pt);
+                        let scene =
+                            crate::scene::Scene::of_avec(&a.spreads[0], &g, &mesure, &|_| None);
+                        let o = &scene.objects[0];
+                        let marge = crate::scene::distance_to_trim(&o.rect, o.angle, &g);
+                        if marge < 10.0 - 1e-9 {
+                            fautes.push(format!("{nom} {langue:?} {face} : {marge:.1} mm"));
+                        }
+                        let crate::scene::Role::Text { at, lines } = &o.role else {
+                            panic!("un bloc de texte");
+                        };
+                        let pli = at.x - g.media_w / 2.0;
+                        if pli < 10.0 - 1e-9 {
+                            fautes.push(format!("{nom} {langue:?} {face} : {pli:.1} mm du pli"));
+                        }
+                        // Le bloc tel qu'il s'est toujours posé : s'il tenait, il
+                        // n'a pas bougé.
+                        let texte = a.spreads[0].text.as_deref().unwrap();
+                        let base = crate::pdf::colophon_anchor(&g);
+                        let bas = base.y
+                            - (texte.lines().count() - 1) as f64 * LEADING_MM
+                            - SIZE_PT * 25.4 / 72.0 * 0.3;
+                        let large = texte
+                            .lines()
+                            .map(|l| mesure(l, SIZE_PT))
+                            .fold(0.0, f64::max);
+                        let droite = g.media_w - base.x - large;
+                        if bas.min(droite) - g.bleed >= 10.0 {
+                            tenaient += 1;
+                            assert_eq!((at.x, at.y), (base.x, base.y), "{nom} {face}");
+                            assert!(lines.iter().all(|l| l.size_pt == SIZE_PT), "{nom} {face}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+        assert!(tenaient > 0);
     }
 
     #[test]
@@ -479,7 +600,7 @@ mod tests {
     /// et rien du français ne traîne : ni « papier », ni « Composé », ni « et ».
     #[test]
     fn la_page_parle_la_langue_de_la_composition() {
-        let t = texte(&faits_test(), trim(), 150.0, "1.0.0", Langue::En);
+        let t = texte(&faits_test(), trim(), "1.0.0", Langue::En);
         assert!(t.starts_with("Colophon\n\n"), "{t}");
         assert!(
             t.contains("152 photographs kept out of 575, taken from 21 to 29 October 2013."),
@@ -492,7 +613,8 @@ mod tests {
         );
         // « Colophon » n'y est plus que le titre de la page, son nom de métier.
         assert_eq!(t.matches("Colophon").count(), 1, "{t}");
-        assert!(t.contains("210 × 210 mm, 150 g/m\u{b2} paper."), "{t}");
+        assert!(t.contains("\n210 × 210 mm."), "{t}");
+        assert!(!t.contains("g/m") && !t.contains("paper"), "{t}");
         for mot in [
             "papier",
             "Composé",
@@ -507,7 +629,7 @@ mod tests {
         un.photos_retenues = 1;
         un.debut = None;
         un.fin = None;
-        let t = texte(&un, trim(), 150.0, "1.0.0", Langue::En);
+        let t = texte(&un, trim(), "1.0.0", Langue::En);
         assert!(t.contains("1 photograph kept out of 575."), "{t}");
     }
 }

@@ -57,21 +57,6 @@ describe("l'avant du livre fermé, découpé dans la feuille de couverture", () 
     expect(d.h * f.h).toBeCloseTo(216, 9);
   });
 
-  it("descend sous le rempli d'un cartonné : on ne montre pas ce qui se replie", () => {
-    const profil = {
-      ...souple,
-      rempli_mm: 15,
-      debord_mm: 3,
-      mors_mm: 7,
-    };
-    const f = coverSheet(album, profil);
-    const d = decoupeAvant(f, profil, 3);
-    expect(d.x * f.w).toBeCloseTo(f.front[0], 9);
-    expect(d.y * f.h).toBeCloseTo(3 + 15 + 3 - 3, 9);
-    expect(d.h * f.h).toBeCloseTo(216, 9);
-    expect(d.w * f.w).toBeCloseTo(213, 9);
-  });
-
   it("reste dans la feuille même quand l'album a plus de fond perdu que le profil", () => {
     const profil = { ...souple, bleed_mm: { haut: 0, bas: 0, exterieur: 0 } };
     const f = coverSheet(album, profil);

@@ -19,11 +19,15 @@ sur la page des releases.
 - The app is now also the MCP server: started with `--mcp`, Booklibre opens no window and
   serves its tools over stdio to the AI assistant that launched it, then quits when the
   assistant closes the connection. Nothing to build or install, and no second program in the
-  download (macOS and Windows; not yet the Mac App Store edition). Its libraries are listed in
+  download (macOS and Windows). Its libraries are listed in
   the third-party notices.
-- Order in the Mac App Store edition: the Store version now has Order and the waiting list, on the
-  same relay as the download, paid on Stripe Checkout in the browser (a printed book is a physical
-  good, guideline 3.1.3(e)). The price table and the shareable preview stay out of the Store.
+- The binding is chosen in Order: hardcover or softcover, on luxury paper where Peecho sells it in
+  France for that size. Each has its own page limits, checked before anything is prepared, and the
+  spine title can be changed for one order without changing the album.
+- A `peecho` printer profile, in the app, the command line and the MCP server:
+  one PDF with the front cover first and the back cover last, every page at its exact trim, the
+  spine made by the printer. The preflight stops a back-cover text that would sit under the
+  printer's codes and warns when a photo does.
 - A waiting list for countries outside France: under the country choice in Order (and on its own
   when France is the only country), "Not in France? Leave your address and we will write when
   delivery opens in your country." opens a country list, an email field and a Send button. The
@@ -128,12 +132,60 @@ sur la page des releases.
 
 ### Changed
 
+- **Order now goes through Peecho**, who sells, prints and ships the book. You choose a country, a
+  binding and see the price of one copy; Booklibre prepares and uploads one PDF, then opens
+  Peecho's checkout page in your browser, where you choose the quantity and type your address. An
+  order picks up where it was after the app is closed. The price in the footer of the book is gone:
+  it is read in Order, for the binding you choose. Orders started and never paid in an earlier
+  version are no longer listed.
+- **Peecho is the default printer everywhere**: the app, the command line and the MCP server. The PDF
+  that Send downloads is made for Peecho, every page at its exact trim, with no bleed; "Another
+  printer?" writes one plain PDF with a 3 mm bleed. An album in a size Peecho does not sell keeps its
+  size and its pages, and exports that plain PDF. Lulu and Prodigi stay in the command line and the
+  MCP server.
+- New album offers the eight sizes you can order: 21 and 29 cm square, and A4, US Letter and A5 in
+  portrait and landscape. 30 cm square, 28 × 21 and 20 × 25 cm stay in the command line, and albums
+  already made in them open and export as before.
+- The spine is as thick as Peecho's own, by binding and size. A book too thin for a title on its
+  spine says so in Order and prints without one.
+- The price in Order is an estimate with shipping and tax included when the tax is known, and says
+  so; otherwise it shows the price before tax and says that tax is added on the payment page.
+- Text pages, the title page and the colophon now start 10 mm from the fold instead of about 3.5 mm,
+  so the text is not lost in the binding. In albums you already made, that text shifts slightly at
+  the next export, and a page whose lines no longer fit is set smaller instead of being cut. Captions
+  near the fold follow the same rule: they move away from it. Under a photo that runs off the side of
+  the page, a photo caption now starts, or stops, at least 10 mm inside the trim; before, its first or
+  last words were cut off. The caption of a spread also sits at least 10 mm from the trim, as printers
+  ask, instead of about 7 mm, unless a photo takes that place: it then stays where it was, below the
+  photo. A caption too long for its place prints smaller, with a warning before export. Photos do not
+  move.
+- The check before export and order now stops a free text block, a trip story for instance, whose
+  lines run off the page, even when its frame stays inside. Before, the end of the text was lost in
+  print without a word.
+- That check now also stops a caption that falls off the page, for instance one typed under a photo
+  that fills the page to its bottom edge. Before, it only warned, and the caption was missing from
+  the book: change the layout, or remove the caption.
+- **Opening an album in this version converts its file (`album.json`) at once to a new format that
+  1.4.0 and earlier refuse to open**, even if you change nothing. From the command line, any command
+  on the album does it; through an AI assistant, its first change or export does. The previous file
+  is kept beside it as `album.json.bak`, but only until the next save, which replaces it: to keep
+  an album usable in 1.4.0, copy its folder before opening it here.
+
+### Removed
+
+- The question "How will you print it?" and the price table read at launch.
+- "Prepare the folder" in Send, and `--devis` in the command line.
 - The linter measures a chapter's opening on the chapter's first photo, and in a
   trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
   albums are counted as before.
 
 ### Fixed
 
+- A cover title or subtitle too long for the page is now set smaller until it fits; it used to be cut
+  at the right edge. One that already fitted keeps its exact size.
+- The colophon stays at least 10 mm from the trimmed edges in every size, and no longer names a paper
+  weight. In an album made before this version, that line is still there: untick and tick the colophon
+  page again to rewrite it.
 - A photo path in `album.json` can no longer reach a file outside the album's photo folder. An
   absolute path, a `..`, or a symbolic link leading out of the folder used to be read and printed
   into the PDF; the export now stops and names the path, and the other screens treat it as a

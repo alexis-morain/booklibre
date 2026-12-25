@@ -67,12 +67,12 @@ const resolution: Defaut = {
   planche: 4,
   case: 1,
   src: "IMG_1.jpg",
-  cause: "IMG_1.jpg imprimerait à 212 ppi dans cette case, Cloudprinter exige 250",
+  cause: "IMG_1.jpg imprimerait à 212 ppi dans cette case, Peecho exige 250",
   remede: "mettez-la dans une case plus petite, remplacez-la, ou retirez-la",
   phrase: {
     cause: "resolution",
     remede: "resolution.case",
-    valeurs: { src: "IMG_1.jpg", ppi: "212", imprimeur: "Cloudprinter", min_ppi: "250" },
+    valeurs: { src: "IMG_1.jpg", ppi: "212", imprimeur: "Peecho", min_ppi: "250" },
   },
 };
 
@@ -86,7 +86,7 @@ describe("un défaut du prévol", () => {
   it("l'écran anglais l'écrit depuis les codes", () => {
     setLangue("en");
     expect(phraseDefaut(resolution, "cause")).toBe(
-      "IMG_1.jpg would print at 212 ppi in this cell, Cloudprinter requires 250",
+      "IMG_1.jpg would print at 212 ppi in this cell, Peecho requires 250",
     );
     expect(phraseDefaut(resolution, "remede")).toBe(
       "put it in a smaller cell, replace it, or remove it",
