@@ -778,8 +778,8 @@ export function IphoneAlbum({
                 <MiniSpread
                   album={album}
                   spread={s}
-                  onSombre={RIEN}
                   fonds
+                  legere
                   colleeMm={largeurCollee(i, profil, geom)}
                 />
                 {(s.caption || voir) && (
@@ -796,8 +796,6 @@ export function IphoneAlbum({
     </Ecran>
   );
 }
-
-const RIEN = () => {};
 
 /** Le corps d'une page de texte dans sa vignette, en centièmes de la largeur de
  *  la planche : le plus grand, du faux-titre (4,2) au colophon, où elle tient

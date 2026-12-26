@@ -44,7 +44,12 @@ export type PdfPageProxy = {
   render(o: {
     canvasContext: CanvasRenderingContext2D;
     viewport: { width: number; height: number };
-  }): { promise: Promise<void>; cancel(): void };
+  }): {
+    promise: Promise<void>;
+    cancel(): void;
+    /** Called between two slices, with what resumes the drawing. */
+    onContinue?: Function | null;
+  };
 };
 
 export async function ouvrir(quoi: Quoi, cle: number): Promise<PdfDoc> {
@@ -102,9 +107,35 @@ const PLAFOND = 4;
 
 const rasters = new Map<string, Entree>();
 
-function cleRaster(quoi: Quoi, page: number, cle: number, largeur: number) {
-  return `${quoi}|${page}|${cle}|${Math.round(largeur)}`;
+/** Device pixels per CSS pixel, unless a caller asks for more. */
+const DENSITE = 2;
+
+/** WebKit on iOS hands back a blank canvas above 16 777 216 pixels, without a
+ *  word. A dense page stays under it, whatever the trim. */
+export const PIXELS_MAX = 16_000_000;
+
+/** How to draw, when the default is not enough. The phone's reader is the
+ *  only caller: every other surface leaves it out and draws as before. */
+export type Tirage = {
+  /** The ceiling on the screen's own density; two by default. */
+  densite?: number;
+  /** Asked between two slices of a drawing: a finger on the page goes first. */
+  pause?: () => Promise<void>;
+};
+
+/** The density a page is really drawn at: the screen's, under the ceiling
+ *  asked for, and under what one canvas can hold. `l` and `h` in CSS pixels. */
+export function densiteTenue(ecran: number, plafond: number, l: number, h: number): number {
+  const voulue = Math.min(ecran || 1, plafond);
+  // The usual density is left exactly as it always was.
+  return voulue <= DENSITE ? voulue : Math.max(DENSITE, Math.min(voulue, Math.sqrt(PIXELS_MAX / (l * h))));
 }
+
+export function cleRaster(quoi: Quoi, page: number, cle: number, largeur: number, densite = DENSITE) {
+  return `${quoi}|${page}|${cle}|${Math.round(largeur)}|${densite}`;
+}
+
+const dense = (k: string) => Number(k.slice(k.lastIndexOf("|") + 1)) > DENSITE;
 
 /** Drop the least recently asked for, down to the ceiling. */
 function elaguer() {
@@ -119,19 +150,27 @@ async function dessiner(
   page: number,
   cle: number,
   largeur: number,
+  { densite = DENSITE, pause }: Tirage,
 ): Promise<Raster> {
   const doc = await ouvrir(quoi, cle);
   const n = Math.min(Math.max(page, 1), doc.numPages);
   const p = await doc.getPage(n);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const unite = p.getViewport({ scale: 1 });
+  const dpr = densiteTenue(
+    window.devicePixelRatio,
+    densite,
+    largeur,
+    (largeur * unite.height) / unite.width,
+  );
   const viewport = p.getViewport({ scale: (largeur * dpr) / unite.width });
   const source = window.document.createElement("canvas");
   source.width = Math.round(viewport.width);
   source.height = Math.round(viewport.height);
   const ctx = source.getContext("2d");
   if (!ctx) throw new Error("le contexte 2d du bitmap est indisponible");
-  await p.render({ canvasContext: ctx, viewport }).promise;
+  const tache = p.render({ canvasContext: ctx, viewport });
+  if (pause) tache.onContinue = (suite: () => void) => void pause().then(suite);
+  await tache.promise;
   return { source, largeur, hauteur: Math.round(viewport.height / dpr) };
 }
 
@@ -141,8 +180,9 @@ export function rasteriser(
   page: number,
   cle: number,
   largeur: number,
+  tirage: Tirage = {},
 ): Promise<Raster> {
-  const k = cleRaster(quoi, page, cle, largeur);
+  const k = cleRaster(quoi, page, cle, largeur, tirage.densite);
   const hit = rasters.get(k);
   if (hit) {
     // Re-inserted so the map's own order is the order last asked for.
@@ -150,7 +190,9 @@ export function rasteriser(
     rasters.set(k, hit);
     return hit.promesse;
   }
-  const entree: Entree = { promesse: dessiner(quoi, page, cle, largeur), pret: null };
+  // A dense page weighs some sixty megabytes: never two of them at once.
+  if (dense(k)) for (const autre of rasters.keys()) if (dense(autre)) rasters.delete(autre);
+  const entree: Entree = { promesse: dessiner(quoi, page, cle, largeur, tirage), pret: null };
   entree.promesse.then(
     (r) => (entree.pret = r),
     () => rasters.delete(k),
@@ -170,8 +212,9 @@ export function rasterPret(
   page: number,
   cle: number,
   largeur: number,
+  densite?: number,
 ): Raster | null {
-  return rasters.get(cleRaster(quoi, page, cle, largeur))?.pret ?? null;
+  return rasters.get(cleRaster(quoi, page, cle, largeur, densite))?.pret ?? null;
 }
 
 /**
