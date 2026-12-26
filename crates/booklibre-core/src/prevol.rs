@@ -1280,7 +1280,7 @@ fn check_faces(
                 None => (faces.livre)(s, pt),
             });
             let marge = boite.min(texte);
-            if marge < 0.0 {
+            if marge < -scene::ARRONDI_MM {
                 defauts.push(Defaut {
                     regle: "objet_coupe",
                     bloquant: true,

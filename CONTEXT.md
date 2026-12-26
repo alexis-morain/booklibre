@@ -96,9 +96,9 @@ correction
 
 **Bascule**:
 Carrying a composed album into another trim. Not a recomposition: every
-spread, its order, its photographs and their framing come across untouched,
-and only the template of a spread whose photos would betray their new cells is
-replaced. It reads no pixel — the photo sizes come from the relevé, or from
+spread, its order, its photographs and their framing come across untouched.
+The template of a spread whose photos would betray their new cells is
+replaced, and free objects follow the page. It reads no pixel — the photo sizes come from the relevé, or from
 the originals' headers — and writes nothing until the editor's own save, so
 ⌘Z undoes a change of format like any other edit.
 _Avoid_: resize, convert, reflow, re-layout
