@@ -8916,7 +8916,7 @@ html.iphone {
 .iphone-texte-trop {
   color: var(--error);
 }
-.iphone-texte .iphone-second {
+.iphone-texte .iphone-secondaire {
   flex: none;
   margin-top: 4px;
 }
@@ -9058,7 +9058,7 @@ html.iphone {
   .iphone-texte-ou.trop {
     display: none;
   }
-  .iphone-texte .iphone-second {
+  .iphone-texte .iphone-secondaire {
     font-size: min(1rem, 24px);
   }
   .iphone-ligne-verbes {
