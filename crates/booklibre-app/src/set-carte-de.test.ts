@@ -42,6 +42,17 @@ describe("setCarteDe", () => {
   });
 });
 
+describe("une planche dupliquée", () => {
+  it("ne partage aucun objet avec l'original : un réglage en route ne change pas d'exemplaire", () => {
+    const deux = duplicateSpread(album([carte(20)]), 0);
+    const [a, b] = deux.spreads.map((s) => s.objets![0]);
+    expect(b).toEqual(a);
+    expect(b).not.toBe(a);
+    const sansCopie = { ...deux, spreads: [deux.spreads[0]] };
+    expect(setCarteDe(sansCopie, 1, b, { palette: "nuit" })).toBe(sansCopie);
+  });
+});
+
 describe("la surface d'une carte retenue par sa page", () => {
   it("masquer puis réafficher un lieu lui rend sa taille", () => {
     const pleine: Objet = { x: 220, y: 14, w: 188, h: 188, type: "carte", source: "photos" };

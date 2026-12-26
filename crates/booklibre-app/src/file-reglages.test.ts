@@ -73,6 +73,20 @@ describe("la file des réglages d'une carte", () => {
     expect(b.objet.reglages).toEqual({ noms: false });
   });
 
+  it("⌘Z rend l'objet d'origine : les réglages suivants s'écrivent", async () => {
+    const { b, regler, repondre } = banc();
+    const origine = b.objet;
+    regler(() => ({ palette: "nuit" }));
+    await repondre();
+    b.objet = origine;
+    const tous = [regler(() => ({ noms: false })), regler(() => ({ relier: false }))];
+    await repondre();
+    await repondre();
+    await Promise.all(tous);
+    expect(b.objet.reglages).toEqual({ noms: false, relier: false });
+    expect(b.abandons).toBe(0);
+  });
+
   it("un geste commencé avant un réglage le suit ; commencé sur une autre carte, non", async () => {
     const { b, regler, repondre } = banc();
     const depart = b.objet;

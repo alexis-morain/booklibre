@@ -1015,8 +1015,8 @@ export function setCarte(
   return withSpread(album, at, touched({ ...spread, objets }));
 }
 
-/** Où est cette carte : sur la planche `at` d'abord, car une planche dupliquée
- *  partage ses objets avec l'original ; ailleurs, si la planche a bougé. */
+/** Où est cette carte : sur la planche `at` d'abord ; ailleurs, si la planche
+ *  a bougé entre-temps. */
 export function placeDeCarte(album: Album, at: number, carte: Objet): { at: number; index: number } | null {
   for (const s of [at, ...album.spreads.keys()]) {
     const index = album.spreads[s]?.objets?.indexOf(carte) ?? -1;
@@ -1167,7 +1167,9 @@ export function duplicateSpread(album: Album, at: number): Album {
   const spread = album.spreads[at];
   if (!spread) return album;
   const spreads = album.spreads.slice();
-  spreads.splice(at + 1, 0, touched({ ...spread, locked: false }));
+  // Des objets à elle : un réglage de carte retrouve la sienne par identité.
+  const objets = spread.objets ? { objets: spread.objets.map((o) => ({ ...o })) } : {};
+  spreads.splice(at + 1, 0, touched({ ...spread, ...objets, locked: false }));
   return { ...album, spreads };
 }
 

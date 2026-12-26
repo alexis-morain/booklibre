@@ -4,8 +4,8 @@
 // un par un, et chacun repart de la carte que le précédent a écrite.
 //
 // **Un réglage ne vise que la carte du geste.** Un objet n'a pas d'identifiant :
-// si, à son tour ou pendant l'attente, la carte n'est plus celle que la file a
-// écrite (⌘Z, un déplacement, une planche supprimée), rien ne dit que c'est la
+// si, à son tour ou pendant l'attente, la carte n'est plus celle du geste ni
+// ce que la file en a fait (un déplacement, une planche supprimée), rien ne dit que c'est la
 // même. Le réglage s'abandonne plutôt que d'atterrir sur sa voisine.
 
 import type { ReglagesCarte } from "./carte";
@@ -27,14 +27,15 @@ export function fileDeReglages<O extends { reglages?: ReglagesCarte }>(o: {
   let file: Promise<void> = Promise.resolve();
   /** Ce que chaque carte est devenue par cette file. */
   const devenue = new WeakMap<O, O>();
-  const aujourdhui = (objet: O) => {
-    let c = objet;
-    for (let n = devenue.get(c); n; n = devenue.get(c)) c = n;
-    return c;
+  /** La carte d'aujourd'hui descend-elle de celle du geste ? Tout maillon vaut,
+   *  pas seulement le dernier : ⌘Z rend l'objet d'avant, pas une copie. */
+  const descend = (depuis: O, objet: O) => {
+    for (let c: O | undefined = depuis; c; c = devenue.get(c)) if (c === objet) return true;
+    return false;
   };
   const passer = async (retouche: Retouche, depuis: O) => {
-    const objet = aujourdhui(depuis);
-    if (o.lire() !== objet) return o.abandonner?.();
+    const objet = o.lire();
+    if (!descend(depuis, objet)) return o.abandonner?.();
     const avant = normaliserReglages(objet.reglages);
     const suite = normaliserReglages({ ...avant, ...(await retouche(avant)) });
     const rapport = await o.rapport(objet, suite);
