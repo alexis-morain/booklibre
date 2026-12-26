@@ -20,14 +20,15 @@
 //! never a decode. Either way a bascule answers in a second rather than in
 //! the minutes a recomposition costs.
 //!
-//! Two things can change, and nothing else: `trim_mm`, and the `template` of
-//! a spread whose photos would betray their new cells. Everything the bilan
+//! Three things can change, and nothing else: `trim_mm`, the `template` of a
+//! spread whose photos would betray their new cells, and the box of a free
+//! object, which follows the page (`replacer_objet`). Everything the bilan
 //! names is something a human would otherwise have discovered too late.
 
 use crate::audit::MIN_EFFECTIVE_PPI;
 use crate::cover;
 use crate::gabarit;
-use crate::model::{Album, Size};
+use crate::model::{Album, Contenu, Objet, Size};
 use crate::pdf::{self, Rect, SpreadGeometry};
 use crate::print;
 use crate::printer::PrinterProfile;
@@ -298,6 +299,14 @@ pub fn bascule(
         }
     }
 
+    // Les objets libres : aucun gabarit ne les replace, donc la bascule le
+    // fait. Au même format, rien ne bouge, pas même d'un arrondi.
+    if (trim.w, trim.h) != (album.trim_mm.w, album.trim_mm.h) {
+        for objet in apres.spreads.iter_mut().flat_map(|s| s.objets.iter_mut()) {
+            replacer_objet(objet, album.trim_mm, trim, album.bleed_mm);
+        }
+    }
+
     // 2. The resolution, once the templates have settled: the rectangle a
     //    photograph prints into is the one it ends up in, not the one it
     //    started from.
@@ -356,6 +365,43 @@ pub fn bascule(
 
     bilan.tailles_manquantes = manquantes.into_iter().collect();
     (apres, bilan)
+}
+
+/// Le plus petit corps que la bascule donne à un bloc : le plancher du champ
+/// de l'éditeur (`CORPS_MIN`, `ObjetBloc.tsx`).
+const CORPS_PLANCHER_PT: f64 = 5.0;
+
+/// Un objet libre suit la page. Son centre garde sa place relative dans la
+/// planche rognée, et sa boîte prend **une seule** échelle, la plus petite des
+/// deux : rien ne se déforme, l'angle ne bouge pas, et ce qui tenait dans la
+/// page (ou d'un côté du pli) y tient encore. Le corps et l'interligne d'un
+/// bloc suivent la boîte, sinon le texte en déborde.
+fn replacer_objet(o: &mut Objet, avant: Size, apres: Size, fond_perdu: f64) {
+    let (kx, ky) = (apres.w / avant.w, apres.h / avant.h);
+    let k = kx.min(ky);
+    let cx = fond_perdu + (o.x + o.w / 2.0 - fond_perdu) * kx;
+    let cy = fond_perdu + (o.y + o.h / 2.0 - fond_perdu) * ky;
+    if k != 1.0 {
+        o.w *= k;
+        o.h *= k;
+        if let Contenu::Texte {
+            taille_pt,
+            interligne_mm,
+            ..
+        } = &mut o.contenu
+        {
+            let corps = *taille_pt;
+            // Le demi-point du champ, vers le bas : un corps arrondi au-dessus
+            // de sa part changerait la coupe des lignes.
+            let suivi = ((corps * k * 2.0 + 1e-9).floor() / 2.0).max(corps.min(CORPS_PLANCHER_PT));
+            *taille_pt = suivi;
+            if let Some(i) = interligne_mm {
+                *i *= suivi / corps;
+            }
+        }
+    }
+    o.x = cx - o.w / 2.0;
+    o.y = cy - o.h / 2.0;
 }
 
 /// The template a spread falls back to when its own stops fitting: fit for
@@ -444,6 +490,128 @@ mod tests {
             .iter()
             .map(|(s, w, h)| ((*s).to_string(), (*w, *h)))
             .collect()
+    }
+
+    fn objet(
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        contenu: crate::model::Contenu,
+    ) -> crate::model::Objet {
+        crate::model::Objet {
+            x,
+            y,
+            w,
+            h,
+            angle: 0.0,
+            contenu,
+            couleur: None,
+            police: None,
+        }
+    }
+
+    fn bloc_de(taille_pt: f64, interligne_mm: Option<f64>) -> crate::model::Contenu {
+        crate::model::Contenu::Texte {
+            texte: "un mot".into(),
+            taille_pt,
+            interligne_mm,
+            alignement: Default::default(),
+        }
+    }
+
+    /// Un objet posé à la main suit la page : au 21 × 21 il tient, il tient
+    /// donc dans tous les formats, du même côté du pli, sans se déformer.
+    /// Avant, une carte de la page de droite sortait de la feuille en A5.
+    #[test]
+    fn les_objets_libres_suivent_la_page() {
+        let mut p = planche("vide", &[]);
+        let mut penche = objet(30.0, 40.0, 60.0, 20.0, bloc_de(24.0, Some(12.0)));
+        penche.angle = 30.0;
+        p.objets = vec![
+            objet(
+                216.5,
+                61.45,
+                195.5,
+                93.09,
+                crate::model::Contenu::carte_des_photos(),
+            ),
+            penche,
+        ];
+        let album = album_de(vec![p], carre());
+        for f in crate::format::FORMATS {
+            let trim = Size { w: f.1, h: f.2 };
+            let (apres, _) = bascule(&album, trim, &tailles(&[]), profil());
+            let g = pdf::geometry(&apres);
+            for (av, ap) in album.spreads[0].objets.iter().zip(&apres.spreads[0].objets) {
+                let r = Rect {
+                    x: ap.x,
+                    y: ap.y,
+                    w: ap.w,
+                    h: ap.h,
+                };
+                assert!(
+                    crate::scene::distance_to_trim(&r, ap.angle, &g) >= 0.0,
+                    "{trim:?} : hors de la page, {ap:?}"
+                );
+                assert!((ap.w / ap.h - av.w / av.h).abs() < 1e-9, "déformé");
+                assert_eq!(ap.angle, av.angle);
+                let droite = |x: f64, w: f64, pli: f64| x + w / 2.0 > pli;
+                assert_eq!(
+                    droite(ap.x, ap.w, g.media_w / 2.0),
+                    droite(av.x, av.w, pdf::geometry(&album).media_w / 2.0),
+                    "changé de page"
+                );
+            }
+            assert!(
+                apres.spreads[0].objets[0].x >= g.media_w / 2.0,
+                "{trim:?} : la carte traverse le pli"
+            );
+        }
+    }
+
+    /// Le corps et l'interligne d'un bloc suivent sa boîte, sinon le texte en
+    /// déborde. Le corps reste au demi-point du champ, jamais au-dessus de sa
+    /// part, et ne descend pas sous le plancher de l'éditeur.
+    #[test]
+    fn le_corps_d_un_bloc_suit_sa_boite() {
+        let mut p = planche("vide", &[]);
+        p.objets = vec![
+            objet(30.0, 40.0, 60.0, 20.0, bloc_de(24.0, Some(12.0))),
+            objet(30.0, 80.0, 60.0, 20.0, bloc_de(6.0, None)),
+        ];
+        let album = album_de(vec![p], carre());
+        let a5 = Size { w: 148.0, h: 210.0 };
+        let (apres, _) = bascule(&album, a5, &tailles(&[]), profil());
+        let lu = |i: usize| match &apres.spreads[0].objets[i].contenu {
+            crate::model::Contenu::Texte {
+                taille_pt,
+                interligne_mm,
+                ..
+            } => (*taille_pt, *interligne_mm),
+            _ => unreachable!(),
+        };
+        // 24 × 148/210 = 16,91 : 16,5 au demi-point.
+        let (taille, interligne) = lu(0);
+        assert_eq!(taille, 16.5);
+        assert!((interligne.unwrap() - 12.0 * 16.5 / 24.0).abs() < 1e-9);
+        assert_eq!(lu(1), (5.0, None));
+    }
+
+    /// Le même format, ou un format plus large à la même hauteur, ne touche
+    /// pas à la taille ; le même format ne touche à rien, au bit près.
+    #[test]
+    fn un_format_qui_ne_reduit_rien_garde_la_taille_des_objets() {
+        let mut p = planche("vide", &[]);
+        p.objets = vec![objet(33.3, 41.7, 61.1, 20.3, bloc_de(11.3, Some(7.7)))];
+        let album = album_de(vec![p], carre());
+        let (meme, _) = bascule(&album, carre(), &tailles(&[]), profil());
+        assert_eq!(meme.spreads[0].objets, album.spreads[0].objets);
+        let (large, _) = bascule(&album, paysage(), &tailles(&[]), profil());
+        let (av, ap) = (&album.spreads[0].objets[0], &large.spreads[0].objets[0]);
+        assert_eq!((ap.w, ap.h), (av.w, av.h));
+        assert_eq!(ap.contenu, av.contenu);
+        assert!(ap.x > av.x, "la place suit la largeur de la page");
     }
 
     /// The promise, and the whole reason the module is not a recomposition:
