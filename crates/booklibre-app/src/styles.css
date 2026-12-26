@@ -4744,6 +4744,29 @@ button.envoi-defaut-ou:focus-visible {
   line-height: var(--lh-ui);
 }
 
+/* Le même avertissement sur plusieurs planches : un numéro par planche. */
+.envoi-defaut-sauts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-left: -6px;
+}
+
+.envoi-defaut-saut {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 6px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.envoi-defaut-saut:hover,
+.envoi-defaut-saut:focus-visible {
+  color: var(--ink);
+}
+
 .envoi-defaut-geste:empty {
   display: none;
 }
@@ -6146,9 +6169,15 @@ button.envoi-defaut-ou:focus-visible {
   white-space: nowrap;
 }
 
+/* Le nom du chapitre est de longueur libre : il rogne d'abord, puis le titre,
+   et la planche courante seulement quand le fil est plus étroit qu'elle : un
+   coefficient, même infime, suffirait à lui couper son numéro. Le plafond du
+   titre est ici et non sur sa boîte : sinon le fil garde la place du texte entier. */
 .bar-fil h1 {
+  flex-shrink: 100;
   margin: 0;
   min-width: 0;
+  max-width: 26ch;
   font-family: var(--font-ui);
   font-size: var(--fs-14);
   font-weight: 600;
@@ -6157,9 +6186,15 @@ button.envoi-defaut-ou:focus-visible {
 
 .bar-crumb {
   display: inline-flex;
+  flex-shrink: 100000;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.bar-crumb:last-child {
+  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .bar-crumb > :last-child {
@@ -6187,7 +6222,7 @@ button.envoi-defaut-ou:focus-visible {
 
 /* Les boutons de la barre tiennent sur une ligne et ne se laissent pas écraser :
    c'est le fil d'Ariane, à gauche, qui rogne. Le thème porte un nom de longueur
-   libre : il se tronque par des points de suspension, plus court sous 1000 px. */
+   libre : il se tronque par des points de suspension, plus court sous 1100 px. */
 .bar > button,
 .bar > .bar-theme {
   flex: none;
@@ -6200,7 +6235,7 @@ button.envoi-defaut-ou:focus-visible {
   text-overflow: ellipsis;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .bar > .bar-theme {
     max-width: 14ch;
   }
@@ -6211,12 +6246,14 @@ button.envoi-defaut-ou:focus-visible {
    with what is typed (the hidden copy sizes the grid cell). */
 .bar-titre-boite {
   display: inline-grid;
-  max-width: 26ch;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 100%;
 }
 
 .bar-titre-boite::after {
   content: attr(data-valeur) " ";
   grid-area: 1 / 1;
+  overflow: hidden;
   visibility: hidden;
   white-space: pre;
   padding: 2px 6px;
@@ -6703,6 +6740,198 @@ button.envoi-defaut-ou:focus-visible {
 .props .reglage-rendre {
   align-self: flex-start;
   margin-left: -8px;
+}
+
+/* ---- the map panel (C-s4) ------------------------------------------------
+   One column of plain controls under a preview of the engine's own drawing.
+   The preview is paper, framed by a hairline: the only cream thing in the
+   panel, like the book itself on the table. */
+.carte-panneau {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.carte-champ {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.carte-champ > legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.carte-cadrage {
+  display: grid;
+  gap: 6px;
+}
+
+.carte-cadreur {
+  position: relative;
+  overflow: hidden;
+  justify-self: center;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tag);
+  background: var(--paper);
+  cursor: grab;
+  touch-action: none;
+}
+
+.carte-cadreur.en-geste {
+  cursor: grabbing;
+}
+
+.carte-cadreur.vide {
+  aspect-ratio: 3 / 2;
+  cursor: default;
+}
+
+.carte-cadreur svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.carte-cadreur:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.carte-cadrage-aide {
+  font-size: var(--fs-12);
+}
+
+.carte-auto {
+  justify-self: start;
+  margin-left: -8px;
+}
+
+.carte-palettes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.carte-palette {
+  display: block;
+  min-width: 0;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: none;
+  transition: background var(--turn), border-color var(--turn);
+}
+
+.carte-palette svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 40 / 28;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+
+.carte-palette:hover {
+  background: var(--wash);
+}
+
+.carte-palette.actif {
+  border-color: var(--ink);
+}
+
+.carte-palette-nom {
+  font-size: var(--fs-12);
+}
+
+.props .carte-taille {
+  grid-template-columns: 56px minmax(0, 1fr) 48px;
+}
+
+.carte-couleur,
+.carte-bascules {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+.carte-bascule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.carte-bascule input[type="color"] {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-tag);
+  background: none;
+}
+
+.carte-lieux {
+  display: grid;
+  gap: 2px;
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.carte-lieu {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 28px;
+  gap: 8px;
+  align-items: center;
+}
+
+.carte-lieu-nom {
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-tag);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+}
+
+.carte-lieu-nom::placeholder {
+  color: var(--ink);
+  opacity: 1;
+}
+
+.carte-lieu-nom:hover {
+  border-color: var(--line);
+}
+
+.carte-lieu-nom:focus {
+  border-color: var(--field-border);
+  background: var(--ground);
+}
+
+.carte-lieu-nom:focus::placeholder {
+  color: var(--ink-muted);
+}
+
+.carte-lieu.masque .carte-lieu-nom,
+.carte-lieu.masque .carte-lieu-nom::placeholder {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+  text-decoration-color: rgb(var(--ui-rgb) / 0.35);
+}
+
+.carte-lieu-photos {
+  color: var(--ink-muted);
+  font-size: var(--fs-12);
+  text-align: right;
 }
 
 /* ---- the light table: views, then the grid ------------------------------ */

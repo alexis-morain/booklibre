@@ -16,7 +16,6 @@ Glossaire : `CONTEXT.md`. Un synonyme dans un diff est un rapport de bug. Un tit
 
 ## Prochaines actions
 
-- Carte, C-s4 : panneau de réglages, bouton « Ajouter une carte », rechargement des dessins.
 - iPhone, i4b : l'éditeur derrière « Retoucher » est encore celui de l'ordinateur.
 - Prompt de la session en cours, s'il y en a un : `docs/prompts/en-cours.md`.
 
