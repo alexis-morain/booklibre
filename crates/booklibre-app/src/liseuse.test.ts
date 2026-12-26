@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
+import type { Album } from "./album";
+import fixture from "./geometrie.fixture.json";
+import { type Dump, setGeometrie } from "./geometrie";
+import { setLangue } from "./i18n";
+import { decrirePage } from "./LiseuseView";
 import {
   COUVERTURE_LUE,
   SANS_ZOOM,
   lieuVu,
   numeroDePage,
+  pagesVues,
   pasDuBalayage,
   rangDe,
   rangSurLaRegle,
@@ -25,6 +31,12 @@ describe("les vues du livre", () => {
 
   it("couché, une vue par planche après la couverture", () => {
     expect(vues(48, false)).toHaveLength(49);
+  });
+
+  it("on compte des pages dans les deux sens, une debout, deux couché", () => {
+    expect(pagesVues({ planche: 6, cote: "gauche" }, true)).toEqual([12]);
+    expect(pagesVues({ planche: 6, cote: "droite" }, false)).toEqual([12, 13]);
+    expect(pagesVues({ planche: 0, cote: "droite" }, false)).toEqual([1]);
   });
 
   it("la page collée ne se lit que si elle porte quelque chose", () => {
@@ -122,5 +134,23 @@ describe("la lecture retenue", () => {
     expect(relireLecture(s)).toBeNull();
     s.setItem("iphone.lecture", '{"album":"a","lieu":{"planche":"x"}}');
     expect(relireLecture(s)).toEqual({ album: "a", lieu: null });
+  });
+});
+
+describe("ce que VoiceOver lit d'une vue", () => {
+  setGeometrie(fixture as unknown as Dump);
+  const album = {
+    title: "Corse",
+    trim_mm: fixture.trim_mm,
+    bleed_mm: fixture.bleed_mm,
+    spreads: Array.from({ length: 9 }, () => ({ template: "vide", slots: [] })),
+  } as unknown as Album;
+
+  it("compte des pages, debout comme couché", () => {
+    setLangue("fr");
+    expect(decrirePage(album, { planche: 6, cote: "droite" }, true)).toMatch(/^Page 13\b/);
+    expect(decrirePage(album, { planche: 6, cote: "droite" }, false)).toMatch(/^Pages 12 et 13\b/);
+    expect(decrirePage(album, { planche: 0, cote: "droite" }, false)).toMatch(/^Page 1\b/);
+    setLangue("en");
   });
 });

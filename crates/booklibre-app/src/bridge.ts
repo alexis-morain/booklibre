@@ -325,7 +325,7 @@ export type LigneAccueil = {
 
 /** Ce qu'une suppression emporte : des copies de photos, ou aucune quand un
  *  autre album y puise encore. */
-export type Effacement = { copies: number; octets: number };
+export type Effacement = { copies: number; octets: number; dedans: number };
 
 const fauxSupprimes = new Set<string>();
 
@@ -347,7 +347,7 @@ export async function accueilPremiere(id: string): Promise<ArrayBuffer> {
 
 export async function accueilEffacement(id: string): Promise<Effacement> {
   if (inTauri) return invoke<Effacement>("accueil_effacement", { id });
-  return { copies: 89, octets: 312_000_000 };
+  return { copies: 89, octets: 312_000_000, dedans: 0 };
 }
 
 /** Supprime l'album et ses copies de photos. Au harnais, la ligne seule. */
