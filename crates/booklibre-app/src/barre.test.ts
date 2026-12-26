@@ -33,7 +33,8 @@ describe("la barre du haut à 900 px", () => {
   it("rogne le chapitre avant le titre, et le titre avant la planche", () => {
     const force = (sel: string) => Number(regle(sel).match(/flex-shrink:\s*(\d+)/)?.[1]);
     expect(force(".bar-crumb")).toBeGreaterThan(100 * force(".bar-fil h1"));
-    expect(force(".bar-fil h1")).toBeGreaterThan(force(".bar-crumb:last-child"));
+    expect(force(".bar-crumb:last-child")).toBe(0);
+    expect(regle(".bar-crumb:last-child")).toMatch(/max-width:\s*100%/);
   });
   it("plafonne le titre sur l'élément du fil, pas sur sa boîte", () => {
     expect(regle(".bar-fil h1")).toMatch(/max-width:\s*26ch/);

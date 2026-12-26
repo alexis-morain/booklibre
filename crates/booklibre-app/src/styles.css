@@ -6170,7 +6170,8 @@ button.envoi-defaut-ou:focus-visible {
 }
 
 /* Le nom du chapitre est de longueur libre : il rogne d'abord, puis le titre,
-   puis la planche courante, dont le numéro compte le plus. Le plafond du
+   et la planche courante seulement quand le fil est plus étroit qu'elle : un
+   coefficient, même infime, suffirait à lui couper son numéro. Le plafond du
    titre est ici et non sur sa boîte : sinon le fil garde la place du texte entier. */
 .bar-fil h1 {
   flex-shrink: 100;
@@ -6192,7 +6193,8 @@ button.envoi-defaut-ou:focus-visible {
 }
 
 .bar-crumb:last-child {
-  flex-shrink: 1;
+  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .bar-crumb > :last-child {
