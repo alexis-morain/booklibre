@@ -3,9 +3,23 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setLangue } from "./i18n";
-import { Absentes, Composition, Formats, Themes } from "./IphoneView";
+import type { Album } from "./album";
+import fixture from "./geometrie.fixture.json";
+import { type Dump, setGeometrie } from "./geometrie";
+import { setLangue, t } from "./i18n";
+import { encreSurFond } from "./couleur";
+import {
+  Absentes,
+  Composition,
+  corpsDuTexte,
+  Ecran,
+  Formats,
+  IphoneAlbum,
+  sortiParLeHaut,
+  Themes,
+} from "./IphoneView";
 
+setGeometrie(fixture as unknown as Dump);
 beforeEach(() => setLangue("fr"));
 afterEach(() => setLangue("en"));
 
@@ -91,5 +105,96 @@ describe("les photos absentes", () => {
     expect(html).toContain("1 photo n’a pas pu être copiée");
     expect(html).toContain("IMG_1.WEBP");
     expect(html).toContain("format que Booklibre ne lit pas");
+  });
+});
+
+describe("la barre d'un écran", () => {
+  it("un titre qu'elle répète n'est pas relu par VoiceOver, et garde son sens d'écriture", () => {
+    const barre = (repete: boolean) =>
+      renderToStaticMarkup(
+        <Ecran titre="رحلتنا" titreRepete={repete}>
+          {null}
+        </Ecran>,
+      );
+    expect(barre(true)).toContain('class="iphone-nav-titre" dir="auto" aria-hidden="true"');
+    expect(barre(false)).not.toContain("aria-hidden");
+  });
+});
+
+describe("la fiche de l'album", () => {
+  const album = {
+    version: 6,
+    title: "Corse",
+    trim_mm: { w: 210, h: 210 },
+    bleed_mm: 3,
+    spreads: [
+      { template: "vide", slots: [] },
+      { template: "duo", slots: [{ src: "a.jpg", focal: [0.5, 0.5] }, { src: "b.jpg", focal: [0.5, 0.5] }] },
+      { template: "texte", slots: [], text: "Corse" },
+      { template: "colophon", slots: [], text: "Composé avec Booklibre. ".repeat(8) },
+    ],
+  } as unknown as Album;
+  const fiche = (pages_simples: boolean, a: Album = album) => {
+    const html = renderToStaticMarkup(
+      <IphoneAlbum
+        album={a}
+        dir="/nulle/part"
+        secondes={null}
+        profil={{ pages_simples }}
+        erreur={null}
+        onAlbums={() => {}}
+        onFeuilleter={() => {}}
+        onExporter={() => {}}
+        onCommander={() => {}}
+        onPlanche={() => {}}
+        onRetoucher={() => {}}
+      />,
+    );
+    return html.slice(html.indexOf("iphone-planches"));
+  };
+
+  it("commence sa grille par la couverture", () => {
+    const grille = fiche(true);
+    expect(grille.match(/<li/g)).toHaveLength(album.spreads.length + 1);
+    expect(grille.indexOf("iphone-planche-couv")).toBeLessThan(grille.indexOf("Planche 1"));
+  });
+
+  it("grise la page collée chez qui relie page par page, et nulle part ailleurs", () => {
+    const collees = (h: string) => h.match(/class="mini-collee"/g)?.length ?? 0;
+    expect(collees(fiche(true))).toBe(1);
+    expect(collees(fiche(false))).toBe(0);
+  });
+
+  it("réduit une page de texte jusqu'à ce qu'elle tienne, par ses lignes autant que par sa longueur", () => {
+    const carre = 0.5;
+    expect(corpsDuTexte("Corse", carre)).toBe(4.2);
+    expect(corpsDuTexte("Composé avec Booklibre. ".repeat(8), carre)).toBeLessThan(4.2);
+    // Soixante signes, mais douze lignes : la longueur seule ne le verrait pas.
+    expect(corpsDuTexte(Array(12).fill("Corse").join("\n"), carre)).toBeLessThan(2.5);
+    expect(corpsDuTexte("mot ".repeat(5000), carre)).toBe(0.6);
+  });
+
+  it("montre le fond de chaque page, et une encre qui s'y lit", () => {
+    expect(fiche(true)).not.toContain("mini-fond");
+    const [a, b, c, d] = album.spreads;
+    const html = fiche(true, {
+      ...album,
+      spreads: [a, { ...b, fond_gauche: "#1a2b3c" }, { ...c, fond_droite: "#101010" }, { ...d, fond_droite: "rouge" }],
+    });
+    expect(html.match(/class="mini-fond"/g)).toHaveLength(2);
+    expect(html).toContain("left:0;background:#1a2b3c");
+    expect(html).toContain("right:0;background:#101010");
+    expect(html).toContain(`color:${encreSurFond("#101010")}`);
+  });
+
+  it("ne répète un titre dans la barre que s'il est sorti par le haut", () => {
+    expect(sortiParLeHaut(false, -40, 800)).toBe(true);
+    expect(sortiParLeHaut(false, 900, 800)).toBe(false);
+    expect(sortiParLeHaut(true, 100, 800)).toBe(false);
+  });
+
+  it("ne promet pas de retouche que l'iPhone ne sait pas faire", () => {
+    for (const cle of ["iphone.accueil.texte", "iphone.format.note", "iphone.suppr.album"] as const)
+      expect(t(cle)).not.toMatch(/retouch|cinq formats|modifi|chang/i);
   });
 });

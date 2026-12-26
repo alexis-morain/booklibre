@@ -1,13 +1,13 @@
 // Les écrans de l'iPhone (i3) : choisir des photos, puis le format et le
 // thème, regarder l'album se composer, le trouver composé. Maquettes 2a à 2d.
 // « Feuilleter » et un toucher sur une planche ouvrent la liseuse (i4a,
-// `LiseuseView.tsx`) ; la retouche au doigt est i4b : d'ici là, « Retoucher »
-// mène à l'éditeur d'ordinateur.
+// `LiseuseView.tsx`), « Retoucher » ouvre la retouche au doigt (i4b,
+// `RetoucheView.tsx`). Aucun bouton ne mène à l'éditeur d'ordinateur.
 //
 // Les tailles sont en `rem` : sur iPhone, la racine suit la taille de texte
 // choisie dans Réglages (`styles.css`, `html.iphone`).
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { slotsFor, spreadGeometry, type Album } from "./album";
 import {
   accueilLister,
@@ -27,7 +27,9 @@ import {
   type SourcePhotos,
 } from "./bridge";
 import { Couverture, ListeAlbums } from "./AccueilListe";
+import { useVentes } from "./GestesCommande";
 import { t } from "./i18n";
+import { pagesDuLivre } from "./envoi";
 import {
   faitsDeComposition,
   formatParTaille,
@@ -47,6 +49,7 @@ import { type Onglet, OngletsIphone } from "./OngletsIphone";
 import { badgesDe, useReleve } from "./photos";
 import { MiniCouverture, MiniSpread } from "./PlanchesView";
 import { buildStage } from "./progression";
+import { largeurCollee } from "./scene";
 import type { Theme } from "./theme";
 import { nomDuTheme } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
@@ -58,6 +61,7 @@ const ANNONCE_MS = 5000;
 export function Ecran({
   gauche,
   titre,
+  titreRepete,
   droite,
   bas,
   onglets,
@@ -65,6 +69,8 @@ export function Ecran({
 }: {
   gauche?: ReactNode;
   titre?: string;
+  /** La barre redit le titre du corps, sorti par le haut : VoiceOver l'a déjà. */
+  titreRepete?: boolean;
   droite?: ReactNode;
   bas?: ReactNode;
   /** La barre d'onglets, au premier niveau seulement. */
@@ -75,7 +81,11 @@ export function Ecran({
     <main className={"iphone-ecran" + (onglets ? " a-onglets" : "")}>
       <header className="iphone-nav">
         {gauche}
-        {titre && <span className="iphone-nav-titre">{titre}</span>}
+        {titre && (
+          <span className="iphone-nav-titre" dir="auto" aria-hidden={titreRepete || undefined}>
+            {titre}
+          </span>
+        )}
         {droite && <span className="iphone-nav-fin">{droite}</span>}
       </header>
       <div className="iphone-corps">{children}</div>
@@ -97,11 +107,34 @@ export function Retour({ vers, onRetour }: { vers: string; onRetour: () => void 
   );
 }
 
+/** Un titre encore sous l'écran (corps très grand, écran couché) n'est pas
+ *  « passé » : la barre ne le répète que s'il est parti par le haut. */
+export function sortiParLeHaut(visible: boolean, haut: number, ecran: number): boolean {
+  return !visible && haut < ecran / 2;
+}
+
 /** Le titre d'un écran qui en remplace un autre : il prend le focus, sans quoi
  *  VoiceOver resterait sur un bouton disparu. */
-function Titre({ children }: { children: ReactNode }) {
+export function Titre({
+  children,
+  onVisible,
+}: {
+  children: ReactNode;
+  /** Faux quand le titre est sorti du corps par le haut, vrai sinon. */
+  onVisible?: (visible: boolean) => void;
+}) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => ref.current?.focus(), []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !onVisible) return;
+    const io = new IntersectionObserver((es) => {
+      const e = es[es.length - 1];
+      onVisible(!sortiParLeHaut(e.isIntersecting, e.boundingClientRect.top, window.innerHeight));
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [onVisible]);
   return (
     <h1 ref={ref} tabIndex={-1} className="iphone-titre" dir="auto">
       {children}
@@ -109,7 +142,7 @@ function Titre({ children }: { children: ReactNode }) {
   );
 }
 
-function Jauge({ pct, libelle, compte }: { pct: number; libelle: string; compte?: string }) {
+export function Jauge({ pct, libelle, compte }: { pct: number; libelle: string; compte?: string }) {
   const dit = compte ? `${libelle}, ${compte}` : libelle;
   const dernier = useRef(dit);
   dernier.current = dit;
@@ -298,7 +331,7 @@ export function Composition({
       <Titre>{titre}</Titre>
       <p className="iphone-doux iphone-sous">
         {sousTitre && `${sousTitre}.`}
-        {photos !== null && ` ${t(estDate ? "iphone.titre.note" : "iphone.titre.note.defaut")}`}
+        {photos !== null && estDate && ` ${t("iphone.titre.note")}`}
       </p>
       <Jauge pct={pct} libelle={label.charAt(0).toUpperCase() + label.slice(1)} />
       <ul className="iphone-faits">
@@ -517,9 +550,7 @@ export function IphoneAccueil({
         }
       >
         <Titre>{t("iphone.livre")}</Titre>
-        <p className="iphone-doux iphone-sous">
-          {phraseArrivage(arrivage)} {t("iphone.apres")}
-        </p>
+        <p className="iphone-doux iphone-sous">{phraseArrivage(arrivage)}</p>
         {erreur}
         <Absentes echecs={echecs} />
         <h2 className="iphone-section">{t("iphone.format")}</h2>
@@ -632,9 +663,12 @@ export function IphoneAlbum({
   album,
   dir,
   secondes,
+  profil,
   erreur,
   onAlbums,
   onFeuilleter,
+  onExporter,
+  onCommander,
   onPlanche,
   onRetoucher,
 }: {
@@ -642,13 +676,19 @@ export function IphoneAlbum({
   /** Son dossier : la couverture est celle de l'accueil, rendue par le moteur. */
   dir: string;
   secondes: number | null;
+  /** L'imprimeur : chez qui relie page par page, la première page de gauche
+   *  est collée dans la couverture. */
+  profil: { pages_simples: boolean } | null;
   erreur: ReactNode;
   onAlbums: () => void;
   onFeuilleter: () => void;
+  onExporter: () => void;
+  onCommander: () => void;
   onPlanche: (i: number) => void;
   onRetoucher: () => void;
 }) {
   const releve = useReleve();
+  const ventes = useVentes();
   const themes = useThemes();
   const geom = spreadGeometry(album);
   const theme = themes.find((x) => x.id === album.theme);
@@ -664,6 +704,12 @@ export function IphoneAlbum({
       vivant = false;
     };
   }, [dir, album]);
+  const [titreVu, setTitreVu] = useState(true);
+  const couverture = ligne ? (
+    <Couverture ligne={ligne} />
+  ) : ligne === null ? (
+    <MiniCouverture album={album} />
+  ) : null;
   // Les alertes que le relevé sait sans lire de pixels : trop petite, floue.
   const aVoir = album.spreads.map((s) => {
     const rects = slotsFor(s.template, s.slots.length, geom);
@@ -676,22 +722,20 @@ export function IphoneAlbum({
   return (
     <Ecran
       gauche={<Retour vers={t("iphone.albums")} onRetour={onAlbums} />}
+      titre={titreVu ? undefined : album.title}
+      titreRepete
     >
       {erreur}
       <div className="iphone-album-tete">
         <div className="iphone-couverture" aria-hidden="true">
-          {ligne ? (
-            <Couverture ligne={ligne} />
-          ) : ligne === null ? (
-            <MiniCouverture album={album} />
-          ) : null}
+          {couverture}
         </div>
         <div className="iphone-album-infos">
-          <Titre>{album.title}</Titre>
+          <Titre onVisible={setTitreVu}>{album.title}</Titre>
           <p className="iphone-doux">
             {formatDe(album)}
             {" · "}
-            {t("iphone.pages", { n: album.spreads.length * 2 })}
+            {t("iphone.pages", { n: pagesDuLivre(album) })}
             {theme && (
               <>
                 <br />
@@ -702,8 +746,16 @@ export function IphoneAlbum({
           <button className="iphone-cta" onClick={onFeuilleter}>
             {t("iphone.feuilleter")}
           </button>
-          <button className="iphone-lien" onClick={onRetoucher}>
-            {t("iphone.lire.retoucher")}
+          <button className="iphone-secondaire" onClick={onRetoucher}>
+            {t("retouche.entrer")}
+          </button>
+          {ventes !== null && (
+            <button className="iphone-secondaire" onClick={onCommander}>
+              {t("iphone.commande.bouton")}
+            </button>
+          )}
+          <button className="iphone-secondaire" onClick={onExporter}>
+            {t("iphone.export")}
           </button>
         </div>
       </div>
@@ -713,15 +765,42 @@ export function IphoneAlbum({
         </p>
       )}
       <ul className="iphone-planches" aria-label={t("iphone.planches")}>
+        <li>
+          <button
+            onClick={onFeuilleter}
+            aria-label={t("iphone.lire.couverture.nom", { titre: album.title })}
+          >
+            <span
+              className="iphone-planche-couv"
+              style={{ aspectRatio: `${geom.w} / ${geom.h}` }}
+              aria-hidden="true"
+            >
+              {couverture}
+            </span>
+          </button>
+        </li>
         {album.spreads.map((s, i) => {
           const nom = s.caption
             ? t("iphone.planche.chapitre", { n: i + 1, chapitre: s.caption })
             : t("iphone.planche", { n: i + 1 });
           const voir = aVoir[i] > 0 ? t("iphone.avoir", { n: aVoir[i] }) : null;
           return (
-            <li key={i}>
+            <li
+              key={i}
+              style={
+                s.text === undefined
+                  ? undefined
+                  : ({ "--corps": `${corpsDuTexte(s.text, geom.h / geom.w)}cqw` } as CSSProperties)
+              }
+            >
               <button onClick={() => onPlanche(i)} aria-label={voir ? `${nom}, ${voir}` : nom}>
-                <MiniSpread album={album} spread={s} onSombre={RIEN} />
+                <MiniSpread
+                  album={album}
+                  spread={s}
+                  fonds
+                  legere
+                  colleeMm={largeurCollee(i, profil, geom)}
+                />
                 {(s.caption || voir) && (
                   <span className="iphone-planche-tags">
                     {s.caption && <span className="tag chap">{s.caption}</span>}
@@ -737,7 +816,22 @@ export function IphoneAlbum({
   );
 }
 
-const RIEN = () => {};
+/** Le corps d'une page de texte dans sa vignette, en centièmes de la largeur de
+ *  la planche : le plus grand, du faux-titre (4,2) au colophon, où elle tient
+ *  entière. Une estimation, en demi-cadratins : c'est un décor, la page se lit
+ *  dans la liseuse. `rapport` est la hauteur de la planche sur sa largeur ;
+ *  42 % et 80 % sont la boîte de `.iphone-planches .mini-text`. */
+export function corpsDuTexte(texte: string, rapport: number): number {
+  const lignes = texte.trim().split("\n");
+  const tient = (corps: number) => {
+    const parLigne = Math.max(1, Math.floor(42 / (0.55 * corps)));
+    const n = lignes.reduce((k, l) => k + Math.max(1, Math.ceil(l.length / parLigne)), 0);
+    return n * corps * 1.5 <= 80 * rapport;
+  };
+  let dixiemes = 42;
+  while (dixiemes > 6 && !tient(dixiemes / 10)) dixiemes--;
+  return dixiemes / 10;
+}
 
 /** Le nom court du format d'un album, ou sa taille. */
-const formatDe = (album: Album) => formatParTaille([album.trim_mm.w, album.trim_mm.h]);
+export const formatDe = (album: Album) => formatParTaille([album.trim_mm.w, album.trim_mm.h]);

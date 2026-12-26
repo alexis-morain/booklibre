@@ -52,6 +52,14 @@ export function numeroDePage(lieu: Lieu): number {
   return lieu.planche * 2 + (lieu.cote === "droite" ? 1 : 0);
 }
 
+/** Les numéros des pages qu'on a sous les yeux : une debout, deux couché. La
+ *  première planche n'en a qu'une, sa gauche est collée à la couverture. */
+export function pagesVues(lieu: Lieu, debout: boolean): [number] | [number, number] {
+  const n = numeroDePage(lieu);
+  if (debout || lieu.planche === 0) return [n];
+  return [lieu.planche * 2, lieu.planche * 2 + 1];
+}
+
 /** Au-delà de ce déplacement (en part de la largeur) ou de cette vitesse (en
  *  points par milliseconde), le balayage tourne ; en deçà, la page revient. */
 export const PART_DU_TOUR = 0.35;
@@ -138,5 +146,54 @@ export function relireLecture(s: Stockage = sessionStorage): LectureRetenue | nu
     return { album: v.album, lieu };
   } catch {
     return null;
+  }
+}
+
+// ---- dessiner sans gêner le doigt ------------------------------------------
+
+/** Le temps sans mouvement avant de dessiner. */
+export const REPOS_MS = 120;
+/** Au-delà, on dessine quand même : à qui feuillette sans s'arrêter, une page
+ *  qui accroche vaut mieux qu'une page blanche. */
+export const PATIENCE_MS = 700;
+
+/** Dit quand la page ne bouge plus : ni doigt posé, ni ressort en route. */
+export class Calme {
+  private occupe = false;
+  private minuterie: ReturnType<typeof setTimeout> | undefined;
+  private attentes = new Set<() => void>();
+
+  bouger(): void {
+    clearTimeout(this.minuterie);
+    this.occupe = true;
+  }
+
+  reposer(): void {
+    if (!this.occupe) return;
+    clearTimeout(this.minuterie);
+    this.minuterie = setTimeout(() => {
+      this.occupe = false;
+      for (const suite of [...this.attentes]) suite();
+    }, REPOS_MS);
+  }
+
+  /** L'attente d'un dessin : tout de suite au repos, sinon au repos suivant.
+   *  La patience se compte sur le dessin entier, jamais tranche par tranche. */
+  patience(): () => Promise<void> {
+    let reste = PATIENCE_MS;
+    return () => {
+      if (!this.occupe || reste <= 0) return Promise.resolve();
+      return new Promise((resolve) => {
+        const debut = Date.now();
+        const suite = () => {
+          clearTimeout(limite);
+          this.attentes.delete(suite);
+          reste -= Date.now() - debut;
+          resolve();
+        };
+        const limite = setTimeout(suite, reste);
+        this.attentes.add(suite);
+      });
+    };
   }
 }

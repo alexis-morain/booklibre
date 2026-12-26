@@ -92,7 +92,7 @@ import {
 } from "./album";
 import { adopterGeometrie } from "./geometrie";
 import { coteDe, gaucheCollee, horsMarge, pageDePose, recouvre } from "./scene";
-import { lire, serialiser } from "./pressePapier";
+import { lire, pressePapierActif, serialiser } from "./pressePapier";
 import { poserReglages } from "./reglages";
 import { MiniThumb } from "./MiniThumb";
 import {
@@ -210,7 +210,21 @@ import { carnetAVenir, changerDeTheme, densiteChange, themeDe, type Theme } from
 import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
-import { IphoneAccueil, IphoneAlbum, type Reprise, Retour } from "./IphoneView";
+import { ExportIphone } from "./ExportIphone";
+import { CommanderIphone } from "./CommanderIphone";
+import { relireCommande, retenirCommande } from "./commande-iphone";
+import { relireExport, retenirExport } from "./export-iphone";
+import { IphoneAccueil, IphoneAlbum, type Reprise } from "./IphoneView";
+import { RetoucheView } from "./RetoucheView";
+import {
+  type Endroit,
+  endroitValide,
+  nomDuPas,
+  nommerPas,
+  type Pas,
+  relireRetouche,
+  retenirRetouche,
+} from "./retouche";
 import {
   annulationRetenue,
   issueDeReprise,
@@ -363,14 +377,20 @@ export default function App() {
   const [bilan, setBilan] = useState<BuildBilan | null>(null);
   /** Le temps de la dernière composition, que l'iPhone annonce. */
   const [secondes, setSecondes] = useState<number | null>(null);
-  /** Sur iPhone, l'album s'ouvre sur sa fiche ; l'éditeur vient d'un geste. */
-  const [retouche, setRetouche] = useState(false);
   /** Le feuilletage de l'iPhone, ou rien. `cle` attend que les PDF soient rendus. */
   const [lecture, setLecture] = useState<{
     depart: Lieu;
     cle: number | null;
     couverture: boolean;
   } | null>(null);
+  /** La retouche de l'iPhone, ou rien. `depuis` : la page de la liseuse d'où
+   *  l'on vient, `null` pour la fiche de l'album. */
+  const [retouche, setRetouche] = useState<{ endroit: Endroit; depuis: Lieu | null } | null>(null);
+  const retoucheAReprendre = useRef(surIphone ? relireRetouche() : null);
+  /** L'écran d'export de l'iPhone, sous le feuilletage qu'il ouvre. */
+  const [exportIphone, setExportIphone] = useState(false);
+  /** Son écran Commander, de même. */
+  const [commandeIphone, setCommandeIphone] = useState(false);
   /** Ce qu'une page rechargée par iOS lisait, jusqu'à ce que ce soit rouvert. */
   const aReprendre = useRef(surIphone && !relireChoix() ? relireLecture() : null);
   const reprisePartie = useRef(false);
@@ -731,6 +751,16 @@ export default function App() {
     if (h) ecrivain.planifier(h.album);
     return ecrivain.maintenant();
   }, [ecrivain]);
+  // iOS tue une app cachée sans prévenir : la dernière seconde s'écrit avant.
+  // Une écriture ratée se retente, en partant comme en revenant.
+  useEffect(() => {
+    if (!surIphone) return;
+    const cache = () => {
+      if (document.hidden || ecrivain.echoue()) void ecrire();
+    };
+    document.addEventListener("visibilitychange", cache);
+    return () => document.removeEventListener("visibilitychange", cache);
+  }, [ecrivain, ecrire]);
 
   /** ⌘S, et la fin de la séance (fermer, ouvrir un autre album, quitter) :
    *  l'écriture puis les élagages (`save_album`), dans la file de
@@ -779,8 +809,8 @@ export default function App() {
     setStatus(null);
     setBilan(null);
     setSecondes(null);
-    setRetouche(false);
     setLecture(null);
+    setRetouche(null);
     setFidele(false);
     forgetPdfs();
     // La création aboutit : la page de l'iPhone n'a plus rien à reprendre.
@@ -860,7 +890,7 @@ export default function App() {
     if (index !== null) setSelected(null);
   }, []);
 
-  const apply = useCallback((edit: (album: Album) => Album) => {
+  const apply = useCallback((edit: (album: Album) => Album, pas?: Pas) => {
     setHist((h) => {
       if (!h) return h;
       const edite = edit(h.album);
@@ -874,6 +904,7 @@ export default function App() {
       // Chaque case porte les mots de sa photo, jamais ceux d'une autre :
       // une photo remplacée, ajoutée ou sauvée prend aussitôt les siens.
       const next = avecMentions(edite, tableMentions.current);
+      if (pas) nommerPas(next, pas);
       return {
         album: next,
         past: [...h.past.slice(-(HISTORY_CAP - 1)), h.album],
@@ -1565,7 +1596,11 @@ export default function App() {
     setStatus(null);
     setError(null);
     setLecture(null);
-    if (surIphone) retenirLecture(null);
+    setRetouche(null);
+    if (surIphone) {
+      retenirLecture(null);
+      retenirRetouche("", null);
+    }
   }, [save]);
 
   /** « Revenir à l'ouverture de la séance » : la copie posée à l'ouverture,
@@ -2152,7 +2187,11 @@ export default function App() {
     signaler !== null ||
     shortcuts ||
     fiche !== null;
-  const livre = album !== null && view === "livre" && index >= 0 && !panneau;
+  const livre = pressePapierActif({
+    iphone: surIphone,
+    livre: album !== null && view === "livre" && index >= 0,
+    panneau: Boolean(panneau),
+  });
   const presse = {
     /** Un objet est là à copier, hors d'un champ — ou une photo que le menu
      *  vient de désigner. */
@@ -2460,6 +2499,15 @@ export default function App() {
     const l = aReprendre.current;
     aReprendre.current = null;
     setReouvre(false);
+    setExportIphone(l?.album === opened.dir && relireExport()?.album === opened.dir);
+    setCommandeIphone(l?.album === opened.dir && relireCommande()?.album === opened.dir);
+    const r = retoucheAReprendre.current;
+    retoucheAReprendre.current = null;
+    if (r && r.album === opened.dir) {
+      retenirLecture({ album: opened.dir, lieu: null });
+      setRetouche({ endroit: endroitValide(opened.album, r.endroit), depuis: null });
+      return;
+    }
     if (l?.lieu && l.album === opened.dir) void feuilleter(l.lieu, opened.album, opened.dir);
     else retenirLecture({ album: opened.dir, lieu: null });
     // Un album qui s'ouvre, et lui seul.
@@ -2627,6 +2675,10 @@ export default function App() {
         }
         return;
       }
+      // Un clavier posé devant l'iPhone n'a aucune touche ici : ses écrans ne
+      // montrent ni planche ouverte ni photo choisie, et ⌫ ou G agiraient sur
+      // ce que personne ne voit. La liseuse écoute les siennes.
+      if (surIphone) return;
       if (cible && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(cible.tagName)) {
         // A focused field keeps its letters and its own editing chords,
         // native ⌘Z included; a few app chords still pass.
@@ -3118,16 +3170,61 @@ export default function App() {
     );
   }
 
-  if (surIphone && !retouche) {
+  if (surIphone) {
     const dir = opened?.dir ?? "";
-    const vers = (i: number) => {
-      setLecture(null);
+    const panne = (error || echecEcriture) && (
+      <>
+        {echecEcriture && (
+          <div className="warn fault" role="alert">
+            <p className="fault-quoi">
+              {t("iphone.nonecrit")}
+              <button className="link" onClick={() => void ecrire()}>
+                {t("iphone.liste.reessayer")}
+              </button>
+            </p>
+            <details className="fault-detail">
+              <summary>{t("erreur.detail")}</summary>
+              <pre>{echecEcriture}</pre>
+            </details>
+          </div>
+        )}
+        {error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
+      </>
+    );
+    const retoucher = (planche: number, depuis: Lieu | null, cell: number | null = null) => {
+      const endroit = endroitValide(album, { planche, cell, outil: null });
       retenirLecture({ album: dir, lieu: null });
-      setBilan(null);
-      setRetouche(true);
-      setIndex(i);
+      retenirRetouche(dir, endroit);
+      setLecture(null);
+      setRetouche({ endroit, depuis });
     };
-    const panne = error && <FaultBlock fault={error} onDismiss={() => setError(null)} />;
+    if (retouche && hist) {
+      return (
+        <RetoucheView
+          album={album}
+          endroit={retouche.endroit}
+          profil={printers?.find((p) => p.id === profil) ?? null}
+          styleDuTheme={album.theme ? themeDe(album.theme)?.carnet : null}
+          passe={hist.past.length > 0 ? (nomDuPas(album) ?? "autre") : null}
+          futur={hist.future.length > 0 ? (nomDuPas(hist.future[0]) ?? "autre") : null}
+          erreur={panne}
+          onGeste={(pas, edit) => apply(edit, pas)}
+          onAnnuler={undo}
+          onRetablir={redo}
+          onEndroit={(endroit) => {
+            retenirRetouche(dir, endroit);
+            setRetouche((r) => r && { ...r, endroit });
+          }}
+          onOk={() => {
+            retenirRetouche(dir, null);
+            setRetouche(null);
+            const planche = Math.min(retouche.endroit.planche, album.spreads.length - 1);
+            if (retouche.depuis)
+              void feuilleter({ planche, cote: planche === 0 ? "droite" : "gauche" }, album, dir);
+          }}
+        />
+      );
+    }
     if (lecture) {
       return (
         <Liseuse
@@ -3138,11 +3235,43 @@ export default function App() {
           depart={lecture.depart}
           erreur={panne}
           onLieu={(lieu) => retenirLecture({ album: dir, lieu })}
+          onRetoucher={(lieu) => retoucher(lieu.planche, lieu)}
           onFermer={() => {
             retenirLecture({ album: dir, lieu: null });
             setLecture(null);
           }}
-          onRetoucher={vers}
+        />
+      );
+    }
+    const sortie = {
+      album,
+      dir,
+      erreur: panne,
+      ecrire,
+      onVoir: (planche: number | null) =>
+        void feuilleter(
+          planche === null
+            ? COUVERTURE_LUE
+            : { planche: planche - 1, cote: planche === 1 ? "droite" : "gauche" },
+          album,
+          dir,
+        ),
+      // L'écran reste demandé dessous : « OK » y ramène, et il contrôle à nouveau.
+      onRetoucher: (planche: number, cellule: number | null) => retoucher(planche - 1, null, cellule),
+      sansPhoto: (planche: number, cellule: number) => removePhoto(album, planche - 1, cellule),
+      appliquer: (suivant: Album) => apply(() => suivant),
+    };
+    if (commandeIphone) {
+      return <CommanderIphone {...sortie} onAlbum={() => setCommandeIphone(false)} />;
+    }
+    if (exportIphone) {
+      return (
+        <ExportIphone
+          {...sortie}
+          onAlbum={() => {
+            retenirExport(null);
+            setExportIphone(false);
+          }}
         />
       );
     }
@@ -3151,13 +3280,22 @@ export default function App() {
         album={album}
         dir={dir}
         secondes={secondes}
-        erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
+        profil={printers?.find((p) => p.id === profil) ?? null}
+        erreur={panne}
         onAlbums={() => void closeAlbum()}
         onFeuilleter={() => void feuilleter(COUVERTURE_LUE, album, dir)}
+        onRetoucher={() => {
+          const avecPhoto = album.spreads.findIndex((s) => s.slots.length > 0);
+          retoucher(Math.max(0, avecPhoto), null);
+        }}
+        onExporter={() => setExportIphone(true)}
+        onCommander={() => {
+          retenirCommande({ album: dir });
+          setCommandeIphone(true);
+        }}
         onPlanche={(i) =>
           void feuilleter({ planche: i, cote: i === 0 ? "droite" : "gauche" }, album, dir)
         }
-        onRetoucher={() => vers(COVER)}
       />
     );
   }
@@ -3520,7 +3658,6 @@ export default function App() {
         />
       )}
       <div className="app-main">
-      {surIphone && <Retour vers={album.title} onRetour={() => setRetouche(false)} />}
       <Bar
         album={album}
         canUndo={(hist?.past.length ?? 0) > 0}

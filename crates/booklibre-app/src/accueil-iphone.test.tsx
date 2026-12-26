@@ -3,10 +3,10 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ListeAlbums, mesurer, phraseEffacement, phrasePhotos, quand } from "./AccueilListe";
+import { ListeAlbums, mesurer, phraseDedans, phraseEffacement, phrasePhotos, quand } from "./AccueilListe";
 import type { LigneAccueil } from "./bridge";
 import type { CommandeVue } from "./commande";
-import { CommandesIphoneVue, terminee } from "./CommandesIphone";
+import { CommandesIphoneVue, SuiviIphoneVue, terminee } from "./CommandesIphone";
 import { CompteIphone } from "./CompteIphone";
 import { setLangue } from "./i18n";
 import { ongletVoisin, OngletsIphone } from "./OngletsIphone";
@@ -58,19 +58,27 @@ describe("les nombres et les dates", () => {
   });
 
   it("disent ce qui s'efface, copies comprises", () => {
-    expect(phraseEffacement({ copies: 0, octets: 0 })).toContain("restent sur l’iPhone");
-    expect(plat(phraseEffacement({ copies: 1, octets: 20_000 }))).toContain("La copie de 1 photo faite pour lui s’efface aussi (1 Mo)");
-    expect(plat(phraseEffacement({ copies: 1284, octets: 3.24e9 }))).toContain("1 284 photos faites pour lui s’effacent aussi (3,2 Go)");
+    expect(phraseEffacement({ copies: 0, octets: 0, dedans: 0 })).toContain("restent sur l’iPhone");
+    expect(plat(phraseEffacement({ copies: 1, octets: 20_000, dedans: 0 }))).toContain("La copie de 1 photo faite pour lui s’efface aussi (1 Mo)");
+    expect(plat(phraseEffacement({ copies: 1284, octets: 3.24e9, dedans: 0 }))).toContain("1 284 photos faites pour lui s’effacent aussi (3,2 Go)");
   });
 });
 
 describe("la confirmation de suppression", () => {
+  it("dit qu'un autre album est rangé dedans, au lieu de l'emporter", () => {
+    setLangue("fr");
+    const e = { copies: 0, octets: 0 };
+    expect(phraseDedans({ ...e, dedans: 0 })).toBeNull();
+    expect(phraseDedans({ ...e, dedans: 1 })).toContain("Un autre album");
+    expect(phraseDedans({ ...e, dedans: 3 })).toContain("3 autres albums");
+  });
+
   it("n'écoute plus la mesure d'un album qu'on a lâché", async () => {
     const dits: string[] = [];
     const rendre: Record<string, (copies: number) => void> = {};
     const demande = (id: string) =>
-      new Promise<{ copies: number; octets: number }>((r) => {
-        rendre[id] = (copies) => r({ copies, octets: 0 });
+      new Promise<{ copies: number; octets: number; dedans: number }>((r) => {
+        rendre[id] = (copies) => r({ copies, octets: 0, dedans: 0 });
       });
     const lacher = mesurer("a", (e) => dits.push(`a${e.copies}`), () => dits.push("a raté"), demande);
     lacher();
@@ -165,7 +173,7 @@ describe("les commandes", () => {
   });
   const vue = (commandes: CommandeVue[] | null, panne = false) =>
     renderToStaticMarkup(
-      <CommandesIphoneVue commandes={commandes} panne={panne} onglets={null} onAlbums={() => {}} />,
+      <CommandesIphoneVue commandes={commandes} panne={panne} onglets={null} onAlbums={() => {}} onOuvrir={() => {}} />,
     );
 
   it("sont finies quand plus rien ne peut leur arriver, et un état inconnu ne l'est pas", () => {
@@ -176,6 +184,8 @@ describe("les commandes", () => {
     expect(terminee(c("payee", "DELIVERED", "PAID"))).toBe(false);
     expect(terminee({ ...c("abandonnee"), payable: "2026-12-24T10:30:00.000Z" })).toBe(false);
     expect(terminee(c("inedit"))).toBe(false);
+    // Le relais ne la suit plus, même restée à « expédiée ».
+    expect(terminee(c("terminee", "SHIPPED"))).toBe(true);
   });
 
   it("absentes, mènent aux albums ; pas encore lues, ne disent rien", () => {
@@ -194,10 +204,38 @@ describe("les commandes", () => {
     expect(vue([c("payee", "PAID")])).toContain("depuis cet iPhone");
   });
 
-  it("se lisent seulement : aucun geste, et les états de Peecho", () => {
+  it("tiennent chacune en une ligne qui s'ouvre, sans geste, avec l'état de Peecho", () => {
     const html = vue([{ ...c("page_ouverte"), suite: "page" }, c("payee", "SHIPPED"), c("terminee")]);
-    expect(html).not.toContain("<button");
+    expect(html.match(/<button/g)).toHaveLength(3);
+    expect(html).not.toContain("Abandonner");
     expect(html).toContain("Expédiée par Peecho");
+  });
+
+  it("s'ouvrent sur leur suivi : la frise d'une payée, les gestes de celle qui attend", () => {
+    const rien = () => undefined;
+    const suivi = (x: CommandeVue, occupe: string | null = null) =>
+      renderToStaticMarkup(
+        <SuiviIphoneVue
+          c={x}
+          panne={false}
+          gestes={{ occupe, envoi: null, erreur: null, continuer: rien, abandonner: rien, retirer: async () => true }}
+          onglets={<nav>onglets</nav>}
+          onRetour={rien}
+        />,
+      );
+    const payee = suivi(c("payee", "IN_PRODUCTION"));
+    expect(payee.match(/class="jalon-point"/g)).toHaveLength(4);
+    expect(payee.match(/ atteint/g)).toHaveLength(2);
+    expect(payee).toContain("orders@booklibre.app");
+    const attente = suivi({ ...c("page_ouverte"), suite: "page" });
+    expect(attente).not.toContain("jalons");
+    expect(attente).toContain("commandes-gestes");
+    // Un envoi en cours ne se quitte pas : la page de paiement s'ouvre ici.
+    expect(attente).toContain("onglets</nav>");
+    expect(attente).toContain("iphone-retour");
+    const envoi = suivi({ ...c("attente_fichier"), suite: "deposer" }, "Envoi");
+    expect(envoi).not.toContain("onglets</nav>");
+    expect(envoi).not.toContain("iphone-retour");
   });
 });
 

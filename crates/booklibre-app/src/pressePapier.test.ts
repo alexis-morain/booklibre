@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { Objet } from "./album";
-import { TYPE_OBJET, lire, serialiser } from "./pressePapier";
+import { TYPE_OBJET, lire, pressePapierActif, serialiser } from "./pressePapier";
 
 /** Un `DataTransfer` réduit à ce que `lire` en consulte. */
 const donnees = (types: Record<string, string>) => ({
@@ -191,5 +191,18 @@ describe("la couleur et la police d'un objet", () => {
     ["une chaîne", "objet-HelveticaNeue-Bold.ttf"],
   ])("refusent une police qui n'est pas une fiche (%s)", (_, faux) => {
     expect(lire(abime({ police: faux }))).toBeNull();
+  });
+});
+
+describe("le presse-papier agit", () => {
+  it("dans le livre de l'ordinateur, et nulle part ailleurs", () => {
+    const livre = { iphone: false, livre: true, panneau: false };
+    expect(pressePapierActif(livre)).toBe(true);
+    expect(pressePapierActif({ ...livre, livre: false })).toBe(false);
+    expect(pressePapierActif({ ...livre, panneau: true })).toBe(false);
+  });
+
+  it("jamais sur l'iPhone, dont la fiche ne montre pas la planche", () => {
+    expect(pressePapierActif({ iphone: true, livre: true, panneau: false })).toBe(false);
   });
 });

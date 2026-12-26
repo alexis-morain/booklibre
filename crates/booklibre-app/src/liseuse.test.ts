@@ -1,9 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Album } from "./album";
+import fixture from "./geometrie.fixture.json";
+import { type Dump, setGeometrie } from "./geometrie";
+import { setLangue } from "./i18n";
+import { decrirePage } from "./LiseuseView";
 import {
   COUVERTURE_LUE,
+  Calme,
+  PATIENCE_MS,
+  REPOS_MS,
   SANS_ZOOM,
   lieuVu,
   numeroDePage,
+  pagesVues,
   pasDuBalayage,
   rangDe,
   rangSurLaRegle,
@@ -25,6 +34,12 @@ describe("les vues du livre", () => {
 
   it("couché, une vue par planche après la couverture", () => {
     expect(vues(48, false)).toHaveLength(49);
+  });
+
+  it("on compte des pages dans les deux sens, une debout, deux couché", () => {
+    expect(pagesVues({ planche: 6, cote: "gauche" }, true)).toEqual([12]);
+    expect(pagesVues({ planche: 6, cote: "droite" }, false)).toEqual([12, 13]);
+    expect(pagesVues({ planche: 0, cote: "droite" }, false)).toEqual([1]);
   });
 
   it("la page collée ne se lit que si elle porte quelque chose", () => {
@@ -122,5 +137,78 @@ describe("la lecture retenue", () => {
     expect(relireLecture(s)).toBeNull();
     s.setItem("iphone.lecture", '{"album":"a","lieu":{"planche":"x"}}');
     expect(relireLecture(s)).toEqual({ album: "a", lieu: null });
+  });
+});
+
+describe("ce que VoiceOver lit d'une vue", () => {
+  setGeometrie(fixture as unknown as Dump);
+  const album = {
+    title: "Corse",
+    trim_mm: fixture.trim_mm,
+    bleed_mm: fixture.bleed_mm,
+    spreads: Array.from({ length: 9 }, () => ({ template: "vide", slots: [] })),
+  } as unknown as Album;
+
+  it("compte des pages, debout comme couché", () => {
+    setLangue("fr");
+    expect(decrirePage(album, { planche: 6, cote: "droite" }, true)).toMatch(/^Page 13\b/);
+    expect(decrirePage(album, { planche: 6, cote: "droite" }, false)).toMatch(/^Pages 12 et 13\b/);
+    expect(decrirePage(album, { planche: 0, cote: "droite" }, false)).toMatch(/^Page 1\b/);
+    setLangue("en");
+  });
+});
+
+describe("dessiner sans gêner le doigt", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** Une attente, et si elle est passée. */
+  const attendre = (tour: () => Promise<void>) => {
+    const vu = { passe: false };
+    void tour().then(() => (vu.passe = true));
+    return vu;
+  };
+
+  it("au repos, tout de suite", async () => {
+    const vu = attendre(new Calme().patience());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vu.passe).toBe(true);
+  });
+
+  it("sous un geste, seulement quand la page s'est posée", async () => {
+    const calme = new Calme();
+    calme.bouger();
+    const vu = attendre(calme.patience());
+    await vi.advanceTimersByTimeAsync(300);
+    expect(vu.passe).toBe(false);
+    calme.reposer();
+    await vi.advanceTimersByTimeAsync(REPOS_MS - 1);
+    expect(vu.passe).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(vu.passe).toBe(true);
+  });
+
+  it("un geste qui reprend avant le repos fait attendre encore", async () => {
+    const calme = new Calme();
+    calme.bouger();
+    const vu = attendre(calme.patience());
+    calme.reposer();
+    await vi.advanceTimersByTimeAsync(REPOS_MS - 20);
+    calme.bouger();
+    await vi.advanceTimersByTimeAsync(REPOS_MS);
+    expect(vu.passe).toBe(false);
+  });
+
+  it("à qui ne s'arrête jamais, la page vient quand même, et d'un trait", async () => {
+    const calme = new Calme();
+    calme.bouger();
+    const tour = calme.patience();
+    const premiere = attendre(tour);
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS);
+    expect(premiere.passe).toBe(true);
+    // La patience est celle du dessin : la tranche suivante n'attend plus.
+    const seconde = attendre(tour);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seconde.passe).toBe(true);
   });
 });

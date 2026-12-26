@@ -69,6 +69,31 @@ struct BarreEtat {
     cachee: bool,
 }
 
+#[derive(Serialize)]
+struct Orientation {
+    libre: bool,
+}
+
+#[derive(Serialize)]
+struct Partage<'a> {
+    fichier: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Parti {
+    parti: bool,
+}
+
+#[derive(Serialize)]
+struct Eveil {
+    garde: bool,
+}
+
+#[derive(Serialize)]
+struct Page<'a> {
+    url: &'a str,
+}
+
 pub struct PhotosIos<R: Runtime>(PluginHandle<R>);
 
 impl<R: Runtime> PhotosIos<R> {
@@ -96,6 +121,42 @@ impl<R: Runtime> PhotosIos<R> {
     pub async fn barre_etat(&self, cachee: bool) -> Result<(), String> {
         self.0
             .run_mobile_plugin_async("barreEtat", BarreEtat { cachee })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// Laisse tourner l'écran (le feuilletage), ou le ramène debout.
+    pub async fn orientation(&self, libre: bool) -> Result<(), String> {
+        self.0
+            .run_mobile_plugin_async("orientation", Orientation { libre })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// Montre la feuille de partage du système ; vrai quand le fichier est
+    /// parti, faux quand la feuille s'est refermée.
+    pub async fn partager(&self, fichier: &str) -> Result<bool, String> {
+        self.0
+            .run_mobile_plugin_async::<Parti>("partager", Partage { fichier })
+            .await
+            .map(|p| p.parti)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Montre la page de paiement par-dessus l'app ; rend la main quand la
+    /// personne la referme.
+    pub async fn paiement(&self, url: &str) -> Result<(), String> {
+        self.0
+            .run_mobile_plugin_async("paiement", Page { url })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// Garde l'écran allumé et demande un sursis en arrière-plan, ou rend les
+    /// deux.
+    pub async fn eveil(&self, garde: bool) -> Result<(), String> {
+        self.0
+            .run_mobile_plugin_async("eveil", Eveil { garde })
             .await
             .map_err(|e| e.to_string())
     }

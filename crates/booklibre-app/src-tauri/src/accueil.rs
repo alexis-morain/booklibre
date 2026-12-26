@@ -36,7 +36,7 @@ pub async fn accueil_effacement(id: String) -> Result<accueil::Effacement, Strin
     let (photos, albums) = choix::dossiers()?;
     spawn_blocking(move || {
         let dir = resolve_album_dir(&albums, &id)?;
-        Ok(accueil::effacement(&photos, &albums, &dir))
+        accueil::effacement(&photos, &albums, &dir).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?

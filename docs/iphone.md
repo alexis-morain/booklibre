@@ -67,8 +67,8 @@ le fichier rangé, déplacé à l'octet. Un dossier sans album porte `.arrivage`
 suivant ; `adopter` ôte la marque après la composition. **iOS change le chemin du conteneur à
 chaque mise à jour** : `maison::chemin_actuel` ramène au conteneur courant les chemins absolus de
 `lieu.json` et des albums. Les écrans vivent dans `IphoneView.tsx` (`surIphone`, jamais vrai
-pour la démo en ligne) : accueil, choix du livre, composition, fiche de l'album ; l'éditeur
-derrière « Retoucher » reste celui de l'ordinateur jusqu'à i4b, avec un bouton de retour vers la fiche.
+pour la démo en ligne) : accueil, choix du livre, composition, fiche de l'album ; la retouche
+a les siens (i4b, plus bas).
 `html.iphone` prend `font: -apple-system-body` : les écrans sont en `rem` et suivent Dynamic Type,
 les seuils AX1 et AX3 par requêtes de conteneur.
 
@@ -88,8 +88,35 @@ l'appareil met fin au geste et garde la page ; l'endroit lu vit en `sessionStora
 rotation que grâce à `UIApplicationSceneManifest`** (`Info.ios.plist`, sans
 `UISceneConfigurations`) : sans lui, `env(safe-area-inset-*)` garde les valeurs du portrait. Une
 seule marge, `--marge-g`/`--marge-d`. La barre d'état ne se cache qu'en feuilletage couché
-(`barre_etat`). **Toute retouche de ces écrans repasse `scripts/iphone-rotation-cdp.mjs`**
+(`barre_etat`). **L'app se tient debout, seule la liseuse tourne** : `orientationLibre` (commande
+`orientation`, dans la même file que la barre d'état) ouvre le couché à l'entrée de la liseuse et le
+referme à la sortie ; le greffon le ferme dès que la fenêtre existe (`load`), `main.tsx` au
+chargement, pour une page rechargée par iOS.
+`project.yml` garde les trois sens, sans quoi iOS refuserait le couché à la liseuse aussi.
+**Toute retouche de ces écrans repasse `scripts/iphone-rotation-cdp.mjs`**
 (393 × 852 et 852 × 393, à la main : Chromium, le serveur de dev et un album ; il simule les
 marges sûres, donc ne voit pas un défaut des vraies) ; un balayage se mesure en release,
 `BOOKLIBRE_IOS_CONFIG=release scripts/ios-app.sh lancer`. Mesures :
 `docs/mesures/2026-12-24-ios-accueil-feuilletage.json`.
+
+**La retouche au doigt (i4b).** `RetoucheView.tsx` (planche, outils nommés, feuilles) et
+`Recadrage.tsx` ; la logique sans écran est dans `retouche.ts`. L'éditeur d'ordinateur n'est jamais
+rendu sur iPhone. **Aucune règle d'édition n'y vit** : un geste est un appel à `edits.ts` (ou à
+`reserve.ts::poser`), et l'`album.json` sort identique à l'octet à celui de l'ordinateur
+(`scripts/iphone-identite-cdp.mjs`). Un geste, un pas, nommé par `apply(edit, pas)`. Un refus se
+calcule avant `apply` et se dit au bandeau, qui passe **dans** la feuille quand il y en a une :
+dessous, tout est `inert`. Un geste coupé (app cachée, rotation, second doigt) n'a pas eu lieu.
+Cacher l'app écrit tout de suite, et une écriture ratée se dit et se retente. La planche et l'outil
+tiennent en `sessionStorage` (`retenirRetouche`), pour la page qu'iOS tue. Épreuves :
+`scripts/iphone-retouche-cdp.mjs` (gestes), `-tailles-` (petit iPhone, AX1, AX3, anglais),
+`-coupures-` (écriture ratée, focus, gestes coupés) ; toutes écrivent dans une copie jetable.
+
+**Exporter et commander (i5, i6).** `ExportIphone.tsx` et `CommanderIphone.tsx`, leur logique sans
+écran dans `export-iphone.ts` ; le parcours et les phrases du relais restent ceux de `commande.ts`.
+L'export écrit un seul PDF (profil `generique`) dans le dossier temporaire et passe par la feuille de
+partage du système. Le natif de la commande est `commande_ios.rs` : une préparation ne fait qu'une
+commande (jeton et verrou `CREATION`), que la page rechargée par iOS reprend ; la préparation, elle,
+ne vit qu'en mémoire. `Paiement.swift` montre la page de Peecho dans `SFSafariViewController`, et
+`ouvrir_paiement` ne rend la main qu'à sa fermeture. « Commander le livre » n'existe pas sans relais
+compilé, se montre toujours en sandbox, et en réel seulement si le relais répond. Un refus du
+contrôle offre « Retoucher » quand un geste d'iPhone le répare (`aRetoucher`), sinon composer à nouveau.
