@@ -10,7 +10,7 @@ import type { Album } from "./album";
 import { chapitreDe, chapitres } from "./chapitres";
 import type { Decoupe } from "./lecture";
 import { decoupeAvant, partDe } from "./lecture";
-import { barreEtat } from "./bridge";
+import { barreEtat, orientationLibre } from "./bridge";
 import { t } from "./i18n";
 import {
   ECHELLE_DOUBLE,
@@ -218,6 +218,13 @@ export function Liseuse({
       vue.disconnect();
       sens.removeEventListener("change", tourner);
     };
+  }, []);
+
+  // Le seul écran qui tourne : sorti d'ici, par quelque bouton que ce soit,
+  // l'app revient debout.
+  useEffect(() => {
+    orientationLibre(true);
+    return () => orientationLibre(false);
   }, []);
 
   // Couché, l'heure et la batterie tomberaient sur la page et le compteur.

@@ -536,7 +536,7 @@ export const FR = {
   "bascule.titre": "Changer de format sans recomposer",
 
   "bascule.intro":
-    "Le même album dans un autre format : mêmes planches, même ordre, mêmes photos, mêmes recadrages. Seules les mises en page dont les photos ne tiendraient plus sont remplacées, et tout ce qui bouge est dit ci-dessous.",
+    "Le même album dans un autre format : mêmes planches, même ordre, mêmes photos, mêmes recadrages. Les textes, stickers et cartes posés à la main suivent la taille de la page. Seules les mises en page dont les photos ne tiendraient plus sont remplacées : elles sont comptées ci-dessous.",
   "bascule.format.courant": "format actuel",
   "bascule.calcul": "Calcul en cours…",
   "bascule.bilan": "Ce que ça change",
@@ -2275,7 +2275,7 @@ export const EN: Record<Cle, string> = {
   "bascule.titre": "Change format without recomposing",
 
   "bascule.intro":
-    "The same album in another size: same spreads, same order, same photos, same crops. Only the layouts whose photos would no longer fit are replaced, and everything that moves is listed below.",
+    "The same album in another size: same spreads, same order, same photos, same crops. The texts, stickers and maps you placed follow the page size. Only the layouts whose photos would no longer fit are replaced: they are counted below.",
   "bascule.format.courant": "current format",
   "bascule.calcul": "Working…",
   "bascule.bilan": "What this changes",

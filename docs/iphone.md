@@ -88,7 +88,12 @@ l'appareil met fin au geste et garde la page ; l'endroit lu vit en `sessionStora
 rotation que grâce à `UIApplicationSceneManifest`** (`Info.ios.plist`, sans
 `UISceneConfigurations`) : sans lui, `env(safe-area-inset-*)` garde les valeurs du portrait. Une
 seule marge, `--marge-g`/`--marge-d`. La barre d'état ne se cache qu'en feuilletage couché
-(`barre_etat`). **Toute retouche de ces écrans repasse `scripts/iphone-rotation-cdp.mjs`**
+(`barre_etat`). **L'app se tient debout, seule la liseuse tourne** : `orientationLibre` (commande
+`orientation`, dans la même file que la barre d'état) ouvre le couché à l'entrée de la liseuse et le
+referme à la sortie ; le greffon le ferme dès que la fenêtre existe (`load`), `main.tsx` au
+chargement, pour une page rechargée par iOS.
+`project.yml` garde les trois sens, sans quoi iOS refuserait le couché à la liseuse aussi.
+**Toute retouche de ces écrans repasse `scripts/iphone-rotation-cdp.mjs`**
 (393 × 852 et 852 × 393, à la main : Chromium, le serveur de dev et un album ; il simule les
 marges sûres, donc ne voit pas un défaut des vraies) ; un balayage se mesure en release,
 `BOOKLIBRE_IOS_CONFIG=release scripts/ios-app.sh lancer`. Mesures :
