@@ -25,6 +25,7 @@ import {
   ppiDe,
   aVousDeVoir,
   groupesDefauts,
+  grouperParPhrase,
   pagesEnClair,
   libelleAcquittement,
   verdictPret,
@@ -332,6 +333,49 @@ describe("à vous de voir", () => {
     expect(g.refuses.map((x) => x.regle)).toEqual(["pagination"]);
     expect(g.aVoir.map((x) => x.regle)).toEqual(["resolution", "couverture_resolution"]);
     expect(g.avertissements.map((x) => x.regle)).toEqual(["zone_sure"]);
+  });
+
+  it("réunit les avertissements qui disent la même chose de plusieurs planches", () => {
+    const sur = (regle: string, planche: number | undefined, remede: string): Defaut => ({
+      regle,
+      bloquant: false,
+      planche,
+      cause: "",
+      remede: "",
+      phrase: { cause: regle, remede, valeurs: {} },
+    });
+    const g = grouperParPhrase([
+      sur("zone_sure", 4, "zone_sure.gabarit"),
+      sur("legende_reduite", 5, "legende_reduite.raccourcir"),
+      sur("zone_sure", 7, "zone_sure.gabarit"),
+      // Même règle, autre geste : sa ligne à elle.
+      sur("zone_sure", 8, "zone_sure.retirer"),
+      sur("zone_sure", 9, "zone_sure.gabarit"),
+      // Sans planche, ou inconnue de la fenêtre : jamais réunies.
+      sur("dos_nu", undefined, "dos_nu.x"),
+      sur("dos_nu", undefined, "dos_nu.x"),
+      sur("regle_future", 1, "r"),
+      sur("regle_future", 2, "r"),
+    ]);
+    expect(g.map((l) => l.map((d) => d.planche))).toEqual([
+      [4, 7, 9], [5], [8], [undefined], [undefined], [1], [2],
+    ]);
+  });
+
+  it("ne réunit ni deux défauts d'une seule planche, ni deux remèdes écrits différents", () => {
+    const sur = (planche: number, remede: string, phrase?: string): Defaut => ({
+      regle: "legende_reduite",
+      bloquant: false,
+      planche,
+      cause: "",
+      remede,
+      phrase: phrase ? { cause: "legende_reduite", remede: phrase, valeurs: {} } : undefined,
+    });
+    const r = "legende_reduite.raccourcir";
+    expect(grouperParPhrase([sur(5, "a", r), sur(5, "a", r)]).map((l) => l.length)).toEqual([1, 1]);
+    expect(grouperParPhrase([sur(5, "a", r), sur(5, "a", r), sur(6, "a", r)]).map((l) => l.length)).toEqual([3]);
+    // Un moteur d'avant le champ `phrase` : le remède écrit fait foi.
+    expect(grouperParPhrase([sur(4, "a"), sur(7, "b"), sur(9, "a")]).map((l) => l.map((d) => d.planche))).toEqual([[4, 9], [7]]);
   });
 
   const p = (fichier: "interieur" | "couverture", page: number): PageSousSeuil => ({ fichier, page, ppi: 180 });
