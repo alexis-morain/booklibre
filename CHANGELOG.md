@@ -16,6 +16,9 @@ sur la page des releases.
 
 ### Added
 
+- Adjust the "Destinations" map. Select it, or add one with "Carte" on any page, and a panel
+  lets you choose the palette, the pins, the names and the line between places, hide or rename
+  a place, and drag or zoom to frame it. The MCP server gets `add_map`, `set_map` and `read_map`.
 - Replace a trip's thumbnails with your original photos. A trip imported from its link
   only has 960 px thumbnails, almost all too small to print sharp. In the import summary,
   and in Page, Dates and places, "Photos d'origine" lets you pick the folder of your
@@ -119,6 +122,12 @@ sur la page des releases.
 
 ### Fixed
 
+- A very long chapter name no longer runs over the album title in the top bar: the chapter is cut
+  short first, and the current spread stays readable.
+- The check before export no longer repeats the same warning once per spread. With a theme that
+  prints the date and place under each photo, "a caption sits close to the trim" filled the screen;
+  warnings that call for the same fix now share a line listing their spreads, each number a link,
+  and "Details" keeps the measure of each spread.
 - After replacing a trip's thumbnails, the import summary no longer says "N photos too small
   are left in the reserve" for photos that now have their original: it counts the ones still
   too small, and the line about the reserve names the button in quotes ("Recomposer l'album").

@@ -194,6 +194,148 @@ impl Sources {
     }
 }
 
+/// Un lieu de la carte, pour la liste du panneau (C-s4) : son identifiant
+/// stable, le nom que GeoNames (ou l'étape) lui donne, celui que les réglages
+/// lui donnent, ses photos, et s'il est masqué. Les lieux masqués y sont : on
+/// les remet d'ici.
+#[derive(Debug, Clone, Serialize)]
+pub struct LieuDeCarte {
+    pub id: String,
+    pub nom: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renomme: Option<String>,
+    pub photos: usize,
+    pub masque: bool,
+}
+
+/// Le nuancier d'une palette, pour sa vignette dans le panneau : la mer (la
+/// page quand la palette n'en pose pas), la terre, l'épingle.
+#[derive(Debug, Clone, Serialize)]
+pub struct Nuancier {
+    pub palette: Palette,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mer: Option<String>,
+    pub terre: String,
+    pub epingle: String,
+}
+
+/// Ce que le panneau Carte et le bouton « Ajouter une carte » demandent au
+/// moteur (C-s4), ou la raison pour laquelle la carte ne dessine rien
+/// (`raison`, la phrase du prévol : `carte_vide`, `carte_vide.photos`,
+/// `carte_vide.un_lieu`).
+#[derive(Debug, Clone, Serialize)]
+pub struct InfosCarte {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raison: Option<&'static str>,
+    /// Le rapport largeur sur hauteur du dessin avec ces réglages.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rapport: Option<f64>,
+    /// Le cadrage que le dessin montre.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cadrage: Option<Cadrage>,
+    /// Le relier que l'itinéraire choisit quand le réglage est absent.
+    pub relie_par_defaut: bool,
+    pub lieux: Vec<LieuDeCarte>,
+    pub nuanciers: Vec<Nuancier>,
+}
+
+impl Sources {
+    /// [`InfosCarte`] d'une carte de l'album : sa source, ses réglages, la
+    /// largeur de sa boîte.
+    pub fn infos(
+        &self,
+        source: &SourceCarte,
+        reglages: &ReglagesCarte,
+        largeur_mm: f64,
+    ) -> InfosCarte {
+        let nuanciers = Palette::TOUTES
+            .iter()
+            .map(|&palette| {
+                let e = palette.encres(self.accent);
+                Nuancier {
+                    palette,
+                    mer: e.fond.clone(),
+                    terre: e.terre.clone(),
+                    epingle: e.epingles.clone(),
+                }
+            })
+            .collect();
+        let itineraire = match source {
+            SourceCarte::Voyage { debut, fin } => self.voyage.as_ref().map(|it| {
+                let fin = (*fin).min(it.lieux.len());
+                (it, (*debut).min(fin)..fin)
+            }),
+            SourceCarte::Photos => match self.photos.as_ref() {
+                Some(Ok(it)) => Some((it, 0..it.lieux.len())),
+                _ => None,
+            },
+        };
+        let relie_par_defaut = itineraire.as_ref().is_some_and(|(it, _)| it.relie);
+        let lieux = itineraire
+            .map(|(it, plage)| {
+                it.lieux[plage]
+                    .iter()
+                    .map(|l| {
+                        let r = reglages.lieux.get(&l.id);
+                        LieuDeCarte {
+                            id: l.id.clone(),
+                            nom: l.nom.clone(),
+                            renomme: r.and_then(|r| r.nom.clone()),
+                            photos: l.photos,
+                            masque: r.is_some_and(|r| r.masque),
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (raison, rapport, cadrage) = match self.dessin(source, reglages, largeur_mm) {
+            Ok(d) => (None, Some(d.rapport()), d.cadrage),
+            Err(Vide::Photos(itineraire::Raison::AucunePhotoGeolocalisee)) => {
+                (Some("carte_vide.photos"), None, None)
+            }
+            Err(Vide::Photos(itineraire::Raison::UnSeulLieu)) => {
+                (Some("carte_vide.un_lieu"), None, None)
+            }
+            Err(_) => (Some("carte_vide"), None, None),
+        };
+        InfosCarte {
+            raison,
+            rapport,
+            cadrage,
+            relie_par_defaut,
+            lieux,
+            nuanciers,
+        }
+    }
+}
+
+/// Ce que l'écran demande pour une carte (C-s4) : sa source, aplatie comme
+/// dans `album.json`, ses réglages et la largeur de sa boîte.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct DemandeInfos {
+    #[serde(flatten)]
+    pub source: SourceCarte,
+    #[serde(default)]
+    pub reglages: ReglagesCarte,
+    pub largeur_mm: f64,
+}
+
+/// [`InfosCarte`] d'une carte, posée ou à poser, sur cet album (C-s4). La
+/// source des photos se lit même quand l'album ne porte encore aucune carte
+/// des photos : c'est ce que le bouton « Ajouter une carte » demande.
+pub fn infos_de_l_album(
+    album: &crate::model::Album,
+    source: &SourceCarte,
+    reglages: &ReglagesCarte,
+    largeur_mm: f64,
+) -> InfosCarte {
+    let mut sources = Sources::de(album);
+    if *source == SourceCarte::Photos && sources.photos.is_none() {
+        sources.photos = Some(itineraire_de_l_album(album));
+    }
+    sources.infos(source, reglages, largeur_mm)
+}
+
 /// Une carte de l'album dessinée pour l'écran : ce qui l'identifie (sa source
 /// aplatie, ses réglages, la largeur de sa boîte) et son dessin. L'écran
 /// retrouve le dessin d'un objet par sa source et ses réglages, à la largeur la
@@ -437,6 +579,11 @@ pub struct Dessin {
     /// Les noms sans place, tus et comptés.
     #[serde(skip_serializing_if = "is_zero")]
     pub noms_tus: usize,
+    /// Le cadrage que ce dessin montre (C-s4) : le manuel tel qu'il a été
+    /// demandé, ou l'équivalent du cadrage automatique. C'est de là que part
+    /// un cadrage à la souris. Hors de l'empreinte.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cadrage: Option<Cadrage>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -1129,7 +1276,37 @@ pub fn dessiner_cadre(
         epingles: Vec::new(),
         textes: Vec::new(),
         noms_tus: 0,
+        cadrage: Some(match cadrage {
+            Some(c) => *c,
+            None => cadrage_de(&proj, &cadre, lon0),
+        }),
     })
+}
+
+/// Le cadrage équivalent d'un cadre automatique : son centre et la moitié de
+/// son plus grand côté, en kilomètres au centre. Equal Earth n'a pas d'inverse
+/// ici : son centre se lit à l'échelle linéaire du monde, une approximation qui
+/// ne sert que de point de départ à un cadrage à la main.
+fn cadrage_de(proj: &Projection, cadre: &Cadre, lon0: f64) -> Cadrage {
+    let (x0, y0, x1, y1) = cadre.plan;
+    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    let (lon, lat) = proj
+        .inverse(cx, cy)
+        .unwrap_or_else(|| match proj.demi_monde() {
+            Some((dw, dh)) => (cx / dw * 180.0, cy / dh * 90.0),
+            None => (0.0, 0.0),
+        });
+    let lat = lat.clamp(-85.0, 85.0);
+    let etirement = match proj {
+        Projection::Mercator { .. } => 1.0 / lat.to_radians().cos(),
+        _ => 1.0,
+    };
+    let cote = (x1 - x0).max(y1 - y0);
+    Cadrage {
+        lat: r3(lat),
+        lon: r3(envelopper(lon + lon0)),
+        demi_km: r3(cote / 2.0 * geometrie::RAYON_KM / etirement),
+    }
 }
 
 fn dist(a: P, b: P) -> f64 {
