@@ -99,6 +99,8 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("carte_vide.supprimer", &[]),
     ("carte_vide.photos", &["n"]),
     ("carte_vide.un_lieu", &["n"]),
+    ("carte_vide.masques", &["n"]),
+    ("carte_vide.remettre", &[]),
     ("carte_vide.situer", &[]),
     ("case_carnet", &["n", "sort_mm"]),
     ("case_carnet.rentrer", &[]),
@@ -1389,6 +1391,12 @@ fn check_faces(
                         "carte_vide.un_lieu",
                         "carte_vide.situer",
                     ),
+                    crate::carte::Vide::ToutMasque => (
+                        format!("la carte n° {n} ne dessine rien : tous ses lieux sont masqués"),
+                        "remettez un lieu dans le panneau de la carte, ou supprimez-la",
+                        "carte_vide.masques",
+                        "carte_vide.remettre",
+                    ),
                     _ => (
                         format!(
                             "la carte n° {n} ne dessine rien : le voyage est introuvable \
@@ -2344,6 +2352,17 @@ mod tests {
             .slots
             .push(Slot::new("2.jpg".into(), [0.5, 0.5]));
         assert_eq!(vides(&a), vec![]);
+        // Les deux masqués à la main : ce n'est pas la source qui manque.
+        let lieux = crate::carte::itineraire_de_l_album(&a).unwrap().lieux;
+        let crate::model::Contenu::Carte { reglages, .. } =
+            &mut a.spreads.last_mut().unwrap().objets[0].contenu
+        else {
+            unreachable!()
+        };
+        for l in lieux {
+            reglages.lieux.entry(l.id).or_default().masque = true;
+        }
+        assert_eq!(vides(&a), vec![("carte_vide.masques", false)]);
         let _ = fs::remove_dir_all(&dir);
     }
 
