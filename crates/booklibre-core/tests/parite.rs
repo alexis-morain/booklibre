@@ -54,14 +54,14 @@ fn egal(a: &Value, b: &Value, eps: f64) -> bool {
 ///
 /// **Zéro pour tout geste qui n'a pas de trigonométrie** : égalité au bit. Pour
 /// ceux qui tournent une boîte (la butée au pli, la naissance hors des photos,
-/// l'emprise d'une case carnet, le redimensionnement), V8 et la libm de la
+/// l'emprise d'une case carnet, le redimensionnement, la carte tournée), V8 et la libm de la
 /// machine peuvent différer d'un ulp sur `sin` et `cos`, et le TypeScript
 /// convertit les degrés autrement que `to_radians` : un milliardième de
 /// millimètre, que l'impression ne voit pas et qu'aucun test ne doit exiger.
 fn tolerance(geste: &str) -> f64 {
     match geste {
         "add_objet" | "add_ornement" | "add_sticker" | "paste_objet" | "duplicate_objet"
-        | "nudge_objet" | "gardes_de_pose" | "retenir_au_pli" | "tailler" => 1e-9,
+        | "nudge_objet" | "gardes_de_pose" | "retenir_au_pli" | "tailler" | "set_carte" => 1e-9,
         _ => 0.0,
     }
 }
@@ -361,6 +361,19 @@ fn jouer(geste: &str, a: &Album, g: &Value) -> Result<Value, ErreurEdition> {
             flottant(g, "dx"),
             flottant(g, "dy"),
             &geometrie(a),
+        )),
+        "add_carte" => alb(ed::add_carte(
+            a,
+            usz(g, "at"),
+            &rect(arg(g, "page")),
+            flottant(g, "rapport"),
+        )),
+        "set_carte" => alb(ed::set_carte(
+            a,
+            usz(g, "at"),
+            usz(g, "index"),
+            &en::<booklibre_core::carte::ReglagesCarte>(arg(g, "reglages")),
+            g.get("rapport").and_then(Value::as_f64),
         )),
         "set_objet" => alb(ed::set_objet(
             a,

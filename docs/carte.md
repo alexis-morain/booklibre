@@ -184,6 +184,34 @@ colophon : « Cartes réalisées avec Natural Earth. » dès qu'une carte est po
 GeoNames, sous licence CC BY 4.0. » quand une carte des photos écrit des noms (`Faits::noms_de_lieux`,
 additif). Tests : `build::tests::{une_page_destinations_suit_le_faux_titre…, sans_faux_titre…,
 un_seul_lieu…, la_recomposition_ne_remet_pas…}` (photos Takeout synthétiques, Calvi et Ajaccio),
-`prevol::tests::carte_vide_nomme_ce_qui_manque_a_une_carte_des_photos`. **Reste à C-s4** : le panneau
-(palettes, épingles, liste des lieux, cadrage à la souris), le bouton « Ajouter une carte », le
-rechargement des dessins (`chargeCartes`) après un changement de réglage ou de taille de boîte.
+`prevol::tests::carte_vide_nomme_ce_qui_manque_a_une_carte_des_photos`.
+
+**Le panneau Carte (C-s4).** Deux gestes, tenus par la parité (`tests/parite/{add_carte,set_carte}.json`) :
+`edition::add_carte(album, at, page, rapport)` / `edits.ts::addCarte` pose la carte des photos **sur une page
+entière** (la plus grande boîte au rapport du dessin dans la boîte de contenu, centrée ; jamais sur la
+planche, rien ne traverse le pli), `edition::poser_carte` choisit la page comme les autres poses ;
+`edition::set_carte(album, at, index, reglages, rapport?)` / `setCarte` écrit des réglages **normalisés**
+(`ReglagesCarte::normalise` = `normaliserReglages` : un lieu sans réglage et un nom fait de blancs
+s'élaguent) et, quand le rapport du dessin change (un lieu masqué), garde **le centre et la surface** de
+la boîte, puis la ramène dans sa page (`tenir_dans_sa_page` : la boîte de contenu, ou la place déjà prise
+au-delà) pour qu'elle ne traverse jamais le pli ; mêmes réglages et même rapport : l'album inchangé. Refus `not_a_map` (`PasUneCarte`),
+`invalid_ratio`. **Le rapport vient du moteur**, jamais du geste : `carte::infos_de_l_album(album,
+source, reglages, largeur_mm) -> InfosCarte` (raison du vide sous le code du prévol, rapport, cadrage
+dessiné, `relie_par_defaut`, lieux avec identifiant, nom GeoNames, nom donné, photos et masque, nuanciers
+des cinq palettes), commande Tauri `carte_infos`, CLI `--carte-infos <json> [--album-stdin]`, harnais
+`POST /__dev/carte-infos`. L'album reçu en valeur (fenêtre, `--album-stdin`)
+passe par `poser_racine_locale` : sans racine, la carte des photos serait vide. **`Dessin::cadrage`** (hors empreinte) : le cadrage manuel tel quel, ou
+l'équivalent du cadrage automatique (`cadrage_de`, centre inverse du plan ; Equal Earth approché) ; c'est
+le point de départ du cadrage à la souris (test `le_cadrage_rapporte_redessine_le_meme_cadre`).
+**L'écran** : `CartePanneau.tsx` s'ouvre dans la colonne des propriétés quand une carte est choisie
+(vignettes des palettes en radiogroup aux flèches, forme, taille au relâcher, couleur au `change` natif et
+retour à celle des encres, noms, relier, lieux à cocher et à renommer au blur, aperçu du dessin du moteur
+qu'on glisse et qu'on roule, flèches et +/− au clavier, un seul pas par geste, « Revenir au cadrage
+automatique ») ; bouton « Carte » dans « Ajouter à la planche », grisé avec la raison sous lui
+(`carte.raison.*`), qui pose sur la page sans photo, la droite d'abord (`poserCarte`). **Les dessins
+suivent l'album de l'écran** : `App` recharge (`rechargerCartes(album)`, commande `cartes` avec
+`album`, `POST /__dev/cartes`) quand la clé des cartes (source, réglages, largeur au dixième de mm)
+change, ⌘Z compris, sans attendre l'écriture automatique ; `carteVersion` fait redessiner. **MCP** :
+`add_map`, `set_map` (palette, `pin_shape`, `pin_size_mm` 2 à 20, `pin_color` ou `"palette"`, `names`,
+`link` yes/no/auto, `framing` ou `auto_framing`, `places` par identifiant), `read_map` (lecture) ;
+`empty_map` quand les photos ne donnent pas deux lieux.

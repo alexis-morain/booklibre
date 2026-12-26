@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 #[command(after_help = FORMAT_HELP.as_str())]
 struct Cli {
     /// Folder of photos to build the album from
-    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
+    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "carte_infos", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
     photos: Option<PathBuf>,
 
     /// Output directory (album.json, album.pdf, thumbnail cache)
@@ -135,6 +135,16 @@ struct Cli {
     /// `carte::dessiner` as the PDF.
     #[arg(long)]
     dump_cartes: bool,
+
+    /// With --dump-cartes or --carte-infos: read the album from stdin rather
+    /// than from <out>/album.json (the editor's unsaved album).
+    #[arg(long)]
+    album_stdin: bool,
+
+    /// What the map panel needs about one map (C-s4), as JSON: `{"source":
+    /// "photos" | "debut":…,"fin":…, "reglages":…, "largeur_mm":…}`.
+    #[arg(long, value_name = "JSON")]
+    carte_infos: Option<String>,
 
     /// Print the adjustment LUTs over a fixed grid of settings as JSON and
     /// exit. Feeds the parity check like --dump-geometry: the committed
@@ -617,12 +627,36 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
-    if cli.dump_cartes {
-        let album: Album = booklibre_core::portable::lire(&cli.out)?;
-        println!(
-            "{}",
-            serde_json::to_string(&booklibre_core::carte::dessins_de_l_album(&album))?
-        );
+    if cli.dump_cartes || cli.carte_infos.is_some() {
+        let album: Album = if cli.album_stdin {
+            let mut s = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut s)
+                .context("lecture de l'album sur l'entrée standard")?;
+            let mut album: Album = serde_json::from_str(&s).context("album illisible")?;
+            // Un album reçu en valeur ne porte pas la racine des photos.
+            booklibre_core::portable::poser_racine_locale(&cli.out, &mut album);
+            album
+        } else {
+            booklibre_core::portable::lire(&cli.out)?
+        };
+        if let Some(demande) = &cli.carte_infos {
+            let d: booklibre_core::carte::DemandeInfos =
+                serde_json::from_str(demande).context("--carte-infos illisible")?;
+            println!(
+                "{}",
+                serde_json::to_string(&booklibre_core::carte::infos_de_l_album(
+                    &album,
+                    &d.source,
+                    &d.reglages,
+                    d.largeur_mm
+                ))?
+            );
+        } else {
+            println!(
+                "{}",
+                serde_json::to_string(&booklibre_core::carte::dessins_de_l_album(&album))?
+            );
+        }
         return Ok(());
     }
 

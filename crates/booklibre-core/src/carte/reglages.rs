@@ -146,6 +146,23 @@ impl ReglagesCarte {
         *self == ReglagesCarte::default()
     }
 
+    /// La forme qu'un geste écrit (C-s4), la même que `edits.ts::normaliserReglages` :
+    /// un lieu sans réglage (ni masqué, ni renommé) disparaît de la table, un
+    /// nom vide ou fait de blancs n'en est pas un. Le reste s'écrit déjà sans
+    /// ses défauts.
+    pub fn normalise(mut self) -> Self {
+        for r in self.lieux.values_mut() {
+            if r.nom
+                .as_deref()
+                .is_some_and(|n| crate::edition::trim_js(n).is_empty())
+            {
+                r.nom = None;
+            }
+        }
+        self.lieux.retain(|_, r| r.masque || r.nom.is_some());
+        self
+    }
+
     /// Les réglages des épingles que ceux-ci donnent.
     pub fn epingles(&self) -> ReglagesEpingles {
         ReglagesEpingles {

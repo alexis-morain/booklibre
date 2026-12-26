@@ -16,7 +16,6 @@ Glossaire : `CONTEXT.md`. Un synonyme dans un diff est un rapport de bug. Un tit
 
 ## Prochaines actions
 
-- Carte, C-s4 : panneau de réglages, bouton « Ajouter une carte », rechargement des dessins.
 - iPhone, i5 et i6 (export, commande) : codés, l'envoi et la page de paiement restent à voir au simulateur.
 - Prompt de la session en cours, s'il y en a un : `docs/prompts/en-cours.md`.
 
