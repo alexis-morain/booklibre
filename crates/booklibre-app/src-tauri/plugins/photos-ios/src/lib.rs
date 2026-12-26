@@ -69,6 +69,11 @@ struct BarreEtat {
     cachee: bool,
 }
 
+#[derive(Serialize)]
+struct Orientation {
+    libre: bool,
+}
+
 pub struct PhotosIos<R: Runtime>(PluginHandle<R>);
 
 impl<R: Runtime> PhotosIos<R> {
@@ -96,6 +101,14 @@ impl<R: Runtime> PhotosIos<R> {
     pub async fn barre_etat(&self, cachee: bool) -> Result<(), String> {
         self.0
             .run_mobile_plugin_async("barreEtat", BarreEtat { cachee })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// Laisse tourner l'écran (le feuilletage), ou le ramène debout.
+    pub async fn orientation(&self, libre: bool) -> Result<(), String> {
+        self.0
+            .run_mobile_plugin_async("orientation", Orientation { libre })
             .await
             .map_err(|e| e.to_string())
     }
