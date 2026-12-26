@@ -441,7 +441,7 @@ export function ReglagesObjet({
         {bouton({ nom: t("ajout.vers.bas"), signe: <Signe d="M 12 4 V 20 M 6 14 L 12 20 L 18 14" />, vers: pousser(0, 1), pas: "deplacerObjet" })}
       </Rangee>
       {!gaucheInterdite && (
-        <button className="iphone-second" onClick={() => onChanger("deplacerObjet", autrePage(o, geom))}>
+        <button className="iphone-secondaire" onClick={() => onChanger("deplacerObjet", autrePage(o, geom))}>
           {t("ajout.autre.page")}
         </button>
       )}
