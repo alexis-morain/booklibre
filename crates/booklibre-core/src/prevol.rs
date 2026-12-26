@@ -1356,7 +1356,8 @@ fn check_faces(
     // ce qui reste à dire est qu'elle est vide. Une carte de voyage : le
     // `voyage.json` a disparu ou ne se lit plus, ou la plage d'étapes n'y tient
     // plus. Une carte des photos : aucune photo placée n'est datée et située,
-    // ou toutes tiennent en un seul lieu. L'export ne casse pas, la page
+    // ou toutes tiennent en un seul lieu. L'une ou l'autre : tous ses lieux
+    // sont masqués à la main. L'export ne casse pas, la page
     // porterait un rectangle de papier (ou un fond sans épingle), et le dire
     // est le travail d'ici. Un avertissement : l'auteur peut vouloir la page,
     // la supprimer est un geste, la garder aussi.

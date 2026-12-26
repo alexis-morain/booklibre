@@ -2295,7 +2295,6 @@ fn carte_vide(raison: &str) -> Erreur {
     let pourquoi = match raison {
         "carte_vide.photos" => "no photo of the album carries a GPS position",
         "carte_vide.un_lieu" => "the photos give a single place, and a map needs two",
-        "carte_vide.masques" => "all its places are hidden",
         _ => "its source gives no place",
     };
     Erreur::new(
