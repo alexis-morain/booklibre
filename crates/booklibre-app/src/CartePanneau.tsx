@@ -104,6 +104,8 @@ export function CartePanneau({
    *  font (un lieu masqué peut le changer), puis un seul pas, chacun son tour. */
   const actuel = useRef({ album, objet, onReglages });
   actuel.current = { album, objet, onReglages };
+  /** Un réglage abandonné : les champs qui gardent un brouillon repartent de la carte. */
+  const [abandons, setAbandons] = useState(0);
   const [regler] = useState(() =>
     fileDeReglages<ObjetCarte>({
       lire: () => actuel.current.objet,
@@ -113,8 +115,10 @@ export function CartePanneau({
       // aucun rendu ne la donnera : on la retient ici.
       ecrire: (o, r, rapport) => {
         const ecrite = actuel.current.onReglages(o, r, rapport);
-        if (ecrite?.type === "carte") actuel.current.objet = ecrite;
+        if (ecrite?.type !== "carte") return undefined;
+        return (actuel.current.objet = ecrite);
       },
+      abandonner: () => setAbandons((n) => n + 1),
     }),
   );
 
@@ -148,7 +152,8 @@ export function CartePanneau({
         cadrage={reglages.cadrage ?? infos?.cadrage}
         manuel={reglages.cadrage != null}
         vide={infos?.raison != null}
-        onCadrage={(f) =>
+        abandons={abandons}
+        onCadrage={(f, depuis) =>
           regler(async (r) => {
             if (!f) return { cadrage: undefined };
             // Sans cadrage à la main, on part de l'automatique de ces réglages-là,
@@ -158,7 +163,7 @@ export function CartePanneau({
               r.cadrage ??
               (await carteInfos(actuel.current.album, { ...sourceDe(o), reglages: r, largeur_mm: o.w }))?.cadrage;
             return c ? { cadrage: f(c) } : {};
-          })
+          }, depuis)
         }
       />
 
@@ -217,6 +222,7 @@ export function CartePanneau({
           ))}
         </div>
         <Taille
+          key={abandons}
           valeur={reglages.taille_mm ?? TAILLE_DEFAUT_MM}
           onCommit={(v) => regler(() => ({ taille_mm: v }))}
         />
@@ -256,7 +262,7 @@ export function CartePanneau({
       {infos && infos.lieux.length > 0 && (
         <fieldset className="carte-champ">
           <legend className="props-titre">{t("carte.lieux")}</legend>
-          <ul className="carte-lieux">
+          <ul key={abandons} className="carte-lieux">
             {infos.lieux.map((l) => (
               <Lieu
                 key={l.id}
@@ -418,6 +424,7 @@ function Cadreur({
   cadrage,
   manuel,
   vide,
+  abandons,
   onCadrage,
 }: {
   objet: ObjetCarte;
@@ -426,8 +433,11 @@ function Cadreur({
   manuel: boolean;
   /** Le moteur n'a rien à dessiner : l'ancien dessin ne vaut plus. */
   vide: boolean;
-  /** Ce que le geste fait du cadrage du moment ; `undefined` rend l'automatique. */
-  onCadrage: (f: ((c: Cadrage) => Cadrage) | undefined) => void;
+  /** Change quand un réglage est abandonné : l'aperçu du geste s'efface. */
+  abandons: number;
+  /** Ce que le geste fait du cadrage du moment ; `undefined` rend l'automatique.
+   *  `depuis` : la carte du début d'un geste qui a duré. */
+  onCadrage: (f: ((c: Cadrage) => Cadrage) | undefined, depuis?: ObjetCarte) => void;
 }) {
   void version;
   // Entre deux dessins, le précédent reste : retirer l'aperçu lui ferait perdre
@@ -438,12 +448,12 @@ function Cadreur({
   const dessin = garde.current;
   const boite = useRef<HTMLDivElement>(null);
   const [geste, setGeste] = useState<{ dx: number; dy: number; echelle: number } | null>(null);
-  const depart = useRef<{ x: number; y: number } | null>(null);
-  const molette = useRef<{ facteur: number; minuterie: number } | null>(null);
+  const depart = useRef<{ x: number; y: number; carte: ObjetCarte } | null>(null);
+  const molette = useRef<{ facteur: number; minuterie: number; carte: ObjetCarte } | null>(null);
   const aide = useId();
 
   // Une carte redessinée efface le geste en cours d'affichage.
-  useEffect(() => setGeste(null), [dessin]);
+  useEffect(() => setGeste(null), [dessin, abandons]);
 
   if (!dessin) {
     return <div className="carte-cadreur vide" aria-hidden="true" />;
@@ -457,9 +467,9 @@ function Cadreur({
   const deplace = (dx: number, dy: number) => (c: Cadrage) => cadrageDeplace(c, dx, dy, kmParMm(c));
   /** Un geste en butée ne change rien : le dessin ne viendra pas effacer
    *  l'aperçu, il faut le faire ici. */
-  const finir = (f: (c: Cadrage) => Cadrage) => {
+  const finir = (f: (c: Cadrage) => Cadrage, depuis?: ObjetCarte) => {
     if (cadrage && JSON.stringify(f(cadrage)) === JSON.stringify(cadrage)) setGeste(null);
-    onCadrage(f);
+    onCadrage(f, depuis);
   };
 
   return (
@@ -477,7 +487,7 @@ function Cadreur({
         onPointerDown={(e) => {
           if (!cadrage || e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          depart.current = { x: e.clientX, y: e.clientY };
+          depart.current = { x: e.clientX, y: e.clientY, carte: objet };
           setGeste({ dx: 0, dy: 0, echelle: 1 });
         }}
         onPointerMove={(e) => {
@@ -494,7 +504,7 @@ function Cadreur({
             setGeste(null);
             return;
           }
-          finir(deplace(dx, dy));
+          finir(deplace(dx, dy), d.carte);
         }}
         onPointerCancel={() => {
           depart.current = null;
@@ -503,12 +513,13 @@ function Cadreur({
         onWheel={(e) => {
           if (!cadrage) return;
           const facteur = (molette.current?.facteur ?? 1) * Math.exp(e.deltaY * 0.002);
+          const carte = molette.current?.carte ?? objet;
           if (molette.current) window.clearTimeout(molette.current.minuterie);
           const minuterie = window.setTimeout(() => {
             molette.current = null;
-            finir((c) => cadrageZoome(c, facteur));
+            finir((c) => cadrageZoome(c, facteur), carte);
           }, 260);
-          molette.current = { facteur, minuterie };
+          molette.current = { facteur, minuterie, carte };
           setGeste({ dx: 0, dy: 0, echelle: 1 / facteur });
         }}
         onKeyDown={(e) => {

@@ -967,8 +967,8 @@ function tenirDansSaPage(r: Rect, avant: Rect, angle: number, page: Rect): Rect 
 
 /** La surface d'une carte avant que sa page ne la fasse rétrécir : masquer un
  *  lieu puis le réafficher lui rend sa taille. Mémoire de la séance, jamais
- *  écrite dans l'album ; elle tient à l'objet, donc un redimensionnement à la
- *  main, qui en fait un autre, l'oublie. */
+ *  écrite dans l'album ; elle tient à l'objet, donc un déplacement ou un
+ *  redimensionnement à la main, qui en fait un autre, l'oublie. */
 const surfaceVoulue = new WeakMap<Objet, number>();
 
 /**

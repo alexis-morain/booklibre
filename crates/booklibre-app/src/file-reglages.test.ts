@@ -12,6 +12,7 @@ function banc(depart: ReglagesCarte = {}) {
   const b = {
     objet: { reglages: depart, x: 0 } as O,
     pas: [] as ReglagesCarte[],
+    abandons: 0,
     demandes: [] as { r: ReglagesCarte; rendre: (v: number | undefined) => void }[],
   };
   const regler = fileDeReglages<O>({
@@ -19,8 +20,9 @@ function banc(depart: ReglagesCarte = {}) {
     rapport: (_o, r) => new Promise((rendre) => b.demandes.push({ r, rendre })),
     ecrire: (o, r) => {
       b.pas.push(r);
-      b.objet = { ...o, reglages: r };
+      return (b.objet = { ...o, reglages: r });
     },
+    abandonner: () => b.abandons++,
   });
   const tour = () => new Promise<void>((r) => setTimeout(r));
   const repondre = async () => {
@@ -53,16 +55,35 @@ describe("la file des réglages d'une carte", () => {
     expect(b.objet.reglages?.lieux).toEqual({ a: { nom: "Maison" }, b: { nom: "Port" } });
   });
 
-  it("une carte changée pendant l'attente : la question se repose, rien n'est écrasé", async () => {
-    const { b, regler, repondre } = banc({ palette: "nuit" });
-    const fin = regler(() => ({ noms: false }));
+  it("une autre carte prend la place pendant l'attente : rien ne s'écrit sur elle", async () => {
+    const { b, regler, repondre } = banc();
+    const tous = [regler(() => ({ noms: false })), regler(() => ({ relier: false }))];
     await new Promise((r) => setTimeout(r));
-    b.objet = { x: 5, reglages: {} }; // ⌘Z a retiré la palette
+    const voisine: O = { x: 5, reglages: {} };
+    b.objet = voisine; // planche supprimée, ou ⌘Z
     await repondre();
+    await Promise.all(tous);
+    expect(b.objet).toBe(voisine);
     expect(b.pas).toEqual([]);
+    expect(b.demandes).toEqual([]); // le second n'a même pas interrogé le moteur
+    expect(b.abandons).toBe(2);
+    const fin = regler(() => ({ noms: false })); // un geste neuf vise la nouvelle
     await repondre();
     await fin;
-    expect(b.objet).toEqual({ x: 5, reglages: { noms: false } });
+    expect(b.objet.reglages).toEqual({ noms: false });
+  });
+
+  it("un geste commencé avant un réglage le suit ; commencé sur une autre carte, non", async () => {
+    const { b, regler, repondre } = banc();
+    const depart = b.objet;
+    regler(() => ({ noms: false }));
+    await repondre();
+    const fin = regler(() => ({ relier: false }), depart);
+    await repondre();
+    await fin;
+    expect(b.objet.reglages).toEqual({ noms: false, relier: false });
+    await regler(() => ({ noms: true }), { x: 9 });
+    expect(b.pas).toHaveLength(2);
   });
 
   it("un moteur qui échoue ne bloque pas les réglages suivants", async () => {
@@ -75,7 +96,7 @@ describe("la file des réglages d'une carte", () => {
         return 1;
       },
       ecrire: (o, r) => {
-        objet = { ...o, reglages: r };
+        return (objet = { ...o, reglages: r });
       },
     });
     await expect(regler(() => ({ noms: false }))).rejects.toThrow("moteur");
@@ -83,18 +104,11 @@ describe("la file des réglages d'une carte", () => {
     expect(objet.reglages).toEqual({ relier: false });
   });
 
-  it("une retouche peut attendre le moteur ; une carte changée entre-temps la fait recalculer", async () => {
+  it("une retouche peut attendre le moteur", async () => {
     const { b, regler, repondre } = banc();
-    const vus: (string | undefined)[] = [];
-    const fin = regler(async (r) => {
-      vus.push(r.palette);
-      if (vus.length === 1) b.objet = { x: 1, reglages: { palette: "nuit" } };
-      return { noms: false };
-    });
-    await repondre();
+    const fin = regler(async () => ({ noms: false }));
     await repondre();
     await fin;
-    expect(vus).toEqual([undefined, "nuit"]);
-    expect(b.objet.reglages).toEqual({ palette: "nuit", noms: false });
+    expect(b.objet.reglages).toEqual({ noms: false });
   });
 });
