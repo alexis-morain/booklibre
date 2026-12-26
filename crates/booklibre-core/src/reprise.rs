@@ -190,7 +190,18 @@ pub fn spread_origine(origine: &Album, actuel: &Album, index: usize) -> Option<S
     match_spreads(&origine.spreads, &actuel.spreads)
         .into_iter()
         .find(|(_, c)| *c == index)
-        .map(|(o, _)| origine.spreads[o].clone())
+        .map(|(o, _)| {
+            let mut s = origine.spreads[o].clone();
+            // La référence reste au format de la composition : ses objets (la
+            // carte des destinations) suivent la page de l'album d'aujourd'hui.
+            crate::bascule::suivre_la_page(
+                &mut s,
+                origine.trim_mm,
+                actuel.trim_mm,
+                origine.bleed_mm,
+            );
+            s
+        })
 }
 
 /// Read the composer's untouched proposal beside an album. It is written once
@@ -1008,6 +1019,32 @@ mod tests {
 
     /// A spread inserted by hand has no automatic version, and the command
     /// says so rather than inventing one.
+    /// La référence reste au format de la composition ; la planche rendue suit
+    /// celui de l'album, sinon sa carte sort de la page.
+    #[test]
+    fn une_planche_rendue_a_l_automatique_suit_le_format_de_l_album() {
+        let mut p = spread("solo_pano", &["a.jpg"]);
+        p.objets = vec![crate::model::Objet {
+            x: 216.5,
+            y: 61.0,
+            w: 195.5,
+            h: 93.0,
+            angle: 0.0,
+            contenu: crate::model::Contenu::carte_des_photos(),
+            couleur: None,
+            police: None,
+        }];
+        let origine = album(vec![p.clone()]);
+        let rendue = |actuel: &Album| spread_origine(&origine, actuel, 0).unwrap().objets;
+        assert_eq!(rendue(&album(vec![p.clone()])), p.objets);
+        let a5 = album_au_format(vec![p.clone()], 148.0, 210.0);
+        let o = &rendue(&a5)[0];
+        assert!(
+            o.x >= 151.0 && o.x + o.w <= 299.0,
+            "hors de la page : {o:?}"
+        );
+    }
+
     #[test]
     fn a_hand_inserted_spread_has_no_automatic_version() {
         let a = album(vec![spread("solo", &["a.jpg"])]);
