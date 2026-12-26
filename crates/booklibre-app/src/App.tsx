@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   AlbumPhotos,
   Etat as EtatPhotos,
@@ -72,7 +73,10 @@ import {
   albumOuverture,
   datesFiables,
   mentionsPhotos,
+  rechargerCartes,
+  carteInfos,
 } from "./bridge";
+import { cleReglages, cleSource, type InfosCarte } from "./carte";
 import { creerEcrivain } from "./autosave";
 import { BandeauIA } from "./BandeauIA";
 import { usePontIA } from "./usePontIA";
@@ -133,6 +137,9 @@ import {
   addObjet,
   addOrnement,
   addSticker,
+  addCarte,
+  placeDeCarte,
+  setCarteDe,
   addPhoto,
   setSpreadCaption,
   setSpreadText,
@@ -210,7 +217,23 @@ import { carnetAVenir, changerDeTheme, densiteChange, themeDe, type Theme } from
 import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
-import { IphoneAccueil, IphoneAlbum, type Reprise } from "./IphoneView";
+import { ExportIphone } from "./ExportIphone";
+import { CommanderIphone } from "./CommanderIphone";
+import { relireCommande, retenirCommande } from "./commande-iphone";
+import { relireExport, retenirExport } from "./export-iphone";
+import { IphoneAlbum } from "./AlbumIphone";
+import { IphoneAccueil, type Reprise } from "./IphoneView";
+import { RetoucheView } from "./RetoucheView";
+import {
+  type Endroit,
+  endroitValide,
+  nomDuPas,
+  nommerPas,
+  type Pas,
+  relireRetouche,
+  retenirRetouche,
+  surLaCouverture,
+} from "./retouche";
 import {
   annulationRetenue,
   issueDeReprise,
@@ -361,14 +384,23 @@ export default function App() {
   const [building, setBuilding] = useState<string[] | null>(null);
   // The end-of-build report; the book opens behind it, it dismisses once.
   const [bilan, setBilan] = useState<BuildBilan | null>(null);
-  /** Le temps de la dernière composition, que l'iPhone annonce. */
-  const [secondes, setSecondes] = useState<number | null>(null);
+  /** La planche que montre la page de l'album sur iPhone (-1 : la couverture).
+   *  La liseuse et la retouche y ramènent. */
+  const enMain = useRef({ dir: "", planche: COUVERTURE_LUE.planche });
   /** Le feuilletage de l'iPhone, ou rien. `cle` attend que les PDF soient rendus. */
   const [lecture, setLecture] = useState<{
     depart: Lieu;
     cle: number | null;
     couverture: boolean;
   } | null>(null);
+  /** La retouche de l'iPhone, ou rien. `depuis` : la page de la liseuse d'où
+   *  l'on vient, `null` pour la fiche de l'album. */
+  const [retouche, setRetouche] = useState<{ endroit: Endroit; depuis: Lieu | null } | null>(null);
+  const retoucheAReprendre = useRef(surIphone ? relireRetouche() : null);
+  /** L'écran d'export de l'iPhone, sous le feuilletage qu'il ouvre. */
+  const [exportIphone, setExportIphone] = useState(false);
+  /** Son écran Commander, de même. */
+  const [commandeIphone, setCommandeIphone] = useState(false);
   /** Ce qu'une page rechargée par iOS lisait, jusqu'à ce que ce soit rouvert. */
   const aReprendre = useRef(surIphone && !relireChoix() ? relireLecture() : null);
   const reprisePartie = useRef(false);
@@ -544,6 +576,52 @@ export default function App() {
   const album = hist?.album ?? null;
   const total = album?.spreads.length ?? 0;
   const dirty = album !== null && album !== savedAlbum;
+
+  // Les cartes de l'album à l'écran (C-s4) : une carte posée, réglée,
+  // agrandie ou annulée se redessine tout de suite, sans attendre l'écriture
+  // automatique. La clé ne porte que ce qui change un dessin.
+  const [carteVersion, setCarteVersion] = useState(0);
+  const cleDesCartes = album
+    ? JSON.stringify(
+        album.spreads.flatMap((s) =>
+          (s.objets ?? []).flatMap((o) =>
+            o.type === "carte" ? [[cleSource(o), cleReglages(o.reglages), Math.round(o.w * 10)]] : [],
+          ),
+        ),
+      )
+    : "";
+  const derniereCle = useRef<string | null>(null);
+  useEffect(() => {
+    if (!album || derniereCle.current === cleDesCartes) return;
+    const premiere = derniereCle.current === null;
+    derniereCle.current = cleDesCartes;
+    // À l'ouverture, `chargeGeometrie` a déjà chargé les dessins.
+    if (premiere) return;
+    const minuterie = window.setTimeout(() => {
+      rechargerCartes(album).then((ok) => ok && setCarteVersion((v) => v + 1));
+    }, 80);
+    return () => window.clearTimeout(minuterie);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleDesCartes]);
+
+  // Le bouton « Carte » sait d'avance s'il peut poser la carte des photos :
+  // il demande au moteur quand les photos de l'album changent.
+  const [ajoutCarte, setAjoutCarte] = useState<{ raison: NonNullable<InfosCarte["raison"]> | null } | undefined>();
+  const clePhotos = album ? album.spreads.map((s) => s.slots.map((c) => c.src).join("|")).join("/") : "";
+  useEffect(() => {
+    if (!album) return;
+    let vivant = true;
+    const minuterie = window.setTimeout(() => {
+      carteInfos(album, { source: "photos", largeur_mm: 180 }).then((i) => {
+        if (vivant) setAjoutCarte(i ? { raison: i.raison ?? null } : undefined);
+      });
+    }, 300);
+    return () => {
+      vivant = false;
+      window.clearTimeout(minuterie);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clePhotos]);
 
   // Chaque modification, ⌘Z compris, part sur le disque une seconde après la
   // dernière. L'album d'ouverture est `connu` : il n'est pas réécrit.
@@ -729,6 +807,16 @@ export default function App() {
     if (h) ecrivain.planifier(h.album);
     return ecrivain.maintenant();
   }, [ecrivain]);
+  // iOS tue une app cachée sans prévenir : la dernière seconde s'écrit avant.
+  // Une écriture ratée se retente, en partant comme en revenant.
+  useEffect(() => {
+    if (!surIphone) return;
+    const cache = () => {
+      if (document.hidden || ecrivain.echoue()) void ecrire();
+    };
+    document.addEventListener("visibilitychange", cache);
+    return () => document.removeEventListener("visibilitychange", cache);
+  }, [ecrivain, ecrire]);
 
   /** ⌘S, et la fin de la séance (fermer, ouvrir un autre album, quitter) :
    *  l'écriture puis les élagages (`save_album`), dans la file de
@@ -776,8 +864,9 @@ export default function App() {
     setError(null);
     setStatus(null);
     setBilan(null);
-    setSecondes(null);
+    enMain.current = { dir: "", planche: COUVERTURE_LUE.planche };
     setLecture(null);
+    setRetouche(null);
     setFidele(false);
     forgetPdfs();
     // La création aboutit : la page de l'iPhone n'a plus rien à reprendre.
@@ -857,7 +946,7 @@ export default function App() {
     if (index !== null) setSelected(null);
   }, []);
 
-  const apply = useCallback((edit: (album: Album) => Album) => {
+  const apply = useCallback((edit: (album: Album) => Album, pas?: Pas) => {
     setHist((h) => {
       if (!h) return h;
       const edite = edit(h.album);
@@ -871,6 +960,7 @@ export default function App() {
       // Chaque case porte les mots de sa photo, jamais ceux d'une autre :
       // une photo remplacée, ajoutée ou sauvée prend aussitôt les siens.
       const next = avecMentions(edite, tableMentions.current);
+      if (pas) nommerPas(next, pas);
       return {
         album: next,
         past: [...h.past.slice(-(HISTORY_CAP - 1)), h.album],
@@ -907,6 +997,10 @@ export default function App() {
   // un pas d'historique chacun (« IA : … »), annulables par ⌘Z.
   const dossierRef = useRef<string | null>(null);
   dossierRef.current = opened?.dir ?? null;
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  /** Une carte attend le moteur avant de se poser : un second clic ne compte pas. */
+  const carteEnRoute = useRef(false);
   const iaActive = usePontIA({
     setHist,
     courante: () => histRef.current,
@@ -1009,6 +1103,7 @@ export default function App() {
   const feuilleter = useCallback(
     async (depart: Lieu, album: Album, dir: string) => {
       setError(null);
+      enMain.current = { dir, planche: depart.planche };
       retenirLecture({ album: dir, lieu: depart });
       const deja = dernierPdf.current;
       if (deja && deja.album === album) {
@@ -1220,7 +1315,6 @@ export default function App() {
     setBuilding([]);
     setBusyTitle(null);
     setError(null);
-    const debut = performance.now();
     // Every line is kept: the counter lines drive the progress bar, the
     // named stages feed the visible log.
     const off = await onBuildProgress((line) =>
@@ -1236,7 +1330,6 @@ export default function App() {
       adopt(result.opened);
       setCuration(await fetchCuration().catch(() => []));
       setBilan(result.bilan);
-      setSecondes(Math.round((performance.now() - debut) / 1000));
       setVoyageImporte(voyageImporteRef.current?.dossier === dir ? voyageImporteRef.current : null);
       bilanRef.current = result.bilan;
       setVariantes(result.variantes ?? []);
@@ -1562,7 +1655,11 @@ export default function App() {
     setStatus(null);
     setError(null);
     setLecture(null);
-    if (surIphone) retenirLecture(null);
+    setRetouche(null);
+    if (surIphone) {
+      retenirLecture(null);
+      retenirRetouche("", null);
+    }
   }, [save]);
 
   /** « Revenir à l'ouverture de la séance » : la copie posée à l'ouverture,
@@ -2461,6 +2558,15 @@ export default function App() {
     const l = aReprendre.current;
     aReprendre.current = null;
     setReouvre(false);
+    setExportIphone(l?.album === opened.dir && relireExport()?.album === opened.dir);
+    setCommandeIphone(l?.album === opened.dir && relireCommande()?.album === opened.dir);
+    const r = retoucheAReprendre.current;
+    retoucheAReprendre.current = null;
+    if (r && r.album === opened.dir) {
+      retenirLecture({ album: opened.dir, lieu: null });
+      setRetouche({ endroit: endroitValide(opened.album, r.endroit), depuis: null });
+      return;
+    }
     if (l?.lieu && l.album === opened.dir) void feuilleter(l.lieu, opened.album, opened.dir);
     else retenirLecture({ album: opened.dir, lieu: null });
     // Un album qui s'ouvre, et lui seul.
@@ -3125,7 +3231,77 @@ export default function App() {
 
   if (surIphone) {
     const dir = opened?.dir ?? "";
-    const panne = error && <FaultBlock fault={error} onDismiss={() => setError(null)} />;
+    const panne = (error || echecEcriture) && (
+      <>
+        {echecEcriture && (
+          <div className="warn fault" role="alert">
+            <p className="fault-quoi">
+              {t("iphone.nonecrit")}
+              <button className="link" onClick={() => void ecrire()}>
+                {t("iphone.liste.reessayer")}
+              </button>
+            </p>
+            <details className="fault-detail">
+              <summary>{t("erreur.detail")}</summary>
+              <pre>{echecEcriture}</pre>
+            </details>
+          </div>
+        )}
+        {error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
+      </>
+    );
+    const retoucher = (planche: number, depuis: Lieu | null, cell: number | null = null) => {
+      const endroit = endroitValide(album, {
+        planche,
+        cell,
+        outil: planche === COUVERTURE_LUE.planche ? "couverture" : null,
+      });
+      retenirLecture({ album: dir, lieu: null });
+      retenirRetouche(dir, endroit);
+      setLecture(null);
+      setRetouche({ endroit, depuis });
+    };
+    if (retouche && hist) {
+      return (
+        <RetoucheView
+          album={album}
+          cle={dir}
+          endroit={retouche.endroit}
+          profil={printers?.find((p) => p.id === profil) ?? null}
+          styleDuTheme={album.theme ? themeDe(album.theme)?.carnet : null}
+          passe={hist.past.length > 0 ? (nomDuPas(album) ?? "autre") : null}
+          futur={hist.future.length > 0 ? (nomDuPas(hist.future[0]) ?? "autre") : null}
+          erreur={panne}
+          onGeste={(pas, edit) => apply(edit, pas)}
+          onAnnuler={undo}
+          onRetablir={redo}
+          onEndroit={(endroit) => {
+            retenirRetouche(dir, endroit);
+            setRetouche((r) => r && { ...r, endroit });
+          }}
+          onOk={async () => {
+            // La fiche et la liseuse montrent la couverture que le moteur lit
+            // sur le disque : elle s'écrit d'abord.
+            await ecrire();
+            retenirRetouche(dir, null);
+            setRetouche(null);
+            const planche = Math.min(retouche.endroit.planche, album.spreads.length - 1);
+            enMain.current = {
+              dir,
+              planche: surLaCouverture(retouche.endroit.outil) ? COUVERTURE_LUE.planche : planche,
+            };
+            if (retouche.depuis)
+              void feuilleter(
+                surLaCouverture(retouche.endroit.outil)
+                  ? COUVERTURE_LUE
+                  : { planche, cote: planche === 0 ? "droite" : "gauche" },
+                album,
+                dir,
+              );
+          }}
+        />
+      );
+    }
     if (lecture) {
       return (
         <Liseuse
@@ -3135,10 +3311,46 @@ export default function App() {
           profil={printers?.find((p) => p.id === profil) ?? null}
           depart={lecture.depart}
           erreur={panne}
-          onLieu={(lieu) => retenirLecture({ album: dir, lieu })}
+          onLieu={(lieu) => {
+            enMain.current = { dir, planche: lieu.planche };
+            retenirLecture({ album: dir, lieu });
+          }}
+          onRetoucher={(lieu) => retoucher(lieu.planche, lieu)}
           onFermer={() => {
             retenirLecture({ album: dir, lieu: null });
             setLecture(null);
+          }}
+        />
+      );
+    }
+    const sortie = {
+      album,
+      dir,
+      erreur: panne,
+      ecrire,
+      onVoir: (planche: number | null) =>
+        void feuilleter(
+          planche === null
+            ? COUVERTURE_LUE
+            : { planche: planche - 1, cote: planche === 1 ? "droite" : "gauche" },
+          album,
+          dir,
+        ),
+      // L'écran reste demandé dessous : « OK » y ramène, et il contrôle à nouveau.
+      onRetoucher: (planche: number, cellule: number | null) => retoucher(planche - 1, null, cellule),
+      sansPhoto: (planche: number, cellule: number) => removePhoto(album, planche - 1, cellule),
+      appliquer: (suivant: Album) => apply(() => suivant),
+    };
+    if (commandeIphone) {
+      return <CommanderIphone {...sortie} onAlbum={() => setCommandeIphone(false)} />;
+    }
+    if (exportIphone) {
+      return (
+        <ExportIphone
+          {...sortie}
+          onAlbum={() => {
+            retenirExport(null);
+            setExportIphone(false);
           }}
         />
       );
@@ -3147,14 +3359,25 @@ export default function App() {
       <IphoneAlbum
         album={album}
         dir={dir}
-        secondes={secondes}
+        depart={enMain.current.dir === dir ? enMain.current.planche : COUVERTURE_LUE.planche}
         profil={printers?.find((p) => p.id === profil) ?? null}
-        erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
+        erreur={panne}
         onAlbums={() => void closeAlbum()}
-        onFeuilleter={() => void feuilleter(COUVERTURE_LUE, album, dir)}
-        onPlanche={(i) =>
-          void feuilleter({ planche: i, cote: i === 0 ? "droite" : "gauche" }, album, dir)
+        onPlanche={(planche) => (enMain.current = { dir, planche })}
+        onLire={(planche) =>
+          void feuilleter(
+            planche < 0 ? COUVERTURE_LUE : { planche, cote: planche === 0 ? "droite" : "gauche" },
+            album,
+            dir,
+          )
         }
+        onRetoucher={(planche) => retoucher(planche, null)}
+        onCouverture={() => retoucher(COUVERTURE_LUE.planche, null)}
+        onExporter={() => setExportIphone(true)}
+        onCommander={() => {
+          retenirCommande({ album: dir });
+          setCommandeIphone(true);
+        }}
       />
     );
   }
@@ -3219,8 +3442,11 @@ export default function App() {
   const poser = (
     edit: (album: Album, page: Rect, photos: Rect[]) => Album,
     vise?: boolean,
+    // Après une attente, l'album du moment, pas celui du clic.
+    sur: Album = album,
   ) => {
-    if (!spread) return;
+    const planche = onCover ? null : sur.spreads[index];
+    if (!planche) return;
     // La page collée dans la couverture ne reçoit rien (1.1-d) : la viser se
     // refuse en le disant, ne viser aucune page pose à droite.
     const droite = pageDePose(index, printers?.find((p) => p.id === profil), vise);
@@ -3228,15 +3454,44 @@ export default function App() {
       setStatus(t("planche.collee.refus"));
       return;
     }
-    const { page, photos } = gardesDePose(album, spread, droite);
-    const rang = spread.objets?.length ?? 0;
-    const suivant = edit(album, page, photos);
+    const { page, photos } = gardesDePose(sur, planche, droite);
+    const rang = planche.objets?.length ?? 0;
+    const suivant = edit(sur, page, photos);
     apply(() => suivant);
     choisirObjet(rang);
     const pose = suivant.spreads[index]?.objets?.[rang];
     if (pose && photos.some((p) => recouvre(pose, 0, p, 0))) {
       setStatus(t("objet.pose.encombree"));
     }
+  };
+
+  /** Poser la carte des photos (C-s4) **sur une page entière**, jamais sur la
+   *  planche : aucune image ne traverse le pli. La page sans photo d'abord, la
+   *  droite avant la gauche (là où la composition pose « Destinations ») ;
+   *  sinon la page de pose habituelle. Le rapport vient du moteur. */
+  const poserCarte = async () => {
+    if (!spread || carteEnRoute.current) return;
+    carteEnRoute.current = true;
+    const dossier = dossierRef.current;
+    const i = await carteInfos(album, { source: "photos", largeur_mm: 180 });
+    carteEnRoute.current = false;
+    // Pendant l'attente, l'album a pu changer : la carte se pose sur celui
+    // d'aujourd'hui, ou pas du tout si on est passé ailleurs.
+    const actuel = histRef.current?.album;
+    const planche = actuel?.spreads[index];
+    if (!actuel || !planche || dossierRef.current !== dossier || indexRef.current !== index) return;
+    if (!i?.rapport) {
+      if (i?.raison) setStatus(t(`carte.raison.${i.raison}`));
+      return;
+    }
+    const reliure = printers?.find((p) => p.id === profil);
+    const libre = [true, false].find((droite) => {
+      if (pageDePose(index, reliure, droite) === null) return false;
+      const { page, photos } = gardesDePose(actuel, planche, droite);
+      return !photos.some((p) => recouvre(page, 0, p, 0));
+    });
+    const rapport = i.rapport;
+    poser((a, page) => addCarte(a, index, page, rapport), libre, actuel);
   };
 
   /** Le clic droit sur la planche : un objet se choisit d'abord, pour que ses
@@ -3778,6 +4033,19 @@ export default function App() {
                 ? () => poser((a, page, photos) => addObjet(a, index, page, photos))
                 : undefined
             }
+            onAjouterCarte={spread && !onCover && ajoutCarte ? poserCarte : undefined}
+            ajoutCarte={ajoutCarte}
+            objet={objet}
+            carteVersion={carteVersion}
+            onCarte={(carte, r, rapport) => {
+              const avant = histRef.current?.album;
+              const place = avant ? placeDeCarte(avant, index, carte) : null;
+              if (!place) return undefined;
+              // Rendu tout de suite : le réglage suivant part de la carte écrite,
+              // même si son panneau s'est fermé entre-temps.
+              flushSync(() => apply((a) => setCarteDe(a, index, carte, r, rapport)));
+              return histRef.current?.album.spreads[place.at]?.objets?.[place.index];
+            }}
             onAjouterOrnement={
               spread && !onCover
                 ? (o) =>

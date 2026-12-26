@@ -8,11 +8,15 @@
 // samples a canvas — so this file lends it one. Vitest runs in node here: no
 // DOM, no canvas package, and a stub of twenty lines is cheaper than either.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DARK_MEAN_LUMA, Rect, Reglage } from "./album";
 import { badgesDe } from "./photos";
 import { transfert } from "./reglage";
-import { moyenneCorrigee, resetThumbs } from "./thumbs";
+import { PETITE_PX, taillePetite } from "./petite";
+import { cachedPetite, loadPetite, moyenneCorrigee, resetThumbs } from "./thumbs";
+
+const fetchThumb = vi.hoisted(() => vi.fn());
+vi.mock("./bridge", async (vrai) => ({ ...(await vrai<object>()), fetchThumb }));
 
 const IDENTITE: Reglage = { expo: 0, contraste: 0, nb: false };
 
@@ -146,5 +150,166 @@ describe("le badge « sombre »", () => {
     expect(badgeSombre("jour.jpg", { expo: -0.2, contraste: 0, nb: false })).toBe(
       false,
     );
+  });
+});
+
+// ---- the phone's small thumbnails ----------------------------------------
+
+describe("les petites vignettes de l'iPhone", () => {
+  /** Ce qui a été demandé au disque, dans l'ordre, et de quoi y répondre. */
+  let demandes: { src: string; rendre: () => void; rater: () => void }[];
+  /** Combien de réductions le Worker laisse sans réponse. */
+  let muets = 0;
+  const demandees = () => demandes.map((d) => d.src);
+  const souffler = () => new Promise((r) => setTimeout(r, 0));
+
+  beforeEach(() => {
+    resetThumbs();
+    demandes = [];
+    fetchThumb.mockImplementation(
+      (src: string) =>
+        new Promise<ArrayBuffer>((oui, non) =>
+          demandes.push({
+            src,
+            rendre: () => oui(new ArrayBuffer(4)),
+            rater: () => non(new Error("illisible")),
+          }),
+        ),
+    );
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage?: (e: { data: object }) => void;
+        terminate() {}
+        postMessage({ id }: { id: number }) {
+          if (muets > 0) return void muets--;
+          this.onmessage?.({ data: { id, blob: new Blob(["x"]) } });
+        }
+      },
+    );
+  });
+  afterEach(() => {
+    muets = 0;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("gardent la forme de la photo et n'agrandissent jamais", () => {
+    expect(taillePetite(1600, 1200)).toEqual([PETITE_PX, 360]);
+    expect(taillePetite(1200, 1600)).toEqual([360, PETITE_PX]);
+    expect(taillePetite(300, 200)).toEqual([300, 200]);
+    expect(taillePetite(5000, 1)).toEqual([PETITE_PX, 1]);
+  });
+
+  it("deux de front, la plus proche de l'écran d'abord, là où il est rendu", async () => {
+    let ecran = 0;
+    // Dans l'ordre où React les monte : ce qui est hors de l'écran compris.
+    ["a", "b", "c", "d", "e"].forEach((s, i) => void loadPetite(s, () => Math.abs(i - ecran)).catch(() => {}));
+    await souffler();
+    expect(demandees()).toEqual(["a", "b"]);
+    ecran = 4; // la page a défilé
+    demandes[0].rendre();
+    await souffler();
+    expect(cachedPetite("a")).toMatch(/^blob:/);
+    expect(demandees()).toEqual(["a", "b", "e"]);
+  });
+
+  it("une planche démontée passe après celles qui sont à l'écran", async () => {
+    for (const s of ["a", "b"]) void loadPetite(s).catch(() => {});
+    void loadPetite("partie", () => Infinity).catch(() => {});
+    void loadPetite("là", () => 300).catch(() => {});
+    await souffler();
+    demandes[0].rendre();
+    await souffler();
+    demandes[1].rendre();
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "là", "partie"]);
+  });
+
+  it("une planche remontée reprend son rang", async () => {
+    for (const s of ["a", "b"]) void loadPetite(s).catch(() => {});
+    void loadPetite("revenue", () => Infinity).catch(() => {});
+    void loadPetite("loin", () => 300).catch(() => {});
+    void loadPetite("revenue", () => 0).catch(() => {});
+    await souffler();
+    demandes[0].rendre();
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "revenue"]);
+  });
+
+  it("une même photo ne se demande qu'une fois", async () => {
+    expect(loadPetite("a")).toBe(loadPetite("a"));
+    await souffler();
+    demandes[0].rendre();
+    await souffler();
+    await loadPetite("a");
+    expect(demandees()).toEqual(["a"]);
+  });
+
+  it("une photo illisible laisse la place, et peut se redemander", async () => {
+    const a = loadPetite("a");
+    void loadPetite("b").catch(() => {});
+    void loadPetite("c").catch(() => {});
+    await souffler();
+    demandes[0].rater();
+    await expect(a).rejects.toThrow("illisible");
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "c"]);
+    demandes[1].rendre();
+    await souffler();
+    void loadPetite("a").catch(() => {});
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "c", "a"]);
+  });
+
+  it("une image de l'album quitté n'entre pas dans le suivant", async () => {
+    const a = loadPetite("a");
+    await souffler();
+    resetThumbs();
+    demandes[0].rendre();
+    await expect(a).rejects.toThrow();
+    expect(cachedPetite("a")).toBeUndefined();
+  });
+
+  it("changer d'album rend les places, même si rien ne répond plus", async () => {
+    const quittees = Promise.allSettled(["a", "b", "c"].map((s) => loadPetite(s)));
+    await souffler();
+    resetThumbs();
+    void loadPetite("d").catch(() => {});
+    void loadPetite("e").catch(() => {});
+    void loadPetite("f").catch(() => {});
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "d", "e"]);
+    // Une réponse en retard ne rend pas une place de plus.
+    demandes[0].rendre();
+    demandes[1].rendre();
+    expect((await quittees).map((q) => q.status)).toEqual(["rejected", "rejected", "rejected"]);
+    await souffler();
+    expect(demandees()).toEqual(["a", "b", "d", "e"]);
+  });
+
+  it("une lecture qui ne finit jamais rend sa place", async () => {
+    vi.useFakeTimers();
+    const a = loadPetite("a").catch((e: Error) => e);
+    void loadPetite("b").catch(() => {});
+    void loadPetite("c").catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(demandees()).toEqual(["a", "b"]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await a).toBeInstanceOf(Error);
+    expect(demandees()).toEqual(["a", "b", "c"]);
+  });
+
+  it("un Worker muet est remplacé, et la photo arrive", async () => {
+    vi.useFakeTimers();
+    muets = 1;
+    void loadPetite("a").catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    demandes[0].rendre();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(demandees()).toEqual(["a", "a"]);
+    demandes[1].rendre();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cachedPetite("a")).toMatch(/^blob:/);
   });
 });
