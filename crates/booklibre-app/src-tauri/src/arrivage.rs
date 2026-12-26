@@ -185,6 +185,14 @@ pub async fn barre_etat(app: AppHandle, cachee: bool) -> Result<(), String> {
         .await
 }
 
+/// L'écran tourne dans le feuilletage seulement ; ailleurs l'app reste debout.
+#[tauri::command]
+pub async fn orientation(app: AppHandle, libre: bool) -> Result<(), String> {
+    app.state::<PhotosIos<tauri::Wry>>()
+        .orientation(libre)
+        .await
+}
+
 /// La personne renonce avant de composer : les photos copiées s'effacent.
 /// Celles de la photothèque ne bougent pas.
 #[tauri::command]
