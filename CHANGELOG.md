@@ -16,6 +16,12 @@ sur la page des releases.
 
 ### Added
 
+- Adjust the "Destinations" map. Select it, or add one with "Carte" on any page, and a panel
+  lets you choose the palette, the pins, the names and the line between places, hide or rename
+  a place, and drag or zoom to frame it. The MCP server gets `add_map`, `set_map` and `read_map`.
+- On iPhone, "Add" puts a text, a sticker or an ornament on a spread. Drag it, resize it by a
+  corner, turn it, or use the buttons in its settings; a text takes its size, colour, alignment
+  and font. Same packs as on the computer, and everything can be undone.
 - Replace a trip's thumbnails with your original photos. A trip imported from its link
   only has 960 px thumbnails, almost all too small to print sharp. In the import summary,
   and in Page, Dates and places, "Photos d'origine" lets you pick the folder of your
@@ -116,9 +122,19 @@ sur la page des releases.
 - The linter measures a chapter's opening on the chapter's first photo, and in a
   trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
   albums are counted as before.
+- On iPhone, an album's page now holds the book itself: the cover, then each spread, slide under
+  your finger in the middle of the screen, with a strip of thumbnails to jump anywhere. Touch the
+  spread to read it full screen; "Edit" opens the spread you are looking at. Edit, Cover and Order
+  sit at the bottom, export at the top. Coming back from reading or editing keeps your place.
 
 ### Fixed
 
+- A very long chapter name no longer runs over the album title in the top bar: the chapter is cut
+  short first, and the current spread stays readable.
+- The check before export no longer repeats the same warning once per spread. With a theme that
+  prints the date and place under each photo, "a caption sits close to the trim" filled the screen;
+  warnings that call for the same fix now share a line listing their spreads, each number a link,
+  and "Details" keeps the measure of each spread.
 - After replacing a trip's thumbnails, the import summary no longer says "N photos too small
   are left in the reserve" for photos that now have their original: it counts the ones still
   too small, and the line about the reserve names the button in quotes ("Recomposer l'album").

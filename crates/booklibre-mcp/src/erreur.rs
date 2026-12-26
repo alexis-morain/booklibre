@@ -190,6 +190,12 @@ impl From<ErreurEdition> for Erreur {
             ErreurEdition::StickerInconnu { pack, id } => {
                 format!("no sticker {id:?} in pack {pack:?}. list_decor gives the catalogue.")
             }
+            ErreurEdition::PasUneCarte { planche, index } => format!(
+                "object {} of spread {} is not a map: only a map has map settings. \
+                 read_spread lists the objects and their kind.",
+                index + 1,
+                planche + 1
+            ),
             ErreurEdition::RapportInvalide(r) => {
                 format!("the drawing's width/height ratio {r} is not a positive number.")
             }

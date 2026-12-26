@@ -49,6 +49,7 @@ import {
   actionsDefaut,
   boutonEnvoi,
   groupesDefauts,
+  grouperParPhrase,
   pagesEnClair,
   verdictPret,
   destinationDe,
@@ -353,7 +354,13 @@ export function EnvoiPage(props: EnvoiPageProps) {
             {bloquants.map((d, i) => ligne(d, `b${i}`))}
             {aVoir.length > 0 && <p className="envoi-resolution-tete">{t("envoi.resolution.tete")}</p>}
             {aVoir.map((d, i) => ligne(d, `v${i}`))}
-            {avertissements.map((d, i) => ligne(d, `a${i}`))}
+            {grouperParPhrase(avertissements).map((ds, i) =>
+              ds.length > 1 ? (
+                <DefautsReunis key={`a${i}`} defauts={ds} onPlanche={onJump} />
+              ) : (
+                ligne(ds[0], `a${i}`)
+              ),
+            )}
           </section>
         )}
 
@@ -724,6 +731,41 @@ function DefautLigne({ d, gestes }: { d: Defaut; gestes: Gestes }) {
           </details>
         </>
       )}
+    </div>
+  );
+}
+
+/** Le même avertissement sur plusieurs planches : la phrase une fois, un
+ *  bouton par planche, et sous « Détails » la mesure de chacune. */
+function DefautsReunis({ defauts, onPlanche }: { defauts: Defaut[]; onPlanche: (planche: number) => void }) {
+  const fois = new Map<number, number>();
+  for (const d of defauts) fois.set(d.planche!, (fois.get(d.planche!) ?? 0) + 1);
+  return (
+    <div className="envoi-defaut envoi-defaut-reunis">
+      <span className="envoi-defaut-ou">{t("envoi.defaut.planches", { n: fois.size })}</span>
+      <span className="envoi-defaut-simple">{phraseSimple(defauts[0])}</span>
+      <span className="envoi-defaut-sauts">
+        {[...fois].map(([n, k]) => (
+          <button
+            key={n}
+            type="button"
+            className="envoi-defaut-saut"
+            aria-label={k > 1 ? t("envoi.defaut.planche.fois", { n, k }) : t("envoi.defaut.planche", { n })}
+            onClick={() => onPlanche(n)}
+          >
+            {k > 1 ? `${n} × ${k}` : n}
+          </button>
+        ))}
+      </span>
+      <details className="envoi-defaut-details">
+        <summary>{t("envoi.details")}</summary>
+        {defauts.map((d, i) => (
+          <span key={i} className="envoi-defaut-cause">
+            {`${t("envoi.defaut.planche", { n: d.planche! })}${t("envoi.defaut.deux.points")}${phraseDefaut(d, "cause")}`}
+          </span>
+        ))}
+        <span className="envoi-defaut-remede">{phraseDefaut(defauts[0], "remede")}</span>
+      </details>
     </div>
   );
 }
