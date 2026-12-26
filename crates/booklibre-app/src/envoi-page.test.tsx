@@ -295,6 +295,48 @@ describe("à vous de voir", () => {
   });
 });
 
+describe("des avertissements répétés", () => {
+  const phrase = { cause: "zone_sure", remede: "zone_sure.gabarit", valeurs: { marge_mm: "7.6", imprimeur: "Peecho", sure_mm: "10.0" } };
+  const legendes = [4, 7, 12].map((planche): Defaut => ({ ...zoneSure, planche, phrase }));
+
+  for (const [lang, tete, saut] of [["fr", "3 planches", "Planche 7"], ["en", "3 spreads", "Spread 7"]] as const) {
+    it(`tiennent sur une ligne, avec un bouton par planche (${lang})`, () => {
+      const html = rendu(lang, FRANCE, "pdf", "peecho", {
+        report: { ...REPORT, avertissements: 3, defauts: legendes },
+      });
+      expect(html.match(/class="envoi-defaut[ "]/g)).toHaveLength(1);
+      expect(visible(html)).toContain(tete);
+      expect(html.match(/class="envoi-defaut-saut"/g)).toHaveLength(3);
+      expect(html).toContain(`aria-label="${saut}"`);
+      // Le remède, le même partout, ne se dit qu'une fois sous « Détails ».
+      expect(html.match(/class="envoi-defaut-remede"/g)).toHaveLength(1);
+    });
+  }
+});
+
+describe("des avertissements réunis, sous « Détails »", () => {
+  const reduite = (planche: number, corps_pt: string): Defaut => ({
+    regle: "legende_reduite",
+    bloquant: false,
+    planche,
+    cause: `la légende est trop longue pour sa place : elle s'imprime en ${corps_pt} pt au lieu de 7`,
+    remede: "raccourcissez cette légende",
+    phrase: { cause: "legende_reduite", remede: "legende_reduite.raccourcir", valeurs: { corps_pt, nominal_pt: "7" } },
+  });
+
+  it("gardent la mesure de chaque planche, et disent celle qui est touchée deux fois", () => {
+    const html = rendu("fr", FRANCE, "pdf", "peecho", {
+      report: { ...REPORT, avertissements: 3, defauts: [reduite(3, "6.0"), reduite(9, "4.1"), reduite(9, "4.1")] },
+    });
+    const causes = [...html.matchAll(/class="envoi-defaut-cause">([\s\S]*?)<\/span>/g)].map((m) => m[1]);
+    expect(causes).toHaveLength(3);
+    expect(causes[0]).toMatch(/^Planche 3.*6[.,]0/);
+    expect(causes[1]).toMatch(/^Planche 9.*4[.,]1/);
+    expect(html).toContain('aria-label="Planche 9, 2 fois"');
+    expect(visible(html)).toContain("9 × 2");
+  });
+});
+
 describe("Comment ça se passe", () => {
   // Signaler ouvre une issue GitHub publique : quelqu'un y citerait sa
   // commande. L'encadré n'y mène donc nulle part (A4, décision 10).

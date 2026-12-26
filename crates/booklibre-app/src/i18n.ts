@@ -857,6 +857,9 @@ export const FR = {
   "envoi.simple.legende_peu_contrastee":
     "Un texte se lit mal sur le fond de sa page : changez le fond, ou la couleur du texte.",
   "envoi.defaut.planche": "Planche {n}",
+  "envoi.defaut.planches": "{n} planches",
+  "envoi.defaut.planche.fois": "Planche {n}, {k} fois",
+  "envoi.defaut.deux.points": " : ",
   "envoi.resolution.tete":
     "Ces photos sont sous 250 ppi : elles risquent d’imprimer floues. À vous de voir : les remplacer, les retirer, ou imprimer quand même.",
   // -- à vous de voir (1.1-c). Le libellé de la case est archivé mot pour mot
@@ -2530,6 +2533,9 @@ export const EN: Record<Cle, string> = {
     "The printer’s codes will cover a corner of the back-cover photo.",
   "envoi.simple.quatrieme_zone_sure": "The back-cover text sits close to the trim: it may be cut off.",
   "envoi.defaut.planche": "Spread {n}",
+  "envoi.defaut.planches": "{n} spreads",
+  "envoi.defaut.planche.fois": "Spread {n}, {k} times",
+  "envoi.defaut.deux.points": ": ",
   "envoi.resolution.tete":
     "These photos are under 250 ppi: they may print blurry. Your call: replace them, remove them, or print anyway.",
   "envoi.pages.et": "and",
