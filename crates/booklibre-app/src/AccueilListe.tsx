@@ -157,6 +157,14 @@ export function phraseEffacement(e: Effacement): string {
   });
 }
 
+/** Pourquoi l'album ne se supprime pas : un autre, invisible dans la liste, partirait avec. */
+export function phraseDedans(e: Effacement): string | null {
+  if (e.dedans === 0) return null;
+  return t(pluriel(e.dedans) === "one" ? "iphone.suppr.dedans.un" : "iphone.suppr.dedans.plusieurs", {
+    n: nombre(e.dedans),
+  });
+}
+
 /** Demande ce qu'une suppression emporte ; la fonction rendue fait taire la réponse. */
 export function mesurer(
   id: string,
@@ -211,6 +219,7 @@ export function ListeAlbums({
     }
   };
 
+  const retenu = efface && phraseDedans(efface);
   const premier = lignes.findIndex((l) => l.probleme === null);
 
   return (
@@ -233,24 +242,32 @@ export function ListeAlbums({
           panelClassName="iphone-suppr"
           onClose={() => !court && setCible(null)}
         >
-          <p>{t("iphone.suppr.album")}</p>
-          {efface && <p>{phraseEffacement(efface)}</p>}
-          <p>{t("iphone.suppr.definitif")}</p>
+          {retenu ? (
+            <p>{retenu}</p>
+          ) : (
+            <>
+              <p>{t("iphone.suppr.album")}</p>
+              {efface && <p>{phraseEffacement(efface)}</p>}
+              <p>{t("iphone.suppr.definitif")}</p>
+            </>
+          )}
           {erreur && (
             <p className="iphone-panne" role="alert">
               {t("iphone.suppr.erreur")}
             </p>
           )}
-          <button
-            type="button"
-            className="iphone-suppr-oui"
-            disabled={court || !efface}
-            onClick={() => void supprimer()}
-          >
-            {t(court ? "iphone.suppr.encours" : "iphone.suppr.oui")}
-          </button>
+          {!retenu && (
+            <button
+              type="button"
+              className="iphone-suppr-oui"
+              disabled={court || !efface}
+              onClick={() => void supprimer()}
+            >
+              {t(court ? "iphone.suppr.encours" : "iphone.suppr.oui")}
+            </button>
+          )}
           <button type="button" className="iphone-lien" disabled={court} onClick={() => setCible(null)}>
-            {t("iphone.annuler")}
+            {t(retenu ? "iphone.suppr.compris" : "iphone.annuler")}
           </button>
         </Dialogue>,
         document.body,

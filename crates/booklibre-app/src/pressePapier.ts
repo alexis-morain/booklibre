@@ -132,3 +132,14 @@ export function lire(data: Pick<DataTransfer, "getData">): ObjetColle | null {
   }
   return null;
 }
+
+/** Copier, couper et coller n'agissent que sur la planche que l'éditeur
+ *  montre. Sur l'iPhone, la fiche ne montre pas la planche courante : un ⌘V
+ *  du clavier y écrirait dans l'album sans que rien ne bouge à l'écran. */
+export function pressePapierActif(e: {
+  iphone: boolean;
+  livre: boolean;
+  panneau: boolean;
+}): boolean {
+  return !e.iphone && e.livre && !e.panneau;
+}
