@@ -965,6 +965,12 @@ function tenirDansSaPage(r: Rect, avant: Rect, angle: number, page: Rect): Rect 
   return { x, y, w, h };
 }
 
+/** La surface d'une carte avant que sa page ne la fasse rétrécir : masquer un
+ *  lieu puis le réafficher lui rend sa taille. Mémoire de la séance, jamais
+ *  écrite dans l'album ; elle tient à l'objet, donc un redimensionnement à la
+ *  main, qui en fait un autre, l'oublie. */
+const surfaceVoulue = new WeakMap<Objet, number>();
+
 /**
  * Les réglages d'une carte (C-s4), normalisés. Quand le dessin change de forme
  * (un lieu masqué déplace le cadrage automatique), `rapport` est le nouveau :
@@ -988,8 +994,10 @@ export function setCarte(
   const { reglages: _avant, ...sans } = o;
   void _avant;
   const suite: Objet = { ...sans, ...(Object.keys(net).length ? { reglages: net } : {}) } as Objet;
+  const voulue = surfaceVoulue.get(o);
+  if (voulue !== undefined) surfaceVoulue.set(suite, voulue);
   if (rapport !== undefined && Math.abs(o.w / o.h - rapport) > 1e-9) {
-    const aire = o.w * o.h;
+    const aire = voulue ?? o.w * o.h;
     const cx = o.x + o.w / 2;
     const cy = o.y + o.h / 2;
     suite.w = Math.sqrt(aire * rapport);
@@ -998,6 +1006,7 @@ export function setCarte(
     suite.y = cy - suite.h / 2;
     const { page } = gardesDePose(album, spread, coteDe(o, spreadGeometry(album)) === 1);
     Object.assign(suite, tenirDansSaPage(suite, o, o.angle ?? 0, page));
+    surfaceVoulue.set(suite, aire);
   }
   const memeBoite = suite.x === o.x && suite.y === o.y && suite.w === o.w && suite.h === o.h;
   if (memeBoite && memeJson(vueSerde(o.reglages), net)) return album;
@@ -1006,15 +1015,28 @@ export function setCarte(
   return withSpread(album, at, touched({ ...spread, objets }));
 }
 
+/** Où est cette carte : sur la planche `at` d'abord, car une planche dupliquée
+ *  partage ses objets avec l'original ; ailleurs, si la planche a bougé. */
+export function placeDeCarte(album: Album, at: number, carte: Objet): { at: number; index: number } | null {
+  for (const s of [at, ...album.spreads.keys()]) {
+    const index = album.spreads[s]?.objets?.indexOf(carte) ?? -1;
+    if (index >= 0) return { at: s, index };
+  }
+  return null;
+}
+
 /** Les réglages d'une carte **retrouvée par elle-même** : le moteur a répondu
  *  entre-temps, et son rang sur la planche a pu changer. Retirée depuis, rien
  *  ne bouge. */
-export function setCarteDe(album: Album, carte: Objet, reglages: ReglagesCarte, rapport?: number): Album {
-  for (let at = 0; at < album.spreads.length; at++) {
-    const k = album.spreads[at].objets?.indexOf(carte) ?? -1;
-    if (k >= 0) return setCarte(album, at, k, reglages, rapport);
-  }
-  return album;
+export function setCarteDe(
+  album: Album,
+  at: number,
+  carte: Objet,
+  reglages: ReglagesCarte,
+  rapport?: number,
+): Album {
+  const place = placeDeCarte(album, at, carte);
+  return place ? setCarte(album, place.at, place.index, reglages, rapport) : album;
 }
 
 /** Remplacer un objet libre, boîte et angle compris. Le seul chemin par lequel

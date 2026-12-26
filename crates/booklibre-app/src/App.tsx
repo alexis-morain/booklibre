@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   AlbumPhotos,
   Etat as EtatPhotos,
@@ -137,6 +138,7 @@ import {
   addOrnement,
   addSticker,
   addCarte,
+  placeDeCarte,
   setCarteDe,
   addPhoto,
   setSpreadCaption,
@@ -3873,7 +3875,15 @@ export default function App() {
             ajoutCarte={ajoutCarte}
             objet={objet}
             carteVersion={carteVersion}
-            onCarte={(carte, r, rapport) => apply((a) => setCarteDe(a, carte, r, rapport))}
+            onCarte={(carte, r, rapport) => {
+              const avant = histRef.current?.album;
+              const place = avant ? placeDeCarte(avant, index, carte) : null;
+              if (!place) return undefined;
+              // Rendu tout de suite : le réglage suivant part de la carte écrite,
+              // même si son panneau s'est fermé entre-temps.
+              flushSync(() => apply((a) => setCarteDe(a, index, carte, r, rapport)));
+              return histRef.current?.album.spreads[place.at]?.objets?.[place.index];
+            }}
             onAjouterOrnement={
               spread && !onCover
                 ? (o) =>

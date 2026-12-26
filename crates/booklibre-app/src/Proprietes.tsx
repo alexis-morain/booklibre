@@ -119,8 +119,8 @@ export function Proprietes({
   objet?: number | null;
   /** Change quand les dessins des cartes ont été rechargés. */
   carteVersion?: number;
-  /** Les réglages de cette carte, un pas d'annulation (C-s4). */
-  onCarte?: (carte: Objet, r: ReglagesCarte, rapport: number | undefined) => void;
+  /** Les réglages de cette carte, un pas d'annulation (C-s4). Rend la carte écrite. */
+  onCarte?: (carte: Objet, r: ReglagesCarte, rapport: number | undefined) => Objet | undefined;
   /** Supprimer la planche affichée, comme le menu et la vue Planches : un
    *  pas d'annulation, ⌘Z la ramène (retours du 30/10). */
   onSupprimer?: () => void;

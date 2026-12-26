@@ -9,7 +9,7 @@ import type { ReglagesCarte } from "./carte";
 import { normaliserReglages } from "./edits";
 
 /** Ce qu'un geste change, d'après les réglages du moment. */
-export type Retouche = (r: ReglagesCarte) => Partial<ReglagesCarte>;
+export type Retouche = (r: ReglagesCarte) => Partial<ReglagesCarte> | Promise<Partial<ReglagesCarte>>;
 
 /** Au-delà, la carte bouge sans cesse : le réglage s'abandonne. */
 const ESSAIS = 8;
@@ -27,7 +27,7 @@ export function fileDeReglages<O extends { reglages?: ReglagesCarte }>(o: {
     for (let k = 0; k < ESSAIS; k++) {
       const objet = o.lire();
       const avant = normaliserReglages(objet.reglages);
-      const suite = normaliserReglages({ ...avant, ...retouche(avant) });
+      const suite = normaliserReglages({ ...avant, ...(await retouche(avant)) });
       const rapport = await o.rapport(objet, suite);
       if (o.lire() !== objet) continue;
       o.ecrire(objet, suite, rapport);

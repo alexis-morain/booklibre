@@ -12,7 +12,6 @@
 // que le déplacer pendant un geste, puis demande le vrai.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import type { Album, Objet } from "./album";
 import { carteInfos } from "./bridge";
 import {
@@ -79,8 +78,9 @@ export function CartePanneau({
   /** Change quand les dessins des cartes ont été rechargés. */
   version: number;
   /** Un pas d'annulation, sur cette carte-là : le moteur a répondu entre-temps
-   *  et son rang a pu changer. `rapport` est celui du dessin réglé. */
-  onReglages: (carte: Objet, r: ReglagesCarte, rapport: number | undefined) => void;
+   *  et son rang a pu changer. `rapport` est celui du dessin réglé.
+   *  Rend la carte écrite, déjà affichée. */
+  onReglages: (carte: Objet, r: ReglagesCarte, rapport: number | undefined) => Objet | undefined;
 }) {
   const source = sourceDe(objet);
   const reglages = normaliserReglages(objet.reglages);
@@ -109,8 +109,12 @@ export function CartePanneau({
       lire: () => actuel.current.objet,
       rapport: async (o, r) =>
         (await carteInfos(actuel.current.album, { ...sourceDe(o), reglages: r, largeur_mm: o.w }))?.rapport,
-      // Rendu tout de suite : le réglage suivant de la file lit la carte écrite.
-      ecrire: (o, r, rapport) => flushSync(() => actuel.current.onReglages(o, r, rapport)),
+      // Le réglage suivant de la file lit la carte écrite. Panneau fermé, plus
+      // aucun rendu ne la donnera : on la retient ici.
+      ecrire: (o, r, rapport) => {
+        const ecrite = actuel.current.onReglages(o, r, rapport);
+        if (ecrite?.type === "carte") actuel.current.objet = ecrite;
+      },
     }),
   );
 
@@ -143,10 +147,17 @@ export function CartePanneau({
         version={version}
         cadrage={reglages.cadrage ?? infos?.cadrage}
         manuel={reglages.cadrage != null}
+        vide={infos?.raison != null}
         onCadrage={(f) =>
-          regler((r) => {
-            const c = r.cadrage ?? infos?.cadrage;
-            return { cadrage: f && c ? f(c) : undefined };
+          regler(async (r) => {
+            if (!f) return { cadrage: undefined };
+            // Sans cadrage à la main, on part de l'automatique de ces réglages-là,
+            // pas de celui qu'on affiche : il peut dater d'avant « automatique ».
+            const o = actuel.current.objet;
+            const c =
+              r.cadrage ??
+              (await carteInfos(actuel.current.album, { ...sourceDe(o), reglages: r, largeur_mm: o.w }))?.cadrage;
+            return c ? { cadrage: f(c) } : {};
           })
         }
       />
@@ -272,16 +283,25 @@ export function CartePanneau({
   );
 }
 
-/** La taille des épingles : la glissière s'écrit au relâcher ; le clavier, à
- *  chaque pas, comme les réglages d'une photo. */
+/** La taille des épingles : elle s'écrit au relâcher, de la glissière comme de
+ *  la touche. Le brouillon reste affiché jusqu'à ce que la carte le porte :
+ *  sinon l'appui suivant repartirait de l'ancienne taille. */
 function Taille({ valeur, onCommit }: { valeur: number; onCommit: (v: number) => void }) {
   const [brouillon, setBrouillon] = useState<number | null>(null);
-  const glisse = useRef(false);
+  const enGeste = useRef(false);
+  /** La dernière taille demandée, écrite ou en route. */
+  const demandee = useRef(valeur);
+  if (brouillon === null) demandee.current = valeur;
+  useEffect(() => setBrouillon((b) => (b === valeur ? null : b)), [valeur]);
   const v = brouillon ?? valeur;
+  const demander = (n: number) => {
+    if (n !== demandee.current) onCommit(n);
+    else if (n === valeur) setBrouillon(null);
+    demandee.current = n;
+  };
   const fin = () => {
-    if (brouillon !== null && brouillon !== valeur) onCommit(brouillon);
-    glisse.current = false;
-    setBrouillon(null);
+    enGeste.current = false;
+    if (brouillon !== null) demander(brouillon);
   };
   return (
     <label className="reglage-champ carte-taille">
@@ -295,14 +315,19 @@ function Taille({ valeur, onCommit }: { valeur: number; onCommit: (v: number) =>
         aria-label={t("carte.taille")}
         aria-valuetext={t("carte.taille.v", { v: v.toLocaleString() })}
         onPointerDown={() => {
-          glisse.current = true;
+          enGeste.current = true;
         }}
         onPointerUp={fin}
+        onKeyDown={() => {
+          enGeste.current = true;
+        }}
+        onKeyUp={fin}
         onBlur={fin}
         onChange={(e) => {
           const n = Number(e.target.value);
-          if (glisse.current) setBrouillon(n);
-          else onCommit(n);
+          setBrouillon(n);
+          // Ni souris ni touche : une technologie d'assistance.
+          if (!enGeste.current) demander(n);
         }}
       />
       <span className="reglage-valeur typed">{t("carte.taille.v", { v: v.toLocaleString() })}</span>
@@ -392,17 +417,25 @@ function Cadreur({
   version,
   cadrage,
   manuel,
+  vide,
   onCadrage,
 }: {
   objet: ObjetCarte;
   version: number;
   cadrage: Cadrage | undefined;
   manuel: boolean;
+  /** Le moteur n'a rien à dessiner : l'ancien dessin ne vaut plus. */
+  vide: boolean;
   /** Ce que le geste fait du cadrage du moment ; `undefined` rend l'automatique. */
   onCadrage: (f: ((c: Cadrage) => Cadrage) | undefined) => void;
 }) {
   void version;
-  const dessin = carteDe(objet, objet.w);
+  // Entre deux dessins, le précédent reste : retirer l'aperçu lui ferait perdre
+  // le focus, et la flèche suivante pousserait la carte sur la page.
+  const frais = carteDe(objet, objet.w);
+  const garde = useRef(frais);
+  if (frais || vide) garde.current = frais;
+  const dessin = garde.current;
   const boite = useRef<HTMLDivElement>(null);
   const [geste, setGeste] = useState<{ dx: number; dy: number; echelle: number } | null>(null);
   const depart = useRef<{ x: number; y: number } | null>(null);

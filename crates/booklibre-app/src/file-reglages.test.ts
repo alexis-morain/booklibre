@@ -82,4 +82,19 @@ describe("la file des réglages d'une carte", () => {
     await regler(() => ({ relier: false }));
     expect(objet.reglages).toEqual({ relier: false });
   });
+
+  it("une retouche peut attendre le moteur ; une carte changée entre-temps la fait recalculer", async () => {
+    const { b, regler, repondre } = banc();
+    const vus: (string | undefined)[] = [];
+    const fin = regler(async (r) => {
+      vus.push(r.palette);
+      if (vus.length === 1) b.objet = { x: 1, reglages: { palette: "nuit" } };
+      return { noms: false };
+    });
+    await repondre();
+    await repondre();
+    await fin;
+    expect(vus).toEqual([undefined, "nuit"]);
+    expect(b.objet.reglages).toEqual({ palette: "nuit", noms: false });
+  });
 });
