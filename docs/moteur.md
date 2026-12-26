@@ -89,9 +89,9 @@ mêmes photos, mêmes recadrages —, elle ne change que `trim_mm`, la boîte de
 et le `template` d'une planche devenue inapte, et jamais vers une capacité plus basse (une photo perdue ne se
 voit pas, une cellule trahie se voit et se change). **Les objets libres suivent la page**
 (`replacer_objet`) : le centre garde sa place relative, la boîte prend une seule échelle (la
-plus petite des deux), le corps et l'interligne d'un bloc aussi (demi-point inférieur, plancher
-5 pt) ; ce qui tenait dans la page et d'un côté du pli y tient encore, au bord exact
-compris (`RETRAIT`). Un aller-retour entre deux formats de proportions différentes réduit donc les
+plus petite des deux), le corps et l'interligne d'un bloc aussi (demi-point inférieur, de 5 à
+96 pt) ; ce qui tenait dans la page et d'un côté du pli y tient encore, au bord exact
+compris (`scene::ARRONDI_MM`, la tolérance du prévol au pli et à la coupe). Un aller-retour entre deux formats de proportions différentes réduit donc les
 objets ; ⌘Z, lui, rend tout. Elle ne décode aucune photo : les
 tailles viennent du relevé, sinon des en-têtes des originaux. Elle n'écrit rien côté app,
 le moteur rendant un album que l'éditeur applique par son historique — d'où ⌘Z. Son bilan

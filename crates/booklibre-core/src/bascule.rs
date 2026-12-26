@@ -369,10 +369,6 @@ pub fn bascule(
 const CORPS_MIN_PT: f64 = 5.0;
 const CORPS_MAX_PT: f64 = 96.0;
 
-/// La marge d'arrondi de [`replacer_objet`], en part de la boîte : moins d'un
-/// millionième de millimètre sur une planche.
-const RETRAIT: f64 = 1e-9;
-
 /// Les objets libres d'une planche suivent la page, d'un format à l'autre. Au
 /// même format, rien ne bouge, pas même d'un arrondi.
 pub(crate) fn suivre_la_page(spread: &mut Spread, avant: Size, apres: Size, fond_perdu: f64) {
@@ -390,10 +386,8 @@ pub(crate) fn suivre_la_page(spread: &mut Spread, avant: Size, apres: Size, fond
 /// page (ou d'un côté du pli) y tient encore. Le corps et l'interligne d'un
 /// bloc suivent la boîte.
 ///
-/// **Au bord exact aussi.** L'éditeur bute les objets contre le pli, et le
-/// prévol juge le pli et la coupe sans tolérance : un arrondi de 1e-14 mm y
-/// serait un défaut bloquant. D'où [`RETRAIT`], et l'axe qui ne change pas
-/// laissé tel quel.
+/// Au bord exact, l'arrondi est l'affaire des juges ([`crate::scene::ARRONDI_MM`]).
+/// Rogner la boîte ici ferait déborder un texte ajusté à sa boîte.
 fn replacer_objet(o: &mut Objet, avant: Size, apres: Size, fond_perdu: f64) {
     let (kx, ky) = (apres.w / avant.w, apres.h / avant.h);
     let k = kx.min(ky);
@@ -404,8 +398,8 @@ fn replacer_objet(o: &mut Objet, avant: Size, apres: Size, fond_perdu: f64) {
     let cx = fond_perdu + (o.x + o.w / 2.0 - fond_perdu) * kx;
     let cy = fond_perdu + (o.y + o.h / 2.0 - fond_perdu) * ky;
     if k != 1.0 {
-        o.w *= k * (1.0 - RETRAIT);
-        o.h *= k * (1.0 - RETRAIT);
+        o.w *= k;
+        o.h *= k;
         if let Contenu::Texte {
             taille_pt,
             interligne_mm,
@@ -590,7 +584,7 @@ mod tests {
                     crate::scene::distance_to_trim(&r, ap.angle, &g) >= 0.0,
                     "{trim:?} : hors de la page, {ap:?}"
                 );
-                assert!((ap.w / ap.h - av.w / av.h).abs() < 1e-6, "déformé");
+                assert!((ap.w / ap.h - av.w / av.h).abs() < 1e-9, "déformé");
                 assert_eq!(ap.angle, av.angle);
                 let droite = |x: f64, w: f64, pli: f64| x + w / 2.0 > pli;
                 assert_eq!(
@@ -624,9 +618,25 @@ mod tests {
             for (w, h) in [(20.0, 10.0), (33.3, 47.1), (61.7, 13.9)] {
                 for x in [b, pli - w, pli, droite - w] {
                     for y in [b, haut - h, 50.0] {
-                        for angle in [0.0, 90.0, 180.0] {
+                        for angle in [0.0, 12.0, 45.0, 90.0, 180.0, -33.7] {
                             let mut o = objet(x, y, w, h, bloc_de(12.0, None));
                             o.angle = angle;
+                            // Tourné, l'objet se cale par ses coins.
+                            let r = Rect { x, y, w, h };
+                            let xs = crate::scene::corners(&r, angle).map(|p| p.x);
+                            let ys = crate::scene::corners(&r, angle).map(|p| p.y);
+                            let min = |v: [f64; 4]| v.into_iter().fold(f64::INFINITY, f64::min);
+                            let max = |v: [f64; 4]| v.into_iter().fold(f64::NEG_INFINITY, f64::max);
+                            o.x += if x == b || x == pli {
+                                x - min(xs)
+                            } else {
+                                x + w - max(xs)
+                            };
+                            if y == b {
+                                o.y += y - min(ys);
+                            } else if y != 50.0 {
+                                o.y += y + h - max(ys);
+                            }
                             objets.push(o);
                         }
                     }
@@ -649,7 +659,8 @@ mod tests {
                             h: o.h,
                         };
                         (
-                            crate::scene::distance_to_trim(&r, o.angle, g) >= 0.0,
+                            crate::scene::distance_to_trim(&r, o.angle, g)
+                                >= -crate::scene::ARRONDI_MM,
                             !crate::scene::traverse_le_pli(&r, o.angle, g),
                         )
                     };

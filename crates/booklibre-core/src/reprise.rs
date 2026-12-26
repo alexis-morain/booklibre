@@ -1017,8 +1017,6 @@ mod tests {
         );
     }
 
-    /// A spread inserted by hand has no automatic version, and the command
-    /// says so rather than inventing one.
     /// La référence reste au format de la composition ; la planche rendue suit
     /// celui de l'album, sinon sa carte sort de la page.
     #[test]
@@ -1045,6 +1043,8 @@ mod tests {
         );
     }
 
+    /// A spread inserted by hand has no automatic version, and the command
+    /// says so rather than inventing one.
     #[test]
     fn a_hand_inserted_spread_has_no_automatic_version() {
         let a = album(vec![spread("solo", &["a.jpg"])]);
