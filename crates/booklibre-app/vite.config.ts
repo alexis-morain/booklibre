@@ -242,19 +242,51 @@ function albumDevServer(dir: string): Plugin {
       });
       // Les dessins des cartes de l'album, tels que le moteur les calcule : le
       // harnais tire du même endroit que la fenêtre.
-      server.middlewares.use("/__dev/cartes", (_req, res) => {
-        try {
-          res.setHeader("Content-Type", "application/json");
-          res.end(
-            execFileSync(engineBinary, ["--dump-cartes", "-o", dir], {
-              encoding: "utf8",
-              maxBuffer: 64 * 1024 * 1024,
-            }),
-          );
-        } catch (e) {
-          res.statusCode = 500;
-          res.end(String(e));
-        }
+      // En POST, l'album de l'écran (C-s4) : un réglage redessine avant que
+      // l'écriture automatique l'ait posé sur le disque.
+      server.middlewares.use("/__dev/cartes", (req, res) => {
+        const repondre = (input?: string) => {
+          try {
+            res.setHeader("Content-Type", "application/json");
+            const args = ["--dump-cartes", "-o", dir];
+            if (input !== undefined) args.push("--album-stdin");
+            res.end(
+              execFileSync(engineBinary, args, {
+                encoding: "utf8",
+                input,
+                maxBuffer: 64 * 1024 * 1024,
+              }),
+            );
+          } catch (e) {
+            res.statusCode = 500;
+            res.end(String(e));
+          }
+        };
+        if (req.method !== "POST") return repondre();
+        let body = "";
+        req.on("data", (c) => (body += c));
+        req.on("end", () => repondre(body));
+      });
+      // Ce que le panneau Carte demande d'une carte (C-s4) : `{album, demande}`.
+      server.middlewares.use("/__dev/carte-infos", (req, res) => {
+        let body = "";
+        req.on("data", (c) => (body += c));
+        req.on("end", () => {
+          try {
+            const { album, demande } = JSON.parse(body);
+            res.setHeader("Content-Type", "application/json");
+            res.end(
+              execFileSync(
+                engineBinary,
+                ["--carte-infos", JSON.stringify(demande), "--album-stdin", "-o", dir],
+                { encoding: "utf8", input: JSON.stringify(album), maxBuffer: 16 * 1024 * 1024 },
+              ),
+            );
+          } catch (e) {
+            res.statusCode = 500;
+            res.end(String(e));
+          }
+        });
       });
       // The raw geometry dump the editor draws from: the album's own by
       // default, any bare format via ?format=WxH&bleed=N (the creation

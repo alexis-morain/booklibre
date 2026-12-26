@@ -4,7 +4,7 @@
 // the book view gets checked without rebuilding the Rust side.
 
 import { invoke } from "@tauri-apps/api/core";
-import { CarteDessinee, setCartes } from "./carte";
+import { CarteDessinee, InfosCarte, ReglagesCarte, SourceCarte, setCartes } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
 import { Sticker, setStickers, setStickersConnus } from "./sticker";
 import { setThemes, themeDe, type Faces, type Theme } from "./theme";
@@ -587,6 +587,45 @@ async function chargeCartes(): Promise<void> {
     setCartes(res.ok ? ((await res.json()) as CarteDessinee[]) : []);
   } catch {
     setCartes([]);
+  }
+}
+
+/**
+ * Redessiner les cartes de l'album **de l'écran** (C-s4) : un réglage, une
+ * boîte agrandie, une carte posée. L'écriture automatique attend une seconde ;
+ * le dessin, lui, suit tout de suite. Rien ne casse sans lui : les cartes
+ * gardent leur dernier dessin.
+ */
+export async function rechargerCartes(album: Album): Promise<boolean> {
+  try {
+    if (inTauri) {
+      setCartes(await invoke<CarteDessinee[]>("cartes", { album }));
+      return true;
+    }
+    const res = await fetch("/__dev/cartes", { method: "POST", body: JSON.stringify(album) });
+    if (!res.ok) return false;
+    setCartes((await res.json()) as CarteDessinee[]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Ce que le moteur sait d'une carte, posée ou à poser, sur l'album de
+ *  l'écran (C-s4) ; `null` quand il ne répond pas (la démo n'a pas de moteur). */
+export async function carteInfos(
+  album: Album,
+  demande: SourceCarte & { reglages?: ReglagesCarte; largeur_mm: number },
+): Promise<InfosCarte | null> {
+  try {
+    if (inTauri) return await invoke<InfosCarte>("carte_infos", { album, demande });
+    const res = await fetch("/__dev/carte-infos", {
+      method: "POST",
+      body: JSON.stringify({ album, demande }),
+    });
+    return res.ok ? ((await res.json()) as InfosCarte) : null;
+  } catch {
+    return null;
   }
 }
 

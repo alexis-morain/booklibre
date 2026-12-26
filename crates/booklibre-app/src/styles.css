@@ -6742,6 +6742,198 @@ button.envoi-defaut-ou:focus-visible {
   margin-left: -8px;
 }
 
+/* ---- the map panel (C-s4) ------------------------------------------------
+   One column of plain controls under a preview of the engine's own drawing.
+   The preview is paper, framed by a hairline: the only cream thing in the
+   panel, like the book itself on the table. */
+.carte-panneau {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.carte-champ {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.carte-champ > legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.carte-cadrage {
+  display: grid;
+  gap: 6px;
+}
+
+.carte-cadreur {
+  position: relative;
+  overflow: hidden;
+  justify-self: center;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tag);
+  background: var(--paper);
+  cursor: grab;
+  touch-action: none;
+}
+
+.carte-cadreur.en-geste {
+  cursor: grabbing;
+}
+
+.carte-cadreur.vide {
+  aspect-ratio: 3 / 2;
+  cursor: default;
+}
+
+.carte-cadreur svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.carte-cadreur:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.carte-cadrage-aide {
+  font-size: var(--fs-12);
+}
+
+.carte-auto {
+  justify-self: start;
+  margin-left: -8px;
+}
+
+.carte-palettes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.carte-palette {
+  display: block;
+  min-width: 0;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: none;
+  transition: background var(--turn), border-color var(--turn);
+}
+
+.carte-palette svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 40 / 28;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+
+.carte-palette:hover {
+  background: var(--wash);
+}
+
+.carte-palette.actif {
+  border-color: var(--ink);
+}
+
+.carte-palette-nom {
+  font-size: var(--fs-12);
+}
+
+.props .carte-taille {
+  grid-template-columns: 56px minmax(0, 1fr) 48px;
+}
+
+.carte-couleur,
+.carte-bascules {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+.carte-bascule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.carte-bascule input[type="color"] {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-tag);
+  background: none;
+}
+
+.carte-lieux {
+  display: grid;
+  gap: 2px;
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.carte-lieu {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 28px;
+  gap: 8px;
+  align-items: center;
+}
+
+.carte-lieu-nom {
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-tag);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+}
+
+.carte-lieu-nom::placeholder {
+  color: var(--ink);
+  opacity: 1;
+}
+
+.carte-lieu-nom:hover {
+  border-color: var(--line);
+}
+
+.carte-lieu-nom:focus {
+  border-color: var(--field-border);
+  background: var(--ground);
+}
+
+.carte-lieu-nom:focus::placeholder {
+  color: var(--ink-muted);
+}
+
+.carte-lieu.masque .carte-lieu-nom,
+.carte-lieu.masque .carte-lieu-nom::placeholder {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+  text-decoration-color: rgb(var(--ui-rgb) / 0.35);
+}
+
+.carte-lieu-photos {
+  color: var(--ink-muted);
+  font-size: var(--fs-12);
+  text-align: right;
+}
+
 /* ---- the light table: views, then the grid ------------------------------ */
 
 .planches-vue {

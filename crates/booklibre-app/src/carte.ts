@@ -75,6 +75,40 @@ export type ReglagesCarte = {
   lieux?: Record<string, { masque?: boolean; nom?: string }>;
 };
 
+/** Le cadrage d'une carte : son centre et la moitié de son plus grand côté,
+ *  en kilomètres au centre. Miroir de `carte::Cadrage`. */
+export type Cadrage = { lat: number; lon: number; demi_km: number };
+
+export const PALETTES = ["papier", "encre_noire", "sepia", "nuit", "theme"] as const;
+export type Palette = (typeof PALETTES)[number];
+export const FORMES = ["goutte", "disque", "disque_numerote"] as const;
+export type Forme = (typeof FORMES)[number];
+/** Les bornes de la taille d'une épingle, en mm. Miroir de `carte::reglages`. */
+export const TAILLE_MIN_MM = 2;
+export const TAILLE_MAX_MM = 20;
+export const TAILLE_DEFAUT_MM = 6;
+
+/** Un lieu de la carte, pour la liste du panneau. Miroir de `carte::LieuDeCarte`. */
+export type LieuDeCarte = {
+  id: string;
+  nom: string;
+  renomme?: string;
+  photos: number;
+  masque: boolean;
+};
+
+/** Ce que le moteur dit d'une carte pour le panneau (C-s4). Miroir de
+ *  `carte::InfosCarte`. `raison` est la phrase du prévol quand elle ne dessine
+ *  rien. */
+export type InfosCarte = {
+  raison?: "carte_vide" | "carte_vide.photos" | "carte_vide.un_lieu";
+  rapport?: number;
+  cadrage?: Cadrage;
+  relie_par_defaut: boolean;
+  lieux: LieuDeCarte[];
+  nuanciers: { palette: Palette; mer?: string; terre: string; epingle: string }[];
+};
+
 /** Ce qui identifie une carte de l'album : sa source et ses réglages. Un objet
  *  `carte` d'`album.json` comme un rôle `carte` de la scène l'est. */
 export type IdentiteCarte = SourceCarte & { reglages?: ReglagesCarte };

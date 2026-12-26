@@ -1158,3 +1158,84 @@ fn les_planches_des_palettes() {
     )
     .unwrap();
 }
+
+// ---- le panneau (C-s4) -------------------------------------------------------
+
+fn sources_des_photos(v: &Voyage) -> Sources {
+    Sources::avec(None, Some(Ok(Itineraire::depuis_voyage(v))), None)
+}
+
+#[test]
+fn les_infos_d_une_carte_donnent_rapport_cadrage_lieux_et_nuanciers() {
+    let v = france();
+    let s = sources_des_photos(&v);
+    let i = s.infos(&SourceCarte::Photos, &ReglagesCarte::default(), COTE_MM);
+    assert_eq!(i.raison, None);
+    assert!(i.rapport.unwrap() > 0.0);
+    assert!(i.cadrage.is_some());
+    assert_eq!(i.lieux.len(), v.etapes.len());
+    assert!(i.lieux.iter().all(|l| !l.masque && l.renomme.is_none()));
+    assert_eq!(i.nuanciers.len(), Palette::TOUTES.len());
+
+    let id = i.lieux[0].id.clone();
+    let mut r = ReglagesCarte::default();
+    r.lieux.insert(
+        id.clone(),
+        ReglageLieu {
+            masque: true,
+            nom: Some("Chez nous".into()),
+        },
+    );
+    let j = s.infos(&SourceCarte::Photos, &r, COTE_MM);
+    let l = j.lieux.iter().find(|l| l.id == id).unwrap();
+    assert!(
+        l.masque,
+        "un lieu masqué reste dans la liste, pour qu'on le remette"
+    );
+    assert_eq!(l.renomme.as_deref(), Some("Chez nous"));
+}
+
+#[test]
+fn les_infos_d_une_carte_vide_disent_pourquoi() {
+    let un = Sources::avec(None, Some(Err(itineraire::Raison::UnSeulLieu)), None);
+    let i = un.infos(&SourceCarte::Photos, &ReglagesCarte::default(), COTE_MM);
+    assert_eq!(i.raison, Some("carte_vide.un_lieu"));
+    assert!(i.rapport.is_none() && i.lieux.is_empty());
+    let aucune = Sources::avec(
+        None,
+        Some(Err(itineraire::Raison::AucunePhotoGeolocalisee)),
+        None,
+    );
+    let i = aucune.infos(&SourceCarte::Photos, &ReglagesCarte::default(), COTE_MM);
+    assert_eq!(i.raison, Some("carte_vide.photos"));
+    let sans_voyage = Sources::avec(None, None, None);
+    let i = sans_voyage.infos(
+        &SourceCarte::Voyage { debut: 0, fin: 3 },
+        &ReglagesCarte::default(),
+        COTE_MM,
+    );
+    assert_eq!(i.raison, Some("carte_vide"));
+}
+
+/// Le cadrage qu'un dessin automatique rapporte, rejoué comme cadrage manuel,
+/// montre les mêmes lieux aux mêmes places, à quelques pour cent près : c'est
+/// le point de départ d'un cadrage à la souris, il ne doit pas sauter.
+#[test]
+fn le_cadrage_rapporte_redessine_le_meme_cadre() {
+    for v in [france(), lisbonne()] {
+        let it = Itineraire::depuis_voyage(&v);
+        let n = it.lieux.len();
+        let auto = super::dessiner_cadre(&it, 0..n, None).unwrap();
+        let c = auto.cadrage.expect("le dessin rapporte son cadrage");
+        let manuel = super::dessiner_cadre(&it, 0..n, Some(&c)).unwrap();
+        let cote = auto.viewbox[2].max(auto.viewbox[3]);
+        for (a, m) in auto.reperes.iter().zip(&manuel.reperes) {
+            let (ax, ay) = (a.x / auto.viewbox[2], a.y / auto.viewbox[3]);
+            let (mx, my) = (m.x / manuel.viewbox[2], m.y / manuel.viewbox[3]);
+            assert!(
+                (ax - mx).abs() < 0.05 && (ay - my).abs() < 0.05,
+                "{a:?} contre {m:?} (côté {cote})"
+            );
+        }
+    }
+}

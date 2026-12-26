@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::OnceLock;
 
-const OUTILS: [&str; 52] = [
+const OUTILS: [&str; 55] = [
     "list_albums",
     "read_album",
     "read_spread",
@@ -62,6 +62,9 @@ const OUTILS: [&str; 52] = [
     "add_text_block",
     "add_ornament",
     "add_sticker",
+    "add_map",
+    "set_map",
+    "read_map",
     "update_object",
     "nudge_object",
     "duplicate_object",
@@ -3453,4 +3456,186 @@ fn l_export_ecrit_ses_deux_fichiers_depuis_le_meme_etat_meme_avec_des_ecritures_
     );
     // Les écritures ont attendu leur tour : toutes deux réussies.
     assert!(rs[1].is_ok() && rs[2].is_ok(), "{rs:?}");
+}
+
+// ---------------------------------------------------------------------------
+// La carte (C-s4)
+// ---------------------------------------------------------------------------
+
+/// Douze photos en quatre points de Corse, deux villes : Calvi et Ajaccio.
+fn photos_situees(dir: &Path) {
+    fabriquer_photos(dir, 12);
+    let lieux = [
+        (42.567, 8.757),
+        (42.568, 8.758),
+        (41.919, 8.738),
+        (41.92, 8.739),
+    ];
+    for i in 0..12 {
+        let (lat, lon) = lieux[i % 4];
+        let ts = 1_589_112_000 + i as u64 * 43_200;
+        std::fs::write(
+            dir.join(format!("photo-{i:02}.jpg.json")),
+            format!(
+                r#"{{"title":"x","photoTakenTime":{{"timestamp":"{ts}"}},"geoData":{{"latitude":{lat},"longitude":{lon},"altitude":0.0}}}}"#
+            ),
+        )
+        .unwrap();
+    }
+}
+
+/// La planche et le rang (de 1) de la première carte de l'album.
+fn premiere_carte(a: &Album) -> Option<(usize, usize)> {
+    a.spreads.iter().enumerate().find_map(|(i, s)| {
+        s.objets
+            .iter()
+            .position(|o| matches!(o.contenu, booklibre_core::model::Contenu::Carte { .. }))
+            .map(|k| (i + 1, k + 1))
+    })
+}
+
+#[test]
+fn la_carte_se_pose_se_lit_et_se_regle_par_ses_lieux() {
+    let racine = temp("carte");
+    let photos = temp("carte-photos");
+    photos_situees(&photos);
+    let mut c = Client::lancer(&[&racine]);
+    let r = c.json(
+        "compose_album",
+        json!({"photos": chemin(&photos), "title": "Corse", "spreads": 3}),
+    );
+    let album = PathBuf::from(r["album"].as_str().unwrap());
+
+    // La composition a posé la page « Destinations ».
+    let (p, k) = premiere_carte(&lire_album(&album)).expect("une carte des destinations");
+    let m = c.json("read_map", avec(&album, json!({"spread": p, "object": k})));
+    assert_eq!(m["source"], "photos", "{m}");
+    assert!(m["empty_reason"].is_null(), "{m}");
+    let lieux = m["places"].as_array().unwrap();
+    assert_eq!(lieux.len(), 2, "{m}");
+    assert!(m["drawn_framing"]["half_km"].as_f64().unwrap() > 0.0, "{m}");
+    let id = lieux[0]["id"].as_str().unwrap().to_string();
+
+    // Régler : palette, épingle, un lieu renommé, puis masqué.
+    let r = c.json(
+        "set_map",
+        avec(
+            &album,
+            json!({"spread": p, "object": k, "palette": "nuit", "pin_shape": "disque",
+                   "pin_color": "AA3300", "link": "no",
+                   "places": [{"id": id, "name": "Chez nous"}]}),
+        ),
+    );
+    assert_eq!(r["map"]["settings"]["palette"], "nuit", "{r}");
+    assert_eq!(r["map"]["settings"]["pin_color"], "#aa3300", "{r}");
+    assert_eq!(r["map"]["places"][0]["name"], "Chez nous", "{r}");
+    let a = lire_album(&album);
+    let o = &a.spreads[p - 1].objets[k - 1];
+    let booklibre_core::model::Contenu::Carte { reglages, .. } = &o.contenu else {
+        panic!("plus une carte")
+    };
+    assert_eq!(reglages.relier, Some(false));
+    assert_eq!(reglages.lieux[&id].nom.as_deref(), Some("Chez nous"));
+
+    // Un nom vide rend celui de GeoNames ; le réglage du lieu disparaît.
+    c.json(
+        "set_map",
+        avec(
+            &album,
+            json!({"spread": p, "object": k, "places": [{"id": id, "name": ""}]}),
+        ),
+    );
+    let a = lire_album(&album);
+    let booklibre_core::model::Contenu::Carte { reglages, .. } =
+        &a.spreads[p - 1].objets[k - 1].contenu
+    else {
+        panic!()
+    };
+    assert!(reglages.lieux.is_empty(), "{reglages:?}");
+
+    // Un cadrage à la main, puis le retour à l'automatique.
+    c.json(
+        "set_map",
+        avec(
+            &album,
+            json!({"spread": p, "object": k, "framing": {"lat": 42.2, "lon": 8.9, "half_km": 80}}),
+        ),
+    );
+    let m = c.json("read_map", avec(&album, json!({"spread": p, "object": k})));
+    assert_eq!(m["settings"]["framing"]["half_km"], 80.0, "{m}");
+    c.json(
+        "set_map",
+        avec(
+            &album,
+            json!({"spread": p, "object": k, "auto_framing": true}),
+        ),
+    );
+    let m = c.json("read_map", avec(&album, json!({"spread": p, "object": k})));
+    assert!(m["settings"]["framing"].is_null(), "{m}");
+
+    // Refus : un lieu inconnu, une forme inconnue, un objet qui n'est pas une carte.
+    let e = c
+        .outil(
+            "set_map",
+            avec(
+                &album,
+                json!({"spread": p, "object": k, "places": [{"id": "nulle-part", "hidden": true}]}),
+            ),
+        )
+        .unwrap_err();
+    assert!(e.contains("read_map"), "{e}");
+    let e = c
+        .outil(
+            "set_map",
+            avec(
+                &album,
+                json!({"spread": p, "object": k, "pin_shape": "etoile"}),
+            ),
+        )
+        .unwrap_err();
+    assert!(e.contains("goutte"), "{e}");
+
+    // Une seconde carte, sur la page droite de la dernière planche : la page entière.
+    let n = lire_album(&album).spreads.len();
+    let r = c.json(
+        "add_map",
+        avec(&album, json!({"spread": n, "page": "right"})),
+    );
+    let k2 = r["object"].as_u64().unwrap() as usize;
+    let a = lire_album(&album);
+    let o = &a.spreads[n - 1].objets[k2 - 1];
+    let g = booklibre_core::pdf::geometry(&a);
+    assert!(
+        o.x >= g.media_w / 2.0,
+        "la carte reste sur la page droite : {o:?}"
+    );
+    let e = c
+        .outil(
+            "set_map",
+            avec(&album, json!({"spread": n, "object": k2 + 1})),
+        )
+        .unwrap_err();
+    assert!(e.contains("object"), "{e}");
+}
+
+#[test]
+fn une_carte_sans_photo_situee_se_refuse_et_dit_pourquoi() {
+    let (_racine, album) = racine_avec_album("carte-vide");
+    let mut c = Client::lancer(&[&_racine]);
+    let a = lire_album(&album);
+    let p = planche_a_photos(&a);
+    let e = c
+        .outil("add_map", avec(&album, json!({"spread": p})))
+        .unwrap_err();
+    assert!(e.contains("empty_map") || e.contains("draw nothing"), "{e}");
+    // Un objet qui n'est pas une carte.
+    let r = c.json("add_text_block", avec(&album, json!({"spread": p})));
+    let k = r["object"].as_u64().unwrap();
+    let e = c
+        .outil(
+            "set_map",
+            avec(&album, json!({"spread": p, "object": k, "names": false})),
+        )
+        .unwrap_err();
+    assert!(e.contains("not a map"), "{e}");
 }

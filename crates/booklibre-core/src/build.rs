@@ -3814,6 +3814,21 @@ mod tests {
             };
             let ici = dessin(&out);
 
+            // Reçu en valeur, comme de la fenêtre (C-s4) : sans racine, le
+            // panneau ne verrait aucun lieu ; `poser_racine_locale` la rend.
+            let mut recu: model::Album =
+                serde_json::from_str(&serde_json::to_string(&album).unwrap()).unwrap();
+            assert!(recu.root.is_empty(), "la racine ne voyage pas");
+            crate::portable::poser_racine_locale(&out, &mut recu);
+            let infos = crate::carte::infos_de_l_album(
+                &recu,
+                &model::SourceCarte::Photos,
+                &Default::default(),
+                150.0,
+            );
+            assert_eq!(infos.raison, None);
+            assert_eq!(infos.lieux.len(), 2, "depuis {depuis} : {:?}", infos.lieux);
+
             // Le projet déménage, album et photos ensemble.
             let base = photos.parent().unwrap();
             assert_eq!(out.parent(), Some(base));

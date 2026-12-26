@@ -233,7 +233,7 @@ jobs:
           esac
           [ -f "$exe" ] || { echo "exécutable absent : $exe" >&2; exit 1; }
           py="$(command -v python3 || command -v python)"
-          "$py" scripts/serveur-mcp-sonde.py --outils 52 -- "$exe" --mcp
+          "$py" scripts/serveur-mcp-sonde.py --outils 55 -- "$exe" --mcp
 
       # Un seul nom par plateforme, celui que le site attend, plus son
       # empreinte à côté : un téléchargement qu'on ne peut pas vérifier n'est

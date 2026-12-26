@@ -563,6 +563,14 @@ at every drawing. It is stored flat in the map object (`debut`/`fin`, or
 recomputed.
 _Avoid_: data, origin, layer
 
+**Map panel**:
+The column of controls the editor shows when a map is chosen: the palette, the
+pins, names and linking, the places (hide or rename each, by place identifier)
+and the framing, dragged and scrolled on a preview of the engine's own drawing.
+Each change is one undo step. A map is always placed on a whole page, never
+across the fold.
+_Avoid_: map editor, inspector
+
 **Destinations (page)**:
 The spread the Composer proposes, at an album's first composition, when the
 album has no voyage and its placed photos give at least two places: the Photos

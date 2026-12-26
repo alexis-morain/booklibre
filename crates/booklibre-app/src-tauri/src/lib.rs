@@ -691,14 +691,38 @@ fn themes() -> &'static [booklibre_core::theme::Theme] {
 /// width. The screen draws a map from the **same** drawing the PDF does, so a
 /// map has one geometry and the preview cannot show a coastline the print
 /// does not.
+///
+/// `album`, when the editor passes it, is the album on screen: a map setting
+/// redraws before the autosave writes it (C-s4).
 #[tauri::command]
-fn cartes(state: State<'_, AppState>) -> Result<Vec<booklibre_core::carte::CarteDessinee>, String> {
-    let dir = {
-        let guard = state.open.lock().unwrap();
-        guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
+fn cartes(
+    state: State<'_, AppState>,
+    album: Option<Album>,
+) -> Result<Vec<booklibre_core::carte::CarteDessinee>, String> {
+    let dir = dossier_ouvert(&state)?;
+    let album = match album {
+        Some(album) => album_recu(&dir, album),
+        None => lire_album(&dir)?,
     };
-    let album = lire_album(&dir)?;
     Ok(booklibre_core::carte::dessins_de_l_album(&album))
+}
+
+/// What the map panel and the « Ajouter une carte » button need about one map
+/// of the album on screen (C-s4): its ratio and framing, its places, the
+/// palette swatches, or why it draws nothing.
+#[tauri::command]
+fn carte_infos(
+    album: Album,
+    demande: booklibre_core::carte::DemandeInfos,
+    state: State<'_, AppState>,
+) -> Result<booklibre_core::carte::InfosCarte, String> {
+    let dir = dossier_ouvert(&state)?;
+    Ok(booklibre_core::carte::infos_de_l_album(
+        &album_recu(&dir, album),
+        &demande.source,
+        &demande.reglages,
+        demande.largeur_mm,
+    ))
 }
 
 /// The photos curation set aside, with reasons, from curation.json.
@@ -3498,6 +3522,7 @@ pub fn run() {
             stickers_connus,
             themes,
             cartes,
+            carte_infos,
             geometrie_format,
             detected_focal,
             curation,
