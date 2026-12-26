@@ -22,6 +22,7 @@ import {
   spreadGeometry,
   titreDuLivre,
   type Album,
+  type Objet,
   type Rect,
 } from "./album";
 import {
@@ -43,6 +44,7 @@ import {
   photoEnPageUne,
   removeObjet,
   removePhoto,
+  setObjet,
   setCover,
   setSlotCrop,
   swapPhotos,
@@ -60,6 +62,15 @@ import { nomDObjet, ObjetsPlanche } from "./ObjetsPlanche";
 import { MiniSpread } from "./PlanchesView";
 import { avecCadre, avecPhotoQuatrieme, cadreQuatrieme, sansPhotoQuatrieme } from "./quatrieme";
 import { Recadrage } from "./Recadrage";
+import {
+  alerteDAjout,
+  CalqueTactile,
+  ChoixAjout,
+  GrilleDessins,
+  PoliceObjet,
+  ReglagesObjet,
+} from "./AjoutsIphone";
+import { couvrePresque, ecrireObjet, pageLibre, poseDe, poserDessin } from "./objetTactile";
 import { alerteDeCandidat, poser } from "./reserve";
 import {
   couperAuMilieu,
@@ -75,6 +86,7 @@ import {
 import { emprise, largeurCollee, sceneOf } from "./scene";
 import { SceneCanvas } from "./SceneCanvas";
 import { chapitrePossible, cibleDe, couvertureDe, ecrireTexte, legendePossible, panneauDe } from "./textes";
+import { TexteLibreView } from "./TexteLibreView";
 import { faceDe, TexteView } from "./TexteView";
 import { useVignette } from "./useVignette";
 
@@ -119,6 +131,8 @@ export function RetoucheView({
   const e = endroitValide(album, demande);
   const { planche, cell, outil } = e;
   const spread = album.spreads[planche];
+  /** Le texte ou le dessin choisi. */
+  const ajout = e.objet === undefined ? undefined : spread.objets?.[e.objet];
   const geom = useMemo(() => spreadGeometry(album), [album]);
   const releve = useReleve();
   const slot = cell === null ? undefined : spread.slots[cell];
@@ -150,6 +164,11 @@ export function RetoucheView({
     outil === "plus" ||
     outil === "remplacer" ||
     outil === "objets" ||
+    outil === "ajouter" ||
+    outil === "sticker" ||
+    outil === "ornement" ||
+    outil === "reglages" ||
+    outil === "police" ||
     outil === "photoPremiere" ||
     outil === "photoQuatrieme";
   // VoiceOver tait une zone née remplie : elle est montée avant, au-dessus de
@@ -212,12 +231,18 @@ export function RetoucheView({
       onEndroit({ planche: 0, cell: null, outil: "couverture" });
       return;
     }
+    const vers = plancheChangee(r.avant, album) ?? planche;
+    const posesDe = (a: Album) => a.spreads[vers]?.objets?.length ?? 0;
+    // Défaire un réglage laisse l'ajout sous le doigt ; en défaire la pose, ou
+    // en rendre un, change les rangs.
+    const garde = vers === planche && posesDe(r.avant) === posesDe(album);
     onEndroit(
       endroitValide(album, {
-        planche: plancheChangee(r.avant, album) ?? planche,
+        planche: vers,
         cell: null,
-        // La feuille des dispositions reste sous le doigt qui essaie.
-        outil: outil === "disposition" ? outil : null,
+        objet: garde ? e.objet : undefined,
+        // La feuille où l'on essaie reste sous le doigt.
+        outil: outil === "disposition" || outil === "reglages" || outil === "police" ? outil : null,
       }),
     );
   }, [album]);
@@ -227,7 +252,7 @@ export function RetoucheView({
   const racine = useRef<HTMLDivElement>(null);
   const recentrer = () => {
     const la = (s: string) => racine.current?.querySelector<HTMLElement>(s);
-    const e = la("[role=dialog]") ?? la(".iphone-retouche-case.choisie") ?? la(".iphone-retouche-titre");
+    const e = la("[role=dialog]") ?? la(".iphone-calque-objet") ?? la(".iphone-retouche-case.choisie") ?? la(".iphone-retouche-titre");
     e?.focus({ preventScroll: true });
   };
   useEffect(() => {
@@ -285,6 +310,19 @@ export function RetoucheView({
     flushSync(() => aller({ outil: o }));
   };
   const [objetVu, setObjetVu] = useState<number | null>(null);
+  const gaucheInterdite = largeurCollee(planche, profil, geom) > 0;
+  const regler = (pas: Pas, o: Objet, suite: Partial<Endroit> = {}) =>
+    faire(pas, (a) => setObjet(a, planche, e.objet!, o), suite);
+  const retirerObjet = (i: number) =>
+    faire("objets", (a) => removeObjet(a, planche, i), { outil: null, objet: undefined });
+  /** Toucher un ajout le prend en main ; une carte s'explique. */
+  const prendreObjet = (i: number) => {
+    if (spread.objets?.[i]?.type === "carte") voirObjets(i);
+    else {
+      setBandeau(null);
+      aller({ cell: null, objet: i, outil: null });
+    }
+  };
   const voirObjets = (i: number | null) => {
     setObjetVu(i);
     ouvrir("objets");
@@ -309,6 +347,35 @@ export function RetoucheView({
           onEcrire={(texte) => {
             const edit = (a: Album) => ecrireTexte(a, cible, texte);
             if (edit(album) === album || !faire(cible.quoi, edit, revenir)) aller(revenir);
+          }}
+        />
+      </>
+    );
+  }
+
+  if (outil === "texteLibre") {
+    const index = e.objet ?? null;
+    return (
+      <>
+        {zone(false)}
+        <TexteLibreView
+          key={`${planche}/${index}`}
+          album={album}
+          cle={cle}
+          planche={planche}
+          index={index}
+          profil={profil}
+          onAnnuler={() => aller({ outil: null })}
+          onEcrire={(texte, droite) => {
+            const fait =
+              index !== null && texte === ""
+                ? retirerObjet(index)
+                : faire(
+                    index === null ? "ajouterTexte" : "ecrireObjet",
+                    (a) => ecrireObjet(a, planche, index, droite, texte),
+                    { outil: null, cell: null, objet: index ?? spread.objets?.length ?? 0 },
+                  );
+            if (!fait) aller({ outil: null });
           }}
         />
       </>
@@ -437,7 +504,44 @@ export function RetoucheView({
           <>
             {!feuille && leBandeau}
             {!couverte && (
-            <div className="iphone-outils" role="toolbar" aria-label={t("retouche.outils")}>
+            <div
+              className={"iphone-outils" + (ajout ? "" : " cinq")}
+              role="toolbar"
+              aria-label={ajout ? nomDObjet(ajout) : t("retouche.outils")}
+            >
+              {ajout ? (
+                <>
+                  {ajout.type === "texte" && (
+                    <OutilBouton
+                      nom={t("retouche.modifier")}
+                      icone={<IcoCrayon />}
+                      onClick={() => ouvrir("texteLibre")}
+                    />
+                  )}
+                  <OutilBouton
+                    nom={t("ajout.reglages")}
+                    icone={<IcoReglages />}
+                    onClick={() => ouvrir("reglages")}
+                  />
+                  <OutilBouton
+                    nom={t("objet.retirer")}
+                    icone={<IcoCorbeille />}
+                    onClick={() => retirerObjet(e.objet!)}
+                  />
+                  <OutilBouton
+                    nom={t("ajout.termine")}
+                    icone={<IcoCoche />}
+                    onClick={() => aller({ objet: undefined })}
+                  />
+                </>
+              ) : (
+                <>
+              <OutilBouton
+                nom={t("retouche.outil.ajouter")}
+                icone={<IcoPlus />}
+                eteint={permute}
+                onClick={() => ouvrir("ajouter")}
+              />
               <OutilBouton
                 nom={t("retouche.permuter")}
                 icone={<IcoPermuter />}
@@ -470,6 +574,8 @@ export function RetoucheView({
                   eteint={sansPhoto}
                   onClick={() => prendre("plus")}
                 />
+              )}
+                </>
               )}
             </div>
             )}
@@ -513,13 +619,22 @@ export function RetoucheView({
           choisie={montree === planche ? cell : null}
           cibles={permute}
           onChoisir={(c) => {
-            if (!permute) aller({ cell: c === cell ? null : c });
+            if (!permute) aller({ cell: c === cell ? null : c, objet: undefined });
             else if (montree === planche && c === cell) aller({ outil: null });
             else permuter(montree, c);
           }}
-          onMenu={permute ? undefined : (c) => aller({ cell: c, outil: "plus" })}
+          onMenu={permute ? undefined : (c) => aller({ cell: c, outil: "plus", objet: undefined })}
           onGlisser={montree === planche ? (de, vers) => permuter(planche, vers, de) : undefined}
-          onObjet={permute ? undefined : voirObjets}
+          onObjet={permute ? undefined : prendreObjet}
+          tenu={permute ? undefined : e.objet}
+          gaucheInterdite={gaucheInterdite}
+          onAjout={(o, mode) =>
+            regler(
+              mode === "deplacer" ? "deplacerObjet" : mode === "tourner" ? "tournerObjet" : "tailleObjet",
+              o,
+            )
+          }
+          onToucher={() => ouvrir(ajout?.type === "texte" ? "texteLibre" : "reglages")}
         />
         {permute ? (
           <>
@@ -528,7 +643,15 @@ export function RetoucheView({
           </>
         ) : (
           <>
-            {!sansPhoto && cell === null && (
+            {ajout && (
+              <p className="iphone-consigne">
+                {t(ajout.type === "texte" ? "ajout.consigne.texte" : "ajout.consigne.dessin")}
+              </p>
+            )}
+            {ajout && alerteDAjout(ajout, geom) && (
+              <p className="iphone-alerte-ajout">{alerteDAjout(ajout, geom)}</p>
+            )}
+            {!sansPhoto && !ajout && cell === null && (
               <p className="iphone-consigne">{t(aide ? "tuto.aide" : "retouche.choisir")}</p>
             )}
             <Lignes
@@ -614,10 +737,69 @@ export function RetoucheView({
             album={album}
             planche={planche}
             seul={objetVu}
-            onRetirer={(i) =>
-              faire("objets", (a) => removeObjet(a, planche, i), { outil: null })
+            onChoisir={prendreObjet}
+            onRetirer={retirerObjet}
+          />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
+
+      {outil === "ajouter" && (
+        <Feuille titre={t("retouche.ajouter.titre")} onFermer={() => aller({ outil: null })}>
+          <ChoixAjout
+            onChoisir={(a) => {
+              setBandeau(null);
+              // Le clavier ne monte que dans ce geste.
+              flushSync(() =>
+                aller({ cell: null, objet: undefined, outil: a === "texte" ? "texteLibre" : a }),
+              );
+            }}
+          />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
+
+      {(outil === "sticker" || outil === "ornement") && (
+        <Feuille
+          key={outil}
+          titre={t(outil === "sticker" ? "objet.sticker" : "objet.ornement")}
+          onFermer={() => aller({ outil: null })}
+        >
+          <GrilleDessins
+            genre={outil}
+            themeId={album.theme}
+            onPoser={(pack, id, rapport) =>
+              faire(
+                outil === "sticker" ? "ajouterSticker" : "ajouterOrnement",
+                (a) => poserDessin(a, planche, pageLibre(a, planche, profil), outil, pack, id, rapport),
+                { outil: null, cell: null, objet: spread.objets?.length ?? 0 },
+              )
             }
           />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
+
+      {outil === "reglages" && ajout && ajout.type !== "carte" && (
+        <Feuille titre={t("ajout.reglages")} onFermer={() => aller({ outil: null })}>
+          <ReglagesObjet
+            objet={ajout}
+            geom={geom}
+            gaucheInterdite={gaucheInterdite}
+            onChanger={(pas, o) => regler(pas, o)}
+            onPolice={() => ouvrir("police")}
+          />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
+
+      {outil === "police" && ajout?.type === "texte" && (
+        <Feuille key="police" titre={t("ajout.police")} onFermer={() => aller({ outil: "reglages" })}>
+          <PoliceObjet objet={ajout} geom={geom} onChanger={(o) => regler("reglerObjet", o)} />
           {zone(true)}
           {leBandeau}
         </Feuille>
@@ -796,6 +978,10 @@ function Planche({
   onMenu,
   onGlisser,
   onObjet,
+  tenu,
+  gaucheInterdite,
+  onAjout,
+  onToucher,
 }: {
   album: Album;
   planche: number;
@@ -805,13 +991,26 @@ function Planche({
   onChoisir: (cell: number) => void;
   onMenu?: (cell: number) => void;
   onGlisser?: (de: number, vers: number) => void;
-  /** Toucher ce que l'ordinateur a posé : une feuille l'explique. */
   onObjet?: (i: number) => void;
+  /** L'ajout pris en main, ce qu'un geste en fait, et ce qu'un toucher ouvre. */
+  tenu?: number;
+  gaucheInterdite: boolean;
+  onAjout: (o: Objet, mode: "deplacer" | "elargir" | "agrandir" | "tourner") => void;
+  onToucher: () => void;
 }) {
   const boite = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [largeur, setLargeur] = useState(0);
-  const spread = album.spreads[planche];
+  const [brouillon, setBrouillon] = useState<Objet | null>(null);
+  const pose = album.spreads[planche];
+  const ajout = tenu === undefined ? undefined : pose.objets?.[tenu];
+  const spread = useMemo(
+    () =>
+      brouillon
+        ? { ...pose, objets: pose.objets?.map((o, i) => (i === tenu ? brouillon : o)) }
+        : pose,
+    [pose, brouillon, tenu],
+  );
   const geom = useMemo(() => spreadGeometry(album), [album]);
   // Les textes comme le livre les imprime : la face des titres de l'album tant
   // que son fichier est là, celle du livre sinon (`SpreadView`).
@@ -932,7 +1131,7 @@ function Planche({
   // prendrait pour un nettoyage.
   useEffect(() => {
     boite.current?.scrollIntoView({ block: "nearest" });
-  }, [cibles]);
+  }, [cibles, tenu]);
 
   return (
     <div className="iphone-retouche-table">
@@ -978,19 +1177,32 @@ function Planche({
           spread.objets?.map((o, i) =>
             // Par-dessus une photo, il la rendrait intouchable : elle passe
             // d'abord, et la ligne « Ajouts » mène à lui.
-            cache(o, boites) ? null : (
+            i === tenu || couvrePresque(poseDe(o, geom).rect, boites) ? null : (
               <button
                 key={`objet-${i}`}
                 className="iphone-retouche-objet"
                 style={{
-                  ...place(o),
+                  ...place(poseDe(o, geom).rect),
                   transform: o.angle ? `rotate(${-o.angle}deg)` : undefined,
                 }}
-                aria-label={t("objet.nom.mac", { nom: nomDObjet(o) })}
+                aria-label={nomDObjet(o)}
                 onClick={() => onObjet(i)}
               />
             ),
           )}
+        {ajout && mm > 0 && (
+          <CalqueTactile
+            key={`ajout-${tenu}`}
+            objet={ajout}
+            vu={brouillon ?? ajout}
+            geom={geom}
+            mm={mm}
+            gaucheInterdite={gaucheInterdite}
+            onBrouillon={setBrouillon}
+            onFini={onAjout}
+            onToucher={onToucher}
+          />
+        )}
         {vol && boites[vol.de] && (
           <PhotoEnVol
             src={spread.slots[vol.de].src}
@@ -1001,14 +1213,6 @@ function Planche({
     </div>
   );
 }
-
-/** Couvre-t-il le milieu d'une photo ? */
-const cache = (o: Rect, photos: readonly (Rect | null)[]) =>
-  photos.some((r) => {
-    if (!r) return false;
-    const [x, y] = [r.x + r.w / 2, r.y + r.h / 2];
-    return x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h;
-  });
 
 function PhotoEnVol({ src, style }: { src: string; style: CSSProperties }) {
   const url = useVignette(src);
@@ -1473,6 +1677,13 @@ const Trait = ({ d }: { d: string }) => (
 const IcoPermuter = () => <Trait d="M 4 8 H 19 M 15 4 L 19 8 L 15 12 M 20 16 H 5 M 9 12 L 5 16 L 9 20" />;
 const IcoRecadrer = () => <Trait d="M 7 2 V 17 H 22 M 2 7 H 17 V 22" />;
 const IcoDisposition = () => <Trait d="M 3 4 H 21 V 20 H 3 Z M 12 4 V 20 M 12 12 H 21" />;
+const IcoPlus = () => <Trait d="M 12 4 V 20 M 4 12 H 20" />;
+const IcoCrayon = () => <Trait d="M 4 20 L 5 15.5 L 16 4.5 L 19.5 8 L 8.5 19 Z M 13.5 7 L 17 10.5" />;
+const IcoReglages = () => (
+  <Trait d="M 3 7 H 12 M 18 7 H 21 M 3 17 H 6 M 12 17 H 21 M 12 7 A 3 3 0 1 0 18 7 A 3 3 0 1 0 12 7 M 6 17 A 3 3 0 1 0 12 17 A 3 3 0 1 0 6 17" />
+);
+const IcoCorbeille = () => <Trait d="M 4 7 H 20 M 9 7 V 4 H 15 V 7 M 6 7 L 7 20 H 17 L 18 7 M 10 11 V 16 M 14 11 V 16" />;
+const IcoCoche = () => <Trait d="M 4 13 L 9.5 18.5 L 20 6" />;
 const IcoCroix = () => <Trait d="M 5 5 L 19 19 M 19 5 L 5 19" />;
 const IcoPoints = () => (
   <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">

@@ -57,7 +57,7 @@ export function faceDe(album: Album, profil: Printer | null): Face {
 
 /** L'écran au-dessus du clavier : iOS le pose sur la page sans la réduire, et
  *  seule cette fenêtre-là dit ce qu'il en reste. */
-function useAuDessusDuClavier(): CSSProperties {
+export function useAuDessusDuClavier(): CSSProperties {
   const [vue, setVue] = useState<{ top: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const v = window.visualViewport;
@@ -295,7 +295,8 @@ export function TexteView({
             ) : (
               <ApercuPlanche
                 album={essai}
-                cible={cible}
+                planche={"planche" in cible ? cible.planche : 0}
+                cell={cible.quoi === "legende" ? cible.cell : undefined}
                 fenetre={fenetre}
                 largeur={largeur}
                 titres={face.titres}
@@ -325,7 +326,7 @@ function cadreDe(album: Album, c: Cible): Rect {
 }
 
 /** Le plus grand cadre de ce rapport qui tient dans la place laissée. */
-function Contenir({
+export function Contenir({
   rapport,
   children,
 }: {
@@ -355,28 +356,30 @@ function Contenir({
   );
 }
 
-function ApercuPlanche({
+export function ApercuPlanche({
   album,
-  cible,
+  planche,
+  cell,
   fenetre,
   largeur,
   titres,
 }: {
   album: Album;
-  cible: Cible;
+  planche: number;
+  /** La photo dont on écrit la légende : son contour se montre. */
+  cell?: number;
   fenetre: Rect;
   largeur: number;
   titres?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement | null>(null);
-  const planche = "planche" in cible ? cible.planche : 0;
   const geom = useMemo(() => spreadGeometry(album), [album]);
   const spread = album.spreads[planche];
   const scene = useMemo(
     () => substituer(sceneOf(spread, geom, measureMm, titres)),
     [spread, geom, titres],
   );
-  const r = cible.quoi === "legende" ? emprises(album, planche, geom)[cible.cell] : null;
+  const r = cell === undefined ? null : emprises(album, planche, geom)[cell];
   const mm = largeur / fenetre.w;
   return (
     <div

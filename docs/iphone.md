@@ -129,6 +129,15 @@ ou moins large. La frappe survit à la page qu'iOS tue, pas à l'app fermée (`s
 La couverture (`CouvertureRetouche.tsx`) est une planche avant la première, par des outils
 d'`Endroit` ; son titre suit celui de l'album tant qu'ils sont égaux. **`SceneCanvas` prend `fidele`
 sur iPhone** : sans grossissement ni plancher, une légende qui tient ne sort plus de la page à l'écran.
-Un objet de l'ordinateur (`ObjetsPlanche.tsx`) se montre, dit pourquoi il ne bouge pas, se retire.
 Épreuve : `scripts/iphone-textes-cdp.mjs` (`CAS=iphone,se,se-en,ax1,se-ax3,se-ax3-en,pire,pire-ax3`,
 deux ou trois à la fois ; clavier simulé, les signes absents de la police ne s'y voient pas).
+
+**Textes libres, stickers et ornements au doigt.** Une seule entrée, « Ajouter », dans la barre de la
+retouche. `objetTactile.ts`, pur, compte les gestes ; il appelle `edits.ts` (`addObjet`, `addSticker`,
+`addOrnement`, `setObjet`, `removeObjet`) et n'écrit aucune règle : mêmes packs, même pli, même `album.json`
+que l'ordinateur. `AjoutsIphone.tsx` porte le choix, le calque et les réglages, `TexteLibreView.tsx`
+l'écriture. Un premier toucher prend l'objet, un second ouvre son texte. **Chaque glissement a son bouton
+dans les réglages** (déplacer, élargir, tourner), pour VoiceOver. Un texte vidé se retire. La frappe
+survit à la page qu'iOS tue, comme les autres textes. `ObjetsPlanche.tsx` liste ce que porte la planche.
+Restent à l'ordinateur la carte et les textes de couverture. Épreuve : `scripts/iphone-ajouts-cdp.mjs`
+(`CAS=iphone,se,se-en,ax1,se-ax3,se-ax3-en`) ; il relit l'`album.json` après chaque geste.
