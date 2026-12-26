@@ -4,7 +4,7 @@
 // the book view gets checked without rebuilding the Rust side.
 
 import { invoke } from "@tauri-apps/api/core";
-import { CarteDessinee, setCartes } from "./carte";
+import { CarteDessinee, InfosCarte, ReglagesCarte, SourceCarte, setCartes } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
 import { Sticker, setStickers, setStickersConnus } from "./sticker";
 import { setThemes, themeDe, type Faces, type Theme } from "./theme";
@@ -15,7 +15,7 @@ import type { BilanComposition } from "./voyage";
 import { albumDOrigine, texteDemo } from "./demo";
 import { Dump, setGeometrie, setGeometrieFormat } from "./geometrie";
 import { Lang, langue, t } from "./i18n";
-import type { CommandeVue, Finition, LivreOuvert, Prix, Progres } from "./commande";
+import type { CommandeVue, Finition, LivreOuvert, Mode, Prix, Progres } from "./commande";
 import type { VueApercu } from "./apercu";
 import { saveurMas } from "./saveur";
 import { surIphone } from "./iphone";
@@ -599,6 +599,45 @@ async function chargeCartes(): Promise<void> {
     setCartes(res.ok ? ((await res.json()) as CarteDessinee[]) : []);
   } catch {
     setCartes([]);
+  }
+}
+
+/**
+ * Redessiner les cartes de l'album **de l'écran** (C-s4) : un réglage, une
+ * boîte agrandie, une carte posée. L'écriture automatique attend une seconde ;
+ * le dessin, lui, suit tout de suite. Rien ne casse sans lui : les cartes
+ * gardent leur dernier dessin.
+ */
+export async function rechargerCartes(album: Album): Promise<boolean> {
+  try {
+    if (inTauri) {
+      setCartes(await invoke<CarteDessinee[]>("cartes", { album }));
+      return true;
+    }
+    const res = await fetch("/__dev/cartes", { method: "POST", body: JSON.stringify(album) });
+    if (!res.ok) return false;
+    setCartes((await res.json()) as CarteDessinee[]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Ce que le moteur sait d'une carte, posée ou à poser, sur l'album de
+ *  l'écran (C-s4) ; `null` quand il ne répond pas (la démo n'a pas de moteur). */
+export async function carteInfos(
+  album: Album,
+  demande: SourceCarte & { reglages?: ReglagesCarte; largeur_mm: number },
+): Promise<InfosCarte | null> {
+  try {
+    if (inTauri) return await invoke<InfosCarte>("carte_infos", { album, demande });
+    const res = await fetch("/__dev/carte-infos", {
+      method: "POST",
+      body: JSON.stringify({ album, demande }),
+    });
+    return res.ok ? ((await res.json()) as InfosCarte) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -1722,6 +1761,70 @@ export async function exportPdf(
   }
 }
 
+// ---- L'export sur iPhone (i5) ------------------------------------------------
+//
+// Un seul PDF, dans le dossier temporaire de l'app, que la feuille de partage
+// du système emporte. Le jeton vit dans la fenêtre : iOS recharge parfois la
+// page pendant que le rendu continue, et la page revenue le redemande.
+
+/** Le PDF rendu, tel que l'écran le dit. */
+export interface Exporte {
+  nom: string;
+  octets: number;
+  secondes: number;
+}
+
+const FAUX_EXPORT: Exporte = { nom: "Album.pdf", octets: 48_300_000, secondes: 21 };
+
+async function suivreExport<T>(
+  onProgress: ((fait: number, total: number) => void) | undefined,
+  agir: () => Promise<T>,
+): Promise<T> {
+  const { listen } = await import("@tauri-apps/api/event");
+  const off = await listen<string>("export:progress", (e) => {
+    const m = /^render: (\d+)\/(\d+)/.exec(e.payload);
+    if (m && onProgress) onProgress(Number(m[1]), Number(m[2]));
+  });
+  try {
+    return await agir();
+  } finally {
+    off();
+  }
+}
+
+/** Rend le PDF de l'album ouvert. Rejette avec « export annulé » sur annulation. */
+export async function exporterIphone(
+  jeton: string,
+  titre: string,
+  onProgress?: (fait: number, total: number) => void,
+): Promise<Exporte> {
+  if (!inTauri) {
+    for (let i = 1; i <= 24; i++) {
+      await new Promise((r) => setTimeout(r, 60));
+      onProgress?.(i, 24);
+    }
+    return FAUX_EXPORT;
+  }
+  return suivreExport(onProgress, () => invoke<Exporte>("export_iphone", { jeton, titre }));
+}
+
+/** Après un rechargement de la page : attend le rendu en cours, ou `null`. */
+export async function exporterIphoneReprendre(
+  jeton: string,
+  onProgress?: (fait: number, total: number) => void,
+): Promise<Exporte | null> {
+  if (!inTauri) return null;
+  return suivreExport(onProgress, () =>
+    invoke<Exporte | null>("export_iphone_reprendre", { jeton }),
+  );
+}
+
+/** Ouvre la feuille de partage. `false` quand la personne l'a refermée. */
+export async function partagerExport(jeton: string): Promise<boolean> {
+  if (!inTauri) return true;
+  return invoke<boolean>("export_iphone_partager", { jeton });
+}
+
 // ---- Commander, par le relais (S-s3) ----------------------------------------
 //
 // Toutes les commandes passent par le moteur, qui seul parle au relais et
@@ -1778,7 +1881,7 @@ export async function relaisEnvoyer(id: string, onProgres?: (p: Progres) => void
   const { listen } = await import("@tauri-apps/api/event");
   const off = await listen<Progres>("relais:progres", (e) => onProgres?.(e.payload));
   try {
-    await invoke<void>("relais_envoyer", { id });
+    await invoke<void>(surIphone ? "envoyer_iphone" : "relais_envoyer", { id });
   } finally {
     off();
   }
@@ -1792,6 +1895,58 @@ export const ouvrirPaiement = (id: string, remplacer: boolean) =>
 /** « Abandonner », au relais d'abord. Rend la liste, où la commande reste
  *  tant que sa page peut encore être payée. */
 export const relaisAbandonner = (id: string) => relaisAppel<CommandeVue[]>("relais_abandonner", "abandonner", { id });
+
+/** Prépare le PDF d'une commande sur iPhone, écran allumé. */
+export async function preparerIphone(
+  jeton: string,
+  titre: string,
+  finition: Finition,
+  onProgress?: (fait: number, total: number) => void,
+): Promise<Preparation> {
+  if (!inTauri) return preparerPourCommande(titre, finition, onProgress);
+  return suivreExport(onProgress, () =>
+    invoke<Preparation>("preparer_iphone", { jeton, titre, finition }),
+  );
+}
+
+/** Après un rechargement de la page : attend la préparation en cours, ou `null`. */
+export async function preparerIphoneReprendre(
+  jeton: string,
+  onProgress?: (fait: number, total: number) => void,
+): Promise<Preparation | null> {
+  if (!inTauri) return null;
+  return suivreExport(onProgress, () =>
+    invoke<Preparation | null>("preparer_iphone_reprendre", { jeton }),
+  );
+}
+
+/** Crée la commande de cette préparation ; redemandée, la même revient. */
+export const creerIphone = (
+  jeton: string,
+  pays: string,
+  langue: string,
+  dos: string,
+  acquitte: boolean,
+): Promise<CommandeVue> =>
+  inTauri
+    ? invoke<CommandeVue>("creer_iphone", { jeton, pays, langue, dos, acquitte })
+    : relaisCreer(pays, langue, dos, acquitte);
+
+/** Après un rechargement de la page : la commande qui se créait, ou `null`. */
+export const creerIphoneReprendre = async (jeton: string): Promise<CommandeVue | null> =>
+  inTauri ? invoke<CommandeVue | null>("creer_iphone_reprendre", { jeton }) : null;
+
+/** Le mode du relais compilé, `null` sans relais. Aucun appel au réseau. */
+export const relaisMode = async (): Promise<Mode | null> =>
+  inTauri ? invoke<Mode | null>("relais_mode") : "sandbox";
+
+/** Prévient quand la page de paiement se referme, même si iOS a rechargé
+ *  l'écran entre-temps. Rend de quoi ne plus écouter. */
+export async function surPaiementFerme(fait: () => void): Promise<() => void> {
+  if (!inTauri) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen("paiement:ferme", fait);
+}
 
 /** Retire de la liste une commande finie, sur cette machine seulement. */
 export const relaisRetirer = (id: string) => relaisAppel<CommandeVue[]>("relais_retirer", "retirer", { id });

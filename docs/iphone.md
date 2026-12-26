@@ -67,8 +67,8 @@ le fichier rangé, déplacé à l'octet. Un dossier sans album porte `.arrivage`
 suivant ; `adopter` ôte la marque après la composition. **iOS change le chemin du conteneur à
 chaque mise à jour** : `maison::chemin_actuel` ramène au conteneur courant les chemins absolus de
 `lieu.json` et des albums. Les écrans vivent dans `IphoneView.tsx` (`surIphone`, jamais vrai
-pour la démo en ligne) : accueil, choix du livre, composition, fiche de l'album ; l'éditeur
-derrière « Retoucher » reste celui de l'ordinateur jusqu'à i4b, avec un bouton de retour vers la fiche.
+pour la démo en ligne) : accueil, choix du livre, composition ; la page de l'album est dans
+`AlbumIphone.tsx`, la retouche a les siens (i4b, plus bas).
 `html.iphone` prend `font: -apple-system-body` : les écrans sont en `rem` et suivent Dynamic Type,
 les seuils AX1 et AX3 par requêtes de conteneur.
 
@@ -98,3 +98,69 @@ chargement, pour une page rechargée par iOS.
 marges sûres, donc ne voit pas un défaut des vraies) ; un balayage se mesure en release,
 `BOOKLIBRE_IOS_CONFIG=release scripts/ios-app.sh lancer`. Mesures :
 `docs/mesures/2026-12-24-ios-accueil-feuilletage.json`.
+
+**La page de l'album, « le livre en main ».** `AlbumIphone.tsx` ; `enMain.ts`, pur, tient les
+mesures du rail. La couverture, puis les planches, glissent au milieu ; la bande de vignettes sert de
+repère ; Retoucher, Couverture et Commander sont en bas, l'export en haut. **Aucun rendu de plus** :
+la couverture est celle de `premieres.ts` (504 px, puis 1200) sur `MiniCouverture` ; une planche est
+une `MiniSpread legere`, puis un `SceneCanvas fidele` par-dessus, quand rien ne bouge (`Calme`) et que
+ses photos sont là. Le PDF d'aperçu n'est demandé qu'à l'ouverture de la liseuse. Trois feuilles
+montées au plus, et `neGarderQue` rend les grandes photos des planches quittées. Le ressort et la
+vitesse du doigt sont ceux de la liseuse (`avancerRessort`, `vitesseDe`). Le bouton qui ouvre la
+liseuse est unique et immobile au milieu : VoiceOver et le clavier le gardent quand la planche change
+dessous. La planche regardée vit dans la ref `enMain` d'`App.tsx` : la liseuse et la retouche y
+ramènent, l'ouverture d'un album la remet à la couverture. « Retoucher » ouvre la planche
+regardée ; depuis la couverture, la première à photos, et son nom la dit (« Couverture » est à côté).
+
+**La retouche au doigt (i4b).** `RetoucheView.tsx` (planche, outils nommés, feuilles) et
+`Recadrage.tsx` ; la logique sans écran est dans `retouche.ts`. L'éditeur d'ordinateur n'est jamais
+rendu sur iPhone. **Aucune règle d'édition n'y vit** : un geste est un appel à `edits.ts` (ou à
+`reserve.ts::poser`), et l'`album.json` sort identique à l'octet à celui de l'ordinateur
+(`scripts/iphone-identite-cdp.mjs`). Un geste, un pas, nommé par `apply(edit, pas)`. Un refus se
+calcule avant `apply` et se dit au bandeau, qui passe **dans** la feuille quand il y en a une :
+dessous, tout est `inert`. Un geste coupé (app cachée, rotation, second doigt) n'a pas eu lieu.
+Cacher l'app écrit tout de suite, et une écriture ratée se dit et se retente. La planche et l'outil
+tiennent en `sessionStorage` (`retenirRetouche`), pour la page qu'iOS tue. Épreuves :
+`scripts/iphone-retouche-cdp.mjs` (gestes), `-tailles-` (petit iPhone, AX1, AX3, anglais),
+`-coupures-` (écriture ratée, focus, gestes coupés) ; toutes écrivent dans une copie jetable.
+
+**La présentation de l'iPhone** (`TutoIphone.tsx`) : trois écrans, montrés si `booklibre.tuto` est absent
+**et** la liste d'albums lue et vide ; une liste non vide vaut « déjà vu » ; relus depuis Compte. L'aide de la
+première retouche (`booklibre.aide-retouche`) part à la première modification de l'album. Un stockage qui ne s'écrit pas les tait. Elle n'annonce que ce qui marche dans ce build : un test
+refuse commande, synchro et PDF tant qu'ils n'y sont pas. Épreuve : `scripts/iphone-tuto-cdp.mjs`.
+
+**Les textes et la couverture au doigt (i4c).** `TexteView.tsx` (l'écran, calé sur `visualViewport`,
+seul à savoir la place que laisse le clavier) et `textes.ts`, pur : où chaque texte s'imprime, ce qui
+y tient, la frappe à retrouver (`iphone.brouillon`). **La limite est une largeur mesurée** dans la face
+du livre, jamais un nombre de signes ; ce qui dépasse est montré, « OK » attend, et rien n'est coupé
+sans « Garder ce qui tient ». Le moteur rapetisse une ligne trop longue (`captionPose`, `textePose`,
+`corpsPremiere`) ; l'écran garde légende, chapitre et page de texte au corps plein, la légende au bout
+de sa photo, le sous-titre au moins au corps d'une légende, le titre dans `TITRE_MAX`, la borne que le
+moteur a mesurée. Une page de texte va à la ligne à l'écriture (`aEcrire`) : le moteur ne la replie pas.
+« OK » attend que le moteur ait jugé les signes tapés (`conclure`) : un signe absent s'imprime « ? », plus
+ou moins large. La frappe survit à la page qu'iOS tue, pas à l'app fermée (`sessionStorage`).
+La couverture (`CouvertureRetouche.tsx`) est une planche avant la première, par des outils
+d'`Endroit` ; son titre suit celui de l'album tant qu'ils sont égaux. **`SceneCanvas` prend `fidele`
+sur iPhone** : sans grossissement ni plancher, une légende qui tient ne sort plus de la page à l'écran.
+Épreuve : `scripts/iphone-textes-cdp.mjs` (`CAS=iphone,se,se-en,ax1,se-ax3,se-ax3-en,pire,pire-ax3`,
+deux ou trois à la fois ; clavier simulé, les signes absents de la police ne s'y voient pas).
+
+**Exporter et commander (i5, i6).** `ExportIphone.tsx` et `CommanderIphone.tsx`, leur logique sans
+écran dans `export-iphone.ts` ; le parcours et les phrases du relais restent ceux de `commande.ts`.
+L'export écrit un seul PDF (profil `generique`) dans le dossier temporaire et passe par la feuille de
+partage du système. Le natif de la commande est `commande_ios.rs` : une préparation ne fait qu'une
+commande (jeton et verrou `CREATION`), que la page rechargée par iOS reprend ; la préparation, elle,
+ne vit qu'en mémoire. `Paiement.swift` montre la page de Peecho dans `SFSafariViewController`, et
+`ouvrir_paiement` ne rend la main qu'à sa fermeture. « Commander le livre » n'existe pas sans relais
+compilé, se montre toujours en sandbox, et en réel seulement si le relais répond. Un refus du
+contrôle offre « Retoucher » quand un geste d'iPhone le répare (`aRetoucher`), sinon composer à nouveau.
+
+**Textes libres, stickers et ornements au doigt.** Une seule entrée, « Ajouter », dans la barre de la
+retouche. `objetTactile.ts`, pur, compte les gestes ; il appelle `edits.ts` (`addObjet`, `addSticker`,
+`addOrnement`, `setObjet`, `removeObjet`) et n'écrit aucune règle : mêmes packs, même pli, même `album.json`
+que l'ordinateur. `AjoutsIphone.tsx` porte le choix, le calque et les réglages, `TexteLibreView.tsx`
+l'écriture. Un premier toucher prend l'objet, un second ouvre son texte. **Chaque glissement a son bouton
+dans les réglages** (déplacer, élargir, tourner), pour VoiceOver. Un texte vidé se retire. La frappe
+survit à la page qu'iOS tue, comme les autres textes. `ObjetsPlanche.tsx` liste ce que porte la planche.
+Restent à l'ordinateur la carte et les textes de couverture. Épreuve : `scripts/iphone-ajouts-cdp.mjs`
+(`CAS=iphone,se,se-en,ax1,se-ax3,se-ax3-en`) ; il relit l'`album.json` après chaque geste.
