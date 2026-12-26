@@ -8,7 +8,9 @@
 //! le sélecteur qui les propose. Une IA écrit un identifiant, donc ces
 //! fonctions-ci le vérifient, et refusent un nom que le catalogue ne connaît pas.
 
-use super::objets::{add_objet, add_ornement, add_sticker, gardes_de_pose, page_de_pose};
+use super::objets::{
+    add_carte, add_objet, add_ornement, add_sticker, gardes_de_pose, page_de_pose,
+};
 use super::{planche, ErreurEdition};
 use crate::model::Album;
 use crate::ornement::{self, PACK_INTERNE};
@@ -124,6 +126,20 @@ pub fn poser_bloc(
 ) -> Result<Album, ErreurEdition> {
     let g = cible(album, at, pages_simples, droite)?;
     add_objet(album, at, &g.page, &g.photos, point)
+}
+
+/// `poser(addCarte)` : la carte des photos, sur la page visée entière (C-s4).
+/// **Jamais sur la planche entière** : aucune image ne traverse le pli. Le
+/// rapport est celui du dessin (`carte::infos_de_l_album`).
+pub fn poser_carte(
+    album: &Album,
+    at: usize,
+    pages_simples: bool,
+    droite: Option<bool>,
+    rapport: f64,
+) -> Result<Album, ErreurEdition> {
+    let g = cible(album, at, pages_simples, droite)?;
+    add_carte(album, at, &g.page, rapport)
 }
 
 /// `poser(addOrnement)` : un ornement du pack `colophon`, par son identifiant.

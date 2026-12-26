@@ -499,6 +499,81 @@ pub struct RemoveObject {
     pub object: usize,
 }
 
+/// Add the map of the album's photos on one page of a spread, filling the
+/// page's content box (a map never crosses the fold). Refused when the photos
+/// give fewer than two places.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddMap {
+    /// Spread number, from 1.
+    pub spread: usize,
+    /// "left" or "right" page (see add_text_block).
+    pub page: Option<String>,
+    /// Printer profile (see add_text_block).
+    pub printer: Option<String>,
+}
+
+/// One place of a map, by its stable id (read_map lists them).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MapPlace {
+    /// The place's stable id from read_map.
+    pub id: String,
+    /// Hide the place (true) or show it again (false).
+    pub hidden: Option<bool>,
+    /// The name printed for it; "" gives back the GeoNames name.
+    pub name: Option<String>,
+}
+
+/// The framing of a map: its centre and half its larger side, in km.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MapFraming {
+    pub lat: f64,
+    pub lon: f64,
+    /// Half the larger side of the map, km at the centre.
+    pub half_km: f64,
+}
+
+/// Change a map's settings. Absent fields keep their value.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetMap {
+    /// Spread number, from 1.
+    pub spread: usize,
+    /// Object number, from 1 (read_spread; the object must be a map).
+    pub object: usize,
+    /// papier, encre_noire, sepia, nuit or theme.
+    pub palette: Option<String>,
+    /// Pin shape: goutte, disque or disque_numerote.
+    pub pin_shape: Option<String>,
+    /// Pin size in mm, 2 to 20.
+    pub pin_size_mm: Option<f64>,
+    /// Pin colour, #rrggbb, or "palette" for the palette's own.
+    pub pin_color: Option<String>,
+    /// Print the place names.
+    pub names: Option<bool>,
+    /// Link the places in order: "yes", "no" or "auto" (the itinerary decides).
+    pub link: Option<String>,
+    /// A framing by hand, or absent to keep it.
+    pub framing: Option<MapFraming>,
+    /// true goes back to the automatic framing.
+    pub auto_framing: Option<bool>,
+    /// Places to hide, show or rename.
+    pub places: Option<Vec<MapPlace>>,
+}
+
+/// What a map shows: its places with their stable ids, its framing, its
+/// settings, or why it draws nothing. Reads only.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReadMap {
+    /// Spread number, from 1.
+    pub spread: usize,
+    /// Object number, from 1.
+    pub object: usize,
+}
+
 /// One edit, named like its tool, with the same arguments minus `album`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -531,6 +606,8 @@ pub enum Op {
     AddTextBlock(AddTextBlock),
     AddOrnament(AddOrnament),
     AddSticker(AddSticker),
+    AddMap(AddMap),
+    SetMap(SetMap),
     UpdateObject(UpdateObject),
     NudgeObject(NudgeObject),
     DuplicateObject(DuplicateObject),
@@ -1591,6 +1668,8 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
         Op::AddTextBlock(a) => ajouter_bloc(album, a),
         Op::AddOrnament(a) => ajouter_dessin(album, Dessin::Ornement(a)),
         Op::AddSticker(a) => ajouter_dessin(album, Dessin::Sticker(a)),
+        Op::AddMap(a) => ajouter_carte(album, a),
+        Op::SetMap(a) => regler_carte(album, a),
         Op::UpdateObject(a) => {
             let i = planche_d(album, "spread", a.spread)?;
             let k = objet_d(album, i, a.object)?;
@@ -2205,4 +2284,203 @@ fn ajouter_dessin(album: &mut Album, d: Dessin) -> Result<Value, Erreur> {
         poser_objet(album, i, k, o)?;
     }
     Ok(rapport_objet(album, i, k))
+}
+
+// ---------------------------------------------------------------------------
+// La carte (C-s4)
+// ---------------------------------------------------------------------------
+
+/// Le refus d'une carte qui ne dessine rien, avec la raison du prévol.
+fn carte_vide(raison: &str) -> Erreur {
+    let pourquoi = match raison {
+        "carte_vide.photos" => "no photo of the album carries a GPS position",
+        "carte_vide.un_lieu" => "the photos give a single place, and a map needs two",
+        _ => "its source gives no place",
+    };
+    Erreur::new(
+        "empty_map",
+        format!("the map would draw nothing: {pourquoi}."),
+    )
+}
+
+fn ajouter_carte(album: &mut Album, a: &AddMap) -> Result<Value, Erreur> {
+    let i = planche_d(album, "spread", a.spread)?;
+    let ps = pages_simples(a.printer.as_deref())?;
+    let droite = page_visee(a.page.as_deref())?;
+    let infos = booklibre_core::carte::infos_de_l_album(
+        album,
+        &booklibre_core::model::SourceCarte::Photos,
+        &Default::default(),
+        booklibre_core::carte::COTE_MM,
+    );
+    let Some(rapport) = infos.rapport else {
+        return Err(carte_vide(infos.raison.unwrap_or("carte_vide")));
+    };
+    *album = edition::poser_carte(album, i, ps, droite, rapport)?;
+    let k = album.spreads[i].objets.len() - 1;
+    Ok(rapport_objet(album, i, k))
+}
+
+/// La source, les réglages et la largeur de la carte `k` de la planche `i`.
+fn carte_d(
+    album: &Album,
+    i: usize,
+    k: usize,
+) -> Result<
+    (
+        booklibre_core::model::SourceCarte,
+        booklibre_core::carte::ReglagesCarte,
+        f64,
+    ),
+    Erreur,
+> {
+    let o = &album.spreads[i].objets[k];
+    match &o.contenu {
+        Contenu::Carte { source, reglages } => Ok((source.clone(), reglages.clone(), o.w)),
+        _ => Err(edition::ErreurEdition::PasUneCarte {
+            planche: i,
+            index: k,
+        }
+        .into()),
+    }
+}
+
+fn en_enum<T: serde::de::DeserializeOwned>(
+    champ: &str,
+    v: &str,
+    connus: &str,
+) -> Result<T, Erreur> {
+    serde_json::from_value(Value::String(v.to_string()))
+        .map_err(|_| Erreur::argument(champ, format!("{v:?} is not known: {connus}.")))
+}
+
+fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
+    use booklibre_core::carte::{Cadrage, ReglageLieu};
+    let i = planche_d(album, "spread", a.spread)?;
+    let k = objet_d(album, i, a.object)?;
+    let (source, mut r, largeur) = carte_d(album, i, k)?;
+    if let Some(p) = &a.palette {
+        r.palette = en_enum("palette", p, "papier, encre_noire, sepia, nuit, theme")?;
+    }
+    if let Some(f) = &a.pin_shape {
+        r.forme = en_enum("pin_shape", f, "goutte, disque, disque_numerote")?;
+    }
+    if let Some(t) = a.pin_size_mm {
+        use booklibre_core::carte::reglages::{TAILLE_MAX_MM, TAILLE_MIN_MM};
+        borne(
+            "pin_size_mm",
+            t,
+            TAILLE_MIN_MM,
+            TAILLE_MAX_MM,
+            "mm",
+            "the pin sizes the engine draws",
+        )?;
+        r.taille_mm = t;
+    }
+    if let Some(c) = &a.pin_color {
+        r.couleur_epingle = if c == "palette" { None } else { couleur(c)? };
+    }
+    if let Some(n) = a.names {
+        r.noms = n;
+    }
+    if let Some(l) = &a.link {
+        r.relier = match l.as_str() {
+            "yes" => Some(true),
+            "no" => Some(false),
+            "auto" => None,
+            autre => {
+                return Err(Erreur::argument(
+                    "link",
+                    format!("{autre:?} is not known: yes, no or auto."),
+                ))
+            }
+        };
+    }
+    if a.auto_framing == Some(true) {
+        r.cadrage = None;
+    }
+    if let Some(c) = &a.framing {
+        borne("lat", c.lat, -85.0, 85.0, "°", "between -85 and 85")?;
+        borne("lon", c.lon, -180.0, 180.0, "°", "between -180 and 180")?;
+        borne("half_km", c.half_km, 1.0, 20000.0, "km", "1 to 20000 km")?;
+        r.cadrage = Some(Cadrage {
+            lat: c.lat,
+            lon: c.lon,
+            demi_km: c.half_km,
+        });
+    }
+    if let Some(lieux) = &a.places {
+        let connus = booklibre_core::carte::infos_de_l_album(album, &source, &r, largeur).lieux;
+        for l in lieux {
+            if !connus.iter().any(|c| c.id == l.id) {
+                return Err(Erreur::argument(
+                    "places",
+                    format!("no place {:?} on this map. read_map lists the ids.", l.id),
+                ));
+            }
+            let e = r
+                .lieux
+                .entry(l.id.clone())
+                .or_insert_with(ReglageLieu::default);
+            if let Some(h) = l.hidden {
+                e.masque = h;
+            }
+            if let Some(n) = &l.name {
+                e.nom = Some(n.clone());
+            }
+        }
+    }
+    let r = r.normalise();
+    let infos = booklibre_core::carte::infos_de_l_album(album, &source, &r, largeur);
+    *album = edition::set_carte(album, i, k, &r, infos.rapport)?;
+    let mut v = rapport_objet(album, i, k);
+    v["map"] = lire_carte_de(album, i, k)?;
+    Ok(v)
+}
+
+/// Ce que `read_map` rend de la carte `k` de la planche `i`.
+pub(crate) fn lire_carte_de(album: &Album, i: usize, k: usize) -> Result<Value, Erreur> {
+    let (source, r, largeur) = carte_d(album, i, k)?;
+    let infos = booklibre_core::carte::infos_de_l_album(album, &source, &r, largeur);
+    let source = match source {
+        booklibre_core::model::SourceCarte::Photos => json!("photos"),
+        booklibre_core::model::SourceCarte::Voyage { debut, fin } => {
+            json!({"voyage": {"first_step": debut + 1, "last_step": fin}})
+        }
+    };
+    let lieux: Vec<Value> = infos
+        .lieux
+        .iter()
+        .map(|l| {
+            json!({
+                "id": l.id,
+                "name": l.renomme.as_deref().unwrap_or(&l.nom),
+                "geonames_name": l.nom,
+                "photos": l.photos,
+                "hidden": l.masque,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "source": source,
+        "settings": {
+            "palette": r.palette,
+            "pin_shape": r.forme,
+            "pin_size_mm": r.taille_mm,
+            "pin_color": r.couleur_epingle.as_deref().unwrap_or("palette"),
+            "names": r.noms,
+            "link": match r.relier { Some(true) => "yes", Some(false) => "no", None => "auto" },
+            "framing": r.cadrage.map(|c| json!({"lat": c.lat, "lon": c.lon, "half_km": c.demi_km})),
+        },
+        "drawn_framing": infos.cadrage.map(|c| json!({"lat": c.lat, "lon": c.lon, "half_km": c.demi_km})),
+        "empty_reason": infos.raison,
+        "places": lieux,
+    }))
+}
+
+/// `read_map` : lecture seule.
+pub fn lire_carte(album: &Album, a: &ReadMap) -> Result<Value, Erreur> {
+    let i = planche_d(album, "spread", a.spread)?;
+    let k = objet_d(album, i, a.object)?;
+    lire_carte_de(album, i, k)
 }
