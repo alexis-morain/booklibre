@@ -6169,9 +6169,15 @@ button.envoi-defaut-ou:focus-visible {
   white-space: nowrap;
 }
 
+/* Le nom du chapitre est de longueur libre : il rogne d'abord, puis le titre,
+   et la planche courante seulement quand le fil est plus étroit qu'elle : un
+   coefficient, même infime, suffirait à lui couper son numéro. Le plafond du
+   titre est ici et non sur sa boîte : sinon le fil garde la place du texte entier. */
 .bar-fil h1 {
+  flex-shrink: 100;
   margin: 0;
   min-width: 0;
+  max-width: 26ch;
   font-family: var(--font-ui);
   font-size: var(--fs-14);
   font-weight: 600;
@@ -6180,9 +6186,15 @@ button.envoi-defaut-ou:focus-visible {
 
 .bar-crumb {
   display: inline-flex;
+  flex-shrink: 100000;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.bar-crumb:last-child {
+  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .bar-crumb > :last-child {
@@ -6210,7 +6222,7 @@ button.envoi-defaut-ou:focus-visible {
 
 /* Les boutons de la barre tiennent sur une ligne et ne se laissent pas écraser :
    c'est le fil d'Ariane, à gauche, qui rogne. Le thème porte un nom de longueur
-   libre : il se tronque par des points de suspension, plus court sous 1000 px. */
+   libre : il se tronque par des points de suspension, plus court sous 1100 px. */
 .bar > button,
 .bar > .bar-theme {
   flex: none;
@@ -6223,7 +6235,7 @@ button.envoi-defaut-ou:focus-visible {
   text-overflow: ellipsis;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .bar > .bar-theme {
     max-width: 14ch;
   }
@@ -6234,12 +6246,14 @@ button.envoi-defaut-ou:focus-visible {
    with what is typed (the hidden copy sizes the grid cell). */
 .bar-titre-boite {
   display: inline-grid;
-  max-width: 26ch;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 100%;
 }
 
 .bar-titre-boite::after {
   content: attr(data-valeur) " ";
   grid-area: 1 / 1;
+  overflow: hidden;
   visibility: hidden;
   white-space: pre;
   padding: 2px 6px;
