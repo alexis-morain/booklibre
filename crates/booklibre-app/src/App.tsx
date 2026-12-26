@@ -198,6 +198,7 @@ import { Proprietes } from "./Proprietes";
 import { Chapitre, chapitreDe, chapitres } from "./chapitres";
 import { useRelais } from "./CommandeView";
 import { installMenu, MenuActions, RecentAlbum } from "./menu";
+import { fault, type Fault } from "./faute";
 import { readRecents, pushRecent, forgetRecent, albumId } from "./recents";
 import { StockageView } from "./StockageView";
 import { SynchroView } from "./SynchroView";
@@ -240,15 +241,6 @@ const LARGEUR_LATERALE = 1180;
 type History = { album: Album; past: Album[]; future: Album[] };
 const HISTORY_CAP = 50;
 
-/** An error told to the user: a French sentence first, the raw detail behind
- *  a disclosure. Raw `String(e)` never reaches the screen on its own. */
-type Fault = { quoi: string; detail: string };
-
-const fault = (quoi: string, e: unknown): Fault => ({
-  quoi,
-  detail: String(e),
-});
-
 /** The banner a Fault renders as: the sentence, the detail folded away. */
 function FaultBlock({
   fault,
@@ -267,10 +259,12 @@ function FaultBlock({
           </button>
         )}
       </p>
-      <details className="fault-detail">
-        <summary>{t("erreur.detail")}</summary>
-        <pre>{fault.detail}</pre>
-      </details>
+      {fault.detail !== fault.quoi && (
+        <details className="fault-detail">
+          <summary>{t("erreur.detail")}</summary>
+          <pre>{fault.detail}</pre>
+        </details>
+      )}
     </div>
   );
 }

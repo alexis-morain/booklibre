@@ -316,7 +316,7 @@ fn une_photo_modifiee_devient_une_photo_nouvelle() {
     assert!(r
         .avertissements()
         .iter()
-        .any(|a| a.contains("a.jpg") && a.contains("autre photo")));
+        .any(|a| a.starts_with("1 photo(s) changée(s)") && !a.contains("a.jpg")));
     assert_eq!(lu.photos["a.jpg"], apres);
     crate::build::write_album_json(&dir, &lu).unwrap();
     assert_eq!(lire(&dir).unwrap().photos["a.jpg"], apres);
@@ -471,4 +471,18 @@ fn lire_refuse_un_schema_futur_sans_ecrire() {
     assert!(e.is::<crate::build::SchemaTropRecent>(), "{e:#}");
     assert_eq!(fs::read_to_string(b.join("album.json")).unwrap(), texte);
     assert!(!b.join(LIEU).exists());
+}
+
+/// Le dossier d'un album reçu porte son titre : le journal ne le répète pas.
+#[test]
+fn une_ecriture_ratee_ne_nomme_pas_l_album() {
+    let d = std::env::temp_dir().join("Anniversaire surprise de Mamie Lucette chez Bernadette");
+    let e = ecrire_atomique(&d, LIEU, "{}").unwrap_err();
+    assert!(format!("{e:#}").contains("Lucette"));
+    let dit = echec(LIEU, &e);
+    assert!(
+        dit.starts_with("lieu.json : écriture ratée (os error "),
+        "{dit}"
+    );
+    assert!(!dit.contains("Lucette") && !dit.contains("Anniversaire"));
 }

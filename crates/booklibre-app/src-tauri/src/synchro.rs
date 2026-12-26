@@ -18,7 +18,7 @@ use booklibre_core::sync::client::{plateforme, Client, Ecriture, Qui, Tete};
 use booklibre_core::sync::coffre::Trousseau;
 use booklibre_core::sync::moteur::{self, Desaccord, Issue, Progres, Recu, Sens, Suivi};
 use booklibre_core::sync::transport::Reseau;
-use booklibre_core::sync::{enveloppe, Erreur, SYNC_MODE, SYNC_URL};
+use booklibre_core::sync::{cause, enveloppe, Erreur, SYNC_MODE, SYNC_URL};
 use booklibre_core::{chrono, model::Album, portable};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -163,9 +163,10 @@ struct Reglages {
     /// Le compte, haché. Un autre compte ne reprend rien de ce qui suit.
     #[serde(default)]
     compte: String,
-    /// La personne a lu ce qui part et l'a accepté.
+    /// La personne a lu ce qui part et l'a accepté : la version des conditions
+    /// qu'elle a lue. Une autre redemande.
     #[serde(default)]
-    accord: bool,
+    conditions: Option<String>,
     /// Les albums synchronisés, par `album_id`.
     #[serde(default)]
     albums: BTreeSet<String>,
@@ -185,7 +186,7 @@ impl Default for Reglages {
     fn default() -> Self {
         Reglages {
             compte: String::new(),
-            accord: false,
+            conditions: None,
             albums: BTreeSet::new(),
             derniere: None,
             wifi_seulement: true,
@@ -200,6 +201,10 @@ impl Reglages {
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default()
+    }
+
+    fn accord(&self) -> bool {
+        self.conditions.as_deref() == Some(CONDITIONS)
     }
 
     /// Ceux de ce compte, ou des neufs. Le choix du réseau est à la machine.
@@ -310,7 +315,8 @@ impl From<Erreur> for Refus {
 
 impl From<String> for Refus {
     fn from(e: String) -> Self {
-        booklibre_core::log::line(&format!("synchro : {e}"));
+        // Ces phrases-là nomment des dossiers et des photos.
+        booklibre_core::log::line(&Erreur::Local(e.clone()).to_string());
         Refus::avec("local", e)
     }
 }
@@ -636,7 +642,7 @@ impl Poste<'_> {
     }
 
     fn accorde(&self) -> Rendu<()> {
-        if self.regler(|r| r.accord)? {
+        if self.regler(|r| r.accord())? {
             Ok(())
         } else {
             Err(Refus::simple("accord"))
@@ -786,7 +792,7 @@ async fn au_travail<T: Send + 'static>(
         // L'accord ne vaut que pour le compte qui l'a donné : le client refuse
         // d'envoyer sous un autre.
         let r = Reglages::lire(&donnees);
-        let accord = r.accord.then_some(r.compte);
+        let accord = r.accord().then_some(r.compte);
         f(&Poste {
             app: &app,
             client: Client::new(&reseau, &coffre, mode).avec_accord(accord),
@@ -877,7 +883,7 @@ pub async fn synchro_etat(app: AppHandle) -> Rendu<Etat> {
             .collect();
         Ok(Etat {
             email: session.map(|s| s.email),
-            accord: r.accord,
+            accord: r.accord(),
             albums,
             wifi_seulement: r.wifi_seulement,
             essai: SYNC_MODE == Some(Mode::Sandbox),
@@ -964,7 +970,10 @@ pub async fn synchro_compte(app: AppHandle) -> Rendu<Compte> {
 /// La personne a lu ce qui part, et l'accepte (Y55).
 #[tauri::command]
 pub async fn synchro_accorder(app: AppHandle) -> Rendu<()> {
-    au_travail(app, |p| p.regler(|r| r.accord = true)).await
+    au_travail(app, |p| {
+        p.regler(|r| r.conditions = Some(CONDITIONS.into()))
+    })
+    .await
 }
 
 /// Synchroniser cet album, ou ne plus le faire. Éteindre n'efface rien, ni ici
@@ -1126,9 +1135,7 @@ pub async fn synchro_photo_vue(
     au_travail(app, move |p| {
         let dir = p.dossier(&id)?;
         let _acces = signet::ouvrir(&dir);
-        let racine = portable::lire(&dir).map_err(|e| format!("{e:#}"))?.root;
-        let photo = booklibre_core::confinement::dans(Path::new(&racine), &src)
-            .map_err(|e| e.to_string())?;
+        let photo = moteur::photo_a_confirmer(&dir, &src)?;
         let cache = booklibre_core::thumb::ThumbCache::new(&dir).map_err(|e| format!("{e:#}"))?;
         cache
             .get(&photo, booklibre_core::meta::read(&photo).orientation)
@@ -1189,7 +1196,7 @@ pub async fn synchro_recevoir(app: AppHandle, album_id: String) -> Rendu<Passage
         });
         let recu = recu?;
         if let Err(e) = signet::poser(&dir, &photos) {
-            booklibre_core::log::line(&format!("marque-page : {e}"));
+            booklibre_core::log::line(&format!("marque-page non posé{}", cause(&e)));
         }
         noter_les_copies(&dir, &recu);
         // L'album est là : un réglage qui ne s'écrit pas le laisse seulement
@@ -1354,7 +1361,7 @@ mod tests {
         let d = dossier("comptes");
         let r = Reglages {
             compte: "a".into(),
-            accord: true,
+            conditions: Some(CONDITIONS.into()),
             albums: [ID.to_string()].into(),
             derniere: Some("2026-12-24T10:00:00Z".into()),
             wifi_seulement: false,
@@ -1362,11 +1369,33 @@ mod tests {
         r.ecrire(&d).unwrap();
         assert_eq!(Reglages::lire(&d).pour("a"), r);
         let b = Reglages::lire(&d).pour("b");
-        assert!(!b.accord && b.albums.is_empty() && b.derniere.is_none());
+        assert!(!b.accord() && b.albums.is_empty() && b.derniere.is_none());
         assert!(!b.wifi_seulement, "le choix du réseau est à la machine");
         std::fs::write(d.join(FICHIER), "{cassé").unwrap();
         let c = Reglages::lire(&d);
-        assert!(!c.accord && c.wifi_seulement);
+        assert!(!c.accord() && c.wifi_seulement);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// L'accord vaut pour le texte lu : d'autres conditions le redemandent, et
+    /// les albums choisis restent.
+    #[test]
+    fn d_autres_conditions_redemandent_l_accord() {
+        let d = dossier("conditions");
+        let mut r = Reglages {
+            compte: "a".into(),
+            conditions: Some(CONDITIONS.into()),
+            albums: [ID.to_string()].into(),
+            ..Reglages::default()
+        };
+        assert!(r.accord());
+        r.conditions = Some("2026-01-01".into());
+        r.ecrire(&d).unwrap();
+        let lu = Reglages::lire(&d).pour("a");
+        assert!(!lu.accord() && lu.albums.contains(ID));
+        // Un oui sans version ne dit pas à quoi.
+        std::fs::write(d.join(FICHIER), r#"{"compte":"a","accord":true}"#).unwrap();
+        assert!(!Reglages::lire(&d).pour("a").accord());
         let _ = std::fs::remove_dir_all(&d);
     }
 

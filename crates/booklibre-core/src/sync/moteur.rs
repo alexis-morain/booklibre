@@ -37,6 +37,16 @@ const PHOTOS_MAX: usize = 2_000;
 const RECEPTION_MAX: u64 = 10_000_000_000;
 /// Ce qu'une réception laisse toujours libre sur le disque.
 const MARGE_DISQUE: u64 = 300_000_000;
+/// Une photo plus grande ne se lit pas : la borne que `image` met déjà aux JPEG
+/// et aux PNG (512 Mio une fois décodée), et que le décodeur du système n'a pas.
+/// Quelques octets suffisent à annoncer une image qui viderait la mémoire.
+const PIXELS_MAX: u64 = 512 * 1024 * 1024 / 3;
+/// Un `.partiel` de cet âge n'est plus celui de personne.
+const PARTIEL_VIEUX: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+/// Un `.partiel` écrit depuis moins longtemps sert peut-être encore : sur un
+/// disque partagé, le processus qu'il nomme vit sur une autre machine. Le réseau
+/// muet se coupe bien avant.
+const PARTIEL_NEUF: std::time::Duration = std::time::Duration::from_secs(600);
 /// Les versions écartées gardées à côté de l'album. Au-delà, la plus vieille
 /// laisse la place.
 const COPIES_MAX: usize = 20;
@@ -184,9 +194,19 @@ pub fn cle_du_compte(client: &Client) -> Res<String> {
 }
 
 /// Une seule synchro à la fois par dossier, d'une fenêtre ou d'un processus à
-/// l'autre. Le fichier vit hors de l'album, pour n'y rien laisser.
+/// l'autre. Le verrou est sur le dossier lui-même, qui n'en garde rien : le
+/// dossier temporaire dépend du processus. Là où un dossier ne se verrouille pas
+/// (Windows, certains disques réseau), un fichier temporaire à son nom.
 fn verrouiller(dir: &Path) -> Res<fs::File> {
     let vrai = dir.canonicalize().map_err(local)?;
+    #[cfg(unix)]
+    if let Ok(f) = fs::File::open(&vrai) {
+        match f.try_lock() {
+            Ok(()) => return Ok(f),
+            Err(fs::TryLockError::WouldBlock) => return Err(Erreur::DejaEnCours),
+            Err(fs::TryLockError::Error(_)) => {}
+        }
+    }
     let nom = hex_sha256(vrai.to_string_lossy().as_bytes());
     let f = fs::OpenOptions::new()
         .create(true)
@@ -255,6 +275,18 @@ impl Local {
 /// l'empreinte qui vaudra confirmation.
 pub fn photos_a_confirmer(dir: &Path) -> Res<BTreeMap<String, String>> {
     lire_local(dir)?.a_confirmer()
+}
+
+/// Le fichier d'une de ces photos, pour la montrer. Aucune autre du dossier ne
+/// se demande par là, et une démesurée ne se décode pas pour être vue.
+pub fn photo_a_confirmer(dir: &Path, src: &str) -> Res<PathBuf> {
+    let ici = lire_local(dir)?;
+    ici.a_confirmer()?
+        .contains_key(src)
+        .then(|| Racine::new(Path::new(&ici.album.root)).chemin(src).ok())
+        .flatten()
+        .filter(|p| !demesuree(p))
+        .ok_or_else(|| Erreur::PhotosIntrouvables(vec![src.to_string()]))
 }
 
 /// La personne a vu ces photos et dit que ce sont les siennes. `vues` est ce que
@@ -514,7 +546,8 @@ impl Client<'_> {
                 });
             match trouve {
                 None => perdues.push(src.to_string()),
-                Some((_, o)) if o > PHOTO_MAX => {
+                // Aucun autre appareil ne la recevrait.
+                Some((p, o)) if o > PHOTO_MAX || demesuree(&p) => {
                     lourdes.push((src.to_string(), "too_large".into()))
                 }
                 Some((chemin, octets)) => a_faire.push(Envoi {
@@ -878,6 +911,7 @@ impl Client<'_> {
         recu: &mut Recu,
         suivi: &Suivi,
     ) -> Res<BTreeMap<String, String>> {
+        balayer_partiels(racine);
         let mut noms = BTreeMap::new();
         let mut a_prendre: Vec<(String, String)> = Vec::new();
         // `A.jpg` et `a.jpg` sont un seul fichier sur Mac et sous Windows, et
@@ -909,6 +943,14 @@ impl Client<'_> {
                     }
                 }
             };
+            // Déjà ici, aucun `installer` ne la jugera, et ses vignettes la
+            // décoderaient. Son fichier reste : il est peut-être à la personne.
+            if Racine::new(racine)
+                .chemin(&nom)
+                .is_ok_and(|p| demesuree(&p))
+            {
+                return Err(Erreur::ReponseDangereuse("photo démesurée".into()));
+            }
             pris.insert(cle(&nom));
             if &nom != src {
                 recu.renommees.push((src.clone(), nom.clone()));
@@ -1267,6 +1309,43 @@ fn partiel(racine: &Path, sha: &str) -> PathBuf {
     ))
 }
 
+/// Ôte ce qu'une réception tuée en route a laissé : personne ne le voit, et il
+/// peut peser 100 Mo. Celui d'un processus vivant reste, sauf trop vieux, et
+/// celui qui vient d'être écrit aussi.
+fn balayer_partiels(racine: &Path) {
+    for e in fs::read_dir(racine).into_iter().flatten().flatten() {
+        let nom = e.file_name();
+        let Some((sha, pid)) = nom
+            .to_str()
+            .and_then(|n| n.strip_prefix(".booklibre-")?.strip_suffix(".partiel"))
+            .and_then(|n| n.split_once('-'))
+        else {
+            continue;
+        };
+        let Ok(pid) = pid.parse::<u32>() else {
+            continue;
+        };
+        let Ok(m) = e.metadata() else { continue };
+        if sha.len() != 16 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) || !m.is_file() {
+            continue;
+        }
+        let Some(age) = m.modified().ok().and_then(|t| t.elapsed().ok()) else {
+            continue;
+        };
+        if age > PARTIEL_VIEUX || (age > PARTIEL_NEUF && !crate::ouvert::pid_vivant(pid)) {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+}
+
+/// Le décodeur du système lirait-il là une image démesurée ? Seul l'en-tête se
+/// lit. Une taille illisible n'est pas un refus : un RAW que ce système ne
+/// connaît pas voyage quand même.
+fn demesuree(p: &Path) -> bool {
+    crate::heic::systeme_requis(p)
+        && crate::heic::dimensions(p).is_ok_and(|(l, h)| u64::from(l) * u64::from(h) > PIXELS_MAX)
+}
+
 /// Donne à une photo vérifiée son nom, sans jamais remplacer un fichier.
 fn installer(racine: &Path, tmp: &Path, nom: &str, sha: &str) -> Res<u64> {
     let fin = || -> Res<u64> {
@@ -1298,6 +1377,12 @@ fn installer(racine: &Path, tmp: &Path, nom: &str, sha: &str) -> Res<u64> {
                 let _ = fs::remove_file(&vers);
                 return Err(local(e));
             }
+        }
+        // Sous son nom : c'est l'extension qui choisit le décodeur. Rien ne l'a
+        // encore lue, et le lien est le nôtre.
+        if demesuree(&vers) {
+            fs::remove_file(&vers).map_err(local)?;
+            return Err(Erreur::ReponseDangereuse("photo démesurée".into()));
         }
         Ok(fs::metadata(&vers).map_err(local)?.len())
     };
