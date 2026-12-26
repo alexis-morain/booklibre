@@ -9,11 +9,13 @@ import {
   Discard,
   GARDE_TEMPLATE,
   Objet,
+  Police,
   Rect,
   Reglage,
   Slot,
   Spread,
   SpreadGeometry,
+  TailleLegendes,
   boiteDePage,
   carnetsFor,
   slotsFor,
@@ -1371,4 +1373,26 @@ function templateChoicesTriees(): [string, number][] {
   return [...templates()].sort(
     (x, y) => y[1] - x[1] || x[0].localeCompare(y[0]),
   );
+}
+
+/** Les légendes de tout le livre : leur corps et leur face. `null` rend la clé
+ *  absente, donc le livre d'avant à l'octet ; ce qui ne change rien rend
+ *  l'album tel quel. */
+export function setStyleLegendes(
+  album: Album,
+  style: { taille?: TailleLegendes | null; police?: Police | null },
+): Album {
+  const apres = { ...album };
+  if (style.taille !== undefined) {
+    if (style.taille) apres.taille_legendes = style.taille;
+    else delete apres.taille_legendes;
+  }
+  if (style.police !== undefined) {
+    if (style.police) apres.police_legendes = style.police;
+    else delete apres.police_legendes;
+  }
+  return apres.taille_legendes === album.taille_legendes &&
+    apres.police_legendes?.fichier === album.police_legendes?.fichier
+    ? album
+    : apres;
 }

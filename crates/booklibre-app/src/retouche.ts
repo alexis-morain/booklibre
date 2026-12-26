@@ -27,6 +27,7 @@ const SUR_LA_PLANCHE = [
   "ornement",
   "reglages",
   "police",
+  "styleLegendes",
 ] as const;
 
 /** La couverture se retouche comme une planche, avant la première. */
@@ -130,6 +131,7 @@ export type Pas =
   | "deplacer"
   | "retirer"
   | "legende"
+  | "styleLegendes"
   | "chapitre"
   | "page"
   | "titre"

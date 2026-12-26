@@ -1179,13 +1179,13 @@ fn police_absents(album: Album, state: State<'_, AppState>) -> Result<Vec<String
         textes.push((c.back_text.as_str(), c.back_police.as_ref()));
     }
     for s in &album.spreads {
-        textes.extend(s.caption.as_deref().map(|t| (t, None)));
+        textes.extend(s.caption.as_deref().map(|t| (t, album.police_planche())));
         textes.extend(s.text.as_deref().map(|t| (t, None)));
         textes.extend(
             s.slots
                 .iter()
                 .filter_map(|sl| sl.caption.as_deref())
-                .map(|t| (t, None)),
+                .map(|t| (t, album.police_legendes.as_ref())),
         );
         for o in &s.objets {
             if let booklibre_core::model::Contenu::Texte { texte, .. } = &o.contenu {

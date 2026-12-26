@@ -23,7 +23,7 @@ ALBUM=crates/booklibre-app/src/scene.album.json
 OUT=crates/booklibre-app/src/scene.fixture.json
 
 python3 - "$BIN" "$ALBUM" "$OUT" <<'PY'
-import json, subprocess, sys, pathlib
+import json, subprocess, sys, pathlib, tempfile
 
 # The page shapes the raster gate walks, in the same order.
 FORMATS = [
@@ -46,7 +46,21 @@ out = {
     )
     for f in FORMATS
 }
+# Le même album aux légendes agrandies, sur la page courante et la plus petite :
+# clé `<format>/<taille>`. Assez pour tenir le port, sans tripler le fichier.
+with tempfile.TemporaryDirectory() as d:
+    for taille in ["grande", "tres_grande"]:
+        a = json.loads(pathlib.Path(album).read_text())
+        a["taille_legendes"] = taille
+        copie = pathlib.Path(d) / "album.json"
+        copie.write_text(json.dumps(a))
+        for f in ["carre-21", "paysage-a5"]:
+            out[f"{f}/{taille}"] = json.loads(
+                subprocess.check_output(
+                    [binaire, "--dump-scene", str(copie), "--format", f], text=True
+                )
+            )
 p = pathlib.Path(sortie)
 p.write_text(json.dumps(out, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
-print(f"{p} : {p.stat().st_size / 1024:.1f} Kio, {len(out)} formats")
+print(f"{p} : {p.stat().st_size / 1024:.1f} Kio, {len(out)} scènes")
 PY

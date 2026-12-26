@@ -4,7 +4,9 @@
 // first, so CI never skips.
 
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import fixture from "./geometrie.fixture.json";
@@ -28,6 +30,11 @@ const SCENE_FORMATS = [
   "paysage-28x21",
   "portrait-20x25",
 ];
+
+/// Le même album aux légendes agrandies (`scripts/fixture-scene.sh`).
+const SCENES_AGRANDIES = ["carre-21", "paysage-a5"].flatMap((format) =>
+  (["grande", "tres_grande"] as const).map((taille) => [format, taille] as const),
+);
 
 const BINARY = fileURLToPath(
   new URL("../../../target/release/booklibre", import.meta.url),
@@ -104,6 +111,34 @@ describe.skipIf(!existsSync(BINARY))("scene parity with the engine", () => {
         format,
       ),
     ).toEqual([]);
+  });
+
+  it.each(SCENES_AGRANDIES)("the port assembles %s with %s captions", (format, taille) => {
+    const dossier = mkdtempSync(join(tmpdir(), "legendes-"));
+    const copie = join(dossier, "album.json");
+    writeFileSync(copie, JSON.stringify({ ...sceneAlbum, taille_legendes: taille }));
+    const lire = (...args: string[]) =>
+      JSON.parse(
+        execFileSync(BINARY, [...args, "--format", format], {
+          encoding: "utf8",
+          maxBuffer: 32 * 1024 * 1024,
+        }),
+      );
+    const scenes = lire("--dump-scene", copie);
+    rmSync(dossier, { recursive: true });
+    expect((sceneFixture as Record<string, unknown>)[`${format}/${taille}`]).toEqual(scenes);
+    // Elles ne sont pas celles de l'album au corps normal.
+    expect(scenes).not.toEqual((sceneFixture as Record<string, unknown>)[format]);
+
+    const dump = lire("--dump-geometry");
+    setGeometrie(dump);
+    const g = spreadGeometry({
+      trim_mm: dump.trim_mm,
+      bleed_mm: dump.bleed_mm,
+      taille_legendes: taille,
+    } as Album);
+    expect(g.legendes).toBe(taille);
+    expect(sceneProblems(scenes, (sceneAlbum as Album).spreads, g, format)).toEqual([]);
   });
 });
 

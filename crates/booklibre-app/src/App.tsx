@@ -143,6 +143,7 @@ import {
   addPhoto,
   setSpreadCaption,
   setSpreadText,
+  setStyleLegendes,
   spreadOf,
   swapPhotos,
   templateChoices,
@@ -477,6 +478,8 @@ export default function App() {
   // bilan, l'aperçu se lit, et l'appliquer passe par `apply` — donc par
   // l'historique, donc par ⌘Z, et l'écriture automatique l'emporte ensuite.
   const themesDuMoteur = useThemes();
+  /** « Thème et police » ouvert depuis les légendes. */
+  const [surLegendes, setSurLegendes] = useState(false);
   const [bascule, setBascule] = useState<"recomposer" | "format" | "police" | false>(false);
   // Les formats que Booklibre fait imprimer, pour Recomposer : la liste de
   // l'écran de création, lue une fois.
@@ -746,7 +749,8 @@ export default function App() {
     // La quatrième peut porter la sienne (1.2-d), de la même grammaire.
     .concat(album?.cover?.back_police ? [album.cover.back_police.fichier] : [])
     // La face des titres (T-s2) : un fichier `objet-*` comme celui d'un bloc.
-    .concat(album?.police_titres ? [album.police_titres.fichier] : []);
+    .concat(album?.police_titres ? [album.police_titres.fichier] : [])
+    .concat(album?.police_legendes ? [album.police_legendes.fichier] : []);
   const fichiersCle = [...new Set(fichiersObjet)].sort().join("|");
   useEffect(() => {
     if (!opened || fichiersCle === "") return;
@@ -1451,6 +1455,7 @@ export default function App() {
     // ne correspond » et un mot tapé il y a une heure se lit comme une panne.
     setPoliceFiltre("");
     setBascule("police");
+    setSurLegendes(false);
     // Les faces de la machine, une fois par ouverture du panneau plutôt
     // qu'une fois par session : une police installée entre-temps doit
     // apparaître, et la marche des dossiers coûte quelques dizaines de
@@ -1486,6 +1491,14 @@ export default function App() {
     setStatus(t("police.rendue"));
   }, [apply]);
 
+
+  const styleLegendes = useCallback(
+    (style: Parameters<typeof setStyleLegendes>[1]) => {
+      apply((a) => setStyleLegendes(a, style));
+      setStatus(t("legendes.style.fait"));
+    },
+    [apply],
+  );
 
   /**
    * Changer de thème, ou le retirer (`null`) : **un seul pas d'annulation**.
@@ -4313,6 +4326,9 @@ export default function App() {
             setBascule(false);
             void ouvrirRecomposer();
           }}
+          surLegendes={surLegendes}
+          onTailleLegendes={(taille) => styleLegendes({ taille })}
+          onPoliceLegendes={(police) => styleLegendes({ police })}
           onClose={() => setBascule(false)}
         />
       )}
@@ -4338,6 +4354,11 @@ export default function App() {
           }}
           onChiffres={(actif) => void poserChiffres(actif)}
           onOriginaux={inTauri ? apresOriginaux : undefined}
+          onStyle={() => {
+            setLegendesOuvert(false);
+            ouvrirPolice();
+            setSurLegendes(true);
+          }}
           onClose={() => setLegendesOuvert(false)}
         />
       )}

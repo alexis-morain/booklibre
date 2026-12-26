@@ -200,11 +200,20 @@ export type Album = {
    *  additif ; son fichier est un `objet-*`. Rien ne l'affiche encore : la face
    *  des titres à l'écran attend T-s2. */
   police_titres?: Police;
+  /** Le corps des légendes de tout le livre. Absent = normal. Miroir de
+   *  `model.rs::TailleLegendes` : une valeur inconnue se lit normale. */
+  taille_legendes?: TailleLegendes;
+  /** La face des légendes, photos et planches. Absente : les premières dans la
+   *  face du livre, les secondes dans celle des titres. */
+  police_legendes?: Police;
   /** Le nom du thème posé, pour l'écran seulement : ses valeurs sont copiées
    *  dans les champs de l'album, et le rendu ne lit jamais ce nom
    *  (`theme.ts`). */
   theme?: string;
 };
+
+/** Les tailles agrandies ; la normale ne s'écrit pas. */
+export type TailleLegendes = "grande" | "tres_grande";
 
 /** Le réglage « sous les photos ». */
 export type Legendes = {
@@ -322,6 +331,9 @@ export type SpreadGeometry = {
   gutter: number;
   /** Bleed on every side; the trimmed spread is the media inset by this much. */
   bleed: number;
+  /** Le corps des légendes du livre, absent quand il est normal : la place
+   *  d'une légende en dépend. */
+  legendes?: TailleLegendes;
 };
 
 /** Full geometry of a spread, from the dump: the media box of two trimmed
@@ -329,7 +341,27 @@ export type SpreadGeometry = {
  *  `pdf::geometry`, whose struct carries the same name. */
 export function spreadGeometry(album: Album): SpreadGeometry {
   const d = geometrie(album.trim_mm, album.bleed_mm);
-  return { ...d.media, bleed: d.bleed_mm };
+  const legendes = album.taille_legendes;
+  return {
+    ...d.media,
+    bleed: d.bleed_mm,
+    ...(legendes && d.tailles_legendes[legendes] ? { legendes } : {}),
+  };
+}
+
+/** Les cotes d'une taille de légende : corps et descente sous la photo. */
+export function cotesLegendes(
+  g: SpreadGeometry,
+): { photoMm: number; plancheMm: number; descenteMm: number } {
+  if (!g.legendes) {
+    return {
+      photoMm: PHOTO_CAPTION_SIZE_MM,
+      plancheMm: CAPTION_SIZE_MM,
+      descenteMm: PHOTO_CAPTION_DROP_MM,
+    };
+  }
+  const c = geometrie(trimOf(g), g.bleed).tailles_legendes[g.legendes];
+  return { photoMm: c.photo_mm, plancheMm: c.planche_mm, descenteMm: c.descente_mm };
 }
 
 /**
@@ -399,7 +431,10 @@ export let CAPTION_SIZE_MM = 9 * 0.352778;
  */
 export function captionAnchor(template: string, n: number, g: SpreadGeometry): Rect {
   const d = geometrie(trimOf(g), g.bleed);
-  const caps = d.templates[template]?.captions ?? [d.anchors.legende_inconnu];
+  const t = d.templates[template];
+  const caps = g.legendes
+    ? (t?.captions_agrandies[g.legendes] ?? [d.anchors.legende_inconnu_agrandie[g.legendes]])
+    : (t?.captions ?? [d.anchors.legende_inconnu]);
   const at = caps[Math.max(0, Math.min(n, caps.length - 1))];
   return { x: at[0], y: g.h - at[1], w: 0, h: 0 };
 }

@@ -164,6 +164,8 @@ pub fn recomposer(dir: &Path, opts: Recomposition) -> Result<BuildReport> {
         // could be lost — silently, and in the one place nobody would look.
         police: album.police.clone(),
         police_titres: album.police_titres.clone(),
+        taille_legendes: album.taille_legendes,
+        police_legendes: album.police_legendes.clone(),
         theme: album.theme.clone(),
         // Le colophon dit le jour où le livre a été composé, et une
         // recomposition le compose : la date du jour, sauf à la donner.
@@ -452,6 +454,8 @@ mod tests {
             postscript: "Titres".into(),
             nom: "Titres".into(),
         });
+        album.taille_legendes = crate::model::TailleLegendes::Grande;
+        album.police_legendes = album.police_titres.clone();
         album.theme = Some("essai".into());
         crate::build::write_album_json(&dir, &album).unwrap();
         recomposer(
@@ -464,6 +468,8 @@ mod tests {
         .unwrap();
         let apres = lire(&dir);
         assert_eq!(apres.police_titres, album.police_titres);
+        assert_eq!(apres.taille_legendes, album.taille_legendes);
+        assert_eq!(apres.police_legendes, album.police_legendes);
         assert_eq!(apres.theme.as_deref(), Some("essai"));
     }
 

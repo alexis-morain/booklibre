@@ -19,6 +19,12 @@ sur la page des releases.
 - Adjust the "Destinations" map. Select it, or add one with "Carte" on any page, and a panel
   lets you choose the palette, the pins, the names and the line between places, hide or rename
   a place, and drag or zoom to frame it. The MCP server gets `add_map`, `set_map` and `read_map`.
+- Choose the size and the font of the captions, for the whole book: Normal, Large or Extra large
+  (9 and 11 pt instead of 7 under the photos, 11 and 13 instead of 9 for the chapter titles), and any
+  font Booklibre can embed. On the computer it is in "Theme and typeface"; on iPhone, in "Size and
+  font" while writing a caption. The layout does not move. Where an enlarged caption would run into
+  something or too close to the cut, it stays smaller, and the preflight says so. An album that does
+  not use it prints exactly as before. Opening and saving the album in 1.5.0 or earlier drops the setting.
 - On iPhone, "Add" puts a text, a sticker or an ornament on a spread. Drag it, resize it by a
   corner, turn it, or use the buttons in its settings; a text takes its size, colour, alignment
   and font. Same packs as on the computer, and everything can be undone.

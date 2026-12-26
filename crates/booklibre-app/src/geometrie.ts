@@ -15,6 +15,8 @@ export type DumpTemplate = {
   caption: number[];
   /** Caption anchor per photo count, index = count, 0..=capacity. */
   captions: number[][];
+  /** Les mêmes, pour chaque taille de légende agrandie. */
+  captions_agrandies: Record<string, number[][]>;
   /** Signed caption height, mm: positive a band under the frame, negative
    *  an overlay on the photo, zero the free-spot hunt. The anchors above
    *  already account for it; the sign travels for the picker and badges. */
@@ -36,12 +38,18 @@ export type Dump = {
   anchors: {
     /** La légende d'un gabarit que le catalogue ne connaît pas. */
     legende_inconnu: [number, number];
+    legende_inconnu_agrandie: Record<string, [number, number]>;
     texte: [number, number];
     colophon: [number, number];
     garde: [number, number];
     garde_place: number;
   };
   constantes: Record<string, number>;
+  /** Les cotes de chaque taille de légende, la normale comprise. */
+  tailles_legendes: Record<
+    string,
+    { photo_mm: number; planche_mm: number; descente_mm: number }
+  >;
   garde_samples: {
     texte: string;
     place: number;

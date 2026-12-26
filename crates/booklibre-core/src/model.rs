@@ -93,6 +93,23 @@ pub struct Album {
     /// n'a que deux valeurs, et ce fichier-ci doit pouvoir coexister avec elles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub police_titres: Option<Police>,
+    /// Le corps des légendes, pour tout le livre. Absent veut dire normal, et
+    /// le PDF est celui d'avant à l'octet. Additif, sans montée de schéma : une
+    /// version qui ne le connaît pas l'ignore et le perd à l'enregistrement,
+    /// les légendes retombent au corps normal. Une taille venue d'une version
+    /// plus récente se lit normale : elle n'empêche jamais un album de s'ouvrir.
+    #[serde(
+        default,
+        deserialize_with = "taille_legendes_lue",
+        skip_serializing_if = "TailleLegendes::est_normale"
+    )]
+    pub taille_legendes: TailleLegendes,
+    /// La face des légendes, celles des photos et celle de la planche. Absente,
+    /// les premières sont dans la face du livre et la seconde dans celle des
+    /// titres, comme avant. Même grammaire de fichier et même compatibilité que
+    /// [`Album::police_titres`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub police_legendes: Option<Police>,
     /// Le nom du thème posé sur cet album (T-s1), pour l'écran et rien
     /// d'autre : les valeurs du thème sont **copiées** dans les champs de
     /// l'album ([`crate::theme::appliquer_theme`]), et **le rendu ne lit
@@ -116,6 +133,64 @@ pub struct Album {
 pub struct Apercu {
     pub url: String,
     pub expire_le: String,
+}
+
+/// Le corps des légendes d'un livre : trois tailles nommées, jamais un nombre
+/// libre. Les corps, la descente sous la photo et l'encombrement en découlent
+/// ici, pour la scène, le PDF, le prévol et l'écran.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TailleLegendes {
+    #[default]
+    Normale,
+    Grande,
+    TresGrande,
+}
+
+impl TailleLegendes {
+    pub const TOUTES: [Self; 3] = [Self::Normale, Self::Grande, Self::TresGrande];
+
+    // La signature est celle que `skip_serializing_if` demande.
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    pub fn est_normale(&self) -> bool {
+        *self == Self::Normale
+    }
+
+    /// Ce que la taille ajoute au corps normal, en points.
+    fn plus_pt(self) -> f64 {
+        match self {
+            Self::Normale => 0.0,
+            Self::Grande => 2.0,
+            Self::TresGrande => 4.0,
+        }
+    }
+
+    /// Le corps d'une légende de photo.
+    pub fn photo_pt(self) -> f64 {
+        crate::pdf::PHOTO_CAPTION_SIZE_PT + self.plus_pt()
+    }
+
+    /// Le corps de la légende d'une planche.
+    pub fn planche_pt(self) -> f64 {
+        crate::pdf::CAPTION_SIZE_PT + self.plus_pt()
+    }
+
+    /// La ligne de base sous le bas de la photo. Elle descend d'autant que les
+    /// capitales montent : agrandie, une légende ne touche pas sa photo.
+    pub fn descente_mm(self) -> f64 {
+        crate::pdf::PHOTO_CAPTION_DROP_MM + self.plus_pt() * 25.4 / 72.0 * 1.05
+    }
+
+    /// Cette taille puis les plus petites, jusqu'à la normale : l'ordre où la
+    /// scène les essaie quand la place manque.
+    pub fn puis_plus_petites(self) -> impl Iterator<Item = Self> {
+        Self::TOUTES[..=self as usize].iter().rev().copied()
+    }
+}
+
+fn taille_legendes_lue<'de, D: serde::Deserializer<'de>>(d: D) -> Result<TailleLegendes, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(v).unwrap_or_default())
 }
 
 /// Le réglage « sous les photos » d'un album.
@@ -801,6 +876,30 @@ pub fn point_from_room(cell_ratio: f64, image_ratio: f64, focal: [f64; 2], zoom:
 mod tests {
     use super::*;
 
+    /// Absentes, les deux clés des légendes ne s'écrivent pas : un album d'avant
+    /// reste le même fichier. Une taille inconnue se lit normale au lieu de
+    /// fermer l'album.
+    #[test]
+    fn les_cles_des_legendes_sont_additives() {
+        let mut a = Album::new("t", std::path::Path::new("/p"), Size { w: 210.0, h: 210.0 });
+        let v = serde_json::to_value(&a).unwrap();
+        assert!(v.get("taille_legendes").is_none() && v.get("police_legendes").is_none());
+        a.taille_legendes = TailleLegendes::TresGrande;
+        let mut v = serde_json::to_value(&a).unwrap();
+        assert_eq!(v["taille_legendes"], "tres_grande");
+        let lu: Album = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(lu.taille_legendes, TailleLegendes::TresGrande);
+        v["taille_legendes"] = "geante".into();
+        let lu: Album = serde_json::from_value(v).unwrap();
+        assert!(lu.taille_legendes.est_normale());
+        assert_eq!(
+            TailleLegendes::Grande
+                .puis_plus_petites()
+                .collect::<Vec<_>>(),
+            [TailleLegendes::Grande, TailleLegendes::Normale]
+        );
+    }
+
     /// An album.json written before S2 (no zoom, no captions per photo, no
     /// edited/locked flags, no cover) must open unchanged: zoom reads 1.0
     /// and every new field defaults quiet.
@@ -1308,9 +1407,19 @@ impl Album {
             chiffres: false,
             apercu: None,
             police_titres: None,
+            taille_legendes: TailleLegendes::Normale,
+            police_legendes: None,
             theme: None,
             photos: std::collections::BTreeMap::new(),
         }
+    }
+
+    /// La face de la légende d'une planche : celle des légendes, sinon celle
+    /// des titres, sinon (`None`) celle du livre.
+    pub fn police_planche(&self) -> Option<&Police> {
+        self.police_legendes
+            .as_ref()
+            .or(self.police_titres.as_ref())
     }
 
     /// Portrait, landscape or square page. Drives the template choice.

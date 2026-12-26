@@ -39,6 +39,8 @@ pub struct SpreadGeometry {
     /// much: anything that must survive the cut is measured from there,
     /// never from the media edge.
     pub bleed: f64,
+    /// Le corps des légendes du livre : la place d'une légende en dépend.
+    pub legendes: crate::model::TailleLegendes,
 }
 
 /// The two boxes a page needs: the sheet, and the finished piece inside it.
@@ -626,6 +628,7 @@ pub fn geometry(album: &Album) -> SpreadGeometry {
         margin,
         gutter: margin / 2.0,
         bleed: album.bleed_mm,
+        legendes: album.taille_legendes,
     }
 }
 
@@ -639,6 +642,14 @@ pub(crate) fn full_page(right: bool, g: &SpreadGeometry) -> Rect {
         w: half,
         h: g.media_h,
     }
+}
+
+/// Le nom d'une taille de légende, tel que l'album l'écrit.
+fn nom_de(t: crate::model::TailleLegendes) -> String {
+    serde_json::to_value(t)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default()
 }
 
 /// One content box as the dump carries it: `[x, y, w, h]`, engine frame.
@@ -767,6 +778,14 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         .iter()
         .filter_map(|nom| crate::gabarit::spec(nom).map(|s| (s.nom, s.capacite)))
         .collect();
+    // Une valeur par taille de légende agrandie, sous son nom.
+    let agrandies = |f: &dyn Fn(&SpreadGeometry) -> serde_json::Value| {
+        crate::model::TailleLegendes::TOUTES
+            .into_iter()
+            .filter(|t| !t.est_normale())
+            .map(|legendes| (nom_de(legendes), f(&SpreadGeometry { legendes, ..g })))
+            .collect::<serde_json::Map<_, _>>()
+    };
     let templates: serde_json::Map<String, serde_json::Value> = offerts
         .iter()
         .chain(carnets.iter())
@@ -791,10 +810,19 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
                     [a.x, a.y]
                 })
                 .collect();
+            // Les mêmes ancres, une légende agrandie : la place libre n'est
+            // pas toujours la même.
+            let agrandies = agrandies(&|g| {
+                serde_json::json!((0..=*n)
+                    .map(|k| caption_anchor(name, &emprises(k), g))
+                    .map(|a| [a.x, a.y])
+                    .collect::<Vec<_>>())
+            });
             let mut t = serde_json::json!({
                 "slots": slots,
                 "caption": [at.x, at.y],
                 "captions": captions,
+                "captions_agrandies": agrandies,
                 "legende": crate::gabarit::spec(name).map_or(0.0, |s| s.legende),
             });
             // Le carnet, et lui seul : les gabarits droits ne gagnent aucun
@@ -829,6 +857,10 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
     let inconnu = caption_anchor("", &slots_for("", 1, &g), &g);
     let anchors = serde_json::json!({
         "legende_inconnu": [inconnu.x, inconnu.y],
+        "legende_inconnu_agrandie": agrandies(&|g| {
+            let a = caption_anchor("", &slots_for("", 1, g), g);
+            serde_json::json!([a.x, a.y])
+        }),
         "texte": [texte.x, texte.y],
         "colophon": [colophon.x, colophon.y],
         "garde": [garde.x, garde.y],
@@ -1115,6 +1147,17 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "fallbacks": fallbacks,
         "anchors": anchors,
         "constantes": constantes,
+        "tailles_legendes": crate::model::TailleLegendes::TOUTES
+            .iter()
+            .map(|t| {
+                let cotes = serde_json::json!({
+                    "photo_mm": t.photo_pt() * PT_MM,
+                    "planche_mm": t.planche_pt() * PT_MM,
+                    "descente_mm": t.descente_mm(),
+                });
+                (nom_de(*t), cotes)
+            })
+            .collect::<serde_json::Map<_, _>>(),
         "garde_samples": garde_samples,
         "pose_samples": pose_samples,
         "premiere_samples": premiere_samples,
@@ -1164,11 +1207,12 @@ pub const CAPTION_SIZE_PT: f64 = 9.0;
 /// they moved in to clear the trim, the proxy started reading a caption as
 /// covered where the printed line runs clear of every photo.
 fn caption_box(at: Point, g: &SpreadGeometry) -> Rect {
-    let size = CAPTION_SIZE_PT / MM_TO_PT;
+    let corps = g.legendes.planche_pt();
+    let size = corps / MM_TO_PT;
     Rect {
         x: at.x,
         y: at.y - size * 0.3,
-        w: g.margin * 3.5,
+        w: g.margin * 3.5 * (corps / CAPTION_SIZE_PT),
         h: size * 1.35,
     }
 }
@@ -1291,7 +1335,7 @@ pub fn caption_anchor_of(
             let x = if a_droite { c[1].x } else { c[0].x };
             return Point {
                 x,
-                y: bas - PHOTO_CAPTION_DROP_MM,
+                y: bas - g.legendes.descente_mm(),
             };
         }
     }
@@ -1320,6 +1364,12 @@ pub fn caption_height_of(
     if declared != 0.0 {
         return declared;
     }
+    // Au corps normal : une légende agrandie qui ne trouve pas sa place y
+    // revient (`Scene`), et n'est donc pas pour autant posée sur une photo.
+    let g = &SpreadGeometry {
+        legendes: crate::model::TailleLegendes::Normale,
+        ..*g
+    };
     // The hunt's verdict, carried as the ground the caption box covers.
     let h = CAPTION_SIZE_PT / MM_TO_PT * 1.35;
     match caption_anchor_free(rects, g) {
@@ -1351,9 +1401,6 @@ pub fn caption_marge(part: f64, g: &SpreadGeometry) -> f64 {
 /// Photo captions: 7 pt, baseline this far under the slot's bottom edge.
 pub const PHOTO_CAPTION_SIZE_PT: f64 = 7.0;
 pub const PHOTO_CAPTION_DROP_MM: f64 = 3.4;
-
-/// Spread captions, the line that dates a whole double page.
-pub const SPREAD_CAPTION_SIZE_PT: f64 = 9.0;
 
 /// Free-text pages: 11 pt, fixed leading, lines as typed.
 pub const TEXT_SIZE_PT: f64 = 11.0;
@@ -1665,9 +1712,11 @@ pub struct PdfWriter {
     /// The refusal code of a face named by the album and not found, or
     /// `None`. Carried rather than logged: the screen has to say it.
     police_defaut: Option<&'static str>,
-    /// La face des titres de l'album (T-s1), copie de [`Album::police_titres`] :
+    /// La face des légendes de planche, copie de [`Album::police_planche`] :
     /// `dessiner` n'a pas l'album sous la main.
-    police_titres: Option<crate::model::Police>,
+    police_planche: Option<crate::model::Police>,
+    /// La face des légendes de photo, copie de [`Album::police_legendes`].
+    police_legendes: Option<crate::model::Police>,
     geom: SpreadGeometry,
     /// Les sources des cartes de l'album (le voyage, l'itinéraire des photos,
     /// l'accent), lues une fois et seulement pour ce qu'une carte demande : un
@@ -1867,7 +1916,8 @@ impl PdfWriter {
             font_ids: vec![font_id],
             ecrivain: Ecrivain::depuis(choix.face, Some(dir)),
             police_defaut: choix.defaut,
-            police_titres: album.police_titres.clone(),
+            police_planche: album.police_planche().cloned(),
+            police_legendes: album.police_legendes.clone(),
             geom: geometry(album),
             sources_cartes: crate::carte::Sources::de(album),
             cartes: Vec::new(),
@@ -1954,22 +2004,38 @@ impl PdfWriter {
         // face se résout ici, comme celle d'un bloc, pour que la scène la mesure
         // là où `dessiner` la posera. Le même ordre de résolution qu'au dessin.
         let titres = if spread.caption.as_deref().is_some_and(|c| !c.is_empty()) {
-            self.police_titres.clone()
+            self.police_planche.clone()
         } else {
             None
         };
         if let Some(p) = &titres {
             self.ecrivain.ressource(Some(p));
         }
+        // Et celle des légendes de photo, seulement si la planche en imprime :
+        // une face que rien n'utilise ne s'embarque pas.
+        let legendes = self.police_legendes.clone().filter(|_| {
+            spread.slots.iter().any(|s| {
+                [&s.caption, &s.mention]
+                    .into_iter()
+                    .flatten()
+                    .any(|t| !t.is_empty())
+            })
+        });
+        if let Some(p) = &legendes {
+            self.ecrivain.ressource(Some(p));
+        }
         let ecrivain = &self.ecrivain;
         let face_titres = ecrivain.face_propre(titres.as_ref());
         let mesure_titres = |s: &str, pt: f64| face_titres.map_or(0.0, |f| f.largeur_mm(s, pt));
-        crate::scene::Scene::of_avec_titres(
+        let face_legendes = ecrivain.face_propre(legendes.as_ref());
+        let mesure_legendes = |s: &str, pt: f64| face_legendes.map_or(0.0, |f| f.largeur_mm(s, pt));
+        crate::scene::Scene::of_avec_legendes(
             spread,
             &self.geom,
             &|s, pt| ecrivain.largeur_mm(s, pt),
             &|o| ecrivain.face_propre(o.police_texte()),
             face_titres.map(|_| &mesure_titres as &dyn Fn(&str, f64) -> f64),
+            face_legendes.map(|_| &mesure_legendes as &dyn Fn(&str, f64) -> f64),
         )
     }
 
@@ -2031,16 +2097,17 @@ impl PdfWriter {
                         content.push_str("Q\n");
                     }
                 }
-                // Photo captions: 7 pt under the slot's bottom edge,
-                // left-aligned on the slot. Printed as typed, never
+                // Photo captions: under the slot's bottom edge, left-aligned
+                // on the slot, in the captions' face when the album has one. Printed as typed, never
                 // truncated: the editor is the place that signals overflow.
                 Role::PhotoCaption {
                     text, at, size_pt, ..
                 } => {
+                    let face = self.ecrivain.ressource(self.police_legendes.as_ref());
                     text_op(
                         &mut content,
                         &mut self.ecrivain,
-                        1,
+                        face,
                         at.x,
                         at.y,
                         *size_pt,
@@ -2066,11 +2133,11 @@ impl PdfWriter {
                     }
                 }
                 Role::ChapterCaption { text, at, size_pt } => {
-                    // La face des titres (T-s1) ; absente, celle du livre.
+                    // [`Album::police_planche`] ; absente, celle du livre.
                     let face = if text.is_empty() {
                         1
                     } else {
-                        self.ecrivain.ressource(self.police_titres.as_ref())
+                        self.ecrivain.ressource(self.police_planche.as_ref())
                     };
                     text_op(
                         &mut content,
@@ -2478,6 +2545,7 @@ mod tests {
             margin: 14.0,
             gutter: 7.0,
             bleed: 3.0,
+            legendes: crate::model::TailleLegendes::Normale,
         };
         assert!(caption_height_of(None, &[], &g) > 0.0);
         let tout = [Rect {
@@ -2511,6 +2579,7 @@ mod tests {
             margin: 14.0,
             gutter: 7.0,
             bleed: 3.0,
+            legendes: crate::model::TailleLegendes::Normale,
         };
         let duo = crate::gabarit::spec("duo").unwrap();
 
@@ -4688,6 +4757,72 @@ mod tests {
         let (doc, flux) = ecrit_legende(&dir, None);
         assert_eq!(ressources_de_police(&doc), ["F1"]);
         assert_eq!(flux.matches("/F1 ").count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// La face et le corps des légendes : `/F2` pour la photo et la planche, au
+    /// corps choisi. La face des légendes passe devant celle des titres, et sa
+    /// disparition ne casse pas l'export.
+    #[test]
+    fn les_legendes_suivent_leur_face_et_leur_taille() {
+        use crate::model::{Police, TailleLegendes};
+        let dir = dossier_objets("legendes");
+        let nom = "objet-BooklibreTest-Regular.ttf";
+        std::fs::write(dir.join(nom), font::tests::face_latin1()).unwrap();
+        let police = |fichier: &str| Police {
+            fichier: fichier.into(),
+            postscript: "BooklibreTest-Regular".into(),
+            nom: "Booklibre Test Regular".into(),
+        };
+        let flux_de = |taille, legendes: Option<Police>, titres: Option<Police>| {
+            let mut album = Album::new("t", std::path::Path::new("."), Size { w: 210.0, h: 210.0 });
+            album.taille_legendes = taille;
+            album.police_legendes = legendes;
+            album.police_titres = titres;
+            let mut slot = crate::model::Slot::new("a.jpg".into(), [0.5, 0.5]);
+            slot.caption = Some("Calvi".into());
+            album.spreads.push(Spread {
+                template: "duo".into(),
+                slots: vec![slot],
+                caption: Some("Corse".into()),
+                ..Spread::vide()
+            });
+            let mut w = PdfWriter::new(&album, &dir);
+            let scene = w.scene_de(&album.spreads[0]);
+            let textes: Vec<_> = scene
+                .objects
+                .into_iter()
+                .filter(|o| !matches!(o.role, crate::scene::Role::Photo { .. }))
+                .collect();
+            let fonds = Fonds::planche(&album.spreads[0], &w.geom);
+            let (contenu, _) = w.dessiner(&textes, &[], &[], &fonds);
+            contenu
+        };
+        let avant = flux_de(TailleLegendes::Normale, None, None);
+        assert!(
+            avant.contains("/F1 7 Tf") && avant.contains("/F1 9 Tf"),
+            "{avant}"
+        );
+        let grand = flux_de(TailleLegendes::TresGrande, None, None);
+        assert!(
+            grand.contains("/F1 11 Tf") && grand.contains("/F1 13 Tf"),
+            "{grand}"
+        );
+        let face = flux_de(
+            TailleLegendes::Normale,
+            Some(police(nom)),
+            Some(police("objet-Autre.ttf")),
+        );
+        assert!(
+            face.contains("/F2 7 Tf") && face.contains("/F2 9 Tf"),
+            "{face}"
+        );
+        let perdue = flux_de(
+            TailleLegendes::Normale,
+            Some(police("objet-Disparue.ttf")),
+            None,
+        );
+        assert_eq!(perdue, avant);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

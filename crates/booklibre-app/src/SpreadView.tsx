@@ -50,14 +50,13 @@ import { captionSuggestion, detectedFocal, PoliceOfferte } from "./bridge";
 import { auRognage, SceneProxies } from "./SceneProxies";
 import { SignesAlerte } from "./SignesAlerte";
 import {
-  faceObjetManque,
-  familleObjet,
   fontLoaded,
   measureMm,
   pile,
   substituer,
   surLaFace,
   tourDeFace,
+  famillesLegendes,
 } from "./font";
 import { blocQuiTient, GROSSISSEMENT, legendeSousSaCase } from "./texte-ecran";
 
@@ -289,12 +288,7 @@ export function SpreadView({
       : spread;
   // Texts as the book prints them: a character the face cannot draw is a
   // « ? » here as in the PDF, in both renderers and in the proxies' names.
-  // La face des titres (T-s2) : celle de l'album tant que son fichier est là,
-  // la face du livre sinon, comme le PDF.
-  const titres = album.police_titres;
-  const familleTitres =
-    titres && !faceObjetManque(titres.fichier) ? familleObjet(titres) : undefined;
-  const pose = substituer(sceneOf(dessinee, geom, measureMm, familleTitres));
+  const pose = substituer(sceneOf(dessinee, geom, measureMm, ...famillesLegendes(album)));
   const scene = draft
     ? avecRecadrage(pose, draft.slot, draft.focal, draft.zoom)
     : pose;
@@ -344,7 +338,7 @@ export function SpreadView({
     const problems: string[] = [];
     for (const o of scene.objects) {
       if (o.role.role !== "photo_caption" && o.role.role !== "chapter_caption") continue;
-      if (legendeReduite(o.role)) {
+      if (legendeReduite(o.role, geom)) {
         problems.push(
           t("deborde.legende.reduite", { pt: Math.round(o.role.sizeMm / PT_MM) }),
         );
@@ -1101,7 +1095,7 @@ export function SpreadView({
             // past its case.
             case "photo_caption": {
               const cell = empriseDeCase.get(role.cell);
-              const reduite = legendeReduite(role);
+              const reduite = legendeReduite(role, geom);
               const over = reduite || (cell !== undefined && o.rect.w > cell.w);
               const corpsPx = Math.max(role.sizeMm * mm * GROSSISSEMENT, 9);
               const { lignePx } = legendeSousSaCase({
@@ -1119,6 +1113,7 @@ export function SpreadView({
                     top: `${lignePx}px`,
                     maxWidth: "none",
                     fontSize: `${corpsPx}px`,
+                    fontFamily: role.famille ? pile(role.famille) : undefined,
                     color: encreFond(role.at.x, ENCRE_LEGENDE),
                   }}
                   title={

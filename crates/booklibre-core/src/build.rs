@@ -56,6 +56,9 @@ pub struct BuildOptions {
     /// La face des titres et le nom du thème, reportés comme `police` : un
     /// champ que `BuildOptions` ne porte pas est détruit par la recomposition.
     pub police_titres: Option<model::Police>,
+    /// Le corps et la face des légendes, recopiés tels quels.
+    pub taille_legendes: model::TailleLegendes,
+    pub police_legendes: Option<model::Police>,
     pub theme: Option<String>,
     /// Le jour de la composition, celui que le colophon imprime (« composé
     /// le »). `None` est le cas ordinaire : l'horloge, ou
@@ -113,6 +116,8 @@ impl Default for BuildOptions {
             reglages: std::collections::BTreeMap::new(),
             police: None,
             police_titres: None,
+            taille_legendes: model::TailleLegendes::Normale,
+            police_legendes: None,
             theme: None,
             aujourdhui: None,
             langue: crate::langue::Langue::Fr,
@@ -898,6 +903,8 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         album.reglages = opts.reglages.clone();
         album.police = opts.police.clone();
         album.police_titres = opts.police_titres.clone();
+        album.taille_legendes = opts.taille_legendes;
+        album.police_legendes = opts.police_legendes.clone();
         album.theme = opts.theme.clone();
 
         let total_kept: usize = base.iter().map(|c| c.photos.len()).sum();
@@ -1895,6 +1902,7 @@ pub fn elaguer_polices_objet(dir: &Path, album: &model::Album) -> usize {
         )
         // Et la face des titres (T-s1), de la même grammaire.
         .chain(album.police_titres.iter().map(|p| p.fichier.as_str()))
+        .chain(album.police_legendes.iter().map(|p| p.fichier.as_str()))
         .collect();
     let Ok(entrees) = fs::read_dir(dir) else {
         return 0;
@@ -4667,7 +4675,10 @@ mod tests {
             dir.join("objet-Titres.ttf").exists(),
             "celle des titres reste"
         );
-        album.police_titres = None;
+        // Et celle des légendes.
+        album.police_legendes = album.police_titres.take();
+        assert_eq!(elaguer_polices_objet(&dir, &album), 0);
+        album.police_legendes = None;
         assert_eq!(elaguer_polices_objet(&dir, &album), 1);
         assert!(!dir.join("objet-Titres.ttf").exists());
         assert_eq!(elaguer_polices_objet(&dir.join("absent"), &album), 0);

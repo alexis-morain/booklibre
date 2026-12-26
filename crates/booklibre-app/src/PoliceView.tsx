@@ -16,8 +16,8 @@
 // La liste des polices vit dans `ListePolices.tsx`, partagée avec le popover
 // d'un bloc.
 
-import { useMemo } from "react";
-import { Album, Police } from "./album";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { Album, Police, TailleLegendes } from "./album";
 import { ApercuTheme } from "./ApercuTheme";
 import { changerDeTheme, themeDe, type Theme } from "./theme";
 import { NoteCarnet, ThemeChoix } from "./ThemeChoix";
@@ -26,6 +26,7 @@ import { Dialogue } from "./Dialogue";
 import { t } from "./i18n";
 import { ListePolices } from "./ListePolices";
 import { nomLisible } from "./police";
+import { StyleLegendes } from "./StyleLegendes";
 
 export function PoliceView({
   polices,
@@ -40,6 +41,9 @@ export function PoliceView({
   themes,
   onTheme,
   onRecomposer,
+  surLegendes = false,
+  onTailleLegendes,
+  onPoliceLegendes,
   onClose,
 }: {
   polices: PoliceOfferte[];
@@ -58,6 +62,10 @@ export function PoliceView({
   onTheme: (id: string | null) => void;
   /** Ouvrir Recomposer : le geste explicite qui donne le carnet d'un thème tout de suite. */
   onRecomposer: () => void;
+  /** Ouvert depuis les légendes : leur section vient sous les yeux. */
+  surLegendes?: boolean;
+  onTailleLegendes: (v: TailleLegendes | null) => void;
+  onPoliceLegendes: (p: Police | null) => void;
   onClose: () => void;
 }) {
   // Chaque choix, sur l'album lui-même : le résultat exact de `changerDeTheme`,
@@ -77,6 +85,11 @@ export function PoliceView({
     }
     return de;
   }, [album, themes]);
+
+  const legendes = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (surLegendes) legendes.current?.scrollIntoView({ block: "start" });
+  }, [surLegendes]);
 
   return (
     <Dialogue titre={t("bar.format")} onClose={onClose} className="bascule" panelClassName="bascule-panel">
@@ -148,6 +161,13 @@ export function PoliceView({
             onFiltre={onFiltre}
           />
         )}
+
+        <section ref={legendes} className="police-legendes" aria-labelledby="police-legendes">
+          <h3 id="police-legendes" className="police-legendes-titre">
+            {t("legendes.style")}
+          </h3>
+          <StyleLegendes album={album} onTaille={onTailleLegendes} onPolice={onPoliceLegendes} />
+        </section>
     </Dialogue>
   );
 }

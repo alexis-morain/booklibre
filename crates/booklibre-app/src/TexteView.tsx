@@ -15,7 +15,7 @@ import {
 import { spreadGeometry, textAnchor, type Album, type Rect } from "./album";
 import { policeAbsents, type Printer } from "./bridge";
 import { ApercuPremiere, ApercuQuatrieme } from "./CouvertureApercu";
-import { faceObjetManque, familleObjet, measureMm, pile, substituer } from "./font";
+import { faceObjetManque, familleObjet, famillesLegendes, measureMm, pile, substituer } from "./font";
 import { t } from "./i18n";
 import { Ecran } from "./IphoneView";
 import { couperAuMilieu } from "./retouche";
@@ -47,9 +47,12 @@ const familleDe = (p: Album["police_titres"]) =>
   p && !faceObjetManque(p.fichier) ? familleObjet(p) : undefined;
 
 export function faceDe(album: Album, profil: Printer | null): Face {
+  const [planche, legendes] = famillesLegendes(album);
   return {
     mesure: measureMm,
     titres: familleDe(album.police_titres),
+    planche,
+    legendes,
     quatrieme: familleDe(album.cover?.back_police),
     sur: profil?.safe_mm ?? 0,
   };
@@ -84,6 +87,7 @@ export function TexteView({
   profil,
   onAnnuler,
   onEcrire,
+  onStyle,
 }: {
   album: Album;
   /** L'album, pour que la frappe reprise soit la sienne. */
@@ -92,6 +96,8 @@ export function TexteView({
   profil: Printer | null;
   onAnnuler: () => void;
   onEcrire: (texte: string) => void;
+  /** La taille et la police des légendes ; la frappe attend son retour. */
+  onStyle?: () => void;
 }) {
   const depart = lireTexte(album, cible);
   const [texte, setTexte] = useState(() => relireBrouillon(cle, album, cible) ?? depart);
@@ -181,11 +187,15 @@ export function TexteView({
   const mention =
     cible.quoi === "legende" ? album.spreads[cible.planche]?.slots[cible.cell]?.mention : undefined;
   const famille =
-    cible.quoi === "titre" || cible.quoi === "chapitre"
+    cible.quoi === "titre"
       ? face.titres
-      : cible.quoi === "quatrieme"
-        ? face.quatrieme
-        : undefined;
+      : cible.quoi === "chapitre"
+        ? face.planche
+        : cible.quoi === "legende"
+          ? face.legendes
+          : cible.quoi === "quatrieme"
+            ? face.quatrieme
+            : undefined;
   const nom = t(`texte.${cible.quoi}`);
   const fenetre = useMemo(() => cadreDe(album, cible), [album, cible]);
 
@@ -211,13 +221,20 @@ export function TexteView({
         }
         bas={
           <>
-            <label className={`iphone-texte-ou${v.tient ? "" : " trop"}`} htmlFor="iphone-texte-champ">
-              {cible.quoi === "legende"
-                ? t("texte.legende.ou", { n: cible.cell + 1, planche: cible.planche + 1 })
-                : cible.quoi === "chapitre"
-                  ? t("texte.chapitre.ou", { planche: cible.planche + 1 })
-                  : t(`texte.${cible.quoi}.ou`)}
-            </label>
+            <div className="iphone-texte-tete">
+              <label className={`iphone-texte-ou${v.tient ? "" : " trop"}`} htmlFor="iphone-texte-champ">
+                {cible.quoi === "legende"
+                  ? t("texte.legende.ou", { n: cible.cell + 1, planche: cible.planche + 1 })
+                  : cible.quoi === "chapitre"
+                    ? t("texte.chapitre.ou", { planche: cible.planche + 1 })
+                    : t(`texte.${cible.quoi}.ou`)}
+              </label>
+              {onStyle && (
+                <button className="iphone-texte-style" onClick={onStyle}>
+                  {t("legendes.style.bouton")}
+                </button>
+              )}
+            </div>
             <textarea
               id="iphone-texte-champ"
               ref={champ}
@@ -299,7 +316,7 @@ export function TexteView({
                 cell={cible.quoi === "legende" ? cible.cell : undefined}
                 fenetre={fenetre}
                 largeur={largeur}
-                titres={face.titres}
+                face={face}
               />
             )
           }
@@ -362,7 +379,7 @@ export function ApercuPlanche({
   cell,
   fenetre,
   largeur,
-  titres,
+  face,
 }: {
   album: Album;
   planche: number;
@@ -370,14 +387,14 @@ export function ApercuPlanche({
   cell?: number;
   fenetre: Rect;
   largeur: number;
-  titres?: string;
+  face: Face;
 }) {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const geom = useMemo(() => spreadGeometry(album), [album]);
   const spread = album.spreads[planche];
   const scene = useMemo(
-    () => substituer(sceneOf(spread, geom, measureMm, titres)),
-    [spread, geom, titres],
+    () => substituer(sceneOf(spread, geom, measureMm, face.planche, face.legendes)),
+    [spread, geom, face.planche, face.legendes],
   );
   const r = cell === undefined ? null : emprises(album, planche, geom)[cell];
   const mm = largeur / fenetre.w;
@@ -394,6 +411,49 @@ export function ApercuPlanche({
           style={{ left: r.x * mm, top: r.y * mm, width: r.w * mm, height: r.h * mm }}
         />
       )}
+    </div>
+  );
+}
+
+/** La légende qu'on règle, de près et telle qu'elle s'imprimera, phrase en
+ *  cours comprise. Rien quand la planche n'en a pas. */
+export function ApercuLegende({
+  album,
+  cle,
+  cible,
+  profil,
+}: {
+  album: Album;
+  cle: string;
+  cible: Cible | null;
+  profil: Printer | null;
+}) {
+  const face = useMemo(() => faceDe(album, profil), [album, profil]);
+  const essai = useMemo(() => {
+    const brouillon = cible && relireBrouillon(cle, album, cible);
+    return brouillon ? ecrireTexte(album, cible, aEcrire(album, cible, brouillon, face)) : album;
+  }, [album, cle, cible, face]);
+  if (!cible || !("planche" in cible) || !lireTexte(essai, cible)) return null;
+  // De près, et à la même échelle pour les trois tailles : la différence se voit.
+  const g = spreadGeometry(essai);
+  const place = placeDe(essai, cible);
+  if (!place) return null;
+  const [w, h] = [Math.min(64, g.w), 22];
+  const dans = (v: number, max: number) => Math.max(0, Math.min(v, max));
+  const fenetre = { x: dans(place.x - 4, g.w - w), y: dans(place.y + 10 - h, g.h - h), w, h };
+  return (
+    <div className="iphone-apercu-legende">
+      <Contenir rapport={fenetre.w / fenetre.h}>
+        {(largeur) => (
+          <ApercuPlanche
+            album={essai}
+            planche={cible.planche}
+            fenetre={fenetre}
+            largeur={largeur}
+            face={face}
+          />
+        )}
+      </Contenir>
     </div>
   );
 }

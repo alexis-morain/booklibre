@@ -2503,6 +2503,7 @@ fn un_nom_de_police_ne_devient_pas_un_chemin() {
         ("police", "objet-x.ttf"),
         ("police_titres", "/etc/x.ttf"),
         ("police_titres", "album.json"),
+        ("police_legendes", "../objet-x.ttf"),
         ("back", "../../x.ttf"),
         ("objet", "../../x.ttf"),
     ] {

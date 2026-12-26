@@ -33,6 +33,7 @@ export function LegendesView({
   onMeteo,
   onChiffres,
   onOriginaux,
+  onStyle,
   onClose,
 }: {
   /** Le réglage de l'album, `null` pour rien. */
@@ -49,6 +50,8 @@ export function LegendesView({
   onChiffres?: (actif: boolean) => void;
   /** Les photos du voyage ont changé (P-s8) : l'album se relit. */
   onOriginaux?: () => Promise<void>;
+  /** Vers la taille et la police des légendes. */
+  onStyle?: () => void;
   onClose: () => void;
 }) {
   const contenu = reglage?.contenu ?? null;
@@ -118,6 +121,11 @@ export function LegendesView({
           </label>
           {onOriginaux && <Originaux onChange={onOriginaux} onAnnuler={() => void cancelBuild()} />}
         </>
+      )}
+      {onStyle && (
+        <button className="link" onClick={onStyle}>
+          {t("legendes.style.vers")}
+        </button>
       )}
       <p className="signaler-note" role="status">
         {enCours ? t("legendes.lecture") : t("legendes.note")}

@@ -243,6 +243,8 @@ pub fn read_album(racines: &Racines, album: &str) -> R {
         "theme": a.theme,
         "font": a.police.as_ref().map(|p| &p.nom),
         "title_font": a.police_titres.as_ref().map(|p| &p.nom),
+        "caption_size": a.taille_legendes,
+        "caption_font": a.police_legendes.as_ref().map(|p| &p.nom),
         "first_photo_date": premiere,
         "last_photo_date": derniere,
         "spreads": a.spreads.len(),

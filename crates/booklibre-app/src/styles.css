@@ -2278,6 +2278,28 @@ textarea {
   font-size: var(--fs-12);
 }
 
+.police-panne {
+  margin: 0 0 10px;
+  color: var(--error);
+}
+
+/* Les légendes, après la police du livre dont elles partent. */
+.police-legendes {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 60px;
+}
+.police-legendes-titre {
+  margin: 0 0 12px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-16, 16px);
+  font-weight: 600;
+}
+.police-legendes .prefs-langues {
+  margin-bottom: 6px;
+}
+
 .police-filtre {
   display: flex;
   align-items: baseline;
@@ -9309,6 +9331,45 @@ html.iphone {
 .iphone-texte-ou {
   color: var(--ink-muted);
   font-size: min(0.88rem, 24px);
+}
+.iphone-texte-tete {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.iphone-texte-style {
+  min-height: 44px;
+  color: var(--link);
+  font-size: min(1rem, 24px);
+  font-weight: 600;
+}
+/* Ce que le réglage change reste en vue pendant qu'on parcourt les polices. */
+.iphone-apercu-legende {
+  position: sticky;
+  top: 60px;
+  z-index: 1;
+  display: flex;
+  height: min(132px, 15vh);
+  margin: 0 calc(-1 * var(--marge-d)) 12px calc(-1 * var(--marge-g));
+  background: var(--wash);
+}
+/* Ce qui se touche ou se parcourt ne reste pas sous l'aperçu. */
+.iphone-feuille:has(.iphone-apercu-legende) {
+  scroll-padding-top: calc(72px + min(132px, 15vh));
+}
+.iphone-tailles {
+  margin-bottom: 8px;
+}
+.iphone-tailles .iphone-langue {
+  flex: 1 1 auto;
+  padding: 8px 10px;
+}
+.iphone-feuille .theme-titre {
+  margin: 16px 0 8px;
+  font-size: 1rem;
 }
 .iphone-texte textarea {
   box-sizing: border-box;

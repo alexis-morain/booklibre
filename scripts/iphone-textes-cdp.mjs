@@ -104,6 +104,37 @@ try {
     juge(nom("« Plus » mène à la légende"), (await lire(`${champ}?.value ?? null`)) === tenu);
     await toucher(bouton(mot("Annuler", "Cancel")));
 
+    // ---- la taille et la police de toutes les légendes ---------------------
+    // La phrase commencée attend le retour, et se voit dans l'aperçu.
+    const style = bouton(mot("Taille et police", "Size and font"));
+    const taille = (fr, an) => `[...document.querySelectorAll("[role=dialog] [role=radio]")].find(b=>b.textContent===${JSON.stringify(mot(fr, an))})`;
+    await toucher(ligne(mot("Légende", "Caption")));
+    await clavier(h);
+    await ecrire("Phrase en attente");
+    await mesurer(nom("05b bouton style"));
+    await clavier(0);
+    await toucher(style);
+    await jusqua(`!!${q(".iphone-apercu-legende canvas")}`, "l'aperçu de la légende");
+    juge(nom("la taille du livre est cochée"), await lire(`${taille("Normale", "Normal")}.getAttribute("aria-checked")==="true"`));
+    await mesurer(nom("05c style normale"));
+    for (const [id, fr, an] of [["grande", "Grande", "Large"], ["tres_grande", "Très grande", "Extra large"]]) {
+      await toucher(taille(fr, an));
+      juge(nom(`${id} s'écrit`), await attendreEcrit((a) => a.taille_legendes === id), relire().taille_legendes);
+      juge(nom(`${id} est cochée`), await lire(`${taille(fr, an)}.getAttribute("aria-checked")==="true"`));
+      await mesurer(nom(`05d style ${id}`));
+    }
+    await toucher(`document.querySelector("[role=dialog] .raccourcis-head button")`);
+    juge(nom("la phrase commencée est revenue"), (await lire(`${champ}?.value ?? null`)) === "Phrase en attente", await lire(`${champ}?.value ?? null`));
+    await toucher(bouton(mot("Annuler", "Cancel")));
+    await mesurer(nom("05e planche tres grande"));
+    // Deux pas : un par taille, et la clé s'en va avec le premier.
+    const defaire = q(`.iphone-nav button[aria-label^="${mot("Annuler", "Undo")} :"], .iphone-nav button[aria-label^="${mot("Annuler", "Undo")}:"]`);
+    await toucher(defaire);
+    juge(nom("annuler rend la taille d'avant"), await attendreEcrit((a) => a.taille_legendes === "grande"), relire().taille_legendes);
+    await toucher(defaire);
+    juge(nom("annuler encore rend le livre normal"), await attendreEcrit((a) => !("taille_legendes" in a)), relire().taille_legendes);
+    if (!(await lire(`!!${ligne(mot("Légende", "Caption"))}`))) await toucher(`document.querySelectorAll(".iphone-retouche-case")[${n}]`);
+
     if (!cas) {
       // ---- légende vidée : plus de champ dans le fichier --------------------
       await toucher(ligne("Légende"));

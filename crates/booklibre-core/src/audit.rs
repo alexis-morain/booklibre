@@ -272,11 +272,14 @@ pub fn audit(dir: &Path) -> Result<AuditReport> {
     };
     // La face des titres, résolue comme celle d'un bloc : absente du dossier,
     // les titres sortent dans la face du livre et se comptent là.
-    let titres = album
-        .police_titres
-        .as_ref()
-        .map(|p| crate::font::face_objet(dir, p))
-        .filter(|c| c.defaut.is_none());
+    // Celles des légendes de même.
+    let propre = |p: Option<&crate::model::Police>| {
+        p.map(|p| crate::font::face_objet(dir, p))
+            .filter(|c| c.defaut.is_none())
+    };
+    let titres = propre(album.police_titres.as_ref());
+    let planche = propre(album.police_planche());
+    let legendes = propre(album.police_legendes.as_ref());
     let compteurs = compteurs_avec_titres(
         &album,
         &infos,
@@ -284,7 +287,11 @@ pub fn audit(dir: &Path) -> Result<AuditReport> {
         &mesure,
         &absents,
         &face_objet,
-        titres.as_ref().map(|c| &*c.face),
+        &FacesTitres {
+            titres: titres.as_ref().map(|c| &*c.face),
+            planche: planche.as_ref().map(|c| &*c.face),
+            legendes: legendes.as_ref().map(|c| &*c.face),
+        },
     );
     let ok = compteurs.all().iter().all(|c| c.passes());
 
@@ -504,12 +511,28 @@ pub(crate) fn compteurs_avec_face<'f>(
     absents: &dyn Fn(&str) -> Vec<char>,
     face_objet: &dyn Fn(&crate::model::Objet) -> Option<&'f crate::font::Embarquee>,
 ) -> Counters {
-    compteurs_avec_titres(album, infos, g, mesure, absents, face_objet, None)
+    compteurs_avec_titres(
+        album,
+        infos,
+        g,
+        mesure,
+        absents,
+        face_objet,
+        &FacesTitres::default(),
+    )
 }
 
-/// [`compteurs_avec_face`] plus la face des titres (T-s2) : le titre de
-/// couverture et ceux de chapitre se dessinent dans `album.police_titres`, donc
-/// c'est elle qui dit quel glyphe leur manque, et elle qui mesure leur encre.
+/// Les faces propres du titre de couverture, de la légende d'une planche
+/// ([`Album::police_planche`]) et de celles des photos. `None` : celle du livre.
+#[derive(Default)]
+pub(crate) struct FacesTitres<'a> {
+    titres: Option<&'a crate::font::Embarquee>,
+    planche: Option<&'a crate::font::Embarquee>,
+    legendes: Option<&'a crate::font::Embarquee>,
+}
+
+/// [`compteurs_avec_face`] plus les faces des titres et des légendes : c'est la
+/// face d'un texte qui dit quel glyphe lui manque, et elle qui mesure son encre.
 /// `None` : la face du livre, et les compteurs sont ceux d'avant.
 pub(crate) fn compteurs_avec_titres<'f>(
     album: &Album,
@@ -518,11 +541,16 @@ pub(crate) fn compteurs_avec_titres<'f>(
     mesure: &dyn Fn(&str, f64) -> f64,
     absents: &dyn Fn(&str) -> Vec<char>,
     face_objet: &dyn Fn(&crate::model::Objet) -> Option<&'f crate::font::Embarquee>,
-    face_titres: Option<&crate::font::Embarquee>,
+    faces: &FacesTitres,
 ) -> Counters {
-    let mesure_titres = |s: &str, pt: f64| face_titres.map_or(0.0, |f| f.largeur_mm(s, pt));
-    let mesure_titres: Option<&dyn Fn(&str, f64) -> f64> =
-        face_titres.map(|_| &mesure_titres as &dyn Fn(&str, f64) -> f64);
+    let mesure_planche = |s: &str, pt: f64| faces.planche.map_or(0.0, |f| f.largeur_mm(s, pt));
+    let mesure_planche = faces
+        .planche
+        .map(|_| &mesure_planche as &dyn Fn(&str, f64) -> f64);
+    let mesure_legendes = |s: &str, pt: f64| faces.legendes.map_or(0.0, |f| f.largeur_mm(s, pt));
+    let mesure_legendes = faces
+        .legendes
+        .map(|_| &mesure_legendes as &dyn Fn(&str, f64) -> f64);
     // The cells the linter judges are the objects the emitter draws: one
     // derivation for both, so a counter can never grade a rectangle the PDF
     // does not contain. The scenes are kept rather than thrown away, the
@@ -531,7 +559,16 @@ pub(crate) fn compteurs_avec_titres<'f>(
     let scenes: Vec<crate::scene::Scene> = album
         .spreads
         .iter()
-        .map(|s| crate::scene::Scene::of_avec_titres(s, g, mesure, face_objet, mesure_titres))
+        .map(|s| {
+            crate::scene::Scene::of_avec_legendes(
+                s,
+                g,
+                mesure,
+                face_objet,
+                mesure_planche,
+                mesure_legendes,
+            )
+        })
         .collect();
     let rects_of: Vec<Vec<pdf::Rect>> = scenes
         .iter()
@@ -891,7 +928,7 @@ pub(crate) fn compteurs_avec_titres<'f>(
             });
         };
     if let Some(cover) = &album.cover {
-        signale(0, "titre de couverture", &cover.title, face_titres);
+        signale(0, "titre de couverture", &cover.title, faces.titres);
         signale(0, "sous-titre de couverture", &cover.subtitle, None);
         // La quatrième peut avoir sa face (1.2-d), demandée à la même porte
         // que celle d'un bloc : par un bloc qui la porterait.
@@ -913,7 +950,7 @@ pub(crate) fn compteurs_avec_titres<'f>(
         let propre = porteur.as_ref().and_then(face_objet);
         signale(0, "quatrième de couverture", &cover.back_text, propre);
     } else {
-        signale(0, "titre de couverture", &album.title, face_titres);
+        signale(0, "titre de couverture", &album.title, faces.titres);
     }
     for (si, scene) in scenes.iter().enumerate() {
         for objet in &scene.objects {
@@ -922,10 +959,10 @@ pub(crate) fn compteurs_avec_titres<'f>(
                     si + 1,
                     &format!("légende de la case {}", cell + 1),
                     text,
-                    None,
+                    faces.legendes,
                 ),
                 crate::scene::Role::ChapterCaption { text, .. } => {
-                    signale(si + 1, "titre de chapitre", text, face_titres)
+                    signale(si + 1, "titre de chapitre", text, faces.planche)
                 }
                 crate::scene::Role::Text { lines, .. } => {
                     let tout: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
