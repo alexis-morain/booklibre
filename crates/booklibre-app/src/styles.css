@@ -4744,6 +4744,29 @@ button.envoi-defaut-ou:focus-visible {
   line-height: var(--lh-ui);
 }
 
+/* Le même avertissement sur plusieurs planches : un numéro par planche. */
+.envoi-defaut-sauts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-left: -6px;
+}
+
+.envoi-defaut-saut {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 6px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.envoi-defaut-saut:hover,
+.envoi-defaut-saut:focus-visible {
+  color: var(--ink);
+}
+
 .envoi-defaut-geste:empty {
   display: none;
 }

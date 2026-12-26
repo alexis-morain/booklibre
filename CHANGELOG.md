@@ -119,6 +119,10 @@ sur la page des releases.
 
 ### Fixed
 
+- The check before export no longer repeats the same warning once per spread. With a theme that
+  prints the date and place under each photo, "a caption sits close to the trim" filled the screen;
+  warnings that call for the same fix now share a line listing their spreads, each number a link,
+  and "Details" keeps the measure of each spread.
 - After replacing a trip's thumbnails, the import summary no longer says "N photos too small
   are left in the reserve" for photos that now have their original: it counts the ones still
   too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
