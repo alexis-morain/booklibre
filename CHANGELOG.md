@@ -119,6 +119,8 @@ sur la page des releases.
 
 ### Fixed
 
+- A very long chapter name no longer runs over the album title in the top bar: the chapter is cut
+  short first, and the current spread stays readable.
 - The check before export no longer repeats the same warning once per spread. With a theme that
   prints the date and place under each photo, "a caption sits close to the trim" filled the screen;
   warnings that call for the same fix now share a line listing their spreads, each number a link,

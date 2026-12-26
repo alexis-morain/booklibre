@@ -6169,6 +6169,8 @@ button.envoi-defaut-ou:focus-visible {
   white-space: nowrap;
 }
 
+/* Le nom du chapitre est de longueur libre : il rogne d'abord, puis le titre
+   avec sa boîte ; la planche courante garde sa place. */
 .bar-fil h1 {
   margin: 0;
   min-width: 0;
@@ -6180,9 +6182,14 @@ button.envoi-defaut-ou:focus-visible {
 
 .bar-crumb {
   display: inline-flex;
+  flex-shrink: 1000;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.bar-crumb:last-child {
+  flex: none;
 }
 
 .bar-crumb > :last-child {
@@ -6234,12 +6241,14 @@ button.envoi-defaut-ou:focus-visible {
    with what is typed (the hidden copy sizes the grid cell). */
 .bar-titre-boite {
   display: inline-grid;
-  max-width: 26ch;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: min(26ch, 100%);
 }
 
 .bar-titre-boite::after {
   content: attr(data-valeur) " ";
   grid-area: 1 / 1;
+  overflow: hidden;
   visibility: hidden;
   white-space: pre;
   padding: 2px 6px;
