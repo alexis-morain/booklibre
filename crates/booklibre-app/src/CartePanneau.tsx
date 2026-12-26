@@ -12,6 +12,7 @@
 // que le déplacer pendant un geste, puis demande le vrai.
 
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Album, Objet } from "./album";
 import { carteInfos } from "./bridge";
 import {
@@ -31,6 +32,7 @@ import {
   TAILLE_MIN_MM,
 } from "./carte";
 import { normaliserReglages } from "./edits";
+import { fileDeReglages } from "./file-reglages";
 import { t } from "./i18n";
 import { attributD } from "./ornement";
 
@@ -76,8 +78,9 @@ export function CartePanneau({
   objet: ObjetCarte;
   /** Change quand les dessins des cartes ont été rechargés. */
   version: number;
-  /** Un pas d'annulation ; `rapport` est celui du dessin avec ces réglages. */
-  onReglages: (r: ReglagesCarte, rapport: number | undefined) => void;
+  /** Un pas d'annulation, sur cette carte-là : le moteur a répondu entre-temps
+   *  et son rang a pu changer. `rapport` est celui du dessin réglé. */
+  onReglages: (carte: Objet, r: ReglagesCarte, rapport: number | undefined) => void;
 }) {
   const source = sourceDe(objet);
   const reglages = normaliserReglages(objet.reglages);
@@ -98,12 +101,18 @@ export function CartePanneau({
   }, [cle, album.spreads]);
 
   /** Écrire des réglages : le moteur donne d'abord le rapport du dessin qu'ils
-   *  font (un lieu masqué peut le changer), puis un seul pas. */
-  const regler = async (patch: Partial<ReglagesCarte>) => {
-    const suite = normaliserReglages({ ...reglages, ...patch });
-    const i = await carteInfos(album, { ...source, reglages: suite, largeur_mm: objet.w });
-    onReglages(suite, i?.rapport);
-  };
+   *  font (un lieu masqué peut le changer), puis un seul pas, chacun son tour. */
+  const actuel = useRef({ album, objet, onReglages });
+  actuel.current = { album, objet, onReglages };
+  const [regler] = useState(() =>
+    fileDeReglages<ObjetCarte>({
+      lire: () => actuel.current.objet,
+      rapport: async (o, r) =>
+        (await carteInfos(actuel.current.album, { ...sourceDe(o), reglages: r, largeur_mm: o.w }))?.rapport,
+      // Rendu tout de suite : le réglage suivant de la file lit la carte écrite.
+      ecrire: (o, r, rapport) => flushSync(() => actuel.current.onReglages(o, r, rapport)),
+    }),
+  );
 
   const ids = useId();
   const palette: Palette = reglages.palette ?? "papier";
@@ -134,7 +143,12 @@ export function CartePanneau({
         version={version}
         cadrage={reglages.cadrage ?? infos?.cadrage}
         manuel={reglages.cadrage != null}
-        onCadrage={(c) => regler({ cadrage: c })}
+        onCadrage={(f) =>
+          regler((r) => {
+            const c = r.cadrage ?? infos?.cadrage;
+            return { cadrage: f && c ? f(c) : undefined };
+          })
+        }
       />
 
       <fieldset className="carte-champ">
@@ -152,13 +166,13 @@ export function CartePanneau({
                 className={"carte-palette" + (actif ? " actif" : "")}
                 title={t(`carte.palette.${p}`)}
                 aria-label={t(`carte.palette.${p}`)}
-                onClick={() => !actif && regler({ palette: p })}
+                onClick={() => !actif && regler(() => ({ palette: p }))}
                 onKeyDown={(e) => {
                   const pas = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
                   if (!pas) return;
                   e.preventDefault();
                   const k = (PALETTES.indexOf(p) + pas + PALETTES.length) % PALETTES.length;
-                  regler({ palette: PALETTES[k] });
+                  regler(() => ({ palette: PALETTES[k] }));
                   const voisin = e.currentTarget.parentElement?.children[k] as HTMLElement | undefined;
                   voisin?.focus();
                 }}
@@ -185,7 +199,7 @@ export function CartePanneau({
                 type="radio"
                 name={`${ids}-forme`}
                 checked={f === forme}
-                onChange={() => regler({ forme: f })}
+                onChange={() => regler(() => ({ forme: f }))}
               />
               {t(`carte.forme.${f}`)}
             </label>
@@ -193,18 +207,18 @@ export function CartePanneau({
         </div>
         <Taille
           valeur={reglages.taille_mm ?? TAILLE_DEFAUT_MM}
-          onCommit={(v) => regler({ taille_mm: v })}
+          onCommit={(v) => regler(() => ({ taille_mm: v }))}
         />
         <div className="carte-couleur">
           <Couleur
             valeur={reglages.couleur_epingle ?? infos?.nuanciers.find((x) => x.palette === palette)?.epingle ?? "#1a1a1a"}
-            onCommit={(c) => regler({ couleur_epingle: c })}
+            onCommit={(c) => regler(() => ({ couleur_epingle: c }))}
           />
           <button
             type="button"
             className="link"
             disabled={reglages.couleur_epingle == null}
-            onClick={() => regler({ couleur_epingle: undefined })}
+            onClick={() => regler(() => ({ couleur_epingle: undefined }))}
           >
             {t("carte.couleur.palette")}
           </button>
@@ -213,11 +227,17 @@ export function CartePanneau({
 
       <div className="carte-bascules">
         <label className="carte-bascule">
-          <input type="checkbox" checked={noms} onChange={(e) => regler({ noms: e.target.checked })} />
+          <input type="checkbox" checked={noms} onChange={(e) => {
+              const oui = e.target.checked;
+              regler(() => ({ noms: oui }));
+            }} />
           {t("carte.noms")}
         </label>
         <label className="carte-bascule">
-          <input type="checkbox" checked={relie} onChange={(e) => regler({ relier: e.target.checked })} />
+          <input type="checkbox" checked={relie} onChange={(e) => {
+              const oui = e.target.checked;
+              regler(() => ({ relier: oui }));
+            }} />
           {t("carte.relier")}
         </label>
       </div>
@@ -231,17 +251,17 @@ export function CartePanneau({
                 key={l.id}
                 lieu={l}
                 onMasque={(masque) =>
-                  regler({
-                    lieux: { ...reglages.lieux, [l.id]: { ...reglages.lieux?.[l.id], masque } },
-                  })
+                  regler((r) => ({
+                    lieux: { ...r.lieux, [l.id]: { ...r.lieux?.[l.id], masque } },
+                  }))
                 }
                 onNom={(nom) =>
-                  regler({
+                  regler((r) => ({
                     lieux: {
-                      ...reglages.lieux,
-                      [l.id]: { ...reglages.lieux?.[l.id], nom: nom.trim() === "" ? undefined : nom },
+                      ...r.lieux,
+                      [l.id]: { ...r.lieux?.[l.id], nom: nom.trim() === "" ? undefined : nom },
                     },
-                  })
+                  }))
                 }
               />
             ))}
@@ -303,9 +323,14 @@ function Couleur({ valeur, onCommit }: { valeur: string; onCommit: (c: string) =
     el.addEventListener("change", surChange);
     return () => el.removeEventListener("change", surChange);
   }, []);
+  // La couleur de la palette arrive après le premier rendu : elle se pose dans
+  // le champ en place. Le recréer lui retirerait son écouteur.
+  useEffect(() => {
+    if (ref.current) ref.current.value = valeur;
+  }, [valeur]);
   return (
     <label className="carte-bascule">
-      <input ref={ref} type="color" defaultValue={valeur} key={valeur} aria-label={t("carte.couleur")} />
+      <input ref={ref} type="color" defaultValue={valeur} aria-label={t("carte.couleur")} />
       {t("carte.couleur")}
     </label>
   );
@@ -373,7 +398,8 @@ function Cadreur({
   version: number;
   cadrage: Cadrage | undefined;
   manuel: boolean;
-  onCadrage: (c: Cadrage | undefined) => void;
+  /** Ce que le geste fait du cadrage du moment ; `undefined` rend l'automatique. */
+  onCadrage: (f: ((c: Cadrage) => Cadrage) | undefined) => void;
 }) {
   void version;
   const dessin = carteDe(objet, objet.w);
@@ -391,11 +417,17 @@ function Cadreur({
   }
   const [, , vw, vh] = dessin.viewbox;
   /** Kilomètres par millimètre du dessin. */
-  const kmParMm = cadrage ? (2 * cadrage.demi_km) / Math.max(vw, vh) : 0;
+  const kmParMm = (c: Cadrage) => (2 * c.demi_km) / Math.max(vw, vh);
   /** Millimètres du dessin par pixel de l'aperçu. */
   const mmParPx = () => vw / (boite.current?.clientWidth || 1);
 
-  const finir = (c: Cadrage) => onCadrage(c);
+  const deplace = (dx: number, dy: number) => (c: Cadrage) => cadrageDeplace(c, dx, dy, kmParMm(c));
+  /** Un geste en butée ne change rien : le dessin ne viendra pas effacer
+   *  l'aperçu, il faut le faire ici. */
+  const finir = (f: (c: Cadrage) => Cadrage) => {
+    if (cadrage && JSON.stringify(f(cadrage)) === JSON.stringify(cadrage)) setGeste(null);
+    onCadrage(f);
+  };
 
   return (
     <div className="carte-cadrage">
@@ -429,7 +461,7 @@ function Cadreur({
             setGeste(null);
             return;
           }
-          finir(cadrageDeplace(cadrage, dx, dy, kmParMm));
+          finir(deplace(dx, dy));
         }}
         onPointerCancel={() => {
           depart.current = null;
@@ -441,13 +473,13 @@ function Cadreur({
           if (molette.current) window.clearTimeout(molette.current.minuterie);
           const minuterie = window.setTimeout(() => {
             molette.current = null;
-            finir(cadrageZoome(cadrage, facteur));
+            finir((c) => cadrageZoome(c, facteur));
           }, 260);
           molette.current = { facteur, minuterie };
           setGeste({ dx: 0, dy: 0, echelle: 1 / facteur });
         }}
         onKeyDown={(e) => {
-          if (!cadrage) return;
+          if (!cadrage || e.metaKey || e.ctrlKey || e.altKey) return;
           const pas = Math.max(vw, vh) / 10;
           const deplacer: Record<string, [number, number]> = {
             ArrowLeft: [pas, 0],
@@ -455,17 +487,19 @@ function Cadreur({
             ArrowUp: [0, pas],
             ArrowDown: [0, -pas],
           };
-          if (deplacer[e.key]) {
-            e.preventDefault();
-            const [dx, dy] = deplacer[e.key];
-            finir(cadrageDeplace(cadrage, dx, dy, kmParMm));
-          } else if (e.key === "+" || e.key === "=") {
-            e.preventDefault();
-            finir(cadrageZoome(cadrage, 0.8));
-          } else if (e.key === "-") {
-            e.preventDefault();
-            finir(cadrageZoome(cadrage, 1.25));
-          }
+          const f = deplacer[e.key]
+            ? deplace(...deplacer[e.key])
+            : e.key === "+" || e.key === "="
+              ? (c: Cadrage) => cadrageZoome(c, 0.8)
+              : e.key === "-"
+                ? (c: Cadrage) => cadrageZoome(c, 1.25)
+                : null;
+          if (!f) return;
+          // La touche s'arrête ici : à la fenêtre, une flèche pousse aussi
+          // l'objet choisi, donc la carte entière.
+          e.preventDefault();
+          e.stopPropagation();
+          finir(f);
         }}
       >
         <svg viewBox={attributViewBox(dessin)} preserveAspectRatio="none" aria-hidden="true">

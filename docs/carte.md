@@ -193,7 +193,8 @@ planche, rien ne traverse le pli), `edition::poser_carte` choisit la page comme 
 `edition::set_carte(album, at, index, reglages, rapport?)` / `setCarte` écrit des réglages **normalisés**
 (`ReglagesCarte::normalise` = `normaliserReglages` : un lieu sans réglage et un nom fait de blancs
 s'élaguent) et, quand le rapport du dessin change (un lieu masqué), garde **le centre et la surface** de
-la boîte ; mêmes réglages et même rapport : l'album inchangé. Refus `not_a_map` (`PasUneCarte`),
+la boîte, puis la ramène dans sa page (`tenir_dans_sa_page` : la boîte de contenu, ou la place déjà prise
+au-delà) pour qu'elle ne traverse jamais le pli ; mêmes réglages et même rapport : l'album inchangé. Refus `not_a_map` (`PasUneCarte`),
 `invalid_ratio`. **Le rapport vient du moteur**, jamais du geste : `carte::infos_de_l_album(album,
 source, reglages, largeur_mm) -> InfosCarte` (raison du vide sous le code du prévol, rapport, cadrage
 dessiné, `relie_par_defaut`, lieux avec identifiant, nom GeoNames, nom donné, photos et masque, nuanciers

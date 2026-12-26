@@ -936,11 +936,42 @@ const memeJson = (a: unknown, b: unknown): boolean => {
 };
 
 /**
+ * Une boîte qui vient de changer de forme, ramenée dans la boîte de contenu de
+ * sa page, ou dans la place qu'elle prenait déjà au-delà (`avant` : une carte
+ * tirée à la main dans la marge y reste). Trop grande, elle rétrécit autour de
+ * son centre ; puis elle se translate. Tournée, c'est son emprise qui compte.
+ * Miroir d'`edition::tenir_dans_sa_page`.
+ */
+function tenirDansSaPage(r: Rect, avant: Rect, angle: number, page: Rect): Rect {
+  const a = emprise(avant, angle, 0);
+  const x0 = Math.min(page.x, a.x);
+  const y0 = Math.min(page.y, a.y);
+  const x1 = Math.max(page.x + page.w, a.x + a.w);
+  const y1 = Math.max(page.y + page.h, a.y + a.h);
+  let { x, y, w, h } = r;
+  let e = emprise({ x, y, w, h }, angle, 0);
+  const k = Math.min(1, (x1 - x0) / e.w, (y1 - y0) / e.h);
+  if (k < 1) {
+    x += (w * (1 - k)) / 2;
+    y += (h * (1 - k)) / 2;
+    w *= k;
+    h *= k;
+    e = emprise({ x, y, w, h }, angle, 0);
+  }
+  if (e.x + e.w > x1) x -= e.x + e.w - x1;
+  else if (e.x < x0) x += x0 - e.x;
+  if (e.y + e.h > y1) y -= e.y + e.h - y1;
+  else if (e.y < y0) y += y0 - e.y;
+  return { x, y, w, h };
+}
+
+/**
  * Les réglages d'une carte (C-s4), normalisés. Quand le dessin change de forme
  * (un lieu masqué déplace le cadrage automatique), `rapport` est le nouveau :
- * la boîte le prend **autour du même centre et à la même surface**, pour que
- * des réglages successifs ne la rétrécissent jamais. Les mêmes réglages et le
- * même rapport : l'album est rendu tel quel. Miroir de `edition::set_carte`.
+ * la boîte le prend **autour du même centre et à la même surface**, puis rentre
+ * dans sa page si elle en sort ({@link tenirDansSaPage}) : elle ne traverse
+ * jamais le pli. Les mêmes réglages et le même rapport : l'album est rendu tel
+ * quel. Miroir de `edition::set_carte`.
  */
 export function setCarte(
   album: Album,
@@ -965,12 +996,25 @@ export function setCarte(
     suite.h = Math.sqrt(aire / rapport);
     suite.x = cx - suite.w / 2;
     suite.y = cy - suite.h / 2;
+    const { page } = gardesDePose(album, spread, coteDe(o, spreadGeometry(album)) === 1);
+    Object.assign(suite, tenirDansSaPage(suite, o, o.angle ?? 0, page));
   }
   const memeBoite = suite.x === o.x && suite.y === o.y && suite.w === o.w && suite.h === o.h;
   if (memeBoite && memeJson(vueSerde(o.reglages), net)) return album;
   const objets = spread.objets!.slice();
   objets[index] = suite;
   return withSpread(album, at, touched({ ...spread, objets }));
+}
+
+/** Les réglages d'une carte **retrouvée par elle-même** : le moteur a répondu
+ *  entre-temps, et son rang sur la planche a pu changer. Retirée depuis, rien
+ *  ne bouge. */
+export function setCarteDe(album: Album, carte: Objet, reglages: ReglagesCarte, rapport?: number): Album {
+  for (let at = 0; at < album.spreads.length; at++) {
+    const k = album.spreads[at].objets?.indexOf(carte) ?? -1;
+    if (k >= 0) return setCarte(album, at, k, reglages, rapport);
+  }
+  return album;
 }
 
 /** Remplacer un objet libre, boîte et angle compris. Le seul chemin par lequel

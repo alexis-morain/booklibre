@@ -262,12 +262,51 @@ pub fn add_carte(
     ))
 }
 
+/// `tenirDansSaPage` : une boîte qui vient de changer de forme, ramenée dans la
+/// boîte de contenu de sa page, ou dans la place qu'elle prenait déjà au-delà
+/// (`avant` : une carte tirée à la main dans la marge y reste). Trop grande, elle
+/// rétrécit autour de son centre ; puis elle se translate. Tournée, c'est son
+/// emprise qui compte.
+fn tenir_dans_sa_page(r: &Rect, avant: &Rect, angle: f64, page: &Rect) -> Rect {
+    let a = scene::emprise(avant, angle, 0.0);
+    let (x0, y0) = (page.x.min(a.x), page.y.min(a.y));
+    let x1 = (page.x + page.w).max(a.x + a.w);
+    let y1 = (page.y + page.h).max(a.y + a.h);
+    let mut b = Rect {
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+    };
+    let mut e = scene::emprise(&b, angle, 0.0);
+    let k = 1.0_f64.min((x1 - x0) / e.w).min((y1 - y0) / e.h);
+    if k < 1.0 {
+        b.x += (b.w * (1.0 - k)) / 2.0;
+        b.y += (b.h * (1.0 - k)) / 2.0;
+        b.w *= k;
+        b.h *= k;
+        e = scene::emprise(&b, angle, 0.0);
+    }
+    if e.x + e.w > x1 {
+        b.x -= e.x + e.w - x1;
+    } else if e.x < x0 {
+        b.x += x0 - e.x;
+    }
+    if e.y + e.h > y1 {
+        b.y -= e.y + e.h - y1;
+    } else if e.y < y0 {
+        b.y += y0 - e.y;
+    }
+    b
+}
+
 /// `setCarte` : les réglages d'une carte (C-s4), normalisés
 /// ([`crate::carte::ReglagesCarte::normalise`]). Quand le dessin change de forme
 /// (un lieu masqué déplace le cadrage automatique), `rapport` est le nouveau :
-/// la boîte le prend **autour du même centre et à la même surface**, pour que
-/// des réglages successifs ne la rétrécissent jamais. Les mêmes réglages et le
-/// même rapport : l'album est rendu tel quel.
+/// la boîte le prend **autour du même centre et à la même surface**, puis rentre
+/// dans sa page si elle en sort ([`tenir_dans_sa_page`]) : elle ne traverse
+/// jamais le pli. Les mêmes réglages et le même rapport : l'album est rendu tel
+/// quel.
 pub fn set_carte(
     album: &Album,
     at: usize,
@@ -298,6 +337,11 @@ pub fn set_carte(
             suite.h = (aire / r).sqrt();
             suite.x = cx - suite.w / 2.0;
             suite.y = cy - suite.h / 2.0;
+            let g = pdf::geometry(album);
+            let droite = scene::cote_de(&rect_de(o), &g) == Cote::Droite;
+            let page = gardes_de_pose(album, at, droite)?.page;
+            let tenue = tenir_dans_sa_page(&rect_de(&suite), &rect_de(o), o.angle, &page);
+            (suite.x, suite.y, suite.w, suite.h) = (tenue.x, tenue.y, tenue.w, tenue.h);
         }
     }
     if suite == *o {

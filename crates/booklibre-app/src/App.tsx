@@ -137,7 +137,7 @@ import {
   addOrnement,
   addSticker,
   addCarte,
-  setCarte,
+  setCarteDe,
   addPhoto,
   setSpreadCaption,
   setSpreadText,
@@ -961,6 +961,10 @@ export default function App() {
   // un pas d'historique chacun (« IA : … »), annulables par ⌘Z.
   const dossierRef = useRef<string | null>(null);
   dossierRef.current = opened?.dir ?? null;
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  /** Une carte attend le moteur avant de se poser : un second clic ne compte pas. */
+  const carteEnRoute = useRef(false);
   const iaActive = usePontIA({
     setHist,
     courante: () => histRef.current,
@@ -3273,8 +3277,11 @@ export default function App() {
   const poser = (
     edit: (album: Album, page: Rect, photos: Rect[]) => Album,
     vise?: boolean,
+    // Après une attente, l'album du moment, pas celui du clic.
+    sur: Album = album,
   ) => {
-    if (!spread) return;
+    const planche = onCover ? null : sur.spreads[index];
+    if (!planche) return;
     // La page collée dans la couverture ne reçoit rien (1.1-d) : la viser se
     // refuse en le disant, ne viser aucune page pose à droite.
     const droite = pageDePose(index, printers?.find((p) => p.id === profil), vise);
@@ -3282,9 +3289,9 @@ export default function App() {
       setStatus(t("planche.collee.refus"));
       return;
     }
-    const { page, photos } = gardesDePose(album, spread, droite);
-    const rang = spread.objets?.length ?? 0;
-    const suivant = edit(album, page, photos);
+    const { page, photos } = gardesDePose(sur, planche, droite);
+    const rang = planche.objets?.length ?? 0;
+    const suivant = edit(sur, page, photos);
     apply(() => suivant);
     choisirObjet(rang);
     const pose = suivant.spreads[index]?.objets?.[rang];
@@ -3298,8 +3305,16 @@ export default function App() {
    *  droite avant la gauche (là où la composition pose « Destinations ») ;
    *  sinon la page de pose habituelle. Le rapport vient du moteur. */
   const poserCarte = async () => {
-    if (!spread) return;
+    if (!spread || carteEnRoute.current) return;
+    carteEnRoute.current = true;
+    const dossier = dossierRef.current;
     const i = await carteInfos(album, { source: "photos", largeur_mm: 180 });
+    carteEnRoute.current = false;
+    // Pendant l'attente, l'album a pu changer : la carte se pose sur celui
+    // d'aujourd'hui, ou pas du tout si on est passé ailleurs.
+    const actuel = histRef.current?.album;
+    const planche = actuel?.spreads[index];
+    if (!actuel || !planche || dossierRef.current !== dossier || indexRef.current !== index) return;
     if (!i?.rapport) {
       if (i?.raison) setStatus(t(`carte.raison.${i.raison}`));
       return;
@@ -3307,11 +3322,11 @@ export default function App() {
     const reliure = printers?.find((p) => p.id === profil);
     const libre = [true, false].find((droite) => {
       if (pageDePose(index, reliure, droite) === null) return false;
-      const { page, photos } = gardesDePose(album, spread, droite);
+      const { page, photos } = gardesDePose(actuel, planche, droite);
       return !photos.some((p) => recouvre(page, 0, p, 0));
     });
     const rapport = i.rapport;
-    poser((a, page) => addCarte(a, index, page, rapport), libre);
+    poser((a, page) => addCarte(a, index, page, rapport), libre, actuel);
   };
 
   /** Le clic droit sur la planche : un objet se choisit d'abord, pour que ses
@@ -3858,7 +3873,7 @@ export default function App() {
             ajoutCarte={ajoutCarte}
             objet={objet}
             carteVersion={carteVersion}
-            onCarte={(k, r, rapport) => apply((a) => setCarte(a, index, k, r, rapport))}
+            onCarte={(carte, r, rapport) => apply((a) => setCarteDe(a, carte, r, rapport))}
             onAjouterOrnement={
               spread && !onCover
                 ? (o) =>

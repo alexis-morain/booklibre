@@ -7,7 +7,7 @@
 // déplacé et habillé, on n'a pas recodé.
 
 import { useEffect, useState } from "react";
-import { Album, Spread, templateCapacity } from "./album";
+import { Album, Objet, Spread, templateCapacity } from "./album";
 import { FichePhoto as Fiche, photoFiche } from "./bridge";
 import { Chapitre } from "./chapitres";
 import { libelleGabarit } from "./gabarit";
@@ -119,8 +119,8 @@ export function Proprietes({
   objet?: number | null;
   /** Change quand les dessins des cartes ont été rechargés. */
   carteVersion?: number;
-  /** Les réglages de la carte `index`, un pas d'annulation (C-s4). */
-  onCarte?: (index: number, r: ReglagesCarte, rapport: number | undefined) => void;
+  /** Les réglages de cette carte, un pas d'annulation (C-s4). */
+  onCarte?: (carte: Objet, r: ReglagesCarte, rapport: number | undefined) => void;
   /** Supprimer la planche affichée, comme le menu et la vue Planches : un
    *  pas d'annulation, ⌘Z la ramène (retours du 30/10). */
   onSupprimer?: () => void;
@@ -227,10 +227,11 @@ export function Proprietes({
       {carteChoisie && (
         <>
           <CartePanneau
+            key={`${index}-${objet}`}
             album={album}
             objet={carteChoisie}
             version={carteVersion ?? 0}
-            onReglages={(r, rapport) => onCarte!(objet!, r, rapport)}
+            onReglages={onCarte!}
           />
           <hr className="props-filet" />
         </>

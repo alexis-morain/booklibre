@@ -980,6 +980,12 @@ const AVEC_CARTES: Album = (() => {
   ];
   return a;
 })();
+/** Une carte des photos seule sur une planche vide. */
+const CARTE_SEULE = (r: { x: number; y: number; w: number; h: number; angle?: number }): Album => {
+  const a: Album = JSON.parse(JSON.stringify(ALBUMS.objets));
+  a.spreads = [{ template: "vide", slots: [], objets: [{ ...r, type: "carte", source: "photos" }] }];
+  return a;
+};
 const N1 = (ALBUMS.objets.spreads[1].objets ?? []).length;
 
 geste("add_carte", "addCarte", (a, p) => alb(a, addCarte(a, p.at, p.page, p.rapport)), [
@@ -998,7 +1004,12 @@ geste("set_carte", "setCarte", (a, p) => alb(a, setCarte(a, p.at, p.index, p.reg
     note: "les défauts, un nom blanc et un lieu sans réglage disparaissent",
   },
   { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: { relier: false, noms: false, cadrage: { lat: 35, lon: 135.5, demi_km: 40 } } } },
-  { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: {}, rapport: 2 }, note: "un autre rapport : même centre, même surface" },
+  { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: {}, rapport: 2 }, note: "un autre rapport, de la place autour : même centre, même surface" },
+  { entree: CARTE_SEULE(PAGE_D), args: { at: 0, index: 0, reglages: {}, rapport: 1.3 }, note: "pleine page de droite : elle rétrécit, le pli n'est pas franchi" },
+  { entree: CARTE_SEULE(PAGE_G), args: { at: 0, index: 0, reglages: {}, rapport: 2.1 }, note: "pleine page de gauche, le rapport le plus large du moteur" },
+  { entree: CARTE_SEULE(PAGE_D), args: { at: 0, index: 0, reglages: {}, rapport: 0.5 }, note: "pleine page, plus haute que large" },
+  { entree: CARTE_SEULE({ x: 213, y: 0, w: 213, h: 216 }), args: { at: 0, index: 0, reglages: {}, rapport: 1.5 }, note: "à fond perdu : la place déjà prise reste permise" },
+  { entree: CARTE_SEULE({ x: 230, y: 60, w: 100, h: 80, angle: 30 }), args: { at: 0, index: 0, reglages: {}, rapport: 2 }, note: "tournée : c'est l'emprise qui bute" },
   { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: {}, rapport: 1.6 }, note: "le rapport de la boîte : inchangé" },
   { entree: AVEC_CARTES, args: { at: 1, index: N1 + 1, reglages: { palette: "sepia", lieux: { "@1.00,2.00": {} } } }, note: "les réglages bruts du fichier : le lieu sans réglage s'élague quand même" },
   { entree: AVEC_CARTES, args: { at: 1, index: N1, reglages: { palette: "papier", noms: true } }, note: "rien que des défauts, sur une carte sans réglage : inchangé" },
