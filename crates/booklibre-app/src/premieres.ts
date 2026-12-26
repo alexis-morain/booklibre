@@ -10,6 +10,8 @@ const MM = 25.4 / 72;
 /** Le côté long d'une image gardée, en pixels : la couverture d'honneur, 168
  *  points, à trois pixels par point. */
 const COTE_PX = 504;
+/** La même tenue en main, au milieu de la page de l'album. */
+export const COTE_EN_MAIN_PX = 1200;
 
 /** La part de la page qui reste après la coupe : le fond perdu est le même sur
  *  les quatre bords, et il se déduit de la page et du format. */
@@ -23,7 +25,7 @@ const gardees = new Map<string, Promise<string>>();
 /** Une seule à la fois : dix albums ne lancent pas dix rendus du moteur. */
 let file: Promise<unknown> = Promise.resolve();
 
-async function dessiner(l: LigneAccueil, format: [number, number]): Promise<string> {
+async function dessiner(l: LigneAccueil, format: [number, number], cote: number): Promise<string> {
   const octets = await accueilPremiere(l.id);
   const pdfjs = await lib();
   const tache = pdfjs.getDocument({ data: new Uint8Array(octets) });
@@ -32,7 +34,7 @@ async function dessiner(l: LigneAccueil, format: [number, number]): Promise<stri
     const page = await doc.getPage(1);
     const nue = page.getViewport({ scale: 1 });
     const coupe = coupeDeLaPremiere([nue.width * MM, nue.height * MM], format);
-    const scale = COTE_PX / Math.max(nue.width * coupe.w, nue.height * coupe.h);
+    const scale = cote / Math.max(nue.width * coupe.w, nue.height * coupe.h);
     const viewport = page.getViewport({
       scale,
       offsetX: -nue.width * coupe.x * scale,
@@ -59,18 +61,19 @@ async function dessiner(l: LigneAccueil, format: [number, number]): Promise<stri
 export const cleDeLaPremiere = (l: LigneAccueil) => `${l.id}|${l.modifie}|${l.vignette ? 1 : 0}`;
 
 /** L'image d'un album, redemandée seulement quand sa première a changé. */
-export function premiere(l: LigneAccueil): Promise<string> {
+export function premiere(l: LigneAccueil, cote = COTE_PX): Promise<string> {
   const { format } = l;
   if (!format) return Promise.reject(new Error("format"));
-  const cle = cleDeLaPremiere(l);
+  const version = cleDeLaPremiere(l);
+  const cle = `${version}|${cote}`;
   const deja = gardees.get(cle);
   if (deja) return deja;
   for (const [autre, image] of gardees)
-    if (autre.startsWith(`${l.id}|`)) {
+    if (autre.startsWith(`${l.id}|`) && !autre.startsWith(`${version}|`)) {
       gardees.delete(autre);
       void image.then(URL.revokeObjectURL, () => {});
     }
-  const image = file.then(() => dessiner(l, format));
+  const image = file.then(() => dessiner(l, format, cote));
   file = image.catch(() => {});
   gardees.set(cle, image);
   image.catch(() => gardees.delete(cle));

@@ -116,6 +116,10 @@ sur la page des releases.
 - The linter measures a chapter's opening on the chapter's first photo, and in a
   trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
   albums are counted as before.
+- On iPhone, an album's page now holds the book itself: the cover, then each spread, slide under
+  your finger in the middle of the screen, with a strip of thumbnails to jump anywhere. Touch the
+  spread to read it full screen; "Edit" opens the spread you are looking at. Edit, Cover and Order
+  sit at the bottom, export at the top. Coming back from reading or editing keeps your place.
 
 ### Fixed
 

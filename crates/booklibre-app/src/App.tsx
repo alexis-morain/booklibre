@@ -210,7 +210,12 @@ import { carnetAVenir, changerDeTheme, densiteChange, themeDe, type Theme } from
 import { ApercuThemeCreation } from "./ApercuTheme";
 import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
-import { IphoneAccueil, IphoneAlbum, type Reprise } from "./IphoneView";
+import { ExportIphone } from "./ExportIphone";
+import { CommanderIphone } from "./CommanderIphone";
+import { relireCommande, retenirCommande } from "./commande-iphone";
+import { relireExport, retenirExport } from "./export-iphone";
+import { IphoneAlbum } from "./AlbumIphone";
+import { IphoneAccueil, type Reprise } from "./IphoneView";
 import { RetoucheView } from "./RetoucheView";
 import {
   type Endroit,
@@ -372,8 +377,9 @@ export default function App() {
   const [building, setBuilding] = useState<string[] | null>(null);
   // The end-of-build report; the book opens behind it, it dismisses once.
   const [bilan, setBilan] = useState<BuildBilan | null>(null);
-  /** Le temps de la dernière composition, que l'iPhone annonce. */
-  const [secondes, setSecondes] = useState<number | null>(null);
+  /** La planche que montre la page de l'album sur iPhone (-1 : la couverture).
+   *  La liseuse et la retouche y ramènent. */
+  const enMain = useRef({ dir: "", planche: COUVERTURE_LUE.planche });
   /** Le feuilletage de l'iPhone, ou rien. `cle` attend que les PDF soient rendus. */
   const [lecture, setLecture] = useState<{
     depart: Lieu;
@@ -384,6 +390,10 @@ export default function App() {
    *  l'on vient, `null` pour la fiche de l'album. */
   const [retouche, setRetouche] = useState<{ endroit: Endroit; depuis: Lieu | null } | null>(null);
   const retoucheAReprendre = useRef(surIphone ? relireRetouche() : null);
+  /** L'écran d'export de l'iPhone, sous le feuilletage qu'il ouvre. */
+  const [exportIphone, setExportIphone] = useState(false);
+  /** Son écran Commander, de même. */
+  const [commandeIphone, setCommandeIphone] = useState(false);
   /** Ce qu'une page rechargée par iOS lisait, jusqu'à ce que ce soit rouvert. */
   const aReprendre = useRef(surIphone && !relireChoix() ? relireLecture() : null);
   const reprisePartie = useRef(false);
@@ -801,7 +811,7 @@ export default function App() {
     setError(null);
     setStatus(null);
     setBilan(null);
-    setSecondes(null);
+    enMain.current = { dir: "", planche: COUVERTURE_LUE.planche };
     setLecture(null);
     setRetouche(null);
     setFidele(false);
@@ -1036,6 +1046,7 @@ export default function App() {
   const feuilleter = useCallback(
     async (depart: Lieu, album: Album, dir: string) => {
       setError(null);
+      enMain.current = { dir, planche: depart.planche };
       retenirLecture({ album: dir, lieu: depart });
       const deja = dernierPdf.current;
       if (deja && deja.album === album) {
@@ -1247,7 +1258,6 @@ export default function App() {
     setBuilding([]);
     setBusyTitle(null);
     setError(null);
-    const debut = performance.now();
     // Every line is kept: the counter lines drive the progress bar, the
     // named stages feed the visible log.
     const off = await onBuildProgress((line) =>
@@ -1263,7 +1273,6 @@ export default function App() {
       adopt(result.opened);
       setCuration(await fetchCuration().catch(() => []));
       setBilan(result.bilan);
-      setSecondes(Math.round((performance.now() - debut) / 1000));
       setVoyageImporte(voyageImporteRef.current?.dossier === dir ? voyageImporteRef.current : null);
       bilanRef.current = result.bilan;
       setVariantes(result.variantes ?? []);
@@ -2492,6 +2501,8 @@ export default function App() {
     const l = aReprendre.current;
     aReprendre.current = null;
     setReouvre(false);
+    setExportIphone(l?.album === opened.dir && relireExport()?.album === opened.dir);
+    setCommandeIphone(l?.album === opened.dir && relireCommande()?.album === opened.dir);
     const r = retoucheAReprendre.current;
     retoucheAReprendre.current = null;
     if (r && r.album === opened.dir) {
@@ -3182,10 +3193,10 @@ export default function App() {
         {error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
       </>
     );
-    const retoucher = (planche: number, depuis: Lieu | null) => {
+    const retoucher = (planche: number, depuis: Lieu | null, cell: number | null = null) => {
       const endroit = endroitValide(album, {
         planche,
-        cell: null,
+        cell,
         outil: planche === COUVERTURE_LUE.planche ? "couverture" : null,
       });
       retenirLecture({ album: dir, lieu: null });
@@ -3218,6 +3229,10 @@ export default function App() {
             retenirRetouche(dir, null);
             setRetouche(null);
             const planche = Math.min(retouche.endroit.planche, album.spreads.length - 1);
+            enMain.current = {
+              dir,
+              planche: surLaCouverture(retouche.endroit.outil) ? COUVERTURE_LUE.planche : planche,
+            };
             if (retouche.depuis)
               void feuilleter(
                 surLaCouverture(retouche.endroit.outil)
@@ -3239,7 +3254,10 @@ export default function App() {
           profil={printers?.find((p) => p.id === profil) ?? null}
           depart={lecture.depart}
           erreur={panne}
-          onLieu={(lieu) => retenirLecture({ album: dir, lieu })}
+          onLieu={(lieu) => {
+            enMain.current = { dir, planche: lieu.planche };
+            retenirLecture({ album: dir, lieu });
+          }}
           onRetoucher={(lieu) => retoucher(lieu.planche, lieu)}
           onFermer={() => {
             retenirLecture({ album: dir, lieu: null });
@@ -3248,23 +3266,61 @@ export default function App() {
         />
       );
     }
+    const sortie = {
+      album,
+      dir,
+      erreur: panne,
+      ecrire,
+      onVoir: (planche: number | null) =>
+        void feuilleter(
+          planche === null
+            ? COUVERTURE_LUE
+            : { planche: planche - 1, cote: planche === 1 ? "droite" : "gauche" },
+          album,
+          dir,
+        ),
+      // L'écran reste demandé dessous : « OK » y ramène, et il contrôle à nouveau.
+      onRetoucher: (planche: number, cellule: number | null) => retoucher(planche - 1, null, cellule),
+      sansPhoto: (planche: number, cellule: number) => removePhoto(album, planche - 1, cellule),
+      appliquer: (suivant: Album) => apply(() => suivant),
+    };
+    if (commandeIphone) {
+      return <CommanderIphone {...sortie} onAlbum={() => setCommandeIphone(false)} />;
+    }
+    if (exportIphone) {
+      return (
+        <ExportIphone
+          {...sortie}
+          onAlbum={() => {
+            retenirExport(null);
+            setExportIphone(false);
+          }}
+        />
+      );
+    }
     return (
       <IphoneAlbum
         album={album}
         dir={dir}
-        secondes={secondes}
+        depart={enMain.current.dir === dir ? enMain.current.planche : COUVERTURE_LUE.planche}
         profil={printers?.find((p) => p.id === profil) ?? null}
         erreur={panne}
         onAlbums={() => void closeAlbum()}
-        onFeuilleter={() => void feuilleter(COUVERTURE_LUE, album, dir)}
-        onRetoucher={() => {
-          const avecPhoto = album.spreads.findIndex((s) => s.slots.length > 0);
-          retoucher(Math.max(0, avecPhoto), null);
-        }}
-        onCouverture={() => retoucher(COUVERTURE_LUE.planche, null)}
-        onPlanche={(i) =>
-          void feuilleter({ planche: i, cote: i === 0 ? "droite" : "gauche" }, album, dir)
+        onPlanche={(planche) => (enMain.current = { dir, planche })}
+        onLire={(planche) =>
+          void feuilleter(
+            planche < 0 ? COUVERTURE_LUE : { planche, cote: planche === 0 ? "droite" : "gauche" },
+            album,
+            dir,
+          )
         }
+        onRetoucher={(planche) => retoucher(planche, null)}
+        onCouverture={() => retoucher(COUVERTURE_LUE.planche, null)}
+        onExporter={() => setExportIphone(true)}
+        onCommander={() => {
+          retenirCommande({ album: dir });
+          setCommandeIphone(true);
+        }}
       />
     );
   }

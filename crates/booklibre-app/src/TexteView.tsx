@@ -270,7 +270,7 @@ export function TexteView({
             </div>
             {!v.tient && (
               <button
-                className="iphone-second"
+                className="iphone-secondaire"
                 onClick={() => {
                   changer(faireTenir(album, cible, texte, face));
                   champ.current?.focus({ preventScroll: true });

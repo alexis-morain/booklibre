@@ -7345,6 +7345,10 @@ html.iphone {
   /* Les boutons portent 12 px : leur texte tombe sur la marge. */
   padding: var(--sur-haut) calc(var(--marge-d) - 12px) 0 calc(var(--marge-g) - 12px);
 }
+/* Un titre sans retour à côté garde la hauteur de la barre. */
+.iphone-nav:has(.iphone-nav-titre) {
+  min-height: calc(44px + var(--sur-haut));
+}
 .iphone-nav > * {
   grid-row: 1;
 }
@@ -7676,100 +7680,6 @@ html.iphone {
   text-align: left;
 }
 
-.iphone-album-tete {
-  display: grid;
-  grid-template-columns: 150px 1fr;
-  gap: 16px;
-  align-items: start;
-  margin: 4px 0 20px;
-}
-.iphone-couverture .iphone-couv {
-  width: 100%;
-}
-.iphone-couverture .iphone-couv-papier {
-  box-shadow: 0 0 0 1px var(--line), var(--shadow-sheet);
-}
-.iphone-couverture .mini-cover {
-  position: relative;
-  overflow: hidden;
-  background: var(--paper);
-  box-shadow: 0 0 0 1px var(--line);
-}
-.iphone-album-infos {
-  min-width: 0;
-}
-.iphone-planches {
-  display: grid;
-  /* Deux colonnes debout, quatre couché. */
-  grid-template-columns: repeat(auto-fill, minmax(min(150px, 50% - 6px), 1fr));
-  gap: 16px 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.iphone-planches li {
-  min-width: 0;
-}
-.iphone-planches button {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  padding: 0;
-  text-align: left;
-}
-.iphone-planches .mini-spread {
-  box-shadow: 0 0 0 1px var(--line);
-}
-/* La couverture ouvre la grille : le livre fermé, dans la place d'une planche. */
-.iphone-planche-couv {
-  display: grid;
-  place-items: center;
-}
-.iphone-planche-couv > * {
-  width: 50%;
-}
-.iphone-planche-couv .iphone-couv {
-  justify-content: center;
-}
-.iphone-planche-couv .iphone-couv-papier {
-  width: 100%;
-}
-.iphone-planche-couv .mini-cover {
-  position: relative;
-  overflow: hidden;
-  background: var(--paper);
-  box-shadow: 0 0 0 1px var(--line);
-}
-/* La page de titre et le colophon entiers, à la largeur de leur page : un
-   décor, leur texte se lit dans la liseuse. */
-.iphone-planches .mini-spread {
-  container-type: inline-size;
-}
-.iphone-planches .mini-text {
-  left: 54%;
-  right: 4%;
-  top: 12%;
-  max-height: 80%;
-  font-size: var(--corps, 4.2cqw);
-}
-.iphone-planche-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 8px;
-}
-.iphone-planche-tags .tag {
-  /* Un chapitre écrit sur ordinateur peut être un paragraphe. */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  max-width: 100%;
-  font-size: 0.75rem;
-  white-space: normal;
-}
-
 /* AX1 et au-delà : une colonne partout, les comptes sous les libellés. */
 @container (max-width: 15.8rem) {
   .iphone-formats {
@@ -7790,13 +7700,6 @@ html.iphone {
   }
   .iphone-faits li > :nth-child(3) {
     grid-column: 2;
-  }
-  .iphone-album-tete,
-  .iphone-planches {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .iphone-couverture {
-    max-width: 200px;
   }
 }
 /* AX3 : la place va au texte. */
@@ -8458,16 +8361,6 @@ html.iphone {
 }
 
 /* La retouche au doigt (i4b, maquettes 4a à 4e et 6b) ---------------------- */
-.iphone-second {
-  width: 100%;
-  min-height: 44px;
-  margin-top: 8px;
-  padding: 8px 16px;
-  border: 1px solid var(--field-border);
-  border-radius: var(--r-ctl);
-  color: var(--ink);
-  font-weight: 600;
-}
 .liseuse-haut > .liseuse-retoucher {
   justify-self: end;
 }
@@ -9023,7 +8916,7 @@ html.iphone {
 .iphone-texte-trop {
   color: var(--error);
 }
-.iphone-texte .iphone-second {
+.iphone-texte .iphone-secondaire {
   flex: none;
   margin-top: 4px;
 }
@@ -9165,7 +9058,7 @@ html.iphone {
   .iphone-texte-ou.trop {
     display: none;
   }
-  .iphone-texte .iphone-second {
+  .iphone-texte .iphone-secondaire {
     font-size: min(1rem, 24px);
   }
   .iphone-ligne-verbes {
@@ -9189,5 +9082,444 @@ html.iphone {
   .iphone-dispositions,
   .iphone-reserve {
     grid-template-columns: 1fr;
+  }
+}
+
+/* L'export du PDF sur iPhone (i5). */
+.iphone-export-defaut {
+  display: flex;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 12px 16px 4px;
+  border-radius: var(--r-panel);
+  background: var(--qual);
+  color: var(--qual-ink);
+}
+.iphone-export-defaut > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.iphone-export-defaut p {
+  margin: 4px 0 0;
+}
+.iphone-export-vignette {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+}
+.iphone-export-vignette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.iphone-export-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+.iphone-export-gestes .iphone-lien {
+  padding-inline: 0;
+  color: inherit;
+  text-decoration: underline;
+}
+.iphone-export-retiree {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.iphone-export-coche {
+  display: flex;
+  gap: 12px;
+  min-height: 44px;
+  margin: 16px 0;
+}
+.iphone-export-coche input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+.iphone-export-remarques summary {
+  min-height: 44px;
+  align-content: center;
+}
+.iphone-export-remarques ul {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+.iphone-export-detail {
+  overflow-wrap: anywhere;
+}
+.iphone-export-faits {
+  margin: 16px 0;
+}
+.iphone-export-faits > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 12px 0;
+}
+.iphone-export-faits > div + div {
+  border-top: 1px solid var(--line);
+}
+.iphone-export-faits dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Commander sur iPhone (i6). */
+.iphone-commande-pays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 52px;
+  border-block: 1px solid var(--line);
+}
+.iphone-commande-pays select {
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.iphone-commande-livre {
+  margin: 0;
+}
+.iphone-reliure {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 0;
+}
+.iphone-reliure + .iphone-reliure {
+  border-top: 1px solid var(--line);
+}
+.iphone-reliure input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+.iphone-reliure:has(:checked) .iphone-reliure-nom {
+  font-weight: 600;
+}
+.iphone-commande-prix {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: var(--r-panel);
+  background: var(--wash);
+}
+.iphone-commande-prix p {
+  margin: 0;
+}
+.iphone-commande-montant {
+  font-weight: 600;
+}
+.iphone-commande-dos {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0;
+}
+.iphone-commande-dos input {
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 1rem;
+}
+.iphone-commande-dos p {
+  margin: 0;
+}
+.iphone-commandes .commandes-gestes .link {
+  min-height: 44px;
+}
+.iphone-commandes .commandes-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+/* Le geste qui fait avancer la commande, à côté de celui qui l'arrête. */
+.iphone-commandes .commandes-gestes .link:first-child:not(:only-child) {
+  padding: 0 16px;
+  border-radius: var(--r-ctl);
+  background: var(--action);
+  color: var(--on-action);
+}
+.iphone-commandes + .iphone-doux {
+  margin-top: 16px;
+}
+
+/* La liste des commandes (8g) et le suivi (8c). */
+.iphone-cmd-liste ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.iphone-cmd-liste li {
+  border-bottom: 1px solid var(--line);
+}
+.iphone-cmd-ligne {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 0;
+  text-align: start;
+}
+.iphone-cmd-ligne svg {
+  flex: none;
+  color: var(--ink-muted);
+}
+.iphone-cmd-corps {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.iphone-cmd-nom {
+  font-weight: 600;
+}
+.iphone-cmd-date {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+}
+.iphone-cmd-liste + .iphone-doux {
+  margin-top: 16px;
+}
+/* Debout, la frise descend : un jalon par ligne, le trait entre les points. */
+.iphone-suivi .jalons {
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin: 12px 0;
+}
+.iphone-suivi .jalon {
+  grid-template-columns: auto 1fr;
+  justify-items: start;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+}
+.iphone-suivi .jalon::before {
+  top: auto;
+  bottom: 50%;
+  left: 9px;
+  right: auto;
+  width: 2px;
+  height: calc(100% + 16px);
+}
+.iphone-suivi .jalon:not(.atteint) .jalon-point {
+  border-color: var(--field-border);
+}
+
+/* Un appui un peu long sur un bouton sélectionnait son texte au lieu d'agir. */
+.iphone-ecran button,
+.iphone-suppr button {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* ---- la page d'un album : le livre en main --------------------------------
+   Rien ne défile, sauf en très grand texte. `AlbumIphone.tsx` pose les tailles
+   des feuilles en pixels, `enMain.ts` les calcule. */
+.en-main {
+  background: var(--table);
+}
+.en-main .iphone-corps {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+}
+.en-main .iphone-bas {
+  padding: 4px var(--marge-d) calc(4px + var(--sur-bas)) var(--marge-g);
+  background: var(--ground);
+}
+.en-main-partage {
+  justify-content: center;
+}
+.iphone-album-tete {
+  flex: none;
+  text-align: center;
+}
+.iphone-album-tete .iphone-titre {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 0 0 2px;
+}
+.iphone-album-tete p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+.en-main-livre {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(-1 * var(--marge-d)) 0 calc(-1 * var(--marge-g));
+}
+.en-main-scene {
+  position: relative;
+  flex: 1 0 200px;
+  margin: 16px 0 8px;
+  /* L'ombre des feuilles se fond ; sur les côtés, le livre sort de l'écran. */
+  overflow-x: clip;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.en-main-rail {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 0;
+  will-change: transform;
+}
+.en-main-feuille {
+  position: absolute;
+  top: 50%;
+  background: var(--paper);
+  /* Plus courte que le vide entre deux feuilles : elle ne salit pas la voisine. */
+  box-shadow: 0 0 0 1px var(--line), 0 5px 10px rgb(0 0 0 / 0.12);
+}
+.en-main-feuille > .mini-spread {
+  height: 100%;
+}
+/* La planche peinte arrive avec son texte : l'à-peu-près de la vignette
+   sauterait en dessous. */
+.en-main-feuille > .mini-spread .mini-text {
+  display: none;
+}
+.en-main-nette {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.en-main-nette canvas {
+  display: block;
+}
+.en-main-couv {
+  position: relative;
+  display: block;
+  width: 100%;
+  container-type: inline-size;
+}
+.en-main-couv > .iphone-couv {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+.en-main-couv .iphone-couv-papier {
+  width: 100%;
+  background: none;
+  box-shadow: none;
+}
+.en-main-couv .mini-cover {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  background: var(--paper);
+}
+.en-main-couv .mini-cover-title {
+  font-size: 5cqw;
+}
+.en-main-ouvrir {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0;
+  transform: translate(-50%, -50%);
+}
+.en-main .en-main-legende {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  /* Fixe : la planche ne change pas de taille quand la légende se vide. */
+  height: 1.4em;
+  margin: 0 var(--marge-d) 8px var(--marge-g);
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.en-main-legende > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.en-main-legende .en-main-revoir {
+  flex: none;
+  color: var(--qual-ink);
+}
+.en-main-bande {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 4px var(--marge-d) 4px var(--marge-g);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  list-style: none;
+}
+.en-main-bande::-webkit-scrollbar {
+  display: none;
+}
+.en-main-bande li {
+  flex: none;
+  /* 44 points de haut pour le doigt, au moins autant de large. */
+  width: max(44px, calc(44px * var(--rapport)));
+}
+.en-main-bande button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  border-radius: 0;
+}
+.en-main-bande button > * {
+  width: calc(44px * var(--rapport));
+}
+.en-main-bande .mini-spread {
+  container-type: inline-size;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.en-main-bande .mini-text {
+  left: 54%;
+  right: 4%;
+  top: 12%;
+  max-height: 80%;
+  font-size: var(--corps, 4.2cqw);
+}
+.en-main-bande button[aria-current] > * {
+  outline: 3px solid var(--ink);
+}
+.en-main-outils {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 0;
+}
+/* L'app se tient debout ; couché (une fenêtre basse), tout reste à l'écran. */
+@media (max-height: 480px) {
+  .en-main-scene {
+    flex-basis: 96px;
+    margin: 6px 0 4px;
+  }
+  .en-main .en-main-legende {
+    margin-bottom: 2px;
+  }
+  .en-main .iphone-corps {
+    padding-bottom: 4px;
   }
 }

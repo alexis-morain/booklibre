@@ -109,8 +109,9 @@ try {
     await ouvrirIphone(reglage);
     await lire(`sessionStorage.clear()`).catch(() => {});
     await ouvrirIphone(reglage);
-    await jusqua(`!!${q(".iphone-planches button")}`, "la grille");
-    await toucher(`document.querySelectorAll(".iphone-planches button")[2]`);
+    await jusqua(`!!${q(".en-main-bande button")}`, "la bande");
+    await toucher(`document.querySelectorAll(".en-main-bande button")[3]`);
+    await toucher(q(".en-main-ouvrir"));
     await jusqua(`!!${q(".liseuse-retoucher")}`, "la liseuse");
     await mesurer(`${nom} debout`);
     await tourner("gauche");

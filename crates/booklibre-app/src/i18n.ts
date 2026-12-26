@@ -1809,7 +1809,6 @@ export const FR = {
   "texte.mention": "S’imprime suivi de « {mention} ».",
   "texte.absents": "La police du livre ne sait pas écrire : {signes}",
   "couv.nom": "Couverture",
-  "couv.entrer": "Titre et couverture",
   "couv.vers.planches": "Première planche",
   "couv.photo": "Photo",
   "couv.photo.manque": "Il en faut une pour imprimer",
@@ -1865,14 +1864,10 @@ export const FR = {
   "iphone.chapitres": "{n} chapitres",
   "iphone.copie.ouverte": "Gardez l’app ouverte pendant la copie.",
   "iphone.ouverte": "Gardez l’app ouverte\u00a0: cela prend moins d’une minute.",
-  "iphone.feuilleter": "Feuilleter",
   "iphone.pages": "{n} pages",
-  "iphone.compose": "Composé en {n} secondes. Touchez une planche pour la lire.",
-  "iphone.compose.une": "Composé en une seconde. Touchez une planche pour la lire.",
   "iphone.planches": "Planches de l’album",
   "iphone.planche": "Planche {n}",
   "iphone.planche.chapitre": "Planche {n}, chapitre {chapitre}",
-  "iphone.avoir": "{n} à voir",
   "iphone.absentes.une": "1 photo n’a pas pu être copiée",
   "iphone.absentes": "{n} photos n’ont pas pu être copiées",
   "iphone.aucune": "Aucune photo n’a pu être copiée. Réessayez, ou choisissez-en d’autres.",
@@ -1923,6 +1918,7 @@ export const FR = {
   "iphone.cmd.vide.texte": "Le suivi de vos albums imprimés s’affiche ici\u00a0: le paiement, la fabrication, l’expédition.",
   "iphone.cmd.albums": "Voir mes albums",
   "iphone.cmd.encours": "En cours",
+  "iphone.cmd.attente": "En attente de la confirmation de Peecho.",
   "iphone.cmd.terminees": "Terminées",
   "iphone.cmd.pied": "Les commandes passées depuis cet iPhone. Votre preuve d’achat est l’e-mail de Peecho. Une question\u00a0: orders@booklibre.app.",
   "iphone.cmd.panne": "L’état des commandes n’a pas pu être relu. Voici le dernier connu.",
@@ -1945,6 +1941,112 @@ export const FR = {
   "iphone.compte.signaler": "Signaler un problème",
   "iphone.compte.apropos": "À propos de Booklibre",
   "iphone.compte.prive": "Booklibre marche sans compte. Vos albums et vos photos restent sur cet iPhone.",
+  // -- l'export sur iPhone (i5)
+  "iphone.export": "Exporter",
+  "iphone.export.album": "Album",
+  "iphone.export.bouton": "Exporter le PDF",
+  "iphone.export.ko.un": "Un défaut empêche l’export.",
+  "iphone.export.ko": "{n} défauts empêchent l’export.",
+  "iphone.export.arrete": "Le contrôle s’est arrêté.",
+  "iphone.export.non_enregistre": "L’album n’a pas pu être enregistré.",
+  "iphone.export.remarque": "Une remarque, sans gravité",
+  "iphone.export.remarques": "{n} remarques, sans gravité",
+  "iphone.export.format": "Format",
+  "iphone.export.interieur": "Intérieur",
+  "iphone.export.compte": "{n} planches, {p} pages",
+  "iphone.export.fichier": "Fichier",
+  "iphone.export.un_pdf": "Un PDF, la couverture et les pages",
+  "iphone.export.retiree": "Photo retirée de la planche {n}.",
+  "iphone.export.remettre": "Remettre",
+  "iphone.export.rendu": "Le PDF se prépare…",
+  "iphone.export.photos": "Photos",
+  "iphone.export.rendu.note": "Gardez Booklibre à l’écran : l’iPhone met les apps en pause quand on les quitte.",
+  "iphone.export.annulation": "Annulation…",
+  "iphone.export.pret": "Le PDF est prêt.",
+  "iphone.export.poids": "Poids",
+  "iphone.export.duree": "Durée",
+  "iphone.export.secondes": "{n} s",
+  "iphone.export.partager": "Partager le PDF",
+  "iphone.export.partage": "Le PDF est parti où vous l’avez envoyé.",
+  "iphone.export.ou": "Enregistrez-le dans Fichiers, ou envoyez-le par AirDrop ou Mail.",
+  "iphone.export.partage.echec": "Le PDF n’a pas pu être partagé.",
+  "iphone.export.defaut.resolution.dit":
+    "Cette photo est trop petite pour sa case : elle risque d’imprimer floue.",
+  "iphone.export.retouche.resolution":
+    "Retouchez la planche pour changer sa disposition ou la photo, retirez-la, ou gardez-la.",
+  "iphone.export.retouche.disposition":
+    "Retouchez la planche : changez sa disposition, ou retirez la photo.",
+  "iphone.export.retouche.verrou":
+    "Cette planche est verrouillée, sa disposition ne change pas : retouchez-la pour remplacer ou retirer la photo.",
+  "iphone.export.retouche.verrou.retirer":
+    "Cette planche est verrouillée, sa disposition ne change pas : retouchez-la pour retirer la photo.",
+  "iphone.export.defaut.resolution":
+    "Cette photo est trop petite pour sa case : elle risque d’imprimer floue. Retirez-la, ou gardez-la.",
+  "iphone.export.defaut.police": "La police de ce livre ne correspond plus à son fichier : revenez à vos albums et rouvrez celui-ci, Booklibre la remet.",
+  "iphone.export.defaut.fond_perdu": "Cet album n’a pas de marge de coupe : composez-le à nouveau depuis vos photos.",
+  "iphone.commande": "Commander",
+  "iphone.commande.abandon": "Abandonner cette commande ?",
+  "iphone.commande.lecture": "Lecture des pays et des reliures…",
+  "iphone.commande.absente": "Cette commande n’est plus sur cet iPhone.",
+  "iphone.commande.err.preparation": "Votre livre n’a pas pu être préparé. Réessayez.",
+  "iphone.commande.livre": "Votre livre",
+  "iphone.commande.livre.dit": "{format}, {n} pages",
+  "iphone.commande.verifie": "Vérifié",
+  "iphone.commande.essai": "Version d’essai : la commande est un test, aucun livre ne sera imprimé ni livré.",
+  "iphone.commande.pret": "Vérifiez, puis payez",
+  "iphone.commande.preparation.note": "Gardez Booklibre à l’écran : l’iPhone met les apps en pause quand on les quitte. Rien ne quitte votre iPhone.",
+  "iphone.commande.page": "La page de paiement s’ouvre dans Booklibre. Elle peut être en anglais.",
+  "iphone.commande.envoi": "Votre livre s’envoie…",
+  "iphone.commande.envoi.note": "Gardez Booklibre à l’écran. Si vous le quittez, l’envoi reprend à votre retour.",
+  "iphone.commande.suivi": "Votre commande",
+  "iphone.commande.suivi.note": "Vous la retrouvez dans l’onglet Commandes.",
+  "iphone.commande.remplacer": "Son adresse n’est plus sur cet iPhone. Si vous en ouvrez une autre, les deux restent payables : n’en payez qu’une, sinon vous achetez deux livres.",
+  "iphone.commande.err.page": "La page de paiement ne s’est pas ouverte. Réessayez.",
+  "iphone.commande.peu": "Ce livre fait {n} pages, et cette reliure en demande au moins {min}. Choisissez une autre reliure, ou composez l’album avec plus de photos.",
+  "iphone.commande.trop": "Ce livre fait {n} pages, et cette reliure en prend au plus {max}. Choisissez une autre reliure, ou composez l’album avec moins de photos.",
+  "iphone.commande.format": "Ce format ne se commande pas en ce moment. Exportez le PDF pour le faire imprimer ailleurs.",
+  "iphone.commande.ko.un": "Un défaut empêche la commande.",
+  "iphone.commande.ko": "{n} défauts empêchent la commande.",
+  "iphone.export.defaut.fichier": "Le fichier préparé ne correspond plus à l’album : préparez-le à nouveau.",
+  "iphone.export.defaut.pagination": "Le nombre de pages ne convient pas à cette reliure : choisissez-en une autre, ou composez l’album avec plus ou moins de photos.",
+  "iphone.export.defaut.imposition":
+    "La première page de gauche est collée dans la couverture et ne s’imprime pas, or elle porte quelque chose.",
+  "iphone.export.defaut.legende_coupee":
+    "Une légende sort de la page : elle manquerait dans le livre.",
+  "iphone.export.defaut.couverture_vide":
+    "La couverture n’a pas de photo et sortirait blanche.",
+  "iphone.export.defaut.objet_coupe":
+    "Un élément dépasse le bord de la page et serait coupé.",
+  "iphone.export.defaut.objet_pli":
+    "Un élément est à cheval sur le pli et serait coupé en deux.",
+  "iphone.export.defaut.case_carnet":
+    "Une photo inclinée sort de sa page et serait coupée.",
+  "iphone.export.defaut.sticker_inconnu":
+    "Un sticker n’existe pas dans ce Booklibre et ne serait pas imprimé.",
+  "iphone.export.defaut.quatrieme_deborde":
+    "Le texte au dos du livre ne tient pas dans la page.",
+  "iphone.export.defaut.quatrieme_resolution":
+    "La photo au dos du livre est trop petite pour son cadre.",
+  "iphone.export.defaut.quatrieme_codes":
+    "Le texte au dos du livre passe sous les codes de l’imprimeur, qui le couvriraient.",
+  "iphone.export.defaut.couverture_resolution":
+    "Cette photo est petite pour la couverture : elle risque d’imprimer floue.",
+  "iphone.export.defaut.carte_vide":
+    "Une carte ne dessine rien : sa place restera vide.",
+  "iphone.export.defaut.legende_reduite":
+    "Une légende est trop longue pour sa place : elle s’imprime en plus petit.",
+  "iphone.export.defaut.legende_peu_contrastee":
+    "Un texte se lit mal sur le fond de sa page.",
+  "iphone.export.defaut.recomposer":
+    "Pour l’imprimer depuis cet iPhone, composez à nouveau un album depuis vos photos.",
+  "iphone.commande.err.envoi":
+    "Un autre livre est en train de partir. Attendez la fin de son envoi, puis réessayez.",
+
+  // ---- la page d'un album sur iPhone, « le livre en main » ----
+  "enmain.lire": "Lire en plein écran : {ou}",
+  "enmain.retoucher": "Retoucher, planche {n}",
+  "enmain.revoir.une": "1 photo à revoir",
+  "enmain.revoir": "{n} photos à revoir",
 } as const;
 
 export type Cle = keyof typeof FR;
@@ -3660,7 +3762,6 @@ export const EN: Record<Cle, string> = {
   "texte.mention": "Prints followed by “{mention}”.",
   "texte.absents": "The book’s font can’t write: {signes}",
   "couv.nom": "Cover",
-  "couv.entrer": "Title and cover",
   "couv.vers.planches": "First spread",
   "couv.photo": "Photo",
   "couv.photo.manque": "Printing needs one",
@@ -3716,14 +3817,10 @@ export const EN: Record<Cle, string> = {
   "iphone.chapitres": "{n} chapters",
   "iphone.copie.ouverte": "Keep the app open while copying.",
   "iphone.ouverte": "Keep the app open: this takes less than a minute.",
-  "iphone.feuilleter": "Leaf through",
   "iphone.pages": "{n} pages",
-  "iphone.compose": "Composed in {n} seconds. Touch a spread to read it.",
-  "iphone.compose.une": "Composed in one second. Touch a spread to read it.",
   "iphone.planches": "Album spreads",
   "iphone.planche": "Spread {n}",
   "iphone.planche.chapitre": "Spread {n}, chapter {chapitre}",
-  "iphone.avoir": "{n} to check",
   "iphone.absentes.une": "1 photo could not be copied",
   "iphone.absentes": "{n} photos could not be copied",
   "iphone.aucune": "No photo could be copied. Try again, or choose others.",
@@ -3774,6 +3871,7 @@ export const EN: Record<Cle, string> = {
   "iphone.cmd.vide.texte": "Your printed albums are followed here: payment, production, shipping.",
   "iphone.cmd.albums": "See my albums",
   "iphone.cmd.encours": "In progress",
+  "iphone.cmd.attente": "Waiting for Peecho’s confirmation.",
   "iphone.cmd.terminees": "Completed",
   "iphone.cmd.pied": "Orders placed from this iPhone. Peecho’s email is your proof of purchase. Any question: orders@booklibre.app.",
   "iphone.cmd.panne": "The status of your orders couldn’t be refreshed. This is the last known one.",
@@ -3796,6 +3894,112 @@ export const EN: Record<Cle, string> = {
   "iphone.compte.signaler": "Report a problem",
   "iphone.compte.apropos": "About Booklibre",
   "iphone.compte.prive": "Booklibre works without an account. Your albums and photos stay on this iPhone.",
+  // -- l'export sur iPhone (i5)
+  "iphone.export": "Export",
+  "iphone.export.album": "Album",
+  "iphone.export.bouton": "Export the PDF",
+  "iphone.export.ko.un": "One problem stops the export.",
+  "iphone.export.ko": "{n} problems stop the export.",
+  "iphone.export.arrete": "The check stopped.",
+  "iphone.export.non_enregistre": "The album could not be saved.",
+  "iphone.export.remarque": "One note, nothing serious",
+  "iphone.export.remarques": "{n} notes, nothing serious",
+  "iphone.export.format": "Size",
+  "iphone.export.interieur": "Inside",
+  "iphone.export.compte": "{n} spreads, {p} pages",
+  "iphone.export.fichier": "File",
+  "iphone.export.un_pdf": "One PDF, the cover and the pages",
+  "iphone.export.retiree": "Photo removed from spread {n}.",
+  "iphone.export.remettre": "Put back",
+  "iphone.export.rendu": "Preparing the PDF…",
+  "iphone.export.photos": "Photos",
+  "iphone.export.rendu.note": "Keep Booklibre on screen: iPhone pauses apps when you leave them.",
+  "iphone.export.annulation": "Canceling…",
+  "iphone.export.pret": "The PDF is ready.",
+  "iphone.export.poids": "File size",
+  "iphone.export.duree": "Time taken",
+  "iphone.export.secondes": "{n} s",
+  "iphone.export.partager": "Share the PDF",
+  "iphone.export.partage": "The PDF went where you sent it.",
+  "iphone.export.ou": "Save it to Files, or send it with AirDrop or Mail.",
+  "iphone.export.partage.echec": "The PDF could not be shared.",
+  "iphone.export.defaut.resolution.dit":
+    "This photo is too small for its cell: it may print blurry.",
+  "iphone.export.retouche.resolution":
+    "Edit the spread to change its layout or the photo, remove it, or keep it.",
+  "iphone.export.retouche.disposition":
+    "Edit the spread: change its layout, or remove the photo.",
+  "iphone.export.retouche.verrou":
+    "This spread is locked, so its layout stays: edit it to replace or remove the photo.",
+  "iphone.export.retouche.verrou.retirer":
+    "This spread is locked, so its layout stays: edit it to remove the photo.",
+  "iphone.export.defaut.resolution":
+    "This photo is too small for its cell: it may print blurry. Remove it, or keep it.",
+  "iphone.export.defaut.police": "This book’s font no longer matches its file: go back to your albums and open this one again, Booklibre restores it.",
+  "iphone.export.defaut.fond_perdu": "This album has no trim margin: compose it again from your photos.",
+  "iphone.commande": "Order",
+  "iphone.commande.abandon": "Give up this order?",
+  "iphone.commande.lecture": "Reading countries and bindings…",
+  "iphone.commande.absente": "This order is no longer on this iPhone.",
+  "iphone.commande.err.preparation": "Your book could not be prepared. Try again.",
+  "iphone.commande.livre": "Your book",
+  "iphone.commande.livre.dit": "{format}, {n} pages",
+  "iphone.commande.verifie": "Checked",
+  "iphone.commande.essai": "Trial version: this order is a test, no book will be printed or delivered.",
+  "iphone.commande.pret": "Check, then pay",
+  "iphone.commande.preparation.note": "Keep Booklibre on screen: iPhone pauses apps when you leave them. Nothing leaves your iPhone.",
+  "iphone.commande.page": "The payment page opens inside Booklibre. It may be in English.",
+  "iphone.commande.envoi": "Sending your book…",
+  "iphone.commande.envoi.note": "Keep Booklibre on screen. If you leave it, sending resumes when you come back.",
+  "iphone.commande.suivi": "Your order",
+  "iphone.commande.suivi.note": "You will find it in the Orders tab.",
+  "iphone.commande.remplacer": "Its address is no longer on this iPhone. If you open another one, both can still be paid: pay only one, or you buy two books.",
+  "iphone.commande.err.page": "The payment page did not open. Try again.",
+  "iphone.commande.peu": "This book has {n} pages, and this binding needs at least {min}. Choose another binding, or compose the album with more photos.",
+  "iphone.commande.trop": "This book has {n} pages, and this binding takes {max} at most. Choose another binding, or compose the album with fewer photos.",
+  "iphone.commande.format": "This size can’t be ordered right now. Export the PDF to have it printed elsewhere.",
+  "iphone.commande.ko.un": "One problem stops the order.",
+  "iphone.commande.ko": "{n} problems stop the order.",
+  "iphone.export.defaut.fichier": "The prepared file no longer matches the album: prepare it again.",
+  "iphone.export.defaut.pagination": "The number of pages does not suit this binding: choose another one, or compose the album with more or fewer photos.",
+  "iphone.export.defaut.imposition":
+    "The first left-hand page is pasted inside the cover and is not printed, yet it holds something.",
+  "iphone.export.defaut.legende_coupee":
+    "A caption runs off the page: it would be missing from the book.",
+  "iphone.export.defaut.couverture_vide":
+    "The cover has no photo and would print blank.",
+  "iphone.export.defaut.objet_coupe":
+    "An item runs past the edge of the page and would be cut.",
+  "iphone.export.defaut.objet_pli":
+    "An item straddles the fold and would be cut in two.",
+  "iphone.export.defaut.case_carnet":
+    "A tilted photo runs off its page and would be cut.",
+  "iphone.export.defaut.sticker_inconnu":
+    "A sticker does not exist in this Booklibre and would not be printed.",
+  "iphone.export.defaut.quatrieme_deborde":
+    "The text on the back of the book does not fit on the page.",
+  "iphone.export.defaut.quatrieme_resolution":
+    "The photo on the back of the book is too small for its frame.",
+  "iphone.export.defaut.quatrieme_codes":
+    "The text on the back of the book runs under the printer’s codes, which would cover it.",
+  "iphone.export.defaut.couverture_resolution":
+    "This photo is small for the cover: it may print blurry.",
+  "iphone.export.defaut.carte_vide":
+    "A map draws nothing: its place will stay empty.",
+  "iphone.export.defaut.legende_reduite":
+    "A caption is too long for its place: it prints smaller.",
+  "iphone.export.defaut.legende_peu_contrastee":
+    "Some text is hard to read on its page background.",
+  "iphone.export.defaut.recomposer":
+    "To print from this iPhone, compose an album again from your photos.",
+  "iphone.commande.err.envoi":
+    "Another book is being sent. Wait until it has finished, then try again.",
+
+  // ---- the album page on iPhone, "the book in hand" ----
+  "enmain.lire": "Read full screen: {ou}",
+  "enmain.retoucher": "Edit, spread {n}",
+  "enmain.revoir.une": "1 photo to check",
+  "enmain.revoir": "{n} photos to check",
 };
 
 const DICOS: Record<Lang, Record<Cle, string>> = { fr: FR, en: EN };

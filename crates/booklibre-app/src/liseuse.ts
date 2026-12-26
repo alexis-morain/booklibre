@@ -77,6 +77,42 @@ export function pasDuBalayage(dx: number, vitesse: number, largeur: number): -1 
   return dx < 0 ? 1 : -1;
 }
 
+/** Un ressort amorti, interruptible : il part de la position et de la vitesse
+ *  du doigt. `v` en points par seconde. */
+export type Ressort = { v: number; but: number };
+/** En 1/s². */
+const RAIDEUR = 320;
+const FROTTEMENT = 2 * Math.sqrt(RAIDEUR);
+
+/** Avance le ressort de `dt` secondes et rend la nouvelle valeur ; `null`
+ *  quand il est arrivé, à moins de `fini` du but et presque sans vitesse. */
+export function avancerRessort(
+  valeur: number,
+  r: Ressort,
+  dt: number,
+  fini: number,
+): number | null {
+  // Quatre sous-pas : stable même à 30 images par seconde.
+  for (let i = 0; i < 4; i++) {
+    r.v += ((-RAIDEUR * (valeur - r.but) - FROTTEMENT * r.v) * dt) / 4;
+    valeur += (r.v * dt) / 4;
+  }
+  return Math.abs(valeur - r.but) < fini && Math.abs(r.v) < fini * 60 ? null : valeur;
+}
+
+export type Trace = { x: number; y: number; t: number }[];
+
+/** La vitesse du doigt au relâchement, en points par milliseconde, sur les cent
+ *  dernières millisecondes. */
+export function vitesseDe(trace: Trace, fin: number): { vx: number; vy: number } {
+  const recents = trace.filter((p) => fin - p.t < 100);
+  const p0 = recents[0];
+  const p1 = recents[recents.length - 1];
+  const dt = p0 && p1 ? p1.t - p0.t : 0;
+  if (dt <= 0) return { vx: 0, vy: 0 };
+  return { vx: (p1.x - p0.x) / dt, vy: (p1.y - p0.y) / dt };
+}
+
 /** Au bout du livre, la page résiste au lieu de se bloquer. */
 export function resistance(dx: number, largeur: number): number {
   const part = Math.min(Math.abs(dx) / Math.max(1, largeur), 1);
