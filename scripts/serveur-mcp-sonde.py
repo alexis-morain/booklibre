@@ -3,7 +3,7 @@
 
     serveur-mcp-sonde.py [--outils N] [--sortie-max MS] -- <commande> [args…]
 
-    serveur-mcp-sonde.py --outils 52 -- target/release/booklibre-app --mcp
+    serveur-mcp-sonde.py --outils 55 -- target/release/booklibre-app --mcp
 
 Lance la commande comme le ferait une IA (stdio, une ligne JSON-RPC par
 message, tubes hérités), lui envoie `initialize`, `notifications/initialized`
