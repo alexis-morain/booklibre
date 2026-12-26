@@ -231,6 +231,127 @@ pub fn add_sticker(
     add_dessin(album, at, page, contenu, rapport, photos, a)
 }
 
+/// `addCarte` : poser la carte des photos de l'album sur une page (C-s4). **Elle
+/// prend la page entière** : la plus grande boîte au rapport du dessin qui tient
+/// dans `page` (la boîte de contenu de la page visée), centrée, comme la page
+/// « Destinations » de la composition. Le rapport arrive en nombre : le dessin
+/// dépend des photos sur le disque, que le geste ne lit pas.
+pub fn add_carte(
+    album: &Album,
+    at: usize,
+    page: &Rect,
+    rapport: f64,
+) -> Result<Album, ErreurEdition> {
+    planche(album, at)?;
+    if !(rapport.is_finite() && rapport > 0.0) {
+        return Err(ErreurEdition::RapportInvalide(rapport));
+    }
+    rect_fini(page, "page")?;
+    let w = page.w.min(page.h * rapport);
+    let h = w / rapport;
+    let r = Rect {
+        x: page.x + (page.w - w) / 2.0,
+        y: page.y + (page.h - h) / 2.0,
+        w,
+        h,
+    };
+    Ok(empiler_brut(
+        album,
+        at,
+        dans_boite(Contenu::carte_des_photos(), r),
+    ))
+}
+
+/// `tenirDansSaPage` : une boîte qui vient de changer de forme, ramenée dans la
+/// boîte de contenu de sa page, ou dans la place qu'elle prenait déjà au-delà
+/// (`avant` : une carte tirée à la main dans la marge y reste). Trop grande, elle
+/// rétrécit autour de son centre ; puis elle se translate. Tournée, c'est son
+/// emprise qui compte.
+fn tenir_dans_sa_page(r: &Rect, avant: &Rect, angle: f64, page: &Rect) -> Rect {
+    let a = scene::emprise(avant, angle, 0.0);
+    let (x0, y0) = (page.x.min(a.x), page.y.min(a.y));
+    let x1 = (page.x + page.w).max(a.x + a.w);
+    let y1 = (page.y + page.h).max(a.y + a.h);
+    let mut b = Rect {
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+    };
+    let mut e = scene::emprise(&b, angle, 0.0);
+    let k = 1.0_f64.min((x1 - x0) / e.w).min((y1 - y0) / e.h);
+    if k < 1.0 {
+        b.x += (b.w * (1.0 - k)) / 2.0;
+        b.y += (b.h * (1.0 - k)) / 2.0;
+        b.w *= k;
+        b.h *= k;
+        e = scene::emprise(&b, angle, 0.0);
+    }
+    if e.x + e.w > x1 {
+        b.x -= e.x + e.w - x1;
+    } else if e.x < x0 {
+        b.x += x0 - e.x;
+    }
+    if e.y + e.h > y1 {
+        b.y -= e.y + e.h - y1;
+    } else if e.y < y0 {
+        b.y += y0 - e.y;
+    }
+    b
+}
+
+/// `setCarte` : les réglages d'une carte (C-s4), normalisés
+/// ([`crate::carte::ReglagesCarte::normalise`]). Quand le dessin change de forme
+/// (un lieu masqué déplace le cadrage automatique), `rapport` est le nouveau :
+/// la boîte le prend **autour du même centre et à la même surface**, puis rentre
+/// dans sa page si elle en sort ([`tenir_dans_sa_page`]) : elle ne traverse
+/// jamais le pli. Les mêmes réglages et le même rapport : l'album est rendu tel
+/// quel.
+pub fn set_carte(
+    album: &Album,
+    at: usize,
+    index: usize,
+    reglages: &crate::carte::ReglagesCarte,
+    rapport: Option<f64>,
+) -> Result<Album, ErreurEdition> {
+    let s = planche(album, at)?;
+    let o = objet_de(s, index, at)?;
+    let Contenu::Carte { source, .. } = &o.contenu else {
+        return Err(ErreurEdition::PasUneCarte { planche: at, index });
+    };
+    if let Some(r) = rapport {
+        if !(r.is_finite() && r > 0.0) {
+            return Err(ErreurEdition::RapportInvalide(r));
+        }
+    }
+    let mut suite = o.clone();
+    suite.contenu = Contenu::Carte {
+        source: source.clone(),
+        reglages: reglages.clone().normalise(),
+    };
+    if let Some(r) = rapport {
+        if (o.w / o.h - r).abs() > 1e-9 {
+            let aire = o.w * o.h;
+            let (cx, cy) = (o.x + o.w / 2.0, o.y + o.h / 2.0);
+            suite.w = (aire * r).sqrt();
+            suite.h = (aire / r).sqrt();
+            suite.x = cx - suite.w / 2.0;
+            suite.y = cy - suite.h / 2.0;
+            let g = pdf::geometry(album);
+            let droite = scene::cote_de(&rect_de(o), &g) == Cote::Droite;
+            let page = gardes_de_pose(album, at, droite)?.page;
+            let tenue = tenir_dans_sa_page(&rect_de(&suite), &rect_de(o), o.angle, &page);
+            (suite.x, suite.y, suite.w, suite.h) = (tenue.x, tenue.y, tenue.w, tenue.h);
+        }
+    }
+    if suite == *o {
+        return Ok(album.clone());
+    }
+    let mut s = s.clone();
+    s.objets[index] = suite;
+    Ok(avec_planche(album, at, Some(touche(s))))
+}
+
 fn add_dessin(
     album: &Album,
     at: usize,

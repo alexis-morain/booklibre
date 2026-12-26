@@ -33,7 +33,8 @@ pub use couverture::{
     set_fond_de_toutes_les_pages, set_garde, CoteDuFond,
 };
 pub use decor::{
-    catalogue, poser_bloc, poser_ornement, poser_sticker, Catalogue, EntreeOrnement, EntreeSticker,
+    catalogue, poser_bloc, poser_carte, poser_ornement, poser_sticker, Catalogue, EntreeOrnement,
+    EntreeSticker,
 };
 pub use gabarits::{change_template, grow_template, template_choices};
 pub use legendes::{
@@ -41,9 +42,9 @@ pub use legendes::{
     set_spread_caption, set_spread_text, Datage, Dedatage,
 };
 pub use objets::{
-    add_objet, add_ornement, add_sticker, duplicate_objet, gardes_de_pose, gauche_collee,
-    nudge_objet, page_de_pose, paste_objet, remove_objet, set_objet, set_objet_texte, Gardes,
-    OBJET_TAILLE_PT, ORNEMENT_PART,
+    add_carte, add_objet, add_ornement, add_sticker, duplicate_objet, gardes_de_pose,
+    gauche_collee, nudge_objet, page_de_pose, paste_objet, remove_objet, set_carte, set_objet,
+    set_objet_texte, Gardes, OBJET_TAILLE_PT, ORNEMENT_PART,
 };
 pub use photos::{
     add_blocker, add_photo, est_page_de_texte, move_blocker, move_photo, photo_en_page_une,
@@ -138,6 +139,8 @@ pub enum ErreurEdition {
     StickerInconnu { pack: String, id: String },
     /// Le rapport d'un dessin (largeur sur hauteur) n'est pas un nombre positif.
     RapportInvalide(f64),
+    /// Le geste vaut pour une carte, et cet objet n'en est pas une.
+    PasUneCarte { planche: usize, index: usize },
 }
 
 impl ErreurEdition {
@@ -163,6 +166,7 @@ impl ErreurEdition {
             ErreurEdition::PageCollee { .. } => "glued_page",
             ErreurEdition::OrnementInconnu(_) => "unknown_ornament",
             ErreurEdition::StickerInconnu { .. } => "unknown_sticker",
+            ErreurEdition::PasUneCarte { .. } => "not_a_map",
         }
     }
 }
@@ -260,6 +264,10 @@ impl std::fmt::Display for ErreurEdition {
             ErreurEdition::StickerInconnu { pack, id } => write!(
                 f,
                 "no sticker {id:?} in pack {pack:?}: list the catalogue first"
+            ),
+            ErreurEdition::PasUneCarte { planche, index } => write!(
+                f,
+                "object {index} on spread {planche} is not a map: only a map has map settings"
             ),
             ErreurEdition::RapportInvalide(r) => write!(
                 f,

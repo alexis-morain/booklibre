@@ -9,6 +9,10 @@ mod apercu;
 #[cfg(target_os = "ios")]
 mod arrivage;
 mod commande;
+#[cfg(target_os = "ios")]
+mod commande_ios;
+#[cfg(target_os = "ios")]
+mod export_ios;
 mod photos;
 // Le pont et le serveur MCP n'existent que sur ordinateur (i2) : sur
 // l'iPhone, aucune IA ne lance l'app en serveur.
@@ -700,14 +704,38 @@ fn themes() -> &'static [booklibre_core::theme::Theme] {
 /// width. The screen draws a map from the **same** drawing the PDF does, so a
 /// map has one geometry and the preview cannot show a coastline the print
 /// does not.
+///
+/// `album`, when the editor passes it, is the album on screen: a map setting
+/// redraws before the autosave writes it (C-s4).
 #[tauri::command]
-fn cartes(state: State<'_, AppState>) -> Result<Vec<booklibre_core::carte::CarteDessinee>, String> {
-    let dir = {
-        let guard = state.open.lock().unwrap();
-        guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
+fn cartes(
+    state: State<'_, AppState>,
+    album: Option<Album>,
+) -> Result<Vec<booklibre_core::carte::CarteDessinee>, String> {
+    let dir = dossier_ouvert(&state)?;
+    let album = match album {
+        Some(album) => album_recu(&dir, album),
+        None => lire_album(&dir)?,
     };
-    let album = lire_album(&dir)?;
     Ok(booklibre_core::carte::dessins_de_l_album(&album))
+}
+
+/// What the map panel and the « Ajouter une carte » button need about one map
+/// of the album on screen (C-s4): its ratio and framing, its places, the
+/// palette swatches, or why it draws nothing.
+#[tauri::command]
+fn carte_infos(
+    album: Album,
+    demande: booklibre_core::carte::DemandeInfos,
+    state: State<'_, AppState>,
+) -> Result<booklibre_core::carte::InfosCarte, String> {
+    let dir = dossier_ouvert(&state)?;
+    Ok(booklibre_core::carte::infos_de_l_album(
+        &album_recu(&dir, album),
+        &demande.source,
+        &demande.reglages,
+        demande.largeur_mm,
+    ))
 }
 
 /// The photos curation set aside, with reasons, from curation.json.
@@ -2731,7 +2759,14 @@ async fn relais_envoyer(app: tauri::AppHandle, id: String) -> Result<(), String>
 /// seulement (`commande::Comptoir::payer`). Pas de plugin opener.
 #[tauri::command]
 async fn ouvrir_paiement(app: tauri::AppHandle, id: String, remplacer: bool) -> Result<(), String> {
-    au_comptoir(&app, move |c| c.payer(&id, remplacer, navigateur)).await
+    #[cfg(target_os = "ios")]
+    let ouvrir = {
+        let app = app.clone();
+        move |url: &str| commande_ios::page_de_paiement(&app, url)
+    };
+    #[cfg(not(target_os = "ios"))]
+    let ouvrir = navigateur;
+    au_comptoir(&app, move |c| c.payer(&id, remplacer, ouvrir)).await
 }
 
 /// « Abandonner » la commande `id`, au relais d'abord. Rend la liste, où elle
@@ -3554,6 +3589,7 @@ pub fn run() {
             stickers_connus,
             themes,
             cartes,
+            carte_infos,
             geometrie_format,
             detected_focal,
             curation,
@@ -3634,6 +3670,24 @@ pub fn run() {
             arrivage::orientation,
             #[cfg(target_os = "ios")]
             arrivage::arrivage_abandonner,
+            #[cfg(target_os = "ios")]
+            export_ios::export_iphone,
+            #[cfg(target_os = "ios")]
+            export_ios::export_iphone_reprendre,
+            #[cfg(target_os = "ios")]
+            export_ios::export_iphone_partager,
+            #[cfg(target_os = "ios")]
+            commande_ios::preparer_iphone,
+            #[cfg(target_os = "ios")]
+            commande_ios::preparer_iphone_reprendre,
+            #[cfg(target_os = "ios")]
+            commande_ios::creer_iphone,
+            #[cfg(target_os = "ios")]
+            commande_ios::creer_iphone_reprendre,
+            #[cfg(target_os = "ios")]
+            commande_ios::envoyer_iphone,
+            #[cfg(target_os = "ios")]
+            commande_ios::relais_mode,
             voyage_chiffres,
             originaux_etat,
             originaux_remplacer,

@@ -19,6 +19,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { t } from "./i18n";
+import { surIphone } from "./iphone";
 
 export function Dialogue({
   titre,
@@ -108,7 +109,7 @@ export function Dialogue({
         <header className="raccourcis-head">
           <h2 id={titreId.current}>{titre}</h2>
           <button className="link" onClick={onClose}>
-            {t("commun.fermer")}
+            {t(surIphone ? "iphone.fermer" : "commun.fermer")}
           </button>
         </header>
         {children}

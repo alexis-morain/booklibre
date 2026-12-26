@@ -10,132 +10,25 @@
 // parle en CDP. Il n'écrit rien dans l'album. Il ne remplace pas l'appareil :
 // Chromium n'est pas WebKit, et la fluidité se juge au doigt.
 
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import {
+  attendre,
+  bouton,
+  capturer,
+  cdp,
+  doigt,
+  epreuves,
+  intercepter,
+  juge,
+  jusqua,
+  lire,
+  ouvrirIphone,
+  q,
+  SENS,
+  toucher,
+  tourner,
+} from "./cdp-iphone.mjs";
 
-const URL_APP = process.env.BOOKLIBRE_URL ?? "http://localhost:1420/";
-const CHROME =
-  process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const CAPTURES = process.argv[2];
-const PORT = Number(process.env.CDP_PORT ?? 9347);
 const MARGE = 20;
-
-const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
-const epreuves = [];
-const juge = (nom, ok, detail) => {
-  epreuves.push({ nom, ok: !!ok, detail });
-  if (!ok) console.error("ÉCHEC", nom, JSON.stringify(detail));
-};
-
-// ---- le navigateur ---------------------------------------------------------
-const profil = mkdtempSync(join(tmpdir(), "booklibre-cdp-"));
-const chrome = spawn(
-  CHROME,
-  [
-    "--headless=new",
-    `--remote-debugging-port=${PORT}`,
-    `--user-data-dir=${profil}`,
-    "--no-first-run",
-    "--disable-gpu",
-    "about:blank",
-  ],
-  { stdio: "ignore" },
-);
-process.on("exit", () => {
-  chrome.kill("SIGKILL");
-  try {
-    rmSync(profil, { recursive: true, force: true, maxRetries: 5 });
-  } catch {
-    // Un fichier encore tenu : le dossier temporaire du système s'en charge.
-  }
-});
-
-let cible;
-for (let i = 0; i < 50 && !cible; i++) {
-  await attendre(200);
-  const l = await fetch(`http://127.0.0.1:${PORT}/json/list`)
-    .then((r) => r.json())
-    .catch(() => []);
-  cible = l.find((x) => x.type === "page");
-}
-if (!cible) throw new Error("Chromium ne répond pas : " + CHROME);
-
-const ws = new WebSocket(cible.webSocketDebuggerUrl);
-let suite = 0;
-const enCours = new Map();
-let surRequete = () => {};
-ws.addEventListener("message", (e) => {
-  const m = JSON.parse(e.data);
-  if (m.method === "Fetch.requestPaused") surRequete(m.params);
-  const p = enCours.get(m.id);
-  if (!p) return;
-  enCours.delete(m.id);
-  if (m.error) p.rej(new Error(m.error.message));
-  else p.res(m.result);
-});
-await new Promise((res, rej) => {
-  ws.addEventListener("open", res);
-  ws.addEventListener("error", rej);
-});
-const cdp = (method, params = {}) =>
-  new Promise((res, rej) => {
-    const id = ++suite;
-    enCours.set(id, { res, rej });
-    ws.send(JSON.stringify({ id, method, params }));
-    setTimeout(() => enCours.delete(id) && rej(new Error(method + " : 30 s")), 30000);
-  });
-const lire = async (expression) => {
-  const r = await cdp("Runtime.evaluate", {
-    expression,
-    returnByValue: true,
-    awaitPromise: true,
-  });
-  if (r.exceptionDetails)
-    throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-  return r.result.value;
-};
-const jusqua = async (expression, quoi) => {
-  for (let i = 0; i < 100; i++) {
-    if (await lire(expression)) return;
-    await attendre(200);
-  }
-  throw new Error("jamais vu : " + quoi);
-};
-
-// ---- l'appareil : un iPhone 16, ses marges sûres dans les trois sens --------
-const SENS = {
-  portrait: { l: 393, h: 852, type: "portraitPrimary", angle: 0, haut: 59, bas: 34, cote: 0 },
-  gauche: { l: 852, h: 393, type: "landscapePrimary", angle: 90, haut: 0, bas: 21, cote: 59 },
-  droit: { l: 852, h: 393, type: "landscapeSecondary", angle: 270, haut: 0, bas: 21, cote: 59 },
-};
-const tourner = async (nom) => {
-  const s = SENS[nom];
-  await cdp("Emulation.setSafeAreaInsetsOverride", {
-    insets: { top: s.haut, bottom: s.bas, left: s.cote, right: s.cote },
-  });
-  await cdp("Emulation.setDeviceMetricsOverride", {
-    width: s.l,
-    height: s.h,
-    deviceScaleFactor: 2,
-    mobile: true,
-    screenOrientation: { type: s.type, angle: s.angle },
-  });
-  await attendre(700);
-};
-const doigt = (type, pts) =>
-  cdp("Input.dispatchTouchEvent", {
-    type,
-    touchPoints: pts.map(([x, y], id) => ({ x, y, id })),
-  });
-const toucher = async (sel) => {
-  const c = await lire(`(()=>{const e=${sel};e.scrollIntoView({block:"center"});
-    const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
-  await doigt("touchStart", [c]);
-  await doigt("touchEnd", []);
-  await attendre(600);
-};
 
 /** Ce qui dépasse, hors du rail « Supprimer… » (caché exprès, il se découvre
  *  en balayant) et des pages voisines de la liseuse, hors écran elles aussi. */
@@ -143,7 +36,7 @@ const MESURE = `(()=>{
   const cote=${"${COTE}"}, W=innerWidth, H=innerHeight, dehors=[];
   const nom=e=>e.tagName.toLowerCase()+"."+String(e.className.baseVal??e.className);
   for(const e of document.querySelectorAll("#root *, .raccourcis-panel, .raccourcis-panel *")){
-    if(e.closest(".iphone-rang-suppr,.liseuse-place[aria-hidden=true],[hidden],.vh,.sr-only"))continue;
+    if(e.closest(".iphone-rang-suppr,.liseuse-place[aria-hidden=true],.en-main-rail,.en-main-bande,[hidden],.vh,.sr-only,.sr-seul"))continue;
     if(e.matches(".liseuse-rail"))continue; // translaté : ses pages sont jugées, pas lui
     const s=getComputedStyle(e); if(s.visibility==="hidden"||s.opacity==="0")continue;
     const r=e.getBoundingClientRect(); if(!r.width||!r.height)continue;
@@ -155,21 +48,14 @@ const MESURE = `(()=>{
       dehors.push("zone sûre : "+nom(e)+" "+Math.round(r.left)+"→"+Math.round(r.right));
   }
   const defile=[...document.querySelectorAll("#root *")].filter(e=>e.scrollWidth>e.clientWidth+1&&
-    /auto|scroll/.test(getComputedStyle(e).overflowX)&&!e.matches(".iphone-rang")).map(nom);
+    /auto|scroll/.test(getComputedStyle(e).overflowX)&&!e.matches(".iphone-rang,.en-main-bande")).map(nom);
   return {dehors:[...new Set(dehors)].slice(0,8),defile:[...new Set(defile)].slice(0,5),
     page:document.documentElement.scrollWidth-W};
 })()`;
 const mesurer = async (nom, sens) => {
   const m = await lire(MESURE.replace("${COTE}", String(SENS[sens].cote)));
   juge(`${nom}, ${sens} : rien ne déborde`, !m.dehors.length && !m.defile.length && m.page <= 0, m);
-  if (CAPTURES) {
-    mkdirSync(CAPTURES, { recursive: true });
-    const { data } = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 80 });
-    writeFileSync(
-      join(CAPTURES, `${nom}-${sens}.jpg`.replaceAll(" ", "-")),
-      Buffer.from(data, "base64"),
-    );
-  }
+  await capturer(`${nom}-${sens}`);
 };
 /** Le bord gauche de ce qui commence une ligne, sur la marge commune. */
 const marge = async (nom, sens, sels) => {
@@ -205,7 +91,7 @@ const LISTE = [
   modifie: auj - i * 40 * jour,
   probleme: titre === "Album abîmé" ? "album.json illisible" : null,
 }));
-surRequete = ({ requestId, request }) =>
+intercepter(({ requestId, request }) =>
   cdp("Fetch.fulfillRequest", {
     requestId,
     responseCode: request.url.endsWith("/__dev/accueil") ? 200 : 404,
@@ -213,23 +99,14 @@ surRequete = ({ requestId, request }) =>
     body: Buffer.from(
       request.url.endsWith("/__dev/accueil") ? JSON.stringify(LISTE) : "{}",
     ).toString("base64"),
-  }).catch(() => {});
+  }).catch(() => {}),
+);
 
 await cdp("Page.enable");
 await cdp("Fetch.enable", {
   patterns: [{ urlPattern: "*/__dev/accueil" }, { urlPattern: "*/__dev/premiere*" }],
 });
-await cdp("Emulation.setUserAgentOverride", {
-  userAgent:
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
-  acceptLanguage: "fr-FR",
-});
-await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-await tourner("portrait");
-await cdp("Page.navigate", { url: URL_APP });
-const q = (s) => `document.querySelector(${JSON.stringify(s)})`;
-const bouton = (texte) =>
-  `[...document.querySelectorAll("button")].find(b=>b.textContent.trim()===${JSON.stringify(texte)})`;
+await ouvrirIphone();
 
 // ---- la fiche --------------------------------------------------------------
 await jusqua(`!!${q(".iphone-album-tete")}`, "la fiche de l'album");
@@ -239,9 +116,145 @@ for (const s of TOUR) {
   await mesurer("fiche", s);
   await marge("fiche", s, [".iphone-album-tete"]);
 }
+/** La feuille regardée, son nom, et ce qui la sépare du milieu. */
+const enMain = () =>
+  lire(`(()=>{const b=${q(".en-main-ouvrir")},c=${q(".en-main-scene")}.getBoundingClientRect(),
+    l=[...document.querySelectorAll(".en-main-bande button")],
+    f=[...document.querySelectorAll(".en-main-feuille")].map(e=>{const r=e.getBoundingClientRect();
+      return Math.round(r.left+r.width/2-c.left-c.width/2)});
+    return {ou:b.getAttribute("aria-label"),rang:l.findIndex(x=>x.getAttribute("aria-current")),
+      ecart:f.reduce((a,x)=>Math.abs(x)<Math.abs(a)?x:a,1e4),montees:f.length}})()`);
+const auMilieu = (selecteur) =>
+  lire(`(()=>{const r=${q(selecteur)}.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
+/** Un balayage de `dx`, le doigt levé en marche ; `lever` faux le laisse posé. */
+const glisser = async (selecteur, dx, lever = true) => {
+  const [x, y] = await auMilieu(selecteur);
+  await doigt("touchStart", [[x - dx / 2, y]]);
+  for (let i = 1; i <= 8; i++) {
+    await doigt("touchMove", [[x - dx / 2 + (dx * i) / 8, y]]);
+    await attendre(16);
+  }
+  if (!lever) return;
+  await doigt("touchEnd", []);
+  await attendre(900);
+};
+juge("le livre en main : la couverture d'abord", (await enMain()).rang === 0, await enMain());
+for (let i = 0; i < 3; i++) await glisser(".en-main-scene", -200);
+const tenu = await enMain();
+juge(
+  "le livre en main : trois balayages, la planche 3 au milieu, trois feuilles montées",
+  tenu.rang === 3 && Math.abs(tenu.ecart) <= 1 && tenu.montees <= 3,
+  tenu,
+);
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("planche", s);
+  const e = await enMain();
+  juge(`le livre en main, ${s} : la planche reste`, e.rang === tenu.rang && Math.abs(e.ecart) <= 1, e);
+}
+// Rattrapée en vol, elle suit le doigt au lieu de finir seule.
+{
+  const [x, y] = await auMilieu(".en-main-scene");
+  const pas = async (xs) => {
+    for (const v of xs) await doigt("touchMove", [[v, y]]);
+  };
+  await doigt("touchStart", [[x + 60, y]]);
+  await pas([x + 30, x, x - 40]);
+  await doigt("touchEnd", []);
+  await attendre(60);
+  await doigt("touchStart", [[x - 60, y]]);
+  await pas([x - 30, x, x + 60, x + 120]);
+  await attendre(150);
+  await pas([x + 121]);
+  await doigt("touchEnd", []);
+  await attendre(900);
+  const e = await enMain();
+  juge("le livre en main : un geste en rattrape un autre", Math.abs(e.ecart) <= 1 && e.montees <= 3, e);
+  await lire(`document.querySelectorAll(".en-main-bande button")[3].click()`);
+  await attendre(900);
+}
+// Un livre qu'on lit en plein écran se referme là où on le lisait.
+await toucher(q(".en-main-ouvrir"));
+await jusqua(`!!${q(".liseuse-feuille[data-courante] canvas")}`, "la planche, en plein écran", 400);
+await toucher(q(".liseuse-fermer"));
+await jusqua(`!!${q(".en-main-ouvrir")}`, "la page de l'album, après la lecture");
+juge("la lecture rend la même planche", (await enMain()).rang === tenu.rang, await enMain());
+// « Retoucher » ouvre celle-ci et y ramène.
+await toucher(bouton("Retoucher"));
+await jusqua(`!${q(".en-main-ouvrir")}`, "la retouche");
+await attendre(800);
+await toucher(bouton("OK"));
+await jusqua(`!!${q(".en-main-ouvrir")}`, "la page de l'album, après la retouche");
+juge("la retouche rend la même planche", (await enMain()).rang === tenu.rang, await enMain());
+await lire(`document.querySelector(".en-main-bande button").click()`);
+await attendre(600);
+juge("la bande ramène à la couverture", (await enMain()).rang === 0, await enMain());
+
+// ---- l'export --------------------------------------------------------------
+await toucher(q(".en-main-partage"));
+await jusqua(`!!${q(".iphone-export-faits")}`, "le contrôle");
+await jusqua(`${q("h1")}.textContent!=="Contrôle du fichier…"`, "le verdict");
+await attendre(800);
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("export", s);
+}
+if (await lire(`!!${q(".iphone-export-coche input")}`)) {
+  juge("export : grisé tant que rien n'est coché", await lire(`${q(".iphone-cta")}.disabled`));
+  await toucher(q(".iphone-export-coche input"));
+}
+await toucher(bouton("Exporter le PDF"));
+await jusqua(`!!${bouton("Partager le PDF")}`, "le PDF prêt");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("export-pret", s);
+}
+await toucher(q(".iphone-retour"));
+await jusqua(`!!${q(".en-main-ouvrir")}`, "la fiche, après l'export");
+
+// ---- la commande, contre le faux relais du harnais ---------------------------
+const relais = (action, corps) =>
+  lire(`fetch("/__dev/relais/${action}",{method:"POST",body:${JSON.stringify(JSON.stringify(corps))}}).then(r=>r.status)`);
+await tourner("portrait");
+await relais("panne", { livres: true });
+await toucher(bouton("Commander"));
+await jusqua(`!!${bouton("Réessayer")}`, "le relais injoignable");
+await mesurer("commande-injoignable", "portrait");
+await relais("panne", { lent: 6000 });
+await toucher(bouton("Réessayer"));
+await jusqua(`!!${q(".iphone-commande-montant")}`, "le prix");
+await jusqua(`!${q(".iphone-cta")}.disabled`, "la préparation offerte");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-livraison", s);
+}
+await toucher(q(".iphone-cta"));
+await jusqua(`!!${bouton("Envoyer et ouvrir le paiement")}`, "la vérification", 400); // un vrai rendu
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-verification", s);
+}
+if (await lire(`!!${q(".iphone-export-coche input")}`)) {
+  juge("commande : grisée tant que rien n'est coché", await lire(`${q(".iphone-cta")}.disabled`));
+  await toucher(q(".iphone-export-coche input"));
+}
+await toucher(bouton("Envoyer et ouvrir le paiement"));
+await jusqua(`!!${q("[role=progressbar]")}`, "l'envoi");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-envoi", s);
+}
+await jusqua(`!!${q(".iphone-commandes li button")}`, "la commande et ses gestes");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-ouverte", s);
+}
+await relais("panne", {});
+await toucher(q(".iphone-retour"));
+await jusqua(`!!${q(".en-main-ouvrir")}`, "la fiche, après la commande");
 
 // ---- le feuilletage --------------------------------------------------------
-await toucher(bouton("Feuilleter"));
+await toucher(q(".en-main-ouvrir"));
 await jusqua(`!!${q(".liseuse-feuille[data-courante] canvas")}`, "la page courante");
 await jusqua(`${q(".liseuse-feuille[data-courante] canvas")}.width>0`, "la page dessinée");
 const etat = () =>
@@ -342,6 +355,28 @@ for (const nom of ["Commandes", "Compte"]) {
     await mesurer(nom.toLowerCase(), s);
     await marge(nom.toLowerCase(), s, [".iphone-ecran h1"]);
   }
+  if (nom !== "Commandes") continue;
+  // ---- le suivi, d'une commande qui attend puis payée ----------------------
+  await tourner("portrait");
+  await toucher(q(".iphone-cmd-ligne"));
+  await jusqua(`!!${q(".iphone-suivi .commandes-gestes")}`, "le suivi, avant le paiement");
+  await relais("suivant", {
+    etat: "payee",
+    payable: null,
+    suite: null,
+    commandes: [{ etat: "IN_PRODUCTION", fichier: "lu" }],
+  });
+  await jusqua(`!!${q(".iphone-suivi .jalons")}`, "la frise, relue seule", 400);
+  for (const s of TOUR) {
+    await tourner(s);
+    await mesurer("suivi", s);
+  }
+  await toucher(q(".iphone-retour"));
+  await jusqua(`!!${q(".iphone-cmd-ligne")}`, "la liste, après le suivi");
+  juge(
+    "suivi : le retour rend le focus à la ligne",
+    await lire(`document.activeElement===${q(".iphone-cmd-ligne")}`),
+  );
 }
 
 const rates = epreuves.filter((e) => !e.ok).length;
