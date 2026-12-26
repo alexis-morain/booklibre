@@ -168,3 +168,45 @@ export const ouvrirIphone = async ({ sens = "portrait", langue = "fr-FR", corps 
   await tourner(sens);
   await cdp("Page.navigate", { url: URL_APP });
 };
+
+// ---- écrire et mesurer : communs aux épreuves de texte et d'ajouts --------
+export const champ = q(".iphone-texte textarea");
+export const ecrire = async (texte) => {
+  await lire(`${champ}.select()`);
+  if (texte) await cdp("Input.insertText", { text: texte });
+  else for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  await attendre(500);
+};
+export const clavier = (h) =>
+  lire(`void(()=>{const v=window.visualViewport;
+    Object.defineProperty(v,"height",{configurable:true,get:()=>innerHeight-${h}});v.dispatchEvent(new Event("resize"));
+    document.getElementById("faux-clavier")?.remove();
+    if(${h}){const d=document.createElement("div");d.id="faux-clavier";d.style.cssText="position:fixed;left:0;right:0;bottom:0;height:${h}px;background:#cfd2d8;z-index:9999;pointer-events:none";document.body.append(d)}})()`);
+export const mesurer = async (nom) => {
+  await attendre(600);
+  await capturer(nom);
+  const faux = await lire(`(()=>{const l=[];
+    const vis=e=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1};
+    const v=window.visualViewport.height;
+    for(const e of document.querySelectorAll(".iphone-retouche *,.iphone-texte *,[role=dialog] *")){
+      if(e.closest(".sr-seul,canvas,svg,.iphone-photo-cadree,.iphone-prise")||!vis(e))continue;
+      const r=e.getBoundingClientRect();
+      if(r.left<-1||r.right>innerWidth+1)l.push("sort "+e.tagName+"."+e.className+" "+e.textContent.slice(0,30));
+      const st=getComputedStyle(e);
+      if(e.children.length===0&&e.tagName!=="TEXTAREA"&&e.textContent.trim()&&(e.scrollWidth>e.clientWidth+1||e.tagName==="BUTTON"&&e.scrollHeight>e.clientHeight+1)&&st.display!=="inline"&&st.textOverflow!=="ellipsis"&&st.webkitLineClamp==="none")
+        l.push("coupe "+e.className+" "+e.textContent.slice(0,30));
+    }
+    for(const b of document.querySelectorAll("button")){const r=b.getBoundingClientRect();
+      if(vis(b)&&!b.closest("[inert]")&&!b.matches(".iphone-retouche-case,.iphone-retouche-objet,.iphone-calque-objet")&&(r.width<43.5||r.height<43.5))l.push("petit "+b.textContent+" "+b.className)}
+    const chair=e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect()};
+    const barre=[...document.querySelectorAll(".iphone-texte .iphone-nav > *")].filter(vis);
+    barre.forEach((x,i)=>barre.slice(i+1).forEach(y=>{const [r,s]=[chair(x),chair(y)];
+      if(Math.min(r.right,s.right)-Math.max(r.left,s.left)>1)l.push("chevauche "+x.textContent+" / "+y.textContent)}));
+    const c=${champ};
+    if(c){const r=c.getBoundingClientRect(),o=document.querySelector(".iphone-texte .iphone-nav-ok").getBoundingClientRect();
+      if(r.bottom>v+1||r.top<0)l.push("champ caché "+Math.round(r.top)+"-"+Math.round(r.bottom)+" sur "+v);
+      if(o.bottom>v||o.top<0)l.push("OK caché");
+      if(parseFloat(getComputedStyle(c).fontSize)<16)l.push("champ sous 16 px")}
+    return [...new Set(l)].slice(0,8)})()`);
+  juge(nom, faux.length === 0, faux);
+};

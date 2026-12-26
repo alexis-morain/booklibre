@@ -8663,7 +8663,8 @@ html.iphone {
 }
 .iphone-outils {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   padding: 4px 8px;
 }
 .iphone-outils button {
@@ -8685,7 +8686,6 @@ html.iphone {
   font-weight: 600;
 }
 .iphone-outils.cinq {
-  grid-template-columns: repeat(5, 1fr);
   padding-inline: 4px;
 }
 .iphone-outils.cinq button {
@@ -9050,8 +9050,7 @@ html.iphone {
   justify-content: flex-end;
   gap: 0 20px;
 }
-.iphone-ligne-verbes button,
-.iphone-objets li > button {
+.iphone-ligne-verbes button {
   min-width: 44px;
   min-height: 44px;
   padding: 0;
@@ -9072,10 +9071,6 @@ html.iphone {
   justify-content: space-between;
   gap: 16px;
   padding: 8px 0;
-}
-.iphone-objets li > button {
-  flex: none;
-  width: auto;
 }
 .iphone-objets li > span {
   min-width: 0;
@@ -9201,7 +9196,7 @@ html.iphone {
   padding: 10px 12px;
   border: 1px solid var(--field-border);
   border-radius: var(--r-ctl);
-  background: var(--paper);
+  background: var(--ground);
   color: var(--ink);
   font-size: max(16px, 1.15rem);
   line-height: 1.35;

@@ -374,7 +374,7 @@ export function ReglagesObjet({
   const nomDe = (p: (typeof PASTILLES)[number]) =>
     t(`objet.couleur.${p.hex === null && o.type !== "texte" ? "noir" : p.cle}` as Cle);
   return (
-    <div className="iphone-reglages">
+    <div>
       <Rangee
         nom={t("ajout.taille")}
         valeur={o.type === "texte" ? t("ajout.taille.pt", { n: Math.round(o.taille_pt * 10) / 10 }) : undefined}

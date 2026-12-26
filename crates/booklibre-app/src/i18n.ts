@@ -3684,7 +3684,7 @@ export const EN: Record<Cle, string> = {
   "retouche.fait.tailleObjet": "Size changed.",
   "retouche.fait.reglerObjet": "Setting changed.",
   "ajout.reglages": "Settings",
-  "ajout.termine": "Done",
+  "ajout.termine": "Deselect",
   "ajout.consigne.texte": "Drag the text to move it, tap it to edit it. The dots set its width and angle.",
   "ajout.consigne.dessin": "Drag the drawing to move it. The dots set its size and angle.",
   "ajout.texte.ou.gauche": "On the left page",

@@ -10,7 +10,7 @@
 
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { attendre, bouton, capturer, cdp, epreuves, juge, jusqua, lire, ouvrirIphone, q, toucher } from "./cdp-iphone.mjs";
+import { attendre, bouton, capturer, cdp, champ, clavier, ecrire, epreuves, juge, jusqua, lire, mesurer, ouvrirIphone, q, toucher } from "./cdp-iphone.mjs";
 
 const fichier = join(process.env.BOOKLIBRE_ALBUM ?? "", "album.json");
 const depart = fichier + ".avant-textes";
@@ -18,22 +18,10 @@ copyFileSync(fichier, depart);
 const relire = () => JSON.parse(readFileSync(fichier, "utf8"));
 
 const LONGUE = "Le sentier des douaniers longe la mer jusqu'à la tour génoise, puis il remonte dans le maquis où l'on perd le balisage deux fois avant de retrouver la crique et le petit bateau bleu.";
-const champ = q(".iphone-texte textarea");
 const place = () => lire(`${q(".iphone-texte-place")}?.textContent ?? null`);
 const okGrise = () => lire(`${q(".iphone-texte .iphone-nav-ok")}.disabled`);
 const ligne = (nom, verbe) =>
   `[...document.querySelectorAll(".iphone-ligne-action")].filter(l=>l.querySelector("dt").textContent===${JSON.stringify(nom)}).flatMap(l=>[...l.querySelectorAll("button")]).find(b=>${verbe ? `b.textContent===${JSON.stringify(verbe)}` : "true"})`;
-const ecrire = async (texte) => {
-  await lire(`${champ}.select()`);
-  if (texte) await cdp("Input.insertText", { text: texte });
-  else for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
-  await attendre(500);
-};
-const clavier = (h) =>
-  lire(`void(()=>{const v=window.visualViewport;
-    Object.defineProperty(v,"height",{configurable:true,get:()=>innerHeight-${h}});v.dispatchEvent(new Event("resize"));
-    document.getElementById("faux-clavier")?.remove();
-    if(${h}){const d=document.createElement("div");d.id="faux-clavier";d.style.cssText="position:fixed;left:0;right:0;bottom:0;height:${h}px;background:#cfd2d8;z-index:9999;pointer-events:none";document.body.append(d)}})()`);
 const ok = q(".iphone-texte .iphone-nav-ok");
 const attendreEcrit = async (test) => {
   for (let i = 0; i < 40; i++) {
@@ -48,37 +36,10 @@ const attendreEcrit = async (test) => {
 };
 const fiche = async () => jusqua(`!!${q(".iphone-album-tete")}`, "la fiche");
 
-const mesurer = async (nom) => {
-  await attendre(600);
-  await capturer(nom);
-  const faux = await lire(`(()=>{const l=[];
-    const vis=e=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1};
-    const v=window.visualViewport.height;
-    for(const e of document.querySelectorAll(".iphone-retouche *,.iphone-texte *,[role=dialog] *")){
-      if(e.closest(".sr-seul,canvas,svg,.iphone-photo-cadree")||!vis(e))continue;
-      const r=e.getBoundingClientRect();
-      if(r.left<-1||r.right>innerWidth+1)l.push("sort "+e.tagName+"."+e.className+" "+e.textContent.slice(0,30));
-      const st=getComputedStyle(e);
-      if(e.children.length===0&&e.tagName!=="TEXTAREA"&&e.textContent.trim()&&(e.scrollWidth>e.clientWidth+1||e.tagName==="BUTTON"&&e.scrollHeight>e.clientHeight+1)&&st.display!=="inline"&&st.textOverflow!=="ellipsis"&&st.webkitLineClamp==="none")
-        l.push("coupe "+e.className+" "+e.textContent.slice(0,30));
-    }
-    for(const b of document.querySelectorAll("button")){const r=b.getBoundingClientRect();
-      if(vis(b)&&!b.closest("[inert]")&&!b.matches(".iphone-retouche-case,.iphone-retouche-objet")&&(r.width<43.5||r.height<43.5))l.push("petit "+b.textContent+" "+b.className)}
-    const chair=e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect()};
-    const barre=[...document.querySelectorAll(".iphone-texte .iphone-nav > *")].filter(vis);
-    barre.forEach((x,i)=>barre.slice(i+1).forEach(y=>{const [r,s]=[chair(x),chair(y)];
-      if(Math.min(r.right,s.right)-Math.max(r.left,s.left)>1)l.push("chevauche "+x.textContent+" / "+y.textContent)}));
-    const c=${champ};
-    if(c){const r=c.getBoundingClientRect(),o=document.querySelector(".iphone-texte .iphone-nav-ok").getBoundingClientRect();
-      if(r.bottom>v+1||r.top<0)l.push("champ caché "+Math.round(r.top)+"-"+Math.round(r.bottom)+" sur "+v);
-      if(o.bottom>v||o.top<0)l.push("OK caché");
-      if(parseFloat(getComputedStyle(c).fontSize)<16)l.push("champ sous 16 px")}
-    return [...new Set(l)].slice(0,8)})()`);
-  juge(nom, faux.length === 0, faux);
-};
-
 try {
   const album = relire();
+  // Le banc choisit la photo de couverture : la copie part sans.
+  delete album.cover?.photo;
   // Une photo au bas d'une page, avec marge ; un texte et un ornement posés par
   // l'ordinateur ; une page de texte et un faux-titre.
   const p = album.spreads.findIndex((s) => s.slots.length === 4);
@@ -188,7 +149,7 @@ try {
     await clavier(0);
     await toucher(ligne(mot("Ajouts", "Extras")));
     await mesurer(nom("07 objets"));
-    await toucher(`document.querySelector(".iphone-objets li > button")`);
+    await toucher(`document.querySelector(".iphone-objets li button:last-of-type")`);
     juge(nom("un objet se retire"), await attendreEcrit((a) => a.spreads[p].objets?.length === 1), relire().spreads[p].objets);
     await mesurer(nom("08 retire"));
 
