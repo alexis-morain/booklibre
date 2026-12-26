@@ -265,6 +265,16 @@ pub fn read_album(racines: &Racines, album: &str) -> R {
     }))
 }
 
+/// `read_map` : une carte de l'album, ses lieux par identifiant stable (C-s4).
+pub fn read_map(racines: &Racines, album: &str, spread: usize, object: usize) -> R {
+    let dir = racines.album(album)?;
+    let a = app::lire_courant(&dir)?;
+    ok(crate::ops::lire_carte(
+        &a,
+        &crate::ops::ReadMap { spread, object },
+    )?)
+}
+
 pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
     let dir = racines.album(album)?;
     let a = app::lire_courant(&dir)?;
