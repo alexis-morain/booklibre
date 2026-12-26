@@ -122,6 +122,10 @@ sur la page des releases.
 
 ### Fixed
 
+- A map whose places are all hidden now says so, in its panel and in the check before export, and
+  how to show one again, instead of blaming the trip or the photos. The box beside each place is
+  announced "Show Tokyo" to screen readers whether it is ticked or not, and a spread without photos
+  reads "No photo" instead of "vide".
 - Changing the format of an album now carries along what you placed by hand: texts, stickers,
   ornaments and maps keep their place on the page and scale with it. They used to stay at the
   millimetres of the old format, so a map on the right-hand page of a 21 × 21 album ended up
