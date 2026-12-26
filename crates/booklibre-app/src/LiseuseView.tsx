@@ -18,6 +18,7 @@ import {
   ECHELLE_DOUBLE,
   ECHELLE_MAX,
   SANS_ZOOM,
+  avancerRessort,
   lieuVu,
   pagesVues,
   pasDuBalayage,
@@ -25,10 +26,11 @@ import {
   rangSurLaRegle,
   resistance,
   retenir,
+  vitesseDe,
   vues,
   zoomerSur,
 } from "./liseuse";
-import type { Lieu, Zoom } from "./liseuse";
+import type { Lieu, Ressort, Trace, Zoom } from "./liseuse";
 import { rasteriser, rasterPret } from "./raster";
 import type { Raster } from "./raster";
 import { legendeImprimee } from "./scene";
@@ -151,12 +153,6 @@ function Feuille({
 }
 
 const reduit = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** Un ressort amorti, interruptible : il part de la position et de la vitesse
- *  du doigt. `k` en 1/s². */
-type Ressort = { v: number; but: number };
-const RAIDEUR = 320;
-const FROTTEMENT = 2 * Math.sqrt(RAIDEUR);
 
 type Valeurs = { pos: number; e: number; x: number; y: number };
 type Axe = keyof Valeurs;
@@ -315,17 +311,9 @@ export function Liseuse({
         avant = maintenant;
         for (const axe of Object.keys(ressorts.current) as Axe[]) {
           const r = ressorts.current[axe]!;
-          // Quatre sous-pas : stable même à 30 images par seconde.
-          for (let i = 0; i < 4; i++) {
-            const a = -RAIDEUR * (valeurs.current[axe] - r.but) - FROTTEMENT * r.v;
-            r.v += (a * dt) / 4;
-            valeurs.current[axe] += (r.v * dt) / 4;
-          }
-          const f = FINI[axe];
-          if (Math.abs(valeurs.current[axe] - r.but) < f && Math.abs(r.v) < f * 60) {
-            valeurs.current[axe] = r.but;
-            delete ressorts.current[axe];
-          }
+          const suite = avancerRessort(valeurs.current[axe], r, dt, FINI[axe]);
+          valeurs.current[axe] = suite ?? r.but;
+          if (suite === null) delete ressorts.current[axe];
         }
         peindre();
         if (Object.keys(ressorts.current).length > 0) image.current = requestAnimationFrame(pas);
@@ -404,7 +392,7 @@ export function Liseuse({
     ecart0: number;
     bouge: boolean;
     /** Les derniers points, pour la vitesse au relâchement. */
-    trace: { x: number; y: number; t: number }[];
+    trace: Trace;
   } | null>(null);
   const dernierToucher = useRef<{ t: number; x: number; y: number } | null>(null);
   const seulToucher = useRef(0);
@@ -514,12 +502,7 @@ export function Liseuse({
       lancer({ pos: vif.current.rang * taille.l });
       return;
     }
-    const recents = g.trace.filter((p) => fin - p.t < 100);
-    const p0 = recents[0];
-    const p1 = recents[recents.length - 1];
-    const dt = p0 && p1 ? p1.t - p0.t : 0;
-    const vx = dt > 0 ? (p1.x - p0.x) / dt : 0;
-    const vy = dt > 0 ? (p1.y - p0.y) / dt : 0;
+    const { vx, vy } = vitesseDe(g.trace, fin);
     if (g.mode === "tourner") {
       const { rang: r } = vif.current;
       const ecart = r * taille.l - valeurs.current.pos;

@@ -15,7 +15,7 @@ import {
 import { Dialogue } from "./Dialogue";
 import { langue, t } from "./i18n";
 import { formatParTaille } from "./iphone";
-import { premiere } from "./premieres";
+import { COTE_EN_MAIN_PX, premiere } from "./premieres";
 
 /** « 1 photo », « 1 284 photos » : le pluriel et l'espace de la langue. */
 export function phrasePhotos(n: number): string {
@@ -50,18 +50,18 @@ const faits = (l: LigneAccueil) =>
 
 /** La première de couverture telle que le moteur la rend, sur un papier qui
  *  l'attend. */
-export function Couverture({ ligne }: { ligne: LigneAccueil }) {
+export function Couverture({ ligne, grande }: { ligne: LigneAccueil; grande?: boolean }) {
   const [image, setImage] = useState<string | null>(null);
   useEffect(() => {
     let vivant = true;
-    premiere(ligne).then(
-      (u) => vivant && setImage(u),
-      () => vivant && setImage(null),
-    );
+    const montrer = (u: string) => vivant && setImage(u);
+    premiere(ligne).then(montrer, () => vivant && setImage(null));
+    // La petite d'abord, la nette par-dessus : rien ne reste blanc.
+    if (grande) premiere(ligne, COTE_EN_MAIN_PX).then(montrer, () => {});
     return () => {
       vivant = false;
     };
-  }, [ligne.id, ligne.modifie, ligne.vignette]);
+  }, [ligne.id, ligne.modifie, ligne.vignette, grande]);
   const [w, h] = ligne.format ?? [1, 1];
   return (
     <span

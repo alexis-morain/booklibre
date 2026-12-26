@@ -1809,7 +1809,6 @@ export const FR = {
   "texte.mention": "S’imprime suivi de « {mention} ».",
   "texte.absents": "La police du livre ne sait pas écrire : {signes}",
   "couv.nom": "Couverture",
-  "couv.entrer": "Titre et couverture",
   "couv.vers.planches": "Première planche",
   "couv.photo": "Photo",
   "couv.photo.manque": "Il en faut une pour imprimer",
@@ -1865,14 +1864,10 @@ export const FR = {
   "iphone.chapitres": "{n} chapitres",
   "iphone.copie.ouverte": "Gardez l’app ouverte pendant la copie.",
   "iphone.ouverte": "Gardez l’app ouverte\u00a0: cela prend moins d’une minute.",
-  "iphone.feuilleter": "Feuilleter",
   "iphone.pages": "{n} pages",
-  "iphone.compose": "Composé en {n} secondes. Touchez une planche pour la lire.",
-  "iphone.compose.une": "Composé en une seconde. Touchez une planche pour la lire.",
   "iphone.planches": "Planches de l’album",
   "iphone.planche": "Planche {n}",
   "iphone.planche.chapitre": "Planche {n}, chapitre {chapitre}",
-  "iphone.avoir": "{n} à voir",
   "iphone.absentes.une": "1 photo n’a pas pu être copiée",
   "iphone.absentes": "{n} photos n’ont pas pu être copiées",
   "iphone.aucune": "Aucune photo n’a pu être copiée. Réessayez, ou choisissez-en d’autres.",
@@ -1994,7 +1989,6 @@ export const FR = {
   "iphone.commande.lecture": "Lecture des pays et des reliures…",
   "iphone.commande.absente": "Cette commande n’est plus sur cet iPhone.",
   "iphone.commande.err.preparation": "Votre livre n’a pas pu être préparé. Réessayez.",
-  "iphone.commande.bouton": "Commander le livre",
   "iphone.commande.livre": "Votre livre",
   "iphone.commande.livre.dit": "{format}, {n} pages",
   "iphone.commande.verifie": "Vérifié",
@@ -2047,6 +2041,12 @@ export const FR = {
     "Pour l’imprimer depuis cet iPhone, composez à nouveau un album depuis vos photos.",
   "iphone.commande.err.envoi":
     "Un autre livre est en train de partir. Attendez la fin de son envoi, puis réessayez.",
+
+  // ---- la page d'un album sur iPhone, « le livre en main » ----
+  "enmain.lire": "Lire en plein écran : {ou}",
+  "enmain.retoucher": "Retoucher, planche {n}",
+  "enmain.revoir.une": "1 photo à revoir",
+  "enmain.revoir": "{n} photos à revoir",
 } as const;
 
 export type Cle = keyof typeof FR;
@@ -3762,7 +3762,6 @@ export const EN: Record<Cle, string> = {
   "texte.mention": "Prints followed by “{mention}”.",
   "texte.absents": "The book’s font can’t write: {signes}",
   "couv.nom": "Cover",
-  "couv.entrer": "Title and cover",
   "couv.vers.planches": "First spread",
   "couv.photo": "Photo",
   "couv.photo.manque": "Printing needs one",
@@ -3818,14 +3817,10 @@ export const EN: Record<Cle, string> = {
   "iphone.chapitres": "{n} chapters",
   "iphone.copie.ouverte": "Keep the app open while copying.",
   "iphone.ouverte": "Keep the app open: this takes less than a minute.",
-  "iphone.feuilleter": "Leaf through",
   "iphone.pages": "{n} pages",
-  "iphone.compose": "Composed in {n} seconds. Touch a spread to read it.",
-  "iphone.compose.une": "Composed in one second. Touch a spread to read it.",
   "iphone.planches": "Album spreads",
   "iphone.planche": "Spread {n}",
   "iphone.planche.chapitre": "Spread {n}, chapter {chapitre}",
-  "iphone.avoir": "{n} to check",
   "iphone.absentes.une": "1 photo could not be copied",
   "iphone.absentes": "{n} photos could not be copied",
   "iphone.aucune": "No photo could be copied. Try again, or choose others.",
@@ -3947,7 +3942,6 @@ export const EN: Record<Cle, string> = {
   "iphone.commande.lecture": "Reading countries and bindings…",
   "iphone.commande.absente": "This order is no longer on this iPhone.",
   "iphone.commande.err.preparation": "Your book could not be prepared. Try again.",
-  "iphone.commande.bouton": "Order the book",
   "iphone.commande.livre": "Your book",
   "iphone.commande.livre.dit": "{format}, {n} pages",
   "iphone.commande.verifie": "Checked",
@@ -4000,6 +3994,12 @@ export const EN: Record<Cle, string> = {
     "To print from this iPhone, compose an album again from your photos.",
   "iphone.commande.err.envoi":
     "Another book is being sent. Wait until it has finished, then try again.",
+
+  // ---- the album page on iPhone, "the book in hand" ----
+  "enmain.lire": "Read full screen: {ou}",
+  "enmain.retoucher": "Edit, spread {n}",
+  "enmain.revoir.une": "1 photo to check",
+  "enmain.revoir": "{n} photos to check",
 };
 
 const DICOS: Record<Lang, Record<Cle, string>> = { fr: FR, en: EN };

@@ -36,7 +36,7 @@ const MESURE = `(()=>{
   const cote=${"${COTE}"}, W=innerWidth, H=innerHeight, dehors=[];
   const nom=e=>e.tagName.toLowerCase()+"."+String(e.className.baseVal??e.className);
   for(const e of document.querySelectorAll("#root *, .raccourcis-panel, .raccourcis-panel *")){
-    if(e.closest(".iphone-rang-suppr,.liseuse-place[aria-hidden=true],[hidden],.vh,.sr-only"))continue;
+    if(e.closest(".iphone-rang-suppr,.liseuse-place[aria-hidden=true],.en-main-rail,.en-main-bande,[hidden],.vh,.sr-only,.sr-seul"))continue;
     if(e.matches(".liseuse-rail"))continue; // translaté : ses pages sont jugées, pas lui
     const s=getComputedStyle(e); if(s.visibility==="hidden"||s.opacity==="0")continue;
     const r=e.getBoundingClientRect(); if(!r.width||!r.height)continue;
@@ -48,7 +48,7 @@ const MESURE = `(()=>{
       dehors.push("zone sûre : "+nom(e)+" "+Math.round(r.left)+"→"+Math.round(r.right));
   }
   const defile=[...document.querySelectorAll("#root *")].filter(e=>e.scrollWidth>e.clientWidth+1&&
-    /auto|scroll/.test(getComputedStyle(e).overflowX)&&!e.matches(".iphone-rang")).map(nom);
+    /auto|scroll/.test(getComputedStyle(e).overflowX)&&!e.matches(".iphone-rang,.en-main-bande")).map(nom);
   return {dehors:[...new Set(dehors)].slice(0,8),defile:[...new Set(defile)].slice(0,5),
     page:document.documentElement.scrollWidth-W};
 })()`;
@@ -116,9 +116,82 @@ for (const s of TOUR) {
   await mesurer("fiche", s);
   await marge("fiche", s, [".iphone-album-tete"]);
 }
+/** La feuille regardée, son nom, et ce qui la sépare du milieu. */
+const enMain = () =>
+  lire(`(()=>{const b=${q(".en-main-ouvrir")},c=${q(".en-main-scene")}.getBoundingClientRect(),
+    l=[...document.querySelectorAll(".en-main-bande button")],
+    f=[...document.querySelectorAll(".en-main-feuille")].map(e=>{const r=e.getBoundingClientRect();
+      return Math.round(r.left+r.width/2-c.left-c.width/2)});
+    return {ou:b.getAttribute("aria-label"),rang:l.findIndex(x=>x.getAttribute("aria-current")),
+      ecart:f.reduce((a,x)=>Math.abs(x)<Math.abs(a)?x:a,1e4),montees:f.length}})()`);
+const auMilieu = (selecteur) =>
+  lire(`(()=>{const r=${q(selecteur)}.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
+/** Un balayage de `dx`, le doigt levé en marche ; `lever` faux le laisse posé. */
+const glisser = async (selecteur, dx, lever = true) => {
+  const [x, y] = await auMilieu(selecteur);
+  await doigt("touchStart", [[x - dx / 2, y]]);
+  for (let i = 1; i <= 8; i++) {
+    await doigt("touchMove", [[x - dx / 2 + (dx * i) / 8, y]]);
+    await attendre(16);
+  }
+  if (!lever) return;
+  await doigt("touchEnd", []);
+  await attendre(900);
+};
+juge("le livre en main : la couverture d'abord", (await enMain()).rang === 0, await enMain());
+for (let i = 0; i < 3; i++) await glisser(".en-main-scene", -200);
+const tenu = await enMain();
+juge(
+  "le livre en main : trois balayages, la planche 3 au milieu, trois feuilles montées",
+  tenu.rang === 3 && Math.abs(tenu.ecart) <= 1 && tenu.montees <= 3,
+  tenu,
+);
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("planche", s);
+  const e = await enMain();
+  juge(`le livre en main, ${s} : la planche reste`, e.rang === tenu.rang && Math.abs(e.ecart) <= 1, e);
+}
+// Rattrapée en vol, elle suit le doigt au lieu de finir seule.
+{
+  const [x, y] = await auMilieu(".en-main-scene");
+  const pas = async (xs) => {
+    for (const v of xs) await doigt("touchMove", [[v, y]]);
+  };
+  await doigt("touchStart", [[x + 60, y]]);
+  await pas([x + 30, x, x - 40]);
+  await doigt("touchEnd", []);
+  await attendre(60);
+  await doigt("touchStart", [[x - 60, y]]);
+  await pas([x - 30, x, x + 60, x + 120]);
+  await attendre(150);
+  await pas([x + 121]);
+  await doigt("touchEnd", []);
+  await attendre(900);
+  const e = await enMain();
+  juge("le livre en main : un geste en rattrape un autre", Math.abs(e.ecart) <= 1 && e.montees <= 3, e);
+  await lire(`document.querySelectorAll(".en-main-bande button")[3].click()`);
+  await attendre(900);
+}
+// Un livre qu'on lit en plein écran se referme là où on le lisait.
+await toucher(q(".en-main-ouvrir"));
+await jusqua(`!!${q(".liseuse-feuille[data-courante] canvas")}`, "la planche, en plein écran", 400);
+await toucher(q(".liseuse-fermer"));
+await jusqua(`!!${q(".en-main-ouvrir")}`, "la page de l'album, après la lecture");
+juge("la lecture rend la même planche", (await enMain()).rang === tenu.rang, await enMain());
+// « Retoucher » ouvre celle-ci et y ramène.
+await toucher(bouton("Retoucher"));
+await jusqua(`!${q(".en-main-ouvrir")}`, "la retouche");
+await attendre(800);
+await toucher(bouton("OK"));
+await jusqua(`!!${q(".en-main-ouvrir")}`, "la page de l'album, après la retouche");
+juge("la retouche rend la même planche", (await enMain()).rang === tenu.rang, await enMain());
+await lire(`document.querySelector(".en-main-bande button").click()`);
+await attendre(600);
+juge("la bande ramène à la couverture", (await enMain()).rang === 0, await enMain());
 
 // ---- l'export --------------------------------------------------------------
-await toucher(bouton("Exporter"));
+await toucher(q(".en-main-partage"));
 await jusqua(`!!${q(".iphone-export-faits")}`, "le contrôle");
 await jusqua(`${q("h1")}.textContent!=="Contrôle du fichier…"`, "le verdict");
 await attendre(800);
@@ -137,14 +210,14 @@ for (const s of TOUR) {
   await mesurer("export-pret", s);
 }
 await toucher(q(".iphone-retour"));
-await jusqua(`!!${bouton("Feuilleter")}`, "la fiche, après l'export");
+await jusqua(`!!${q(".en-main-ouvrir")}`, "la fiche, après l'export");
 
 // ---- la commande, contre le faux relais du harnais ---------------------------
 const relais = (action, corps) =>
   lire(`fetch("/__dev/relais/${action}",{method:"POST",body:${JSON.stringify(JSON.stringify(corps))}}).then(r=>r.status)`);
 await tourner("portrait");
 await relais("panne", { livres: true });
-await toucher(bouton("Commander le livre"));
+await toucher(bouton("Commander"));
 await jusqua(`!!${bouton("Réessayer")}`, "le relais injoignable");
 await mesurer("commande-injoignable", "portrait");
 await relais("panne", { lent: 6000 });
@@ -178,10 +251,10 @@ for (const s of TOUR) {
 }
 await relais("panne", {});
 await toucher(q(".iphone-retour"));
-await jusqua(`!!${bouton("Feuilleter")}`, "la fiche, après la commande");
+await jusqua(`!!${q(".en-main-ouvrir")}`, "la fiche, après la commande");
 
 // ---- le feuilletage --------------------------------------------------------
-await toucher(bouton("Feuilleter"));
+await toucher(q(".en-main-ouvrir"));
 await jusqua(`!!${q(".liseuse-feuille[data-courante] canvas")}`, "la page courante");
 await jusqua(`${q(".liseuse-feuille[data-courante] canvas")}.width>0`, "la page dessinée");
 const etat = () =>

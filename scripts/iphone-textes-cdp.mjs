@@ -256,7 +256,7 @@ try {
       await fiche();
       await mesurer("iphone 19 fiche");
       juge("sortir n'écrit rien de plus", JSON.stringify(relire()) === JSON.stringify(avant));
-      await toucher(bouton("Titre et couverture"));
+      await toucher(bouton("Couverture"));
       juge("la fiche mène à la couverture", await lire(`!!${q(".iphone-couv-table")}`));
     }
   }

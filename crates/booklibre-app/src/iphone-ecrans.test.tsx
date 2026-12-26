@@ -1,6 +1,7 @@
 // Les écrans de l'iPhone en rendu statique, comme le reste du dépôt : de vrais
 // groupes de radios, une jauge que VoiceOver lit, des échecs nommés.
 
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Album } from "./album";
@@ -8,13 +9,13 @@ import fixture from "./geometrie.fixture.json";
 import { type Dump, setGeometrie } from "./geometrie";
 import { setLangue, t } from "./i18n";
 import { encreSurFond } from "./couleur";
+import { IphoneAlbum } from "./AlbumIphone";
 import {
   Absentes,
   Composition,
   corpsDuTexte,
   Ecran,
   Formats,
-  IphoneAlbum,
   sortiParLeHaut,
   Themes,
 } from "./IphoneView";
@@ -134,30 +135,57 @@ describe("la fiche de l'album", () => {
       { template: "colophon", slots: [], text: "Composé avec Booklibre. ".repeat(8) },
     ],
   } as unknown as Album;
-  const fiche = (pages_simples: boolean, a: Album = album) => {
-    const html = renderToStaticMarkup(
+  const page = (planche = -1, a: Album = album, pages_simples = true, erreur: ReactNode = null) =>
+    renderToStaticMarkup(
       <IphoneAlbum
         album={a}
         dir="/nulle/part"
-        secondes={null}
+        depart={planche}
         profil={{ pages_simples }}
-        erreur={null}
+        erreur={erreur}
         onAlbums={() => {}}
-        onFeuilleter={() => {}}
-        onExporter={() => {}}
-        onCommander={() => {}}
         onPlanche={() => {}}
+        onLire={() => {}}
         onRetoucher={() => {}}
         onCouverture={() => {}}
+        onExporter={() => {}}
+        onCommander={() => {}}
       />,
     );
-    return html.slice(html.indexOf("iphone-planches"));
+  const fiche = (pages_simples: boolean, a: Album = album) => {
+    const html = page(-1, a, pages_simples);
+    return html.slice(html.indexOf("en-main-bande"));
   };
 
-  it("commence sa grille par la couverture", () => {
-    const grille = fiche(true);
-    expect(grille.match(/<li/g)).toHaveLength(album.spreads.length + 1);
-    expect(grille.indexOf("iphone-planche-couv")).toBeLessThan(grille.indexOf("Planche 1"));
+  it("ouvre sur la couverture, première de la bande et cerclée", () => {
+    const bande = fiche(true);
+    expect(bande.match(/<li/g)).toHaveLength(album.spreads.length + 1);
+    expect(bande.match(/aria-current="true"/g)).toHaveLength(1);
+    expect(bande.indexOf('aria-current="true"')).toBeLessThan(bande.indexOf("Planche 1"));
+  });
+
+  it("revient sur la planche qu'on regardait, et sur la dernière si le livre a raccourci", () => {
+    expect(page(1)).toContain('aria-label="Lire en plein écran : Planche 2"');
+    expect(page(40)).toContain('aria-label="Lire en plein écran : Planche 4"');
+    expect(page(-1)).toContain('aria-label="Lire en plein écran : Couverture, Corse"');
+  });
+
+  it("nomme l'export et la planche que « Retoucher » ouvre", () => {
+    expect(page()).toContain('aria-label="Exporter"');
+    expect(page()).toContain('aria-label="Retoucher, planche 2"');
+    expect(page(2)).toContain('aria-label="Retoucher, planche 3"');
+  });
+
+  it("a perdu le thème, « Feuilleter » et l'étiquette de lieu, et ne vend rien sans boutique", () => {
+    const html = page(1, { ...album, theme: "vacances", spreads: album.spreads.map((s) => ({ ...s, caption: "Bastia" })) } as Album);
+    expect(html).not.toMatch(/Feuilleter|Thème|tag chap|Commander/);
+    expect(html).toContain("Bastia");
+    expect(html.match(/<button/g)!.length).toBe(album.spreads.length + 1 + 5);
+  });
+
+  it("dit une panne avant le livre", () => {
+    const html = page(-1, album, true, <p role="alert">Disque plein</p>);
+    expect(html.indexOf("Disque plein")).toBeLessThan(html.indexOf("en-main-scene"));
   });
 
   it("grise la page collée chez qui relie page par page, et nulle part ailleurs", () => {
