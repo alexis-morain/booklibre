@@ -117,6 +117,69 @@ for (const s of TOUR) {
   await marge("fiche", s, [".iphone-album-tete"]);
 }
 
+// ---- l'export --------------------------------------------------------------
+await toucher(bouton("Exporter"));
+await jusqua(`!!${q(".iphone-export-faits")}`, "le contrôle");
+await jusqua(`${q("h1")}.textContent!=="Contrôle du fichier…"`, "le verdict");
+await attendre(800);
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("export", s);
+}
+if (await lire(`!!${q(".iphone-export-coche input")}`)) {
+  juge("export : grisé tant que rien n'est coché", await lire(`${q(".iphone-cta")}.disabled`));
+  await toucher(q(".iphone-export-coche input"));
+}
+await toucher(bouton("Exporter le PDF"));
+await jusqua(`!!${bouton("Partager le PDF")}`, "le PDF prêt");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("export-pret", s);
+}
+await toucher(q(".iphone-retour"));
+await jusqua(`!!${bouton("Feuilleter")}`, "la fiche, après l'export");
+
+// ---- la commande, contre le faux relais du harnais ---------------------------
+const relais = (action, corps) =>
+  lire(`fetch("/__dev/relais/${action}",{method:"POST",body:${JSON.stringify(JSON.stringify(corps))}}).then(r=>r.status)`);
+await tourner("portrait");
+await relais("panne", { livres: true });
+await toucher(bouton("Commander le livre"));
+await jusqua(`!!${bouton("Réessayer")}`, "le relais injoignable");
+await mesurer("commande-injoignable", "portrait");
+await relais("panne", { lent: 6000 });
+await toucher(bouton("Réessayer"));
+await jusqua(`!!${q(".iphone-commande-montant")}`, "le prix");
+await jusqua(`!${q(".iphone-cta")}.disabled`, "la préparation offerte");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-livraison", s);
+}
+await toucher(q(".iphone-cta"));
+await jusqua(`!!${bouton("Envoyer et ouvrir le paiement")}`, "la vérification", 400); // un vrai rendu
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-verification", s);
+}
+if (await lire(`!!${q(".iphone-export-coche input")}`)) {
+  juge("commande : grisée tant que rien n'est coché", await lire(`${q(".iphone-cta")}.disabled`));
+  await toucher(q(".iphone-export-coche input"));
+}
+await toucher(bouton("Envoyer et ouvrir le paiement"));
+await jusqua(`!!${q("[role=progressbar]")}`, "l'envoi");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-envoi", s);
+}
+await jusqua(`!!${q(".iphone-commandes li button")}`, "la commande et ses gestes");
+for (const s of TOUR) {
+  await tourner(s);
+  await mesurer("commande-ouverte", s);
+}
+await relais("panne", {});
+await toucher(q(".iphone-retour"));
+await jusqua(`!!${bouton("Feuilleter")}`, "la fiche, après la commande");
+
 // ---- le feuilletage --------------------------------------------------------
 await toucher(bouton("Feuilleter"));
 await jusqua(`!!${q(".liseuse-feuille[data-courante] canvas")}`, "la page courante");
@@ -219,6 +282,28 @@ for (const nom of ["Commandes", "Compte"]) {
     await mesurer(nom.toLowerCase(), s);
     await marge(nom.toLowerCase(), s, [".iphone-ecran h1"]);
   }
+  if (nom !== "Commandes") continue;
+  // ---- le suivi, d'une commande qui attend puis payée ----------------------
+  await tourner("portrait");
+  await toucher(q(".iphone-cmd-ligne"));
+  await jusqua(`!!${q(".iphone-suivi .commandes-gestes")}`, "le suivi, avant le paiement");
+  await relais("suivant", {
+    etat: "payee",
+    payable: null,
+    suite: null,
+    commandes: [{ etat: "IN_PRODUCTION", fichier: "lu" }],
+  });
+  await jusqua(`!!${q(".iphone-suivi .jalons")}`, "la frise, relue seule", 400);
+  for (const s of TOUR) {
+    await tourner(s);
+    await mesurer("suivi", s);
+  }
+  await toucher(q(".iphone-retour"));
+  await jusqua(`!!${q(".iphone-cmd-ligne")}`, "la liste, après le suivi");
+  juge(
+    "suivi : le retour rend le focus à la ligne",
+    await lire(`document.activeElement===${q(".iphone-cmd-ligne")}`),
+  );
 }
 
 const rates = epreuves.filter((e) => !e.ok).length;

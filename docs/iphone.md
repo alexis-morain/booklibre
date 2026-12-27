@@ -132,3 +132,13 @@ sur iPhone** : sans grossissement ni plancher, une légende qui tient ne sort pl
 Un objet de l'ordinateur (`ObjetsPlanche.tsx`) se montre, dit pourquoi il ne bouge pas, se retire.
 Épreuve : `scripts/iphone-textes-cdp.mjs` (`CAS=iphone,se,se-en,ax1,se-ax3,se-ax3-en,pire,pire-ax3`,
 deux ou trois à la fois ; clavier simulé, les signes absents de la police ne s'y voient pas).
+
+**Exporter et commander (i5, i6).** `ExportIphone.tsx` et `CommanderIphone.tsx`, leur logique sans
+écran dans `export-iphone.ts` ; le parcours et les phrases du relais restent ceux de `commande.ts`.
+L'export écrit un seul PDF (profil `generique`) dans le dossier temporaire et passe par la feuille de
+partage du système. Le natif de la commande est `commande_ios.rs` : une préparation ne fait qu'une
+commande (jeton et verrou `CREATION`), que la page rechargée par iOS reprend ; la préparation, elle,
+ne vit qu'en mémoire. `Paiement.swift` montre la page de Peecho dans `SFSafariViewController`, et
+`ouvrir_paiement` ne rend la main qu'à sa fermeture. « Commander le livre » n'existe pas sans relais
+compilé, se montre toujours en sandbox, et en réel seulement si le relais répond. Un refus du
+contrôle offre « Retoucher » quand un geste d'iPhone le répare (`aRetoucher`), sinon composer à nouveau.

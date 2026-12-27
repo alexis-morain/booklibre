@@ -655,7 +655,7 @@ export function CommandeView({
 }
 
 /** Une date de création, `AAAA-MM-JJ`, dite dans la langue de l'écran. */
-function dateDite(iso: string, langue: string): string | null {
+export function dateDite(iso: string, langue: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}/.test(iso)) return null;
   return new Intl.DateTimeFormat(langue === "fr" ? "fr-FR" : "en-GB", {
     day: "numeric",
