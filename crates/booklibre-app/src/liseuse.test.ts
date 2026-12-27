@@ -10,6 +10,7 @@ import {
   PATIENCE_MS,
   REPOS_MS,
   SANS_ZOOM,
+  avancerRessort,
   lieuVu,
   numeroDePage,
   pagesVues,
@@ -20,6 +21,7 @@ import {
   resistance,
   retenir,
   retenirLecture,
+  vitesseDe,
   vues,
   zoomerSur,
 } from "./liseuse";
@@ -210,5 +212,26 @@ describe("dessiner sans gêner le doigt", () => {
     const seconde = attendre(tour);
     await vi.advanceTimersByTimeAsync(0);
     expect(seconde.passe).toBe(true);
+  });
+});
+
+describe("le ressort et la vitesse du doigt", () => {
+  it("arrive au but sans le dépasser, d'où qu'il parte", () => {
+    const r = { v: 0, but: 300 };
+    let v: number | null = 0;
+    let pas = 0;
+    let plusLoin = 0;
+    while (v !== null && pas++ < 500) {
+      plusLoin = Math.max(plusLoin, v);
+      v = avancerRessort(v, r, 1 / 60, 0.4);
+    }
+    expect(v).toBeNull();
+    expect(pas).toBeLessThan(60);
+    expect(plusLoin).toBeLessThanOrEqual(300.4);
+  });
+  it("ne compte que les cent dernières millisecondes", () => {
+    const trace = [{ x: 500, y: 0, t: 0 }, { x: 100, y: 0, t: 950 }, { x: 60, y: 10, t: 990 }];
+    expect(vitesseDe(trace, 1000)).toEqual({ vx: -1, vy: 0.25 });
+    expect(vitesseDe(trace, 2000)).toEqual({ vx: 0, vy: 0 });
   });
 });

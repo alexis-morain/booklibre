@@ -79,6 +79,8 @@ const mesurer = async (nom) => {
 
 try {
   const album = relire();
+  // Le banc choisit la photo de couverture : la copie part sans.
+  delete album.cover?.photo;
   // Une photo au bas d'une page, avec marge ; un texte et un ornement posés par
   // l'ordinateur ; une page de texte et un faux-titre.
   const p = album.spreads.findIndex((s) => s.slots.length === 4);
@@ -256,7 +258,7 @@ try {
       await fiche();
       await mesurer("iphone 19 fiche");
       juge("sortir n'écrit rien de plus", JSON.stringify(relire()) === JSON.stringify(avant));
-      await toucher(bouton("Titre et couverture"));
+      await toucher(bouton("Couverture"));
       juge("la fiche mène à la couverture", await lire(`!!${q(".iphone-couv-table")}`));
     }
   }

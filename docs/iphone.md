@@ -67,8 +67,8 @@ le fichier rangé, déplacé à l'octet. Un dossier sans album porte `.arrivage`
 suivant ; `adopter` ôte la marque après la composition. **iOS change le chemin du conteneur à
 chaque mise à jour** : `maison::chemin_actuel` ramène au conteneur courant les chemins absolus de
 `lieu.json` et des albums. Les écrans vivent dans `IphoneView.tsx` (`surIphone`, jamais vrai
-pour la démo en ligne) : accueil, choix du livre, composition, fiche de l'album ; la retouche
-a les siens (i4b, plus bas).
+pour la démo en ligne) : accueil, choix du livre, composition ; la page de l'album est dans
+`AlbumIphone.tsx`, la retouche a les siens (i4b, plus bas).
 `html.iphone` prend `font: -apple-system-body` : les écrans sont en `rem` et suivent Dynamic Type,
 les seuils AX1 et AX3 par requêtes de conteneur.
 
@@ -98,6 +98,19 @@ chargement, pour une page rechargée par iOS.
 marges sûres, donc ne voit pas un défaut des vraies) ; un balayage se mesure en release,
 `BOOKLIBRE_IOS_CONFIG=release scripts/ios-app.sh lancer`. Mesures :
 `docs/mesures/2026-12-24-ios-accueil-feuilletage.json`.
+
+**La page de l'album, « le livre en main ».** `AlbumIphone.tsx` ; `enMain.ts`, pur, tient les
+mesures du rail. La couverture, puis les planches, glissent au milieu ; la bande de vignettes sert de
+repère ; Retoucher, Couverture et Commander sont en bas, l'export en haut. **Aucun rendu de plus** :
+la couverture est celle de `premieres.ts` (504 px, puis 1200) sur `MiniCouverture` ; une planche est
+une `MiniSpread legere`, puis un `SceneCanvas fidele` par-dessus, quand rien ne bouge (`Calme`) et que
+ses photos sont là. Le PDF d'aperçu n'est demandé qu'à l'ouverture de la liseuse. Trois feuilles
+montées au plus, et `neGarderQue` rend les grandes photos des planches quittées. Le ressort et la
+vitesse du doigt sont ceux de la liseuse (`avancerRessort`, `vitesseDe`). Le bouton qui ouvre la
+liseuse est unique et immobile au milieu : VoiceOver et le clavier le gardent quand la planche change
+dessous. La planche regardée vit dans la ref `enMain` d'`App.tsx` : la liseuse et la retouche y
+ramènent, l'ouverture d'un album la remet à la couverture. « Retoucher » ouvre la planche
+regardée ; depuis la couverture, la première à photos, et son nom la dit (« Couverture » est à côté).
 
 **La retouche au doigt (i4b).** `RetoucheView.tsx` (planche, outils nommés, feuilles) et
 `Recadrage.tsx` ; la logique sans écran est dans `retouche.ts`. L'éditeur d'ordinateur n'est jamais

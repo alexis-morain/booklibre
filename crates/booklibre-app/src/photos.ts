@@ -57,6 +57,26 @@ export function imageDe(src: string): HTMLImageElement | null {
   return null;
 }
 
+/** Resolves once the image can be drawn. A photo that will not load never
+ *  answers: the caller sets its own patience. */
+export function imagePrete(src: string): Promise<void> {
+  if (imageDe(src)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const off = surImage((s) => {
+      if (s !== src) return;
+      off();
+      resolve();
+    });
+  });
+}
+
+/** Lets go of every large image but these. The phone leafs through a hundred
+ *  spreads: some seven megabytes decoded per photo, never given back. */
+export function neGarderQue(srcs: ReadonlySet<string>): void {
+  for (const src of images.keys()) if (!srcs.has(src)) images.delete(src);
+  for (const src of reglees.keys()) if (!srcs.has(src)) reglees.delete(src);
+}
+
 /** One pre-adjusted bitmap per photo — the last committed réglage only, so
  *  the pool stays the size of the thumbnail pool. */
 const reglees = new Map<string, { cle: string; bitmap: HTMLCanvasElement }>();
