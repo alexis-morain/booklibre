@@ -133,6 +133,9 @@ pub enum Vide {
     SansVoyage,
     /// Les photos ne donnent pas d'itinéraire (aucune située, un seul lieu).
     Photos(itineraire::Raison),
+    /// Il y a des lieux, et les réglages les masquent tous : un choix, que le
+    /// panneau défait.
+    ToutMasque,
     /// La plage ou le cadrage n'a rien à dessiner.
     Dessin(Erreur),
 }
@@ -190,6 +193,12 @@ impl Sources {
                 (it, 0..it.lieux.len())
             }
         };
+        if let Some(lieux) = it.lieux.get(plage.start..plage.end.min(it.lieux.len())) {
+            let masque = |id: &str| reglages.lieux.get(id).is_some_and(|r| r.masque);
+            if !lieux.is_empty() && lieux.iter().all(|l| masque(&l.id)) {
+                return Err(Vide::ToutMasque);
+            }
+        }
         dessin_d_une_carte(it, plage, reglages, largeur_mm, self.accent).map_err(Vide::Dessin)
     }
 }
@@ -222,7 +231,7 @@ pub struct Nuancier {
 /// Ce que le panneau Carte et le bouton « Ajouter une carte » demandent au
 /// moteur (C-s4), ou la raison pour laquelle la carte ne dessine rien
 /// (`raison`, la phrase du prévol : `carte_vide`, `carte_vide.photos`,
-/// `carte_vide.un_lieu`).
+/// `carte_vide.un_lieu`, `carte_vide.masques`).
 #[derive(Debug, Clone, Serialize)]
 pub struct InfosCarte {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -296,6 +305,7 @@ impl Sources {
             Err(Vide::Photos(itineraire::Raison::UnSeulLieu)) => {
                 (Some("carte_vide.un_lieu"), None, None)
             }
+            Err(Vide::ToutMasque) => (Some("carte_vide.masques"), None, None),
             Err(_) => (Some("carte_vide"), None, None),
         };
         InfosCarte {

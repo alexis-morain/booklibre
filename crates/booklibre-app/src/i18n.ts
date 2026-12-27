@@ -831,7 +831,7 @@ export const FR = {
   "envoi.simple.sticker_inconnu":
     "Un sticker n’existe pas dans ce Booklibre et ne serait pas imprimé. Supprimez-le, ou ouvrez cet album avec un Booklibre plus récent.",
   "envoi.simple.carte_vide":
-    "Une carte ne dessine rien : le voyage est introuvable à côté des photos, ou les photos de l’album ne donnent pas deux lieux. Supprimez-la, ou rétablissez ce qui manque.",
+    "Une carte ne dessine rien : ses lieux sont tous masqués, le voyage est introuvable à côté des photos, ou les photos de l’album ne donnent pas deux lieux. Supprimez-la, ou rétablissez ce qui manque.",
   "envoi.simple.pagination":
     "Le nombre de pages ne convient pas à cet imprimeur : ajoutez ou retirez des planches.",
   "envoi.simple.pagination.ajouter":
@@ -1382,6 +1382,7 @@ export const FR = {
   "carte.raison.carte_vide": "Cette carte ne dessine rien : sa source ne donne aucun lieu.",
   "carte.raison.carte_vide.photos": "Aucune photo de l’album ne dit où elle a été prise.",
   "carte.raison.carte_vide.un_lieu": "Vos photos ne donnent qu’un seul lieu : une carte en demande deux.",
+  "carte.raison.carte_vide.masques": "Tous les lieux sont masqués : cochez-en un pour revoir la carte.",
   "carte.palette": "Encres",
   "carte.palette.papier": "Papier",
   "carte.palette.encre_noire": "Encre noire",
@@ -1400,7 +1401,6 @@ export const FR = {
   "carte.noms": "Noms des lieux",
   "carte.relier": "Relier les lieux",
   "carte.lieux": "Lieux",
-  "carte.lieu.masquer": "Masquer {nom}",
   "carte.lieu.montrer": "Montrer {nom}",
   "carte.lieu.nom": "Nom imprimé pour {nom}",
   "carte.lieu.photos": "{n} photos",
@@ -1558,6 +1558,7 @@ export const FR = {
   "gabarit.forme.par_page": "{d} par page",
   "gabarit.forme.deux_cotes": "{a}, et {b}",
   "gabarit.forme.carnet": "Carnet : {d}",
+  "gabarit.vide": "Sans photo",
   "gabarit.texte": "Planche de texte",
   "gabarit.garde": "Page de garde",
   "gabarit.colophon": "Page de colophon",
@@ -2549,7 +2550,7 @@ export const EN: Record<Cle, string> = {
   "envoi.simple.sticker_inconnu":
     "A sticker does not exist in this Booklibre and would not be printed. Delete it, or open this album with a newer Booklibre.",
   "envoi.simple.carte_vide":
-    "A map draws nothing: the voyage cannot be found beside the photos, or the album’s photos do not give two places. Delete it, or put back what is missing.",
+    "A map draws nothing: all its places are hidden, the voyage cannot be found beside the photos, or the album’s photos do not give two places. Delete it, or put back what is missing.",
   "envoi.simple.pagination":
     "The page count does not suit this printer: add or remove spreads.",
   "envoi.simple.pagination.ajouter":
@@ -3085,6 +3086,7 @@ export const EN: Record<Cle, string> = {
   "carte.raison.carte_vide": "This map draws nothing: its source gives no place.",
   "carte.raison.carte_vide.photos": "No photo in the album says where it was taken.",
   "carte.raison.carte_vide.un_lieu": "Your photos give a single place, and a map needs two.",
+  "carte.raison.carte_vide.masques": "Every place is hidden: tick one to see the map again.",
   "carte.palette": "Inks",
   "carte.palette.papier": "Paper",
   "carte.palette.encre_noire": "Black ink",
@@ -3103,7 +3105,6 @@ export const EN: Record<Cle, string> = {
   "carte.noms": "Place names",
   "carte.relier": "Link the places",
   "carte.lieux": "Places",
-  "carte.lieu.masquer": "Hide {nom}",
   "carte.lieu.montrer": "Show {nom}",
   "carte.lieu.nom": "Printed name for {nom}",
   "carte.lieu.photos": "{n} photos",
@@ -3256,6 +3257,7 @@ export const EN: Record<Cle, string> = {
   "gabarit.forme.par_page": "{d} per page",
   "gabarit.forme.deux_cotes": "{a}, and {b}",
   "gabarit.forme.carnet": "Scrapbook: {d}",
+  "gabarit.vide": "No photo",
   "gabarit.texte": "Text spread",
   "gabarit.garde": "Half-title",
   "gabarit.colophon": "Colophon page",
