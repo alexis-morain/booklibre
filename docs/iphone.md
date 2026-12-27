@@ -110,3 +110,8 @@ Cacher l'app écrit tout de suite, et une écriture ratée se dit et se retente.
 tiennent en `sessionStorage` (`retenirRetouche`), pour la page qu'iOS tue. Épreuves :
 `scripts/iphone-retouche-cdp.mjs` (gestes), `-tailles-` (petit iPhone, AX1, AX3, anglais),
 `-coupures-` (écriture ratée, focus, gestes coupés) ; toutes écrivent dans une copie jetable.
+
+**La présentation de l'iPhone** (`TutoIphone.tsx`) : trois écrans, montrés si `booklibre.tuto` est absent
+**et** la liste d'albums lue et vide ; une liste non vide vaut « déjà vu » ; relus depuis Compte. L'aide de la
+première retouche (`booklibre.aide-retouche`) part à la première modification de l'album. Un stockage qui ne s'écrit pas les tait. Elle n'annonce que ce qui marche dans ce build : un test
+refuse commande, synchro et PDF tant qu'ils n'y sont pas. Épreuve : `scripts/iphone-tuto-cdp.mjs`.
