@@ -11,8 +11,8 @@
 //! `pinned` rebuilds everything not pinned; the bascule rebuilds nothing. It
 //! carries every spread across and re-fits only what stopped fitting.
 //!
-//! **It decodes no photograph.** The only measurement it needs is each
-//! photo's pixel size. An album carrying a relevé ([`crate::releve`]) gives
+//! **It decodes no photograph.** The only thing it measures on one is its
+//! pixel size (the bilan also measures the free texts, in the album's faces). An album carrying a relevé ([`crate::releve`]) gives
 //! it in one file, and that album may hold no photograph at all — which is
 //! what makes the bascule verifiable in full in the portable gate, on the
 //! three OS. An album composed *from* photographs carries no relevé, and the

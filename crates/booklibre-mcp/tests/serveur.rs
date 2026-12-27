@@ -85,7 +85,11 @@ struct Client {
 
 impl Client {
     fn lancer(racines: &[&Path]) -> Client {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_booklibre-mcp"));
+        Self::lancer_binaire(Path::new(env!("CARGO_BIN_EXE_booklibre-mcp")), racines)
+    }
+
+    fn lancer_binaire(binaire: &Path, racines: &[&Path]) -> Client {
+        let mut cmd = Command::new(binaire);
         for r in racines {
             cmd.arg("--racine").arg(r);
         }
@@ -2214,6 +2218,35 @@ fn le_rendu_d_un_autre_moteur_ne_ressort_pas_du_cache() {
     let vue = image_de(&c.outil("view_spread", args()).unwrap()).1;
     assert!(vue.contains("Rendered"), "{vue}");
     assert!(!ancien.exists());
+}
+
+/// Un serveur dont le binaire est remplacé pendant qu'il tourne dessine
+/// toujours avec l'ancien moteur : il ne signe pas ses PDF du nouveau.
+#[test]
+fn le_rendu_garde_la_date_du_binaire_lance() {
+    let (racine, album) = album_a_rendre("rendu-cache-remplace");
+    let binaire = racine.join(format!("mcp-copie{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_booklibre-mcp"), &binaire).unwrap();
+    let dater = |s: u64| {
+        std::fs::File::options()
+            .append(true)
+            .open(&binaire)
+            .and_then(|f| f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(s)))
+    };
+    dater(1_000_000_000).unwrap();
+    let mut c = Client::lancer_binaire(&binaire, &[&racine]);
+    // Windows et Linux refusent d'ouvrir en écriture un binaire qui tourne ;
+    // on le remplace donc, comme `cargo install`.
+    std::fs::rename(&binaire, racine.join("mcp-ancien")).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_booklibre-mcp"), &binaire).unwrap();
+    dater(1_100_000_000).unwrap();
+    let p = planche_a_photos(&lire_album(&album));
+    c.outil("view_spread", avec(&album, json!({"spread": p})))
+        .unwrap();
+    let cache = album.join(".booklibre-mcp").join("cache");
+    let fichier = std::fs::read_dir(&cache).unwrap().next().unwrap().unwrap();
+    let nom = fichier.file_name().into_string().unwrap();
+    assert!(nom.contains("-1000000000-"), "{nom}");
 }
 
 #[test]

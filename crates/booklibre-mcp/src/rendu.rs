@@ -6,7 +6,7 @@
 //! **Économie.** Un appel ne rend jamais l'album : une planche, à 150 dpi (300
 //! quand on zoome), dans `.booklibre-mcp/cache/`. Le PDF y est gardé sous
 //! l'empreinte de l'album (`export::empreinte_album`, qui ne voit ni `version`
-//! ni `root`) : une édition invalide tout, un second regard sur la même planche
+//! ni `root`) et du binaire ([`moteur`]) : une édition ou une mise à jour invalide tout, un second regard sur la même planche
 //! ne refait que la rastérisation (quelques centièmes de seconde), jamais le
 //! décodage des photos. Le PNG, lui, n'est pas gardé : le zoom en change à chaque
 //! appel.
@@ -81,8 +81,9 @@ fn dossier_cache(dir: &Path) -> PathBuf {
 }
 
 /// Ce binaire : sa version et sa date. Un moteur mis à jour dessine peut-être
-/// autrement un album inchangé, ses anciens PDF ne valent plus.
-fn moteur() -> &'static str {
+/// autrement un album inchangé, ses anciens PDF ne valent plus. Lu une fois, au
+/// démarrage du serveur : plus tard, le fichier peut être celui d'un autre moteur.
+pub fn moteur() -> &'static str {
     static MOTEUR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     MOTEUR.get_or_init(|| {
         let date = std::env::current_exe()
@@ -104,8 +105,8 @@ fn cle(album: &Album) -> String {
     )
 }
 
-/// Efface le cache d'un album dont l'empreinte a changé : un seul état à la
-/// fois, le dossier ne grossit jamais.
+/// Efface le cache d'un album dont l'empreinte ou le moteur a changé : un seul
+/// état à la fois, le dossier ne grossit jamais.
 fn purger(cache: &Path, empreinte: &str) {
     if let Ok(entrees) = std::fs::read_dir(cache) {
         for e in entrees.flatten() {
