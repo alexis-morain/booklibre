@@ -214,11 +214,12 @@ impl Encres {
         hex(encre_lisible(epingle, BLANC, NOIR_ENCRE))
     }
 
-    /// La même table, l'épingle d'une autre couleur (`#rrggbb`) ; le tracé
-    /// garde celle de la palette. Une couleur illisible ne change rien.
+    /// La même table, l'épingle d'une autre couleur (`#rrggbb`), et le tracé,
+    /// le vol et les repères avec elle. Une couleur illisible ne change rien.
     pub fn avec_epingle(mut self, couleur: Option<&str>) -> Encres {
         if let Some(c) = couleur.and_then(parse) {
             self.epingles = hex(c);
+            self.trace = hex(c);
             self.numero = self.numero_sur(c);
         }
         self
