@@ -18,8 +18,8 @@ sur la page des releases.
 
 - Adjust the "Destinations" map. Select it, or add one with "Carte" on any page, and a panel
   lets you choose the palette, the pins, the names and the line between places, hide or rename
-  a place, and drag or zoom to frame it. The lines
-  between places take the colour of the pins. The MCP server gets `add_map`, `set_map` and `read_map`.
+  a place, and drag or zoom to frame it. The lines between places take the colour of the pins.
+  The MCP server gets `add_map`, `set_map` and `read_map`.
 - Replace a trip's thumbnails with your original photos. A trip imported from its link
   only has 960 px thumbnails, almost all too small to print sharp. In the import summary,
   and in Page, Dates and places, "Photos d'origine" lets you pick the folder of your
