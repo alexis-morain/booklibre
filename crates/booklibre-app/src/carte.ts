@@ -101,7 +101,7 @@ export type LieuDeCarte = {
  *  `carte::InfosCarte`. `raison` est la phrase du prévol quand elle ne dessine
  *  rien. */
 export type InfosCarte = {
-  raison?: "carte_vide" | "carte_vide.photos" | "carte_vide.un_lieu";
+  raison?: "carte_vide" | "carte_vide.photos" | "carte_vide.un_lieu" | "carte_vide.masques";
   rapport?: number;
   cadrage?: Cadrage;
   relie_par_defaut: boolean;

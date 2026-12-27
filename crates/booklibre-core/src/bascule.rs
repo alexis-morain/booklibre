@@ -600,9 +600,9 @@ mod tests {
         }
     }
 
-    /// Au bord exact du pli et de la coupe, là où l'éditeur bute les objets et
-    /// où le prévol juge sans tolérance : un arrondi ne doit rien y faire
-    /// passer, dans aucun sens de format, objet droit ou tourné.
+    /// Au bord exact du pli et de la coupe, là où l'éditeur bute les objets : un
+    /// arrondi n'y est jamais un défaut, dans aucun sens de format, objet droit
+    /// ou tourné.
     #[test]
     fn un_objet_colle_au_pli_ou_a_la_coupe_ne_passe_pas_de_l_autre_cote() {
         let formats: Vec<Size> = crate::format::FORMATS

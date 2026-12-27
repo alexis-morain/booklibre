@@ -171,7 +171,8 @@ largeurMm)` retrouve le dessin de la même source et des mêmes réglages (`cleS
 lit un réglage écrit à sa valeur par défaut comme absent), à la largeur la plus proche. Le MCP
 (`read_album`) dit `source` (`voyage` et `steps`, ou `photos`). **Prévol** : `carte_vide` couvre la carte
 des photos sous deux phrases (`carte_vide.photos` : aucune photo placée datée et située ;
-`carte_vide.un_lieu` ; remède `carte_vide.situer`), toujours un avertissement.
+`carte_vide.un_lieu` ; remède `carte_vide.situer`), toujours un avertissement. Une carte dont tous les
+lieux sont masqués à la main, voyage ou photos, dit `carte_vide.masques` (remède `carte_vide.remettre`).
 **La page « Destinations »** (`build::destinations`) : à la **première composition** (`Cartes::ParDefaut`)
 d'un album **sans voyage**, si les photos placées (métadonnées de la composition, `base`, depuis les
 photos comme depuis les fiches) donnent au moins deux lieux, une planche `vide` porte la carte des photos,
