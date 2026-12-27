@@ -15,8 +15,9 @@ function lu(cle: string): boolean {
   try {
     if (localStorage.getItem(cle) !== null) return true;
     localStorage.setItem(`${cle}.essai`, "vu");
+    const tenu = localStorage.getItem(`${cle}.essai`) !== null;
     localStorage.removeItem(`${cle}.essai`);
-    return false;
+    return !tenu;
   } catch {
     return true;
   }

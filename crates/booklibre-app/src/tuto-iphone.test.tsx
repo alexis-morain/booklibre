@@ -61,6 +61,11 @@ describe("la présentation", () => {
     expect([tutoVu(), aideRetoucheVue()]).toEqual([true, true]);
   });
 
+  it("se tait quand le stockage oublie sans rien dire", () => {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+    expect([tutoVu(), aideRetoucheVue()]).toEqual([true, true]);
+  });
+
   it("montre toujours une sortie, et se referme depuis Compte", () => {
     setLangue("fr");
     expect(renderToStaticMarkup(<TutoIphone onFin={() => {}} />)).toContain(">Passer<");

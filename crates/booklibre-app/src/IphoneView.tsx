@@ -695,6 +695,7 @@ export function IphoneAlbum({
   onFeuilleter,
   onPlanche,
   onRetoucher,
+  onCouverture,
 }: {
   album: Album;
   /** Son dossier : la couverture est celle de l'accueil, rendue par le moteur. */
@@ -708,6 +709,7 @@ export function IphoneAlbum({
   onFeuilleter: () => void;
   onPlanche: (i: number) => void;
   onRetoucher: () => void;
+  onCouverture: () => void;
 }) {
   const releve = useReleve();
   const themes = useThemes();
@@ -769,6 +771,9 @@ export function IphoneAlbum({
           </button>
           <button className="iphone-second" onClick={onRetoucher}>
             {t("retouche.entrer")}
+          </button>
+          <button className="iphone-second" onClick={onCouverture}>
+            {t("couv.entrer")}
           </button>
         </div>
       </div>

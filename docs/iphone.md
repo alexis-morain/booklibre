@@ -115,3 +115,20 @@ tiennent en `sessionStorage` (`retenirRetouche`), pour la page qu'iOS tue. Épre
 **et** la liste d'albums lue et vide ; une liste non vide vaut « déjà vu » ; relus depuis Compte. L'aide de la
 première retouche (`booklibre.aide-retouche`) part à la première modification de l'album. Un stockage qui ne s'écrit pas les tait. Elle n'annonce que ce qui marche dans ce build : un test
 refuse commande, synchro et PDF tant qu'ils n'y sont pas. Épreuve : `scripts/iphone-tuto-cdp.mjs`.
+
+**Les textes et la couverture au doigt (i4c).** `TexteView.tsx` (l'écran, calé sur `visualViewport`,
+seul à savoir la place que laisse le clavier) et `textes.ts`, pur : où chaque texte s'imprime, ce qui
+y tient, la frappe à retrouver (`iphone.brouillon`). **La limite est une largeur mesurée** dans la face
+du livre, jamais un nombre de signes ; ce qui dépasse est montré, « OK » attend, et rien n'est coupé
+sans « Garder ce qui tient ». Le moteur rapetisse une ligne trop longue (`captionPose`, `textePose`,
+`corpsPremiere`) ; l'écran garde légende, chapitre et page de texte au corps plein, la légende au bout
+de sa photo, le sous-titre au moins au corps d'une légende, le titre dans `TITRE_MAX`, la borne que le
+moteur a mesurée. Une page de texte va à la ligne à l'écriture (`aEcrire`) : le moteur ne la replie pas.
+« OK » attend que le moteur ait jugé les signes tapés (`conclure`) : un signe absent s'imprime « ? », plus
+ou moins large. La frappe survit à la page qu'iOS tue, pas à l'app fermée (`sessionStorage`).
+La couverture (`CouvertureRetouche.tsx`) est une planche avant la première, par des outils
+d'`Endroit` ; son titre suit celui de l'album tant qu'ils sont égaux. **`SceneCanvas` prend `fidele`
+sur iPhone** : sans grossissement ni plancher, une légende qui tient ne sort plus de la page à l'écran.
+Un objet de l'ordinateur (`ObjetsPlanche.tsx`) se montre, dit pourquoi il ne bouge pas, se retire.
+Épreuve : `scripts/iphone-textes-cdp.mjs` (`CAS=iphone,se,se-en,ax1,se-ax3,se-ax3-en,pire,pire-ax3`,
+deux ou trois à la fois ; clavier simulé, les signes absents de la police ne s'y voient pas).

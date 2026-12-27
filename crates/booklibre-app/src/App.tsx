@@ -227,6 +227,7 @@ import {
   type Pas,
   relireRetouche,
   retenirRetouche,
+  surLaCouverture,
 } from "./retouche";
 import {
   annulationRetenue,
@@ -3239,7 +3240,11 @@ export default function App() {
       </>
     );
     const retoucher = (planche: number, depuis: Lieu | null) => {
-      const endroit = endroitValide(album, { planche, cell: null, outil: null });
+      const endroit = endroitValide(album, {
+        planche,
+        cell: null,
+        outil: planche === COUVERTURE_LUE.planche ? "couverture" : null,
+      });
       retenirLecture({ album: dir, lieu: null });
       retenirRetouche(dir, endroit);
       setLecture(null);
@@ -3249,6 +3254,7 @@ export default function App() {
       return (
         <RetoucheView
           album={album}
+          cle={dir}
           endroit={retouche.endroit}
           profil={printers?.find((p) => p.id === profil) ?? null}
           styleDuTheme={album.theme ? themeDe(album.theme)?.carnet : null}
@@ -3262,12 +3268,21 @@ export default function App() {
             retenirRetouche(dir, endroit);
             setRetouche((r) => r && { ...r, endroit });
           }}
-          onOk={() => {
+          onOk={async () => {
+            // La fiche et la liseuse montrent la couverture que le moteur lit
+            // sur le disque : elle s'écrit d'abord.
+            await ecrire();
             retenirRetouche(dir, null);
             setRetouche(null);
             const planche = Math.min(retouche.endroit.planche, album.spreads.length - 1);
             if (retouche.depuis)
-              void feuilleter({ planche, cote: planche === 0 ? "droite" : "gauche" }, album, dir);
+              void feuilleter(
+                surLaCouverture(retouche.endroit.outil)
+                  ? COUVERTURE_LUE
+                  : { planche, cote: planche === 0 ? "droite" : "gauche" },
+                album,
+                dir,
+              );
           }}
         />
       );
@@ -3303,6 +3318,7 @@ export default function App() {
           const avecPhoto = album.spreads.findIndex((s) => s.slots.length > 0);
           retoucher(Math.max(0, avecPhoto), null);
         }}
+        onCouverture={() => retoucher(COUVERTURE_LUE.planche, null)}
         onPlanche={(i) =>
           void feuilleter({ planche: i, cote: i === 0 ? "droite" : "gauche" }, album, dir)
         }

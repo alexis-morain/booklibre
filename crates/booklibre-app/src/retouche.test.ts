@@ -20,6 +20,8 @@ import {
   relireRetouche,
   retenirRetouche,
   zoomer,
+  couvertureChangee,
+  surLaCouverture,
 } from "./retouche";
 
 setGeometrie(fixture as unknown as Dump);
@@ -80,6 +82,27 @@ describe("l'endroit", () => {
     expect(plancheChangee(a, swapPhotos(a, 1, 0, 1))).toBe(1);
     expect(plancheChangee(a, a)).toBeNull();
     expect(plancheChangee(a, { ...a, spreads: a.spreads.slice(0, 1) })).toBe(1);
+  });
+});
+
+describe("la couverture", () => {
+  const a = { title: "Corse", spreads: [{ template: "full1", slots: [] }] } as unknown as Album;
+
+  it("se retouche avant la première planche, sans photo choisie", () => {
+    expect(endroitValide(a, { planche: 9, cell: 2, outil: "titre" })).toEqual({
+      planche: 0,
+      cell: null,
+      outil: "titre",
+    });
+    expect(surLaCouverture("quatrieme")).toBe(true);
+    expect(surLaCouverture("legende")).toBe(false);
+    expect(surLaCouverture(null)).toBe(false);
+  });
+
+  it("annuler un titre y ramène, annuler une planche non", () => {
+    expect(couvertureChangee(a, { ...a, title: "Mer" })).toBe(true);
+    expect(couvertureChangee(a, { ...a, cover: { title: "Mer" } } as Album)).toBe(true);
+    expect(couvertureChangee(a, { ...a, spreads: [] })).toBe(false);
   });
 });
 
