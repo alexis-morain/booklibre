@@ -80,6 +80,30 @@ fn dossier_cache(dir: &Path) -> PathBuf {
     dir.join(HISTORIQUE).join("cache")
 }
 
+/// Ce binaire : sa version et sa date. Un moteur mis à jour dessine peut-être
+/// autrement un album inchangé, ses anciens PDF ne valent plus.
+fn moteur() -> &'static str {
+    static MOTEUR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    MOTEUR.get_or_init(|| {
+        let date = std::env::current_exe()
+            .and_then(|p| p.metadata())
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs());
+        format!("{}-{date}", env!("CARGO_PKG_VERSION"))
+    })
+}
+
+/// La clé du cache : l'état de l'album, et le moteur qui l'a dessiné.
+fn cle(album: &Album) -> String {
+    format!(
+        "{}-{}",
+        booklibre_core::export::empreinte_album(album),
+        moteur()
+    )
+}
+
 /// Efface le cache d'un album dont l'empreinte a changé : un seul état à la
 /// fois, le dossier ne grossit jamais.
 fn purger(cache: &Path, empreinte: &str) {
@@ -305,7 +329,7 @@ fn vue_depuis(
 /// `region`.
 pub fn planche(dir: &Path, album: &Album, i: usize, region: Option<Region>) -> Result<Vue, String> {
     let debut = Instant::now();
-    let empreinte = booklibre_core::export::empreinte_album(album);
+    let empreinte = cle(album);
     let dpi = if region.is_some() { DPI_ZOOM } else { DPI_VUE };
     let (pdf, en_cache) = pdf_en_cache(
         &dossier_cache(dir),
@@ -342,7 +366,7 @@ pub fn couverture(
     profil: &'static PrinterProfile,
 ) -> Result<Vue, String> {
     let debut = Instant::now();
-    let empreinte = booklibre_core::export::empreinte_album(album);
+    let empreinte = cle(album);
     let (pdf, en_cache) = pdf_en_cache(
         &dossier_cache(dir),
         &empreinte,

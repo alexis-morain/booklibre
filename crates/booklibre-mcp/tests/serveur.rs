@@ -2193,6 +2193,29 @@ fn le_rendu_se_garde_par_empreinte_et_se_refait_apres_une_edition() {
     assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 2);
 }
 
+/// Le PDF laissé par un autre moteur (ici le nom d'avant, sans moteur) ne
+/// ressort pas : il est purgé et la planche se redessine.
+#[test]
+fn le_rendu_d_un_autre_moteur_ne_ressort_pas_du_cache() {
+    let (racine, album) = album_a_rendre("rendu-cache-moteur");
+    let mut c = Client::lancer(&[&racine]);
+    let p = planche_a_photos(&lire_album(&album));
+    let args = || avec(&album, json!({"spread": p}));
+    c.outil("view_spread", args()).unwrap();
+    let cache = album.join(".booklibre-mcp").join("cache");
+    let fichier = std::fs::read_dir(&cache).unwrap().next().unwrap().unwrap();
+    let nom = fichier.file_name().into_string().unwrap();
+    let (empreinte, reste) = nom
+        .split_once(concat!("-", env!("CARGO_PKG_VERSION"), "-"))
+        .expect("le nom porte le moteur");
+    let (_, suite) = reste.split_once('-').unwrap();
+    let ancien = cache.join(format!("{empreinte}-{suite}"));
+    std::fs::rename(fichier.path(), &ancien).unwrap();
+    let vue = image_de(&c.outil("view_spread", args()).unwrap()).1;
+    assert!(vue.contains("Rendered"), "{vue}");
+    assert!(!ancien.exists());
+}
+
 #[test]
 fn la_couverture_se_regarde_et_son_encre_se_mesure() {
     let (racine, album) = album_a_rendre("rendu-couv");

@@ -447,7 +447,7 @@ l'export ne changent pas** (même fonction, même constante). Le PDF de regard e
 zoom) : un original déjà sous cette résolution passe tel quel, les autres sont réduits ; c'est ce qui
 rend le premier regard rapide. Ce PDF ne se note jamais au manifeste et n'est jamais envoyé.
 
-Le serveur (`rendu.rs`) garde le PDF dans `.booklibre-mcp/cache/<empreinte>-s<n>-<dpi>dpi.pdf`, sous
+Le serveur (`rendu.rs`) garde le PDF dans `.booklibre-mcp/cache/<empreinte>-<version>-<date>-s<n>-<dpi>dpi.pdf`, sous
 l'empreinte d'`album.json` (`export::empreinte_album`) ; tout fichier d'une autre empreinte est
 **purgé** à l'appel suivant : une édition invalide, et le dossier garde un seul état. `hayro` rastérise
 avec `render_into` et une transformation à nous (échelle × translation de la région × transformation

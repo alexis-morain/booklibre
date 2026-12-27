@@ -105,6 +105,10 @@ pub struct Bilan {
     /// is the largest printed image of the book, so an enlargement hits it
     /// first.
     pub couverture_sous_resolution: Option<SousResolution>,
+    /// Les planches où un texte posé à la main tenait dans sa boîte et n'y
+    /// tient plus : son corps s'est arrêté au plancher de l'éditeur. Rempli
+    /// par [`bascule_dossier`] seule, qui a les polices de l'album.
+    pub textes_a_l_etroit: Vec<usize>,
 }
 
 impl Bilan {
@@ -113,6 +117,7 @@ impl Bilan {
         self.sous_resolution.is_empty()
             && self.inaptes.is_empty()
             && self.couverture_sous_resolution.is_none()
+            && self.textes_a_l_etroit.is_empty()
     }
 }
 
@@ -196,11 +201,45 @@ pub fn bascule_dossier(
 ) -> Result<(Album, Bilan)> {
     let album: Album = crate::portable::lire(dir)?;
     let tailles = tailles_du_dossier(dir, &album)?;
-    let (apres, bilan) = bascule(&album, trim, &tailles, profil);
+    let (apres, mut bilan) = bascule(&album, trim, &tailles, profil);
+    bilan.textes_a_l_etroit = textes_a_l_etroit(dir, &album, &apres);
     if ecrire {
         crate::build::write_album_json(dir, &apres)?;
     }
     Ok((apres, bilan))
+}
+
+/// Les planches (à partir de 1) où un texte libre déborde après la bascule et
+/// ne débordait pas avant, mesuré dans les faces de l'album comme le linter.
+fn textes_a_l_etroit(dir: &std::path::Path, avant: &Album, apres: &Album) -> Vec<usize> {
+    let livre = crate::font::face_album_fiche(dir, avant.police.as_ref());
+    let mesure = |s: &str, pt: f64| livre.face.largeur_mm(s, pt);
+    let faces = crate::audit::faces_des_objets(dir, avant);
+    let face_objet = |o: &Objet| faces.get(&o.police_texte()?.fichier).map(|f| &**f);
+    let deborde = |spread: &Spread, g: &pdf::SpreadGeometry| -> BTreeSet<usize> {
+        crate::scene::Scene::of_avec_titres(spread, g, &mesure, &face_objet, None)
+            .objects
+            .iter()
+            .filter_map(|o| match o.role {
+                crate::scene::Role::FreeText {
+                    index,
+                    overflow,
+                    trop_large,
+                    ..
+                } if overflow || trop_large => Some(index),
+                _ => None,
+            })
+            .collect()
+    };
+    let (g_avant, g_apres) = (pdf::geometry(avant), pdf::geometry(apres));
+    avant
+        .spreads
+        .iter()
+        .zip(&apres.spreads)
+        .enumerate()
+        .filter(|(_, (av, ap))| !deborde(ap, &g_apres).is_subset(&deborde(av, &g_avant)))
+        .map(|(i, _)| i + 1)
+        .collect()
 }
 
 /// The same album, in another format.
@@ -232,6 +271,7 @@ pub fn bascule(
         epinglees_touchees: Vec::new(),
         tailles_manquantes: Vec::new(),
         couverture_sous_resolution: None,
+        textes_a_l_etroit: Vec::new(),
     };
 
     let mut manquantes = BTreeSet::new();
@@ -1211,6 +1251,37 @@ mod tests {
         let r = crate::reprise::reprise(&dir).unwrap();
         assert_eq!(r.verdict, "non mesurable");
         assert!(r.ok);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Un texte arrêté au plancher de 5 pt peut dépasser sa boîte rétrécie :
+    /// le bilan nomme sa planche avant qu'on applique. Celui qui débordait
+    /// déjà n'est pas l'œuvre de la bascule.
+    #[test]
+    fn le_bilan_nomme_les_textes_qui_ne_tiennent_plus() {
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-bascule-textes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let avec = |h: f64, corps: f64| {
+            let mut p = planche("vide", &[]);
+            p.objets = vec![objet(30.0, 40.0, 60.0, h, bloc_de(corps, None))];
+            p
+        };
+        let album = album_de(
+            vec![avec(20.0, 24.0), avec(3.0, 6.0), avec(1.0, 6.0)],
+            carre(),
+        );
+        let json = serde_json::to_string_pretty(&album).unwrap();
+        std::fs::write(dir.join("album.json"), &json).unwrap();
+
+        let a5 = Size { w: 148.0, h: 210.0 };
+        let (_, bilan) = bascule_dossier(&dir, a5, profil(), false).unwrap();
+        assert_eq!(bilan.textes_a_l_etroit, vec![2]);
+        assert!(!bilan.sans_degat());
+        let (_, bilan) = bascule_dossier(&dir, paysage(), profil(), false).unwrap();
+        assert!(bilan.textes_a_l_etroit.is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
