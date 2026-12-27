@@ -127,6 +127,10 @@ sur la page des releases.
 
 ### Fixed
 
+- Changing the format of an album now tells you, before you apply it, which spreads hold a text you
+  placed that will no longer fit its box.
+- After an update, the MCP server draws its page images again instead of showing the ones the previous
+  version had kept.
 - A map whose places are all hidden now says so, in its panel and in the check before export, and
   how to show one again, instead of blaming the trip or the photos. The box beside each place is
   announced "Show Tokyo" to screen readers whether it is ticked or not, and a spread without photos

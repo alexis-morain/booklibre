@@ -555,6 +555,8 @@ export const FR = {
     "La photo de couverture tomberait à {apres} ppi. C'est la plus grande image du livre.",
   "bascule.inaptes":
     "{n} planches gardent une mise en page qui ne va plus tout à fait (planches {planches}) : aucune autre ne tient leurs photos sans en retirer. Aucune photo n’est perdue, et vous pouvez changer la mise en page à la main.",
+  "bascule.textes":
+    "Textes posés à la main qui ne tiendront plus dans leur boîte, par planche : {planches}. Après le changement, agrandissez la boîte ou raccourcissez le texte.",
   "bascule.replis": "{n} planches changent de mise en page.",
   "bascule.epinglees":
     "{n} planches que vous aviez modifiées ou figées changent de mise en page (planches {planches}).",
@@ -1407,7 +1409,7 @@ export const FR = {
   "carte.cadrage": "Cadrage de la carte",
   "carte.cadrage.aide": "Glissez pour déplacer, la molette pour rapprocher. Au clavier : les flèches, + et −.",
   "carte.cadrage.auto": "Revenir au cadrage automatique",
-  "contexte.carte": "Glissez pour déplacer, les coins pour la taille : la carte garde ses proportions. La poignée du haut pour tourner, Suppr pour la retirer.",
+  "contexte.carte": "Glissez pour déplacer, les coins pour la taille, la poignée du haut pour tourner. Suppr pour retirer.",
   "scene.texte.libre": "Texte libre : {texte}",
   "scene.texte.libre.vide": "Texte libre, vide",
   "scene.ornement": "Ornement : {titre}",
@@ -2587,6 +2589,8 @@ export const EN: Record<Cle, string> = {
     "The cover photo would fall to {apres} ppi. It is the largest image in the book.",
   "bascule.inaptes":
     "{n} spreads keep a layout that no longer quite suits them (spreads {planches}): no other one holds their photos without dropping any. No photo is lost, and you can change the layout by hand.",
+  "bascule.textes":
+    "Texts you placed that will no longer fit their box, by spread: {planches}. After the change, enlarge the box or shorten the text.",
   "bascule.replis": "{n} spreads change layout.",
   "bascule.epinglees":
     "{n} spreads you had edited or locked change layout (spreads {planches}).",
@@ -3398,7 +3402,7 @@ export const EN: Record<Cle, string> = {
   "carte.cadrage": "Map framing",
   "carte.cadrage.aide": "Drag to move, scroll to zoom. With the keyboard: arrows, + and −.",
   "carte.cadrage.auto": "Back to the automatic framing",
-  "contexte.carte": "Drag to move, corners to resize: the map keeps its proportions. The top handle to turn, Delete to remove it.",
+  "contexte.carte": "Drag to move, corners to resize, the top handle to turn. Delete to remove.",
   "scene.texte.libre": "Free text: {texte}",
   "scene.texte.libre.vide": "Free text, empty",
   "scene.ornement": "Ornament: {titre}",
