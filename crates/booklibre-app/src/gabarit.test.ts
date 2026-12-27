@@ -125,6 +125,7 @@ describe("le libellé d'une disposition", () => {
     setLangue("fr");
     expect(libelleGabarit("texte")).toBe("Planche de texte");
     expect(libelleGabarit("garde")).toBe("Page de garde");
+    expect(libelleGabarit("vide")).toBe("Sans photo");
     // Un nom qu'aucune des deux routes ne reconnaît s'affiche tel quel :
     // le défaut honnête, celui qui se voit.
     expect(libelleGabarit("mystere")).toBe("mystere");
