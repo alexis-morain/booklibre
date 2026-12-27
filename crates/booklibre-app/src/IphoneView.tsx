@@ -1,8 +1,8 @@
 // Les écrans de l'iPhone (i3) : choisir des photos, puis le format et le
 // thème, regarder l'album se composer, le trouver composé. Maquettes 2a à 2d.
 // « Feuilleter » et un toucher sur une planche ouvrent la liseuse (i4a,
-// `LiseuseView.tsx`) ; la retouche au doigt est i4b : d'ici là, aucun bouton
-// ne mène à l'éditeur d'ordinateur, que le doigt ne sait pas tenir.
+// `LiseuseView.tsx`), « Retoucher » ouvre la retouche au doigt (i4b,
+// `RetoucheView.tsx`). Aucun bouton ne mène à l'éditeur d'ordinateur.
 //
 // Les tailles sont en `rem` : sur iPhone, la racine suit la taille de texte
 // choisie dans Réglages (`styles.css`, `html.iphone`).
@@ -667,6 +667,7 @@ export function IphoneAlbum({
   onAlbums,
   onFeuilleter,
   onPlanche,
+  onRetoucher,
 }: {
   album: Album;
   /** Son dossier : la couverture est celle de l'accueil, rendue par le moteur. */
@@ -679,6 +680,7 @@ export function IphoneAlbum({
   onAlbums: () => void;
   onFeuilleter: () => void;
   onPlanche: (i: number) => void;
+  onRetoucher: () => void;
 }) {
   const releve = useReleve();
   const themes = useThemes();
@@ -737,6 +739,9 @@ export function IphoneAlbum({
           </p>
           <button className="iphone-cta" onClick={onFeuilleter}>
             {t("iphone.feuilleter")}
+          </button>
+          <button className="iphone-second" onClick={onRetoucher}>
+            {t("retouche.entrer")}
           </button>
         </div>
       </div>
