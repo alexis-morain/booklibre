@@ -549,7 +549,8 @@ pub struct SetMap {
     pub pin_shape: Option<String>,
     /// Pin size in mm, 2 to 20.
     pub pin_size_mm: Option<f64>,
-    /// Pin colour, #rrggbb, or "palette" for the palette's own.
+    /// Colour of the pins and of the lines between places, #rrggbb, or
+    /// "palette" for the palette's own.
     pub pin_color: Option<String>,
     /// Print the place names.
     pub names: Option<bool>,
