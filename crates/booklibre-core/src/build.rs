@@ -56,7 +56,8 @@ pub struct BuildOptions {
     /// La face des titres et le nom du thème, reportés comme `police` : un
     /// champ que `BuildOptions` ne porte pas est détruit par la recomposition.
     pub police_titres: Option<model::Police>,
-    /// Le corps et la face des légendes, recopiés tels quels.
+    /// Le corps et la face des légendes : « Grande » pour un livre neuf, ceux
+    /// de l'album, recopiés tels quels, à la recomposition.
     pub taille_legendes: model::TailleLegendes,
     pub police_legendes: Option<model::Police>,
     pub theme: Option<String>,
@@ -116,7 +117,9 @@ impl Default for BuildOptions {
             reglages: std::collections::BTreeMap::new(),
             police: None,
             police_titres: None,
-            taille_legendes: model::TailleLegendes::Normale,
+            // Un livre neuf part en « Grande » (Alexis, 27/12) : 7 points se lisait
+            // trop petit. Un album existant garde la sienne, reportée telle quelle.
+            taille_legendes: model::TailleLegendes::Grande,
             police_legendes: None,
             theme: None,
             aujourdhui: None,
@@ -2553,6 +2556,8 @@ mod tests {
         }
         let a = build_album(&photos, &out, options_datees()).unwrap().album;
         assert_eq!(a.colophon.as_ref().unwrap().compose_le, jour_fixe());
+        // Un livre neuf part en « Grande » ; la recomposition, elle, garde la sienne.
+        assert_eq!(a.taille_legendes, model::TailleLegendes::Grande);
         let b = build_album(&photos, &out, options_datees()).unwrap().album;
         assert_eq!(
             serde_json::to_string(&a).unwrap(),

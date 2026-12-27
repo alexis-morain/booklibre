@@ -454,7 +454,8 @@ mod tests {
             postscript: "Titres".into(),
             nom: "Titres".into(),
         });
-        album.taille_legendes = crate::model::TailleLegendes::Grande;
+        // Pas « Grande », la taille d'un livre neuf : un album d'avant reste d'avant.
+        album.taille_legendes = crate::model::TailleLegendes::Normale;
         album.police_legendes = album.police_titres.clone();
         album.theme = Some("essai".into());
         crate::build::write_album_json(&dir, &album).unwrap();
