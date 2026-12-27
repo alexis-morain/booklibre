@@ -547,8 +547,8 @@ the sea.
 _Avoid_: theme (a theme is an album setting), style, skin
 
 **Réglages (of a map)**:
-What an author can change on one map: palette, pin shape, size and colour,
-names on or off, linking the places, a manual framing (a centre and half the
+What an author can change on one map: palette, pin shape, size and colour
+(the lines between places take it too), names on or off, linking the places, a manual framing (a centre and half the
 longest side in kilometres; absent, automatic) and per-place hide/rename by
 place identifier. Their default is the map as it was; a default setting is not
 written.

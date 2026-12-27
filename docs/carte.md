@@ -130,7 +130,8 @@ inchangés) ; Nuit et Sépia posent une mer, `Role::Fond` (dernier de l'énumér
 bougent pas), rectangle de la vue **en premier calque** ; Thème dérive de **`album.cover.fond`**
 (`carte::accent_de`, jamais `album.theme`), Papier sans couverture. Un nom tient 4,5:1 sur la terre et la
 mer, un numéro sur son épingle, une épingle 3:1 sur la terre (test sur les cinq palettes et les couvertures
-des thèmes livrés) ; une couleur d'épingle choisie garde un numéro lisible (`encre_lisible`). Les encres
+des thèmes livrés) ; une couleur d'épingle choisie garde un numéro lisible (`encre_lisible`) et
+teint aussi le tracé, le vol et les repères (Alexis, 27/12). Les encres
 sont des `String` dans le dessin ; l'empreinte ne les lit pas, mais lit la mer. **`ReglagesCarte`** (serde,
 additif, `{}` par défaut) : `palette`, `forme`, `taille_mm` (6, bornée 2..20 au rendu), `couleur_epingle`,
 `noms`, `relier` (absent : l'itinéraire décide), `cadrage` (`{lat, lon, demi_km}` : centre et moitié du

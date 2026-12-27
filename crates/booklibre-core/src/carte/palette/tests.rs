@@ -133,7 +133,7 @@ fn les_palettes_sont_distinctes_et_theme_sans_accent_est_papier() {
 fn la_couleur_d_epingle_choisie_garde_un_numero_lisible() {
     let claire = Encres::papier().avec_epingle(Some("#ffe066"));
     assert_eq!(claire.epingles, "#ffe066");
-    assert_eq!(claire.trace, "#c0392b", "le tracé garde la palette");
+    assert_eq!(claire.trace, "#ffe066", "le tracé suit les épingles");
     assert_eq!(claire.numero, "#1a1a1a");
     let sombre = Encres::papier().avec_epingle(Some("#123456"));
     assert_eq!(sombre.numero, "#ffffff");
