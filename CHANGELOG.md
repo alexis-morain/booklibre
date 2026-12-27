@@ -119,6 +119,10 @@ sur la page des releases.
 
 ### Fixed
 
+- Changing the format of an album now tells you, before you apply it, which spreads hold a text you
+  placed that will no longer fit its box.
+- After an update, the MCP server draws its page images again instead of showing the ones the previous
+  version had kept.
 - Changing the format of an album now carries along what you placed by hand: texts, stickers,
   ornaments and maps keep their place on the page and scale with it. They used to stay at the
   millimetres of the old format, so a map on the right-hand page of a 21 × 21 album ended up

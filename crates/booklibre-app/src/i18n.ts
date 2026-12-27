@@ -549,6 +549,8 @@ export const FR = {
     "La photo de couverture tomberait à {apres} ppi. C'est la plus grande image du livre.",
   "bascule.inaptes":
     "{n} planches gardent une mise en page qui ne va plus tout à fait (planches {planches}) : aucune autre ne tient leurs photos sans en retirer. Aucune photo n’est perdue, et vous pouvez changer la mise en page à la main.",
+  "bascule.textes":
+    "Textes posés à la main qui ne tiendront plus dans leur boîte, par planche : {planches}. Après le changement, agrandissez la boîte ou raccourcissez le texte.",
   "bascule.replis": "{n} planches changent de mise en page.",
   "bascule.epinglees":
     "{n} planches que vous aviez modifiées ou figées changent de mise en page (planches {planches}).",
@@ -2253,6 +2255,8 @@ export const EN: Record<Cle, string> = {
     "The cover photo would fall to {apres} ppi. It is the largest image in the book.",
   "bascule.inaptes":
     "{n} spreads keep a layout that no longer quite suits them (spreads {planches}): no other one holds their photos without dropping any. No photo is lost, and you can change the layout by hand.",
+  "bascule.textes":
+    "Texts you placed that will no longer fit their box, by spread: {planches}. After the change, enlarge the box or shorten the text.",
   "bascule.replis": "{n} spreads change layout.",
   "bascule.epinglees":
     "{n} spreads you had edited or locked change layout (spreads {planches}).",

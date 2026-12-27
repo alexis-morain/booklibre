@@ -304,7 +304,8 @@ starts with `REAL RENDER` or `MOCKUP`.
   the printer's profile. `view_cover` renders the flat cover sheet of the printer profile
   (`peecho` by default), at the engine's 300 dpi, spine included.
 - **Cache.** The PDFs are kept in `.booklibre-mcp/cache/` inside the album folder, under the
-  fingerprint of `album.json` (the engine's, the one that ignores `version` and `root`): an edit
+  fingerprint of `album.json` (the engine's, the one that ignores `version` and `root`) and of the
+  server binary (its version and date): an edit or an update
   invalidates them all, so the folder holds one state at a time. The first look at a spread takes a
   fraction of a second to a few seconds (the photos are decoded), a second look a few hundredths.
 - **`zoom`** is a region `{x, y, w, h}` in mm, origin at the top-left of the sheet (the frame of

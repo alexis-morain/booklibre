@@ -95,7 +95,8 @@ compris (`scene::ARRONDI_MM`, la tolérance du prévol au pli et à la coupe). U
 objets ; ⌘Z, lui, rend tout. Elle ne décode aucune photo : les
 tailles viennent du relevé, sinon des en-têtes des originaux. Elle n'écrit rien côté app,
 le moteur rendant un album que l'éditeur applique par son historique — d'où ⌘Z. Son bilan
-nomme d'abord les photos passées sous 250 ppi, seul dégât qu'aucune main ne rattrape.
+nomme d'abord les photos passées sous 250 ppi, seul dégât qu'aucune main ne rattrape, et les
+planches où un texte libre ne tient plus dans sa boîte (`textes_a_l_etroit`, par `bascule_dossier`).
 **Pas de « proposition à côté »** (décision 3.3) : ⌘Z côté app, `album.json.bak` côté CLI
 et `album.<id>.json` pour les variantes occupent déjà les trois places — un quatrième
 mécanisme serait une chose de plus à expliquer. Après une bascule, `--reprise` rend
