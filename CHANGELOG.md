@@ -9,7 +9,7 @@ sur la page des releases.
 
 ## [Non publié]
 
-> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 to 1.5.0 included**:
+> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 to 1.5.1 included**:
 > photos from a trip's public link stop at 960 × 1280, too small for a printed album. The entries
 > below describe code that ships but cannot be reached from the app until the import is turned
 > back on (`VITE_BOOKLIBRE_VOYAGE=1` at build time). Albums already imported open as before.
@@ -119,6 +119,14 @@ sur la page des releases.
 
 ### Fixed
 
+- After replacing a trip's thumbnails, the import summary no longer says "N photos too small
+  are left in the reserve" for photos that now have their original: it counts the ones still
+  too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
+
+## [1.5.1] - 2026-12-28
+
+### Fixed
+
 - Changing the format of an album now tells you, before you apply it, which spreads hold a text you
   placed that will no longer fit its box.
 - After an update, the MCP server draws its page images again instead of showing the ones the previous
@@ -133,9 +141,6 @@ sur la page des releases.
   prints the date and place under each photo, "a caption sits close to the trim" filled the screen;
   warnings that call for the same fix now share a line listing their spreads, each number a link,
   and "Details" keeps the measure of each spread.
-- After replacing a trip's thumbnails, the import summary no longer says "N photos too small
-  are left in the reserve" for photos that now have their original: it counts the ones still
-  too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
 
 ## [1.5.0] - 2026-12-25
 
