@@ -4,9 +4,10 @@
 //! blocs de couleur numérotés, sans aucun rendu de police. Ce n'est pas le
 //! livre : le PDF fait foi, et la réponse le dit.
 
+use booklibre_core::contour::Contour;
 use booklibre_core::image::{DynamicImage, GenericImageView, ImageFormat, Rgb, RgbImage};
 use booklibre_core::model::Album;
-use booklibre_core::pdf::Rect;
+use booklibre_core::pdf::{Point, Rect};
 use booklibre_core::scene::{Role, Scene};
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -39,6 +40,7 @@ fn genre(role: &Role) -> Option<(&'static str, Rgb<u8>)> {
         Role::FreeText { .. } => ("text block", Rgb([40, 160, 90])),
         Role::Ornement { .. } => ("ornament", Rgb([140, 70, 180])),
         Role::Sticker { .. } => ("sticker", Rgb([230, 140, 30])),
+        Role::Forme { .. } => ("flat shape", Rgb([205, 205, 205])),
         _ => ("map or other object", Rgb([30, 150, 160])),
     })
 }
@@ -165,6 +167,7 @@ fn dessiner(
                 focal,
                 zoom,
                 bord_mm,
+                contour,
                 ..
             } => {
                 let v = vignette(dir, &index, src);
@@ -174,6 +177,7 @@ fn dessiner(
                     &o.rect,
                     o.angle,
                     *bord_mm,
+                    *contour,
                     *focal,
                     *zoom,
                     v.as_ref(),
@@ -313,6 +317,7 @@ fn peindre_photo(
     rect: &Rect,
     angle: f64,
     bord: f64,
+    contour: Option<Contour>,
     focal: [f64; 2],
     zoom: f64,
     v: Option<&DynamicImage>,
@@ -325,7 +330,17 @@ fn peindre_photo(
         )
     });
     pour_chaque_point(img, r, rect, angle, bord, |img, px, py, u, vv| {
-        let dedans = (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&vv);
+        let mut dedans = (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&vv);
+        if let Some(c) = contour {
+            let p = Point {
+                x: rect.x + u * rect.w,
+                y: rect.y + (1.0 - vv) * rect.h,
+            };
+            if !c.contient(rect, p, bord) {
+                return;
+            }
+            dedans = c.contient(rect, p, 0.0);
+        }
         let c = if !dedans {
             PAPIER
         } else if let Some((v, (x0, y0, vw, vh))) = fenetre {

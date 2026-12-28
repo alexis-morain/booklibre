@@ -28,6 +28,7 @@
 //! the language they were born in; an interface that has to say "photo 3 of 4"
 //! in two languages needs the 3, the 4 and the role, not the sentence.
 
+use crate::contour::Contour;
 use crate::gabarit;
 use crate::model::{CorpsLegendes, Spread};
 use crate::pdf::{self, Point, Rect, SpreadGeometry};
@@ -513,6 +514,18 @@ pub enum Role {
         /// Le bas de la photo s'assombrit sous un texte ([`Slot::voile`]).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         voile: bool,
+        /// Où l'encre de la photo s'arrête ([`crate::contour`]), son bord blanc
+        /// le suivant. Absent : la fenêtre entière.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        contour: Option<Contour>,
+    },
+    /// Un aplat uni ([`crate::model::Contenu::Forme`]), indexé dans
+    /// `spread.objets` comme un ornement et peint **avant les photos**. Sa
+    /// couleur vit sur l'objet.
+    Forme {
+        index: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        contour: Option<Contour>,
     },
     /// The caption printed under one photo. `at` is the baseline: a set line
     /// is placed by where it sits, not by the box its ink happens to cover,
@@ -612,6 +625,7 @@ impl Role {
             Role::FreeText { index, .. }
             | Role::Ornement { index, .. }
             | Role::Sticker { index, .. }
+            | Role::Forme { index, .. }
             | Role::Carte { index, .. } => Some(*index),
             _ => None,
         }
@@ -887,6 +901,9 @@ impl Scene {
                 mesure_legendes,
             )
             .objects
+            .into_iter()
+            .filter(|o| !matches!(o.role, Role::Forme { .. }))
+            .collect()
         };
         let obstacles = |poses: &[Object]| -> Vec<Rect> {
             poses
@@ -914,6 +931,7 @@ impl Scene {
                     zoom: slot.zoom,
                     bord_mm: case.bord_mm,
                     voile: slot.voile,
+                    contour: slot.contour(),
                 },
             });
         }
@@ -1032,7 +1050,7 @@ impl Scene {
             reading += 1;
         }
 
-        // The free objects come last, so they are on top: the order is the
+        // The free objects come last, so they are on top (a flat shape excepted): the order is the
         // depth here as everywhere, and what the reader placed by hand covers
         // what the template produced. Their own order among themselves is the
         // order they sit in on the spread, which is the only depth they have.
@@ -1045,6 +1063,10 @@ impl Scene {
             objects.push(objet_libre(index, objet, reading, &dans_sa_face));
             reading += 1;
         }
+        // Les aplats passent sous les photos (tri stable : chacun garde son rang
+        // parmi les siens). En dernier, exprès : aucune légende posée plus haut
+        // n'a à les contourner.
+        objects.sort_by_key(|o| !matches!(o.role, Role::Forme { .. }));
 
         // Lu sans journal : la scène se bâtit dix fois par planche, et c'est
         // `Spread::fond_rgb` qui signale, à l'ouverture et au rendu.
@@ -1231,6 +1253,18 @@ fn objet_libre(
                     index,
                     pack: pack.clone(),
                     id: id.clone(),
+                },
+            };
+        }
+        // Un aplat est sa boîte.
+        crate::model::Contenu::Forme { contour } => {
+            return Object {
+                rect,
+                angle: objet.angle,
+                reading,
+                role: Role::Forme {
+                    index,
+                    contour: contour.as_deref().and_then(Contour::lire),
                 },
             };
         }
@@ -1478,6 +1512,7 @@ mod tests {
                 Role::FreeText { .. } => "libre",
                 Role::Ornement { .. } => "ornement",
                 Role::Sticker { .. } => "sticker",
+                Role::Forme { .. } => "forme",
                 Role::Carte { .. } => "carte",
             })
             .collect();
@@ -2630,6 +2665,7 @@ mod tests {
                 Role::FreeText { .. } => "libre",
                 Role::Ornement { .. } => "ornement",
                 Role::Sticker { .. } => "sticker",
+                Role::Forme { .. } => "forme",
                 Role::Carte { .. } => "carte",
             })
             .collect();

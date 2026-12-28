@@ -28,9 +28,9 @@ import {
 import {
   avecCadreDePhoto,
   casesDe,
+  emprisesDe,
   deplacerCadre,
   lieuxDe,
-  ordreDePeinture,
   pleinePage,
   reperesDe,
   SANS_REPERES,
@@ -113,7 +113,7 @@ import {
   type Outil,
   type Pas,
 } from "./retouche";
-import { emprise, largeurCollee, sceneOf } from "./scene";
+import { largeurCollee, sceneOf, sousLeDoigt } from "./scene";
 import { SceneCanvas } from "./SceneCanvas";
 import { chapitrePossible, cibleDe, couvertureDe, ecrireTexte, legendePossible, panneauDe } from "./textes";
 import { TexteLibreView } from "./TexteLibreView";
@@ -1264,11 +1264,8 @@ function Planche({
     return () => ro.disconnect();
   }, []);
 
-  const rects = casesDe(spread, geom);
-  const carnets = carnetsFor(spread.template, spread.slots.length, geom);
-  const boites = spread.slots.map((_, i) =>
-    rects[i] ? emprise(rects[i], carnets[i]?.angle ?? 0, carnets[i]?.bordMm ?? 0) : null,
-  );
+  const prises = emprisesDe(spread, geom);
+  const boites = spread.slots.map((_, i) => prises[i] ?? null);
 
   // ---- la photo choisie : un doigt la déplace, deux la redimensionnent ----
   const photo = choisie === null || !onPlacer || ajout ? undefined : pose.slots[choisie];
@@ -1338,32 +1335,37 @@ function Planche({
     };
   }, [lacher]);
 
-  const caseSous = (x: number, y: number): number | null => {
+  const sous = (x: number, y: number) => {
     const b = boite.current?.getBoundingClientRect();
-    if (!b || mm <= 0) return null;
-    const px = (x - b.left) / mm;
-    const py = (y - b.top) / mm;
-    for (const i of ordreDePeinture(spread.slots, rects).reverse()) {
-      const r = boites[i];
-      if (r && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return i;
-    }
-    return null;
+    return b && mm > 0 ? sousLeDoigt(scene, (x - b.left) / mm, (y - b.top) / mm) : null;
+  };
+  const caseSous = (x: number, y: number): number | null => {
+    const vu = sous(x, y);
+    return vu && "cell" in vu ? vu.cell : null;
+  };
+  // Un toucher dans la boîte de la photo `i` peut tomber dans un coin découpé :
+  // il va à ce qu'on y voit. Le clavier et VoiceOver n'ont pas de point.
+  const choisirAu = (ev: React.MouseEvent, i: number) => {
+    const vu = ev.detail === 0 ? null : sous(ev.clientX, ev.clientY);
+    if (vu && "objet" in vu && onObjet) onObjet(vu.objet);
+    else onChoisir(vu && "cell" in vu ? vu.cell : i);
   };
 
   const poserDoigt = (ev: React.PointerEvent<HTMLButtonElement>, i: number) => {
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     if (!ev.isPrimary) return;
     ev.currentTarget.setPointerCapture(ev.pointerId);
+    const de = caseSous(ev.clientX, ev.clientY) ?? i;
     geste.current = {
       id: ev.pointerId,
-      de: i,
+      de,
       x: ev.clientX,
       y: ev.clientY,
       appui: window.setTimeout(() => {
         if (!onMenu || !geste.current) return;
         avalerLeClic();
         lacher();
-        onMenu(i);
+        onMenu(de);
       }, APPUI_MS),
     };
   };
@@ -1395,6 +1397,29 @@ function Planche({
     height: pc(r.h, geom.h),
   });
 
+  // Par-dessus une photo, un objet la rendrait intouchable : elle passe d'abord,
+  // et la ligne « Ajouts » mène à lui. Une forme, peinte dessous, se touche
+  // dessous : son bouton vient avant ceux des photos.
+  const boutonObjet = (o: Objet, i: number) =>
+    !onObjet ||
+    i === tenu ||
+    (o.type !== "forme" && couvrePresque(poseDe(o, geom).rect, boites)) ? null : (
+      <button
+        key={`objet-${i}`}
+        className={
+          o.type === "forme"
+            ? "iphone-retouche-case"
+            : "iphone-retouche-objet" + (o.type === "carte" && !carteDe(o) ? " vide" : "")
+        }
+        style={{
+          ...place(poseDe(o, geom).rect),
+          transform: o.angle ? `rotate(${-o.angle}deg)` : undefined,
+        }}
+        aria-label={nomDObjet(o)}
+        onClick={() => onObjet(i)}
+      />
+    );
+
   // Changer de planche ou permuter depuis le bas de l'écran remonte à la
   // planche. Des accolades : un moteur récent rend une promesse, que React
   // prendrait pour un nettoyage.
@@ -1414,6 +1439,7 @@ function Planche({
       >
         {largeur > 0 && <SceneCanvas scene={scene} geom={geom} mm={mm} fidele canvasRef={canvas} />}
         <span className="iphone-retouche-pli" aria-hidden="true" />
+        {spread.objets?.map((o, i) => o.type === "forme" && boutonObjet(o, i))}
         {spread.slots.map((s, i) => {
           const r = boites[i];
           if (!r) return null;
@@ -1441,27 +1467,11 @@ function Planche({
               onPointerUp={leverDoigt}
               onPointerCancel={lacher}
               onContextMenu={(ev) => ev.preventDefault()}
-              onClick={() => onChoisir(i)}
+              onClick={(ev) => choisirAu(ev, i)}
             />
           );
         })}
-        {onObjet &&
-          spread.objets?.map((o, i) =>
-            // Par-dessus une photo, il la rendrait intouchable : elle passe
-            // d'abord, et la ligne « Ajouts » mène à lui.
-            i === tenu || couvrePresque(poseDe(o, geom).rect, boites) ? null : (
-              <button
-                key={`objet-${i}`}
-                className={"iphone-retouche-objet" + (o.type === "carte" && !carteDe(o) ? " vide" : "")}
-                style={{
-                  ...place(poseDe(o, geom).rect),
-                  transform: o.angle ? `rotate(${-o.angle}deg)` : undefined,
-                }}
-                aria-label={nomDObjet(o)}
-                onClick={() => onObjet(i)}
-              />
-            ),
-          )}
+        {spread.objets?.map((o, i) => o.type !== "forme" && boutonObjet(o, i))}
         {ajout && mm > 0 && (
           <CalqueTactile
             key={`ajout-${tenu}`}

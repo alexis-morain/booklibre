@@ -140,6 +140,12 @@ export const PHRASES_EN: Record<string, string> = {
     "reduce the white border, or choose a layout with fewer photos",
   "case_carnet.rentrer":
     "bring the photo back inside the page, or change the spread’s layout",
+  contour_inconnu:
+    "photo no. {n} asks for the shape “{nom}”, which this Booklibre does not know: it will print whole",
+  "contour_inconnu.objet":
+    "free object no. {n} asks for the shape “{nom}”, which this Booklibre does not know: it will print as a rectangle",
+  "contour_inconnu.choisir":
+    "choose another shape, or open this album with a newer Booklibre",
   sticker_inconnu:
     "sticker no. {n} (“{pack} / {id}”) does not exist in this Booklibre: it would not be printed",
   "sticker_inconnu.supprimer":

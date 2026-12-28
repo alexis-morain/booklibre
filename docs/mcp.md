@@ -184,7 +184,7 @@ These hold for every tool and are the only place they are written down.
   cover) default to `peecho`, like the preflight.
 - **The PDF is the reference.** `view_spread` and `view_cover` show the page rasterised from the PDF the engine writes (the real render); `export_pdf` writes the book itself. `view_spread` with `mode: "mockup"` is a quick sketch.
 
-## Tools (52)
+## Tools (56)
 
 ### Reading
 
@@ -192,7 +192,7 @@ These hold for every tool and are the only place they are written down.
 | --- | --- |
 | `list_albums` | The albums in the roots: `folder`, `path`, title, format, spreads, date of the first and last photo, last modification. |
 | `read_album` | One album at a glance: format, theme, fonts, dates, chapters, a line per spread (layout, photo count, edited, locked), cover, half-title, colophon, page backgrounds. |
-| `read_spread` | One spread: `slots` (photo, crop, caption, adjustments, `box`, and `frame`: the photo's place in its cell as `[x, y, w, h]` fractions from the top-left, `null` when it fills it; read only), `free_objects` (numbered, with kind, `box`, angle, text), chapter title, page text, backgrounds, `sheet` geometry, the raw `scene`. |
+| `read_spread` | One spread: `slots` (photo, crop, caption, adjustments, `box`, and `frame`: the photo's place in its cell as `[x, y, w, h]` fractions from the top-left, `null` when it fills it; read only; `look`: tilt, border and shape set by hand, `null` for the look of the layout), `free_objects` (numbered, with kind, `box`, angle, text), chapter title, page text, backgrounds, `sheet` geometry, the raw `scene`. |
 | `view_spread` | A PNG of a spread, 1600 px wide: **the real render** by default (the PDF page, fonts included), `mode: "mockup"` for a quick sketch, `zoom: {x, y, w, h}` (mm, top-left frame) to inspect a detail at high resolution. The answer says which one you got (see Seeing the page). |
 | `view_album` | The whole album, or a range (`from`, `to`), as one contact sheet: reduced mockups four to a row, each numbered; 24 spreads per image, `page` picks the next image. Fast; `view_spread` shows the real page. |
 | `find_photos` | Photos by shooting date (`date_from`, `date_to`, YYYY-MM-DD), file name, caption or chapter title (filters combine); each hit says `where`: `{spread, slot}` or `{reserve: true}`. |
@@ -218,7 +218,7 @@ These hold for every tool and are the only place they are written down.
 | Family | Tools |
 | --- | --- |
 | Photos | `remove_photo`, `add_photo`, `move_photo`, `swap_photos`, `place_photo`, `rescue_photo`, `fill_empty_slots` |
-| Look of a photo | `change_layout`, `set_crop`, `set_adjustments` |
+| Look of a photo | `change_layout`, `set_crop`, `set_photo_look` (tilt, white border, shape), `set_adjustments` |
 | Words | `set_photo_caption`, `set_chapter_title`, `set_page_text`, `date_captions`, `rename_album` |
 | Spreads | `move_spread`, `duplicate_spread`, `insert_spread`, `remove_spread`, `lock_spread`, `restore_spread` |
 | Cover and pages | `set_cover`, `set_background` (page, all pages or cover), `set_half_title`, `set_colophon` |
@@ -240,6 +240,9 @@ Guard rails worth knowing:
   exposure and contrast -1 to 1) instead of clamping them silently.
 - `set_adjustments` with `veil` darkens the bottom of the photo in one slot, for light text set over
   it. It belongs to the slot, not to the photo: name it by `spread` and `slot`.
+- `set_photo_look` keeps a tilted or bordered photo inside its page, border included, and refuses
+  an angle beyond 45 degrees or a border beyond 20 mm. The look belongs to the slot: `swap_photos`
+  leaves it where it is, `change_layout` drops it.
 - `set_page_text` only edits text pages (`insert_spread` with `kind: "text"`).
 
 ## Batches: `apply_edits`

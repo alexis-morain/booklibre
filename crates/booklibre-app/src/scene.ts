@@ -44,12 +44,12 @@ import {
   Slot,
   Spread,
   SpreadGeometry,
-  carnetsFor,
   textePose,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
 } from "./album";
-import { casesDe, ordreDePeinture } from "./cadre";
+import { habilleesDe, ordreDePeinture } from "./cadre";
+import { type Contour, contientContour, lireContour } from "./contour";
 import { couleurDe, couleurValide, encreLisible } from "./couleur";
 import { familleObjet } from "./font";
 
@@ -88,6 +88,8 @@ export type Role =
       bordMm?: number;
       /** Le bas s'assombrit sous un texte (`Slot.voile`). Absent = non. */
       voile?: boolean;
+      /** Où l'encre s'arrête, le bord blanc le suivant. Absent : la fenêtre. */
+      contour?: Contour;
     }
   /** `at` is the baseline: a set line is placed by where it sits, and covers
    *  the ink it happens to cover; neither derives from the other. `sizeMm` is
@@ -141,6 +143,8 @@ export type Role =
    *  No `couleur` either — a sticker's colours are the drawing's own, never
    *  the object's, and no ink follows the ground of the page. */
   | { role: "sticker"; index: number; pack: string; id: string }
+  /** Un aplat uni, seul objet libre peint **sous les photos**. */
+  | { role: "forme"; index: number; contour?: Contour; couleur: string }
   /** A map, indexed into `spread.objets` like an ornament, and for the same
    *  reason: **the scene does not know the paths**. It names the source (the
    *  range of steps of a voyage, or the photos) and carries the settings that
@@ -153,13 +157,14 @@ export type Role =
  *  selection by a condition someone forgot to widen. */
 export type RoleLibre = Extract<
   Role,
-  { role: "free_text" | "ornement" | "sticker" | "carte" }
+  { role: "free_text" | "ornement" | "sticker" | "forme" | "carte" }
 >;
 export function estLibre(role: Role): role is RoleLibre {
   return (
     role.role === "free_text" ||
     role.role === "ornement" ||
     role.role === "sticker" ||
+    role.role === "forme" ||
     role.role === "carte"
   );
 }
@@ -707,20 +712,17 @@ export function sceneOf(
   famillePlanche?: string,
   familleLegendes?: string,
 ): Scene {
-  const rects = casesDe(spread, g);
-  // L'angle et le bord de chaque case, vides pour un gabarit droit.
-  const carnets = carnetsFor(spread.template, spread.slots.length, g);
+  const cases = habilleesDe(spread, g);
+  const rects = cases.map((c) => c.rect);
   // Ce que chaque case prend sur la page, bord et angle compris : la fenêtre
   // elle-même pour une case droite. C'est là que pendent les légendes.
-  const emprises = rects.map((r, cell) =>
-    emprise(r, carnets[cell]?.angle ?? 0, carnets[cell]?.bordMm ?? 0),
-  );
+  const emprises = cases.map((c) => emprise(c.rect, c.angle, c.bordMm));
   const objects: SceneObject[] = [];
   // Les mêmes textes au corps normal, pour qu'une légende agrandie laisse leur
   // place à ceux qui se posent après elle.
   const normales = g.legendes
     ? sceneOf(spread, { ...g, legendes: undefined }, measure, famillePlanche, familleLegendes)
-        .objects
+        .objects.filter((o) => o.role.role !== "forme")
     : [];
   const obstacles = () => [
     ...[...objects, ...normales.slice(objects.length + 1)]
@@ -731,12 +733,11 @@ export function sceneOf(
 
   for (const cell of ordreDePeinture(spread.slots, rects)) {
     const slot = spread.slots[cell];
-    const rect = rects[cell];
-    const carnet = carnets[cell];
+    const { rect, angle, bordMm, contour } = cases[cell];
     objects.push({
       rect,
       // L'angle du moteur, tel quel : un renderer le retourne une fois.
-      angle: carnet?.angle ?? 0,
+      angle,
       reading: cell,
       role: {
         role: "photo",
@@ -744,8 +745,9 @@ export function sceneOf(
         src: slot.src,
         focal: slot.focal,
         zoom: slot.zoom ?? 1,
-        ...(carnet && carnet.bordMm > 0 ? { bordMm: carnet.bordMm } : {}),
+        ...(bordMm > 0 ? { bordMm } : {}),
         ...(slot.voile ? { voile: true } : {}),
+        ...(contour ? { contour } : {}),
       },
     });
   }
@@ -851,7 +853,7 @@ export function sceneOf(
     reading += 1;
   }
 
-  // The free objects come last, so they are on top: the order is the depth
+  // The free objects come last, so they are on top (a flat shape excepted): the order is the depth
   // here as in the engine, and what the reader placed covers what the
   // template produced.
   const fondGauche = fondLu(spread.fond_gauche);
@@ -868,9 +870,12 @@ export function sceneOf(
     objects.push(o);
     reading += 1;
   });
+  // Les aplats passent sous les photos, chacun à son rang parmi les siens
+  // (tri stable, comme `scene.rs`).
+  const forme = (o: SceneObject) => o.role.role === "forme";
 
   return {
-    objects,
+    objects: [...objects.filter(forme), ...objects.filter((o) => !forme(o))],
     ...(fondGauche ? { fondGauche } : {}),
     ...(fondDroite ? { fondDroite } : {}),
   };
@@ -972,6 +977,16 @@ function objetLibre(
       angle: objet.angle ?? 0,
       reading,
       role: { role: "sticker", index, pack: objet.pack, id: objet.id },
+    };
+  }
+  // Un aplat est sa boîte.
+  if (objet.type === "forme") {
+    const contour = lireContour(objet.contour);
+    return {
+      rect,
+      angle: objet.angle ?? 0,
+      reading,
+      role: { role: "forme", index, ...(contour ? { contour } : {}), couleur: couleurDe(objet) },
     };
   }
   // A map is laid out by nothing either: its box is its ink.
@@ -1090,9 +1105,12 @@ export function touche(o: SceneObject, x: number, y: number): boolean {
   // Une case carnet se touche par sa boîte **avec son bord blanc** : le bord
   // fait partie de la photo que la main voit. Sans bord, `boiteDe` rend `rect`.
   const boite = boiteDe(o);
-  if (o.angle === 0) return contains(boite, x, y);
-  const p = tourner({ x, y }, centre(boite), -o.angle);
-  return contains(boite, p.x, p.y);
+  const p = o.angle === 0 ? { x, y } : tourner({ x, y }, centre(boite), -o.angle);
+  if (!contains(boite, p.x, p.y)) return false;
+  // Un coin que le contour coupe est du papier.
+  const { role } = o;
+  if ((role.role !== "photo" && role.role !== "forme") || !role.contour) return true;
+  return contientContour(role.contour, o.rect, p.x, p.y, role.role === "photo" ? role.bordMm : 0);
 }
 
 /** La case sous un point, par la scène : le test lit l'ordre de peinture à
@@ -1105,6 +1123,23 @@ export function caseAuPoint(scene: Scene, x: number, y: number): number | null {
   if (at === null) return null;
   const role = scene.objects[at].role;
   return role.role === "photo" || role.role === "photo_caption" ? role.cell : null;
+}
+
+/** La photo ou la forme sous un doigt : la première peinte dessus, le papier
+ *  d'un coin découpé laissant passer. Les textes et les autres objets ont leur
+ *  propre cible sur l'iPhone. */
+export function sousLeDoigt(
+  scene: Scene,
+  x: number,
+  y: number,
+): { cell: number } | { objet: number } | null {
+  for (let i = scene.objects.length - 1; i >= 0; i -= 1) {
+    const { role } = scene.objects[i];
+    if (role.role !== "photo" && role.role !== "forme") continue;
+    if (touche(scene.objects[i], x, y))
+      return role.role === "photo" ? { cell: role.cell } : { objet: role.index };
+  }
+  return null;
 }
 
 /** The depth of the photograph in a given cell, or null when that cell holds

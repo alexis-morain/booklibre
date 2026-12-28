@@ -46,10 +46,12 @@ import {
   SceneObject,
   estLibre,
   sceneOf,
+  sousLeDoigt,
   touche,
   traverseLePli,
 } from "./scene";
-import { Objet } from "./album";
+import { Habit, Objet } from "./album";
+import { avecHabit, habilleesDe, pageDe } from "./cadre";
 
 setGeometrie(fixture as unknown as Dump);
 
@@ -1126,5 +1128,45 @@ describe("déposer sur une page : la décision des deux rendus", () => {
     expect(depotSurLaPage(scene(), x, y, { reserve: "pas du json" })).toBeNull();
     expect(depotSurLaPage(scene(), x, y, { reserve: JSON.stringify({ focal: [0, 0] }) })).toBeNull();
     expect(depotSurLaPage(scene(), x, y, {})).toBeNull();
+  });
+});
+
+describe("une photo découpée et un aplat (pages créatives, P1)", () => {
+  const spread = planche("solo", 1);
+  spread.slots[0].cadre = [0.25, 0.25, 0.5, 0.5];
+  spread.slots[0].habit = { angle: 0, bord_mm: 0, contour: "rond" };
+  spread.objets = [{ type: "forme", x: 0, y: 0, w: g.w, h: g.h }];
+  const scene = sceneOf(spread, g, mesure);
+  const photo = scene.objects.find((o) => o.role.role === "photo")!;
+
+  it("peint l'aplat avant la photo", () => {
+    expect(scene.objects.map((o) => o.role.role).slice(0, 2)).toEqual(["forme", "photo"]);
+  });
+
+  it("laisse le coin coupé à ce qui est dessous", () => {
+    const { x, y, w, h } = photo.rect;
+    const sous = (px: number, py: number) => scene.objects[hitTest(scene, px, py)!].role.role;
+    expect(sous(x + w / 2, y + h / 2)).toBe("photo");
+    expect(sous(x + 1, y + 1)).toBe("forme");
+  });
+
+  it("sous le doigt : la photo, la forme dans le coin coupé, sinon rien", () => {
+    const { x, y, w, h } = photo.rect;
+    expect(sousLeDoigt(scene, x + w / 2, y + h / 2)).toEqual({ cell: 0 });
+    expect(sousLeDoigt(scene, x + 1, y + 1)).toEqual({ objet: 0 });
+    const seule = sceneOf({ ...spread, objets: [] }, g, mesure);
+    expect(sousLeDoigt(seule, x + 1, y + 1)).toBeNull();
+  });
+
+  it("penche et borde sans sortir de la page ni changer de proportions", () => {
+    const de = (habit?: Habit) => habilleesDe({ ...planche("solo", 1), slots: [avecHabit(planche("solo", 1).slots[0], habit)] }, g)[0];
+    const droite = de();
+    const penchee = de({ angle: 9, bord_mm: 4, contour: "arche" });
+    expect(penchee).toMatchObject({ angle: 9, bordMm: 4, contour: "arche" });
+    expect(penchee.rect.w / penchee.rect.h).toBeCloseTo(droite.rect.w / droite.rect.h, 6);
+    const e = emprise(penchee.rect, 9, 4);
+    const page = pageDe(droite.rect, g);
+    expect(e.x).toBeGreaterThanOrEqual(page.x - 1e-6);
+    expect(e.x + e.w).toBeLessThanOrEqual(page.x + page.w + 1e-6);
   });
 });

@@ -49,7 +49,7 @@ pub use objets::{
 pub use photos::{
     add_blocker, add_photo, est_page_de_texte, move_blocker, move_photo, photo_en_page_une,
     place_photo, poser_dans_case, remove_photo, rescue_photo, set_reglage, set_slot_cadre,
-    set_slot_crop, set_slot_voile, spread_of, swap_photos, tri_entries, TriEntree,
+    set_slot_crop, set_slot_habit, set_slot_voile, spread_of, swap_photos, tri_entries, TriEntree,
 };
 pub use planches::{
     duplicate_spread, insert_spread, move_spread, remove_spread, restore_spread, toggle_lock,
@@ -135,6 +135,8 @@ pub enum ErreurEdition {
     PageCollee { planche: usize },
     /// Aucun ornement du pack n'a cet identifiant.
     OrnementInconnu(String),
+    /// Aucun contour ([`crate::contour`]) n'a ce nom.
+    ContourInconnu(String),
     /// Aucun sticker du pack livré n'a ce pack et cet identifiant.
     StickerInconnu { pack: String, id: String },
     /// Le rapport d'un dessin (largeur sur hauteur) n'est pas un nombre positif.
@@ -165,6 +167,7 @@ impl ErreurEdition {
             ErreurEdition::RapportInvalide(_) => "invalid_ratio",
             ErreurEdition::PageCollee { .. } => "glued_page",
             ErreurEdition::OrnementInconnu(_) => "unknown_ornament",
+            ErreurEdition::ContourInconnu(_) => "unknown_contour",
             ErreurEdition::StickerInconnu { .. } => "unknown_sticker",
             ErreurEdition::PasUneCarte { .. } => "not_a_map",
         }
@@ -218,6 +221,7 @@ impl std::fmt::Display for ErreurEdition {
                  pick a template that holds at most {photos}"
             ),
             ErreurEdition::GabaritInconnu(n) => write!(f, "unknown template: {n}"),
+            ErreurEdition::ContourInconnu(n) => write!(f, "unknown contour: {n}"),
             ErreurEdition::AucunePlace => write!(
                 f,
                 "no spread around can take one more photo: insert a spread first"

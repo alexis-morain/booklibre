@@ -948,6 +948,8 @@ export type BasculeBilan = {
     | null;
   /** Les planches où un texte posé à la main ne tient plus dans sa boîte. */
   textes_a_l_etroit: number[];
+  /** Les planches dont les photos penchées ou découpées redeviennent droites. */
+  habits_perdus: number[];
 };
 
 /** The same album in another format, proposed. Nothing is written: the caller

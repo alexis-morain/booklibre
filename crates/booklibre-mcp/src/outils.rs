@@ -172,6 +172,7 @@ fn type_d_objet(c: &Contenu) -> &'static str {
         Contenu::Texte { .. } => "text",
         Contenu::Ornement { .. } => "ornament",
         Contenu::Sticker { .. } => "sticker",
+        Contenu::Forme { .. } => "shape",
         _ => "map",
     }
 }
@@ -341,6 +342,7 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
                     v["pack"] = json!(pack);
                     v["id"] = json!(id);
                 }
+                Contenu::Forme { contour } => v["shape"] = json!(contour),
                 // Une carte dit sa source : les étapes d'un voyage (numérotées
                 // à partir de 1, fin comprise) ou les photos de l'album.
                 Contenu::Carte { source, .. } => match source.plage() {
@@ -372,6 +374,11 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
                 // remplit ; `box` est déjà celle de la photo rétrécie.
                 "frame": sl.cadre,
                 "veil": sl.voile,
+                // Son habit (`habit.rs`) ; `null` : l'angle et le bord de la
+                // disposition.
+                "look": sl.habit.as_ref().map(|h| json!({
+                    "angle": h.angle, "border_mm": h.bord_mm, "shape": h.contour,
+                })),
                 "effective_ppi": ppis.get(k).copied().flatten(),
                 "adjustments": a.reglages.get(&sl.src).map(|r| json!({
                     "exposure": r.expo, "contrast": r.contraste, "black_and_white": r.nb,

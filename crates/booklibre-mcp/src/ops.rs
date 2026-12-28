@@ -128,6 +128,28 @@ pub struct SetCrop {
     pub zoom: Option<f64>,
 }
 
+/// Tilt a photo, give it a white border, cut it to a shape. The look belongs to
+/// the slot: another photo put there takes it, a new layout drops it. Absent
+/// fields keep their value.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetPhotoLook {
+    /// Spread number, from 1.
+    pub spread: usize,
+    /// Slot number, from 1.
+    pub slot: usize,
+    /// Tilt in counter-clockwise degrees, -45 to 45 (0 = straight).
+    pub angle: Option<f64>,
+    /// White border around the photo, in mm, 0 to 20.
+    pub border_mm: Option<f64>,
+    /// "arche" (arch, round top), "arche:bas" (round bottom), "rond" (ellipse filling the
+    /// frame), "pilule" (pill), "coin:hg", "coin:hd", "coin:bg", "coin:bd" (one rounded
+    /// corner: top-left, top-right, bottom-left, bottom-right), or "none" for the whole photo.
+    pub shape: Option<String>,
+    /// true gives the photo the look of its layout back; use it alone.
+    pub reset: Option<bool>,
+}
+
 /// Set a photo's exposure, contrast and black-and-white. The adjustment follows
 /// the photo wherever it is shown. Name the photo by `src`, or by `spread` and
 /// `slot`. Absent fields keep their value; all neutral removes the adjustment.
@@ -665,6 +687,7 @@ pub enum Op {
     RescuePhoto(RescuePhoto),
     ChangeLayout(ChangeLayout),
     SetCrop(SetCrop),
+    SetPhotoLook(SetPhotoLook),
     SetAdjustments(SetAdjustments),
     SetPhotoCaption(SetPhotoCaption),
     SetChapterTitle(SetChapterTitle),
@@ -1156,6 +1179,7 @@ fn ppi_vise(album: &Album, op: &Op) -> Option<u32> {
     let (n, k) = match op {
         Op::PlacePhoto(a) => (a.spread, a.slot),
         Op::SetCrop(a) => (a.spread, a.slot),
+        Op::SetPhotoLook(a) => (a.spread, a.slot),
         Op::AddPhoto(a) => (
             a.spread,
             album.spreads.get(a.spread.checked_sub(1)?)?.slots.len(),
@@ -1221,6 +1245,9 @@ fn avertissements_d_ecriture(avant: &Album, album: &Album, op: &Op) -> Vec<Value
     let planche = |n: usize| (n >= 1 && n <= album.spreads.len()).then(|| n - 1);
     match op {
         Op::PlacePhoto(a) => planche(a.spread)
+            .map(|i| avertir_resolution(avant, album, i, Some(a.slot.wrapping_sub(1))))
+            .unwrap_or_default(),
+        Op::SetPhotoLook(a) => planche(a.spread)
             .map(|i| avertir_resolution(avant, album, i, Some(a.slot.wrapping_sub(1))))
             .unwrap_or_default(),
         Op::SetCrop(a) => planche(a.spread)
@@ -1308,9 +1335,11 @@ fn avertissements(album: &Album, i: usize, k: usize) -> Vec<Value> {
             .iter()
             .enumerate()
             // Une photo voilée attend un texte : c'est fait exprès.
+            // Un aplat est dessous, il ne cache rien.
             .any(|(k, p)| {
-                let attendu = matches!(o.contenu, Contenu::Texte { .. })
-                    && album.spreads[i].slots.get(k).is_some_and(|s| s.voile);
+                let attendu = matches!(o.contenu, Contenu::Forme { .. })
+                    || matches!(o.contenu, Contenu::Texte { .. })
+                        && album.spreads[i].slots.get(k).is_some_and(|s| s.voile);
                 !attendu && scene::recouvre(&r, o.angle, p, 0.0)
             })
         {
@@ -1579,6 +1608,7 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
             *album = edition::set_slot_crop(album, i, c, [fx, fy], z)?;
             Ok(json!({"focal_x": fx, "focal_y": fy, "zoom": z}))
         }
+        Op::SetPhotoLook(a) => habiller(album, a),
         Op::SetAdjustments(a) => reglage(album, a),
         Op::SetPhotoCaption(a) => {
             let i = planche_d(album, "spread", a.spread)?;
@@ -1969,6 +1999,52 @@ fn changer_de_gabarit(album: &mut Album, a: &ChangeLayout) -> Result<Value, Erre
         )]);
     }
     Ok(r)
+}
+
+fn habiller(album: &mut Album, a: &SetPhotoLook) -> Result<Value, Erreur> {
+    use booklibre_core::habit::{Habit, ANGLE_MAX_DEG, BORD_MAX_MM};
+    let i = planche_d(album, "spread", a.spread)?;
+    let c = case_d(album, i, a.slot)?;
+    let geste = a.angle.is_some() || a.border_mm.is_some() || a.shape.is_some();
+    let rendre = a.reset == Some(true);
+    if rendre == geste {
+        return Err(Erreur::argument(
+            "reset",
+            "give angle, border_mm or shape, or reset=true alone.",
+        ));
+    }
+    // Ce que la photo porte déjà, l'inclinaison de sa disposition comprise :
+    // un champ absent garde ce qu'on voit.
+    let porte = |album: &Album| {
+        let g = booklibre_core::pdf::geometry(album);
+        let case = booklibre_core::pdf::cases_de(&album.spreads[i], &g)
+            .get(c)
+            .map_or((0.0, 0.0), |k| (k.angle, k.bord_mm));
+        let habit = album.spreads[i].slots[c].habit.as_ref();
+        (case, habit.and_then(|h| h.contour.clone()))
+    };
+    let habit = if rendre {
+        None
+    } else {
+        let ((angle, bord), contour) = porte(album);
+        Some(Habit {
+            angle: dans_intervalle(
+                "angle",
+                a.angle.unwrap_or(angle),
+                -ANGLE_MAX_DEG,
+                ANGLE_MAX_DEG,
+            )?,
+            bord_mm: dans_intervalle("border_mm", a.border_mm.unwrap_or(bord), 0.0, BORD_MAX_MM)?,
+            contour: match a.shape.as_deref() {
+                None => contour,
+                Some("none") => None,
+                Some(nom) => Some(nom.to_string()),
+            },
+        })
+    };
+    *album = edition::set_slot_habit(album, i, c, habit)?;
+    let ((angle, bord), contour) = porte(album);
+    Ok(json!({"angle": angle, "border_mm": bord, "shape": contour}))
 }
 
 fn reglage(album: &mut Album, a: &SetAdjustments) -> Result<Value, Erreur> {

@@ -92,6 +92,63 @@ fn le_cadre_d_une_photo_se_pose_se_borne_et_se_retire() {
     }
 }
 
+/// L'habit suit la même règle que le cadre, et une case droite ne garde pas un
+/// habit qui ne change rien.
+#[test]
+fn l_habit_reste_a_sa_place() {
+    let penche = Some(crate::habit::Habit {
+        angle: -4.0,
+        bord_mm: 3.0,
+        contour: Some("arche".into()),
+    });
+    let habits = |a: &Album, at: usize| -> Vec<bool> {
+        let slots = &a.spreads[at].slots;
+        slots.iter().map(|s| s.habit.is_some()).collect()
+    };
+    let mut a = album(vec![spread("trio", 3), spread("solo", 1)]);
+    a.spreads[1].slots[0] = Slot::new("z.jpg".into(), [0.5, 0.5]);
+    a = set_slot_habit(&a, 0, 0, penche.clone()).unwrap();
+    assert_eq!(a.spreads[0].slots[0].habit, penche);
+
+    let s = swap_photos(&a, 0, 0, 2).unwrap();
+    assert_eq!(s.spreads[0].slots[0].src, "p2.jpg");
+    assert_eq!(habits(&s, 0), [true, false, false]);
+    let neuve = Slot::new("n.jpg".into(), [0.5, 0.5]);
+    assert_eq!(
+        habits(&place_photo(&a, 0, 0, &neuve).unwrap(), 0),
+        [true, false, false]
+    );
+
+    for s in [
+        change_template(&a, 0, "trio_verso").unwrap(),
+        remove_photo(&a, 0, 1).unwrap(),
+        add_photo(&a, 0, &neuve).unwrap(),
+    ] {
+        assert!(!habits(&s, 0).contains(&true));
+    }
+    let s = move_photo(&a, 0, 0, 1).unwrap();
+    assert!(!habits(&s, 0).contains(&true) && !habits(&s, 1).contains(&true));
+
+    // Une forme venue d'une version plus récente se garde quand on penche la
+    // photo ; elle ne se pose pas sur une autre.
+    let futur = Some(crate::habit::Habit {
+        angle: 5.0,
+        contour: Some("etoile".into()),
+        ..Default::default()
+    });
+    let mut b = a.clone();
+    b.spreads[0].slots[0].habit.as_mut().unwrap().contour = Some("etoile".into());
+    let b = set_slot_habit(&b, 0, 0, futur.clone()).unwrap();
+    assert_eq!(b.spreads[0].slots[0].habit, futur);
+    assert!(set_slot_habit(&b, 0, 1, futur).is_err());
+
+    let vide = Some(crate::habit::Habit::default());
+    assert_eq!(
+        habits(&set_slot_habit(&a, 0, 0, vide).unwrap(), 0),
+        [false; 3]
+    );
+}
+
 /// Le cadre appartient à la place : l'échange et le remplacement le laissent,
 /// une autre disposition le retire partout.
 #[test]
@@ -197,6 +254,7 @@ fn les_codes_sont_distincts_et_les_messages_disent_quoi_faire() {
             photos: 2,
         },
         ErreurEdition::GabaritInconnu("x".into()),
+        ErreurEdition::ContourInconnu("x".into()),
         ErreurEdition::AucunePlace,
         ErreurEdition::PlancheFigee { planche: 1 },
         ErreurEdition::PlancheDeTexte { planche: 1 },

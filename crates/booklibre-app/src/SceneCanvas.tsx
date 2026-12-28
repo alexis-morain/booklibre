@@ -24,6 +24,7 @@ import {
   SpreadGeometry,
 } from "./album";
 import { pile } from "./font";
+import { cheminSvg, traceDe } from "./contour";
 import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
 import { angleEcran, boiteExterne, centre, emprise, encreDePage, fondA, Point, Scene } from "./scene";
 import { carteDe, peindreCarte } from "./carte";
@@ -180,13 +181,19 @@ export function peindre(
         // Une case carnet : tournée une fois autour du centre de sa fenêtre,
         // son bord blanc d'abord, puis la photo rognée dans la rotation.
         const penche = o.angle !== 0 || (role.bordMm ?? 0) > 0;
+        const contour =
+          role.contour && new Path2D(cheminSvg(traceDe(role.contour, o.rect)));
         if (penche) {
           const ctr = centre(o.rect);
           ctx.save();
           ctx.translate(ctr.x, ctr.y);
           ctx.rotate((angleEcran(o.angle) * Math.PI) / 180);
           ctx.translate(-ctr.x, -ctr.y);
-          if (role.bordMm) {
+          if (role.bordMm && contour) {
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2 * role.bordMm;
+            ctx.stroke(contour);
+          } else if (role.bordMm) {
             const b = boiteExterne(o.rect, role.bordMm);
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(b.x, b.y, b.w, b.h);
@@ -195,7 +202,8 @@ export function peindre(
         const img = imageDe(role.src);
         if (!img) {
           ctx.fillStyle = c.vide;
-          ctx.fillRect(o.rect.x, o.rect.y, o.rect.w, o.rect.h);
+          if (contour) ctx.fill(contour);
+          else ctx.fillRect(o.rect.x, o.rect.y, o.rect.w, o.rect.h);
           if (penche) ctx.restore();
           break;
         }
@@ -221,9 +229,12 @@ export function peindre(
         const source =
           regle !== undefined ? imageRegleeDe(role.src, regle) ?? img : img;
         ctx.save();
-        ctx.beginPath();
-        ctx.rect(o.rect.x, o.rect.y, o.rect.w, o.rect.h);
-        ctx.clip();
+        if (contour) ctx.clip(contour);
+        else {
+          ctx.beginPath();
+          ctx.rect(o.rect.x, o.rect.y, o.rect.w, o.rect.h);
+          ctx.clip();
+        }
         if (filtre) ctx.filter = filtreDe(role.src) ?? "none";
         ctx.drawImage(source, sx, sy, sw, sh, o.rect.x, o.rect.y, o.rect.w, o.rect.h);
         if (role.voile) {
@@ -307,6 +318,20 @@ export function peindre(
             role.famille,
           );
         }
+        break;
+      }
+      case "forme": {
+        ctx.save();
+        if (o.angle !== 0) {
+          const ctr = centre(o.rect);
+          ctx.translate(ctr.x, ctr.y);
+          ctx.rotate((angleEcran(o.angle) * Math.PI) / 180);
+          ctx.translate(-ctr.x, -ctr.y);
+        }
+        ctx.fillStyle = role.couleur;
+        if (role.contour) ctx.fill(new Path2D(cheminSvg(traceDe(role.contour, o.rect))));
+        else ctx.fillRect(o.rect.x, o.rect.y, o.rect.w, o.rect.h);
+        ctx.restore();
         break;
       }
       // Un ornement : les chemins du pack, à l'échelle de sa boîte, et la

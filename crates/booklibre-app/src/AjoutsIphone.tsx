@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { avecTitre, type Objet, type SpreadGeometry } from "./album";
 import { ChoixPolice } from "./ChoixPolice";
-import { ENCRE_LIVRE, ENCRE_ORNEMENT, PASTILLES } from "./couleur";
+import { couleurDe, PASTILLES } from "./couleur";
 import { faceObjetManque } from "./font";
 import { t, type Cle } from "./i18n";
 import { Fleches, Signe } from "./Fleches";
@@ -366,11 +366,11 @@ export function ReglagesObjet({
     );
   const couleur = o.type === "sticker" || o.type === "carte" ? undefined : o.couleur?.toLowerCase();
   const pastille = PASTILLES.find((p) => (p.hex ?? undefined) === couleur);
-  const defaut = o.type === "texte" ? ENCRE_LIVRE : ENCRE_ORNEMENT;
+  const defaut = couleurDe({ ...o, couleur: undefined });
   // Sans couleur, un ornement est noir : une seule pastille le dit.
-  const offertes = PASTILLES.filter((p) => o.type === "texte" || p.cle !== "noir");
+  const offertes = PASTILLES.filter((p) => o.type !== "ornement" || p.cle !== "noir");
   const nomDe = (p: (typeof PASTILLES)[number]) =>
-    t(`objet.couleur.${p.hex === null && o.type !== "texte" ? "noir" : p.cle}` as Cle);
+    t(`objet.couleur.${p.hex !== null || o.type === "texte" ? p.cle : o.type === "forme" ? "gris15" : "noir"}` as Cle);
   return (
     <div>
       <Rangee

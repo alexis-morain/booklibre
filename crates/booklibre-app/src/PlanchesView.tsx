@@ -21,13 +21,15 @@
 // la session qui lui donnera une scène.
 
 import { couleurValide, encreSurFond } from "./couleur";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "./i18n";
 import { Album, PT_MM, Spread, spreadGeometry } from "./album";
-import { casesDe, fenetre, surface } from "./cadre";
+import { casesDe, fenetre, habilleesDe, surface } from "./cadre";
+import { decoupe } from "./contour";
+import { BordBlanc } from "./PhotoHabillee";
 import { pile } from "./font";
 import { usePremiere } from "./premiere";
-import { largeurCollee } from "./scene";
+import { angleEcran, largeurCollee } from "./scene";
 import { Alerte, badgesDe, useReleve } from "./photos";
 import { legendeQualite, motDeLigne } from "./qualite";
 import { reglagePose, useReglages } from "./reglages";
@@ -675,7 +677,7 @@ export function MiniSpread({
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const geom = spreadGeometry(album);
-  const rects = casesDe(spread, geom);
+  const cases = habilleesDe(spread, geom);
 
   useEffect(() => {
     const el = ref.current;
@@ -717,18 +719,24 @@ export function MiniSpread({
             ),
         )}
       {spread.slots.map((slot, i) => {
-        const r = rects[i];
-        if (!r) return null;
+        const c = cases[i];
+        if (!c) return null;
+        const r = c.rect;
+        const place: React.CSSProperties = {
+          left: `${(r.x / geom.w) * 100}%`,
+          top: `${(r.y / geom.h) * 100}%`,
+          width: `${(r.w / geom.w) * 100}%`,
+          height: `${(r.h / geom.h) * 100}%`,
+          ...(c.angle !== 0 ? { transform: `rotate(${angleEcran(c.angle)}deg)` } : {}),
+        };
         return (
+          <Fragment key={i}>
+          {c.bordMm > 0 && (
+            <BordBlanc w={r.w} h={r.h} contour={c.contour} bordMm={c.bordMm} style={place} />
+          )}
           <span
-            key={i}
             className="mini-slot"
-            style={{
-              left: `${(r.x / geom.w) * 100}%`,
-              top: `${(r.y / geom.h) * 100}%`,
-              width: `${(r.w / geom.w) * 100}%`,
-              height: `${(r.h / geom.h) * 100}%`,
-            }}
+            style={c.contour ? { ...place, clipPath: decoupe(c.contour, r.w, r.h) } : place}
           >
             {visible && (
               <MiniImg
@@ -740,6 +748,7 @@ export function MiniSpread({
             )}
             {visible && slot.voile && <Voile />}
           </span>
+          </Fragment>
         );
       })}
       {/* Les planches de texte se lisent dans la grille : sans ça, la garde

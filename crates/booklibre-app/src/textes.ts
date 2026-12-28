@@ -7,13 +7,12 @@
  * comme sur l'ordinateur.
  */
 import type { Album, Cover, Rect, SpreadGeometry } from "./album";
-import { casesDe } from "./cadre";
+import { emprisesDe } from "./cadre";
 import {
   cotesLegendes,
   captionAnchor,
   captionPose,
   CAPTION_SIZE_MM,
-  carnetsFor,
   COLOPHON_TEMPLATE,
   GARDE_TEMPLATE,
   PHOTO_CAPTION_DROP_MM,
@@ -38,7 +37,7 @@ import {
 import { ecartsQuatrieme, quatrieme, tailleQuatrieme } from "./quatrieme";
 import type { Endroit } from "./retouche";
 import { tailleDuFormat, tailleReglee } from "./styleCouverture";
-import { emprise, legendeAuDessus, legendeImprimee, monteeLegende, replier, type Measure } from "./scene";
+import { legendeAuDessus, legendeImprimee, monteeLegende, replier, type Measure } from "./scene";
 
 export type Cible =
   | { quoi: "legende"; planche: number; cell: number }
@@ -152,11 +151,8 @@ function avecTexte(cover: Cover, champ: "subtitle" | "back_text", texte: string)
 export function emprises(album: Album, planche: number, g: SpreadGeometry): (Rect | null)[] {
   const s = album.spreads[planche];
   if (!s) return [];
-  const rects = casesDe(s, g);
-  const carnets = carnetsFor(s.template, s.slots.length, g);
-  return s.slots.map((_, i) =>
-    rects[i] ? emprise(rects[i], carnets[i]?.angle ?? 0, carnets[i]?.bordMm ?? 0) : null,
-  );
+  const prises = emprisesDe(s, g);
+  return s.slots.map((_, i) => prises[i] ?? null);
 }
 
 /** Une légende s'imprime-t-elle sous cette photo ? Au bas de la page, elle

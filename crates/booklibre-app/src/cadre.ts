@@ -4,13 +4,16 @@
 // il peut en sortir et la dépasser, sa page le tient. Absent, la photo remplit
 // sa case.
 //
-// **`fenetre` est la seule porte vers des millimètres**, et `casesDe` celle des
-// planches : `album.ts::slotsFor` ne sert plus qu'aux gabarits candidats.
+// **`fenetre` est la seule porte vers des millimètres**, et `habilleesDe` celle
+// des planches : fenêtre, angle, bord et contour, l'habit de la photo compris
+// (port de `habit.rs`). `album.ts::slotsFor` et `carnetsFor` ne servent plus
+// qu'aux gabarits candidats.
 
-import type { Rect, Slot, Spread, SpreadGeometry } from "./album";
-import { carnetsFor, slotsFor } from "./album";
+import type { Habit, Rect, Slot, Spread, SpreadGeometry } from "./album";
+import { boiteDePage, carnetsFor, slotsFor } from "./album";
+import { type Contour, lireContour } from "./contour";
 import { ENCRE_BAS, ENCRE_HAUT } from "./quatrieme";
-import { centre, emprise, tourner } from "./scene";
+import { centre, emprise, retournerBoite, tourner } from "./scene";
 
 export type Cadre = [number, number, number, number];
 /** Les quatre coins d'une photo, dans l'ordre où on les lit. */
@@ -24,12 +27,27 @@ const PLEIN: Cadre = [0, 0, 1, 1];
 /** Sous ce dépassement, en millimètres, rien ne bouge (`cadre.rs::RIEN_MM`). */
 const RIEN_MM = 1e-9;
 
-/** Où vit une photo : sa case, l'angle de la case, et la page qui la tient. */
+/** Où vit une photo : sa case, l'angle qu'elle porte, et la page qui la tient. */
 export interface Lieu {
   rect: Rect;
   angle: number;
   page: Rect;
+  /** L'angle de la **case**, où se lit le cadre ; absent, celui de la photo.
+   *  Les deux ne diffèrent que sous un habit (`cadre.rs::Tenue`). */
+  repere?: number;
+  /** Le bord blanc que la page tient avec la photo ; seul un habit en donne. */
+  bordMm?: number;
+  /** La place d'une photo sans cadre, quand son habit la fait rétrécir. */
+  place?: Cadre | null;
 }
+
+const repereDe = (lieu: Lieu) => lieu.repere ?? lieu.angle;
+/** Ce que le bord blanc ajoute de chaque côté de la boîte droite. */
+const margeDe = ({ angle, bordMm = 0 }: Lieu) => {
+  const [l] = boite(1, 1, angle);
+  return bordMm * l;
+};
+const estHabille = (lieu: Lieu) => lieu.angle !== repereDe(lieu) || (lieu.bordMm ?? 0) !== 0;
 
 /** Une surface de couverture : la photo n'en sort pas. */
 export const surface = (rect: Rect): Lieu => ({ rect, angle: 0, page: rect });
@@ -54,36 +72,40 @@ function boite(w: number, h: number, angle: number): [number, number] {
 }
 
 /** Le cadre tel qu'il s'imprime, `null` quand la photo remplit sa case :
- *  `cadre.rs::borner`, expression pour expression. */
+ *  `cadre.rs::borner_tenue`, expression pour expression. */
 export function borner(cadre: Cadre | null | undefined, lieu: Lieu): Cadre | null {
   if (!Array.isArray(cadre) || cadre.length !== 4) return null;
   const [x, y, cw0, ch0] = cadre;
   if (!cadre.every(Number.isFinite) || cw0 <= 0 || ch0 <= 0) return null;
+  const habillee = estHabille(lieu);
   // Sa case, même quand un gabarit la pose plus près du bord que la page.
-  if (estPleine(cadre)) return null;
+  if (!habillee && estPleine(cadre)) return null;
   const { rect: r, angle, page } = lieu;
+  const repere = repereDe(lieu);
+  const marge = 2 * margeDe(lieu);
   let k = Math.max(
     Math.min(CADRE_MIN_MM, r.w) / (cw0 * r.w),
     Math.min(CADRE_MIN_MM, r.h) / (ch0 * r.h),
     1,
   );
   const [gw, gh] = boite(cw0 * k * r.w, ch0 * k * r.h, angle);
-  if (gw > page.w + RIEN_MM || gh > page.h + RIEN_MM) k *= Math.min(page.w / gw, page.h / gh);
+  if (gw + marge > page.w + RIEN_MM || gh + marge > page.h + RIEN_MM)
+    k *= Math.min((page.w - marge) / gw, (page.h - marge) / gh);
   const [cw, ch] = [cw0 * k, ch0 * k];
   const [bw, bh] = boite(cw * r.w, ch * r.h, angle);
   const c = tourner(
     { x: r.x + (x + cw / 2) * r.w, y: r.y + (y + ch / 2) * r.h },
     centre(r),
-    angle,
+    repere,
   );
-  const dx = rentrer(c.x, bw, page.x, page.w);
-  const dy = rentrer(c.y, bh, page.y, page.h);
+  const dx = rentrer(c.x, bw + marge, page.x, page.w);
+  const dy = rentrer(c.y, bh + marge, page.y, page.h);
   let rendu: Cadre = [x, y, cw, ch];
   if (dx !== 0 || dy !== 0) {
-    const d = tourner({ x: dx, y: dy }, { x: 0, y: 0 }, -angle);
+    const d = tourner({ x: dx, y: dy }, { x: 0, y: 0 }, -repere);
     rendu = [x + d.x / r.w, y + d.y / r.h, cw, ch];
   }
-  return estPleine(rendu) ? null : rendu;
+  return !habillee && estPleine(rendu) ? null : rendu;
 }
 
 /** Ce qu'il faut ajouter à un axe pour que la boîte tienne dans la page. */
@@ -95,8 +117,9 @@ function rentrer(c: number, b: number, bord: number, taille: number): number {
 /** La fenêtre réelle de la photo, origine en haut à gauche ; elle porte l'angle
  *  de la case, autour de son propre centre. */
 export function fenetre(cadre: Cadre | null | undefined, lieu: Lieu): Rect {
-  const { rect: r, angle } = lieu;
-  const c = borner(cadre, lieu);
+  const { rect: r } = lieu;
+  const angle = repereDe(lieu);
+  const c = borner(cadre, lieu) ?? lieu.place;
   if (!c) return r;
   const [x, y, w, h] = c;
   const f = { x: r.x + x * r.w, y: r.y + y * r.h, w: w * r.w, h: h * r.h };
@@ -105,20 +128,108 @@ export function fenetre(cadre: Cadre | null | undefined, lieu: Lieu): Rect {
   return { ...f, x: m.x - f.w / 2, y: m.y - f.h / 2 };
 }
 
+/** Au-delà, une photo n'est plus penchée (`habit.rs::ANGLE_MAX_DEG`). */
+export const ANGLE_MAX_DEG = 45;
+/** Le bord le plus large, celui des carnets (`habit.rs::BORD_MAX_MM`). */
+export const BORD_MAX_MM = 20;
+
+/** L'habit dans ses bornes, les zéros omis : `habit.rs::Habit::borne`. */
+export function bornerHabit(h: Habit): Habit {
+  const net = (v: number | undefined, min: number, max: number) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.min(Math.max(v, min), max) : 0;
+  const angle = net(h.angle, -ANGLE_MAX_DEG, ANGLE_MAX_DEG);
+  const bord = net(h.bord_mm, 0, BORD_MAX_MM);
+  return {
+    ...(angle ? { angle } : {}),
+    ...(bord ? { bord_mm: bord } : {}),
+    ...(typeof h.contour === "string" ? { contour: h.contour } : {}),
+  };
+}
+
+/** Le lieu d'une photo habillée, dans la case `rect` : `habit.rs::tenue`, et la
+ *  place que `habit.rs::ajuster` lui donne sans cadre. */
+function lieuHabille(
+  rect: Rect,
+  carnet: { angle: number; bordMm: number },
+  habit: Habit,
+  g: SpreadGeometry,
+): Lieu {
+  const { angle = 0, bord_mm: bordMm = 0 } = bornerHabit(habit);
+  const lieu: Lieu = {
+    rect,
+    repere: carnet.angle,
+    angle,
+    bordMm,
+    page:
+      angle === 0 && bordMm === 0
+        ? pageDe(rect, g)
+        : retournerBoite(boiteDePage(centre(rect).x > g.w / 2, g), g),
+  };
+  return { ...lieu, place: ajuster(lieu, emprise(rect, carnet.angle, carnet.bordMm)) };
+}
+
+/** Une photo habillée que la main n'a pas déplacée rétrécit dans sa case sans
+ *  changer de forme, angle et bord compris : `habit.rs::ajuster`. */
+function ajuster(lieu: Lieu, env: Rect): Cadre | null {
+  const { rect: r, angle, page } = lieu;
+  const [x, y] = [Math.max(env.x, page.x), Math.max(env.y, page.y)];
+  const place = {
+    x,
+    y,
+    w: Math.min(env.x + env.w, page.x + page.w) - x,
+    h: Math.min(env.y + env.h, page.y + page.h) - y,
+  };
+  const marge = 2 * margeDe(lieu);
+  const plancher = Math.max(Math.min(CADRE_MIN_MM, r.w) / r.w, Math.min(CADRE_MIN_MM, r.h) / r.h);
+  const [bw, bh] = boite(r.w, r.h, angle);
+  const k = Math.max(Math.min((place.w - marge) / bw, (place.h - marge) / bh, 1), plancher);
+  const [a, b] = [centre(place), centre(r)];
+  const d = tourner({ x: a.x - b.x, y: a.y - b.y }, { x: 0, y: 0 }, -repereDe(lieu));
+  return borner([0.5 + d.x / r.w - k / 2, 0.5 + d.y / r.h - k / 2, k, k], lieu);
+}
+
 /** Le lieu de chaque photo d'une planche. */
 export function lieuxDe(spread: Spread, g: SpreadGeometry): Lieu[] {
   const n = spread.slots.length;
   const carnets = carnetsFor(spread.template, n, g);
-  return slotsFor(spread.template, n, g).map((rect, i) => ({
-    rect,
-    angle: carnets[i]?.angle ?? 0,
-    page: pageDe(rect, g),
-  }));
+  return slotsFor(spread.template, n, g).map((rect, i) => {
+    const carnet = carnets[i] ?? { angle: 0, bordMm: 0 };
+    const habit = spread.slots[i]?.habit;
+    return habit
+      ? lieuHabille(rect, carnet, habit, g)
+      : { rect, angle: carnet.angle, page: pageDe(rect, g) };
+  });
+}
+
+/** Une case telle qu'elle s'imprime, habit compris. */
+export interface CaseHabillee {
+  rect: Rect;
+  angle: number;
+  bordMm: number;
+  contour: Contour | null;
 }
 
 /** Les cases d'une planche telles qu'elles s'impriment : `pdf.rs::cases_de`. */
+export function habilleesDe(spread: Spread, g: SpreadGeometry): CaseHabillee[] {
+  const carnets = carnetsFor(spread.template, spread.slots.length, g);
+  return lieuxDe(spread, g).map((lieu, i) => {
+    const slot = spread.slots[i];
+    return {
+      rect: fenetre(slot?.cadre, lieu),
+      angle: lieu.angle,
+      bordMm: lieu.bordMm ?? carnets[i]?.bordMm ?? 0,
+      contour: lireContour(slot?.habit?.contour),
+    };
+  });
+}
+
+/** Leurs fenêtres seules. */
 export const casesDe = (spread: Spread, g: SpreadGeometry): Rect[] =>
-  lieuxDe(spread, g).map((lieu, i) => fenetre(spread.slots[i]?.cadre, lieu));
+  habilleesDe(spread, g).map((c) => c.rect);
+
+/** Ce que chacune prend sur la page, angle et bord compris. */
+export const emprisesDe = (spread: Spread, g: SpreadGeometry): Rect[] =>
+  habilleesDe(spread, g).map((c) => emprise(c.rect, c.angle, c.bordMm));
 
 /** L'ordre de peinture des photos : la plus grande dessous dès qu'une main en a
  *  posé une, sinon celui des cases (`cadre.rs::ordre_de_peinture`). */
@@ -161,14 +272,25 @@ export function avecVoile(slot: Slot, voile: boolean | undefined): Slot {
   return voile ? { ...claire, voile } : claire;
 }
 
-/** `photo` dans la place de `place` : son cadre et son voile y restent. */
-export const aLaPlaceDe = (photo: Slot, place: Slot): Slot =>
-  avecVoile(avecCadreDePhoto(photo, place.cadre ?? null), place.voile);
+/** La photo avec cet habit ; la clé absente, celui de sa disposition. */
+export function avecHabit(slot: Slot, habit: Habit | null | undefined): Slot {
+  const { habit: _, ...nue } = slot;
+  return habit ? { ...nue, habit } : nue;
+}
 
-/** Chaque photo à la taille de sa case et sans voile : ce que fait toute
+/** `photo` dans la place de `place` : son cadre, son voile et son habit y
+ *  restent. */
+export const aLaPlaceDe = (photo: Slot, place: Slot): Slot =>
+  avecHabit(avecVoile(avecCadreDePhoto(photo, place.cadre ?? null), place.voile), place.habit);
+
+/** Chaque photo à la taille de sa case, sans voile ni habit : ce que fait toute
  *  disposition nouvelle (`model.rs::photos_pleines`). */
 export const pleines = (slots: Slot[]): Slot[] =>
-  slots.map((s) => (s.cadre || s.voile ? avecVoile(avecCadreDePhoto(s, null), false) : s));
+  slots.map((s) =>
+    s.cadre || s.voile || s.habit
+      ? avecHabit(avecVoile(avecCadreDePhoto(s, null), false), null)
+      : s,
+  );
 
 // ---- les gestes -------------------------------------------------------------
 
@@ -176,6 +298,14 @@ export const pleines = (slots: Slot[]): Slot[] =>
  *  `album.json` qui se relit. */
 const arrondir = (v: number) => Math.round(v * 1e4) / 1e4;
 const net = (c: Cadre): Cadre => c.map(arrondir) as Cadre;
+
+/** Le cadre d'où part un geste : celui de la photo, ou la place qu'elle a. */
+const departDe = (cadre: Cadre | null | undefined, lieu: Lieu): Cadre =>
+  borner(cadre, lieu) ?? lieu.place ?? PLEIN;
+
+/** Ce que la photo prend sur la page, bord d'habit compris. */
+const priseDe = (cadre: Cadre | null | undefined, lieu: Lieu): Rect =>
+  emprise(fenetre(cadre, lieu), lieu.angle, lieu.bordMm ?? 0);
 
 /** À combien de millimètres un bord se colle à un repère. */
 export const AIMANT_MM = 2;
@@ -209,7 +339,7 @@ export function reperesDe(
     v,
     seuil: AIMANT_MM + (exterieur ? bleed : 0),
   });
-  const droites = [emprise(lieu.rect, lieu.angle, 0), ...voisines.filter((r) => memePage(r, page))];
+  const droites = [emprise(lieu.rect, repereDe(lieu), 0), ...voisines.filter((r) => memePage(r, page))];
   const axe = (a: number, l: number, debut: [number, number][], ouvertA: boolean, ouvertB: boolean) => ({
     bords: [
       bord(a, ouvertA),
@@ -251,7 +381,7 @@ export function reperesTouches(
   lieu: Lieu,
   { bords, milieux }: Reperes,
 ): { x: number[]; y: number[] } {
-  const e = emprise(fenetre(cadre, lieu), lieu.angle, 0);
+  const e = priseDe(cadre, lieu);
   const touche = (valeurs: number[], lignes: Ligne[]) =>
     lignes.map((l) => l.v).filter((v) => valeurs.some((w) => Math.abs(v - w) < 0.05));
   const uniques = (v: number[]) => [...new Set(v.map((n) => Math.round(n * 10) / 10))];
@@ -277,9 +407,9 @@ export function deplacerCadre(
   lieu: Lieu,
   { bords, milieux }: Reperes = SANS_REPERES,
 ): Cadre | null {
-  const { rect, angle, page } = lieu;
-  const [x, y, cw, ch] = depart ?? PLEIN;
-  const e = emprise(fenetre(depart, lieu), angle, 0);
+  const { rect, page } = lieu;
+  const [x, y, cw, ch] = depart ?? lieu.place ?? PLEIN;
+  const e = priseDe(depart, lieu);
   const axe = (v: number, taille: number, a: number, l: number, b: Ligne[], m: Ligne[]) => {
     const tenu = Math.max(a, Math.min(v, a + l - taille));
     return tenu + ecartAimante([[tenu, b], [tenu + taille, b], [tenu + taille / 2, m]]);
@@ -290,7 +420,7 @@ export function deplacerCadre(
       y: axe(e.y + dy, e.h, page.y, page.h, bords.y, milieux.y) - e.y,
     },
     { x: 0, y: 0 },
-    -angle,
+    -repereDe(lieu),
   );
   return borner(net([x + d.x / rect.w, y + d.y / rect.h, cw, ch]), lieu);
 }
@@ -306,8 +436,16 @@ export function tirerCoin(
   lieu: Lieu,
   { bords }: Reperes = SANS_REPERES,
 ): Cadre | null {
-  const { rect, angle, page } = lieu;
-  const [x, y, cw, ch] = borner(depart, lieu) ?? PLEIN;
+  const { rect, angle, bordMm = 0 } = lieu;
+  const [, , cw, ch] = departDe(depart, lieu);
+  // Le bord blanc grandit avec rien : les coins de la photo restent en deçà.
+  const m = margeDe(lieu);
+  const page = {
+    x: lieu.page.x + m,
+    y: lieu.page.y + m,
+    w: lieu.page.w - 2 * m,
+    h: lieu.page.h - 2 * m,
+  };
   const f = fenetre(depart, lieu);
   const [sx, sy] = [coin === "hg" || coin === "bg" ? -1 : 1, coin === "hg" || coin === "hd" ? -1 : 1];
   const O = { x: 0, y: 0 };
@@ -338,17 +476,26 @@ export function tirerCoin(
     { v: max, seuil: pres },
   ];
   if (angle === 0) {
-    for (const l of bords.x) crans.push({ v: (l.v - ancre.x) / main.x, seuil: l.seuil / f.w });
-    for (const l of bords.y) crans.push({ v: (l.v - ancre.y) / main.y, seuil: l.seuil / f.h });
+    for (const l of bords.x) crans.push({ v: (l.v - sx * bordMm - ancre.x) / main.x, seuil: l.seuil / f.w });
+    for (const l of bords.y) crans.push({ v: (l.v - sy * bordMm - ancre.y) / main.y, seuil: l.seuil / f.h });
   }
   k = Math.min(k + ecartAimante([[k, crans.filter((c) => c.v >= min && c.v <= max)]]), max);
   const [nw, nh] = [cw * k, ch * k];
-  return borner(net([sx < 0 ? x + cw - nw : x, sy < 0 ? y + ch - nh : y, nw, nh]), lieu);
+  // Son nouveau centre, relu dans le repère de la case.
+  const c = tourner(
+    { x: ancre.x + (main.x * k) / 2, y: ancre.y + (main.y * k) / 2 },
+    centre(rect),
+    -repereDe(lieu),
+  );
+  return borner(
+    net([(c.x - rect.x) / rect.w - nw / 2, (c.y - rect.y) / rect.h - nh / 2, nw, nh]),
+    lieu,
+  );
 }
 
 /** La taille d'une photo en pour cent de sa case, pour la glissière. */
 export function tailleDuCadre(cadre: Cadre | null | undefined, lieu: Lieu): number {
-  const c = borner(cadre, lieu);
+  const c = borner(cadre, lieu) ?? lieu.place;
   return c ? Math.round(Math.max(c[2], c[3]) * 100) : 100;
 }
 
@@ -358,15 +505,20 @@ export function tailleMin({ rect: { w, h } }: Lieu): number {
 }
 
 /** La plus grande : la photo touche les deux bords de sa page. */
-export function tailleMax({ rect, angle, page }: Lieu): number {
+export function tailleMax(lieu: Lieu): number {
+  const { rect, angle, page } = lieu;
   const [w, h] = boite(rect.w, rect.h, angle);
-  return Math.max(100, Math.floor(100 * Math.min(page.w / w, page.h / h) + 1e-6));
+  const m = 2 * margeDe(lieu);
+  return Math.max(
+    estHabille(lieu) ? tailleMin(lieu) : 100,
+    Math.floor(100 * Math.min((page.w - m) / w, (page.h - m) / h) + 1e-6),
+  );
 }
 
 /** La photo occupe-t-elle toute sa page ? Rien à déplacer : la glisser la
  *  recadre, comme avant. */
 export function pleinePage(cadre: Cadre | null | undefined, lieu: Lieu): boolean {
-  const f = fenetre(cadre, lieu);
+  const f = priseDe(cadre, lieu);
   return f.w >= lieu.page.w - 0.5 && f.h >= lieu.page.h - 0.5;
 }
 
@@ -377,7 +529,7 @@ export function taillerCadre(
   pourcent: number,
   lieu: Lieu,
 ): Cadre | null {
-  const [x, y, cw, ch] = borner(cadre, lieu) ?? PLEIN;
+  const [x, y, cw, ch] = departDe(cadre, lieu);
   const k = pourcent / 100 / Math.max(cw, ch);
   const [nw, nh] = [cw * k, ch * k];
   return borner(net([x + (cw - nw) / 2, y + (ch - nh) / 2, nw, nh]), lieu);

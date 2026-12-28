@@ -723,6 +723,16 @@ impl Booklibre {
     }
 
     #[tool(
+        description = "Tilt a photo (-45 to 45 degrees), give it a white border (0 to 20 mm) or cut it to a shape (arch, ellipse, pill, one rounded corner). A tilted or bordered photo is kept inside its page, never across the fold. Absent fields keep their value; reset gives the layout's look back. Look at the page after: a shape can cut a face. Rewrites album.json."
+    )]
+    async fn set_photo_look(
+        &self,
+        Parameters(p): Parameters<Sur<SetPhotoLook>>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.op("set_photo_look", p, Op::SetPhotoLook).await
+    }
+
+    #[tool(
         description = "Set a photo's exposure and contrast (-1 to 1) and black and white. Name the photo by src, or spread and slot. Rewrites album.json; the adjustment follows the photo. veil darkens the bottom of the photo in that slot only, for light text set over it."
     )]
     async fn set_adjustments(

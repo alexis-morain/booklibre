@@ -494,6 +494,10 @@ fn chaque_outil_d_ecriture_donne_le_meme_album_app_ouverte_ou_fermee() {
             json!({"spread": duo, "slot": 1, "focal_x": 0.2, "zoom": 2}),
         ),
         (
+            "set_photo_look",
+            json!({"spread": duo, "slot": 1, "angle": -4, "border_mm": 3, "shape": "arche"}),
+        ),
+        (
             "set_adjustments",
             json!({"spread": duo, "slot": 1, "exposure": 0.5, "black_and_white": true}),
         ),

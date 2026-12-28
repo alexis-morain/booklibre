@@ -109,6 +109,8 @@ import { cachedThumb, loadThumb } from "./thumbs";
 import { ObjetLibreCalque, PoseObjet } from "./ObjetLibreCalque";
 import { CadreCalque } from "./CadreCalque";
 import { poserBrouillonCadre, useCadreEnGeste } from "./brouillonCadre";
+import { decoupe, type Contour } from "./contour";
+import { Aplat, BordBlanc } from "./PhotoHabillee";
 import { lieuxDe, pleinePage, reperesDe, SANS_REPERES, type Cadre } from "./cadre";
 import { saisirPhoto, type Saisie } from "./saisirPhoto";
 import { ObjetBloc } from "./ObjetBloc";
@@ -1143,6 +1145,7 @@ export function SpreadView({
                   rect={o.rect}
                   angle={o.angle}
                   bordMm={role.bordMm ?? 0}
+                  contour={role.contour}
                   voile={role.voile}
                   mm={mm}
                   focal={role.focal}
@@ -1168,6 +1171,38 @@ export function SpreadView({
                   }
                   index={cell}
                   onSansMarge={onSansMarge}
+                />
+              );
+            }
+
+            case "forme": {
+              const { index } = role;
+              return (
+                <Aplat
+                  key={`forme-${index}`}
+                  w={o.rect.w}
+                  h={o.rect.h}
+                  contour={role.contour}
+                  couleur={role.couleur}
+                  className={
+                    "objet-libre" +
+                    (onObjetSelect ? " saisissable" : "") +
+                    (objet === index ? " choisi" : "")
+                  }
+                  onClick={
+                    onObjetSelect &&
+                    ((e) => {
+                      e.stopPropagation();
+                      onObjetSelect(objet === index ? null : index);
+                    })
+                  }
+                  style={{
+                    left: `${o.rect.x * mm}px`,
+                    top: `${o.rect.y * mm}px`,
+                    width: `${o.rect.w * mm}px`,
+                    height: `${o.rect.h * mm}px`,
+                    transform: o.angle === 0 ? undefined : `rotate(${angleEcran(o.angle)}deg)`,
+                  }}
                 />
               );
             }
@@ -2066,6 +2101,7 @@ function CropPhoto({
   rect,
   angle,
   bordMm,
+  contour,
   voile,
   survole,
   mm,
@@ -2089,6 +2125,8 @@ function CropPhoto({
    *  millimètres. Zéro et zéro pour une case droite. */
   angle: number;
   bordMm: number;
+  /** Où la photo s'arrête, quand ce n'est pas à sa fenêtre. */
+  contour?: Contour;
   /** Le bas de la photo s'assombrit sous un texte. */
   voile?: boolean;
   /** Un dépôt est au-dessus de la case par son bord blanc (le conteneur de la page le lit). */
@@ -2288,7 +2326,7 @@ function CropPhoto({
   };
 
   const editable = Boolean(onSelect);
-  const style: React.CSSProperties = {
+  const place: React.CSSProperties = {
     left: `${rect.x * mm}px`,
     top: `${rect.y * mm}px`,
     width: `${rect.w * mm}px`,
@@ -2296,14 +2334,26 @@ function CropPhoto({
     // Une case carnet tourne autour de son centre, son bord blanc dessiné
     // sous la photo, dans la boîte tournée ; elle ne se rogne pas à la coupe.
     ...(angle !== 0 ? { transform: `rotate(${angleEcran(angle)}deg)` } : {}),
-    ...(bordMm > 0 ? { boxShadow: `0 0 0 ${bordMm * mm}px #fff` } : {}),
+  };
+  const style: React.CSSProperties = {
+    ...place,
+    ...(contour
+      ? { clipPath: decoupe(contour, rect.w, rect.h) }
+      : bordMm > 0
+        ? { boxShadow: `0 0 0 ${bordMm * mm}px #fff` }
+        : {}),
   };
 
   return (
+    <>
+    {contour && bordMm > 0 && (
+      <BordBlanc w={rect.w} h={rect.h} contour={contour} bordMm={bordMm} style={place} />
+    )}
     <div
       ref={box}
       className={
         "slot" +
+        (contour ? " decoupee" : "") +
         (editable ? " editable" : "") +
         (selected ? " selected cropping" : "") +
         (onDeplacer ? " deplacable" : "") +
@@ -2399,6 +2449,7 @@ function CropPhoto({
         <span className="slot-zoom">×{zoom.toFixed(2).replace(".", ",")}</span>
       )}
     </div>
+    </>
   );
 }
 

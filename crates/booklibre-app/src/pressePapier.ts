@@ -22,6 +22,7 @@
 // livre, comme le PDF.
 
 import { Alignement, Objet, Police } from "./album";
+import { lireContour } from "./contour";
 import { couleurValide } from "./couleur";
 import { fichierObjetValide } from "./font";
 import { PACK_INTERNE } from "./ornement";
@@ -120,6 +121,11 @@ export function lire(data: Pick<DataTransfer, "getData">): ObjetColle | null {
     const { pack, id } = o;
     if (pack !== PACK_INTERNE || typeof id !== "string" || id === "") return null;
     return { ...boite, type: "ornement", pack, id };
+  }
+  if (o.type === "forme") {
+    const { contour } = o;
+    if (contour !== undefined && !lireContour(contour)) return null;
+    return { ...boite, type: "forme", ...(contour ? { contour: contour as string } : {}) };
   }
   if (o.type === "sticker") {
     // Un sticker ne se repeint jamais : la couleur d'objet n'y voyage pas. Le

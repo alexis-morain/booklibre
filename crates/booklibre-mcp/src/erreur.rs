@@ -143,6 +143,12 @@ impl From<ErreurEdition> for Erreur {
             ErreurEdition::GabaritInconnu(n) => format!(
                 "unknown layout {n:?}. list_layouts gives the layouts this spread can take."
             ),
+            ErreurEdition::ContourInconnu(n) => format!(
+                "unknown shape {n:?}. The shapes are: {}.",
+                booklibre_core::contour::Contour::TOUS
+                    .map(|c| c.nom())
+                    .join(", ")
+            ),
             ErreurEdition::AucunePlace => "no spread around can take one more photo. \
                  insert_spread first, then add_photo."
                 .into(),
