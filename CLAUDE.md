@@ -72,7 +72,7 @@ Hors du Mac, seul `pdf-png` peut se sauter. Le vert des trois OS suffit pour fus
 - Gardent l'ancien nom, exprès : identifiant `fr.morain.colophon`, `UpgradeCode` du MSI, pack d'ornements et page `colophon`, `colophon.log`. Ne jamais retirer `stockage.ts::lireCle`. `~/Pictures/Colophon` reste accepté, rien n'est déplacé.
 - Le tag `v1.0.0` ne sort jamais et ne se repose pas. Ne pas toucher aux workflows de release et de signature sans raison écrite.
 - La version vit à plusieurs endroits, comparés par `scripts/versions.py` ; un tag exige aussi sa section du CHANGELOG.
-- Édition Mac App Store : `scripts/mas.sh` seulement ; ni updater, ni aperçu partageable, ni Polarsteps.
+- Éditions App Store : `scripts/mas.sh` (Mac) et `scripts/ios-store.sh` (iPhone) seulement ; ni updater, ni aperçu partageable, ni Polarsteps.
 - Toute dépendance passe l'audit de licence avant sa première ligne. Jamais `imazen/heic` (AGPL). Les actifs gardent leur licence à côté.
 
 **Vérifier à l'écran**

@@ -170,3 +170,15 @@ dans les réglages** (déplacer, élargir, tourner), pour VoiceOver. Un texte vi
 survit à la page qu'iOS tue, comme les autres textes. `ObjetsPlanche.tsx` liste ce que porte la planche.
 Reste à l'ordinateur la carte. Épreuve : `scripts/iphone-ajouts-cdp.mjs`
 (`CAS=iphone,se,se-en,ax1,se-ax3,se-ax3-en`) ; il relit l'`album.json` après chaque geste.
+
+**La version App Store de l'iPhone** partage la fiche, l'identifiant et la saveur `mas` du Mac.
+`scripts/ios-store.sh` archive sans signature, signe à l'export avec un profil déjà sur la machine
+(`BOOKLIBRE_IOS_PROFIL`), puis contrôle l'`.ipa` lui-même : version, `Info.plist`, icônes, manifeste face aux
+API importées, relais réel présent, sandbox, updater, Polarsteps et aperçu absents. `--essai` fait la même
+chose avec le profil de développement ; **rien ne part sans `--envoyer`**. **Xcode ne transmet pas les
+`BOOKLIBRE_*` à cargo** : le script les passe par un `.cargo/config.toml` temporaire. La synchro n'entre
+qu'avec `--avec-synchro`. Ce que `mas.sh` et lui partagent est dans `scripts/store-commun.sh`. Brouillons de la
+fiche : `docs/store-ios/`.
+
+**Un lien web s'ouvre par `PhotosIos::paiement`** (feuille Safari dans l'app) : `navigateur` n'a pas
+d'autre chemin sur iPhone. Stockage, Signaler et À propos repassent `scripts/iphone-panneaux-cdp.mjs`.
