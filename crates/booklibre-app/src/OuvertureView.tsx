@@ -149,7 +149,7 @@ export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone
   });
 
   const refusDe = (m: Modele) => refus({ at, modele: m, photo, carte, collee });
-  const propose = useMemo(() => modeleParDefaut(album, at), [album, at]);
+  const propose = useMemo(() => deja?.modele ?? modeleParDefaut(album, at), [album, at, deja]);
   const modele = [voulu, propose, ...MODELES].find((m): m is Modele => m !== null && refusDe(m) === null) ?? null;
   const peutTransformer = modele !== null && transformable(source, modele, geom);
   const demande = modele && demandeDe(modele);
