@@ -26,7 +26,7 @@ describe("une ligne et son verbe", () => {
   });
 });
 
-describe("ce que l'ordinateur a posé", () => {
+describe("ce qui est posé sur une planche", () => {
   const boite = { x: 10, y: 10, w: 20, h: 10, angle: 0 };
   const album = {
     trim_mm: fixture.trim_mm,
@@ -43,13 +43,15 @@ describe("ce que l'ordinateur a posé", () => {
     ],
   } as unknown as Album;
   const rendre = (seul: number | null) =>
-    renderToStaticMarkup(<ObjetsPlanche album={album} planche={0} seul={seul} onRetirer={() => {}} />);
+    renderToStaticMarkup(<ObjetsPlanche album={album} planche={0} seul={seul} onChoisir={() => {}} onRetirer={() => {}} />);
 
   it("se nomme, se situe et se retire", () => {
     const h = rendre(null);
     expect(h).toContain("Retirer : Texte « Première baignade »");
     expect(h).toContain("Page de gauche");
     expect(h).toContain("Page de droite");
+    expect(h).toContain("Modifier : Sticker");
+    expect(h).not.toContain("ordinateur");
   });
 
   it("touché, il est seul sur la feuille", () => {
