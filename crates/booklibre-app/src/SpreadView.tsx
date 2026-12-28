@@ -68,6 +68,7 @@ import {
   surImage,
   useReleve,
 } from "./photos";
+import { VOILE_CSS } from "./reglage";
 import { filtreDe, reglagePose, useReglages } from "./reglages";
 import { useRendu } from "./rendu";
 import { SceneCanvas } from "./SceneCanvas";
@@ -1142,6 +1143,7 @@ export function SpreadView({
                   rect={o.rect}
                   angle={o.angle}
                   bordMm={role.bordMm ?? 0}
+                  voile={role.voile}
                   mm={mm}
                   focal={role.focal}
                   zoom={role.zoom}
@@ -2064,6 +2066,7 @@ function CropPhoto({
   rect,
   angle,
   bordMm,
+  voile,
   survole,
   mm,
   focal,
@@ -2086,6 +2089,8 @@ function CropPhoto({
    *  millimètres. Zéro et zéro pour une case droite. */
   angle: number;
   bordMm: number;
+  /** Le bas de la photo s'assombrit sous un texte. */
+  voile?: boolean;
   /** Un dépôt est au-dessus de la case par son bord blanc (le conteneur de la page le lit). */
   survole?: boolean;
   mm: number;
@@ -2389,12 +2394,18 @@ function CropPhoto({
           }}
         />
       )}
+      {url && voile && <Voile />}
       {selected && zoomPose > 1.001 && (
         <span className="slot-zoom">×{zoom.toFixed(2).replace(".", ",")}</span>
       )}
     </div>
   );
 }
+
+/** Le voile d'une photo, par-dessus elle et sans prendre la souris. */
+export const Voile = () => (
+  <span className="photo-voile" style={{ background: VOILE_CSS }} aria-hidden="true" />
+);
 
 /** Shared with the light table: the crop of one slot as CSS, the same
  *  cover + focal + scale-around-focal maths as the print (see CropPhoto),

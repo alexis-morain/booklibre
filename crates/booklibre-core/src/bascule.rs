@@ -601,6 +601,7 @@ mod tests {
             taille_pt,
             interligne_mm,
             alignement: Default::default(),
+            chapitre: false,
         }
     }
 

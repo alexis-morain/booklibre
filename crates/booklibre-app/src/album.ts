@@ -24,6 +24,9 @@ export type Slot = {
    *  `[x, y, w, h]` en fractions de la case, coin haut gauche. Absente, elle
    *  la remplit. Se lit par `cadre.ts`. Miroir de `model.rs::Slot::cadre`. */
   cadre?: [number, number, number, number];
+  /** Le bas de la photo s'assombrit sous un texte posé dessus. Il appartient à
+   *  la place, comme le cadre ; absent = non. Miroir de `Slot::voile`. */
+  voile?: boolean;
 };
 export type Spread = {
   template: string;
@@ -83,6 +86,9 @@ export type ObjetContenu =
       /** Absent = the natural leading of that size (1.35 x). */
       interligne_mm?: number;
       alignement?: Alignement;
+      /** Ce bloc est le titre du chapitre de sa planche, en grand : `caption`
+       *  dit le même nom et sa petite légende ne s'imprime plus. */
+      chapitre?: boolean;
     }
   /** A typographic ornament, named by its pack and its identifier — never by
    *  a file path, never with a drawing or a scale of its own. The box already
@@ -104,6 +110,18 @@ export type ObjetContenu =
   | ({ type: "carte"; reglages?: ReglagesCarte } & SourceCarte);
 
 export type Alignement = "gauche" | "centre" | "droite";
+
+/** Le rang du bloc qui porte le titre du chapitre, ou -1. */
+export function blocTitre(spread: Pick<Spread, "objets">): number {
+  return (spread.objets ?? []).findIndex((o) => o.type === "texte" && o.chapitre === true);
+}
+
+/** Le bloc, titre de son chapitre ou simple texte. Le nom du chapitre suit
+ *  dans `edits.ts::setObjet`. */
+export function avecTitre(bloc: Extract<Objet, { type: "texte" }>, oui: boolean): Objet {
+  const { chapitre: _, ...sans } = bloc;
+  return oui ? { ...sans, chapitre: true } : sans;
+}
 
 /** The leading an object sets at: what an absent `interligne_mm` means.
  *  Mirror of `model.rs::Objet::interligne`, and the reason it is a function

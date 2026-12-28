@@ -30,7 +30,7 @@
 // plus : `font-synthesis: none` sur la planche.
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Alignement, Objet, PT_MM } from "./album";
+import { Alignement, avecTitre, Objet, PT_MM } from "./album";
 import { PoliceOfferte, policesDeFamille, poserPoliceObjet } from "./bridge";
 import { couleurDe, couleurValide, PASTILLES } from "./couleur";
 import { faceObjetManque, oublierFaceObjet, surLaFace, tourDeFace } from "./font";
@@ -370,6 +370,14 @@ export function ObjetBloc({
                 );
               })}
             </div>
+            <button
+              className={"objet-chapitre" + (bloc.chapitre ? " actif" : "")}
+              aria-pressed={!!bloc.chapitre}
+              title={t("objet.chapitre.aide")}
+              onClick={() => onCommit(avecTitre(bloc, !bloc.chapitre))}
+            >
+              {t("objet.chapitre")}
+            </button>
             {nombre("interligne_mm", t("objet.interligne"), 1, 120, 0.5)}
             {nombre("angle", t("objet.angle"), -180, 180, 1)}
           </div>

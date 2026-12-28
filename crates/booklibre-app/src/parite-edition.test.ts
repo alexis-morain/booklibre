@@ -78,6 +78,7 @@ import {
   setObjetTexte,
   setReglage,
   setSlotCadre,
+  setSlotVoile,
   setSlotCaption,
   setSlotCrop,
   setSpreadCaption,
@@ -193,6 +194,7 @@ const atelierTronque = (at: number, n: number): Album => {
 };
 
 /** L'atelier, la première photo de son trio rétrécie. */
+const VOILE: Album = setSlotVoile(A, 4, 0, true);
 const ENCADRE: Album = setSlotCadre(A, 4, 0, [0.25, 0.25, 0.5, 0.5]);
 
 // ---- les gestes -------------------------------------------------------------
@@ -203,6 +205,7 @@ const geste = (nom: string, ts: string, run: Geste["run"], cas: Cas[]) =>
 
 geste("remove_photo", "removePhoto", (a, g) => alb(a, removePhoto(a, g.at, g.slot)), [
   { entree: ENCADRE, args: { at: 4, slot: 1 }, note: "autre disposition : photos pleines" },
+  { entree: VOILE, args: { at: 4, slot: 1 }, note: "autre disposition : plus de voile" },
   { album: "atelier", args: { at: 1, slot: 2 }, note: "octo vers six, la photo de queue tombe aussi" },
   { album: "atelier", args: { at: 2, slot: 0 }, note: "six_verso, cinq restantes : quad" },
   { album: "atelier", args: { at: 3, slot: 1 }, note: "quad vers trio" },
@@ -426,6 +429,7 @@ geste(
 
 geste("swap_photos", "swapPhotos", (a, g) => alb(a, swapPhotos(a, g.at, g.a, g.b)), [
   { entree: ENCADRE, args: { at: 4, a: 0, b: 2 }, note: "le cadre reste à sa place" },
+  { entree: VOILE, args: { at: 4, a: 0, b: 2 }, note: "le voile reste à sa place" },
   { album: "atelier", args: { at: 3, a: 0, b: 2 } },
   { album: "atelier", args: { at: 1, a: 0, b: 7 }, note: "les points focaux voyagent" },
   { album: "corse", args: { at: 6, a: 1, b: 2 }, note: "planche figée" },
@@ -479,6 +483,14 @@ geste(
   ],
 );
 
+geste("set_slot_voile", "setSlotVoile", (a, g) => alb(a, setSlotVoile(a, g.at, g.slot, g.voile)), [
+  { album: "atelier", args: { at: 3, slot: 0, voile: true } },
+  { album: "atelier", args: { at: 3, slot: 0, voile: false }, note: "déjà clair : inchangé" },
+  { entree: VOILE, args: { at: 4, slot: 0, voile: false }, note: "la clé s'en va" },
+  { album: "atelier", args: { at: 3, slot: 9, voile: true }, erreur: "slot_out_of_range" },
+  { album: "atelier", args: { at: 99, slot: 0, voile: true }, erreur: "spread_out_of_range" },
+]);
+
 const reglage = (expo: number, contraste: number, nb: boolean): Reglage => ({ expo, contraste, nb });
 geste("set_reglage", "setReglage", (a, g) => alb(a, setReglage(a, g.src, g.reglage)), [
   { album: "atelier", args: { src: "p0.jpg", reglage: reglage(0.5, 0, false) } },
@@ -495,6 +507,7 @@ geste("set_reglage", "setReglage", (a, g) => alb(a, setReglage(a, g.src, g.regla
 
 geste("place_photo", "placePhoto", (a, g) => alb(a, placePhoto(a, g.at, g.slot, g.photo)), [
   { entree: ENCADRE, args: { at: 4, slot: 0, photo: photo("neuve.jpg") }, note: "le cadre reste à sa place" },
+  { entree: VOILE, args: { at: 4, slot: 0, photo: photo("neuve.jpg") }, note: "le voile reste à sa place" },
   { album: "atelier", args: { at: 3, slot: 0, photo: photo("neuve.jpg", [0.3, 0.3]) } },
   { album: "atelier", args: { at: 3, slot: 2, photo: photo("p14.jpg") }, erreur: "duplicate" },
   { album: "atelier", args: { at: 3, slot: 0, photo: photo("p14.jpg", [0.9, 0.9]) }, note: "la même photo à la même place : le focal change" },
@@ -845,7 +858,19 @@ const objetsSur = (at: number, objets: Objet[], base: Album = OB): Album => {
   a.spreads[at].objets = objets;
   return a;
 };
+/** Un bloc qui porte le titre du chapitre (O1). */
+const titre = (texte: string) => bloc(20, 30, 80, 20, texte, { chapitre: true } as Partial<Objet>);
+const chapitre = (at: number, nom: string, objets: Objet[]): Album => {
+  const a = objetsSur(at, objets);
+  a.spreads[at].caption = nom;
+  return a;
+};
 const g = (a: Album) => spreadGeometry(a);
+
+geste("set_spread_caption_titre", "setSpreadCaption", (a, p) => alb(a, setSpreadCaption(a, p.at, p.caption)), [
+  { entree: chapitre(1, "Corse", [bloc(1, 1, 9, 9, "x"), titre("Corse")]), args: { at: 1, caption: " Japon " }, note: "le bloc titre suit" },
+  { entree: chapitre(1, "Corse", [titre("Corse")]), args: { at: 1, caption: "" }, note: "vidé des deux côtés" },
+]);
 
 geste(
   "add_objet",
@@ -938,11 +963,13 @@ geste(
     { album: "objets", args: { at: 1, colle: colle(bloc(100, 100, 80, 10, "x", { angle: 30 }), 0), cases: [rectP(100, 80, 25, 15)], page: PAGE_G }, note: "tourné de +30° : la photo du dessous le recouvre vraiment (coin gauche abaissé) : il est déplacé" },
     { album: "objets", args: { at: 1, colle: colle({ x: 20, y: 30, w: 40, h: 40, type: "ornement", pack: "colophon", id: "fleuron-rose", couleur: "#445566" } as Objet, 3), cases: [], page: PAGE_G }, note: "un ornement" },
     { album: "objets", args: { at: 1, colle: colle({ x: 230, y: 30, w: 30, h: 26, type: "sticker", pack: "booklibre", id: "coeur" } as Objet, 3), cases: [], page: PAGE_D }, note: "un sticker, page de droite" },
+    { album: "objets", args: { at: 1, colle: colle(titre("Atar"), 0), cases: [], page: PAGE_G }, note: "un titre collé ailleurs est un simple texte" },
     { album: "objets", args: { at: 99, colle: colle(BLOC, 1), cases: [], page: PAGE_G }, erreur: "spread_out_of_range" },
   ],
 );
 
 geste("duplicate_objet", "duplicateObjet", (a, p) => alb(a, duplicateObjet(a, p.at, p.index, g(a))), [
+  { entree: chapitre(1, "Corse", [titre("Corse")]), args: { at: 1, index: 0 }, note: "la copie n'est pas le titre" },
   { album: "objets", args: { at: 2, index: 0 }, note: "décalée de 4 mm, au-dessus de tout" },
   { album: "objets", args: { at: 2, index: 1 }, note: "tourné de 15°, à droite" },
   { album: "objets", args: { at: 2, index: 2 }, note: "un ornement tourné de 30°" },
@@ -993,6 +1020,11 @@ geste("set_objet", "setObjet", (a, p) => alb(a, setObjet(a, p.at, p.index, p.obj
   { album: "objets", args: { at: 2, index: 0, objet: bloc(150, 30, 200, 20, "à cheval") }, note: "rien n'est contrôlé : pas de pli, pas de marge" },
   { album: "objets", args: { at: 2, index: 0, objet: bloc(20, 30, 0.5, 0.5, "minuscule") }, note: "pas de taille minimale ici" },
   { album: "objets", args: { at: 5, index: 1, objet: bloc(1, 2, 3, 4, "figée") }, note: "planche figée" },
+  { album: "objets", args: { at: 2, index: 0, objet: titre("Le  Japon,\n2026 ") }, note: "devient le titre : le chapitre prend son texte, sur une ligne" },
+  { entree: chapitre(1, "Corse", [bloc(20, 30, 80, 20, "")]), args: { at: 1, index: 0, objet: titre("") }, note: "un bloc vide prend le nom du chapitre" },
+  { entree: chapitre(1, "Corse", [titre("Corse")]), args: { at: 1, index: 0, objet: titre(" ") }, note: "un titre vidé : plus de chapitre" },
+  { entree: chapitre(1, "Corse", [titre("Corse"), bloc(20, 60, 80, 20, "Bastia")]), args: { at: 1, index: 1, objet: titre("Bastia") }, note: "un seul titre : l'autre bloc perd le rôle" },
+  { entree: chapitre(1, "Corse", [titre("Corse")]), args: { at: 1, index: 0, objet: bloc(20, 30, 80, 20, "Corse") }, note: "le rôle rendu : le nom du chapitre reste" },
   { album: "objets", args: { at: 2, index: 7, objet: BLOC }, erreur: "object_out_of_range" },
   { album: "objets", args: { at: 1, index: 0, objet: BLOC }, erreur: "object_out_of_range", note: "planche sans objet" },
   { album: "objets", args: { at: 99, index: 0, objet: BLOC }, erreur: "spread_out_of_range" },

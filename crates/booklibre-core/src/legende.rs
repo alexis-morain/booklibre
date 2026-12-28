@@ -192,7 +192,7 @@ fn mentions_du_voyage(album: &Album, r: &Legendes) -> Option<BTreeMap<String, St
         // gauche : la mention, au même endroit, s'y superposerait. Quand les
         // deux pages portent des photos, elle va sous la première de droite.
         let a_droite = |k: usize| rects.get(k).is_some_and(|r| r.x >= g.media_w / 2.0);
-        let des_deux_cotes = spread.caption.is_some()
+        let des_deux_cotes = spread.chapitre_en_legende().is_some()
             && (0..spread.slots.len()).any(a_droite)
             && (0..spread.slots.len()).any(|k| !a_droite(k));
         let mut choisis = Vec::new();

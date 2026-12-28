@@ -2,7 +2,7 @@
 //! date écrite au bout des légendes.
 
 use super::{avec_planche, case, planche, touche, trim_js, ErreurEdition};
-use crate::model::{Album, Slot};
+use crate::model::{Album, Contenu, Slot};
 use std::collections::BTreeMap;
 
 /// Ce qui sépare une légende de sa date : la date s'écrit sur la même ligne,
@@ -197,6 +197,12 @@ pub fn set_spread_caption(album: &Album, at: usize, caption: &str) -> Result<Alb
     }
     let mut suite = spread.clone();
     suite.caption = (!rogne.is_empty()).then(|| rogne.to_string());
+    // Le bloc qui porte le titre en grand dit toujours le même nom.
+    if let Some(Contenu::Texte { texte, .. }) =
+        suite.bloc_titre().map(|k| &mut suite.objets[k].contenu)
+    {
+        *texte = rogne.to_string();
+    }
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 

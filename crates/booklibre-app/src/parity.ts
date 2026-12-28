@@ -495,6 +495,7 @@ function objetProblems(
       // Le bord blanc d'une case carnet : absent côté moteur quand il vaut
       // zéro, absent côté port de même.
       egal("bord", want.role.bord_mm ?? 0, got.role.bordMm ?? 0);
+      egal("voile", want.role.voile ?? false, got.role.voile ?? false);
       break;
     }
     case "photo_caption":

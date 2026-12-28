@@ -259,6 +259,7 @@ fn bloc(x: f64, haut: f64, w: f64, lignes: usize, texte: String, pt: f64) -> Obj
             taille_pt: pt,
             interligne_mm: None,
             alignement: Alignement::Gauche,
+            chapitre: false,
         },
         couleur: None,
         police: None,

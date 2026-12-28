@@ -111,3 +111,10 @@ export function appliquer(pixels: Uint8ClampedArray, r: Reglage): void {
     }
   }
 }
+
+/** Le voile d'une photo sous un texte, `reglage.rs::voiler` : du noir, nul
+ *  jusqu'à `debut` de la hauteur visible, de force `force` à partir de `fin`. */
+export const VOILE = { debut: 0.35, fin: 0.85, force: 0.72 };
+
+/** Le même dégradé pour le DOM, à poser par-dessus la photo. */
+export const VOILE_CSS = `linear-gradient(to bottom, rgba(0,0,0,0) ${VOILE.debut * 100}%, rgba(0,0,0,${VOILE.force}) ${VOILE.fin * 100}%)`;

@@ -23,6 +23,7 @@
 
 import type { ReglagesCarte, SourceCarte } from "./carte";
 import {
+  blocTitre,
   Alignement,
   captionAnchor,
   captionPose,
@@ -85,6 +86,8 @@ export type Role =
       /** Le bord blanc d'une case carnet, en millimètres, tout autour de la
        *  fenêtre. Absent d'une case droite, comme `bord_mm` côté moteur. */
       bordMm?: number;
+      /** Le bas s'assombrit sous un texte (`Slot.voile`). Absent = non. */
+      voile?: boolean;
     }
   /** `at` is the baseline: a set line is placed by where it sits, and covers
    *  the ink it happens to cover; neither derives from the other. `sizeMm` is
@@ -742,6 +745,7 @@ export function sceneOf(
         focal: slot.focal,
         zoom: slot.zoom ?? 1,
         ...(carnet && carnet.bordMm > 0 ? { bordMm: carnet.bordMm } : {}),
+        ...(slot.voile ? { voile: true } : {}),
       },
     });
   }
@@ -801,7 +805,7 @@ export function sceneOf(
     }
   }
 
-  if (spread.caption !== undefined && spread.caption !== null) {
+  if (spread.caption !== undefined && spread.caption !== null && blocTitre(spread) < 0) {
     const caption = spread.caption;
     const mesure: Measure = famillePlanche ? (t, s) => measure(t, s, famillePlanche) : measure;
     const { at, sizeMm, rect } = laPlusGrande(g, obstacles, (g) => {

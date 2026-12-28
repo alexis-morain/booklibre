@@ -384,6 +384,7 @@ impl Spread {
     pub fn photos_pleines(&mut self) {
         for s in &mut self.slots {
             s.cadre = None;
+            s.voile = false;
         }
     }
 
@@ -400,6 +401,22 @@ impl Spread {
             fond_droite: None,
             objets: Vec::new(),
         }
+    }
+
+    /// Le rang du bloc qui porte le titre du chapitre, s'il y en a un.
+    pub fn bloc_titre(&self) -> Option<usize> {
+        self.objets
+            .iter()
+            .position(|o| matches!(o.contenu, Contenu::Texte { chapitre: true, .. }))
+    }
+
+    /// Le nom du chapitre tel que la petite légende l'imprime : rien quand un
+    /// bloc le porte déjà en grand. **Qui dessine ou mesure la légende passe
+    /// par ici**, qui cherche le nom du chapitre lit `caption`.
+    pub fn chapitre_en_legende(&self) -> Option<&str> {
+        self.caption
+            .as_deref()
+            .filter(|_| self.bloc_titre().is_none())
     }
 
     /// Survives a recomposition untouched.
@@ -479,6 +496,12 @@ pub enum Contenu {
         interligne_mm: Option<f64>,
         #[serde(default, skip_serializing_if = "Alignement::est_defaut")]
         alignement: Alignement,
+        /// Ce bloc est le titre du chapitre que sa planche ouvre, en grand
+        /// (O1). [`Spread::caption`] reste le nom du chapitre, et les gestes
+        /// d'édition tiennent les deux ensemble ; la petite légende ne
+        /// s'imprime plus ([`Spread::chapitre_en_legende`]). Absent = non.
+        #[serde(default, skip_serializing_if = "is_false")]
+        chapitre: bool,
     },
     /// A typographic ornament: a fleuron closing a chapter, a rule parting
     /// two blocks. **The content carries the identity, never the drawing**:
@@ -699,6 +722,11 @@ pub struct Slot {
         skip_serializing_if = "Option::is_none"
     )]
     pub cadre: Option<[f64; 4]>,
+    /// Le bas de la photo s'assombrit sous un texte posé dessus
+    /// ([`crate::reglage::voiler`]). Comme le cadre, il appartient à la
+    /// **place** : la même photo ailleurs, couverture comprise, reste claire.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub voile: bool,
 }
 
 impl Slot {
@@ -710,13 +738,15 @@ impl Slot {
             caption: None,
             mention: None,
             cadre: None,
+            voile: false,
         }
     }
 
-    /// La même photo, à la taille de sa case.
+    /// La même photo, à la taille de sa case et sans voile.
     pub fn pleine(self) -> Self {
         Self {
             cadre: None,
+            voile: false,
             ..self
         }
     }

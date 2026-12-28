@@ -80,6 +80,29 @@ pub fn appliquer(img: &mut image::RgbImage, r: &Reglage) {
     }
 }
 
+/// Le voile d'une photo sous un texte ([`crate::model::Slot::voile`]) : du noir
+/// en dégradé, nul jusqu'à `VOILE_DEBUT` de la hauteur visible, plein à
+/// `VOILE_FIN`. Il se **fond dans les pixels** : le PDF ne porte aucune
+/// transparence. L'écran pose le même dégradé (`reglage.ts::VOILE_CSS`).
+pub const VOILE_DEBUT: f64 = 0.35;
+pub const VOILE_FIN: f64 = 0.85;
+/// Du blanc sur la photo la plus claire garde 7:1 au bas de l'image.
+pub const VOILE_FORCE: f64 = 0.72;
+
+/// Assombrit `img` sous sa fenêtre visible, `haut` et `hauteur` en pixels.
+pub fn voiler(img: &mut image::RgbImage, haut: f64, hauteur: f64) {
+    for (y, ligne) in img.rows_mut().enumerate() {
+        let v = (y as f64 + 0.5 - haut) / hauteur;
+        let part = ((v - VOILE_DEBUT) / (VOILE_FIN - VOILE_DEBUT)).clamp(0.0, 1.0);
+        let reste = 1.0 - part * VOILE_FORCE;
+        for p in ligne {
+            for c in &mut p.0 {
+                *c = (f64::from(*c) * reste).round() as u8;
+            }
+        }
+    }
+}
+
 /// Decode a JPEG, apply one adjustment, re-encode. The preview renders
 /// (`album.pdf`, the editor's re-render) resolve their pixels from cached
 /// thumbnails; an adjusted thumbnail goes through here on its way into the
@@ -134,6 +157,18 @@ mod tests {
         for (k, v) in table.iter().enumerate() {
             assert_eq!(usize::from(*v), k, "entrée {k}");
         }
+    }
+
+    /// Le voile laisse le haut intact, assombrit le bas de sa pleine force, et
+    /// compte dans la fenêtre visible, pas dans le fichier.
+    #[test]
+    fn le_voile_assombrit_le_bas_de_la_fenetre() {
+        let mut img = image::RgbImage::from_pixel(1, 200, image::Rgb([255; 3]));
+        voiler(&mut img, 100.0, 100.0);
+        let v = |y: u32| img.get_pixel(0, y).0[0];
+        assert_eq!((v(0), v(134)), (255, 255));
+        assert!(v(160) < 255 && v(160) > v(180));
+        assert_eq!((v(185), v(199)), (71, 71));
     }
 
     /// Spot values recomputed by hand from the CSS formulas, so the code and

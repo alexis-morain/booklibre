@@ -49,7 +49,7 @@ pub use objets::{
 pub use photos::{
     add_blocker, add_photo, est_page_de_texte, move_blocker, move_photo, photo_en_page_une,
     place_photo, poser_dans_case, remove_photo, rescue_photo, set_reglage, set_slot_cadre,
-    set_slot_crop, spread_of, swap_photos, tri_entries, TriEntree,
+    set_slot_crop, set_slot_voile, spread_of, swap_photos, tri_entries, TriEntree,
 };
 pub use planches::{
     duplicate_spread, insert_spread, move_spread, remove_spread, restore_spread, toggle_lock,

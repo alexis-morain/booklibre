@@ -884,6 +884,45 @@ fn les_gestes_sur_les_photos_et_les_gabarits() {
         .unwrap_err();
     assert!(e.contains("unknown_photo"), "{e}");
 
+    // Le voile appartient à la case : par `src`, il est refusé ; posé, il se
+    // relit, et un texte sur cette photo n'est plus signalé.
+    let e = c
+        .outil(
+            "set_adjustments",
+            avec(&album, json!({"src": src, "veil": true})),
+        )
+        .unwrap_err();
+    assert!(
+        e.contains("invalid_argument") && e.contains("`slot`"),
+        "{e}"
+    );
+    let voile = |oui: bool| json!({"spread": duo, "slot": 1, "veil": oui});
+    let texte = |c: &mut Client| {
+        let case = c.json("read_spread", avec(&album, json!({"spread": duo})))["slots"][0].clone();
+        let b = &case["box"];
+        let (x, y) = (b["x"].as_f64().unwrap(), b["y"].as_f64().unwrap());
+        let r = c.json(
+            "add_text_block",
+            avec(
+                &album,
+                json!({"spread": duo, "text": "Corse", "x": x + 5.0, "y": y + 5.0, "w": 40, "h": 10}),
+            ),
+        );
+        c.json(
+            "remove_object",
+            avec(&album, json!({"spread": duo, "object": r["object"]})),
+        );
+        (
+            case["veil"].clone(),
+            r.to_string().contains("overlaps_photo"),
+        )
+    };
+    assert_eq!(texte(&mut c), (json!(false), true));
+    c.json("set_adjustments", avec(&album, voile(true)));
+    assert!(lire_album(&album).spreads[duo - 1].slots[0].voile);
+    assert_eq!(texte(&mut c), (json!(true), false));
+    c.json("set_adjustments", avec(&album, voile(false)));
+
     // change_layout : un gabarit de list_layouts passe, ceux qui effacent non.
     let liste = c.json("list_layouts", avec(&album, json!({"spread": duo})));
     let autre = liste["layouts"]
@@ -1404,6 +1443,22 @@ fn les_objets_libres_et_le_repere_haut_gauche() {
         (o["size_pt"].as_f64().unwrap(), o["align"].as_str().unwrap()),
         (14.0, "center")
     );
+    // Le même bloc devient le titre du chapitre, et les deux noms se suivent.
+    assert_eq!(o["chapter_title"], false);
+    let titre = |oui: bool| json!({"spread": p, "object": 1, "chapter_title": oui});
+    c.json("update_object", avec(&album, titre(true)));
+    let lu_titre = c.json("read_spread", avec(&album, json!({"spread": p})));
+    assert_eq!(lu_titre["chapter_title"], "Bonjour la Corse");
+    c.json(
+        "set_chapter_title",
+        avec(&album, json!({"spread": p, "text": "Corse"})),
+    );
+    let o = objet_lu(&mut c, &album, p, 1);
+    assert_eq!(
+        (&o["text"], &o["chapter_title"]),
+        (&json!("Corse"), &json!(true))
+    );
+    c.json("update_object", avec(&album, titre(false)));
     let disque = &lire_album(&album).spreads[p - 1].objets[0];
     assert!(
         (disque.y - (sheet_h - 30.0 - 25.0)).abs() < 0.01,

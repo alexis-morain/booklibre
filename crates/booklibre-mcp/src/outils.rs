@@ -330,10 +330,12 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
                     texte,
                     taille_pt,
                     alignement,
+                    chapitre,
                     ..
                 } => {
                     v["text"] = json!(texte);
                     v["size_pt"] = json!(taille_pt);
+                    v["chapter_title"] = json!(chapitre);
                     v["align"] = json!(match alignement {
                         booklibre_core::model::Alignement::Gauche => "left",
                         booklibre_core::model::Alignement::Centre => "center",
@@ -378,6 +380,7 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
                 // La place dans la case (`cadre.rs`), `null` quand la photo la
                 // remplit ; `box` est déjà celle de la photo rétrécie.
                 "frame": sl.cadre,
+                "veil": sl.voile,
                 "effective_ppi": ppis.get(k).copied().flatten(),
                 "adjustments": a.reglages.get(&sl.src).map(|r| json!({
                     "exposure": r.expo, "contrast": r.contraste, "black_and_white": r.nb,

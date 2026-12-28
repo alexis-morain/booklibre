@@ -2124,7 +2124,8 @@ const SCHEMA_DE_LA_CARTE_MODIFIABLE: u32 = 9;
 
 /// L'étape vers [`SCHEMA_DE_LA_CARTE_MODIFIABLE`] : **rien à convertir**, les
 /// réglages sont additifs. Ce que la montée achète est le refus nommé d'un
-/// build qui jetterait ces lieux et ces notes à la première sauvegarde.
+/// build qui jetterait ces lieux et ces notes à la première sauvegarde. Le même
+/// numéro couvre le titre de chapitre en grand (O1), publié avec elle.
 pub fn etape_de_la_carte_modifiable(_album: &mut model::Album) {}
 
 /// [`migrate_album_in_memory`], then the file rewritten.
@@ -3189,6 +3190,7 @@ mod tests {
                     taille_pt: 11.0,
                     interligne_mm: None,
                     alignement: model::Alignement::Centre,
+                    chapitre: false,
                 },
             }],
         });
@@ -3291,6 +3293,7 @@ mod tests {
                         taille_pt: 11.0,
                         interligne_mm: None,
                         alignement: model::Alignement::Centre,
+                        chapitre: false,
                     },
                 },
             ],
@@ -4739,6 +4742,7 @@ mod tests {
                 taille_pt: 10.0,
                 interligne_mm: None,
                 alignement: model::Alignement::Gauche,
+                chapitre: false,
             },
             couleur: None,
             police: Some(police_d_objet("objet-Garde-Bold.ttf")),

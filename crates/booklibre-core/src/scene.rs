@@ -510,6 +510,9 @@ pub enum Role {
         /// celle d'avant, fixture comprise.
         #[serde(default, skip_serializing_if = "est_nul")]
         bord_mm: f64,
+        /// Le bas de la photo s'assombrit sous un texte ([`Slot::voile`]).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        voile: bool,
     },
     /// The caption printed under one photo. `at` is the baseline: a set line
     /// is placed by where it sits, not by the box its ink happens to cover,
@@ -910,6 +913,7 @@ impl Scene {
                     focal: slot.focal,
                     zoom: slot.zoom,
                     bord_mm: case.bord_mm,
+                    voile: slot.voile,
                 },
             });
         }
@@ -971,7 +975,7 @@ impl Scene {
             }
         }
 
-        if let Some(text) = &spread.caption {
+        if let Some(text) = spread.chapitre_en_legende() {
             let mesure = mesure_planche.unwrap_or(mesure);
             // La place libre se cherche contre les cases pleines : la légende de
             // planche ne saute pas quand une photo rétrécit dans la sienne.
@@ -1020,7 +1024,7 @@ impl Scene {
                 rect,
                 reading,
                 role: Role::ChapterCaption {
-                    text: text.clone(),
+                    text: text.to_string(),
                     at,
                     size_pt,
                 },
@@ -1337,6 +1341,7 @@ mod tests {
                 taille_pt: 10.0,
                 interligne_mm: Some(5.0),
                 alignement: Alignement::Gauche,
+                chapitre: false,
             },
         }
     }
@@ -1480,6 +1485,31 @@ mod tests {
             roles,
             ["photo", "photo", "legende_photo", "legende_chapitre"]
         );
+    }
+
+    /// Un bloc titre remplace la petite légende : le nom du chapitre ne
+    /// s'imprime qu'une fois, et le reste de la scène ne bouge pas.
+    #[test]
+    fn un_bloc_titre_tait_la_petite_legende() {
+        let g = geom();
+        let mut s = spread("duo", 2);
+        s.caption = Some("Corse, 2013".into());
+        let mut bloc = bloc("Corse, 2013", 80.0, 20.0);
+        if let Contenu::Texte { chapitre, .. } = &mut bloc.contenu {
+            *chapitre = true;
+        }
+        let legendes = |s: &Spread| {
+            Scene::of(s, &g)
+                .objects
+                .iter()
+                .filter(|o| matches!(o.role, Role::ChapterCaption { .. }))
+                .count()
+        };
+        assert_eq!(legendes(&s), 1);
+        s.objets = vec![bloc];
+        assert_eq!(legendes(&s), 0);
+        s.objets.clear();
+        assert_eq!(legendes(&s), 1, "bloc retiré, la légende revient");
     }
 
     /// The reading order is the template's own slot order, and everything

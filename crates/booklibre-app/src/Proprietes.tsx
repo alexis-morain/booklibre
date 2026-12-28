@@ -83,6 +83,7 @@ export function Proprietes({
   onLock,
   onReglage,
   onCadre,
+  onVoile,
   onInformations,
   onRemplacer,
   onRetirer,
@@ -111,6 +112,8 @@ export function Proprietes({
   onReglage: (src: string, reglage: Reglage) => void;
   /** La place de la photo dans sa case, un pas d'annulation. */
   onCadre: (cell: number, cadre: Cadre | null) => void;
+  /** Assombrir le bas de la photo sous un texte. */
+  onVoile: (cell: number, voile: boolean) => void;
   onInformations: () => void;
   onRemplacer: (cell: number, point: { x: number; y: number }) => void;
   onRetirer: (cell: number) => void;
@@ -326,6 +329,14 @@ export function Proprietes({
 
           <h3 className="props-titre">{t("props.reglages")}</h3>
           <ReglageBloc src={slot.src} onCommit={onReglage} />
+          <label className="reglage-champ reglage-nb" title={t("photo.voile.aide")}>
+            <input
+              type="checkbox"
+              checked={Boolean(slot.voile)}
+              onChange={(e) => onVoile(selected, e.target.checked)}
+            />
+            <span className="reglage-libelle">{t("photo.voile")}</span>
+          </label>
           {lieuChoisi && (
             <TailleDansCase
               key={`${index}-${selected}`}

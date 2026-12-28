@@ -729,7 +729,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Set a photo's exposure and contrast (-1 to 1) and black and white. Name the photo by src, or spread and slot. Rewrites album.json; the adjustment follows the photo."
+        description = "Set a photo's exposure and contrast (-1 to 1) and black and white. Name the photo by src, or spread and slot. Rewrites album.json; the adjustment follows the photo. veil darkens the bottom of the photo in that slot only, for light text set over it."
     )]
     async fn set_adjustments(
         &self,

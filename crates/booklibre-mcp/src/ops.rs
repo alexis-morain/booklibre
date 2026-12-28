@@ -146,6 +146,9 @@ pub struct SetAdjustments {
     pub contrast: Option<f64>,
     /// Black and white.
     pub black_and_white: Option<bool>,
+    /// Darken the bottom of the photo so light text reads over it. Belongs to
+    /// the slot, not to the photo: needs `spread` and `slot`.
+    pub veil: Option<bool>,
 }
 
 /// Set or clear the caption under one photo.
@@ -352,6 +355,9 @@ pub struct AddTextBlock {
     pub size_pt: Option<f64>,
     /// "left", "center" or "right".
     pub align: Option<String>,
+    /// True: this block is the spread's chapter title, printed large instead of
+    /// the small caption; its text and set_chapter_title stay the same words.
+    pub chapter_title: Option<bool>,
     /// Ink colour, #rrggbb or rrggbb.
     pub color: Option<String>,
     /// Left edge of the box, mm.
@@ -445,6 +451,9 @@ pub struct UpdateObject {
     pub size_pt: Option<f64>,
     /// "left", "center" or "right" (text blocks only).
     pub align: Option<String>,
+    /// True: this block is the spread's chapter title, printed large instead of
+    /// the small caption; its text and set_chapter_title stay the same words.
+    pub chapter_title: Option<bool>,
     /// Ink colour, #rrggbb or rrggbb, or "none" for the default ink.
     pub color: Option<String>,
 }
@@ -1297,7 +1306,13 @@ fn avertissements(album: &Album, i: usize, k: usize) -> Vec<Value> {
         if gardes
             .photos
             .iter()
-            .any(|p| scene::recouvre(&r, o.angle, p, 0.0))
+            .enumerate()
+            // Une photo voilée attend un texte : c'est fait exprès.
+            .any(|(k, p)| {
+                let attendu = matches!(o.contenu, Contenu::Texte { .. })
+                    && album.spreads[i].slots.get(k).is_some_and(|s| s.voile);
+                !attendu && scene::recouvre(&r, o.angle, p, 0.0)
+            })
         {
             v.push(avertir("overlaps_photo", "the object lies over a photo."));
         }
@@ -1381,7 +1396,7 @@ fn texte_ou_refus(o: &Objet, i: usize, k: usize) -> Result<(), Erreur> {
         Err(Erreur::new(
             "not_a_text_block",
             format!(
-                "object {} of spread {} is not a text block: text, size_pt and align only \
+                "object {} of spread {} is not a text block: text, size_pt, align and chapter_title only \
                  apply to text blocks.",
                 k + 1,
                 i + 1
@@ -1396,11 +1411,13 @@ fn texte_du_bloc(
     texte: Option<&str>,
     taille: Option<f64>,
     align: Option<&str>,
+    titre: Option<bool>,
 ) -> Result<(), Erreur> {
     if let Contenu::Texte {
         texte: t,
         taille_pt,
         alignement: a,
+        chapitre,
         ..
     } = &mut o.contenu
     {
@@ -1413,6 +1430,9 @@ fn texte_du_bloc(
         }
         if let Some(x) = align {
             *a = alignement(x)?;
+        }
+        if let Some(x) = titre {
+            *chapitre = x;
         }
     }
     Ok(())
@@ -1746,9 +1766,19 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
             let (_, rep) = geometrie(album);
             let cur = album.spreads[i].objets[k].clone();
             let mut o = modifie(&cur, &rep, a.x, a.y, a.w, a.h, a.angle, a.color.as_deref())?;
-            if a.text.is_some() || a.size_pt.is_some() || a.align.is_some() {
+            if a.text.is_some()
+                || a.size_pt.is_some()
+                || a.align.is_some()
+                || a.chapter_title.is_some()
+            {
                 texte_ou_refus(&o, i, k)?;
-                texte_du_bloc(&mut o, a.text.as_deref(), a.size_pt, a.align.as_deref())?;
+                texte_du_bloc(
+                    &mut o,
+                    a.text.as_deref(),
+                    a.size_pt,
+                    a.align.as_deref(),
+                    a.chapter_title,
+                )?;
             }
             poser_objet(album, i, k, o)?;
             Ok(rapport_objet(album, i, k))
@@ -1942,6 +1972,17 @@ fn changer_de_gabarit(album: &mut Album, a: &ChangeLayout) -> Result<Value, Erre
 }
 
 fn reglage(album: &mut Album, a: &SetAdjustments) -> Result<Value, Erreur> {
+    if let Some(voile) = a.veil {
+        let (Some(sp), Some(sl), None) = (a.spread, a.slot, &a.src) else {
+            return Err(Erreur::argument(
+                "veil",
+                "the veil belongs to a slot: name it by `spread` and `slot`.",
+            ));
+        };
+        let i = planche_d(album, "spread", sp)?;
+        let c = case_d(album, i, sl)?;
+        *album = edition::set_slot_voile(album, i, c, voile)?;
+    }
     let src = match (&a.src, a.spread, a.slot) {
         (Some(s), None, None) => s.clone(),
         (None, Some(sp), Some(sl)) => {
@@ -2304,7 +2345,13 @@ fn ajouter_bloc(album: &mut Album, a: &AddTextBlock) -> Result<Value, Erreur> {
     let k = album.spreads[i].objets.len() - 1;
     let ne = album.spreads[i].objets[k].clone();
     let mut o = modifie(&ne, &rep, a.x, a.y, a.w, a.h, a.angle, a.color.as_deref())?;
-    texte_du_bloc(&mut o, a.text.as_deref(), a.size_pt, a.align.as_deref())?;
+    texte_du_bloc(
+        &mut o,
+        a.text.as_deref(),
+        a.size_pt,
+        a.align.as_deref(),
+        a.chapter_title,
+    )?;
     if o != ne {
         poser_objet(album, i, k, o)?;
     }
