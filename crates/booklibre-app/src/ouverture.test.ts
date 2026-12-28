@@ -1,0 +1,212 @@
+// Les quatre modèles d'ouverture : rien ne se perd, rien ne sort de la page,
+// rien ne se coupe, dans chaque format du catalogue.
+
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { beforeAll, describe, expect, it } from "vitest";
+import { type Album, blocTitre, boiteDePage, type Slot, type Spread, spreadGeometry, templateCapacity } from "./album";
+import { contraste, CONTRASTE_MIN, PAPIER, versRgb } from "./couleur";
+import fixture from "./geometrie.fixture.json";
+import { type Dump, setGeometrie, setGeometrieFormat } from "./geometrie";
+import {
+  couleurDOuverture,
+  type Demande,
+  MODELES,
+  lireOuverture,
+  modeleDe,
+  modeleParDefaut,
+  nomSansDate,
+  periode,
+  photosOffertes,
+  poserOuverture,
+  refus,
+  transformable,
+} from "./ouverture";
+import { boiteExterne } from "./scene";
+
+// Le moteur donne la géométrie des autres formats ; sans lui (poste sans build),
+// le carré du fixture suffit.
+const BINARY = fileURLToPath(new URL("../../../target/debug/booklibre", import.meta.url));
+const FORMATS: [number, number][] = [[210, 210]];
+if (existsSync(BINARY)) {
+  for (const f of ["carre-30", "portrait-a4", "paysage-a4", "portrait-a5", "paysage-a5", "paysage-28x21", "portrait-20x25"]) {
+    const d: Dump = JSON.parse(
+      execFileSync(BINARY, ["--dump-geometry", "--format", f], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }),
+    );
+    setGeometrieFormat(d);
+    FORMATS.push([d.trim_mm.w, d.trim_mm.h]);
+  }
+}
+
+beforeAll(() => setGeometrie(fixture as unknown as Dump));
+
+let numero = 0;
+const slot = (): Slot => ({ src: `p${numero++}.jpg`, focal: [0.5, 0.5] });
+const planche = (template: string, n: number, plus: Partial<Spread> = {}): Spread => ({
+  template,
+  slots: Array.from({ length: n }, slot),
+  ...plus,
+});
+const album = (w: number, h: number, ...spreads: Spread[]): Album => ({
+  version: 1,
+  title: "test",
+  trim_mm: { w, h },
+  bleed_mm: 3,
+  spreads,
+});
+const srcs = (a: Album) => a.spreads.flatMap((s) => s.slots.map((x) => x.src)).sort();
+const mesure = (s: string, mm: number) => s.length * mm * 0.55;
+
+const demande = (a: Album, at: number, plus: Partial<Demande> = {}): Demande => ({
+  at,
+  mode: "inserer",
+  modele: "couleur",
+  titre: "Japon",
+  dates: "7–16 juin 2019",
+  recit: "",
+  photo: photosOffertes(a, at)[0] ?? null,
+  couleur: "#14213d",
+  carte: { rapport: 1.3, mer: "#14213d" },
+  collee: false,
+  ...plus,
+});
+
+const LONG = "République démocratique du Congo et Anticonstitutionnellement";
+
+describe("poser une ouverture", () => {
+  for (const [w, h] of FORMATS)
+    for (const modele of MODELES)
+      for (const titre of ["Japon", LONG])
+        it(`${modele}, ${w} × ${h}, « ${titre.slice(0, 12)} » : tout tient dans sa page`, () => {
+          const a = album(w, h, planche("quad", 4, { caption: "Avant" }), planche("trio", 3, { caption: titre }));
+          const avant = JSON.stringify(a);
+          const r = poserOuverture(a, demande(a, 1, { modele, titre, recit: "Trois semaines à pied. ".repeat(12) }), mesure);
+          expect(JSON.stringify(a)).toBe(avant);
+          expect(srcs(r.album)).toEqual(srcs(a));
+          for (const s of r.album.spreads) expect(s.slots).toHaveLength(templateCapacity(s.template));
+
+          const s = r.album.spreads[r.at];
+          expect(modeleDe(s)).toBe(modele);
+          expect(s.caption).toBe(titre);
+          expect(blocTitre(s)).toBe(0);
+          // Le chapitre n'est pas nommé deux fois.
+          expect(r.album.spreads.filter((x) => x.caption === titre)).toHaveLength(1);
+
+          const g = spreadGeometry(r.album);
+          const boites = s.objets!.map((o) => boiteExterne(o, 0));
+          for (const [i, o] of s.objets!.entries()) {
+            const page = boiteDePage(o.x + o.w / 2 > g.w / 2, g);
+            expect(o.x).toBeGreaterThanOrEqual(page.x - 0.01);
+            expect(o.x + o.w).toBeLessThanOrEqual(page.x + page.w + 0.01);
+            expect(o.y).toBeGreaterThanOrEqual(page.y - 0.01);
+            expect(o.y + o.h).toBeLessThanOrEqual(page.y + page.h + 0.01);
+            for (const [j, b] of boites.entries()) {
+              if (j <= i) continue;
+              const separees =
+                b.x >= boites[i].x + boites[i].w - 0.01 ||
+                boites[i].x >= b.x + b.w - 0.01 ||
+                b.y >= boites[i].y + boites[i].h - 0.01 ||
+                boites[i].y >= b.y + b.h - 0.01;
+              expect(separees, `${i} et ${j}`).toBe(true);
+            }
+          }
+        });
+
+  it("un autre nom laisse le sien au chapitre qui suit", () => {
+    const a = album(210, 210, planche("quad", 4, { caption: "Tokyo" }));
+    const r = poserOuverture(a, demande(a, 0), mesure);
+    expect(r.album.spreads.map((s) => s.caption)).toEqual(["Japon", "Tokyo"]);
+  });
+
+  it("la date écrite par la composition ne fait pas un autre chapitre", () => {
+    expect(nomSansDate("Kyoto, 9 June 2019")).toBe("Kyoto");
+    expect(nomSansDate("Tokyo, 7 juin – 8 juin 2019")).toBe("Tokyo");
+    expect(nomSansDate("Le soir, à Arashiyama")).toBe("Le soir, à Arashiyama");
+    expect(nomSansDate("9 juin 2019")).toBe("9 juin 2019");
+    const a = album(210, 210, planche("quad", 4, { caption: "Kyoto, 9 June 2019" }));
+    const r = poserOuverture(a, demande(a, 0, { titre: "Kyoto" }), mesure);
+    expect(r.album.spreads.map((s) => s.caption)).toEqual(["Kyoto", undefined]);
+  });
+
+  it("transformer garde le nombre de planches et la photo", () => {
+    const a = album(210, 210, planche("solo", 1, { caption: "Japon" }), planche("duo", 2));
+    const r = poserOuverture(a, demande(a, 0, { mode: "transformer" }), mesure);
+    expect(r.album.spreads).toHaveLength(2);
+    expect(srcs(r.album)).toEqual(srcs(a));
+  });
+
+  it("transformer change de modèle sans empiler les blocs", () => {
+    const a = album(210, 210, planche("solo", 1, { caption: "Japon" }));
+    const un = poserOuverture(a, demande(a, 0, { mode: "transformer" }), mesure).album;
+    const deux = poserOuverture(un, demande(un, 0, { mode: "transformer", modele: "titre" }), mesure).album;
+    expect(deux.spreads[0].objets).toHaveLength(2);
+    expect(modeleDe(deux.spreads[0])).toBe("titre");
+    // La couleur du premier modèle s'en va avec lui.
+    expect(deux.spreads[0].fond_gauche).toBeUndefined();
+    expect(lireOuverture(deux.spreads[0], spreadGeometry(deux))).toEqual({
+      modele: "titre", titre: "Japon", dates: "7–16 juin 2019", recit: "",
+    });
+  });
+
+  it("une planche à plusieurs photos ou à blocs libres ne se transforme pas", () => {
+    expect(transformable(planche("duo", 2), "couleur", spreadGeometry(album(210, 210)))).toBe(false);
+    const bloc = { type: "texte" as const, texte: "note", x: 10, y: 10, w: 30, h: 10, taille_pt: 10 };
+    expect(transformable(planche("solo", 1, { objets: [bloc] }), "couleur", spreadGeometry(album(210, 210)))).toBe(false);
+    expect(transformable(planche("solo", 1), "couleur", spreadGeometry(album(210, 210)))).toBe(true);
+  });
+
+  it("une planche vidée de sa seule photo s'en va, et l'ouverture prend sa place", () => {
+    const a = album(210, 210, planche("solo", 1), planche("duo", 2));
+    const r = poserOuverture(a, demande(a, 0), mesure);
+    expect(r.album.spreads).toHaveLength(2);
+    expect(srcs(r.album)).toEqual(srcs(a));
+    expect(modeleDe(r.album.spreads[r.at])).toBe("couleur");
+  });
+});
+
+describe("ce qui est proposé", () => {
+  it("le modèle du chapitre d'avant", () => {
+    const a = album(210, 210, planche("quad", 4, { caption: "Japon" }), planche("quad", 4, { caption: "Corée" }));
+    expect(modeleParDefaut(a, 0)).toBe("couleur");
+    const r = poserOuverture(a, demande(a, 0, { modele: "photo" }), mesure).album;
+    expect(modeleParDefaut(r, r.spreads.length - 1)).toBe("photo");
+  });
+
+  it("les photos du chapitre seulement, jamais d'une planche figée", () => {
+    const a = album(
+      210, 210,
+      planche("quad", 4, { caption: "A" }),
+      planche("quad", 4, { locked: true }),
+      planche("quad", 4, { caption: "B" }),
+    );
+    expect(new Set(photosOffertes(a, 0).map((p) => p.planche))).toEqual(new Set([0]));
+  });
+
+  it("jamais la photo dont le départ emporterait un nom de chapitre", () => {
+    const a = album(210, 210, planche("solo", 1, { caption: "Tokyo" }), planche("duo", 2));
+    expect(photosOffertes(a, 0).map((p) => p.planche)).toEqual([1, 1]);
+  });
+
+  it("un modèle impossible dit pourquoi", () => {
+    const d = { at: 0, photo: null, carte: null, collee: false };
+    expect(refus({ ...d, modele: "carte" })).toBe("ouverture.refus.lieux");
+    expect(refus({ ...d, modele: "photo" })).toBe("ouverture.refus.photo");
+    expect(refus({ ...d, modele: "couleur", collee: true })).toBe("ouverture.refus.collee");
+  });
+
+  it("les dates, du premier au dernier jour", () => {
+    expect(periode(["2019-06-16", "2019-06-07"], "fr")).toMatch(/^7\s?–\s?16 juin 2019$/);
+    expect(periode(["2019-06-07"], "fr")).toBe("7 juin 2019");
+    expect(periode(["2019-06-07", "2019-07-02"], "en")).toMatch(/7 June\s?–\s?2 July 2019/);
+    expect(periode([], "fr")).toBe("");
+  });
+
+  it("la couleur porte toujours un texte clair", () => {
+    for (const teintes of [["#f4e9c8"], ["#ffffff", "#eeeeee"], ["#e8b04a", "#1d4e6b"], []]) {
+      const c = versRgb(couleurDOuverture(teintes))!;
+      expect(contraste(c, PAPIER), teintes.join()).toBeGreaterThanOrEqual(CONTRASTE_MIN);
+    }
+    expect(couleurDOuverture(["#e8b04a", "#1d4e6b"])).toBe("#1d4e6b");
+  });
+});

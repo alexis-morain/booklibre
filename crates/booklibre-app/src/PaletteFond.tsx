@@ -21,7 +21,8 @@ const COTE = 96;
 /** Les teintes déjà tirées, par source : la palette se rouvre sans relire. */
 const memoire = new Map<string, string[]>();
 
-function teintesDeLaPhoto(src: string): string[] | null {
+/** Les teintes d'une photo, ou `null` tant que sa vignette n'est pas là. */
+export function teintesDeLaPhoto(src: string): string[] | null {
   const deja = memoire.get(src);
   if (deja) return deja;
   const img = imageDe(src);

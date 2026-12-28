@@ -49,3 +49,17 @@ export function ditSuppression(
   if (pages >= profil.pages_min) return dit;
   return `${dit}. ${t("planche.sous.minimum", { pages, min: profil.pages_min })}`;
 }
+
+/** Ce qu'une planche de plus fait au livre, avant de la poser : ses pages, et
+ *  la limite de l'imprimeur quand elle est passée. Même compte que
+ *  `ditSuppression`. */
+export function ditAjout(
+  avant: number,
+  apres: number,
+  profil: Pick<Printer, "pages_max" | "fichiers"> | null,
+): string {
+  if (apres <= avant) return t("ouverture.pages.memes");
+  const pages = apres * 2 + (profil?.fichiers === "un" ? 2 : 0);
+  if (profil && pages > profil.pages_max) return t("ouverture.pages.trop", { pages, max: profil.pages_max });
+  return t("ouverture.pages.plus");
+}

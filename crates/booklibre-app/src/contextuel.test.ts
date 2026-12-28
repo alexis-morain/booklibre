@@ -57,6 +57,7 @@ describe("entreesPour", () => {
       "dupliquer",
       "inserer-avant",
       "inserer-apres",
+      "ouverture",
       "recomposer-planche",
       "mise-en-page",
       "supprimer",

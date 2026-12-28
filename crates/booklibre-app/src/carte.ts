@@ -243,6 +243,12 @@ export function setCartes(liste: CarteDessinee[]): void {
   dessins = Array.isArray(liste) ? liste : [];
 }
 
+/** En ajouter sans retirer celles de l'album : un dessin d'essai se range à côté
+ *  des autres, et le prochain rechargement l'oublie. */
+export function ajouterCartes(liste: CarteDessinee[]): void {
+  if (Array.isArray(liste)) dessins = [...dessins, ...liste];
+}
+
 /** Le dessin d'une carte, ou `undefined` : sa source ne donne rien (voyage
  *  disparu, plage hors du voyage, photos sans itinéraire). **Ce n'est pas une
  *  erreur** — le moteur ne dessine rien non plus, et le prévol le dit

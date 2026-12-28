@@ -34,6 +34,7 @@ export type EntreeId =
   | "dupliquer"
   | "inserer-avant"
   | "inserer-apres"
+  | "ouverture"
   | "recomposer-planche"
   | "mise-en-page"
   | "supprimer"
@@ -87,6 +88,7 @@ export function entreesPour(cible: Cible, options: { fiche: boolean }): Entree[]
         { id: "dupliquer", cle: "ctx.dupliquer", raccourci: "⌘D" },
         { id: "inserer-avant", cle: "ctx.inserer.avant" },
         { id: "inserer-apres", cle: "ctx.inserer.apres" },
+        { id: "ouverture", cle: "menu.ouverture" },
         {
           id: "recomposer-planche",
           cle: "ctx.recomposer.planche",

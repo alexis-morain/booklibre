@@ -216,6 +216,8 @@ import { SynchroView } from "./SynchroView";
 import { AProposView } from "./AProposView";
 import { PrefsView } from "./PrefsView";
 import { LegendesView } from "./LegendesView";
+import { type Demande, plancheAOuvrir, poserOuverture } from "./ouverture";
+import { OuvertureView } from "./OuvertureView";
 import { VoyageImport } from "./VoyageImport";
 import { RapportVoyage, reglerChiffres, voyageOffert } from "./voyage";
 import { avecMentions, bilanMentions, cleDe, poserMentions, TableMentions } from "./mentions";
@@ -524,6 +526,8 @@ export default function App() {
   // photos qui précède un choix. La table du moteur vit dans une ref : toute
   // édition la repose (`apply`), donc une photo qui entre prend ses mots.
   const [legendesOuvert, setLegendesOuvert] = useState(false);
+  /** La fenêtre « Page d'ouverture », sur cette planche. */
+  const [ouvertureAu, setOuvertureAu] = useState<number | null>(null);
   const [lectureMentions, setLectureMentions] = useState(false);
   const tableMentions = useRef<TableMentions | null>(null);
   // Une mise à jour disponible, quand il y en a une. Jamais téléchargée
@@ -1995,6 +1999,20 @@ export default function App() {
     setStatus(kind === "vide" ? t("planche.vide.inseree") : t("planche.texte.inseree"));
   };
 
+  const ouvrirOuverture = (at: number) => {
+    if (album?.spreads.length) setOuvertureAu(plancheAOuvrir(album, at));
+  };
+
+  const creerOuverture = (d: Demande) => {
+    if (!album) return;
+    const pose = poserOuverture(album, d);
+    setOuvertureAu(null);
+    if (pose.album === album) return;
+    apply(() => pose.album);
+    setIndex(pose.at);
+    setStatus(t("ouverture.posee"));
+  };
+
   // Every command of the app, by name. The window's keydown handler and the
   // native menu both land here, so a chord and its menu item are one code
   // path with one guard each.
@@ -2121,6 +2139,10 @@ export default function App() {
     "inserer-texte": () => {
       if (!album || view !== "livre" && view !== "planches") return;
       insererPlanche("texte", Math.max(index, 0));
+    },
+    ouverture: () => {
+      if (!album || (view !== "livre" && view !== "planches")) return;
+      ouvrirOuverture(index);
     },
     // Dater tout l'album, ou retirer ces dates : les dates viennent du
     // moteur en un appel, l'édition est un seul pas d'annulation.
@@ -2480,6 +2502,7 @@ export default function App() {
       rendreAuto: () => fire("menu", "rendre-auto"),
       insererVide: () => fire("menu", "inserer-vide"),
       insererTexte: () => fire("menu", "inserer-texte"),
+      ouverture: () => fire("menu", "ouverture"),
       dater: () => fire("menu", "dater"),
       dedater: () => fire("menu", "dedater"),
       remplir: () => fire("menu", "remplir"),
@@ -2707,6 +2730,13 @@ export default function App() {
         if (e.key === "Escape") {
           e.preventDefault();
           setBascule(false);
+        }
+        return;
+      }
+      if (ouvertureAu !== null) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setOuvertureAu(null);
         }
         return;
       }
@@ -3080,6 +3110,7 @@ export default function App() {
     apropos,
     prefs,
     legendesOuvert,
+    ouvertureAu,
     bascule,
     proposition,
   ]);
@@ -3683,6 +3714,9 @@ export default function App() {
       case "inserer-apres":
         if (cible.type === "planche") insererPlanche("vide", cible.index);
         return;
+      case "ouverture":
+        if (cible.type === "planche") ouvrirOuverture(cible.index);
+        return;
       case "recomposer-planche":
         fire("menu", "rendre-auto");
         return;
@@ -4169,6 +4203,7 @@ export default function App() {
           onSeek={setIndex}
           status={statut}
           onInsert={(kind) => insererPlanche(kind, Math.max(index, 0))}
+          onOuverture={() => ouvrirOuverture(index)}
           onDuplicate={() => {
             const at = Math.max(index, 0);
             apply((a) => duplicateSpread(a, at));
@@ -4353,6 +4388,15 @@ export default function App() {
           index={onCover ? -1 : Math.min(index, total - 1)}
           selected={selected}
           onClose={() => setSignaler(null)}
+        />
+      )}
+      {ouvertureAu !== null && album?.spreads[ouvertureAu] && (
+        <OuvertureView
+          album={album}
+          at={ouvertureAu}
+          profil={printers?.find((p) => p.id === profil) ?? null}
+          onPoser={creerOuverture}
+          onClose={() => setOuvertureAu(null)}
         />
       )}
       {legendesOuvert && album && (
@@ -4826,6 +4870,7 @@ function PlanchesFoot({
   index,
   status,
   onInsert,
+  onOuverture,
   onDuplicate,
   onRemove,
   onRemplir,
@@ -4836,6 +4881,7 @@ function PlanchesFoot({
   onSeek: (i: number) => void;
   status: string | null;
   onInsert: (kind: "vide" | "texte") => void;
+  onOuverture: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
   onRemplir: () => void;
@@ -4853,6 +4899,9 @@ function PlanchesFoot({
         </button>
         <button className="link" onClick={() => onInsert("texte")} title={t("planches.apres")}>
           {t("planches.inserer.texte")}
+        </button>
+        <button className="link" onClick={onOuverture}>
+          {t("ouverture.bouton")}
         </button>
         <button className="link" onClick={onRemplir}>
           {t("menu.remplir")}
