@@ -597,7 +597,10 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
     // photos; under the threshold they eat the album instead of trimming
     // it, so only the certain rejects apply and the spread budget follows
     // the photos that are actually there.
-    let petit = photos.len() + rejected.len() < pipeline::PETIT_DOSSIER;
+    // Les photos des planches gardées ont déjà quitté `photos` : elles comptent
+    // quand même, sinon presque tout garder ferait d'un grand dossier un petit.
+    let gardees: usize = opts.pinned.iter().map(|(s, _)| s.slots.len()).sum();
+    let petit = photos.len() + rejected.len() + gardees < pipeline::PETIT_DOSSIER;
     if petit && voyage.is_none() {
         say(&format!(
             "petit dossier ({} photos) : seuls les rejets certains s'appliquent",
@@ -711,12 +714,17 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         (kept.len() * 10)
             .div_ceil(opts.densite.photos_per_spread_x10())
             .max(1)
+    } else if opts.photos_portees.is_some() {
+        // Refaire deux planches d'un livre en rend deux, pas huit.
+        opts.spreads
     } else {
         opts.spreads.max(8)
     };
     // A chapter costs a dedicated opening page: too many chapters and the
     // album turns into a procession of solos.
-    let max_chapters = (spreads_target / 4).clamp(4, 20);
+    // Un chapitre rend deux planches au moins : sous douze planches à refaire,
+    // quatre chapitres dépasseraient déjà la cible.
+    let max_chapters = (spreads_target / 4).clamp((spreads_target / 3).clamp(1, 4), 20);
 
     // Pour un voyage : une étape, un chapitre, ses photos dans l'ordre de
     // l'étape. `etape_de_chapitre[k]` est le rang de l'étape du chapitre k.
@@ -940,7 +948,11 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         let mut best: Option<(usize, Vec<model::Spread>, usize, Ecart)> = None;
         for attempt in 0..attempts {
             let mut trial = base.clone();
-            if !petit {
+            if !petit && cible == 0 {
+                // Tout le livre est gardé : rien à composer, le reste attend
+                // dans la réserve.
+                trial.iter_mut().for_each(|c| c.photos.clear());
+            } else if !petit {
                 let caps = pipeline::allocate_budget(&trial, budget);
                 for (c, cap) in trial.iter_mut().zip(caps) {
                     pipeline::cap_chapter(c, cap);
