@@ -19,7 +19,6 @@ import {
   PT_MM,
   slotsFor,
   spreadGeometry,
-  SUBTITLE_PT_AT_210,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
   textePlace,
@@ -37,6 +36,7 @@ import {
 } from "./edits";
 import { ecartsQuatrieme, quatrieme, tailleQuatrieme } from "./quatrieme";
 import type { Endroit } from "./retouche";
+import { tailleDuFormat, tailleReglee } from "./styleCouverture";
 import { emprise, legendeImprimee, replier, type Measure } from "./scene";
 
 export type Cible =
@@ -50,8 +50,10 @@ export type Cible =
 /** De quoi mesurer comme le livre s'imprimera. */
 export interface Face {
   mesure: Measure;
-  /** La famille des titres, ou rien : celle du livre. */
+  /** La famille du titre de couverture, ou rien : celle du livre. */
   titres?: string;
+  /** Celle du sous-titre, ou rien. */
+  sousTitre?: string;
   /** Celles de `font.ts::famillesLegendes`, ou rien. */
   planche?: string;
   legendes?: string;
@@ -202,12 +204,17 @@ function ligne(
     case "sousTitre": {
       // Trop long, le livre le rapetisse : jusqu'au corps d'une légende, le plus
       // petit qu'on y lise.
-      const corps = SUBTITLE_PT_AT_210 * (album.trim_mm.w / 210) * PT_MM;
+      const pt =
+        tailleReglee(couvertureDe(album), "sousTitre") ??
+        tailleDuFormat("sousTitre", album.trim_mm.w);
+      const corps = pt * PT_MM;
+      const famille = face.sousTitre;
       const place = album.trim_mm.w * (1 - 2 * TITLE_INSET);
       return {
-        large: face.mesure(texte, corps),
+        large: face.mesure(texte, corps, famille),
         place: place * Math.max(1, corps / PHOTO_CAPTION_SIZE_MM),
         corps,
+        famille,
       };
     }
     default:

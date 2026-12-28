@@ -31,9 +31,6 @@ onGeometrie((d) => {
   if (typeof v === "number") BACK_TEXT_PT_AT_210 = v;
 });
 
-/** Les tailles que l'éditeur offre, en points d'impression. */
-export const TAILLES_OFFERTES = [8, 9, 10, 10.5, 12, 14, 18, 24];
-
 const PARTS = { petite: 1 / 3, moyenne: 0.5, grande: 2 / 3 } as const;
 
 /** La taille d'impression de la quatrième : `cover.rs::taille_quatrieme`. */
@@ -178,16 +175,4 @@ export function avecCadre(
 ): Cover {
   if (!cover.back_photo) return cover;
   return { ...cover, back_photo: { ...cover.back_photo, ...patch } };
-}
-
-/** `null` rend la quatrième à la face du livre. */
-export function avecPoliceQuatrieme(cover: Cover, police: Cover["back_police"] | null): Cover {
-  const { back_police: _p, ...reste } = cover;
-  return police ? { ...reste, back_police: police } : reste;
-}
-
-/** `null` rend la quatrième à la taille de son format. */
-export function avecTailleTexte(cover: Cover, pt: number | null): Cover {
-  const { back_taille_pt: _t, ...reste } = cover;
-  return pt === null ? reste : { ...reste, back_taille_pt: pt };
 }

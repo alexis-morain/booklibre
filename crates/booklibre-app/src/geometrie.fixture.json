@@ -50,14 +50,111 @@
     "photo_caption_size_mm": 2.469446,
     "spine_text_min_mm": 9.0,
     "subtitle_pt_at_210": 12.0,
+    "subtitle_taille_max_pt": 60.0,
+    "subtitle_taille_min_pt": 6.0,
     "text_leading_mm": 6.4,
     "text_size_mm": 3.880555555555555,
     "texte_marge_mm": 10.0,
     "thumb_size": 1600,
     "title_inset": 0.09,
     "title_pt_at_210": 26.0,
+    "title_taille_max_pt": 120.0,
+    "title_taille_min_pt": 10.0,
     "titre_max": 64
   },
+  "couverture_samples": [
+    {
+      "cover": {
+        "subtitle": "Septembre",
+        "title": "Corse"
+      },
+      "sous_titre": [
+        12.0,
+        18.9
+      ],
+      "titre": [
+        26.0,
+        30.365277777777774
+      ]
+    },
+    {
+      "cover": {
+        "subtitle": "Septembre",
+        "title": "Corse",
+        "title_taille_pt": 72.0
+      },
+      "sous_titre": [
+        12.0,
+        18.9
+      ],
+      "titre": [
+        72.0,
+        41.28782051282051
+      ]
+    },
+    {
+      "cover": {
+        "subtitle": "Septembre",
+        "subtitle_taille_pt": 40.0,
+        "title": "Corse",
+        "title_taille_pt": 14.0
+      },
+      "sous_titre": [
+        40.0,
+        21.86333333333333
+      ],
+      "titre": [
+        14.0,
+        42.82647435897435
+      ]
+    },
+    {
+      "cover": {
+        "subtitle": "Septembre",
+        "subtitle_taille_pt": 1.0,
+        "title": "Corse",
+        "title_taille_pt": 400.0
+      },
+      "sous_titre": [
+        6.0,
+        18.9
+      ],
+      "titre": [
+        120.0,
+        50.03942307692307
+      ]
+    },
+    {
+      "cover": {
+        "subtitle": "Été",
+        "subtitle_taille_pt": 9.0,
+        "title": "Un titre long, trop large en grand",
+        "title_taille_pt": 90.0
+      },
+      "sous_titre": [
+        9.0,
+        18.9
+      ],
+      "titre": [
+        25.32352941176471,
+        28.881735482654598
+      ]
+    },
+    {
+      "cover": {
+        "title": "Corse",
+        "title_taille_pt": 100.0
+      },
+      "sous_titre": [
+        12.0,
+        26.731666666666666
+      ],
+      "titre": [
+        100.0,
+        26.731666666666666
+      ]
+    }
+  ],
   "covers": [
     {
       "panels": [

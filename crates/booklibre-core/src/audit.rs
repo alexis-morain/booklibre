@@ -277,7 +277,10 @@ pub fn audit(dir: &Path) -> Result<AuditReport> {
         p.map(|p| crate::font::face_objet(dir, p))
             .filter(|c| c.defaut.is_none())
     };
-    let titres = propre(album.police_titres.as_ref());
+    let titres = propre(match &album.cover {
+        Some(c) => c.police_du_titre(&album),
+        None => album.police_titres.as_ref(),
+    });
     let planche = propre(album.police_planche());
     let legendes = propre(album.police_legendes.as_ref());
     let compteurs = compteurs_avec_titres(
@@ -311,13 +314,13 @@ pub(crate) fn faces_des_objets(
     album: &Album,
 ) -> std::collections::BTreeMap<String, std::borrow::Cow<'static, crate::font::Embarquee>> {
     let mut out = std::collections::BTreeMap::new();
-    let quatrieme = album.cover.iter().filter_map(|c| c.back_police.as_ref());
+    let couverture = album.cover.iter().flat_map(|c| c.polices());
     for p in album
         .spreads
         .iter()
         .flat_map(|s| &s.objets)
         .filter_map(|o| o.police_texte())
-        .chain(quatrieme)
+        .chain(couverture)
     {
         if out.contains_key(&p.fichier) {
             continue;
@@ -929,10 +932,9 @@ pub(crate) fn compteurs_avec_titres<'f>(
         };
     if let Some(cover) = &album.cover {
         signale(0, "titre de couverture", &cover.title, faces.titres);
-        signale(0, "sous-titre de couverture", &cover.subtitle, None);
-        // La quatrième peut avoir sa face (1.2-d), demandée à la même porte
-        // que celle d'un bloc : par un bloc qui la porterait.
-        let porteur = cover.back_police.clone().map(|police| crate::model::Objet {
+        // Le sous-titre et la quatrième peuvent avoir leur face, demandée à la
+        // même porte que celle d'un bloc : par un bloc qui la porterait.
+        let porteur = |police: crate::model::Police| crate::model::Objet {
             x: 0.0,
             y: 0.0,
             w: 0.0,
@@ -946,9 +948,22 @@ pub(crate) fn compteurs_avec_titres<'f>(
             },
             couleur: None,
             police: Some(police),
-        });
-        let propre = porteur.as_ref().and_then(face_objet);
-        signale(0, "quatrième de couverture", &cover.back_text, propre);
+        };
+        for (quoi, texte, police) in [
+            (
+                "sous-titre de couverture",
+                &cover.subtitle,
+                &cover.subtitle_police,
+            ),
+            (
+                "quatrième de couverture",
+                &cover.back_text,
+                &cover.back_police,
+            ),
+        ] {
+            let porteur = police.clone().map(porteur);
+            signale(0, quoi, texte, porteur.as_ref().and_then(face_objet));
+        }
     } else {
         signale(0, "titre de couverture", &album.title, faces.titres);
     }
@@ -1514,6 +1529,23 @@ mod tests {
             "{}",
             c.details[1].info
         );
+        assert!(c.details.iter().all(|d| d.info.contains("sa police")));
+
+        // Une face propre au titre de couverture, et une au sous-titre : elles
+        // seules comptent, la légende de chapitre reste dans celle du livre.
+        let propre = a.police_titres.take();
+        a.cover = Some(crate::model::Cover {
+            title: "Zażółć".into(),
+            subtitle: "Łódź".into(),
+            title_police: propre.clone(),
+            subtitle_police: propre,
+            ..Default::default()
+        });
+        crate::build::write_album_json(&dir, &a).unwrap();
+        let c = audit(&dir).unwrap().compteurs.caractere_absent;
+        assert_eq!(c.count, 2, "{:?}", c.details);
+        assert!(c.details[0].info.starts_with("titre de couverture"));
+        assert!(c.details[1].info.starts_with("sous-titre de couverture"));
         assert!(c.details.iter().all(|d| d.info.contains("sa police")));
         let _ = fs::remove_dir_all(&dir);
     }

@@ -2,10 +2,9 @@
 // que l'iPhone retrouve.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Album, Slot, Spread } from "./album";
+import type { Album, Cover, Slot, Spread } from "./album";
 import {
   CAPTION_SIZE_MM,
-  corpsPremiere,
   MARGE_PLI_MM,
   PHOTO_CAPTION_SIZE_MM,
   PT_MM,
@@ -15,6 +14,7 @@ import {
   TITRE_MAX,
 } from "./album";
 import fixture from "./geometrie.fixture.json";
+import { reduire } from "./premiere";
 import { Dump, setGeometrie } from "./geometrie";
 import { sceneOf } from "./scene";
 import {
@@ -215,9 +215,25 @@ describe("la couverture", () => {
     expect(juger(a, { quoi: "titre" }, "Corse", face).reste).toBe(TITRE_MAX - 5);
     const st: Cible = { quoi: "sousTitre" };
     const court = faireTenir(a, st, LONGUE, face);
-    const mm = corpsPremiere(SUBTITLE_PT_AT_210, trim.w, (c) => face.mesure(court, c));
+    const mm = reduire(SUBTITLE_PT_AT_210 * (trim.w / 210), trim.w, (pt) => face.mesure(court, pt * PT_MM)) * PT_MM;
     expect(mm).toBeLessThan(SUBTITLE_PT_AT_210 * (trim.w / 210) * PT_MM);
     expect(mm).toBeGreaterThanOrEqual(PHOTO_CAPTION_SIZE_MM - 1e-6);
+  });
+  it("mesure un sous-titre à sa taille et dans sa face", () => {
+    const st: Cible = { quoi: "sousTitre" };
+    const vus: (string | undefined)[] = [];
+    const f = {
+      ...face,
+      sousTitre: "Lora",
+      mesure: (s: string, mm: number, famille?: string) => {
+        vus.push(famille);
+        return face.mesure(s, mm);
+      },
+    };
+    const reste = (cover: Cover) => juger(album([garde], { cover }), st, "Été", f).reste!;
+    // Trop grand, il se réduit jusqu'au même plancher : autant de lettres.
+    expect(reste({ title: "a", subtitle_taille_pt: 48 })).toBe(reste({ title: "a" }));
+    expect(new Set(vus)).toEqual(new Set(["Lora"]));
   });
 });
 

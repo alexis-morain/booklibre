@@ -2504,13 +2504,15 @@ fn un_nom_de_police_ne_devient_pas_un_chemin() {
         ("police_titres", "/etc/x.ttf"),
         ("police_titres", "album.json"),
         ("police_legendes", "../objet-x.ttf"),
-        ("back", "../../x.ttf"),
+        ("back_police", "../../x.ttf"),
+        ("title_police", "../../x.ttf"),
+        ("subtitle_police", "/etc/x.ttf"),
         ("objet", "../../x.ttf"),
     ] {
         f.autre_appareil(&id, |e| {
             *e = bon.clone();
-            if champ == "back" {
-                e["album"]["cover"]["back_police"] = police(nom);
+            if ["back_police", "title_police", "subtitle_police"].contains(&champ) {
+                e["album"]["cover"][champ] = police(nom);
             } else if champ == "objet" {
                 e["album"]["spreads"][0]["objets"] = json!([{
                     "x": 20.0, "y": 20.0, "w": 60.0, "h": 20.0, "type": "texte",

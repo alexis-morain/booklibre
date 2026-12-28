@@ -296,7 +296,7 @@ export function alerteDAjout(o: Objet, g: SpreadGeometry): string | null {
 
 type Bouton = { nom: string; signe: ReactNode; vers: Objet | null; pas: Pas };
 
-function Rangee({ nom, valeur, children }: { nom: string; valeur?: string; children: ReactNode }) {
+export function Rangee({ nom, valeur, children }: { nom: string; valeur?: string; children: ReactNode }) {
   return (
     <div className="iphone-reglage" role="group" aria-label={nom}>
       <p>
@@ -448,7 +448,7 @@ const versAxe = (angle: number, l: number) => {
   return { x: Math.cos(a) * l, y: Math.sin(a) * l };
 };
 
-const Signe = ({ d }: { d: string }) => (
+export const Signe = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
     <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" />
   </svg>

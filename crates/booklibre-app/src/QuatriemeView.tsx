@@ -19,10 +19,7 @@ import type { Cover, Slot } from "./album";
 import { PT_MM } from "./album";
 import {
   afficher,
-  faceObjetManque,
-  familleObjet,
   measureMm,
-  oublierFaceObjet,
   pile,
   surLaFace,
   tourDeFace,
@@ -30,18 +27,15 @@ import {
 import { t, type Cle } from "./i18n";
 import {
   BACK_LEADING,
-  TAILLES_OFFERTES,
   TITLE_INSET,
   avecCadre,
-  avecPoliceQuatrieme,
-  avecTailleTexte,
   quatrieme,
   sansPhotoQuatrieme,
   tailleQuatrieme,
 } from "./quatrieme";
-import { PoliceOfferte, policesDeFamille, poserPoliceObjet } from "./bridge";
-import { ListePolices } from "./ListePolices";
-import { faceReguliere, nomLisible } from "./police";
+import type { PoliceOfferte } from "./bridge";
+import { familleDe } from "./premiere";
+import { TexteReglages } from "./TexteCouverture";
 import { CoverPhoto } from "./CoverView";
 
 export function QuatriemePanneau({
@@ -67,11 +61,10 @@ export function QuatriemePanneau({
   /** Le recadrage de la photo, un pas d'annulation. */
   onCadre: (photo: Slot) => void;
 }) {
-  useSyncExternalStore(surLaFace, tourDeFace);
+  useSyncExternalStore(surLaFace, tourDeFace, tourDeFace);
   const [edition, setEdition] = useState(false);
   const annule = useRef(false);
-  const police = cover.back_police;
-  const famille = police && !faceObjetManque(police.fichier) ? familleObjet(police) : undefined;
+  const famille = familleDe(cover.back_police);
   const taille = tailleQuatrieme(cover, trim.w);
   const tailleMm = taille * PT_MM;
   const panneau = { x: 0, y: 0, w: trim.w, h: trim.h };
@@ -195,28 +188,7 @@ export function QuatriemeReglages({
   onCover: (c: Cover) => void;
   onChoisirPhoto: () => void;
 }) {
-  const [liste, setListe] = useState(false);
-  const [filtre, setFiltre] = useState("");
-  const [erreur, setErreur] = useState<string | null>(null);
   const photo = cover.back_photo;
-  const police = cover.back_police;
-  const offerte = police ? polices.find((p) => p.postscript === police.postscript) : undefined;
-  const defaut = tailleQuatrieme({ title: "" }, trimW);
-  const taille = cover.back_taille_pt;
-  const fmt = (pt: number) => String(Math.round(pt * 10) / 10).replace(".", ",");
-
-  const poser = async (p: PoliceOfferte | null) => {
-    if (!p) return;
-    try {
-      const posee = await poserPoliceObjet(p.rang);
-      if (faceObjetManque(posee.fichier)) oublierFaceObjet(posee.fichier);
-      setListe(false);
-      if (police?.fichier === posee.fichier) return;
-      onCover(avecPoliceQuatrieme(cover, posee));
-    } catch (e) {
-      setErreur(String(e));
-    }
-  };
 
   const bascule = <V extends string>(
     libelle: string,
@@ -268,69 +240,14 @@ export function QuatriemeReglages({
           )}
         </>
       )}
-      <button
-        type="button"
-        className="link"
-        aria-expanded={liste}
-        onClick={() => {
-          if (!liste) onPolices();
-          setListe(!liste);
-        }}
-      >
-        {t("couverture.q.police")} : {police ? (offerte?.famille ?? nomLisible(police)) : t("couverture.q.police.livre")}
-      </button>
-      <label className="cover-q-groupe">
-        <span className="cover-q-libelle">{t("couverture.q.texte.taille")}</span>
-        <select
-          value={taille === undefined ? "" : String(taille)}
-          onChange={(e) =>
-            onCover(avecTailleTexte(cover, e.target.value === "" ? null : Number(e.target.value)))
-          }
-        >
-          <option value="">{t("couverture.q.texte.taille.format", { pt: fmt(defaut) })}</option>
-          {TAILLES_OFFERTES.map((pt) => (
-            <option key={pt} value={String(pt)}>
-              {t("couverture.q.texte.taille.pt", { pt: fmt(pt) })}
-            </option>
-          ))}
-          {taille !== undefined && !TAILLES_OFFERTES.includes(taille) && (
-            <option value={String(taille)}>{t("couverture.q.texte.taille.pt", { pt: fmt(taille) })}</option>
-          )}
-        </select>
-      </label>
-      {police && faceObjetManque(police.fichier) && (
-        <p className="cover-q-alerte">{t("couverture.q.police.manque")}</p>
-      )}
-      {erreur && <p className="cover-q-alerte">{erreur}</p>}
-      {liste && (
-        <div className="cover-q-polices">
-          <ListePolices
-            polices={polices}
-            projet={{
-              libelle: t("couverture.q.police.livre"),
-              note: t("couverture.q.police.livre.note"),
-              choisi: !police,
-              onChoisir: () => {
-                setListe(false);
-                if (police) onCover(avecPoliceQuatrieme(cover, null));
-              },
-            }}
-            estChoisie={(p, genre) =>
-              !!police &&
-              (genre === "voix" ? p.famille === offerte?.famille : p.postscript === police.postscript)
-            }
-            onVoix={(p) =>
-              void policesDeFamille(p.famille).then(
-                (faces) => poser(faceReguliere(faces)),
-                (e) => setErreur(String(e)),
-              )
-            }
-            onFace={(p) => void poser(p)}
-            filtre={filtre}
-            onFiltre={setFiltre}
-          />
-        </div>
-      )}
+      <TexteReglages
+        quoi="quatrieme"
+        cover={cover}
+        trimW={trimW}
+        polices={polices}
+        onPolices={onPolices}
+        onCover={onCover}
+      />
     </div>
   );
 }

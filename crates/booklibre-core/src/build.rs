@@ -1895,12 +1895,12 @@ pub fn elaguer_polices_objet(dir: &Path, album: &model::Album) -> usize {
         .iter()
         .flat_map(|s| &s.objets)
         .filter_map(|o| o.police.as_ref().map(|p| p.fichier.as_str()))
-        // La quatrième peut porter une face de la même grammaire (1.2-d).
+        // Les textes de la couverture portent des faces de la même grammaire.
         .chain(
             album
                 .cover
                 .iter()
-                .filter_map(|c| c.back_police.as_ref())
+                .flat_map(model::Cover::polices)
                 .map(|p| p.fichier.as_str()),
         )
         // Et la face des titres (T-s1), de la même grammaire.
@@ -4666,6 +4666,19 @@ mod tests {
             dir.join(crate::font::POLICE_TTF).exists(),
             "le livre n'est jamais touché"
         );
+        // Le titre et le sous-titre de la première de même.
+        for nom in ["objet-CouvTitre.ttf", "objet-CouvSousTitre.ttf"] {
+            fs::write(dir.join(nom), b"x").unwrap();
+        }
+        let quatrieme = album.cover.clone();
+        album.cover = Some(model::Cover {
+            title_police: Some(police_d_objet("objet-CouvTitre.ttf")),
+            subtitle_police: Some(police_d_objet("objet-CouvSousTitre.ttf")),
+            ..quatrieme.clone().unwrap()
+        });
+        assert_eq!(elaguer_polices_objet(&dir, &album), 0, "les trois restent");
+        album.cover = quatrieme;
+        assert_eq!(elaguer_polices_objet(&dir, &album), 2, "les deux partent");
         // Et la face des titres (T-s1), de la même grammaire : celui qui la
         // nomme la garde, quand plus personne d'autre ne nomme rien.
         fs::write(dir.join("objet-Titres.ttf"), b"x").unwrap();

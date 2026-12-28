@@ -594,12 +594,25 @@ fn cover_title<'a>(album: &'a Album, cover: &'a Cover) -> &'a str {
     }
 }
 
-/// Le corps d'une ligne de la première sur une page de `trim_w` de large :
-/// `pt_at_210` à l'échelle du format quand elle tient entre les deux retraits,
-/// réduit à cette place sinon. Jamais coupée ni repliée, comme le titre de
-/// garde ; `album.ts::corpsPremiere` est le miroir.
-pub fn corps_premiere(pt_at_210: f64, trim_w: f64, mesure: impl Fn(f64) -> f64) -> f64 {
-    let pt = pt_at_210 * (trim_w / 210.0);
+/// Les bornes des tailles de la première, en points d'impression : celles
+/// d'`album.json`, réparable à la main, et celles que l'interface offre.
+pub const TITLE_TAILLE_MIN_PT: f64 = 10.0;
+pub const TITLE_TAILLE_MAX_PT: f64 = 120.0;
+pub const SUBTITLE_TAILLE_MIN_PT: f64 = 6.0;
+pub const SUBTITLE_TAILLE_MAX_PT: f64 = 60.0;
+
+/// L'écart entre la ligne de base du titre et celle du sous-titre, en
+/// multiples de la taille nominale du titre : celui de toute couverture dont
+/// aucune taille n'est réglée.
+const TITLE_LEADING: f64 = 1.25;
+/// Ce qu'une ligne descend sous sa ligne de base, dans la plus basse de nos
+/// faces : ce dont la ligne du bas remonte quand elle grossit.
+const JAMBAGE: f64 = 0.3;
+
+/// Une ligne qui tient entre les deux retraits garde son corps, une ligne trop
+/// large est réduite à cette place. Jamais coupée ni repliée, comme le titre de
+/// garde.
+fn reduire(pt: f64, trim_w: f64, mesure: impl Fn(f64) -> f64) -> f64 {
     let (large, place) = (mesure(pt), trim_w * (1.0 - 2.0 * TITLE_INSET));
     if large <= place {
         pt
@@ -608,8 +621,105 @@ pub fn corps_premiere(pt_at_210: f64, trim_w: f64, mesure: impl Fn(f64) -> f64) 
     }
 }
 
+/// Le corps d'une ligne de la première sur une page de `trim_w` de large :
+/// `pt_at_210` à l'échelle du format, [`reduire`] si elle déborde ;
+/// `album.ts::corpsPremiere` est le miroir.
+pub fn corps_premiere(pt_at_210: f64, trim_w: f64, mesure: impl Fn(f64) -> f64) -> f64 {
+    reduire(pt_at_210 * (trim_w / 210.0), trim_w, mesure)
+}
+
+/// La taille lue, dans ses bornes ; `None` quand elle n'est pas réglée.
+fn taille_reglee(lue: Option<f64>, min: f64, max: f64) -> Option<f64> {
+    lue.filter(|t| t.is_finite()).map(|t| t.clamp(min, max))
+}
+
+/// Les deux lignes de la première : leur corps **imprimé**, réduction faite, et
+/// leur ligne de base, dans le repère du panneau reçu.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Premiere {
+    pub titre_pt: f64,
+    pub titre_y: f64,
+    pub sous_titre_pt: f64,
+    pub sous_titre_y: f64,
+}
+
+/// La mise en place de la première. **La seule** : le PDF la dessine, le dump
+/// la porte, et `premiere.ts::premiere` en est le port.
+///
+/// Sans taille réglée, c'est, expression pour expression, celle de toujours.
+/// Avec une taille, l'écart entre les deux lignes suit les deux corps imprimés,
+/// en partant de l'écart d'avant : un grand titre ne descend pas sur le
+/// sous-titre, un grand sous-titre ne monte pas dans le titre. Et la ligne du
+/// bas remonte de ce que ses jambages gagnent, pour ne pas s'approcher de la
+/// coupe.
+pub fn premiere(
+    panneau: &Rect,
+    cover: &Cover,
+    mesure_titre: impl Fn(f64) -> f64,
+    mesure_sous_titre: impl Fn(f64) -> f64,
+) -> Premiere {
+    let scale = panneau.w / 210.0;
+    let (titre_nominal, sous_nominal) = (TITLE_PT_AT_210 * scale, SUBTITLE_PT_AT_210 * scale);
+    let titre_regle = taille_reglee(
+        cover.title_taille_pt,
+        TITLE_TAILLE_MIN_PT,
+        TITLE_TAILLE_MAX_PT,
+    );
+    let sous_regle = taille_reglee(
+        cover.subtitle_taille_pt,
+        SUBTITLE_TAILLE_MIN_PT,
+        SUBTITLE_TAILLE_MAX_PT,
+    );
+    let titre_pt = reduire(
+        titre_regle.unwrap_or(titre_nominal),
+        panneau.w,
+        mesure_titre,
+    );
+    let sous_titre_pt = reduire(
+        sous_regle.unwrap_or(sous_nominal),
+        panneau.w,
+        mesure_sous_titre,
+    );
+
+    let y = panneau.y + panneau.h * TITLE_INSET;
+    let seul = cover.subtitle.is_empty();
+    if titre_regle.is_none() && sous_regle.is_none() {
+        let titre_y = if seul {
+            y
+        } else {
+            y + titre_nominal * PT_TO_MM * TITLE_LEADING
+        };
+        return Premiere {
+            titre_pt,
+            titre_y,
+            sous_titre_pt,
+            sous_titre_y: y,
+        };
+    }
+    let (bas, nominal) = if seul {
+        (titre_pt, titre_nominal)
+    } else {
+        (sous_titre_pt, sous_nominal)
+    };
+    let y = y + (bas - nominal).max(0.0) * PT_TO_MM * JAMBAGE;
+    // La part du sous-titre est son propre interligne, celle du titre le reste
+    // de l'écart nominal : aux tailles du format, les deux font 1,25 titre.
+    let part_titre = TITLE_LEADING * (1.0 - SUBTITLE_PT_AT_210 / TITLE_PT_AT_210);
+    let titre_y = if seul {
+        y
+    } else {
+        y + (titre_pt * part_titre + sous_titre_pt * TITLE_LEADING) * PT_TO_MM
+    };
+    Premiere {
+        titre_pt,
+        titre_y,
+        sous_titre_pt,
+        sous_titre_y: y,
+    }
+}
+
 /// Front: title block, bottom left, inside the trim by the same share the
-/// editor shows. Baselines stack upward from the subtitle.
+/// editor shows, as [`premiere`] lays it out.
 fn draw_front(
     content: &mut String,
     ecrivain: &mut pdf::Ecrivain,
@@ -618,45 +728,40 @@ fn draw_front(
     cover: &Cover,
     encre: [f64; 3],
 ) {
-    let scale = album.trim_mm.w / 210.0;
-    let title_pt = TITLE_PT_AT_210 * scale;
-    let subtitle_pt = corps_premiere(SUBTITLE_PT_AT_210, g.front.w, |pt| {
-        ecrivain.largeur_mm(&cover.subtitle, pt)
-    });
     let over_photo = cover.photo.is_some();
-
     let x = g.front.x + g.front.w * TITLE_INSET;
-    let y = g.front.y + g.front.h * TITLE_INSET;
     let title = cover_title(album, cover);
-    let (subtitle_y, title_y) = if cover.subtitle.is_empty() {
-        (y, y)
-    } else {
-        (y, y + title_pt * PT_TO_MM * 1.25)
+    // Absente, `ressource` rend la face du livre sans rien lire. Résolue
+    // seulement si le texte s'imprime, pour qu'une face inutilisée n'entre pas
+    // dans le fichier.
+    let mut face_de = |texte: &str, police: Option<&crate::model::Police>| {
+        if texte.is_empty() {
+            1
+        } else {
+            ecrivain.ressource(police)
+        }
     };
+    let face_sous_titre = face_de(&cover.subtitle, cover.subtitle_police.as_ref());
+    let face = face_de(title, cover.police_du_titre(album));
+    let p = premiere(
+        &g.front,
+        cover,
+        |pt| ecrivain.largeur_mm_dans(face, title, pt),
+        |pt| ecrivain.largeur_mm_dans(face_sous_titre, &cover.subtitle, pt),
+    );
     plate(
         content,
         ecrivain,
-        1,
+        face_sous_titre,
         x,
-        subtitle_y,
-        subtitle_pt,
+        p.sous_titre_y,
+        p.sous_titre_pt,
         over_photo,
         encre,
         &cover.subtitle,
     );
-    // La face des titres (T-s1) : absente, `ressource` rend la face du livre
-    // sans rien lire. Résolue seulement si un titre s'imprime, pour qu'une face
-    // inutilisée n'entre pas dans le fichier.
-    let face = if title.is_empty() {
-        1
-    } else {
-        ecrivain.ressource(album.police_titres.as_ref())
-    };
-    let title_pt = corps_premiere(TITLE_PT_AT_210, g.front.w, |pt| {
-        ecrivain.largeur_mm_dans(face, title, pt)
-    });
     plate(
-        content, ecrivain, face, x, title_y, title_pt, over_photo, encre, title,
+        content, ecrivain, face, x, p.titre_y, p.titre_pt, over_photo, encre, title,
     );
 }
 
@@ -678,7 +783,7 @@ fn draw_spine(
             let face = if title.is_empty() {
                 1
             } else {
-                ecrivain.ressource(album.police_titres.as_ref())
+                ecrivain.ressource(cover.police_du_titre(album))
             };
             let width = ecrivain.largeur_mm_dans(face, title, size);
 
@@ -705,10 +810,8 @@ pub const ENCRE_BAS: f64 = 0.25;
 /// its bounds, or the format's own when it was given none — which is the
 /// size every quatrième printed at before the field existed.
 pub fn taille_quatrieme(cover: &Cover, trim_w: f64) -> f64 {
-    match cover.back_taille_pt.filter(|t| t.is_finite()) {
-        Some(t) => t.clamp(BACK_TAILLE_MIN_PT, BACK_TAILLE_MAX_PT),
-        None => BACK_TEXT_PT_AT_210 * (trim_w / 210.0),
-    }
+    taille_reglee(cover.back_taille_pt, BACK_TAILLE_MIN_PT, BACK_TAILLE_MAX_PT)
+        .unwrap_or(BACK_TEXT_PT_AT_210 * (trim_w / 210.0))
 }
 
 /// The square frame of the back photograph, in the panel's frame.
@@ -1379,6 +1482,21 @@ mod tests {
             sans.matches("/F1 ").count() - 2,
             "{avec}"
         );
+        // La couverture a sa face à elle : le titre et le dos la prennent, le
+        // sous-titre aussi quand c'est la sienne.
+        let police = album.police_titres.take();
+        let mut propre = cover.clone();
+        propre.title_police = police.clone();
+        let rendre = |cover: &Cover| {
+            let mut content = String::new();
+            let mut e = pdf::Ecrivain::depuis(font::face_projet(), Some(&dir));
+            draw_text(&mut content, &mut e, &g, &album, cover, pdf::TEXT_INK);
+            content
+        };
+        assert_eq!(rendre(&propre), avec, "la même encre par l'autre clé");
+        propre.title_police = None;
+        propre.subtitle_police = police;
+        assert_eq!(rendre(&propre).matches("/F2 ").count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1435,6 +1553,111 @@ mod tests {
             }
         }
         assert!(fautes.is_empty(), "{}", fautes.join("\n"));
+    }
+
+    /// **Une taille réglée** : bornée, en points imprimés, réduite plutôt que
+    /// coupée. Dans tous les formats, aux bornes comme au milieu, le titre et le
+    /// sous-titre ne se touchent pas, le bloc reste dans la page et hors de la
+    /// marge de l'imprimeur.
+    #[test]
+    fn une_taille_reglee_ne_fait_rien_se_toucher() {
+        let e = pdf::Ecrivain::depuis(font::face_projet(), None);
+        let tailles = [
+            None,
+            Some(1.0),
+            Some(18.0),
+            Some(48.0),
+            Some(90.0),
+            Some(400.0),
+        ];
+        // L'accent d'une capitale, plus haut que `ENCRE_HAUT`.
+        let (haut, bas) = (0.95, JAMBAGE);
+        for (nom, w, h, _) in crate::format::FORMATS {
+            let mut album = album_de(12);
+            album.trim_mm = Size { w: *w, h: *h };
+            let profil = PrinterProfile::par_id("peecho").unwrap();
+            let g = page_geometry(&album, profil, Face::Premiere);
+            let place = g.front.w * (1.0 - 2.0 * TITLE_INSET);
+            for t in tailles {
+                for s in tailles {
+                    for sous_titre in ["", "Été"] {
+                        let c = Cover {
+                            title: "Façade".into(),
+                            subtitle: sous_titre.into(),
+                            title_taille_pt: t,
+                            subtitle_taille_pt: s,
+                            ..Default::default()
+                        };
+                        let lt = |pt: f64| e.largeur_mm(&c.title, pt);
+                        let ls = |pt: f64| e.largeur_mm(&c.subtitle, pt);
+                        let p = premiere(&g.front, &c, lt, ls);
+                        let cas = format!("{nom} {t:?} {s:?} « {sous_titre} » {p:?}");
+                        assert!(lt(p.titre_pt) <= place + 1e-6, "{cas}");
+                        assert!(ls(p.sous_titre_pt) <= place + 1e-6, "{cas}");
+                        if let Some(t) = t {
+                            let voulu = t.clamp(TITLE_TAILLE_MIN_PT, TITLE_TAILLE_MAX_PT);
+                            assert!(p.titre_pt <= voulu, "{cas}");
+                            assert!(p.titre_pt == voulu || lt(voulu) > place, "{cas}");
+                        }
+                        let mut plus_bas = p.titre_y - p.titre_pt * PT_TO_MM * bas;
+                        if !sous_titre.is_empty() {
+                            let sommet = p.sous_titre_y + p.sous_titre_pt * PT_TO_MM * haut;
+                            assert!(plus_bas > sommet, "{cas}");
+                            plus_bas = p.sous_titre_y - p.sous_titre_pt * PT_TO_MM * bas;
+                        }
+                        assert!(plus_bas > g.front.y + g.safe, "{cas}");
+                        let sommet = p.titre_y + p.titre_pt * PT_TO_MM * haut;
+                        assert!(sommet < g.front.y + g.front.h - g.safe, "{cas}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Les tailles du format, réglées à la main, rendent la mise en place du
+    /// format : bouger d'un cran ne fait pas sauter le bloc.
+    #[test]
+    fn les_tailles_du_format_reglees_ne_bougent_rien() {
+        let panneau = Rect {
+            x: 3.0,
+            y: 3.0,
+            w: 297.0,
+            h: 210.0,
+        };
+        let sans = Cover {
+            title: "Corse".into(),
+            subtitle: "Été".into(),
+            ..Default::default()
+        };
+        let avec = Cover {
+            title_taille_pt: Some(TITLE_PT_AT_210 * 297.0 / 210.0),
+            subtitle_taille_pt: Some(SUBTITLE_PT_AT_210 * 297.0 / 210.0),
+            ..sans.clone()
+        };
+        let m = |c: &Cover| premiere(&panneau, c, |_| 10.0, |_| 10.0);
+        let (a, b) = (m(&sans), m(&avec));
+        assert!((a.titre_y - b.titre_y).abs() < 1e-9, "{a:?} {b:?}");
+        assert!((a.titre_pt - b.titre_pt).abs() < 1e-9);
+        assert_eq!(a.sous_titre_y, b.sous_titre_y);
+    }
+
+    /// Les quatre clés ne s'écrivent que réglées, et se relisent.
+    #[test]
+    fn les_cles_de_la_premiere_sont_additives() {
+        let nue = serde_json::to_value(Cover::default()).unwrap();
+        assert_eq!(nue, serde_json::json!({"title": ""}));
+        let p = serde_json::json!({"fichier": "objet-X.ttf", "postscript": "X", "nom": "X"});
+        for (cle, valeur) in [
+            ("title_police", p.clone()),
+            ("title_taille_pt", serde_json::json!(48.0)),
+            ("subtitle_police", p),
+            ("subtitle_taille_pt", serde_json::json!(20.0)),
+        ] {
+            let v = serde_json::json!({"title": "", cle: valeur});
+            let c: Cover = serde_json::from_value(v.clone()).unwrap();
+            assert!(!c.est_vide(), "{cle}");
+            assert_eq!(serde_json::to_value(&c).unwrap(), v);
+        }
     }
 
     /// The quatrième's wrap, through the one [`crate::scene::replier`].

@@ -12,9 +12,10 @@ import {
 } from "./album";
 import type { Printer } from "./bridge";
 import { ApercuPremiere, ApercuQuatrieme } from "./CouvertureApercu";
-import { langue, t } from "./i18n";
+import { langue, t, type Cle } from "./i18n";
 import { alerteDeCouverture, phraseDAlerte, useReleve } from "./photos";
 import { LigneAction } from "./LigneAction";
+import type { avecCadre } from "./quatrieme";
 import type { Outil } from "./retouche";
 import { couvertureDe, type Face } from "./textes";
 import { LazyThumb } from "./TriView";
@@ -25,6 +26,7 @@ export function CouvertureCorps({
   face,
   onOutil,
   onRetirerPhoto,
+  onPlacePhoto,
 }: {
   album: Album;
   profil: Printer | null;
@@ -32,6 +34,8 @@ export function CouvertureCorps({
   onOutil: (o: Outil) => void;
   /** Retirer la photo de la quatrième. */
   onRetirerPhoto: () => void;
+  /** Sa taille ou sa position, un pas d'annulation. */
+  onPlacePhoto: (place: Parameters<typeof avecCadre>[1]) => void;
 }) {
   const cover = couvertureDe(album);
   const releve = useReleve();
@@ -121,6 +125,56 @@ export function CouvertureCorps({
           {cover.back_photo ? null : t("retouche.ligne.aucune")}
         </LigneAction>
       </dl>
+      {cover.back_photo && (
+        <>
+          <Choix
+            nom="couverture.q.taille"
+            valeurs={["petite", "moyenne", "grande"]}
+            courante={cover.back_photo.taille ?? "moyenne"}
+            onChoisir={(taille) => onPlacePhoto({ taille })}
+          />
+          <Choix
+            nom="couverture.q.position"
+            valeurs={["haut", "centre", "bas"]}
+            courante={cover.back_photo.position ?? "haut"}
+            onChoisir={(position) => onPlacePhoto({ position })}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+/** Un choix parmi trois, dans les mots de l'ordinateur. */
+function Choix<V extends string>({
+  nom,
+  valeurs,
+  courante,
+  onChoisir,
+}: {
+  nom: "couverture.q.taille" | "couverture.q.position";
+  valeurs: readonly V[];
+  courante: V;
+  onChoisir: (v: V) => void;
+}) {
+  return (
+    <>
+      <h3 id={nom} className="iphone-couv-choix">
+        {t(nom)}
+      </h3>
+      <div className="iphone-langues iphone-tailles" role="radiogroup" aria-labelledby={nom}>
+        {valeurs.map((v) => (
+          <button
+            key={v}
+            role="radio"
+            aria-checked={v === courante}
+            className="iphone-langue"
+            onClick={() => v !== courante && onChoisir(v)}
+          >
+            {t(`${nom}.${v}` as Cle)}
+          </button>
+        ))}
+      </div>
     </>
   );
 }

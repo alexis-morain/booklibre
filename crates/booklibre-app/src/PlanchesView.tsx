@@ -23,7 +23,9 @@
 import { couleurValide, encreSurFond } from "./couleur";
 import { useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
-import { Album, Spread, spreadGeometry, slotsFor } from "./album";
+import { Album, PT_MM, Spread, spreadGeometry, slotsFor } from "./album";
+import { pile } from "./font";
+import { usePremiere } from "./premiere";
 import { largeurCollee } from "./scene";
 import { Alerte, badgesDe, useReleve } from "./photos";
 import { legendeQualite, motDeLigne } from "./qualite";
@@ -570,6 +572,7 @@ function CoverCell({
  *  zéro de la table lumineuse, et le livre d'Envoi. */
 export function MiniCouverture({ album }: { album: Album }) {
   const cover = album.cover ?? { title: album.title };
+  const { familles, pose } = usePremiere(album);
   // Le fond de la couverture (A4) se voit là où la photo ne couvre pas, et
   // le titre posé dessus prend l'encre que `cover.rs` lui donnera.
   const fond = cover.fond && couleurValide(cover.fond) ? cover.fond : undefined;
@@ -581,7 +584,14 @@ export function MiniCouverture({ album }: { album: Album }) {
       {cover.photo && <MiniImg slot={cover.photo} />}
       <span
         className="mini-cover-title"
-        style={fond && !cover.photo ? { color: encreSurFond(fond) } : undefined}
+        style={
+          {
+            // Le corps du livre, tant qu'il se lit en si petit (`styles.css`).
+            "--corps-titre": `${(100 * pose.titrePt * PT_MM) / album.trim_mm.w}cqw`,
+            fontFamily: pile(familles.titre),
+            color: fond && !cover.photo ? encreSurFond(fond) : undefined,
+          } as React.CSSProperties
+        }
       >
         {cover.title || album.title}
       </span>

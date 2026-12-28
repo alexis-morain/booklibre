@@ -77,8 +77,10 @@ import {
   couperAuMilieu,
   couvertureChangee,
   endroitValide,
+  outilDeStyle,
   permuterEntre,
   plancheChangee,
+  styleDe,
   surLaCouverture,
   type Endroit,
   type Outil,
@@ -89,6 +91,7 @@ import { SceneCanvas } from "./SceneCanvas";
 import { chapitrePossible, cibleDe, couvertureDe, ecrireTexte, legendePossible, panneauDe } from "./textes";
 import { TexteLibreView } from "./TexteLibreView";
 import { StyleLegendes } from "./StyleLegendes";
+import { StyleTexteCouverture } from "./TexteCouverture";
 import { ApercuLegende, faceDe, TexteView } from "./TexteView";
 import { useVignette } from "./useVignette";
 
@@ -173,7 +176,8 @@ export function RetoucheView({
     outil === "police" ||
     outil === "styleLegendes" ||
     outil === "photoPremiere" ||
-    outil === "photoQuatrieme";
+    outil === "photoQuatrieme" ||
+    styleDe(outil) !== undefined;
   // VoiceOver tait une zone née remplie : elle est montée avant, au-dessus de
   // l'écran et du recadrage, et ne reçoit la phrase qu'ensuite, une seule fois.
   const [annonce, setAnnonce] = useState<(Bandeau & { dedans: boolean }) | null>(null);
@@ -231,7 +235,7 @@ export function RetoucheView({
     if (!r || r.avant === album) return;
     retour.current = null;
     if (couvertureChangee(r.avant, album)) {
-      onEndroit({ planche: 0, cell: null, outil: "couverture" });
+      onEndroit({ planche: 0, cell: null, outil: styleDe(outil) ? outil : "couverture" });
       return;
     }
     const vers = plancheChangee(r.avant, album) ?? planche;
@@ -343,6 +347,7 @@ export function RetoucheView({
   const cible = cibleDe(e);
   // D'où l'on vient, où l'on retourne : la couverture, ou la planche.
   const couverte = surLaCouverture(outil);
+  const stylee = styleDe(outil);
   const revenir: Partial<Endroit> = { outil: couverte ? "couverture" : null };
   if (cible) {
     return (
@@ -361,7 +366,9 @@ export function RetoucheView({
                   setDOu(outil);
                   aller({ outil: "styleLegendes" });
                 }
-              : undefined
+              : cible.quoi === "titre" || cible.quoi === "sousTitre" || cible.quoi === "quatrieme"
+                ? () => aller({ outil: outilDeStyle(cible.quoi) })
+                : undefined
           }
           onEcrire={(texte) => {
             const edit = (a: Album) => ecrireTexte(a, cible, texte);
@@ -619,6 +626,13 @@ export function RetoucheView({
                   revenir,
                 )
               }
+              onPlacePhoto={(place) =>
+                faire(
+                  "placeQuatrieme",
+                  (a) => setCover(a, avecCadre(couvertureDe(a), place)),
+                  revenir,
+                )
+              }
             />
             <nav className="iphone-voisines" aria-label={t("iphone.planches")}>
               <button onClick={() => onEndroit({ planche: 0, cell: null, outil: null })}>
@@ -839,6 +853,27 @@ export function RetoucheView({
             tactile
             onTaille={(taille) => styler({ taille })}
             onPolice={(police) => styler({ police })}
+          />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
+
+      {stylee && (
+        <Feuille
+          key={outil}
+          titre={t(`texte.${stylee}`)}
+          // Le champ revient, avec la phrase laissée en route.
+          onFermer={() => ouvrir(stylee)}
+        >
+          <StyleTexteCouverture
+            album={album}
+            cle={cle}
+            quoi={stylee}
+            profil={profil}
+            onCover={(edit) =>
+              faire("styleCouverture", (a) => setCover(a, edit(couvertureDe(a))), {})
+            }
           />
           {zone(true)}
           {leBandeau}

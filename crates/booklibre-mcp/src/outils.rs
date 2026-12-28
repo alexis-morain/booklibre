@@ -257,6 +257,12 @@ pub fn read_album(racines: &Racines, album: &str) -> R {
         "cover": a.cover.as_ref().map(|c| json!({
             "title": c.title, "subtitle": c.subtitle, "back_text": c.back_text,
             "photo": c.photo.as_ref().map(|p| &p.src), "background": c.fond,
+            "title_font": c.title_police.as_ref().map(|p| &p.nom),
+            "title_font_size_pt": c.title_taille_pt,
+            "subtitle_font": c.subtitle_police.as_ref().map(|p| &p.nom),
+            "subtitle_font_size_pt": c.subtitle_taille_pt,
+            "back_font": c.back_police.as_ref().map(|p| &p.nom),
+            "back_font_size_pt": c.back_taille_pt,
         })),
         "half_title": edition::has_garde(&a),
         "colophon": edition::has_colophon(&a),

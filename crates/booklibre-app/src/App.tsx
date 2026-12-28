@@ -746,8 +746,12 @@ export default function App() {
   const fichiersObjet = (album?.spreads ?? [])
     .flatMap((s) => s.objets ?? [])
     .flatMap((o) => (o.type === "texte" && o.police ? [o.police.fichier] : []))
-    // La quatrième peut porter la sienne (1.2-d), de la même grammaire.
-    .concat(album?.cover?.back_police ? [album.cover.back_police.fichier] : [])
+    // Les textes de la couverture portent la leur, de la même grammaire.
+    .concat(
+      [album?.cover?.title_police, album?.cover?.subtitle_police, album?.cover?.back_police].flatMap(
+        (p) => (p ? [p.fichier] : []),
+      ),
+    )
     // La face des titres (T-s2) : un fichier `objet-*` comme celui d'un bloc.
     .concat(album?.police_titres ? [album.police_titres.fichier] : [])
     .concat(album?.police_legendes ? [album.police_legendes.fichier] : []);

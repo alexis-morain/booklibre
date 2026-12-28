@@ -526,10 +526,16 @@ fn cover_diff(origine: Option<&Cover>, actuel: Option<&Cover>) -> Vec<&'static s
         (Some(_), None) => vec!["couverture retirée"],
         (Some(a), Some(b)) => {
             let mut out = Vec::new();
-            if a.title != b.title {
+            if a.title != b.title
+                || a.title_police != b.title_police
+                || a.title_taille_pt != b.title_taille_pt
+            {
                 out.push("titre");
             }
-            if a.subtitle != b.subtitle {
+            if a.subtitle != b.subtitle
+                || a.subtitle_police != b.subtitle_police
+                || a.subtitle_taille_pt != b.subtitle_taille_pt
+            {
                 out.push("sous-titre");
             }
             let photo_moved = match (&a.photo, &b.photo) {

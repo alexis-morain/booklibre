@@ -5,7 +5,7 @@
 // Ce qu'il montre vient du moteur : le format de la page, le dos de la fiche
 // (`fiche.dos_mm`) à la même échelle, le fond de la couverture et l'encre que
 // `cover.rs` posera dessus (`couleur.ts::encreSurFond`). L'avant est la
-// vignette de couverture, le dos et l'arrière l'aplat du fond, la tranche, le
+// première aux cotes du PDF, le dos et l'arrière l'aplat du fond, la tranche, le
 // dessus et le dessous le bloc de pages.
 //
 // Il tourne au glisser (souris et trackpad, glisser ou balayage horizontal à
@@ -23,7 +23,7 @@ import { Album, SPINE_TEXT_MIN_MM } from "./album";
 import { couleurValide, encreSurFond } from "./couleur";
 import { formatEnCm } from "./envoi";
 import { nomDuFond } from "./fond";
-import { afficher } from "./font";
+import { afficher, measureMm, pile } from "./font";
 import { t } from "./i18n";
 import {
   ANGLE_REPOS,
@@ -33,8 +33,8 @@ import {
   repos,
   vueSuivante,
 } from "./volume";
-import { MiniCouverture } from "./PlanchesView";
-import { useStylePremiere } from "./premiere";
+import { ApercuPremiere } from "./CouvertureApercu";
+import { familleDe, usePremiere } from "./premiere";
 
 /** Degrés par pixel de glisser. */
 const SENSIBILITE = 0.6;
@@ -58,8 +58,7 @@ export function Livre3D({
   /** Les pages de l'intérieur, null tant que la fiche n'est pas rendue. */
   pages: number | null;
   hauteurPx: number;
-  /** Ce que porte l'avant ; la vignette de couverture quand rien n'est
-   *  donné. */
+  /** Ce que porte l'avant ; la première dessinée quand rien n'est donné. */
   avant?: React.ReactNode;
   /** Vrai : le livre se met de face, angle et inclinaison à zéro. Faux : il
    *  revient au trois-quarts. Absent : il est seul maître de sa pose. */
@@ -74,7 +73,7 @@ export function Livre3D({
   const encre = encreSurFond(fond);
   const aplat = fond ?? "var(--livre-papier)";
   const titre = afficher(cover.title || album.title);
-  const corps = useStylePremiere(album, titre).titre;
+  const { familles } = usePremiere(album);
 
   const [angle, setAngle] = useState(deFace ? 0 : ANGLE_REPOS);
   const [incl, setIncl] = useState(deFace ? 0 : INCLINAISON_REPOS);
@@ -206,15 +205,18 @@ export function Livre3D({
             width: w,
             height: h,
             transform: `translateZ(${e / 2}px)`,
-            "--corps-titre": corps.fontSize,
-            "--face-titre": corps.fontFamily,
-          } as React.CSSProperties,
-          avant ?? <MiniCouverture album={album} />,
+          },
+          avant ?? (
+            <ApercuPremiere
+              album={album}
+              face={{ mesure: measureMm, titres: familles.titre, sousTitre: familles.sousTitre }}
+            />
+          ),
         )}
         {face(
           "arriere",
           { width: w, height: h, transform: `rotateY(180deg) translateZ(${e / 2}px)`, background: aplat, color: encre },
-          cover.back_text ? <p className="livre3d-quatrieme">{afficher(cover.back_text)}</p> : null,
+          cover.back_text ? <p className="livre3d-quatrieme" style={{ fontFamily: pile(familleDe(cover.back_police)) }}>{afficher(cover.back_text)}</p> : null,
         )}
         {face(
           "dos",
@@ -227,7 +229,10 @@ export function Livre3D({
             color: encre,
           },
           dosMm !== null && dosMm >= SPINE_TEXT_MIN_MM ? (
-            <span className="livre3d-titre-dos" style={{ fontSize: Math.min(12, e * 0.55) }}>
+            <span
+              className="livre3d-titre-dos"
+              style={{ fontSize: Math.min(12, e * 0.55), fontFamily: pile(familles.titre) }}
+            >
               {titre}
             </span>
           ) : null,

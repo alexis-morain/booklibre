@@ -1174,8 +1174,9 @@ fn police_absents(album: Album, state: State<'_, AppState>) -> Result<Vec<String
     let mut textes: Vec<(&str, Option<&booklibre_core::model::Police>)> =
         vec![(album.title.as_str(), None)];
     if let Some(c) = &album.cover {
-        textes.extend([c.title.as_str(), c.subtitle.as_str()].map(|t| (t, None)));
-        // La quatrième dans sa face, quand elle en a une (1.2-d).
+        // Chaque texte dans sa face, quand il en a une.
+        textes.push((c.title.as_str(), c.police_du_titre(&album)));
+        textes.push((c.subtitle.as_str(), c.subtitle_police.as_ref()));
         textes.push((c.back_text.as_str(), c.back_police.as_ref()));
     }
     for s in &album.spreads {
