@@ -8,12 +8,14 @@
 // here either, and a provisional formula says so where it shows. Same
 // arithmetic as `cover.rs`, and the parity check compares the two.
 
-import { useEffect, useRef, useState } from "react";
-import { afficher } from "./font";
-import { useStylePremiere } from "./premiere";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { afficher, pile } from "./font";
+import { usePremiere } from "./premiere";
+import { TexteReglages } from "./TexteCouverture";
 import {
   Album,
   Cover,
+  PT_MM,
   Slot,
   SPINE_TEXT_MIN_MM,
   ZOOM_MAX,
@@ -69,7 +71,7 @@ export function CoverView({
   /** Le choix s'est ouvert : l'appelant oublie la demande, pour qu'un retour
    *  à la couverture plus tard ne le rouvre pas. */
   onChoixOuvert?: () => void;
-  /** Les faces de la machine, pour la police de la quatrième. */
+  /** Les faces de la machine, pour la police des textes. */
   polices?: PoliceOfferte[];
   /** Les lire, à la première ouverture de la liste. */
   onPolices?: () => void;
@@ -78,7 +80,19 @@ export function CoverView({
   // Text fields edit a local form and land on the undo stack at blur:
   // one ⌘Z per field touched, not one per keystroke.
   const [form, setForm] = useState<Cover>(cover);
-  const corps = useStylePremiere(album, form.title || album.title, form.subtitle);
+  // Les champs se posent où le PDF imprimera leurs lignes, frappe comprise.
+  const { familles, pose } = usePremiere(useMemo(() => ({ ...album, cover: form }), [album, form]));
+  const ligne = (y: number, pt: number, famille?: string) => {
+    const mm = pt * PT_MM;
+    const cqw = (v: number) => `${(100 * v) / album.trim_mm.w}cqw`;
+    return {
+      top: cqw(album.trim_mm.h - y - 1.5 * mm),
+      fontSize: cqw(mm),
+      fontFamily: pile(famille),
+    };
+  };
+  // Un sous-titre à écrire attend sous le titre : il ne le pousse qu'une fois là.
+  const sousTitreY = form.subtitle ? pose.sousTitreY : pose.titreY - 1.5 * pose.sousTitrePt * PT_MM;
   // Le choix de photo sert les deux faces : la première, ou la quatrième.
   const [picking, setPicking] = useState<false | "premiere" | "quatrieme">(
     choixALOuverture ? "premiere" : false,
@@ -182,7 +196,7 @@ export function CoverView({
             }
           >
             {spine >= SPINE_TEXT_MIN_MM && (
-              <span className="cover-spine-title" style={{ fontFamily: corps.titre.fontFamily }}>{afficher(form.title || album.title)}</span>
+              <span className="cover-spine-title" style={{ fontFamily: pile(familles.titre) }}>{afficher(form.title || album.title)}</span>
             )}
           </div>
         )}
@@ -199,10 +213,10 @@ export function CoverView({
               {t("couverture.choisir.photo")}
             </button>
           )}
-          <div className="cover-titles" onClick={(e) => e.stopPropagation()}>
+          <div className="cover-ligne" style={ligne(pose.titreY, pose.titrePt, familles.titre)}>
+            <span />
             <input
               className="cover-title-input"
-              style={corps.titre}
               value={form.title}
               placeholder={album.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
@@ -210,9 +224,11 @@ export function CoverView({
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               aria-label={t("couverture.titre.aria")}
             />
+          </div>
+          <div className="cover-ligne" style={ligne(sousTitreY, pose.sousTitrePt, familles.sousTitre)}>
+            <span />
             <input
               className="cover-subtitle-input"
-              style={corps.sousTitre}
               value={form.subtitle ?? ""}
               placeholder={t("couverture.soustitre.placeholder")}
               onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
@@ -241,6 +257,21 @@ export function CoverView({
           <ReglageBloc src={cover.photo.src} onCommit={onReglage} />
         </div>
       )}
+
+      {(["titre", "sousTitre"] as const).map((quoi) => (
+        <div key={quoi} className="cover-q" role="group" aria-label={t(`texte.${quoi}`)}>
+          <span className="cover-q-titre">{t(`texte.${quoi}`)}</span>
+          <TexteReglages
+            quoi={quoi}
+            cover={cover}
+            trimW={album.trim_mm.w}
+            imprimee={quoi === "titre" ? pose.titrePt : pose.sousTitrePt}
+            polices={polices}
+            onPolices={onPolices}
+            onCover={onCover}
+          />
+        </div>
+      ))}
 
       <QuatriemeReglages
         cover={cover}

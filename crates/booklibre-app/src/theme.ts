@@ -119,7 +119,11 @@ function couvertureVide(c: Cover): boolean {
     !c.fond &&
     !c.back_photo &&
     !c.back_police &&
-    c.back_taille_pt === undefined
+    c.back_taille_pt === undefined &&
+    !c.title_police &&
+    c.title_taille_pt === undefined &&
+    !c.subtitle_police &&
+    c.subtitle_taille_pt === undefined
   );
 }
 

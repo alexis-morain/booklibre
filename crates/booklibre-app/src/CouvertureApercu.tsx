@@ -1,20 +1,18 @@
-// Les deux faces de la couverture sur iPhone, dessinées aux cotes du moteur
+// Les deux faces de la couverture, sur iPhone et sur le livre en volume, dessinées aux cotes du moteur
 // (`cover.rs::draw_front`, `quatrieme.ts`) : l'écran montre ce que le livre
 // imprimera, à une autre échelle.
 
 import type { CSSProperties } from "react";
 import {
-  corpsPremiere,
   PT_MM,
-  SUBTITLE_PT_AT_210,
   TITLE_INSET,
-  TITLE_PT_AT_210,
   titreDuLivre,
   type Album,
   type Slot,
 } from "./album";
 import { couleurValide, encreSurFond } from "./couleur";
 import { afficher, pile } from "./font";
+import { poserPremiere } from "./premiere";
 import { filtreDe, useReglages } from "./reglages";
 import { couvertureDe, poseQuatrieme, type Face } from "./textes";
 import { useVignette } from "./useVignette";
@@ -48,25 +46,21 @@ export function PhotoCadree({ slot, style }: { slot: Slot; style?: CSSProperties
   );
 }
 
-export function ApercuPremiere({ album, face }: { album: Album; face: Face }) {
+export function ApercuPremiere({
+  album,
+  face,
+}: {
+  album: Album;
+  face: Pick<Face, "mesure" | "titres" | "sousTitre">;
+}) {
   const { w, h } = album.trim_mm;
   const cover = couvertureDe(album);
   const fond = fondDe(album);
-  const titre = titreDuLivre(album);
-  const sous = cover.subtitle ?? "";
-  const corps = (pt: number, texte: string, famille?: string) =>
-    corpsPremiere(pt, w, (mm) => face.mesure(texte, mm, famille));
+  const p = poserPremiere(album, face.mesure, { titre: face.titres, sousTitre: face.sousTitre });
   const x = w * TITLE_INSET;
-  const y = h * (1 - TITLE_INSET);
   const lignes = [
-    { texte: sous, y, corps: corps(SUBTITLE_PT_AT_210, sous), famille: undefined },
-    {
-      texte: titre,
-      // L'écart au sous-titre est celui du corps plein, même réduit.
-      y: sous ? y - TITLE_PT_AT_210 * (w / 210) * PT_MM * 1.25 : y,
-      corps: corps(TITLE_PT_AT_210, titre, face.titres),
-      famille: face.titres,
-    },
+    { texte: cover.subtitle ?? "", y: h - p.sousTitreY, corps: p.sousTitrePt * PT_MM, famille: face.sousTitre },
+    { texte: titreDuLivre(album), y: h - p.titreY, corps: p.titrePt * PT_MM, famille: face.titres },
   ];
   return (
     <span className="iphone-face" style={{ aspectRatio: `${w} / ${h}`, background: fond }}>

@@ -16,6 +16,13 @@ sur la page des releases.
 
 ### Added
 
+- Choose the size and the font of the cover title and subtitle, on the computer and on iPhone: title from
+  10 to 120 pt, subtitle from 6 to 60 pt, in any font Booklibre can embed. The spine follows the title's
+  font. A line too wide for the cover is made smaller, never cut, and the size that will print is shown;
+  a large title moves up so the two lines never overlap. On iPhone, "Size and font" is in the writing
+  screen of the title, the subtitle and the back cover text, and the back cover photo gets its size and
+  position. A cover you leave alone prints exactly as before. Opening and saving the album in 1.5.0 or
+  earlier drops the title and subtitle settings.
 - Adjust the "Destinations" map. Select it, or add one with "Carte" on any page, and a panel
   lets you choose the palette, the pins, the names and the line between places, hide or rename
   a place, and drag or zoom to frame it. The MCP server gets `add_map`, `set_map` and `read_map`.

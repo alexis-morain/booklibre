@@ -893,6 +893,10 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "title_pt_at_210": crate::cover::TITLE_PT_AT_210,
         "subtitle_pt_at_210": crate::cover::SUBTITLE_PT_AT_210,
         "title_inset": crate::cover::TITLE_INSET,
+        "title_taille_min_pt": crate::cover::TITLE_TAILLE_MIN_PT,
+        "title_taille_max_pt": crate::cover::TITLE_TAILLE_MAX_PT,
+        "subtitle_taille_min_pt": crate::cover::SUBTITLE_TAILLE_MIN_PT,
+        "subtitle_taille_max_pt": crate::cover::SUBTITLE_TAILLE_MAX_PT,
         "back_text_pt_at_210": crate::cover::BACK_TEXT_PT_AT_210,
         "grammage_reference": crate::printer::GRAMMAGE_REFERENCE,
         "grammage_defaut": crate::printer::GRAMMAGE_DEFAUT,
@@ -937,6 +941,50 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
     .map(|&(texte, pt)| {
         let corps = crate::cover::corps_premiere(pt, album.trim_mm.w, |t| garde_mesure(texte, t));
         serde_json::json!([texte, pt, corps])
+    })
+    .collect();
+
+    // La première dont une taille est réglée : plus grande, plus petite, hors
+    // bornes, réduite, sans sous-titre.
+    let couverture_samples: Vec<serde_json::Value> = [
+        ("Corse", "Septembre", None, None),
+        ("Corse", "Septembre", Some(72.0), None),
+        ("Corse", "Septembre", Some(14.0), Some(40.0)),
+        ("Corse", "Septembre", Some(400.0), Some(1.0)),
+        (
+            "Un titre long, trop large en grand",
+            "Été",
+            Some(90.0),
+            Some(9.0),
+        ),
+        ("Corse", "", Some(100.0), None),
+    ]
+    .iter()
+    .map(|&(titre, sous_titre, t, s)| {
+        let cover = crate::model::Cover {
+            title: titre.into(),
+            subtitle: sous_titre.into(),
+            title_taille_pt: t,
+            subtitle_taille_pt: s,
+            ..Default::default()
+        };
+        let panneau = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: album.trim_mm.w,
+            h: album.trim_mm.h,
+        };
+        let p = crate::cover::premiere(
+            &panneau,
+            &cover,
+            |pt| garde_mesure(titre, pt),
+            |pt| garde_mesure(sous_titre, pt),
+        );
+        serde_json::json!({
+            "cover": cover,
+            "titre": [p.titre_pt, p.titre_y],
+            "sous_titre": [p.sous_titre_pt, p.sous_titre_y],
+        })
     })
     .collect();
 
@@ -1169,6 +1217,7 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "garde_samples": garde_samples,
         "pose_samples": pose_samples,
         "premiere_samples": premiere_samples,
+        "couverture_samples": couverture_samples,
         "libre_samples": libre_samples,
         "quatrieme_samples": quatrieme_samples,
         // La boîte de contenu de chaque page. L'éditeur y pose un bloc libre

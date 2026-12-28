@@ -15,9 +15,10 @@ import {
 import { spreadGeometry, textAnchor, type Album, type Rect } from "./album";
 import { policeAbsents, type Printer } from "./bridge";
 import { ApercuPremiere, ApercuQuatrieme } from "./CouvertureApercu";
-import { faceObjetManque, familleObjet, famillesLegendes, measureMm, pile, substituer } from "./font";
+import { famillesLegendes, measureMm, pile, substituer } from "./font";
 import { t } from "./i18n";
 import { Ecran } from "./IphoneView";
+import { familleDe, famillesPremiere } from "./premiere";
 import { couperAuMilieu } from "./retouche";
 import { sceneOf } from "./scene";
 import { SceneCanvas } from "./SceneCanvas";
@@ -42,15 +43,13 @@ import {
   type Face,
 } from "./textes";
 
-/** La face d'une police de l'album, tant que son fichier est là. */
-const familleDe = (p: Album["police_titres"]) =>
-  p && !faceObjetManque(p.fichier) ? familleObjet(p) : undefined;
-
 export function faceDe(album: Album, profil: Printer | null): Face {
   const [planche, legendes] = famillesLegendes(album);
+  const premiere = famillesPremiere(album);
   return {
     mesure: measureMm,
-    titres: familleDe(album.police_titres),
+    titres: premiere.titre,
+    sousTitre: premiere.sousTitre,
     planche,
     legendes,
     quatrieme: familleDe(album.cover?.back_police),
@@ -96,7 +95,7 @@ export function TexteView({
   profil: Printer | null;
   onAnnuler: () => void;
   onEcrire: (texte: string) => void;
-  /** La taille et la police des légendes ; la frappe attend son retour. */
+  /** La taille et la police du texte ; la frappe attend son retour. */
   onStyle?: () => void;
 }) {
   const depart = lireTexte(album, cible);
@@ -189,6 +188,8 @@ export function TexteView({
   const famille =
     cible.quoi === "titre"
       ? face.titres
+      : cible.quoi === "sousTitre"
+        ? face.sousTitre
       : cible.quoi === "chapitre"
         ? face.planche
         : cible.quoi === "legende"

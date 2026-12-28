@@ -725,6 +725,23 @@ pub struct Cover {
     /// celle que le format donne ([`crate::cover::taille_quatrieme`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub back_taille_pt: Option<f64>,
+    /// La face du titre de la première et du dos, un fichier `objet-*` ;
+    /// absente, celle des titres ([`Album::police_titres`]), puis du livre.
+    /// Additive comme `back_police`, et les trois suivantes de même.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_police: Option<Police>,
+    /// La taille du titre de la première, en points d'impression ; absente,
+    /// celle que le format donne ([`crate::cover::premiere`]). Le dos garde
+    /// la sienne : sa largeur est celle du livre, pas un choix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_taille_pt: Option<f64>,
+    /// La face du sous-titre, un fichier `objet-*` ; absente, celle du livre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_police: Option<Police>,
+    /// La taille du sous-titre, en points d'impression ; absente, celle du
+    /// format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_taille_pt: Option<f64>,
 }
 
 /// La photo de la quatrième : un cadre carré, posé dans la page et jamais à
@@ -782,6 +799,23 @@ impl Cover {
             && self.back_photo.is_none()
             && self.back_police.is_none()
             && self.back_taille_pt.is_none()
+            && self.title_police.is_none()
+            && self.title_taille_pt.is_none()
+            && self.subtitle_police.is_none()
+            && self.subtitle_taille_pt.is_none()
+    }
+
+    /// Les faces que ses textes nomment, chacune un fichier `objet-*`.
+    pub fn polices(&self) -> impl Iterator<Item = &Police> {
+        [&self.title_police, &self.subtitle_police, &self.back_police]
+            .into_iter()
+            .flatten()
+    }
+
+    /// La face où son titre s'imprime, sur la première et sur le dos : la
+    /// sienne, sinon celle des titres du livre. `None` : la face du livre.
+    pub fn police_du_titre<'a>(&'a self, album: &'a Album) -> Option<&'a Police> {
+        self.title_police.as_ref().or(album.police_titres.as_ref())
     }
 
     /// Le fond qu'elle demande, s'il se lit. Une valeur hors `#rrggbb` vaut

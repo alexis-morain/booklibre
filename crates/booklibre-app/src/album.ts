@@ -126,6 +126,14 @@ export type Cover = {
   /** La taille du texte de la quatrième, en points ; absente, celle du
    *  format (`quatrieme.ts::tailleQuatrieme`). */
   back_taille_pt?: number;
+  /** La face du titre, sur la première et le dos ; absente, celle des titres
+   *  du livre. Les quatre se lisent par `styleCouverture.ts`. */
+  title_police?: Police;
+  /** La taille du titre de la première, en points ; absente, celle du format. */
+  title_taille_pt?: number;
+  /** La face du sous-titre ; absente, celle du livre. */
+  subtitle_police?: Police;
+  subtitle_taille_pt?: number;
 };
 
 export type PositionQuatrieme = "haut" | "centre" | "bas";
@@ -596,19 +604,6 @@ export function textePose(
 export let TITLE_PT_AT_210 = 26;
 export let SUBTITLE_PT_AT_210 = 12;
 export let TITLE_INSET = 0.09;
-
-/** Le corps, en millimètres, d'une ligne de la première : le miroir de
- *  `cover::corps_premiere`. `mesure` rend sa largeur à un corps donné. */
-export function corpsPremiere(
-  ptAt210: number,
-  trimW: number,
-  mesure: (sizeMm: number) => number,
-): number {
-  const mm = ptAt210 * PT_MM * (trimW / 210);
-  const large = mesure(mm);
-  const place = trimW * (1 - 2 * TITLE_INSET);
-  return large <= place ? mm : (mm * place) / large;
-}
 
 /** The half-title spread: two sizes on one page, so it carries its own
  *  layout (`gardeLayout`), the algorithm pinned by the dump's samples. */

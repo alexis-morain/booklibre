@@ -212,6 +212,27 @@ try {
     await mesurer(nom("12 sous-titre"));
     await toucher(ok);
     await clavier(0);
+
+    // ---- la taille et la police d'un texte de couverture -------------------
+    const plusGrand = `document.querySelector('[role=dialog] button[aria-label="${mot("Plus grand", "Larger")}"]')`;
+    const fermerStyle = `document.querySelector("[role=dialog] .raccourcis-head button")`;
+    for (const [fr, an, cle] of [["Titre", "Title", "title_taille_pt"], ["Sous-titre", "Subtitle", "subtitle_taille_pt"], ["Texte", "Text", "back_taille_pt"]]) {
+      await toucher(ligne(mot(fr, an)));
+      if (cle === "back_taille_pt") await ecrire("Phrase en attente");
+      const frappe = await lire(`${champ}.value`);
+      await toucher(bouton(mot("Taille et police", "Size and font")));
+      juge(nom(`${fr} : l'aperçu est là`), await lire(`!!${q(".iphone-apercu-couv .iphone-face")}`));
+      await toucher(plusGrand);
+      juge(nom(`${fr} : la taille s'écrit`), await attendreEcrit((x) => x.cover?.[cle] > 0), relire().cover);
+      await mesurer(nom(`12b style ${fr}`));
+      // Le bandeau du geste ne couvre pas le bouton qu'on rappuie.
+      juge(nom(`${fr} : « Plus grand » reste sous le doigt`), await lire(`(()=>{const b=${plusGrand};const r=b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&b.contains(document.elementFromPoint(r.x+r.width/2,r.bottom-3))})()`));
+      await toucher(fermerStyle);
+      juge(nom(`${fr} : la frappe est revenue`), (await lire(`${champ}?.value ?? null`)) === frappe, await lire(`${champ}?.value ?? null`));
+      await toucher(bouton(mot("Annuler", "Cancel")));
+    }
+    await mesurer(nom("12c couverture stylee"));
     await toucher(ligne("Photo", mot("Choisir", "Choose")));
     await attendre(900);
     await mesurer(nom("13 choix"));
@@ -233,6 +254,18 @@ try {
     const haut = await lire(`${q(".iphone-couv-verso")}.getBoundingClientRect().top / innerHeight`);
     juge(nom("après « OK », la quatrième est sous les yeux"), haut >= 0 && haut < 0.5, haut);
     await mesurer(nom("17 quatrieme posee"));
+
+    // ---- la photo de la quatrième : sa taille, sa place --------------------
+    const parmi = (fr, an) => `[...document.querySelectorAll("[role=radio]")].find(b=>b.textContent===${JSON.stringify(mot(fr, an))})`;
+    await toucher(ligne("Photo", mot("Ajouter", "Add")));
+    await attendre(900);
+    await toucher(`document.querySelectorAll(".iphone-choix-photo button")[0]`);
+    juge(nom("la photo de quatrième s'écrit"), await attendreEcrit((a) => !!a.cover?.back_photo), relire().cover);
+    await toucher(parmi("Petite", "Small"));
+    juge(nom("sa taille s'écrit"), await attendreEcrit((a) => a.cover?.back_photo?.taille === "petite"), relire().cover);
+    await toucher(parmi("En bas", "Bottom"));
+    juge(nom("sa place s'écrit"), await attendreEcrit((a) => a.cover?.back_photo?.position === "bas"), relire().cover);
+    await mesurer(nom("17b photo de quatrieme"));
 
     if (!cas) {
       await toucher(ligne("Titre"));

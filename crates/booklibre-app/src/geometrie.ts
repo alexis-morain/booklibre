@@ -8,6 +8,8 @@
 // and a per-format cache for the creation screen, which previews page
 // formats before any album exists.
 
+import type { Cover } from "./album";
+
 export type DumpTemplate = {
   /** Full-capacity slot rectangles, origin bottom-up like the PDF. */
   slots: number[][];
@@ -60,6 +62,8 @@ export type Dump = {
   }[];
   /** `cover::corps_premiere` : texte, corps à 210 mm, corps imprimé. */
   premiere_samples: [string, number, number][];
+  /** `cover::premiere` : `[corps, ligne de base]` de chaque ligne. */
+  couverture_samples: { cover: Cover; titre: [number, number]; sous_titre: [number, number] }[];
   /** `colophon::pose` : colophon ou page de texte, descente, largeur, puis
    *  ancre et échelle. */
   pose_samples: [boolean, number, number, number, number, number][];

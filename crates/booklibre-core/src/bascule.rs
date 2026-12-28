@@ -215,6 +215,19 @@ pub fn bascule(
 ) -> (Album, Bilan) {
     let mut apres = album.clone();
     apres.trim_mm = trim;
+    // Une taille réglée sur la couverture suit la page, comme celles du format :
+    // le titre garde sa place dans la largeur. Jamais bornée ici, `cover` borne
+    // à la lecture : un aller-retour rend la taille de départ.
+    if let Some(c) = apres.cover.as_mut() {
+        let echelle = trim.w / album.trim_mm.w;
+        for taille in [
+            &mut c.title_taille_pt,
+            &mut c.subtitle_taille_pt,
+            &mut c.back_taille_pt,
+        ] {
+            *taille = taille.map(|pt| pt * echelle);
+        }
+    }
 
     let g_avant = pdf::geometry(album);
     let g_apres = pdf::geometry(&apres);
@@ -763,6 +776,28 @@ mod tests {
                 "les recadrages font l'aller-retour sans bouger"
             );
         }
+    }
+
+    /// Les tailles réglées sur la couverture suivent la largeur de la page, et
+    /// reviennent ; celles que personne n'a réglées restent absentes.
+    #[test]
+    fn les_tailles_de_la_couverture_suivent_la_page() {
+        let mut album = album_de(vec![planche("full1", &["c.jpg"])], carre());
+        let t = tailles(&[("c.jpg", 3000, 4000)]);
+        album.cover = Some(crate::model::Cover {
+            title_taille_pt: Some(48.0),
+            back_taille_pt: Some(12.0),
+            ..Default::default()
+        });
+        let (aller, _) = bascule(&album, paysage(), &t, profil());
+        let c = aller.cover.as_ref().unwrap();
+        assert!((c.title_taille_pt.unwrap() - 64.0).abs() < 1e-9);
+        assert!((c.back_taille_pt.unwrap() - 16.0).abs() < 1e-9);
+        assert_eq!(c.subtitle_taille_pt, None);
+        let (retour, _) = bascule(&aller, carre(), &t, profil());
+        let c = retour.cover.unwrap();
+        assert!((c.title_taille_pt.unwrap() - 48.0).abs() < 1e-9);
+        assert!((c.back_taille_pt.unwrap() - 12.0).abs() < 1e-9);
     }
 
     /// A text page has no cell to betray and no pixel to run out of.

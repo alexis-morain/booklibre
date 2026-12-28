@@ -1,6 +1,6 @@
 Extrait du CLAUDE.md le 2026-12-24. Chemins relatifs à la racine du projet.
 
-# La couverture : livre en volume, fond, quatrième
+# La couverture : livre en volume, fond, textes, quatrième
 
 ### Le livre en volume et son fond (A4)
 
@@ -21,7 +21,7 @@ et son ombre dure. `couleur.ts::encreSurFond` en est le miroir, `PAPIER` relu da
 
 **`Livre3D.tsx` est en CSS 3D, sans dépendance** : six faces autour d'un centre, cotes de
 `volume.ts::cotesLivre` (format et `fiche.dos_mm` à une seule échelle), avant =
-`MiniCouverture`, dos et arrière à l'aplat du fond avec l'encre de `encreSurFond`, bloc de
+`ApercuPremiere`, dos et arrière à l'aplat du fond avec l'encre de `encreSurFond`, bloc de
 pages blanc cassé rayé. Glisser (souris, trackpad, balayage horizontal à deux doigts) et
 flèches au focus ; relâché, retour au trois-quarts par le chemin court (`repos`). Sous
 `prefers-reduced-motion`, ni glisser ni transition : trois vues fixes au clic
@@ -39,6 +39,22 @@ HSL plafonnée à `SATURATION_MAX`), puis « Autre… » qui ouvre le sélecteur
 dans Envoi il s'enregistre aussi (`appliquerDepuisEnvoi`), le dossier préparé devenant
 périmé par l'empreinte. Au harnais, `POST /__dev/couverture?profil=` rend l'aperçu de
 couverture par `--cover --apercu` (caché), que `renderCoverPreview` appelle hors Tauri.
+
+### Les textes de la première
+
+**Quatre champs additifs sur `Cover`, sans montée de schéma, comme `back_police`** : `title_police` et
+`subtitle_police` (une face `objet-*`), `title_taille_pt` (bornée à [10, 120]) et `subtitle_taille_pt`
+([6, 60]). `title_police` vaut aussi pour le dos et retombe sur `album.police_titres` ; la taille du dos
+ne se règle pas ; le sous-titre sans police prend la face du livre. **Une seule mise en place,
+`cover::premiere`**, portée par `premiere.ts` sous parité (`premiere_samples`). Une ligne plus large que
+la place entre les deux retraits se réduit, jamais coupée, et l'interface dit la taille imprimée. Dès
+qu'une taille est réglée, l'écart entre les lignes suit les deux corps et la ligne du bas remonte de ce
+que son jambage prend en plus ; **sans taille, la mise en place est celle d'avant, et sans les quatre
+champs, la feuille l'est à l'octet** (`EMPREINTE_SANS_FOND`). Un changement de format met les trois
+tailles à l'échelle (`bascule`), sans les borner, pour que l'aller-retour soit exact.
+
+`styleCouverture.ts` tient les règles des trois textes, quatrième comprise, et `TexteCouverture.tsx`
+leurs contrôles : `TexteReglages` sur ordinateur, `StyleTexteCouverture` sur iPhone.
 
 ### La quatrième (1.2-d)
 
