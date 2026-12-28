@@ -40,6 +40,9 @@ describe("les lieux d'une carte (K1)", () => {
     expect(id).toBe("ajout:1");
     expect(reglages.ajoutes).toEqual([{ id: "ajout:1", nom: "Corte", lat: 42.3, lon: 9.15 }]);
     expect(ajouterLieu({ ajoutes: [{ id: "ajout:7", lat: 0, lon: 0 }] }, "", { lat: 1, lon: 1 }).id).toBe("ajout:8");
+    // Un album.json retouché à la main : le même numéro que le moteur.
+    for (const la of ["ajout:4294967295", "ajout:+5", "ajout:x"])
+      expect(ajouterLieu({ ajoutes: [{ id: la, lat: 0, lon: 0 }] }, "", { lat: 1, lon: 1 }).id).toBe("ajout:1");
   });
 
   it("rendre un réglage à la carte l'efface, sans toucher aux autres", () => {

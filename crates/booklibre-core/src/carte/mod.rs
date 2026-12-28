@@ -106,13 +106,15 @@ pub fn sources_placees(album: &crate::model::Album) -> Vec<&str> {
 /// **L'itinéraire des photos de l'album** (source `Photos`) : les photos
 /// placées, datées et situées, lues par `meta` (`situe` dit la fiche d'une
 /// photo, `None` si elle manque). Le même calcul à la composition (métadonnées
-/// en mémoire) et au rendu (lues sur le disque).
+/// en mémoire) et au rendu (lues sur le disque). Un lieu unique y est aussi :
+/// des lieux ajoutés peuvent en faire une carte (K1), et [`Sources::dessin`]
+/// en juge.
 pub fn itineraire_des_photos<'a>(
     srcs: impl IntoIterator<Item = &'a str>,
     situe: impl Fn(&str) -> Option<itineraire::PhotoSituee>,
 ) -> Result<Itineraire, itineraire::Raison> {
     let photos: Vec<itineraire::PhotoSituee> = srcs.into_iter().filter_map(situe).collect();
-    Itineraire::depuis_photos(&photos)
+    Itineraire::depuis_photos_meme_seul(&photos)
 }
 
 /// Les photos placées, lues sur le disque : l'EXIF (ou le `.json` de Takeout)

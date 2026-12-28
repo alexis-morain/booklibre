@@ -179,7 +179,8 @@ d'un album **sans voyage**, si les photos placées (métadonnées de la composit
 photos comme depuis les fiches) donnent au moins deux lieux, une planche `vide` porte la carte des photos,
 **pleine page à droite**, gauche blanche, **juste après le faux-titre** (sans faux-titre, elle ouvre le
 livre et aucune planche vide ne s'ajoute devant). `Cartes::Seulement(Vec<(SourceCarte, ReglagesCarte)>)`
-à la recomposition (`recomposition::cartes_de_l_album`) : une carte supprimée ne revient pas, les
+à la recomposition (`recomposition::cartes_de_l_album`) : une carte supprimée ne revient pas, une carte
+réglée revient même quand les photos seules ne la dessinent pas (lieux ajoutés, K1), les
 réglages sont reposés (cartes de voyage comprises, `PageDeCarte::reglages`) ; une planche gardée qui porte
 déjà la carte des photos suffit. Un album avec `voyage.json` garde exactement son comportement. Le
 colophon : « Cartes réalisées avec Natural Earth. » dès qu'une carte est posée, puis « Noms de lieux :

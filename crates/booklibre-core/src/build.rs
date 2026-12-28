@@ -2237,7 +2237,8 @@ fn focal_du_schema_1(dir: &Path, album: &mut model::Album) -> (usize, usize) {
 /// page à droite (la page qui s'ouvre, comme le faux-titre), la gauche blanche.
 /// `None` quand la règle n'en pose pas : `cartes` ne la demande pas (une
 /// recomposition dont l'album ne la portait plus), une planche gardée la porte
-/// déjà, ou les photos placées ne donnent pas deux lieux. Les métadonnées sont
+/// déjà, ou ni les photos placées ni l'auteur ne donnent de quoi la dessiner et
+/// elle n'a aucun réglage à garder. Les métadonnées sont
 /// celles de la composition (`base`), depuis les photos comme depuis les
 /// fiches : le dessin, lui, les relira sur le disque.
 fn destinations(
@@ -2272,17 +2273,19 @@ fn destinations(
         metas
             .get(src)
             .and_then(|m| crate::carte::itineraire::PhotoSituee::de(m))
-    })
-    .ok()?;
-    let rapport = crate::carte::dessin_d_une_carte(
-        &it,
-        0..it.lieux.len(),
+    });
+    let dessin = crate::carte::Sources::avec(None, Some(it), None).dessin(
+        &model::SourceCarte::Photos,
         &reglages,
         crate::carte::COTE_MM,
-        None,
-    )
-    .ok()?
-    .rapport();
+    );
+    let rapport = match dessin {
+        Ok(d) => d.rapport(),
+        // Rien à dessiner, mais l'auteur l'a réglée : elle revient, vide comme
+        // il l'avait laissée, et le prévol le dit.
+        Err(_) if !reglages.est_defaut() => 1.0,
+        Err(_) => return None,
+    };
     let g = crate::pdf::geometry(album);
     let pb = crate::pdf::page_box(true, &g);
     let w = pb.w.min(pb.h * rapport);
@@ -2855,6 +2858,44 @@ mod tests {
                 reglages
             }
         );
+    }
+
+    /// **Une carte faite des seuls lieux de l'auteur survit à la recomposition**
+    /// (K1) : photos sans deux lieux, réglages rendus tels quels. Une carte
+    /// réglée qui ne dessine rien (tout masqué, un titre seul) aussi.
+    #[test]
+    fn la_recomposition_garde_une_carte_de_lieux_ajoutes() {
+        let (photos, out) = dossier_test("destinations-ajouts");
+        photos_situees(&photos, true);
+        let mut deux = crate::carte::ReglagesCarte {
+            titre: Some("Notre été".into()),
+            ..Default::default()
+        };
+        let vide = deux.clone();
+        for (nom, lat, lon) in [("Corte", 42.306, 9.15), ("Bastia", 42.703, 9.45)] {
+            deux.ajouter(nom, crate::carte::Position { lat, lon });
+        }
+        for reglages in [deux, vide] {
+            let opts = BuildOptions {
+                cartes: crate::voyage::composition::Cartes::Seulement(vec![(
+                    model::SourceCarte::Photos,
+                    reglages.clone(),
+                )]),
+                ..options_datees()
+            };
+            let album = build_album(&photos, &out, opts).unwrap().album;
+            let i = cartes_des_photos(&album);
+            assert_eq!(i.len(), 1, "{reglages:?}");
+            let o = &album.spreads[i[0]].objets[0];
+            assert!(o.w > 0.0 && o.h > 0.0);
+            assert_eq!(
+                o.contenu,
+                model::Contenu::Carte {
+                    source: model::SourceCarte::Photos,
+                    reglages
+                }
+            );
+        }
     }
 
     /// A throwaway photos folder and its (not yet created) output folder.
