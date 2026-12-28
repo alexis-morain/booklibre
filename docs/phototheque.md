@@ -30,7 +30,8 @@ un renommage de photothèque laisse le chemin mort — autorisation accordée, �
 case à cocher ; sans elle on cherche le défaut dans Booklibre pendant une heure.
 **Ce chemin n'explique qu'une liste vide** (`photos::classer`) : mesuré le 17/10, il nomme
 encore un dossier supprimé alors que PhotoKit lit la bibliothèque désignée depuis, et sous
-bac à sable il ne se lit pas ; des albums rendus l'emportent toujours. **Un booléen du pont
+bac à sable il ne se lit pas ; des albums rendus l'emportent toujours. La version du Mac App Store ne compile pas cette lecture
+(`BOOKLIBRE_MAS`, contrôlé par `mas.sh`) : réglage privé, et illisible là-bas. **Un booléen du pont
 s'écrit `@YES`/`@NO`**, jamais `@(a && b)` ni `@(x == y)`, qui sont des entiers en C : un `0`
 JSON faisait refuser toute la liste par serde, et aucun import n'aboutissait depuis la 5.2
 (`booleen_du_pont` garde les deux formes). Un import qui lève se dit à l'écran (`tenterImport`).

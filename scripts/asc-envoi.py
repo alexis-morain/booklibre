@@ -1,9 +1,13 @@
-"""Le .pkg de la version Mac App Store, vérifié puis envoyé par l'API App Store
-Connect (`buildUploads`), sans altool.
+"""Le .pkg de la version Mac App Store ou l'.ipa de l'iPhone, vérifié puis
+envoyé par l'API App Store Connect (`buildUploads`), sans altool.
 
-Usage : python3 scripts/asc-envoi.py valider <pkg>
-        python3 scripts/asc-envoi.py envoyer <pkg>
+Usage : python3 scripts/asc-envoi.py lire <pkg|ipa>       sans réseau
+        python3 scripts/asc-envoi.py valider <pkg|ipa>
+        python3 scripts/asc-envoi.py envoyer <pkg|ipa>
         python3 scripts/asc-envoi.py --test
+
+L'extension du fichier dit la plateforme. Les deux partagent la fiche et
+l'identifiant ; les numéros de build se comptent par plateforme.
 
 `xcrun altool` est cassé depuis Xcode 27.2 (« Defaults.properties »
 introuvable, même pour --list-apps). L'API n'a pas d'équivalent de
@@ -12,12 +16,13 @@ d'Apple. Il vérifie ce qui se vérifie sans rien déposer (voir `valider`), et
 les refus d'Apple sur le binaire n'arrivent plus qu'après l'envoi, dans l'état
 FAILED du buildUpload, que `envoyer` affiche.
 
-La clé d'API se lit dans l'environnement, posé par `mas.sh` depuis le .env de
+La clé d'API se lit dans l'environnement, posé par `store-commun.sh` depuis le .env de
 gestion : APPLE_MAS_API_KEY_ID, APPLE_MAS_API_ISSUER, APPLE_MAS_API_KEY_PATH
 (le fichier .p8). Ni la clé ni le jeton ne s'affichent jamais. Le jeton est
 signé par `openssl` : bibliothèque standard seulement, rien à installer.
 """
 import base64
+import datetime
 import glob
 import hashlib
 import json
@@ -34,6 +39,8 @@ import urllib.request
 
 API = "https://api.appstoreconnect.apple.com"
 INSTALLEUR = "3rd Party Mac Developer Installer"
+# extension : (plateforme, uti) des ressources `buildUploads` et `buildUploadFiles`
+PLATEFORMES = {".pkg": ("MAC_OS", "com.apple.pkg"), ".ipa": ("IOS", "com.apple.ipa")}
 
 
 class Refus(Exception):
@@ -95,10 +102,18 @@ def signer_openssl(chemin_cle):
 # Les corps de requête et leur lecture : pur, donc testé.
 # ---------------------------------------------------------------------------
 
-def corps_envoi(app_id, version, build):
+def plateforme(fichier):
+    """(plateforme, uti) d'après l'extension."""
+    ext = os.path.splitext(fichier)[1]
+    if ext not in PLATEFORMES:
+        raise Refus(f"ni .pkg ni .ipa : {os.path.basename(fichier)}")
+    return PLATEFORMES[ext]
+
+
+def corps_envoi(app_id, version, build, pf):
     return {"data": {
         "type": "buildUploads",
-        "attributes": {"cfBundleShortVersionString": version, "cfBundleVersion": build, "platform": "MAC_OS"},
+        "attributes": {"cfBundleShortVersionString": version, "cfBundleVersion": build, "platform": pf},
         "relationships": {"app": {"data": {"type": "apps", "id": app_id}}},
     }}
 
@@ -106,7 +121,7 @@ def corps_envoi(app_id, version, build):
 def corps_fichier(envoi_id, nom, taille):
     return {"data": {
         "type": "buildUploadFiles",
-        "attributes": {"assetType": "ASSET", "fileName": nom, "fileSize": taille, "uti": "com.apple.pkg"},
+        "attributes": {"assetType": "ASSET", "fileName": nom, "fileSize": taille, "uti": plateforme(nom)[1]},
         "relationships": {"buildUpload": {"data": {"type": "buildUploads", "id": envoi_id}}},
     }}
 
@@ -157,7 +172,7 @@ def numero_libre(versions_deja_envoyees, build):
     Apple le refuserait après l'envoi, on le dit avant."""
     nombres = [int(v) for v in versions_deja_envoyees if str(v).isdigit()]
     if int(build) in nombres:
-        raise Refus(f"le build {build} existe déjà chez Apple : refaire `mas.sh build` depuis `main` à jour")
+        raise Refus(f"le build {build} existe déjà chez Apple : refaire la construction depuis `main` à jour")
     if nombres and int(build) < max(nombres):
         raise Refus(f"le build {build} est plus petit que le dernier envoyé ({max(nombres)})")
 
@@ -184,6 +199,11 @@ def verifier_app(info, signature_pkg, a_un_profil, bac_a_sable):
         raise Refus("l'app du .pkg n'embarque pas de profil : signée ad hoc, elle ne part pas chez Apple")
     if not bac_a_sable:
         raise Refus("la signature de l'app du .pkg ne porte pas app-sandbox à vrai")
+    return identite(info)
+
+
+def identite(info):
+    """(bundle, version, build) d'un Info.plist, le build étant un entier."""
     bundle = info.get("CFBundleIdentifier")
     version = info.get("CFBundleShortVersionString")
     build = info.get("CFBundleVersion")
@@ -192,6 +212,34 @@ def verifier_app(info, signature_pkg, a_un_profil, bac_a_sable):
     if not str(build).isdigit():
         raise Refus(f"CFBundleVersion vaut {build}, attendu un entier")
     return bundle, version, str(build)
+
+
+def verifier_ipa(info, autorites, droits, profil, maintenant):
+    """Ce qu'un .ipa doit porter pour partir : le certificat de distribution,
+    un profil App Store pour cette app, et aucun droit de développement ni du
+    Mac. `autorites` est la chaîne que rend codesign, `profil` le plist du
+    profil embarqué ou None. Rend (bundle, version, build)."""
+    bundle, version, build = identite(info)
+    if info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"]:
+        raise Refus(f"pas une app iPhone : {info.get('CFBundleSupportedPlatforms')}")
+    if droits.get("get-task-allow"):
+        raise Refus("get-task-allow est vrai : signature de développement, elle ne part pas chez Apple")
+    if not autorites or not autorites[0].startswith("Apple Distribution:"):
+        raise Refus("l'app de l'.ipa n'est pas signée « Apple Distribution »")
+    mac = [d for d in droits if d.startswith("com.apple.security.") and d != "com.apple.security.application-groups"]
+    if mac:
+        raise Refus(f"droits du Mac dans l'.ipa : {', '.join(mac)}")
+    if profil is None:
+        raise Refus("l'app de l'.ipa n'embarque pas de profil")
+    if profil.get("ProvisionedDevices") or profil.get("ProvisionsAllDevices"):
+        raise Refus("le profil n'est pas un profil App Store")
+    if profil["ExpirationDate"] <= maintenant:
+        raise Refus("le profil est périmé")
+    attendu = f"{profil['TeamIdentifier'][0]}.{bundle}"
+    for ou, d in (("le profil", profil["Entitlements"]), ("la signature", droits)):
+        if d.get("application-identifier") != attendu:
+            raise Refus(f"{ou} ne vise pas {bundle}")
+    return bundle, version, build
 
 
 # ---------------------------------------------------------------------------
@@ -260,6 +308,47 @@ def lire_pkg(pkg):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def lire_ipa(ipa):
+    """Ouvre l'.ipa et lit l'app qu'il porte, sans rien supposer."""
+    tmp = tempfile.mkdtemp(prefix="ios-ipa-")
+    try:
+        subprocess.run(["ditto", "-x", "-k", ipa, tmp], check=True, capture_output=True)
+        apps = glob.glob(os.path.join(tmp, "Payload", "*.app"))
+        if len(apps) != 1:
+            raise Refus(f"l'.ipa devrait porter une app, il en porte {len(apps)}")
+        app = apps[0]
+        with open(os.path.join(app, "Info.plist"), "rb") as f:
+            info = plistlib.load(f)
+        if subprocess.run(["codesign", "--verify", "--strict", "--deep", app], capture_output=True).returncode != 0:
+            raise Refus("la signature de l'app de l'.ipa est invalide")
+        r = subprocess.run(["codesign", "-dvv", app], capture_output=True, text=True)
+        autorites = [l.split("=", 1)[1] for l in r.stderr.splitlines() if l.startswith("Authority=")]
+        droits = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", app], capture_output=True).stdout
+        profil = None
+        chemin = os.path.join(app, "embedded.mobileprovision")
+        if os.path.isfile(chemin):
+            r = subprocess.run(["security", "cms", "-D", "-i", chemin], capture_output=True)
+            if r.returncode != 0:
+                raise Refus("le profil de l'.ipa est illisible")
+            profil = plistlib.loads(r.stdout)
+        # plistlib rend des dates UTC sans fuseau.
+        maintenant = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+        return verifier_ipa(info, autorites, plistlib.loads(droits) if droits else {}, profil, maintenant)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def lire(fichier):
+    """Vérifie le fichier, sans réseau. Rend (bundle, version, build)."""
+    if plateforme(fichier)[0] == "IOS":
+        bundle, version, build = lire_ipa(fichier)
+        print(f"asc-envoi : {bundle} {version} ({build}), .ipa signé « Apple Distribution », profil App Store")
+    else:
+        bundle, version, build = lire_pkg(fichier)
+        print(f"asc-envoi : {bundle} {version} ({build}), .pkg signé « {INSTALLEUR} », profil embarqué, bac à sable à vrai")
+    return bundle, version, build
+
+
 def trouver_app(client, bundle):
     apps = client.appel("GET", "/v1/apps?" + urllib.parse.urlencode({"filter[bundleId]": bundle}))["data"]
     if len(apps) != 1:
@@ -267,17 +356,16 @@ def trouver_app(client, bundle):
     return apps[0]["id"]
 
 
-def builds_envoyes(client, app_id):
-    q = urllib.parse.urlencode({"filter[app]": app_id, "limit": 200, "fields[builds]": "version"})
+def builds_envoyes(client, app_id, pf):
+    q = urllib.parse.urlencode({"filter[app]": app_id, "filter[preReleaseVersion.platform]": pf, "limit": 200, "fields[builds]": "version"})
     return [b["attributes"]["version"] for b in client.tout("/v1/builds?" + q)]
 
 
 def valider(pkg, client):
-    bundle, version, build = lire_pkg(pkg)
-    print(f"asc-envoi : {bundle} {version} ({build}), .pkg signé « {INSTALLEUR} », profil embarqué, bac à sable à vrai")
+    bundle, version, build = lire(pkg)
     app_id = trouver_app(client, bundle)
     print(f"asc-envoi : clé d'API acceptée, app {app_id}")
-    numero_libre(builds_envoyes(client, app_id), build)
+    numero_libre(builds_envoyes(client, app_id, plateforme(pkg)[0]), build)
     print(f"asc-envoi : build {build} libre et plus grand que les envois passés")
     print("asc-envoi : les contrôles d'Apple sur le binaire ne tournent qu'à l'envoi (pas d'équivalent API à --validate-app)")
     return app_id, version, build
@@ -299,7 +387,7 @@ def _envoyer(pkg, client, attendre, delai, essais):
     app_id, version, build = valider(pkg, client)
     with open(pkg, "rb") as f:
         octets = f.read()
-    envoi = client.appel("POST", "/v1/buildUploads", corps_envoi(app_id, version, build))["data"]
+    envoi = client.appel("POST", "/v1/buildUploads", corps_envoi(app_id, version, build, plateforme(pkg)[0]))["data"]
     fichier = client.appel("POST", "/v1/buildUploadFiles", corps_fichier(envoi["id"], os.path.basename(pkg), len(octets)))["data"]
     parts = morceaux(fichier["attributes"]["uploadOperations"], len(octets))
     print(f"asc-envoi : envoi {envoi['id']}, {len(parts)} morceaux")
@@ -326,6 +414,7 @@ def _envoyer(pkg, client, attendre, delai, essais):
         return 3
 
     q = urllib.parse.urlencode({"filter[app]": app_id, "filter[version]": build,
+                                "filter[preReleaseVersion.platform]": plateforme(pkg)[0],
                                 "filter[preReleaseVersion.version]": version, "fields[builds]": "processingState"})
     for _ in range(essais):
         builds = client.appel("GET", "/v1/builds?" + q)["data"]
@@ -375,12 +464,15 @@ def tests():
     assert base64.urlsafe_b64decode(pad(c)) == b"\x00" * 31 + b"\x07" + b"\x00" * 31 + b"\x09"
 
     # Les corps : ceux qu'a acceptés Apple le 23/11 (build 228).
-    e = corps_envoi("1", "1.2.0", "228")["data"]
+    e = corps_envoi("1", "1.2.0", "228", "MAC_OS")["data"]
     assert e["attributes"] == {"cfBundleShortVersionString": "1.2.0", "cfBundleVersion": "228", "platform": "MAC_OS"}
     assert e["relationships"]["app"]["data"] == {"type": "apps", "id": "1"}
     f = corps_fichier("E", "Booklibre.pkg", 42)["data"]
     assert f["attributes"]["uti"] == "com.apple.pkg" and f["attributes"]["fileSize"] == 42
     assert f["relationships"]["buildUpload"]["data"]["id"] == "E"
+    assert corps_envoi("1", "1.5.0", "300", plateforme("x/Booklibre.ipa")[0])["data"]["attributes"]["platform"] == "IOS"
+    assert corps_fichier("E", "Booklibre.ipa", 42)["data"]["attributes"]["uti"] == "com.apple.ipa"
+    refuse(lambda: plateforme("Booklibre.zip"), "ni .pkg ni .ipa")
     fin = corps_fin("F", "abc")["data"]
     assert fin["id"] == "F" and fin["attributes"]["uploaded"] is True
     assert fin["attributes"]["sourceFileChecksums"]["file"] == {"hash": "abc", "algorithm": "MD5"}
@@ -426,6 +518,28 @@ def tests():
     refuse(lambda: verifier_app(info, (0, sig), True, False), "app-sandbox")
     refuse(lambda: verifier_app(dict(info, CFBundleVersion="1.2"), (0, sig), True, True), "entier")
     refuse(lambda: verifier_app({}, (0, sig), True, True), "Info.plist")
+
+    # L'app de l'.ipa.
+    info = {"CFBundleIdentifier": "fr.morain.colophon", "CFBundleShortVersionString": "1.5.0",
+            "CFBundleVersion": "300", "CFBundleSupportedPlatforms": ["iPhoneOS"]}
+    aut = ["Apple Distribution: X (ABC)", "Apple Worldwide Developer Relations Certification Authority"]
+    droits = {"application-identifier": "ABC.fr.morain.colophon", "get-task-allow": False}
+    hier, demain = datetime.datetime(2026, 1, 1), datetime.datetime(2026, 1, 3)
+    profil = {"TeamIdentifier": ["ABC"], "ExpirationDate": demain, "Entitlements": dict(droits)}
+    jour = datetime.datetime(2026, 1, 2)
+    v = lambda i=info, a=aut, d=droits, p=profil: verifier_ipa(i, a, d, p, jour)
+    assert v() == ("fr.morain.colophon", "1.5.0", "300")
+    refuse(lambda: v(i=dict(info, CFBundleVersion="1.5.0")), "entier")
+    refuse(lambda: v(i=dict(info, CFBundleSupportedPlatforms=["iPhoneSimulator"])), "iPhone")
+    refuse(lambda: v(d=dict(droits, **{"get-task-allow": True})), "get-task-allow")
+    refuse(lambda: v(a=["Apple Development: X (ABC)"]), "Apple Distribution")
+    refuse(lambda: v(a=[]), "Apple Distribution")
+    refuse(lambda: v(d=dict(droits, **{"com.apple.security.app-sandbox": True})), "droits du Mac")
+    refuse(lambda: v(p=None), "profil")
+    refuse(lambda: v(p=dict(profil, ProvisionedDevices=["u"])), "profil App Store")
+    refuse(lambda: v(p=dict(profil, ExpirationDate=hier)), "périmé")
+    refuse(lambda: v(p=dict(profil, Entitlements={"application-identifier": "ABC.*"})), "le profil ne vise pas")
+    refuse(lambda: v(d={"application-identifier": "ABC.autre"}), "la signature ne vise pas")
     print("asc-envoi : tests ok")
 
 
@@ -434,13 +548,16 @@ def main(argv):
     if argv[1:] == ["--test"]:
         tests()
         return 0
-    if len(argv) != 3 or argv[1] not in ("valider", "envoyer"):
-        print("usage : asc-envoi.py valider|envoyer <pkg>  |  --test", file=sys.stderr)
+    if len(argv) != 3 or argv[1] not in ("lire", "valider", "envoyer"):
+        print("usage : asc-envoi.py lire|valider|envoyer <pkg|ipa>  |  --test", file=sys.stderr)
         return 2
     action, pkg = argv[1], argv[2]
     try:
         if not os.path.isfile(pkg):
-            raise Refus(f"pas de .pkg à {pkg}")
+            raise Refus(f"pas de fichier à {pkg}")
+        if action == "lire":
+            lire(pkg)
+            return 0
         client = client_depuis_env()
         if action == "valider":
             valider(pkg, client)

@@ -150,4 +150,4 @@ GPL-3.0-or-later. By contributing you agree your contribution is licensed
 under it. Keep the header on files you create. You also grant, for your
 contribution, the additional permission written in
 [LICENSE-APPSTORE.md](LICENSE-APPSTORE.md), so that Booklibre can keep being
-distributed through the Mac App Store.
+distributed through the App Store, on every Apple platform.

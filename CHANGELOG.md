@@ -151,6 +151,9 @@ sur la page des releases.
 
 ### Fixed
 
+- On iPhone, "Privacy" and "Report a problem" open their page, inside the app; nothing happened before.
+  Storage, Report and About follow the text size chosen in Settings, their buttons are large enough
+  for a finger, and Storage says where the photos you chose are kept and how to delete them.
 - Recomposing an album keeps its length. A book could grow each time it was recomposed: one of our
   test albums went from 57 to 70 spreads with nothing changed, which costs more to print. It now stays
   within a few spreads of the book you had, at the same pace and format or at new ones. Spreads you

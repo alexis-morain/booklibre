@@ -10191,3 +10191,66 @@ html.iphone {
     padding-bottom: 4px;
   }
 }
+
+/* Stockage, Signaler et À propos, écrits pour l'ordinateur : sur l'iPhone ils
+   suivent la taille de texte du système et se touchent sur 44 points. */
+.iphone :is(.stockage-panel, .signaler-panel, .apropos-panel) {
+  --fs-12: 0.88rem;
+  --fs-13: 0.88rem;
+  --fs-14: 1rem;
+  --fs-18: 1.15rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: calc(100dvh - var(--sur-haut) - 12px);
+  align-self: end;
+  padding: 0 var(--marge-d) calc(16px + var(--sur-bas)) var(--marge-g);
+  border-radius: 12px 12px 0 0;
+  overflow-wrap: anywhere;
+}
+.iphone :is(.stockage-panel, .signaler-panel, .apropos-panel) > * {
+  flex: none;
+}
+.iphone :is(.stockage-panel, .signaler-panel, .apropos-panel) .raccourcis-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  background: var(--ground);
+}
+.iphone :is(.stockage-panel, .signaler-panel, .apropos-panel) .raccourcis-head h2 {
+  min-width: 0;
+}
+.iphone :is(.stockage-panel, .signaler-panel, .apropos-panel) button {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.iphone :is(.stockage-panel, .signaler-panel, .apropos-panel) .link {
+  padding-inline: 0;
+  text-align: left;
+  color: var(--link);
+}
+.iphone :is(.stockage-actions, .signaler-actions) {
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.iphone .stockage-ligne {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.iphone .stockage-titre {
+  white-space: normal;
+}
+.iphone .stockage-liste {
+  max-height: none;
+}
+.iphone .signaler-piece {
+  min-height: 44px;
+  align-items: center;
+}
+.iphone .signaler-piece input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}

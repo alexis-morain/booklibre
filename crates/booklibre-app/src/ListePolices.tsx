@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PoliceOfferte } from "./bridge";
 import { Cle, t } from "./i18n";
 import { nomLisible, parFamille, refusLibelle, selection, voixDe } from "./police";
+import { surIphone } from "./iphone";
 import { saveurMas } from "./saveur";
 import { chargerApercu, familleDeja, retenirApercus } from "./specimen";
 
@@ -131,7 +132,7 @@ export function ListePolices({
       {/* La version App Store ne lit pas ~/Library/Fonts sans exception de
           bac à sable : elle ne les liste pas, et le dit plutôt que de laisser
           chercher une police qui ne viendra pas. */}
-      {saveurMas() && <p className="police-note">{t("police.mas")}</p>}
+      {saveurMas() && !surIphone && <p className="police-note">{t("police.mas")}</p>}
 
       {toutes && polices.length > 0 && (
         <>

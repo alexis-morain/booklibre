@@ -7,8 +7,12 @@ fn main() {
     // script de construction par l'environnement, jamais par `cfg!`.
     let mas = std::env::var_os("CARGO_FEATURE_MAS").is_some();
     if macos {
-        cc::Build::new()
-            .file("src/photos.m")
+        let mut pont = cc::Build::new();
+        if mas {
+            // Le Store n'embarque pas la lecture d'un réglage privé de Photos.
+            pont.define("BOOKLIBRE_MAS", None);
+        }
+        pont.file("src/photos.m")
             // ARC : le module ne gère aucun compte de références à la main, et
             // c'est ce qui le garde lisible. La seule mémoire qu'il possède
             // sont les chaînes rendues à Rust, libérées par

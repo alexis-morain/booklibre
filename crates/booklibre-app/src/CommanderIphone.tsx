@@ -12,6 +12,7 @@ import {
   creerIphone,
   creerIphoneReprendre,
   listFormats,
+  ouvrirConfidentialite,
   type Preparation,
   preflight,
   preparerIphone,
@@ -601,6 +602,10 @@ export function LivraisonVue({
             </button>
           )}
           <p className="iphone-note">{t("commande.vendeur")}</p>
+          {/* L'iPhone montre la page dans l'app et journalise lui-même un échec. */}
+          <button className="iphone-lien" onClick={() => void ouvrirConfidentialite().catch(() => {})}>
+            {t("apropos.confidentialite")}
+          </button>
         </>
       )}
     </Ecran>

@@ -91,10 +91,18 @@ static PHFetchOptions *photos_seulement(void) {
 /// quelqu'un cherche le défaut dans Booklibre pendant une heure. Si la clé
 /// disparaît d'une version de macOS, on rend la chaîne vide et l'écran
 /// retombe sur son message générique : rien ne casse.
+///
+/// La version du Mac App Store ne le compile pas : c'est un réglage privé
+/// d'Apple, et son bac à sable ne le lit pas. Elle rend la chaîne vide, comme
+/// avant.
 static NSString *bibliotheque_systeme(void) {
+#ifdef BOOKLIBRE_MAS
+    return @"";
+#else
     NSUserDefaults *d = [[NSUserDefaults alloc]
         initWithSuiteName:@"group.com.apple.photolibraryd.private"];
     return [d stringForKey:@"SystemLibraryPath"] ?: @"";
+#endif
 }
 
 /// Les albums de l'utilisateur, puis les albums intelligents, ceux qui
