@@ -9,7 +9,7 @@ sur la page des releases.
 
 ## [Non publié]
 
-> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 to 1.5.1 included**:
+> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 to 1.5.2 included**:
 > photos from a trip's public link stop at 960 × 1280, too small for a printed album. The entries
 > below describe code that ships but cannot be reached from the app until the import is turned
 > back on (`VITE_BOOKLIBRE_VOYAGE=1` at build time). Albums already imported open as before.
@@ -165,10 +165,6 @@ sur la page des releases.
 
 ### Changed
 
-- Connecting your AI takes three steps: pick it by its logo, paste one text into it, ask for something. The
-  text carries the exact setup for that AI, which does it itself, keeps the servers you already have and
-  checks that Booklibre answers; an AI that cannot reach your files guides you instead. Setting it up by
-  hand is still there, folded.
 - The linter measures a chapter's opening on the chapter's first photo, and in a
   trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
   albums are counted as before.
@@ -193,6 +189,15 @@ sur la page des releases.
 - After replacing a trip's thumbnails, the import summary no longer says "N photos too small
   are left in the reserve" for photos that now have their original: it counts the ones still
   too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
+
+## [1.5.2] - 2026-12-28
+
+### Changed
+
+- Connecting your AI takes three steps: pick it by its logo, paste one text into it, ask for something. The
+  text carries the exact setup for that AI, which does it itself, keeps the servers you already have and
+  checks that Booklibre answers; an AI that cannot reach your files guides you instead. Setting it up by
+  hand is still there, folded.
 
 ## [1.5.1] - 2026-12-28
 
