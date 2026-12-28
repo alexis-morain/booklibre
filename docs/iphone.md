@@ -169,8 +169,17 @@ que l'ordinateur. `AjoutsIphone.tsx` porte le choix, le calque et les réglages,
 l'écriture. Un premier toucher prend l'objet, un second ouvre son texte. **Chaque glissement a son bouton
 dans les réglages** (déplacer, élargir, tourner), pour VoiceOver. Un texte vidé se retire. La frappe
 survit à la page qu'iOS tue, comme les autres textes. `ObjetsPlanche.tsx` liste ce que porte la planche.
-Reste à l'ordinateur la carte. Épreuve : `scripts/iphone-ajouts-cdp.mjs`
+Épreuve : `scripts/iphone-ajouts-cdp.mjs`
 (`CAS=iphone,se,se-en,ax1,se-ax3,se-ax3-en`) ; il relit l'`album.json` après chaque geste.
+
+**La carte au doigt.** Elle se pose par « Ajouter », même sans lieux, et se manie sur la planche comme les
+autres objets. « Modifier », ou un second toucher, ouvre `CarteIphone.tsx` : l'aperçu, qui reste en haut, et
+les réglages dessous. La logique est dans `useCarte.ts`, les champs dans `CarteReglages.tsx` et
+`CarteLieux.tsx`, l'aperçu dans `CarteCadreur.tsx` : l'ordinateur s'en sert aussi, **une règle de carte ne
+s'écrit pas dans `CarteIphone.tsx`**. Un doigt glisse une épingle ou le fond, deux doigts cadrent ; un geste
+coupé n'écrit rien ; chaque glissement a ses boutons. Le lieu ouvert se retrouve après une page tuée. Une carte de
+voyage garde ses étapes, et l'écran le dit. Épreuve : `scripts/iphone-carte-cdp.mjs`
+(`CAS=iphone,se,se-en,ax1,se-ax3,sans-lieu,ensemble`), sur la copie d'un album dont les photos ont au moins deux lieux.
 
 **La version App Store de l'iPhone** partage la fiche, l'identifiant et la saveur `mas` du Mac.
 `scripts/ios-store.sh` archive sans signature, signe à l'export avec un profil déjà sur la machine

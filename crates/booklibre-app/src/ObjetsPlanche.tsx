@@ -1,5 +1,5 @@
-// Ce qui est posé sur une planche, en liste : un texte ou un dessin s'y choisit
-// et s'y retire, une carte s'y retire et dit pourquoi elle se règle ailleurs.
+// Ce qui est posé sur une planche, en liste : un texte, un dessin ou une carte
+// s'y choisit et s'y retire.
 
 import { spreadGeometry, type Album, type Objet } from "./album";
 import { t } from "./i18n";
@@ -32,36 +32,31 @@ export function ObjetsPlanche({
     .filter(({ i }) => seul === null || !objets[seul] || i === seul);
   if (montres.length === 0) return <p>{t("objet.plus.rien")}</p>;
   return (
-    <>
-      {montres.some(({ o }) => o.type === "carte") && <p>{t("objet.pourquoi")}</p>}
-      <ul className="iphone-menu iphone-objets">
-        {montres.map(({ o, i }) => {
-          const nom = nomDObjet(o);
-          return (
-            <li key={i}>
-              <span>
-                <span dir="auto">{nom}</span>
-                <small>
-                  {t(o.x + o.w / 2 < g.w / 2 ? "objet.gauche" : "objet.droite")}
-                </small>
-              </span>
-              <span className="iphone-ligne-verbes">
-                {o.type !== "carte" && (
-                  <button
-                    aria-label={t("retouche.action.nom", { verbe: t("retouche.modifier"), nom })}
-                    onClick={() => onChoisir(i)}
-                  >
-                    {t("retouche.modifier")}
-                  </button>
-                )}
-                <button aria-label={t("objet.retirer.nom", { nom })} onClick={() => onRetirer(i)}>
-                  {t("objet.retirer")}
-                </button>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </>
+    <ul className="iphone-menu iphone-objets">
+      {montres.map(({ o, i }) => {
+        const nom = nomDObjet(o);
+        return (
+          <li key={i}>
+            <span>
+              <span dir="auto">{nom}</span>
+              <small>
+                {t(o.x + o.w / 2 < g.w / 2 ? "objet.gauche" : "objet.droite")}
+              </small>
+            </span>
+            <span className="iphone-ligne-verbes">
+              <button
+                aria-label={t("retouche.action.nom", { verbe: t("retouche.modifier"), nom })}
+                onClick={() => onChoisir(i)}
+              >
+                {t("retouche.modifier")}
+              </button>
+              <button aria-label={t("objet.retirer.nom", { nom })} onClick={() => onRetirer(i)}>
+                {t("objet.retirer")}
+              </button>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

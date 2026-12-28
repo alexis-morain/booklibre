@@ -2,7 +2,7 @@
 // les bornes sont celles que le moteur et le serveur MCP tiennent.
 
 import { describe, expect, it } from "vitest";
-import { cadrageDeplace, cadrageZoome, presDe, sourceDe } from "./CartePanneau";
+import { cadrageDeplace, cadrageZoome, presDe, sourceDe } from "./useCarte";
 
 const KYOTO = { lat: 35, lon: 135.5, demi_km: 40 };
 

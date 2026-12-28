@@ -267,6 +267,11 @@ les détails et y met le focus, Échap le ramène à la poignée. ⌘Z et Ctrl+Z
 (`annulation.ts`), sans lui prendre le focus. « Placer un lieu sur l'aperçu » prend le clic suivant ; au clavier, Entrée pose au milieu et Échap annule.
 Chaque geste passe par `file-reglages.ts` : un seul pas d'annulation.
 
+**Un écran, deux allures.** `useCarte.ts` lit la carte et écrit ses réglages, `CarteReglages.tsx` porte les champs,
+`CarteCadreur.tsx` l'aperçu : le panneau de l'ordinateur (`CartePanneau.tsx`) et l'écran de l'iPhone (`CarteIphone.tsx`)
+n'en changent que la disposition. `pageDeCarte` (`edits.ts`) choisit la page où une carte se pose. L'iPhone :
+`docs/iphone.md`.
+
 **MCP.** `add_map.add_places` ; `set_map` : `add_places` (nom seul, ou avec `lat` et `lon`), `remove_places`, `order`,
 `title`, `subtitle`, `frame`, `scale`, `route`, et par lieu `position`, `reset_position`, `shape`, `color`, `size_mm`,
 `note`, `label_side`.

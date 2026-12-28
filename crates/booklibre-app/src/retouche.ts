@@ -29,6 +29,7 @@ const SUR_LA_PLANCHE = [
   "ornement",
   "reglages",
   "police",
+  "carte",
   "styleLegendes",
 ] as const;
 
@@ -68,7 +69,7 @@ export const surLaCouverture = (o: Outil | null): boolean =>
   (SUR_LA_COUVERTURE as readonly (Outil | null)[]).includes(o);
 
 /** Les outils qui n'ont de sens que sur un ajout choisi. */
-const SUR_OBJET: readonly Outil[] = ["reglages", "police"];
+const SUR_OBJET: readonly Outil[] = ["reglages", "police", "carte"];
 
 /** Où en est la retouche : la planche, la photo ou l'ajout choisi, jamais les
  *  deux, et l'outil ouvert. */
@@ -88,12 +89,13 @@ export function endroitValide(album: Album, e: Endroit): Endroit {
   const n = album.spreads[planche]?.slots.length ?? 0;
   const cell = planche === e.planche && e.cell !== null && e.cell < n ? e.cell : null;
   const pose = e.objet === undefined ? undefined : album.spreads[planche]?.objets?.[e.objet];
-  const tenu = planche === e.planche && cell === null && !!pose && pose.type !== "carte";
+  const tenu = planche === e.planche && cell === null && !!pose;
   const perdu =
     !!e.outil &&
     ((cell === null && SUR_PHOTO.includes(e.outil)) ||
       (!tenu && SUR_OBJET.includes(e.outil)) ||
       (e.outil === "police" && pose?.type !== "texte") ||
+      (e.outil === "carte" && pose?.type !== "carte") ||
       // Un texte à réécrire qui n'est plus là n'en devient pas un neuf.
       (e.outil === "texteLibre" && e.objet !== undefined && !(tenu && pose.type === "texte")));
   const endroit: Endroit = { planche, cell, outil: perdu ? null : e.outil };
@@ -163,6 +165,8 @@ export type Pas =
   | "ajouterTexte"
   | "ajouterSticker"
   | "ajouterOrnement"
+  | "ajouterCarte"
+  | "reglerCarte"
   | "ecrireObjet"
   | "deplacerObjet"
   | "tournerObjet"
