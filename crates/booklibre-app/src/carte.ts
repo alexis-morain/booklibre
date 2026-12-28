@@ -244,9 +244,13 @@ export function setCartes(liste: CarteDessinee[]): void {
 }
 
 /** En ajouter sans retirer celles de l'album : un dessin d'essai se range à côté
- *  des autres, et le prochain rechargement l'oublie. */
+ *  des autres, et le prochain rechargement l'oublie. Il remplace celui de la
+ *  même carte à la même largeur : un dessin périmé ne reste pas devant. */
 export function ajouterCartes(liste: CarteDessinee[]): void {
-  if (Array.isArray(liste)) dessins = [...dessins, ...liste];
+  if (!Array.isArray(liste)) return;
+  const cle = (d: CarteDessinee) => `${cleSource(d)} ${cleReglages(d.reglages)} ${d.largeur_mm}`;
+  const neuves = new Set(liste.map(cle));
+  dessins = [...dessins.filter((d) => !neuves.has(cle(d))), ...liste];
 }
 
 /** Le dessin d'une carte, ou `undefined` : sa source ne donne rien (voyage

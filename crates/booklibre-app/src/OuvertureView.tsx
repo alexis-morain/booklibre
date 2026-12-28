@@ -154,7 +154,9 @@ export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone
   const peutTransformer = modele !== null && transformable(source, modele, geom);
   const demande = modele && demandeDe(modele);
   const futur = demande && poserOuverture(album, demande);
-  const pret = titre.trim() !== "" && demande !== null;
+  // Une page qui ne se poserait pas laisse le bouton éteint : la fenêtre ne se
+  // ferme jamais sans avoir rien fait.
+  const pret = titre.trim() !== "" && futur !== null && futur.album !== album;
 
   // La carte de la vignette se dessine une fois, sur l'album d'essai.
   const [, setCarteDessinee] = useState(false);
