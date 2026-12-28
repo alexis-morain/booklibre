@@ -80,7 +80,7 @@ import { IcoAnnuler, IcoRetablir } from "./icons";
 import { corpsDuTexte, Ecran } from "./IphoneView";
 import { aideRetoucheVue, noterAideRetoucheVue } from "./TutoIphone";
 import { badgesDe, phraseDAlerte, useReleve } from "./photos";
-import { modeleDe, plancheAOuvrir, poserOuverture } from "./ouverture";
+import { modeleDe, plancheAOuvrir, poserOuverture, type Sejour } from "./ouverture";
 import { FormulaireOuverture } from "./OuvertureView";
 import { LigneAction } from "./LigneAction";
 import { nomDObjet, ObjetsPlanche } from "./ObjetsPlanche";
@@ -137,6 +137,7 @@ export function RetoucheView({
   album,
   cle,
   endroit: demande,
+  sejour,
   profil,
   styleDuTheme,
   passe,
@@ -154,6 +155,8 @@ export function RetoucheView({
   /** Son dossier : la frappe en cours s'y rattache. */
   cle: string;
   endroit: Endroit;
+  /** Le pays que la feuille « Page d'ouverture » annonce. */
+  sejour?: Sejour | null;
   profil: Printer | null;
   styleDuTheme?: string | null;
   /** Le geste qu'annuler défait, celui que rétablir refait. */
@@ -881,6 +884,7 @@ export function RetoucheView({
             iphone
             album={album}
             at={plancheAOuvrir(album, planche)}
+            sejour={sejour?.at === plancheAOuvrir(album, planche) ? sejour : null}
             profil={profil}
             onPoser={(d) =>
               faire("ouverture", (a) => poserOuverture(a, d).album, {

@@ -110,25 +110,69 @@ pub fn dates_fiables(album: &Album, langue: Langue) -> BTreeMap<String, String> 
     dates
 }
 
-/// Le jour fiable de chaque photo posée, par source : de quoi écrire les dates
-/// d'une page d'ouverture, du premier au dernier jour d'un chapitre. Les mêmes
-/// photos que [`dates_fiables`], en jours plutôt qu'en mots.
-pub fn jours_fiables(album: &Album) -> BTreeMap<String, NaiveDate> {
+/// Ce qu'une photo posée sait de son jour et de son pays, pour les pages
+/// d'ouverture. Un champ absent est un champ que rien ne dit.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct Repere {
+    /// Le jour, seulement s'il est fiable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jour: Option<NaiveDate>,
+    /// Le code ISO du pays : celui de la ville la plus proche, sinon celui de
+    /// l'étape d'un voyage importé.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pays: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lat: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lon: Option<f64>,
+}
+
+/// Le repère de chaque photo posée, par source : de quoi écrire les dates
+/// d'une page d'ouverture, et proposer une page quand le pays change. Les
+/// jours sont ceux de [`dates_fiables`], en jours plutôt qu'en mots.
+pub fn reperes(album: &Album) -> BTreeMap<String, Repere> {
     let racine = Racine::new(Path::new(&album.root));
-    let mut jours = BTreeMap::new();
+    let etapes: BTreeMap<String, (f64, f64, Option<String>)> =
+        crate::voyage::lire(Path::new(&album.root))
+            .map(|v| {
+                v.etapes
+                    .into_iter()
+                    .flat_map(|e| {
+                        let l = e.lieu;
+                        // `00` : la source ne nomme aucun pays.
+                        let pays = l.code_pays.filter(|c| c.len() == 2 && c != "00");
+                        e.photos
+                            .into_iter()
+                            .map(move |p| (p.fichier, (l.lat, l.lon, pays.clone())))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    let mut lus = BTreeMap::new();
     for slot in album.spreads.iter().flat_map(|s| &s.slots) {
-        if jours.contains_key(&slot.src) {
+        if lus.contains_key(&slot.src) {
             continue;
         }
         let Some(path) = racine.chemin(&slot.src).ok().filter(|p| p.is_file()) else {
             continue;
         };
         let m = meta::read(&path);
-        if m.taken_reliable {
-            jours.insert(slot.src.clone(), m.taken.date());
+        let mut r = Repere {
+            jour: m.taken_reliable.then(|| m.taken.date()),
+            ..Repere::default()
+        };
+        if let Some((lat, lon)) = m.gps {
+            (r.lat, r.lon) = (Some(lat), Some(lon));
+            r.pays = places::nearest(lat, lon).map(|(c, _)| c.country.to_uppercase());
+        } else if let Some((lat, lon, pays)) = etapes.get(&slot.src) {
+            (r.lat, r.lon) = (Some(*lat), Some(*lon));
+            r.pays = pays.as_ref().map(|p| p.to_uppercase());
+        }
+        if r != Repere::default() {
+            lus.insert(slot.src.clone(), r);
         }
     }
-    jours
+    lus
 }
 
 /// Ce que le réglage « sous les photos » écrit sous une photo, ou None
@@ -531,7 +575,7 @@ mod tests {
         std::fs::write(dir.join("a.jpg"), b"pas un jpeg").unwrap();
         std::fs::write(
             dir.join("a.jpg.json"),
-            r#"{"title":"x","photoTakenTime":{"timestamp":"1589112000","formatted":"x"}}"#,
+            r#"{"title":"x","photoTakenTime":{"timestamp":"1589112000","formatted":"x"},"geoData":{"latitude":35.0116,"longitude":135.7681,"altitude":0.0}}"#,
         )
         .unwrap();
         // « b.jpg » n'a que son mtime, « c.jpg » n'existe pas.
@@ -553,9 +597,11 @@ mod tests {
             objets: Vec::new(),
         });
 
-        let jours = jours_fiables(&album);
-        assert_eq!(jours.len(), 1, "{jours:?}");
-        assert_eq!(jours["a.jpg"].to_string(), "2020-05-10");
+        let lus = reperes(&album);
+        assert_eq!(lus.len(), 1, "{lus:?}");
+        assert_eq!(lus["a.jpg"].jour.unwrap().to_string(), "2020-05-10");
+        // Une position au milieu de Kyoto dit le Japon.
+        assert_eq!(lus["a.jpg"].pays.as_deref(), Some("JP"));
         let dates = dates_fiables(&album, Langue::Fr);
         assert_eq!(dates.len(), 1, "{dates:?}");
         assert_eq!(dates.get("a.jpg").map(String::as_str), Some("10 mai 2020"));

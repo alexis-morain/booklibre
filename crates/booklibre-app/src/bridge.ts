@@ -3,6 +3,7 @@
 // serves the exact same two things from a folder on disk. That fallback is how
 // the book view gets checked without rebuilding the Rust side.
 
+import type { Reperes } from "./ouverture";
 import { invoke } from "@tauri-apps/api/core";
 import { ajouterCartes, CarteDessinee, InfosCarte, ReglagesCarte, SourceCarte, setCartes, Ville } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
@@ -625,16 +626,28 @@ export async function dessinerCartesDEssai(album: Album): Promise<void> {
   }
 }
 
-/** Le jour fiable de chaque photo posée, par src (`AAAA-MM-JJ`). Une photo
- *  absente n'en a pas ; aucune quand le moteur ne répond pas (la démo). */
-export async function joursFiables(album: Album): Promise<Record<string, string>> {
+/** Le jour et le pays de chaque photo posée, par src. Vide quand le moteur ne
+ *  répond pas (la démo). Lire toutes les photos coûte : la même liste ne se lit
+ *  qu'une fois. */
+export function reperesPhotos(album: Album): Promise<Reperes> {
+  const srcs = album.spreads.flatMap((s) => s.slots.map((x) => x.src));
+  const cle = JSON.stringify([album.album_id, [...new Set(srcs)].sort()]);
+  if (reperesLus?.cle !== cle) reperesLus = { cle, lus: lireReperes(album) };
+  return reperesLus.lus;
+}
+
+let reperesLus: { cle: string; lus: Promise<Reperes> } | null = null;
+
+async function lireReperes(album: Album): Promise<Reperes> {
   try {
-    if (inTauri) return await invoke<Record<string, string>>("jours_fiables", { album });
-    const res = await fetch("/__dev/jours");
-    return res.ok ? ((await res.json()) as Record<string, string>) : {};
+    if (inTauri) return await invoke<Reperes>("reperes", { album });
+    const res = await fetch("/__dev/reperes");
+    if (res.ok) return (await res.json()) as Reperes;
   } catch {
-    return {};
+    // Relu à la prochaine demande.
   }
+  reperesLus = null;
+  return {};
 }
 
 /** Ce que le moteur sait d'une carte, posée ou à poser, sur l'album de

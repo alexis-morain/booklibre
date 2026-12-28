@@ -17,10 +17,11 @@ const planche = (template: string, n: number, plus: Partial<Spread> = {}): Sprea
   slots: Array.from({ length: n }, (_, i) => ({ src: `${template}${i}.jpg`, focal: [0.5, 0.5] as [number, number] })),
   ...plus,
 });
-const rendre = (...spreads: Spread[]) => {
+const rendre = (...spreads: Spread[]) => rendreEn(0, ...spreads);
+const rendreEn = (at: number, ...spreads: Spread[]) => {
   const album: Album = { version: 1, title: "t", trim_mm: { w: 210, h: 210 }, bleed_mm: 3, spreads };
   return renderToStaticMarkup(
-    <OuvertureView album={album} at={0} profil={null} onPoser={() => {}} onClose={() => {}} />,
+    <OuvertureView album={album} at={at} profil={null} onPoser={() => {}} onClose={() => {}} />,
   );
 };
 
@@ -44,5 +45,14 @@ describe("la fenêtre des pages d'ouverture", () => {
     setLangue("en");
     expect(rendre(planche("solo", 1, { caption: "Japan" }))).toContain("In place of spread 1");
     expect(rendre(planche("quad", 4, { caption: "Japan" }))).not.toContain("In place of");
+  });
+
+  it("rouvre une ouverture sur son propre modèle, pas sur celui de la précédente", () => {
+    const titre = { type: "texte" as const, texte: "Kyoto", chapitre: true, x: 18, y: 35, w: 180, h: 30, taille_pt: 62 };
+    const voilee = planche("full1", 1, { caption: "Nara", objets: [{ ...titre, texte: "Nara" }] });
+    voilee.slots[0].voile = true;
+    const couleur = planche("full1", 1, { caption: "Kyoto", fond_gauche: "#617080", objets: [titre] });
+    const radios = rendreEn(1, voilee, couleur).match(/<input[^>]*name="ouverture-modele"[^>]*>/g)!;
+    expect(radios.map((r) => r.includes("checked"))).toEqual([true, false, false, false]);
   });
 });

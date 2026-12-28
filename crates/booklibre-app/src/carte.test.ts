@@ -11,7 +11,16 @@ import { describe, expect, it } from "vitest";
 import fixture from "./geometrie.fixture.json";
 import sceneFixture from "./scene.fixture.json";
 import { Album, Objet, Spread, spreadGeometry } from "./album";
-import { attributsCalque, Calque, carteDe, cleReglages, DessinCarte, peindreCarte, setCartes } from "./carte";
+import {
+  ajouterCartes,
+  attributsCalque,
+  Calque,
+  carteDe,
+  cleReglages,
+  DessinCarte,
+  peindreCarte,
+  setCartes,
+} from "./carte";
 import { Dump, setGeometrie } from "./geometrie";
 import { estLibre, sceneOf } from "./scene";
 
@@ -49,6 +58,22 @@ describe("la carte dans la scène", () => {
     expect(carteDe({ debut: 2, fin: 9 })?.viewbox[2]).toBe(100);
     expect(carteDe({ debut: 2, fin: 8 })).toBeUndefined();
     expect(carteDe({ source: "photos" })).toBeUndefined();
+    setCartes([]);
+  });
+});
+
+describe("ajouter un dessin d'essai", () => {
+  it("remplace celui de la même carte à la même largeur, et garde les autres", () => {
+    const d = (w: number, largeur_mm = 84) => ({
+      debut: 2,
+      fin: 9,
+      largeur_mm,
+      dessin: { viewbox: [0, 0, w, 50] as [number, number, number, number], niveau: "monde" as const, calques: [] },
+    });
+    setCartes([d(100), d(200, 180)]);
+    ajouterCartes([d(300)]);
+    expect(carteDe({ debut: 2, fin: 9 }, 84)?.viewbox[2]).toBe(300);
+    expect(carteDe({ debut: 2, fin: 9 }, 180)?.viewbox[2]).toBe(200);
     setCartes([]);
   });
 });

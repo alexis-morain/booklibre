@@ -24,6 +24,7 @@ import { avecVoile, pleines } from "./cadre";
 import { contraste, CONTRASTE_MIN, ENCRE_LIVRE, encreLisible, PAPIER, versHex, versRgb } from "./couleur";
 import { addCarte, estPageDeTexte, removePhoto } from "./edits";
 import { faceObjetManque, familleObjet, measureMm } from "./font";
+import type { ReglagesCarte } from "./carte";
 import type { Cle } from "./i18n";
 import { hauteurDuTexte } from "./objetTactile";
 import { type Measure, replier, retournerBoite } from "./scene";
@@ -51,7 +52,7 @@ export type Demande = {
   couleur: string;
   /** Le rapport de la carte des photos et la couleur de sa mer ; `null` sans
    *  deux lieux. */
-  carte: { rapport: number; mer: string } | null;
+  carte: { rapport: number; mer: string; reglages?: ReglagesCarte } | null;
   /** La première page du livre est collée dans la couverture. */
   collee: boolean;
 };
@@ -86,10 +87,10 @@ export function finDuChapitre(album: Pick<Album, "spreads">, at: number): number
  *  jamais deux fois dans un livre : elle quitte sa planche. Seules celles dont
  *  le départ n'emporte rien d'autre (ni bloc posé, ni nom de chapitre) sont
  *  offertes, les planches retouchées en dernier. */
-export function photosOffertes(album: Album, at: number): Place[] {
+export function photosOffertes(album: Album, at: number, fin = finDuChapitre(album, at)): Place[] {
   const libres: Place[] = [];
   const retouchees: Place[] = [];
-  for (let p = at; p < finDuChapitre(album, at); p += 1) {
+  for (let p = at; p < fin; p += 1) {
     const s = album.spreads[p];
     if (!s || s.locked || estPageDeTexte(s)) continue;
     const n = s.slots.length;
@@ -159,6 +160,137 @@ export function refus(d: Pick<Demande, "at" | "modele" | "photo" | "carte" | "co
   if (d.collee && d.at === 0 && d.modele !== "titre") return "ouverture.refus.collee";
   if (d.modele === "carte") return d.carte ? null : "ouverture.refus.lieux";
   return d.photo ? null : "ouverture.refus.photo";
+}
+
+// ---- les pays ----
+
+/** Ce qu'une photo sait de son jour et de son pays. Miroir de `legende::Repere`. */
+export type Repere = { jour?: string; pays?: string; lat?: number; lon?: number };
+export type Reperes = Record<string, Repere>;
+
+/** Des photos de suite dans un même pays. */
+export type Sejour = {
+  /** `JP`, puis `JP-2` au second séjour : ce qu'un refus retient. */
+  cle: string;
+  pays: string;
+  /** La planche que son ouverture précède. */
+  at: number;
+  /** La fin du séjour, exclue. */
+  fin: number;
+  srcs: string[];
+};
+
+/** Une frontière proche ou une escale ne fait pas un pays. */
+const PHOTOS_MIN = 4;
+
+/** Les séjours du livre, dans son ordre. Une photo sans pays n'en change pas. */
+export function sejours(album: Album, reperes: Reperes): Sejour[] {
+  type Suite = { pays: string; photos: { planche: number; src: string }[] };
+  const joindre = (l: Suite[]) =>
+    l.reduce<Suite[]>((o, s) => {
+      const d = o[o.length - 1];
+      if (d?.pays === s.pays) d.photos.push(...s.photos);
+      else o.push({ pays: s.pays, photos: [...s.photos] });
+      return o;
+    }, []);
+  const photos = album.spreads.flatMap((s, planche) =>
+    s.slots.flatMap(({ src }) => {
+      const pays = reperes[src]?.pays;
+      return pays ? [{ pays, photos: [{ planche, src }] }] : [];
+    }),
+  );
+  // Les séjours trop courts s'effacent un à un, l'enclave d'abord : elle rend
+  // au pays qui l'entoure ses deux moitiés.
+  let suites = joindre(photos);
+  for (;;) {
+    const courts = suites
+      .map((s, i) => ({ i, n: s.photos.length, enclave: suites[i - 1]?.pays === (suites[i + 1]?.pays ?? null) }))
+      .filter((s) => s.n < PHOTOS_MIN)
+      .sort((a, b) => Number(b.enclave) - Number(a.enclave) || a.n - b.n);
+    if (!courts.length) break;
+    suites = joindre(suites.filter((_, i) => i !== courts[0].i));
+  }
+  // Une planche à cheval reste au pays qui y a le plus de photos.
+  // Le premier prend aussi les photos sans position qui ouvrent le livre.
+  const debuts = suites.map(({ pays, photos: siennes }, i) => {
+    if (i === 0) return 0;
+    const majoritaire = siennes.find(({ planche }) => {
+      const situees = album.spreads[planche].slots.filter((x) => reperes[x.src]?.pays);
+      return situees.filter((x) => reperes[x.src].pays === pays).length * 2 >= situees.length;
+    });
+    const debut = (majoritaire ?? siennes[0]).planche;
+    // Un voyage importé pose la carte du pays avant ses photos : l'ouverture
+    // passe devant.
+    const carte = album.spreads[debut - 1];
+    const seule = carte && !carte.slots.length && carte.objets?.some((o) => o.type === "carte" && "debut" in o);
+    return seule ? debut - 1 : debut;
+  });
+  const vus = new Map<string, number>();
+  return suites.map(({ pays, photos: siennes }, i) => {
+    const n = (vus.get(pays) ?? 0) + 1;
+    vus.set(pays, n);
+    return {
+      cle: n === 1 ? pays : `${pays}-${n}`,
+      pays,
+      at: plancheAOuvrir(album, debuts[i]),
+      fin: debuts[i + 1] ?? album.spreads.length,
+      srcs: siennes.map((p) => p.src),
+    };
+  });
+}
+
+/** Les séjours à annoncer : ni déjà ouverts, ni refusés. Un livre d'un seul
+ *  pays n'en change pas : rien à proposer. */
+export function sejoursAProposer(album: Album, reperes: Reperes): Sejour[] {
+  const tous = sejours(album, reperes);
+  if (tous.length < 2) return [];
+  return tous.filter((s, i) => {
+    if (album.pays_refuses?.includes(s.cle)) return false;
+    if (album.spreads[s.at] && modeleDe(album.spreads[s.at])) return false;
+    // Une carte n'a pas de photo : son ouverture est juste avant le séjour.
+    const avant = album.spreads[s.at - 1];
+    const autre = tous[i - 1];
+    return !(avant && modeleDe(avant) && !avant.slots.some((x) => autre?.srcs.includes(x.src)));
+  });
+}
+
+export const refuserPays = (album: Album, cle: string): Album => ({
+  ...album,
+  pays_refuses: [...new Set([...(album.pays_refuses ?? []), cle])],
+});
+
+/** « Japon », « Japan ». Le système connaît les noms ; un code inconnu reste
+ *  tel quel. */
+export function nomDuPays(code: string, langue: "fr" | "en"): string {
+  // La forme longue de ces trois-là porte leur statut administratif.
+  const style = ["HK", "MO", "PS"].includes(code) ? "short" : "long";
+  try {
+    return new Intl.DisplayNames([langue], { type: "region", style }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** Les réglages qui ne laissent sur la carte que les lieux d'un pays : chaque
+ *  lieu est au pays de la photo la plus proche. */
+export function lieuxDuPays(
+  lieux: readonly { id: string; lat: number; lon: number }[],
+  reperes: Reperes,
+  pays: string,
+): ReglagesCarte["lieux"] {
+  const situes = Object.values(reperes).filter((r) => r.pays && r.lat !== undefined && r.lon !== undefined);
+  const paysDe = (l: { lat: number; lon: number }) => {
+    let [mieux, d]: [string | undefined, number] = [undefined, Infinity];
+    const k = Math.cos((l.lat * Math.PI) / 180);
+    for (const r of situes) {
+      const est = Math.abs(r.lon! - l.lon);
+      const e = (r.lat! - l.lat) ** 2 + (Math.min(est, 360 - est) * k) ** 2;
+      if (e < d) [mieux, d] = [r.pays, e];
+    }
+    return mieux;
+  };
+  const ailleurs = lieux.filter((l) => paysDe(l) !== pays);
+  return ailleurs.length ? Object.fromEntries(ailleurs.map((l) => [l.id, { masque: true }])) : undefined;
 }
 
 // ---- les mots et les couleurs ----
@@ -360,7 +492,7 @@ export function poserOuverture(
   if (d.modele !== "carte") return { album: pose, at };
   const avecCarte = addCarte(pose, at, boiteDePage(true, g), d.carte!.rapport);
   const objets = avecCarte.spreads[at].objets!.map((o) =>
-    o.type === "carte" ? { ...o, reglages: { palette: "nuit" as const } } : o,
+    o.type === "carte" ? { ...o, reglages: d.carte!.reglages ?? { palette: "nuit" as const } } : o,
   );
   spreads[at] = { ...avecCarte.spreads[at], objets };
   return { album: { ...suite, spreads }, at };

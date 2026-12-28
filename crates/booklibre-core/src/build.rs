@@ -98,6 +98,8 @@ pub struct BuildOptions {
     /// le reporte, sinon elle l'effacerait d'`album.json` alors que le jeton
     /// qui le gère est resté dans les données de l'app.
     pub apercu: Option<model::Apercu>,
+    /// Les ouvertures de pays refusées ([`Album::pays_refuses`]).
+    pub pays_refuses: Vec<String>,
     /// L'identité de l'album (schéma 7) : `None` à la création, qui en tire
     /// une ; celle de l'album à la recomposition, qui ne la change jamais.
     /// Toutes les propositions d'une même composition portent la même : ce
@@ -135,6 +137,7 @@ impl Default for BuildOptions {
             cartes: Default::default(),
             chiffres: false,
             apercu: None,
+            pays_refuses: Vec::new(),
             album_id: None,
         }
     }
@@ -1368,6 +1371,7 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         // photo, elle n'est jamais le travail de personne.
         album.legendes = legendes_album;
         album.apercu = opts.apercu.clone();
+        album.pays_refuses = opts.pays_refuses.clone();
         crate::legende::poser_mentions(&mut album);
 
         // Photos that survived curation but not this proposal's own spread
