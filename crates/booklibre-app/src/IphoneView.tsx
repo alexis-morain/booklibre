@@ -608,7 +608,13 @@ export function IphoneAccueil({
     return <CommandesIphone onglets={barre} onAlbums={() => setOnglet("albums")} />;
   if (onglet === "compte")
     return (
-      <CompteIphone onglets={barre} onPanneau={onPanneau} onPresentation={() => setRelecture(true)} />
+      <CompteIphone
+        onglets={barre}
+        onPanneau={onPanneau}
+        onPresentation={() => setRelecture(true)}
+        onOuvrir={onRecent}
+        onRecu={lister}
+      />
     );
 
   const vide = lignes !== null && lignes.length === 0;

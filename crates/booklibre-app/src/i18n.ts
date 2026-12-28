@@ -20,6 +20,7 @@
 
 import { useSyncExternalStore } from "react";
 import { lireCle } from "./stockage";
+import { SYNCHRO_EN, SYNCHRO_FR } from "./synchro-textes";
 
 export type Lang = "fr" | "en";
 
@@ -2132,6 +2133,7 @@ export const FR = {
   "enmain.retoucher": "Retoucher, planche {n}",
   "enmain.revoir.une": "1 photo à revoir",
   "enmain.revoir": "{n} photos à revoir",
+  ...SYNCHRO_FR,
 } as const;
 
 export type Cle = keyof typeof FR;
@@ -4170,6 +4172,7 @@ export const EN: Record<Cle, string> = {
   "enmain.retoucher": "Edit, spread {n}",
   "enmain.revoir.une": "1 photo to check",
   "enmain.revoir": "{n} photos to check",
+  ...SYNCHRO_EN,
 };
 
 const DICOS: Record<Lang, Record<Cle, string>> = { fr: FR, en: EN };

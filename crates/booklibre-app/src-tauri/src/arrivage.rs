@@ -177,6 +177,11 @@ pub async fn arrivage_annuler(app: AppHandle) -> Result<(), String> {
     app.state::<PhotosIos<tauri::Wry>>().annuler().await
 }
 
+/// L'iPhone est-il en Wi-Fi (ou au câble) ? Faux aussi sans réseau.
+pub async fn en_wifi(app: &AppHandle) -> Result<bool, String> {
+    app.state::<PhotosIos<tauri::Wry>>().en_wifi().await
+}
+
 /// La barre d'état du système, cachée tant qu'on feuillette couché.
 #[tauri::command]
 pub async fn barre_etat(app: AppHandle, cachee: bool) -> Result<(), String> {

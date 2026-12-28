@@ -1,6 +1,7 @@
 // Le sélecteur de photos de l'iPhone (i3) : le sélecteur du système, puis la
 // copie des originaux dans un dossier d'attente. Le Rust nomme et range.
 
+import Network
 import PhotosUI
 import Tauri
 import UIKit
@@ -170,6 +171,19 @@ class PhotosIosPlugin: Plugin {
       self.copie?.annuler()
       invoke.resolve()
     }
+  }
+
+  /// Le réseau du moment, pour « Wi-Fi seulement ». Le système répond par une
+  /// première mise à jour, puis l'observateur s'arrête.
+  @objc public func reseau(_ invoke: Invoke) {
+    let vue = NWPathMonitor()
+    vue.pathUpdateHandler = { chemin in
+      vue.pathUpdateHandler = nil
+      vue.cancel()
+      let wifi = chemin.usesInterfaceType(.wifi) || chemin.usesInterfaceType(.wiredEthernet)
+      invoke.resolve(["wifi": chemin.status == .satisfied && wifi])
+    }
+    vue.start(queue: DispatchQueue(label: "fr.morain.colophon.reseau"))
   }
 
   /// La barre d'état passe sur la page quand on feuillette couché.

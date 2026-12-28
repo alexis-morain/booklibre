@@ -69,6 +69,11 @@ struct BarreEtat {
     cachee: bool,
 }
 
+#[derive(Deserialize)]
+struct Reseau {
+    wifi: bool,
+}
+
 #[derive(Serialize)]
 struct Orientation {
     libre: bool,
@@ -158,6 +163,15 @@ impl<R: Runtime> PhotosIos<R> {
         self.0
             .run_mobile_plugin_async("eveil", Eveil { garde })
             .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// Le réseau du moment passe-t-il par le Wi-Fi ou un câble ?
+    pub async fn en_wifi(&self) -> Result<bool, String> {
+        self.0
+            .run_mobile_plugin_async::<Reseau>("reseau", ())
+            .await
+            .map(|r| r.wifi)
             .map_err(|e| e.to_string())
     }
 

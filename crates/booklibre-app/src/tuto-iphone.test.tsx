@@ -72,7 +72,7 @@ describe("la présentation", () => {
     expect(renderToStaticMarkup(<TutoIphone relecture onFin={() => {}} />)).toContain(">Fermer<");
     expect(
       renderToStaticMarkup(
-        <CompteIphone onglets={null} onPanneau={() => {}} onPresentation={() => {}} />,
+        <CompteIphone onglets={null} onPanneau={() => {}} onPresentation={() => {}} onOuvrir={() => {}} onRecu={() => {}} />,
       ),
     ).toContain("Revoir la présentation");
   });
