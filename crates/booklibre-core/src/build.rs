@@ -14,6 +14,11 @@ pub struct BuildOptions {
     pub title: Option<String>,
     /// Target number of spreads for the finished album, pinned ones excluded.
     pub spreads: usize,
+    /// Les photos que ces `spreads` planches portaient dans l'album qu'on
+    /// recompose : le budget part de là, et le livre garde sa longueur
+    /// (`core::recomposition`). `None` à la création, où seul le rythme dit
+    /// combien de photos demander.
+    pub photos_portees: Option<usize>,
     /// Trim size of a single page, in millimetres. See `format`.
     pub trim: model::Size,
     /// Called with human-readable progress lines.
@@ -105,6 +110,7 @@ impl Default for BuildOptions {
         Self {
             title: None,
             spreads: 48,
+            photos_portees: None,
             trim: model::Size { w: 210.0, h: 210.0 },
             progress: Box::new(|_| {}),
             cancel: Box::new(|| false),
@@ -591,7 +597,10 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
     // photos; under the threshold they eat the album instead of trimming
     // it, so only the certain rejects apply and the spread budget follows
     // the photos that are actually there.
-    let petit = photos.len() + rejected.len() < pipeline::PETIT_DOSSIER;
+    // Les photos des planches gardées ont déjà quitté `photos` : elles comptent
+    // quand même, sinon presque tout garder ferait d'un grand dossier un petit.
+    let gardees: usize = opts.pinned.iter().map(|(s, _)| s.slots.len()).sum();
+    let petit = photos.len() + rejected.len() + gardees < pipeline::PETIT_DOSSIER;
     if petit && voyage.is_none() {
         say(&format!(
             "petit dossier ({} photos) : seuls les rejets certains s'appliquent",
@@ -705,12 +714,17 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         (kept.len() * 10)
             .div_ceil(opts.densite.photos_per_spread_x10())
             .max(1)
+    } else if opts.photos_portees.is_some() {
+        // Refaire deux planches d'un livre en rend deux, pas huit.
+        opts.spreads
     } else {
         opts.spreads.max(8)
     };
     // A chapter costs a dedicated opening page: too many chapters and the
     // album turns into a procession of solos.
-    let max_chapters = (spreads_target / 4).clamp(4, 20);
+    // Un chapitre rend deux planches au moins : sous douze planches à refaire,
+    // quatre chapitres dépasseraient déjà la cible.
+    let max_chapters = (spreads_target / 4).clamp((spreads_target / 3).clamp(1, 4), 20);
 
     // Pour un voyage : une étape, un chapitre, ses photos dans l'ordre de
     // l'étape. `etape_de_chapitre[k]` est le rang de l'étape du chapitre k.
@@ -914,9 +928,19 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         let mut budget = if petit {
             total_kept
         } else {
-            cible * densite.photos_per_spread_x10() / 10
+            opts.photos_portees
+                .unwrap_or(cible * densite.photos_per_spread_x10() / 10)
         };
-        let attempts = if petit { 1 } else { 5 };
+        // Une recomposition vise la longueur d'un livre qui existe : elle la
+        // cherche au plus près. L'à-peu-près d'une création, repris comme
+        // cible à chaque passage, ferait dériver le livre.
+        let (attempts, tolerance, plancher) = match opts.photos_portees {
+            _ if petit => (1, 0, 0),
+            Some(_) => (20, 0, cible),
+            // Never starved below two photos per requested spread: fewer
+            // photos never means fewer spreads once chapters run on minimums.
+            None => (5, 6, cible * 2),
+        };
         let mut photos_kept = 0;
         // Keep the attempt closest to the target: on fragmented sets the
         // spread count can refuse to follow the budget, and the last attempt
@@ -924,7 +948,11 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         let mut best: Option<(usize, Vec<model::Spread>, usize, Ecart)> = None;
         for attempt in 0..attempts {
             let mut trial = base.clone();
-            if !petit {
+            if !petit && cible == 0 {
+                // Tout le livre est gardé : rien à composer, le reste attend
+                // dans la réserve.
+                trial.iter_mut().for_each(|c| c.photos.clear());
+            } else if !petit {
                 let caps = pipeline::allocate_budget(&trial, budget);
                 for (c, cap) in trial.iter_mut().zip(caps) {
                     pipeline::cap_chapter(c, cap);
@@ -1068,18 +1096,21 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
             }
 
             let got = spreads.len();
-            let off = got.abs_diff(cible) * 100 / cible.max(1);
+            let ecart_planches = got.abs_diff(cible);
+            let off = if opts.photos_portees.is_some() {
+                ecart_planches
+            } else {
+                ecart_planches * 100 / cible.max(1)
+            };
             if best.as_ref().is_none_or(|(b, ..)| off < *b) {
                 best = Some((off, spreads, kept, ecart));
             }
-            if off <= 6 || attempt == attempts - 1 || got == 0 {
+            if off <= tolerance || attempt == attempts - 1 || got == 0 {
                 break;
             }
-            // Aim the next budget at the target, damped so it cannot oscillate,
-            // and never starved below two photos per requested spread: fewer
-            // photos never means fewer spreads once chapters run on minimums.
+            // Aim the next budget at the target, damped so it cannot oscillate.
             let aimed = budget * cible / got;
-            budget = ((budget + aimed) / 2).max(cible * 2);
+            budget = ((budget + aimed) / 2).max(plancher);
         }
         let mut ecart = (0, Vec::new());
         if let Some((_, spreads, kept, e)) = best {

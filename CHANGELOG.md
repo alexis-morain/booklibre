@@ -151,6 +151,10 @@ sur la page des releases.
 
 ### Fixed
 
+- Recomposing an album keeps its length. A book could grow each time it was recomposed: one of our
+  test albums went from 57 to 70 spreads with nothing changed, which costs more to print. It now stays
+  within a few spreads of the book you had, at the same pace and format or at new ones. Spreads you
+  edited or locked still pass through untouched. New albums are composed exactly as before.
 - A map whose places are all hidden now says so, in its panel and in the check before export, and
   how to show one again, instead of blaming the trip or the photos. The box beside each place is
   announced "Show Tokyo" to screen readers whether it is ticked or not, and a spread without photos

@@ -105,33 +105,53 @@ pub fn recomposer(dir: &Path, opts: Recomposition) -> Result<BuildReport> {
         album = basculee;
     }
 
-    // Pinned spreads keep their place through a capture-time anchor. A
-    // photo-less spread (texte, vide) inherits the time of the spread
-    // before it, so it stays glued to its chapter.
     // Un src refusé (hors du dossier) n'a pas d'heure : la planche prend
     // celle d'avant, comme une planche sans photo.
     let racine = crate::confinement::Racine::new(&root);
+    let heure = |src: &str| racine.chemin(src).ok().map(|p| crate::meta::read(&p).taken);
+    let build = options(&album, opts, heure);
+    build_album(&root, dir, build)
+}
+
+/// Ce que la recomposition demande au Composer pour `album`. `heure` rend la
+/// prise de vue d'une source : lue dans l'original par [`recomposer`], dans
+/// un relevé là où les photographies ne sont pas.
+fn options(
+    album: &Album,
+    opts: Recomposition,
+    heure: impl Fn(&str) -> Option<chrono::NaiveDateTime>,
+) -> BuildOptions {
+    // Pinned spreads keep their place through a capture-time anchor. A
+    // photo-less spread (texte, vide) inherits the time of the spread
+    // before it, so it stays glued to its chapter.
     let mut pinned = Vec::new();
     let mut last: Option<chrono::NaiveDateTime> = None;
     for spread in &album.spreads {
-        let t = spread
-            .slots
-            .first()
-            .and_then(|sl| racine.chemin(&sl.src).ok())
-            .map(|p| crate::meta::read(&p).taken)
-            .or(last);
+        let t = spread.slots.first().and_then(|sl| heure(&sl.src)).or(last);
         if spread.pinned() {
             pinned.push((spread.clone(), t));
         }
         last = t;
     }
-    let target = album.spreads.len().saturating_sub(pinned.len()).max(4);
+    // La longueur à retrouver : les planches de photos à refaire, et elles
+    // seules. Les autres (page 1 blanche, faux-titre, carte, colophon) sont
+    // reposées par la composition en plus de sa cible ; les compter
+    // allongeait le livre d'autant à chaque passage.
+    let a_refaire: Vec<usize> = album
+        .spreads
+        .iter()
+        .filter(|s| !s.pinned() && !s.slots.is_empty())
+        .map(|s| s.slots.len())
+        .collect();
 
-    let build = BuildOptions {
+    BuildOptions {
         title: Some(album.title.clone()),
         // L'identité ne change jamais : recomposer, c'est le même album.
         album_id: Some(album.album_id.clone()),
-        spreads: target,
+        // Un album sans aucune planche à photos n'a pas de longueur à garder.
+        spreads: a_refaire.len(),
+        photos_portees: (!a_refaire.is_empty() || !pinned.is_empty())
+            .then(|| a_refaire.iter().sum()),
         trim: album.trim_mm,
         progress: opts.progress,
         cancel: opts.cancel,
@@ -182,13 +202,12 @@ pub fn recomposer(dir: &Path, opts: Recomposition) -> Result<BuildReport> {
         legendes_de_voyage_par_defaut: false,
         // Les cartes de l'album, ni plus ni moins : une carte supprimée à la
         // main n'y est plus, et la machine ne la remet pas (P-s5).
-        cartes: crate::voyage::composition::Cartes::Seulement(cartes_de_l_album(&album)),
+        cartes: crate::voyage::composition::Cartes::Seulement(cartes_de_l_album(album)),
         // La page de chiffres, comme les cartes : celle de l'album, ni plus ni moins.
         chiffres: album.chiffres,
         // Le lien de l'aperçu : le jeton qui le gère n'est pas dans l'album.
         apercu: album.apercu.clone(),
-    };
-    build_album(&root, dir, build)
+    }
 }
 
 #[cfg(test)]
@@ -779,6 +798,153 @@ mod tests {
         assert_eq!(
             fs::read_to_string(a.join("album.json")).unwrap(),
             fs::read_to_string(b.join("album.json")).unwrap()
+        );
+    }
+
+    /// Recompose `album` depuis la fiche `jeu`, par les options que
+    /// [`recomposer`] passe : les photographies des jeux de référence ne
+    /// voyagent pas, leur relevé si.
+    fn recomposer_depuis_la_fiche(
+        jeu: &Path,
+        dir: &Path,
+        album: &Album,
+        densite: Option<Densite>,
+    ) -> Album {
+        let mut releve = crate::releve::Releve::lire(jeu).unwrap();
+        let heures: std::collections::HashMap<String, chrono::NaiveDateTime> = releve
+            .photos
+            .iter()
+            .map(|p| (releve.src(&p.path), p.meta.taken))
+            .collect();
+        let build = options(
+            album,
+            Recomposition {
+                densite,
+                aujourdhui: Some(jour_fixe()),
+                ..Default::default()
+            },
+            |src| heures.get(src).copied(),
+        );
+        // Ce que `build::releve` fait des photos des planches gardées.
+        let gardees: std::collections::HashSet<PathBuf> = build
+            .pinned
+            .iter()
+            .flat_map(|(s, _)| s.slots.iter().map(|sl| releve.racine.join(&sl.src)))
+            .collect();
+        releve.photos.retain(|p| !gardees.contains(&p.path));
+        crate::build::composer(releve, dir, build).unwrap().album
+    }
+
+    /// Recomposer ne fait pas grossir le livre : mauritanie-2019 passait de
+    /// 57 planches à 70, et random-2024 grossissait encore à chaque passage.
+    /// À réglages identiques, à un autre rythme ou avec des planches gardées,
+    /// trois recompositions de suite restent à deux planches de l'album
+    /// d'avant, et les planches gardées passent telles quelles.
+    #[test]
+    fn la_recomposition_garde_la_longueur_du_livre() {
+        for nom in ["corse-2013", "mauritanie-2019", "random-2024"] {
+            let jeu = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("fiches/{nom}.json"));
+            let (_, dir) = dossier(&format!("longueur-{nom}"));
+            let depart = crate::build::composer(
+                crate::releve::Releve::lire(&jeu).unwrap(),
+                &dir,
+                BuildOptions {
+                    aujourdhui: Some(jour_fixe()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .album;
+            for (cas, densite, verrou) in [
+                ("identique", None, false),
+                ("autre rythme", Some(Densite::Aeree), false),
+                ("planches gardées", None, true),
+            ] {
+                let mut album = depart.clone();
+                let photos = album.spreads.iter_mut().filter(|s| !s.slots.is_empty());
+                for s in photos.step_by(4) {
+                    s.locked = verrou;
+                }
+                let gardees: Vec<_> = album
+                    .spreads
+                    .iter()
+                    .filter(|s| s.pinned())
+                    .cloned()
+                    .collect();
+                for passage in 1..=3 {
+                    album = recomposer_depuis_la_fiche(&jeu, &dir, &album, densite);
+                    let (avant, apres) = (depart.spreads.len(), album.spreads.len());
+                    assert!(
+                        avant.abs_diff(apres) <= 2,
+                        "{nom}, {cas}, passage {passage} : {avant} planches, puis {apres}"
+                    );
+                    let passees: Vec<_> = album
+                        .spreads
+                        .iter()
+                        .filter(|s| s.pinned())
+                        .cloned()
+                        .collect();
+                    assert_eq!(
+                        serde_json::to_string(&gardees).unwrap(),
+                        serde_json::to_string(&passees).unwrap(),
+                        "{nom}, {cas}, passage {passage} : les planches gardées"
+                    );
+                }
+            }
+            fs::remove_dir_all(dir.parent().unwrap()).ok();
+        }
+    }
+
+    /// Presque tout est gardé, quelques planches se refont : le livre garde
+    /// sa longueur là aussi. Sous huit planches, la composition en visait
+    /// huit ; sous vingt-cinq photos restantes, elle prenait le reste pour un
+    /// petit dossier et les posait toutes, réserve comprise.
+    #[test]
+    fn refaire_peu_de_planches_n_allonge_pas_le_livre() {
+        let mut mesures = Vec::new();
+        for nom in ["corse-2013", "mauritanie-2019", "random-2024"] {
+            let jeu = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("fiches/{nom}.json"));
+            let (_, dir) = dossier(&format!("peu-{nom}"));
+            let depart = crate::build::composer(
+                crate::releve::Releve::lire(&jeu).unwrap(),
+                &dir,
+                BuildOptions {
+                    aujourdhui: Some(jour_fixe()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .album;
+            let total = depart
+                .spreads
+                .iter()
+                .filter(|s| !s.slots.is_empty())
+                .count();
+            for libres in [0, 1, 2, 4, 6, 10] {
+                let mut album = depart.clone();
+                let photos = album.spreads.iter_mut().filter(|s| !s.slots.is_empty());
+                for s in photos.take(total - libres) {
+                    s.locked = true;
+                }
+                // La réserve ne revient pas entière : le dossier du relevé
+                // garde toutes ses photos, écartées comprises.
+                for passage in 1..=2 {
+                    album = recomposer_depuis_la_fiche(&jeu, &dir, &album, None);
+                    mesures.push((
+                        nom,
+                        libres,
+                        passage,
+                        depart.spreads.len(),
+                        album.spreads.len(),
+                    ));
+                }
+            }
+            fs::remove_dir_all(dir.parent().unwrap()).ok();
+        }
+        let faux: Vec<_> = mesures.iter().filter(|m| m.3.abs_diff(m.4) > 2).collect();
+        assert!(
+            faux.is_empty(),
+            "(jeu, à refaire, passage, avant, après) : {faux:?}"
         );
     }
 }
