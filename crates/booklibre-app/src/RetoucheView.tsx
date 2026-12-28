@@ -25,6 +25,7 @@ import {
   type Objet,
   type Rect,
 } from "./album";
+import { avecCadreDePhoto, casesDe } from "./cadre";
 import {
   gabaritsCompatibles,
   photoFiche,
@@ -46,6 +47,7 @@ import {
   removePhoto,
   setObjet,
   setCover,
+  setSlotCadre,
   setSlotCrop,
   setStyleLegendes,
   swapPhotos,
@@ -427,8 +429,11 @@ export function RetoucheView({
           slot={photoCouv.slot}
           rect={photoCouv.rect}
           onAnnuler={() => aller(revenir)}
-          onOk={(k) => {
-            const photo = { ...photoCouv.slot, focal: k.focal, zoom: k.zoom };
+          onOk={(k, place) => {
+            const photo = avecCadreDePhoto(
+              { ...photoCouv.slot, focal: k.focal, zoom: k.zoom },
+              place,
+            );
             faire(
               "recadrer",
               (a) => {
@@ -454,11 +459,19 @@ export function RetoucheView({
             slot={slot}
             rect={r}
             onAnnuler={() => aller({ outil: null })}
-            onOk={(k) => {
+            onOk={(k, place) => {
               if (
-                !faire("recadrer", (a) => setSlotCrop(a, planche, cell, k.focal, k.zoom), {
-                  outil: null,
-                })
+                !faire(
+                  "recadrer",
+                  (a) =>
+                    setSlotCadre(
+                      setSlotCrop(a, planche, cell, k.focal, k.zoom),
+                      planche,
+                      cell,
+                      place,
+                    ),
+                  { outil: null },
+                )
               )
                 aller({ outil: null });
             }}
@@ -695,7 +708,7 @@ export function RetoucheView({
               rect={
                 cell === null
                   ? undefined
-                  : slotsFor(spread.template, spread.slots.length, geom)[cell]
+                  : casesDe(spread, geom)[cell]
               }
               styleDuTheme={styleDuTheme}
               onOutil={ouvrir}
@@ -1105,7 +1118,7 @@ function Planche({
     return () => ro.disconnect();
   }, []);
 
-  const rects = slotsFor(spread.template, spread.slots.length, geom);
+  const rects = casesDe(spread, geom);
   const carnets = carnetsFor(spread.template, spread.slots.length, geom);
   const boites = spread.slots.map((_, i) =>
     rects[i] ? emprise(rects[i], carnets[i]?.angle ?? 0, carnets[i]?.bordMm ?? 0) : null,

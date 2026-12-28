@@ -1680,6 +1680,16 @@ pub fn cases_for(template: &str, n: usize, g: &SpreadGeometry) -> Vec<crate::gab
     }
 }
 
+/// Les cases d'une planche telles qu'elles s'impriment : celles de son gabarit
+/// ([`cases_for`]), chacune à la fenêtre de sa photo ([`crate::cadre`]).
+pub fn cases_de(spread: &crate::model::Spread, g: &SpreadGeometry) -> Vec<crate::gabarit::Case> {
+    let mut cases = cases_for(&spread.template, spread.slots.len(), g);
+    for (case, slot) in cases.iter_mut().zip(&spread.slots) {
+        case.rect = crate::cadre::fenetre(&case.rect, case.angle, slot.cadre);
+    }
+    cases
+}
+
 /// Slot colors of the template sheets, shared with scripts/pdf-png.py:
 /// the raster check knows which color belongs in which cell.
 pub const SHEET_PALETTE: [[u8; 3]; 8] = [
@@ -2756,6 +2766,14 @@ mod tests {
     /// makes byte identity testable: it is the one field of a Booklibre PDF
     /// that is not a function of the album.
     fn written_at(stamp: chrono::DateTime<chrono::Local>) -> (Vec<u8>, Document) {
+        written_avec(stamp, None)
+    }
+
+    /// Le même encore, la première photo dans `cadre`.
+    fn written_avec(
+        stamp: chrono::DateTime<chrono::Local>,
+        cadre: Option<[f64; 4]>,
+    ) -> (Vec<u8>, Document) {
         let mut album = Album::new(
             "Été & cie",
             std::path::Path::new("."),
@@ -2770,6 +2788,7 @@ mod tests {
                     zoom: 1.0,
                     caption: Some("la plage".into()),
                     mention: None,
+                    cadre,
                 },
                 Slot::new("b.jpg".into(), [0.5, 0.5]),
             ],
@@ -2844,6 +2863,20 @@ mod tests {
         println!("{} octets écrits dans {out}", bytes.len());
     }
 
+    /// Un cadre qui couvre la case, ou illisible, est une photo pleine : le
+    /// fichier est celui d'un album sans la clé, à l'octet. Rétrécie, la photo
+    /// se découpe dans sa fenêtre.
+    #[test]
+    fn un_cadre_plein_imprime_les_memes_octets() {
+        use chrono::{Local, TimeZone};
+        let t = Local.with_ymd_and_hms(2026, 9, 4, 11, 0, 0).unwrap();
+        let (sans, _) = written_at(t);
+        for plein in [[0.0, 0.0, 1.0, 1.0], [f64::NAN, 0.0, 0.5, 0.5]] {
+            assert_eq!(sans, written_avec(t, Some(plein)).0, "{plein:?}");
+        }
+        assert_ne!(sans, written_avec(t, Some([0.25, 0.25, 0.5, 0.5])).0);
+    }
+
     /// Trois planches sans fond de page : un duo légendé, une page de texte,
     /// et une planche à bloc libre et ornement (légende de chapitre comprise).
     /// `fond_de` pose le fond de chacune, pour que le même album serve les
@@ -2859,6 +2892,7 @@ mod tests {
                         zoom: 1.0,
                         caption: Some("la plage".into()),
                         mention: None,
+                        cadre: None,
                     },
                     Slot::new("b.jpg".into(), [0.5, 0.5]),
                 ],
@@ -4951,6 +4985,7 @@ mod tests {
                     zoom: 1.0,
                     caption: Some("la plage".into()),
                     mention: None,
+                    cadre: None,
                 },
                 Slot::new("b.jpg".into(), [0.5, 0.5]),
             ],
@@ -5484,6 +5519,7 @@ mod tests {
                     zoom: 1.0,
                     caption: Some("la plage".into()),
                     mention: None,
+                    cadre: None,
                 },
                 Slot::new("b.jpg".into(), [0.5, 0.5]),
             ],

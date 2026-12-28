@@ -379,6 +379,14 @@ impl Spread {
         let _ = self.fond_rgb(Cote::Droite);
     }
 
+    /// Rend à chaque photo la taille de sa case : ce que fait toute disposition
+    /// nouvelle, un cadre ne vaut que dans la case où la main l'a posé.
+    pub fn photos_pleines(&mut self) {
+        for s in &mut self.slots {
+            s.cadre = None;
+        }
+    }
+
     /// Une planche sans rien : ni photo, ni légende, ni texte.
     pub fn vide() -> Self {
         Spread {
@@ -677,6 +685,19 @@ pub struct Slot {
     /// après la légende ([`crate::scene::legende_imprimee`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mention: Option<String>,
+    /// La place de la photo dans sa case quand la main l'a rétrécie :
+    /// `[x, y, w, h]` en fractions de la case, coin haut gauche, y vers le bas.
+    /// Absent, elle remplit la case. Additive, sans montée de schéma : une
+    /// version plus ancienne l'ignore et la photo y reprend sa taille pleine.
+    /// Le cadre appartient à la **place** : deux photos échangées ne
+    /// l'emportent pas, une autre disposition le retire ([`Slot::pleine`]). Se
+    /// lit par [`crate::cadre::fenetre`], jamais autrement.
+    #[serde(
+        default,
+        deserialize_with = "crate::cadre::lire",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cadre: Option<[f64; 4]>,
 }
 
 impl Slot {
@@ -687,7 +708,21 @@ impl Slot {
             zoom: 1.0,
             caption: None,
             mention: None,
+            cadre: None,
         }
+    }
+
+    /// La même photo, à la taille de sa case.
+    pub fn pleine(self) -> Self {
+        Self {
+            cadre: None,
+            ..self
+        }
+    }
+
+    /// La fenêtre de la photo dans la surface droite `case`.
+    pub fn fenetre(&self, case: &crate::pdf::Rect) -> crate::pdf::Rect {
+        crate::cadre::fenetre(case, 0.0, self.cadre)
     }
 }
 

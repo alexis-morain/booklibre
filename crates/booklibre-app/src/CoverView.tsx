@@ -8,7 +8,7 @@
 // here either, and a provisional formula says so where it shows. Same
 // arithmetic as `cover.rs`, and the parity check compares the two.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { afficher, pile } from "./font";
 import { usePremiere } from "./premiere";
 import { TexteReglages } from "./TexteCouverture";
@@ -36,7 +36,10 @@ import { couleurValide, encreSurFond } from "./couleur";
 import { Livre3D } from "./Livre3D";
 import { PaletteFond } from "./PaletteFond";
 import { QuatriemePanneau, QuatriemeReglages } from "./QuatriemeView";
-import { avecCadre, avecPhotoQuatrieme } from "./quatrieme";
+import { avecCadre, avecPhotoQuatrieme, cadreQuatrieme } from "./quatrieme";
+import { avecCadreDePhoto, fenetre } from "./cadre";
+import { CadreCalque, TailleDansCase } from "./CadreCalque";
+import { poserBrouillonCadre, useCadreEnGeste, type LieuDeCadre } from "./brouillonCadre";
 import type { PoliceOfferte } from "./bridge";
 
 /** Le livre en petit, sous la feuille. */
@@ -81,7 +84,11 @@ export function CoverView({
   // one ⌘Z per field touched, not one per keystroke.
   const [form, setForm] = useState<Cover>(cover);
   // Les champs se posent où le PDF imprimera leurs lignes, frappe comprise.
-  const { familles, pose } = usePremiere(useMemo(() => ({ ...album, cover: form }), [album, form]));
+  const enGeste = useCadreEnGeste("premiere");
+  const { familles, pose, surPhoto } = usePremiere(
+    useMemo(() => ({ ...album, cover: form }), [album, form]),
+    cover.photo && enGeste(cover.photo),
+  );
   const ligne = (y: number, pt: number, famille?: string) => {
     const mm = pt * PT_MM;
     const cqw = (v: number) => `${(100 * v) / album.trim_mm.w}cqw`;
@@ -157,6 +164,9 @@ export function CoverView({
     }
   };
 
+  const carre = cover.back_photo
+    ? cadreQuatrieme({ x: 0, y: 0, ...album.trim_mm }, cover.back_photo).w
+    : 0;
   const sheetAspect = (album.trim_mm.w * 2 + spine) / album.trim_mm.h;
   // Le fond choisi peint la feuille entière, et le texte posé dessus prend
   // l'encre que `cover.rs` lui donnera : ce qu'on voit est ce qui s'imprime.
@@ -204,8 +214,11 @@ export function CoverView({
         {/* Front cover: photo + title block. */}
         <div className="cover-front" style={{ flex: album.trim_mm.w }}>
           {cover.photo ? (
-            <CoverPhoto
+            <PhotoDansSaCase
+              lieu="premiere"
               photo={cover.photo}
+              w={album.trim_mm.w}
+              h={album.trim_mm.h}
               onChange={(photo) => set({ photo })}
             />
           ) : (
@@ -216,7 +229,7 @@ export function CoverView({
           <div className="cover-ligne" style={ligne(pose.titreY, pose.titrePt, familles.titre)}>
             <span />
             <input
-              className="cover-title-input"
+              className={"cover-title-input" + (surPhoto.titre ? "" : " hors-photo")}
               value={form.title}
               placeholder={album.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
@@ -228,7 +241,7 @@ export function CoverView({
           <div className="cover-ligne" style={ligne(sousTitreY, pose.sousTitrePt, familles.sousTitre)}>
             <span />
             <input
-              className="cover-subtitle-input"
+              className={"cover-subtitle-input" + (surPhoto.sousTitre ? "" : " hors-photo")}
               value={form.subtitle ?? ""}
               placeholder={t("couverture.soustitre.placeholder")}
               onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
@@ -255,6 +268,13 @@ export function CoverView({
       {cover.photo && (
         <div className="cover-reglages">
           <ReglageBloc src={cover.photo.src} onCommit={onReglage} />
+          <TailleDeCouverture
+            lieu="premiere"
+            photo={cover.photo}
+            w={album.trim_mm.w}
+            h={album.trim_mm.h}
+            onChange={(photo) => set({ photo })}
+          />
         </div>
       )}
 
@@ -281,6 +301,20 @@ export function CoverView({
         onCover={onCover}
         onChoisirPhoto={() => setPicking("quatrieme")}
       />
+      {cover.back_photo && (
+        <div className="cover-reglages">
+          <TailleDeCouverture
+            lieu="quatrieme"
+            nom={t("cadre.taille.quatrieme")}
+            photo={cover.back_photo.photo}
+            w={carre}
+            h={carre}
+            onChange={(photo) =>
+              onCover(avecCadre({ ...form, back_photo: cover.back_photo }, { photo }))
+            }
+          />
+        </div>
+      )}
 
       {/* Le fond, et le livre en petit qui le montre en volume. */}
       <div className="cover-fond">
@@ -357,6 +391,100 @@ export function CoverView({
         </div>
       )}
     </div>
+  );
+}
+
+/** Une photo de couverture à sa place dans sa case, et les prises qui la
+ *  changent : le plat entier de la première, le carré de la quatrième. */
+export function PhotoDansSaCase({
+  lieu,
+  photo,
+  w,
+  h,
+  onChange,
+  titre,
+}: {
+  lieu: LieuDeCadre;
+  photo: Slot;
+  /** La case, en millimètres. */
+  w: number;
+  h: number;
+  onChange: (photo: Slot) => void;
+  titre?: string;
+}) {
+  const place = useRef<HTMLDivElement>(null);
+  const [mm, setMm] = useState(0);
+  useLayoutEffect(() => {
+    const el = place.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setMm(e.contentRect.width / w));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [w]);
+  const montree = useCadreEnGeste(lieu)(photo);
+  const rect = { x: 0, y: 0, w, h };
+  const f = fenetre(rect, 0, montree.cadre);
+  return (
+    <div ref={place} className="cover-case">
+      <div
+        className="cover-fenetre"
+        style={{
+          left: `${(f.x / w) * 100}%`,
+          top: `${(f.y / h) * 100}%`,
+          width: `${(f.w / w) * 100}%`,
+          height: `${(f.h / h) * 100}%`,
+        }}
+      >
+        <CoverPhoto photo={montree} onChange={onChange} titre={titre} />
+      </div>
+      {mm > 0 && (
+        <CadreCalque
+          key={photo.src}
+          rect={rect}
+          cadre={montree.cadre ?? null}
+          mm={mm}
+          vue={rect}
+          onDraft={(c) => poserBrouillonCadre(lieu, c)}
+          onFin={(c) => {
+            if (c !== undefined) onChange(avecCadreDePhoto(photo, c));
+            poserBrouillonCadre(lieu, undefined);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** La même taille, à la glissière, sous la feuille. */
+function TailleDeCouverture({
+  lieu,
+  photo,
+  w,
+  h,
+  nom,
+  onChange,
+}: {
+  lieu: LieuDeCadre;
+  photo: Slot;
+  w: number;
+  h: number;
+  nom?: string;
+  onChange: (photo: Slot) => void;
+}) {
+  const montree = useCadreEnGeste(lieu)(photo);
+  return (
+    <TailleDansCase
+      cadre={montree.cadre ?? null}
+      pose={photo.cadre ?? null}
+      w={w}
+      h={h}
+      nom={nom}
+      onDraft={(c) => poserBrouillonCadre(lieu, c)}
+      onFin={(c) => {
+        if (c !== undefined) onChange(avecCadreDePhoto(photo, c));
+        poserBrouillonCadre(lieu, undefined);
+      }}
+    />
   );
 }
 

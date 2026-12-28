@@ -186,7 +186,7 @@ fn render_cover_pdf_at(
             root.display()
         );
         let src = crate::confinement::dans(&root, &slot.src).context("photo de couverture")?;
-        let rect = photo_rect(&g);
+        let rect = slot.fenetre(&photo_rect(&g));
         let orientation = meta::read(&src).orientation;
         // The adjustment is keyed by source, so a photo on the cover and on
         // a spread is adjusted once and prints the same on both.
@@ -359,7 +359,7 @@ pub(crate) fn add_cover_page(
                 );
                 let src =
                     crate::confinement::dans(&root, &slot.src).context("photo de couverture")?;
-                let rect = leaf_photo_rect(&g);
+                let rect = slot.fenetre(&leaf_photo_rect(&g));
                 let orientation = meta::read(&src).orientation;
                 let asset = print::print_asset(
                     &src,
@@ -372,7 +372,15 @@ pub(crate) fn add_cover_page(
                 .with_context(|| format!("photo de couverture : {}", slot.src))?;
                 writer.draw_image(&mut content, &mut xobjects, 0, &asset, &rect);
             }
-            draw_front(&mut content, &mut writer.ecrivain, &g, album, &cover, encre);
+            draw_front(
+                &mut content,
+                &mut writer.ecrivain,
+                &g,
+                &leaf_photo_rect(&g),
+                album,
+                &cover,
+                encre,
+            );
         }
         Face::Quatrieme => {
             draw_back_photo(writer, &mut content, &mut xobjects, album, &g, &cover)?;
@@ -435,9 +443,10 @@ pub fn premiere_pdf(dir: &Path, album: &Album) -> Result<PathBuf> {
     if let Some(rgb) = fond {
         aplat(&mut content, &g, rgb);
     }
-    match &photo {
-        Some(asset) => {
-            writer.draw_image(&mut content, &mut xobjects, 0, asset, &leaf_photo_rect(&g))
+    match cover.photo.as_ref().zip(photo.as_ref()) {
+        Some((slot, asset)) => {
+            let rect = slot.fenetre(&leaf_photo_rect(&g));
+            writer.draw_image(&mut content, &mut xobjects, 0, asset, &rect)
         }
         None => cover.photo = None,
     }
@@ -445,6 +454,7 @@ pub fn premiere_pdf(dir: &Path, album: &Album) -> Result<PathBuf> {
         &mut content,
         &mut writer.ecrivain,
         &g,
+        &leaf_photo_rect(&g),
         album,
         &cover,
         encre_sur(fond),
@@ -484,7 +494,7 @@ fn draw_text(
     cover: &Cover,
     encre: [f64; 3],
 ) {
-    draw_front(content, ecrivain, g, album, cover, encre);
+    draw_front(content, ecrivain, g, &photo_rect(g), album, cover, encre);
     draw_spine(content, ecrivain, g, album, cover, encre);
     draw_back(content, ecrivain, g, album, cover, encre);
 }
@@ -718,17 +728,41 @@ pub fn premiere(
     }
 }
 
+/// Une ligne de la première s'imprime-t-elle sur la photo ? Pleine, la photo
+/// passe sous tout le bloc, comme toujours. Rétrécie, il faut que la ligne y
+/// tienne en entier : le blanc ombré ne se lirait pas sur le papier.
+/// `cadre.ts::surLaPhoto` est le miroir.
+pub fn sur_la_photo(
+    photo: &crate::model::Slot,
+    surface: &Rect,
+    x: f64,
+    y: f64,
+    taille_pt: f64,
+    large: f64,
+) -> bool {
+    if crate::cadre::borner(photo.cadre, surface.w, surface.h).is_none() {
+        return true;
+    }
+    let f = photo.fenetre(surface);
+    let mm = taille_pt * PT_TO_MM;
+    x >= f.x
+        && x + large <= f.x + f.w
+        && y - mm * ENCRE_BAS >= f.y
+        && y + mm * ENCRE_HAUT <= f.y + f.h
+}
+
 /// Front: title block, bottom left, inside the trim by the same share the
-/// editor shows, as [`premiere`] lays it out.
+/// editor shows, as [`premiere`] lays it out. `surface` is where a photo at
+/// full size prints: a shrunk one may leave a line on the bare card.
 fn draw_front(
     content: &mut String,
     ecrivain: &mut pdf::Ecrivain,
     g: &CoverGeometry,
+    surface: &Rect,
     album: &Album,
     cover: &Cover,
     encre: [f64; 3],
 ) {
-    let over_photo = cover.photo.is_some();
     let x = g.front.x + g.front.w * TITLE_INSET;
     let title = cover_title(album, cover);
     // Absente, `ressource` rend la face du livre sans rien lire. Résolue
@@ -749,6 +783,17 @@ fn draw_front(
         |pt| ecrivain.largeur_mm_dans(face, title, pt),
         |pt| ecrivain.largeur_mm_dans(face_sous_titre, &cover.subtitle, pt),
     );
+    let sur = |y: f64, pt: f64, large: f64| {
+        cover
+            .photo
+            .as_ref()
+            .is_some_and(|p| sur_la_photo(p, surface, x, y, pt, large))
+    };
+    let over_photo = sur(
+        p.sous_titre_y,
+        p.sous_titre_pt,
+        ecrivain.largeur_mm_dans(face_sous_titre, &cover.subtitle, p.sous_titre_pt),
+    );
     plate(
         content,
         ecrivain,
@@ -759,6 +804,11 @@ fn draw_front(
         over_photo,
         encre,
         &cover.subtitle,
+    );
+    let over_photo = sur(
+        p.titre_y,
+        p.titre_pt,
+        ecrivain.largeur_mm_dans(face, title, p.titre_pt),
     );
     plate(
         content, ecrivain, face, x, p.titre_y, p.titre_pt, over_photo, encre, title,
@@ -854,7 +904,10 @@ pub struct LigneQuatrieme {
 /// in, the lines that print, and what did not fit.
 #[derive(Debug, Clone)]
 pub struct Quatrieme {
+    /// Le carré de la photo : ce que le texte évite.
     pub cadre: Option<Rect>,
+    /// Ce que la photo en remplit ([`crate::cadre`]) : ce qui s'imprime.
+    pub photo: Option<Rect>,
     pub bande: Rect,
     pub lignes: Vec<LigneQuatrieme>,
     pub taille_pt: f64,
@@ -890,7 +943,7 @@ impl Quatrieme {
                 zone += 1;
             }
         }
-        if let Some(c) = &self.cadre {
+        if let Some(c) = &self.photo {
             if c.x < panneau.x + safe
                 || c.x + c.w > panneau.x + panneau.w - safe
                 || c.y < panneau.y + safe
@@ -928,7 +981,7 @@ impl Quatrieme {
                 .iter()
                 .filter(|l| !l.texte.is_empty())
                 .any(|l| touche(l.x, l.x + l.largeur, l.y - mm * ENCRE_BAS)),
-            self.cadre
+            self.photo
                 .as_ref()
                 .is_some_and(|c| touche(c.x, c.x + c.w, c.y)),
         )
@@ -978,6 +1031,10 @@ pub fn quatrieme(
         (None, _) => panneau.clone(),
     };
     let mut q = Quatrieme {
+        photo: cadre
+            .as_ref()
+            .zip(cover.back_photo.as_ref())
+            .map(|(c, p)| p.photo.fenetre(c)),
         cadre,
         bande: bande.clone(),
         lignes: Vec::new(),
@@ -1063,7 +1120,7 @@ fn draw_back_photo(
         root.display()
     );
     let src = crate::confinement::dans(&root, &p.photo.src).context("photo de quatrième")?;
-    let rect = cadre_quatrieme(&g.back, p);
+    let rect = p.photo.fenetre(&cadre_quatrieme(&g.back, p));
     let asset = print::print_asset(
         &src,
         meta::read(&src).orientation,
@@ -1535,7 +1592,15 @@ mod tests {
                     let face = font::Embarquee::depuis(octets.clone(), 0).unwrap();
                     let mut e = pdf::Ecrivain::depuis(std::borrow::Cow::Owned(face), None);
                     let mut content = String::new();
-                    draw_front(&mut content, &mut e, &g, &album, &cover, pdf::TEXT_INK);
+                    draw_front(
+                        &mut content,
+                        &mut e,
+                        &g,
+                        &photo_rect(&g),
+                        &album,
+                        &cover,
+                        pdf::TEXT_INK,
+                    );
                     let corps: Vec<f64> = content
                         .lines()
                         .map(|l| l.split(' ').nth(2).unwrap().parse().unwrap())
@@ -1846,6 +1911,85 @@ mod tests {
         let flux = flux_de(&fs::read(&feuillet).unwrap());
         assert!(flux.contains("/Im1 Do") && flux.contains("/F2 "), "{flux}");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Les deux photos rétrécies s'impriment dans leur fenêtre, devant comme
+    /// derrière ; le texte du dos évite toujours le carré entier.
+    #[test]
+    fn les_photos_de_couverture_retrecissent_dans_leur_surface() {
+        use crate::model::{PositionQuatrieme as P, TailleQuatrieme as T};
+        let dir = std::env::temp_dir().join(format!("booklibre-cadre-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            1600,
+            1600,
+            image::Rgb([70, 110, 160]),
+        ))
+        .save_with_format(dir.join("a.jpg"), image::ImageFormat::Jpeg)
+        .unwrap();
+        let cadre = Some([0.25, 0.1, 0.5, 0.5]);
+        let mut album = album_de(24);
+        album.root = dir.to_string_lossy().to_string();
+        let mut devant = crate::model::Slot::new("a.jpg".into(), [0.5, 0.5]);
+        devant.cadre = cadre;
+        let mut derriere = photo_q(P::Bas, T::Moyenne);
+        derriere.photo.cadre = cadre;
+        let cover = Cover {
+            title: "Corse".into(),
+            photo: Some(devant.clone()),
+            back_text: "Pour Marie.".into(),
+            back_photo: Some(derriere.clone()),
+            ..Default::default()
+        };
+        album.cover = Some(cover.clone());
+        crate::build::write_album_json(&dir, &album).unwrap();
+        let cp = PrinterProfile::par_id("lulu").unwrap();
+        let out = dir.join("album-cover.pdf");
+        render_cover_pdf_at(&dir, cp, &out, instant()).expect("rendu");
+        let flux = flux_de(&fs::read(&out).unwrap());
+        let g = geometry(&album, cp);
+        let pt = |mm: f64| format!("{:.2}", mm * 72.0 / 25.4);
+        let carre = cadre_quatrieme(&g.back, &derriere);
+        for c in [
+            devant.fenetre(&photo_rect(&g)),
+            derriere.photo.fenetre(&carre),
+        ] {
+            let attendu = format!("q {} {} {} {} re W n", pt(c.x), pt(c.y), pt(c.w), pt(c.h));
+            assert!(flux.contains(&attendu), "{attendu} absent : {flux}");
+        }
+        let lignes = |c: &Cover| {
+            quatrieme(&PANNEAU, 7.0, c, 10.5, &mesure_simple)
+                .lignes
+                .iter()
+                .map(|l| (l.x, l.y))
+                .collect::<Vec<_>>()
+        };
+        let mut pleine = cover.clone();
+        pleine.back_photo.as_mut().unwrap().photo.cadre = None;
+        assert_eq!(lignes(&cover), lignes(&pleine));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Pleine, la photo passe sous tout le bloc de titres. Rétrécie, une ligne
+    /// n'est sur elle que si elle y tient en entier.
+    #[test]
+    fn une_ligne_n_est_sur_la_photo_retrecie_que_si_elle_y_tient() {
+        let surface = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 200.0,
+            h: 200.0,
+        };
+        let mut s = crate::model::Slot::new("a.jpg".into(), [0.5, 0.5]);
+        assert!(sur_la_photo(&s, &surface, 14.0, 14.0, 30.0, 500.0));
+        // La moitié haute : le bloc de titres, en bas, est sur le papier.
+        s.cadre = Some([0.0, 0.0, 1.0, 0.5]);
+        assert!(!sur_la_photo(&s, &surface, 14.0, 14.0, 30.0, 60.0));
+        // La moitié basse le porte, sauf une ligne qui dépasse à droite.
+        s.cadre = Some([0.0, 0.5, 0.5, 0.5]);
+        assert!(sur_la_photo(&s, &surface, 14.0, 14.0, 30.0, 60.0));
+        assert!(!sur_la_photo(&s, &surface, 14.0, 14.0, 30.0, 90.0));
     }
 
     /// La taille : celle du format sans champ, la sienne bornée sinon.

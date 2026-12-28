@@ -7,6 +7,7 @@
  * comme sur l'ordinateur.
  */
 import type { Album, Cover, Rect, SpreadGeometry } from "./album";
+import { casesDe } from "./cadre";
 import {
   captionAnchor,
   captionPose,
@@ -17,7 +18,6 @@ import {
   PHOTO_CAPTION_DROP_MM,
   PHOTO_CAPTION_SIZE_MM,
   PT_MM,
-  slotsFor,
   spreadGeometry,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
@@ -151,7 +151,7 @@ function avecTexte(cover: Cover, champ: "subtitle" | "back_text", texte: string)
 export function emprises(album: Album, planche: number, g: SpreadGeometry): (Rect | null)[] {
   const s = album.spreads[planche];
   if (!s) return [];
-  const rects = slotsFor(s.template, s.slots.length, g);
+  const rects = casesDe(s, g);
   const carnets = carnetsFor(s.template, s.slots.length, g);
   return s.slots.map((_, i) =>
     rects[i] ? emprise(rects[i], carnets[i]?.angle ?? 0, carnets[i]?.bordMm ?? 0) : null,

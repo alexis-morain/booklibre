@@ -831,7 +831,7 @@ impl Scene {
         mesure_planche: Option<&dyn Fn(&str, f64) -> f64>,
         mesure_legendes: Option<&dyn Fn(&str, f64) -> f64>,
     ) -> Self {
-        let cases = pdf::cases_for(&spread.template, spread.slots.len(), g);
+        let cases = pdf::cases_de(spread, g);
         // Ce que chaque case prend sur la page, bord et angle compris. Pour une
         // case droite et sans bord, c'est sa fenêtre, au bit.
         let emprises: Vec<Rect> = cases.iter().map(gabarit::Case::emprise).collect();
@@ -936,12 +936,18 @@ impl Scene {
 
         if let Some(text) = &spread.caption {
             let mesure = mesure_planche.unwrap_or(mesure);
+            // La place libre se cherche contre les cases pleines : la légende de
+            // planche ne saute pas quand une photo rétrécit dans la sienne.
+            let pleines: Vec<Rect> = pdf::cases_for(&spread.template, spread.slots.len(), g)
+                .iter()
+                .map(gabarit::Case::emprise)
+                .collect();
             let poser = |taille: CorpsLegendes| {
                 let g = &SpreadGeometry {
                     legendes: taille,
                     ..*g
                 };
-                let at = pdf::caption_anchor(&spread.template, &emprises, g);
+                let at = pdf::caption_anchor(&spread.template, &pleines, g);
                 let corps = taille.planche_pt();
                 let (x, echelle) = pdf::caption_pose(at.x, mesure(text, corps), f64::INFINITY, g);
                 let size_pt = corps * echelle;
@@ -1484,6 +1490,59 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// La photo rétrécie prend sa fenêtre dans la scène, et sa légende descend
+    /// ou remonte avec elle : sous la photo, à son bord gauche, pas sous la
+    /// case.
+    #[test]
+    fn la_legende_suit_la_photo_retrecie() {
+        let g = geom();
+        let mut s = spread("duo", 2);
+        s.slots[0].caption = Some("la plage".into());
+        let pleine = Scene::of(&s, &g);
+        s.slots[0].cadre = Some([0.25, 0.1, 0.5, 0.5]);
+        let scene = Scene::of(&s, &g);
+        let case = pleine.objects[0].rect;
+        let photo = scene.objects[0].rect;
+        assert!((photo.w - case.w / 2.0).abs() < 1e-9);
+        assert!((photo.x - (case.x + case.w / 4.0)).abs() < 1e-9);
+        let at = scene
+            .objects
+            .iter()
+            .find_map(|o| match &o.role {
+                Role::PhotoCaption { at, .. } => Some(*at),
+                _ => None,
+            })
+            .expect("la légende est dans la scène");
+        assert_eq!(at.x.to_bits(), photo.x.to_bits());
+        assert_eq!(
+            at.y.to_bits(),
+            (photo.y - pdf::PHOTO_CAPTION_DROP_MM).to_bits()
+        );
+        assert_eq!(
+            scene.objects[1].rect.x.to_bits(),
+            pleine.objects[1].rect.x.to_bits(),
+            "l'autre photo ne bouge pas"
+        );
+    }
+
+    /// Une case carnet garde son bord et son angle : ils entourent la photo
+    /// rétrécie.
+    #[test]
+    fn une_case_carnet_retrecie_garde_bord_et_angle() {
+        let g = geom();
+        let mut s = spread("g_1x1c_1x1c_k8w6", 2);
+        let pleine = Scene::of(&s, &g);
+        s.slots[0].cadre = Some([0.5, 0.5, 0.5, 0.5]);
+        let (a, b) = (&pleine.objects[0], &Scene::of(&s, &g).objects[0]);
+        assert_eq!(a.angle.to_bits(), b.angle.to_bits());
+        let bord = |o: &Object| match o.role {
+            Role::Photo { bord_mm, .. } => bord_mm,
+            _ => unreachable!(),
+        };
+        assert_eq!(bord(a), bord(b));
+        assert!((b.rect.w - a.rect.w / 2.0).abs() < 1e-9);
     }
 
     /// La mention s'imprime après la légende tapée, seule quand il n'y en a

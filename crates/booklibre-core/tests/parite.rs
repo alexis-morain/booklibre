@@ -213,6 +213,12 @@ fn jouer(geste: &str, a: &Album, g: &Value) -> Result<Value, ErreurEdition> {
                 flottant(g, "zoom"),
             ))
         }
+        "set_slot_cadre" => alb(ed::set_slot_cadre(
+            a,
+            usz(g, "at"),
+            usz(g, "slot"),
+            en(arg(g, "cadre")),
+        )),
         "set_reglage" => alb(ed::set_reglage(
             a,
             texte(g, "src"),

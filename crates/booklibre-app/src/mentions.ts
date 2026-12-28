@@ -5,7 +5,8 @@
 // la poser. Il ne dérive rien lui-même, donc la fenêtre ne peut pas écrire
 // sous une photo ce que le moteur n'y écrirait pas.
 
-import { Album, Legendes, slotsFor, SpreadGeometry, Spread } from "./album";
+import { Album, Legendes, SpreadGeometry, Spread } from "./album";
+import { casesDe } from "./cadre";
 import { legendeImprimee } from "./scene";
 
 /** La table du moteur, et la clé du réglage qui l'a produite : une table ne
@@ -74,7 +75,7 @@ export function bilanMentions(
   let sansRien = 0;
   let sansPlace = 0;
   for (const spread of album.spreads) {
-    const rects = slotsFor(spread.template, spread.slots.length, g);
+    const rects = casesDe(spread, g);
     spread.slots.forEach((s, i) => {
       if (!s.mention) {
         sansRien++;

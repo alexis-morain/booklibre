@@ -3,6 +3,7 @@
 // lisent la même mise en place.
 
 import { useMemo, useSyncExternalStore } from "react";
+import { surLaPhoto } from "./cadre";
 import {
   PT_MM,
   SUBTITLE_PT_AT_210,
@@ -13,6 +14,7 @@ import {
   type Cover,
   type Police,
   type Rect,
+  type Slot,
 } from "./album";
 import { faceObjetManque, familleObjet, measureMm, surLaFace, tourDeFace } from "./font";
 import type { Measure } from "./scene";
@@ -95,11 +97,36 @@ export function poserPremiere(
   );
 }
 
-/** Les faces et la mise en place, relues quand une police arrive. */
-export function usePremiere(album: Album) {
+/** Le titre et le sous-titre tiennent-ils sur la photo ? Pleine, elle passe
+ *  sous eux ; rétrécie, une ligne qui en sort s'imprime à l'encre du papier. */
+export function premiereSurPhoto(
+  album: Album,
+  pose: Premiere,
+  mesure: Measure,
+  familles: { titre?: string; sousTitre?: string },
+  photo: Slot | null | undefined = album.cover?.photo,
+): { titre: boolean; sousTitre: boolean } {
+  if (!photo) return { titre: false, sousTitre: false };
+  const { w, h } = album.trim_mm;
+  const sur = (texte: string, pt: number, y: number, famille?: string) => {
+    const mm = pt * PT_MM;
+    const surface = { x: 0, y: 0, w, h };
+    return surLaPhoto(photo, surface, w * TITLE_INSET, h - y, mm, mesure(texte, mm, famille));
+  };
+  return {
+    titre: sur(titreDuLivre(album), pose.titrePt, pose.titreY, familles.titre),
+    sousTitre: sur(album.cover?.subtitle ?? "", pose.sousTitrePt, pose.sousTitreY, familles.sousTitre),
+  };
+}
+
+/** Les faces, la mise en place et l'encre, relues quand une police arrive.
+ *  `photo` : celle qu'un geste en cours montre, à la place de l'enregistrée. */
+export function usePremiere(album: Album, photo = album.cover?.photo) {
   const tour = useSyncExternalStore(surLaFace, tourDeFace, tourDeFace);
   return useMemo(() => {
     const familles = famillesPremiere(album);
-    return { familles, pose: poserPremiere(album, measureMm, familles) };
-  }, [album, tour]);
+    const pose = poserPremiere(album, measureMm, familles);
+    const surPhoto = premiereSurPhoto(album, pose, measureMm, familles, photo);
+    return { familles, pose, surPhoto };
+  }, [album, photo, tour]);
 }

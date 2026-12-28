@@ -485,6 +485,101 @@
     }
    ],
    "fond_gauche": "#1A1A1A"
+  },
+  {
+   "template": "quad",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "la plage",
+     "cadre": [
+      0.25,
+      0.1,
+      0.5,
+      0.5
+     ]
+    },
+    {
+     "src": "b.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "cadre": [
+      0.4,
+      0.4,
+      0.6,
+      0.6
+     ]
+    },
+    {
+     "src": "c.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "trop petit, hors de la case",
+     "cadre": [
+      2,
+      -1,
+      0.01,
+      0.01
+     ]
+    },
+    {
+     "src": "d.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "pleine",
+     "cadre": [
+      0,
+      0,
+      1,
+      1
+     ]
+    }
+   ],
+   "caption": "Calvi",
+   "fond_gauche": "#1A1A1A"
+  },
+  {
+   "template": "g_1x1q_1x1q_k4w5",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "la plage",
+     "cadre": [
+      0,
+      0,
+      0.5,
+      0.5
+     ]
+    },
+    {
+     "src": "b.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "le port",
+     "cadre": [
+      0.3,
+      0.5,
+      0.6,
+      0.5
+     ]
+    }
+   ]
   }
  ]
 }

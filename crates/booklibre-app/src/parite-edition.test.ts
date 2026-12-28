@@ -77,6 +77,7 @@ import {
   setObjet,
   setObjetTexte,
   setReglage,
+  setSlotCadre,
   setSlotCaption,
   setSlotCrop,
   setSpreadCaption,
@@ -191,6 +192,9 @@ const atelierTronque = (at: number, n: number): Album => {
   return a;
 };
 
+/** L'atelier, la première photo de son trio rétrécie. */
+const ENCADRE: Album = setSlotCadre(A, 4, 0, [0.25, 0.25, 0.5, 0.5]);
+
 // ---- les gestes -------------------------------------------------------------
 
 const GESTES: Geste[] = [];
@@ -198,6 +202,7 @@ const geste = (nom: string, ts: string, run: Geste["run"], cas: Cas[]) =>
   GESTES.push({ nom, ts, run, cas });
 
 geste("remove_photo", "removePhoto", (a, g) => alb(a, removePhoto(a, g.at, g.slot)), [
+  { entree: ENCADRE, args: { at: 4, slot: 1 }, note: "autre disposition : photos pleines" },
   { album: "atelier", args: { at: 1, slot: 2 }, note: "octo vers six, la photo de queue tombe aussi" },
   { album: "atelier", args: { at: 2, slot: 0 }, note: "six_verso, cinq restantes : quad" },
   { album: "atelier", args: { at: 3, slot: 1 }, note: "quad vers trio" },
@@ -215,6 +220,7 @@ geste("remove_photo", "removePhoto", (a, g) => alb(a, removePhoto(a, g.at, g.slo
 ]);
 
 geste("change_template", "changeTemplate", (a, g) => alb(a, changeTemplate(a, g.at, g.template)), [
+  { entree: ENCADRE, args: { at: 4, template: "trio_verso" }, note: "autre disposition : photos pleines" },
   { album: "atelier", args: { at: 3, template: "duo" }, note: "plus petit : la queue tombe" },
   { album: "atelier", args: { at: 3, template: "quad_portrait" }, note: "même capacité" },
   { album: "atelier", args: { at: 1, template: "six" } },
@@ -270,6 +276,7 @@ geste("add_blocker", "addBlocker", (a, g) => ({ v: addBlocker(a, g.at, g.src) })
 ]);
 
 geste("add_photo", "addPhoto", (a, g) => alb(a, addPhoto(a, g.at, g.photo)), [
+  { entree: ENCADRE, args: { at: 4, photo: photo("neuve.jpg") }, note: "autre disposition : photos pleines" },
   { album: "atelier", args: { at: 0, photo: photo("neuve.jpg") }, note: "la planche vide devient un solo" },
   { album: "atelier", args: { at: 4, photo: photo("neuve.jpg", [0.2, 0.7]) } },
   { album: "atelier", args: { at: 5, photo: photo("neuve.jpg") } },
@@ -317,6 +324,7 @@ geste("move_blocker", "moveBlocker", (a, g) => ({ v: moveBlocker(a, g.from, g.sl
 ]);
 
 geste("move_photo", "movePhoto", (a, g) => alb(a, movePhoto(a, g.from, g.slot, g.to)), [
+  { entree: ENCADRE, args: { from: 4, slot: 0, to: 5 }, note: "autre disposition : photos pleines" },
   { album: "atelier", args: { from: 5, slot: 0, to: 6 }, note: "vers l'avant, duo vers solo" },
   { album: "atelier", args: { from: 4, slot: 1, to: 5 }, note: "vers l'avant" },
   { album: "atelier", args: { from: 6, slot: 0, to: 4 }, note: "vers l'arrière, la planche de départ est retirée" },
@@ -417,6 +425,7 @@ geste(
 );
 
 geste("swap_photos", "swapPhotos", (a, g) => alb(a, swapPhotos(a, g.at, g.a, g.b)), [
+  { entree: ENCADRE, args: { at: 4, a: 0, b: 2 }, note: "le cadre reste à sa place" },
   { album: "atelier", args: { at: 3, a: 0, b: 2 } },
   { album: "atelier", args: { at: 1, a: 0, b: 7 }, note: "les points focaux voyagent" },
   { album: "corse", args: { at: 6, a: 1, b: 2 }, note: "planche figée" },
@@ -449,6 +458,24 @@ geste(
   ],
 );
 
+geste(
+  "set_slot_cadre",
+  "setSlotCadre",
+  (a, g) => alb(a, setSlotCadre(a, g.at, g.slot, g.cadre)),
+  [
+    { album: "atelier", args: { at: 3, slot: 0, cadre: [0.25, 0.1, 0.5, 0.5] } },
+    { album: "atelier", args: { at: 3, slot: 0, cadre: [-2, 0.9, 0.5, 0.5] }, note: "tenu dans la case" },
+    { album: "atelier", args: { at: 3, slot: 0, cadre: [0.1, 0.1, 0.01, 0.01] }, note: "agrandi jusqu'au plancher" },
+    { album: "atelier", args: { at: 8, slot: 1, cadre: [0.5, 0.5, 0.5, 0.5] }, note: "une case carnet, dans son repère" },
+    { album: "atelier", args: { at: 3, slot: 0, cadre: [0, 0, 1, 1] }, note: "pleine déjà : inchangé" },
+    { album: "atelier", args: { at: 3, slot: 0, cadre: null }, note: "pleine déjà : inchangé" },
+    { entree: ENCADRE, args: { at: 4, slot: 0, cadre: null }, note: "la taille d'origine retire la clé" },
+    { entree: ENCADRE, args: { at: 4, slot: 0, cadre: [0.25, 0.25, 0.5, 0.5] }, note: "la même valeur : inchangé" },
+    { album: "atelier", args: { at: 3, slot: 9, cadre: null }, erreur: "slot_out_of_range" },
+    { album: "atelier", args: { at: 99, slot: 0, cadre: null }, erreur: "spread_out_of_range" },
+  ],
+);
+
 const reglage = (expo: number, contraste: number, nb: boolean): Reglage => ({ expo, contraste, nb });
 geste("set_reglage", "setReglage", (a, g) => alb(a, setReglage(a, g.src, g.reglage)), [
   { album: "atelier", args: { src: "p0.jpg", reglage: reglage(0.5, 0, false) } },
@@ -464,6 +491,7 @@ geste("set_reglage", "setReglage", (a, g) => alb(a, setReglage(a, g.src, g.regla
 ]);
 
 geste("place_photo", "placePhoto", (a, g) => alb(a, placePhoto(a, g.at, g.slot, g.photo)), [
+  { entree: ENCADRE, args: { at: 4, slot: 0, photo: photo("neuve.jpg") }, note: "le cadre reste à sa place" },
   { album: "atelier", args: { at: 3, slot: 0, photo: photo("neuve.jpg", [0.3, 0.3]) } },
   { album: "atelier", args: { at: 3, slot: 2, photo: photo("p14.jpg") }, erreur: "duplicate" },
   { album: "atelier", args: { at: 3, slot: 0, photo: photo("p14.jpg", [0.9, 0.9]) }, note: "la même photo à la même place : le focal change" },
@@ -631,6 +659,7 @@ geste("move_spread", "moveSpread", (a, g) => alb(a, moveSpread(a, g.from, g.to))
 ]);
 
 geste("duplicate_spread", "duplicateSpread", (a, g) => alb(a, duplicateSpread(a, g.at)), [
+  { entree: ENCADRE, args: { at: 4 }, note: "la copie garde ses cadres" },
   { album: "atelier", args: { at: 3 } },
   { album: "atelier", args: { at: 0 } },
   { album: "atelier", args: { at: 8 } },
@@ -1056,6 +1085,7 @@ geste(
   },
   [
     ...dePose("objets"),
+    { entree: ENCADRE, args: { at: 4, droite: false }, note: "la photo rétrécie libère sa case" },
     ...[1, 2, 3, 7, 8].flatMap((at) =>
       [false, true].map((droite) => ({ album: "atelier", args: { at, droite } })),
     ),

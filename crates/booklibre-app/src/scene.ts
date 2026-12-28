@@ -43,12 +43,12 @@ import {
   Slot,
   Spread,
   SpreadGeometry,
-  slotsFor,
   carnetsFor,
   textePose,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
 } from "./album";
+import { casesDe } from "./cadre";
 import { couleurDe, couleurValide, encreLisible } from "./couleur";
 import { familleObjet } from "./font";
 
@@ -686,7 +686,7 @@ export function sceneOf(
   famillePlanche?: string,
   familleLegendes?: string,
 ): Scene {
-  const rects = slotsFor(spread.template, spread.slots.length, g);
+  const rects = casesDe(spread, g);
   // L'angle et le bord de chaque case, vides pour un gabarit droit.
   const carnets = carnetsFor(spread.template, spread.slots.length, g);
   // Ce que chaque case prend sur la page, bord et angle compris : la fenêtre

@@ -88,12 +88,12 @@ import {
   OpenedAlbum,
   Rect,
   Slot,
-  slotsFor,
   Spread,
   spreadGeometry,
   templateCapacity,
   TITRE_MAX,
 } from "./album";
+import { casesDe } from "./cadre";
 import { adopterGeometrie } from "./geometrie";
 import { coteDe, gaucheCollee, horsMarge, pageDePose, recouvre } from "./scene";
 import { lire, pressePapierActif, serialiser } from "./pressePapier";
@@ -129,6 +129,7 @@ import {
   setSlotCaption,
   daterLegendes,
   dedaterLegendes,
+  setSlotCadre,
   setSlotCrop,
   setObjet as setObjetEdit,
   setObjetTexte,
@@ -316,7 +317,7 @@ function casesCollees(album: Album, at: number, reliure: { pages_simples: boolea
   const s = album.spreads[at];
   if (!s?.slots.length) return 0;
   const g = spreadGeometry(album);
-  return slotsFor(s.template, s.slots.length, g).filter((r) =>
+  return casesDe(s, g).filter((r) =>
     gaucheCollee(at, reliure, r.x + r.w / 2, g),
   ).length;
 }
@@ -4019,6 +4020,9 @@ export default function App() {
                   onCrop={(slot, focal, zoom) =>
                     apply((a) => setSlotCrop(a, index, slot, focal, zoom))
                   }
+                  onCadre={(slot, cadre) =>
+                    apply((a) => setSlotCadre(a, index, slot, cadre))
+                  }
                   onCaption={(slot, text) =>
                     apply((a) => setSlotCaption(a, index, slot, text))
                   }
@@ -4070,6 +4074,7 @@ export default function App() {
                 : undefined
             }
             onReglage={(src, r) => apply((a) => setReglage(a, src, r))}
+            onCadre={(cell, cadre) => apply((a) => setSlotCadre(a, index, cell, cadre))}
             onInformations={() => fire("menu", "informations")}
             onRemplacer={(cell, point) => ouvrirChoix({ type: "remplacer", cell }, point)}
             onRetirer={(cell) => {
@@ -4204,7 +4209,7 @@ export default function App() {
           src={fiche.src}
           rect={
             spread && fiche.cell !== null && spread.slots[fiche.cell]
-              ? slotsFor(spread.template, spread.slots.length, spreadGeometry(album))[fiche.cell]
+              ? casesDe(spread, spreadGeometry(album))[fiche.cell]
               : null
           }
           zoom={(fiche.cell !== null && spread?.slots[fiche.cell]?.zoom) || 1}

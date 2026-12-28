@@ -8,7 +8,8 @@
 // grandit à mesure que les vignettes se décodent.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Album, slotsFor, spreadGeometry } from "./album";
+import { Album, spreadGeometry } from "./album";
+import { casesDe } from "./cadre";
 import { t } from "./i18n";
 import { Alerte, badgesDe, imageDe, surImage, useReleve } from "./photos";
 import { CodeAlerte, legendeQualite, motDeLigne, plancheSuivante } from "./qualite";
@@ -24,7 +25,7 @@ export function useAlertesDeLAlbum(album: Album): Alerte[][][] {
   useEffect(() => surImage(() => setDecodees((n) => n + 1)), []);
   const geom = useMemo(() => spreadGeometry(album), [album]);
   return album.spreads.map((spread) => {
-    const rects = slotsFor(spread.template, spread.slots.length, geom);
+    const rects = casesDe(spread, geom);
     return spread.slots.map((slot, i) => {
       const r = rects[i];
       if (!r) return [];
@@ -51,7 +52,7 @@ export function useAlertesDeLaPlanche(album: Album, index: number): Alerte[][] {
   const geom = useMemo(() => spreadGeometry(album), [album]);
   const spread = album.spreads[index];
   if (!spread) return [];
-  const rects = slotsFor(spread.template, spread.slots.length, geom);
+  const rects = casesDe(spread, geom);
   return spread.slots.map((slot, i) => {
     const r = rects[i];
     if (!r) return [];

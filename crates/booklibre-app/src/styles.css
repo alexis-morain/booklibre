@@ -1039,6 +1039,117 @@ textarea {
   touch-action: none;
 }
 
+/* ---- les prises d'une photo dans sa case ------------------------------- */
+
+/* Seules les prises prennent le pointeur : sur la photo, glisser recadre. */
+.cadre-calque {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.cadre-case,
+.cadre-photo {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.cadre-case {
+  border: 1px dashed rgb(var(--ink-rgb) / 0.4);
+}
+
+.cadre-photo {
+  border: 1.5px solid var(--link-paper);
+}
+
+.cadre-prise {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  padding: 0;
+  border: 1.5px solid var(--link-paper);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--link-paper);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* La main vise plus large que le trait. */
+.cadre-prise::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.cadre-prise-hg,
+.cadre-prise-bd {
+  cursor: nwse-resize;
+}
+
+.cadre-prise-hd,
+.cadre-prise-bg {
+  cursor: nesw-resize;
+}
+
+.cadre-prise.cadre-deplacer {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  cursor: move;
+}
+
+.cadre-deplacer:focus-visible {
+  outline: 2px solid var(--link-paper);
+  outline-offset: 2px;
+}
+
+/* Au doigt : 44 points, dessinées comme celles des ajouts (`.iphone-prise`). */
+.cadre-calque.tactile .cadre-prise {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border: 0;
+  background: none;
+  color: var(--paper, #fcf7f0);
+}
+
+.cadre-calque.tactile .cadre-prise::after {
+  display: none;
+}
+
+.cadre-calque.tactile .cadre-prise::before {
+  content: "";
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--link-paper);
+  box-shadow: 0 0 0 1px var(--link-paper);
+}
+
+.cadre-calque.tactile .cadre-prise svg {
+  grid-area: 1 / 1;
+  z-index: 1;
+}
+
+.cadre-calque.tactile .cadre-deplacer::before {
+  width: 30px;
+  height: 30px;
+}
+
+.cadre-calque.tactile .cadre-case {
+  border-color: rgb(255 255 255 / 0.6);
+}
+
 /* Hors de la zone sûre : l'avertissement est visible sans être un refus. */
 .objet-calque.hors-marge {
   outline-color: rgb(var(--ink-rgb) / 0.72);
@@ -3900,7 +4011,12 @@ kbd {
   pointer-events: none;
 }
 
-.mini-cover:not(:has(img)) .mini-cover-title {
+.mini-cover-photo {
+  position: absolute;
+  overflow: hidden;
+}
+
+.mini-cover .mini-cover-title.hors-photo {
   color: var(--paper-ink);
   text-shadow: none;
 }
@@ -3947,10 +4063,15 @@ kbd {
   --cover-aspect: 2.1;
   /* Kept under the sheet: the note, the adjustments, and the row of the fond
      with its small book (A4). */
-  width: min(100cqw, calc((100cqh - 190px) * var(--cover-aspect)));
+  width: min(100cqw, calc((100cqh - var(--sous-la-feuille, 190px)) * var(--cover-aspect)));
   display: grid;
   gap: 8px;
   justify-items: center;
+}
+
+/* Une photo au dos ajoute sa rangée de taille. */
+.cover:has(> .cover-reglages ~ .cover-reglages) {
+  --sous-la-feuille: 226px;
 }
 
 .cover-sheet {
@@ -4092,6 +4213,31 @@ kbd {
   container-type: inline-size;
 }
 
+/* La case d'une photo de couverture, et ce que la photo en remplit. */
+.cover-case {
+  position: absolute;
+  inset: 0;
+}
+
+.cover-fenetre {
+  position: absolute;
+  overflow: hidden;
+}
+
+/* Les prises d'une couverture ne se montrent qu'à la main qui vient : la
+   feuille au repos est ce qui s'imprime. */
+@media (hover: hover) {
+  .cover-case .cadre-calque:not(.tenu):not(:focus-within) {
+    opacity: 0;
+    transition: opacity var(--turn);
+  }
+
+  .cover-front:hover .cadre-calque,
+  .cover-back-cadre:hover .cadre-calque {
+    opacity: 1 !important;
+  }
+}
+
 .cover-photo {
   position: absolute;
   inset: 0;
@@ -4159,8 +4305,9 @@ kbd {
   text-shadow: 0 1px 8px rgb(var(--ink-rgb) / 0.66);
 }
 
-.cover-front:not(:has(.cover-photo)) .cover-title-input,
-.cover-front:not(:has(.cover-photo)) .cover-subtitle-input {
+/* Hors de la photo, absente ou rétrécie : l'encre du papier (`premiere.ts`). */
+.cover-title-input.hors-photo,
+.cover-subtitle-input.hors-photo {
   color: var(--paper-ink);
   text-shadow: none;
 }
@@ -4173,8 +4320,8 @@ kbd {
 
 .cover-sheet.avec-fond .cover-back-champ,
 .cover-sheet.avec-fond .cover-spine-title,
-.cover-sheet.avec-fond .cover-front:not(:has(.cover-photo)) .cover-title-input,
-.cover-sheet.avec-fond .cover-front:not(:has(.cover-photo)) .cover-subtitle-input {
+.cover-sheet.avec-fond .cover-title-input.hors-photo,
+.cover-sheet.avec-fond .cover-subtitle-input.hors-photo {
   color: var(--couv-encre);
 }
 
@@ -4351,7 +4498,9 @@ kbd {
 /* La phrase d'aide cède la place aux contrôles : elle se coupe d'une
    ellipse, et son texte entier reste dans l'infobulle. */
 .context-hint {
-  flex: 1 1 auto;
+  /* Une base nulle : une phrase longue n'élargit pas la table sous le panneau. */
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4397,6 +4546,8 @@ kbd {
 /* The cover's copy of the block sits under the sheet, quiet. */
 .cover-reglages {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   justify-content: center;
   padding: 8px 0 0;
   color: var(--ink-muted);
@@ -9443,7 +9594,32 @@ html.iphone {
   -webkit-touch-callout: none;
 }
 .iphone-recadrage-case {
-  position: relative;
+  position: absolute;
+}
+.iphone-recadrage-bas .cadre-taille {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-bottom: 12px;
+}
+.iphone-recadrage-bas .reglage-champ {
+  flex: 1 1 100%;
+  min-height: 44px;
+  gap: 12px;
+}
+.iphone-recadrage-bas .reglage-champ input {
+  flex: 1;
+  width: auto;
+  min-width: 80px;
+  min-height: 44px;
+}
+.iphone-recadrage-bas .reglage-libelle,
+.iphone-recadrage-bas .reglage-valeur {
+  font-size: inherit;
+}
+.iphone-recadrage-bas .reglage-rendre {
+  min-height: 44px;
+  padding: 0;
 }
 .iphone-recadrage-case img {
   position: absolute;

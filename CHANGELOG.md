@@ -23,6 +23,13 @@ sur la page des releases.
   screen of the title, the subtitle and the back cover text, and the back cover photo gets its size and
   position. A cover you leave alone prints exactly as before. Opening and saving the album in 1.5.0 or
   earlier drops the title and subtitle settings.
+- Make a photo smaller in its frame. Select it and pull a corner: the opposite corner stays put and the
+  photo keeps its shape. The round handle then moves it inside the frame, dragging the photo still
+  recrops it, and "Original size" fills the frame again. A "Size" slider does the same from the keyboard.
+  It works on spreads and on both covers, on the computer and on iPhone (in "Crop"). A cover title that no
+  longer sits on the photo is printed in the ink of the paper. The MCP server reads it as `frame` in
+  `read_spread`. Albums that do not use it print exactly as before. Opening and saving the album in 1.5.0 or
+  earlier drops the setting.
 - Adjust the "Destinations" map. Select it, or add one with "Carte" on any page, and a panel
   lets you choose the palette, the pins, the names and the line between places, hide or rename
   a place, and drag or zoom to frame it. The MCP server gets `add_map`, `set_map` and `read_map`.

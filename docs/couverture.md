@@ -56,6 +56,13 @@ tailles à l'échelle (`bascule`), sans les borner, pour que l'aller-retour soit
 `styleCouverture.ts` tient les règles des trois textes, quatrième comprise, et `TexteCouverture.tsx`
 leurs contrôles : `TexteReglages` sur ordinateur, `StyleTexteCouverture` sur iPhone.
 
+### Une photo plus petite que sa place
+
+`cover.photo` et `cover.back_photo.photo` portent le même `cadre` qu'une photo de planche (`docs/scene.md`), le
+fond se voit autour. Première : une ligne de titre n'est en blanc ombré que si elle tient entière sur la photo,
+sinon elle prend l'encre du papier, à la taille et dans la police choisies (`cover.rs::sur_la_photo`, `premiere.ts::premiereSurPhoto`). Quatrième : le
+texte évite toujours le carré entier, pour ne pas bouger pendant qu'on règle la photo.
+
 ### La quatrième (1.2-d)
 
 **Trois champs additifs sur `Cover`, sans montée de schéma, comme `fond`** :
