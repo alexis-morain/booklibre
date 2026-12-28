@@ -1,88 +1,19 @@
 // Le panneau d'une carte choisie (C-s4) : ses encres, ses épingles, ses
 // lieux, son cadrage. Il vit dans la colonne des propriétés, à la place de la
-// photo choisie, parce qu'une carte choisie n'a pas de photo.
-//
-// **Chaque réglage est un pas d'annulation**, et un seul : un geste continu
-// (glissière, glisser, molette) ne s'écrit qu'à sa fin, comme le recadrage et
-// les glissières de `ReglageBloc`. C'est `App` qui applique, par
-// `edits.ts::setCarte`, miroir de `edition::set_carte`.
+// photo choisie, parce qu'une carte choisie n'a pas de photo. Ce qu'un réglage
+// écrit est dans `useCarte`, partagé avec l'iPhone.
 //
 // **Le panneau ne dessine rien lui-même.** L'aperçu du cadrage est le dessin
 // du moteur (`carteDe`), le même que la planche et le PDF ; le panneau ne fait
 // que le déplacer pendant un geste, puis demande le vrai.
 
 import { useEffect, useId, useRef, useState } from "react";
-import type { Album, Objet } from "./album";
-import { carteInfos } from "./bridge";
-import { Choix, Couleur, Ligne, Mesure } from "./CarteChamps";
+import type { Album } from "./album";
 import { AjoutLieu, Lieux, nomDeLieu } from "./CarteLieux";
-import {
-  attributsCalque,
-  attributViewBox,
-  Cadrage,
-  carteDe,
-  EPAISSEUR_MAX_MM,
-  EPAISSEUR_MIN_MM,
-  FORMES,
-  Forme,
-  InfosCarte,
-  LieuDeCarte,
-  Palette,
-  PALETTES,
-  Position,
-  ReglagesCarte,
-  ReglageTrajet,
-  SourceCarte,
-  TAILLE_DEFAUT_MM,
-  TAILLE_MAX_MM,
-  TAILLE_MIN_MM,
-} from "./carte";
-import { ajouterLieu, normaliserReglages, ordreDeplace, reglerLieu } from "./edits";
-import { fileDeReglages } from "./file-reglages";
+import { Dessin, Encres, Epingles, Habillage, NomsEtTrait, Trajet } from "./CarteReglages";
+import { Cadrage, carteDe, LieuDeCarte } from "./carte";
 import { t } from "./i18n";
-import { attributD } from "./ornement";
-
-type ObjetCarte = Extract<Objet, { type: "carte" }>;
-
-/** Les bornes d'un cadrage à la main : celles que le serveur MCP tient. */
-const DEMI_KM_MIN = 1;
-const DEMI_KM_MAX = 20000;
-/** L'épaisseur du trajet tant que rien ne la règle, à peu près celle du dessin. */
-const TRAJET_MM = 0.5;
-
-/** La source d'un objet carte, sans le reste. */
-export function sourceDe(o: ObjetCarte): SourceCarte {
-  return "source" in o && o.source === "photos"
-    ? { source: "photos" }
-    : { debut: (o as { debut: number }).debut, fin: (o as { fin: number }).fin };
-}
-
-/** Un cadrage déplacé de `dx`, `dy` millimètres du dessin (vers la droite,
- *  vers le bas), à `kmParMm` kilomètres par millimètre : le contenu suit la
- *  main, donc le centre part à l'opposé. */
-export function cadrageDeplace(c: Cadrage, dx: number, dy: number, kmParMm: number): Cadrage {
-  const lat = Math.max(-85, Math.min(85, c.lat + (dy * kmParMm) / 110.574));
-  const parDegre = 111.32 * Math.max(0.05, Math.cos((c.lat * Math.PI) / 180));
-  let lon = c.lon - (dx * kmParMm) / parDegre;
-  lon = ((((lon + 180) % 360) + 360) % 360) - 180;
-  return { lat: arrondi(lat), lon: arrondi(lon), demi_km: c.demi_km };
-}
-
-/** Un cadrage agrandi (`facteur` < 1) ou éloigné (> 1), borné. */
-export function cadrageZoome(c: Cadrage, facteur: number): Cadrage {
-  const demi = Math.max(DEMI_KM_MIN, Math.min(DEMI_KM_MAX, c.demi_km * facteur));
-  return { ...c, demi_km: arrondi(demi) };
-}
-
-/** Autour de quoi chercher une ville : les lieux que la carte montre, sinon le
- *  centre de son cadrage. Miroir de `booklibre-mcp::ops::pres_de`. */
-export function presDe(lieux: LieuDeCarte[], cadrage: Cadrage | undefined): [number, number][] {
-  const montres = lieux.filter((l) => !l.masque).map((l): [number, number] => [l.lat, l.lon]);
-  return montres.length || !cadrage ? montres : [[cadrage.lat, cadrage.lon]];
-}
-
-const borne01 = (v: number) => Math.max(0, Math.min(1, v));
-const arrondi = (v: number) => Math.round(v * 1000) / 1000;
+import { cadrageDeplace, cadrageZoome, kmParMm, useCarte, type EcrireCarte, type ObjetCarte } from "./useCarte";
 
 export function CartePanneau({
   album,
@@ -94,65 +25,11 @@ export function CartePanneau({
   objet: ObjetCarte;
   /** Change quand les dessins des cartes ont été rechargés. */
   version: number;
-  /** Un pas d'annulation, sur cette carte-là : le moteur a répondu entre-temps
-   *  et son rang a pu changer. `rapport` est celui du dessin réglé.
-   *  Rend la carte écrite, déjà affichée. */
-  onReglages: (carte: Objet, r: ReglagesCarte, rapport: number | undefined) => Objet | undefined;
+  onReglages: EcrireCarte;
 }) {
-  const source = sourceDe(objet);
-  const reglages = normaliserReglages(objet.reglages);
-  const [infos, setInfos] = useState<InfosCarte | null>(null);
-  const cle = JSON.stringify([source, reglages, objet.w]);
-
-  useEffect(() => {
-    let vivant = true;
-    carteInfos(album, { ...source, reglages, largeur_mm: objet.w }).then((i) => {
-      if (vivant) setInfos(i);
-    });
-    return () => {
-      vivant = false;
-    };
-    // `cle` porte la source, les réglages et la largeur ; l'album entier ne
-    // compte que pour la source des photos, qui change avec les photos.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cle, album.spreads]);
-
-  /** Écrire des réglages : le moteur donne d'abord le rapport du dessin qu'ils
-   *  font (un lieu masqué peut le changer), puis un seul pas, chacun son tour. */
-  const actuel = useRef({ album, objet, onReglages });
-  actuel.current = { album, objet, onReglages };
-  /** Un réglage abandonné : les champs qui gardent un brouillon repartent de la carte. */
-  const [abandons, setAbandons] = useState(0);
-  const [regler] = useState(() =>
-    fileDeReglages<ObjetCarte>({
-      lire: () => actuel.current.objet,
-      rapport: async (o, r) =>
-        (await carteInfos(actuel.current.album, { ...sourceDe(o), reglages: r, largeur_mm: o.w }))?.rapport,
-      // Le réglage suivant de la file lit la carte écrite. Panneau fermé, plus
-      // aucun rendu ne la donnera : on la retient ici.
-      ecrire: (o, r, rapport) => {
-        const ecrite = actuel.current.onReglages(o, r, rapport);
-        if (ecrite?.type !== "carte") return undefined;
-        return (actuel.current.objet = ecrite);
-      },
-      abandonner: () => setAbandons((n) => n + 1),
-    }),
-  );
-
-  const ids = useId();
-  const palette: Palette = reglages.palette ?? "papier";
-  const forme: Forme = reglages.forme ?? "goutte";
-  const relie = reglages.relier ?? infos?.relie_par_defaut ?? true;
-  const noms = reglages.noms ?? true;
-  const taille = reglages.taille_mm ?? TAILLE_DEFAUT_MM;
-  const couleurEpingle =
-    reglages.couleur_epingle ?? infos?.nuanciers.find((x) => x.palette === palette)?.epingle ?? "#1a1a1a";
-  const trajet = reglages.trajet ?? {};
-  const reglerTrajet = (x: ReglageTrajet) => regler((r) => ({ trajet: { ...r.trajet, ...x } }));
-
-  // Une carte de voyage garde ses étapes : rien ne s'y ajoute, rien n'y bouge.
-  const desPhotos = "source" in source;
   const [ouvert, setOuvert] = useState<string | null>(null);
+  const carte = useCarte({ album, objet, onReglages, onAjoute: setOuvert });
+  const { source, desPhotos, reglages, infos, abandons, forme, relie } = carte;
   const [pose, setPose] = useState(false);
   // De l'épingle à ses détails par Entrée, et retour par Échap.
   const panneau = useRef<HTMLElement>(null);
@@ -165,29 +42,6 @@ export function CartePanneau({
     requestAnimationFrame(() =>
       panneau.current?.querySelector<HTMLElement>(`[data-poignee="${CSS.escape(id)}"]`)?.focus(),
     );
-  const interroger = (r: ReglagesCarte, point?: [number, number]) => {
-    const o = actuel.current.objet;
-    return carteInfos(actuel.current.album, { ...sourceDe(o), reglages: r, largeur_mm: o.w, point });
-  };
-  const ajouter = (nom: string, ou: (r: ReglagesCarte) => Promise<Position | undefined>, depuis?: ObjetCarte) =>
-    regler(async (r) => {
-      const p = await ou(r);
-      if (!p) return {};
-      const { id, reglages } = ajouterLieu(r, nom, p);
-      setOuvert(id);
-      return reglages;
-    }, depuis);
-  /** Un lieu tiré de `du`, `dv` (fractions du dessin) : le moteur dit où il
-   *  tombe avec les réglages du moment, puis quelle position c'est. */
-  const deplacer = (id: string, du: number, dv: number, depuis?: ObjetCarte) =>
-    regler(async (r) => {
-      const de = (await interroger(r))?.lieux.find((l) => l.id === id)?.sur_la_carte;
-      const position = de && (await interroger(r, [borne01(de[0] + du), borne01(de[1] + dv)]))?.position;
-      if (position) return reglerLieu(r, id, { position });
-      // Rien ne s'écrira : la poignée tirée doit revenir d'elle-même.
-      setAbandons((n) => n + 1);
-      return {};
-    }, depuis);
 
   return (
     <section ref={panneau} className="carte-panneau" aria-label={t("carte.panneau")}>
@@ -210,7 +64,7 @@ export function CartePanneau({
       <Cadreur
         objet={objet}
         version={version}
-        cadrage={reglages.cadrage ?? infos?.cadrage}
+        cadrage={carte.cadrage}
         manuel={reglages.cadrage != null}
         vide={infos?.raison != null}
         abandons={abandons}
@@ -222,23 +76,12 @@ export function CartePanneau({
           setOuvert(id);
           if (auClavier) setVise({ id });
         }}
-        onDeplacer={deplacer}
+        onDeplacer={carte.deplacer}
         onPoser={(point, depuis) => {
           setPose(false);
-          if (point) ajouter("", async (r) => (await interroger(r, point))?.position, depuis);
+          if (point) carte.poser(point, depuis);
         }}
-        onCadrage={(f, depuis) =>
-          regler(async (r) => {
-            if (!f) return { cadrage: undefined };
-            // Sans cadrage à la main, on part de l'automatique de ces réglages-là,
-            // pas de celui qu'on affiche : il peut dater d'avant « automatique ».
-            const o = actuel.current.objet;
-            const c =
-              r.cadrage ??
-              (await carteInfos(actuel.current.album, { ...sourceDe(o), reglages: r, largeur_mm: o.w }))?.cadrage;
-            return c ? { cadrage: f(c) } : {};
-          }, depuis)
-        }
+        onCadrage={carte.cadrer}
       />
 
       {(desPhotos || (infos && infos.lieux.length > 0)) && (
@@ -249,23 +92,18 @@ export function CartePanneau({
               key={abandons}
               lieux={infos.lieux}
               reglages={reglages.lieux ?? {}}
-              carte={{ couleur: couleurEpingle, taille }}
+              carte={{ couleur: carte.couleurEpingle, taille: carte.taille }}
               ouvert={ouvert}
               detaillable={desPhotos}
               onOuvrir={setOuvert}
               onEchap={versPoignee}
-              onLieu={(id, l) => regler((r) => reglerLieu(r, id, l))}
-              onOrdre={(id, pas) =>
-                regler(async (r) => {
-                  const ids = (await interroger(r))?.lieux.map((l) => l.id);
-                  return ids ? { ordre: ordreDeplace(ids, id, pas) } : {};
-                })
-              }
-              onRetirer={(id) => regler((r) => ({ ajoutes: r.ajoutes?.filter((a) => a.id !== id) }))}
+              onLieu={carte.reglerLieu}
+              onOrdre={carte.ordonner}
+              onRetirer={carte.retirer}
             />
           )}
           {reglages.ordre && (
-            <button type="button" className="link carte-auto" onClick={() => regler(() => ({ ordre: undefined }))}>
+            <button type="button" className="link carte-auto" onClick={carte.rendreOrdre}>
               {t("carte.ordre.rendre")}
             </button>
           )}
@@ -273,8 +111,8 @@ export function CartePanneau({
             <AjoutLieu
               pose={infos?.raison ? undefined : pose}
               onPose={setPose}
-              pres={presDe(infos?.lieux ?? [], reglages.cadrage ?? infos?.cadrage)}
-              onVille={(v) => ajouter(v.name, async () => ({ lat: v.lat, lon: v.lon }))}
+              pres={carte.pres}
+              onVille={carte.ajouterVille}
             />
           )}
         </fieldset>
@@ -282,166 +120,26 @@ export function CartePanneau({
 
       <fieldset className="carte-champ">
         <legend className="props-titre">{t("carte.palette")}</legend>
-        <div className="carte-palettes" role="radiogroup" aria-label={t("carte.palette")}>
-          {PALETTES.map((p) => {
-            const n = infos?.nuanciers.find((x) => x.palette === p);
-            const actif = p === palette;
-            return (
-              <button
-                key={p}
-                type="button"
-                role="radio"
-                aria-checked={actif}
-                className={"carte-palette" + (actif ? " actif" : "")}
-                title={t(`carte.palette.${p}`)}
-                aria-label={t(`carte.palette.${p}`)}
-                onClick={() => !actif && regler(() => ({ palette: p }))}
-                onKeyDown={(e) => {
-                  const pas = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-                  if (!pas) return;
-                  e.preventDefault();
-                  const k = (PALETTES.indexOf(p) + pas + PALETTES.length) % PALETTES.length;
-                  regler(() => ({ palette: PALETTES[k] }));
-                  const voisin = e.currentTarget.parentElement?.children[k] as HTMLElement | undefined;
-                  voisin?.focus();
-                }}
-                tabIndex={actif ? 0 : -1}
-              >
-                <svg viewBox="0 0 40 28" aria-hidden="true">
-                  <rect width="40" height="28" fill={n?.mer ?? "var(--paper)"} />
-                  <path d="M6 22 C 8 12, 16 6, 24 9 S 36 14, 34 24 Z" fill={n?.terre ?? "var(--table)"} />
-                  <circle cx="24" cy="14" r="3.2" fill={n?.epingle ?? "var(--ink)"} />
-                </svg>
-              </button>
-            );
-          })}
-        </div>
-        <p className="props-aide carte-palette-nom">{t(`carte.palette.${palette}`)}</p>
+        <Encres carte={carte} />
       </fieldset>
 
       <fieldset className="carte-champ">
         <legend className="props-titre">{t("carte.epingles")}</legend>
-        <div className="fond-cibles" role="radiogroup" aria-label={t("carte.forme")}>
-          {FORMES.map((f) => (
-            <label key={f} className={"fond-cible" + (f === forme ? " actif" : "")}>
-              <input
-                type="radio"
-                name={`${ids}-forme`}
-                checked={f === forme}
-                onChange={() => regler(() => ({ forme: f }))}
-              />
-              {t(`carte.forme.${f}`)}
-            </label>
-          ))}
-        </div>
-        <Mesure
-          key={abandons}
-          libelle={t("carte.taille")}
-          valeur={taille}
-          min={TAILLE_MIN_MM}
-          max={TAILLE_MAX_MM}
-          pas={0.5}
-          onCommit={(v) => regler(() => ({ taille_mm: v }))}
-        />
-        <Couleur
-          libelle={t("carte.couleur")}
-          valeur={couleurEpingle}
-          rendre={{ texte: t("carte.couleur.palette"), actif: reglages.couleur_epingle != null }}
-          onCommit={(c) => regler(() => ({ couleur_epingle: c }))}
-        />
+        <Epingles carte={carte} />
       </fieldset>
 
-      <div className="carte-bascules">
-        <label className="carte-bascule">
-          <input type="checkbox" checked={noms} onChange={(e) => {
-              const oui = e.target.checked;
-              regler(() => ({ noms: oui }));
-            }} />
-          {t("carte.noms")}
-        </label>
-        <label className="carte-bascule">
-          <input type="checkbox" checked={relie} onChange={(e) => {
-              const oui = e.target.checked;
-              regler(() => ({ relier: oui }));
-            }} />
-          {t("carte.relier")}
-        </label>
-      </div>
+      <NomsEtTrait carte={carte} />
 
       {relie && (
         <details className="carte-pli">
           <summary>{t("carte.trajet")}</summary>
-          <div className="carte-champ">
-            <Choix<"droit" | "courbe">
-              libelle={t("carte.trajet.trace")}
-              valeur={trajet.courbe ? "courbe" : "droit"}
-              options={[
-                ["droit", t("carte.trajet.droit")],
-                ["courbe", t("carte.trajet.courbe")],
-              ]}
-              onCommit={(v) => reglerTrajet({ courbe: v === "courbe" })}
-            />
-            <Choix<"auto" | "plein" | "pointille">
-              libelle={t("carte.trajet.trait")}
-              valeur={trajet.pointille == null ? "auto" : trajet.pointille ? "pointille" : "plein"}
-              options={[
-                ["auto", t("carte.trajet.auto")],
-                ["plein", t("carte.trajet.plein")],
-                ["pointille", t("carte.trajet.pointille")],
-              ]}
-              onCommit={(v) => reglerTrajet({ pointille: v === "auto" ? undefined : v === "pointille" })}
-            />
-            <Mesure
-              key={abandons}
-              libelle={t("carte.trajet.epaisseur")}
-              valeur={trajet.epaisseur_mm ?? TRAJET_MM}
-              min={EPAISSEUR_MIN_MM}
-              max={EPAISSEUR_MAX_MM}
-              pas={0.1}
-              onCommit={(v) => reglerTrajet({ epaisseur_mm: v === TRAJET_MM ? undefined : v })}
-            />
-            <Couleur
-              libelle={t("carte.trajet.couleur")}
-              valeur={trajet.couleur ?? couleurEpingle}
-              rendre={{ texte: t("carte.trajet.couleur.epingles"), actif: trajet.couleur != null }}
-              onCommit={(couleur) => reglerTrajet({ couleur })}
-            />
-          </div>
+          <Trajet carte={carte} />
         </details>
       )}
 
       <details className="carte-pli">
         <summary>{t("carte.habillage")}</summary>
-        <div key={abandons} className="carte-champ">
-          <label className="carte-choix">
-            <span className="reglage-libelle">{t("carte.titre")}</span>
-            <Ligne valeur={reglages.titre ?? ""} nom={t("carte.titre")} onCommit={(titre) => regler(() => ({ titre }))} />
-          </label>
-          <label className="carte-choix">
-            <span className="reglage-libelle">{t("carte.sous_titre")}</span>
-            <Ligne
-              valeur={reglages.sous_titre ?? ""}
-              nom={t("carte.sous_titre")}
-              onCommit={(sous_titre) => regler(() => ({ sous_titre }))}
-            />
-          </label>
-          <div className="carte-bascules">
-            <label className="carte-bascule">
-              <input type="checkbox" checked={reglages.cadre ?? false} onChange={(e) => {
-                  const cadre = e.target.checked;
-                  regler(() => ({ cadre }));
-                }} />
-              {t("carte.cadre")}
-            </label>
-            <label className="carte-bascule">
-              <input type="checkbox" checked={reglages.echelle ?? false} onChange={(e) => {
-                  const echelle = e.target.checked;
-                  regler(() => ({ echelle }));
-                }} />
-              {t("carte.echelle")}
-            </label>
-          </div>
-        </div>
+        <Habillage carte={carte} />
       </details>
     </section>
   );
@@ -521,12 +219,10 @@ function Cadreur({
     return <div className="carte-cadreur vide" aria-hidden="true" />;
   }
   const [, , vw, vh] = dessin.viewbox;
-  /** Kilomètres par millimètre du dessin. */
-  const kmParMm = (c: Cadrage) => (2 * c.demi_km) / Math.max(vw, vh);
   /** Millimètres du dessin par pixel de l'aperçu. */
   const mmParPx = () => vw / (boite.current?.clientWidth || 1);
 
-  const deplace = (dx: number, dy: number) => (c: Cadrage) => cadrageDeplace(c, dx, dy, kmParMm(c));
+  const deplace = (dx: number, dy: number) => (c: Cadrage) => cadrageDeplace(c, dx, dy, kmParMm(c, dessin));
   /** Un geste en butée ne change rien : le dessin ne viendra pas effacer
    *  l'aperçu, il faut le faire ici. */
   const finir = (f: (c: Cadrage) => Cadrage, depuis?: ObjetCarte) => {
@@ -618,31 +314,17 @@ function Cadreur({
           finir(f);
         }}
       >
-        <svg viewBox={attributViewBox(dessin)} preserveAspectRatio="none" aria-hidden="true">
-          <g
-            style={
-              geste
-                ? {
-                    transform: `translate(${geste.dx * mmParPx()}px, ${geste.dy * mmParPx()}px) scale(${geste.echelle})`,
-                    transformOrigin: `${vw / 2}px ${vh / 2}px`,
-                  }
-                : undefined
-            }
-          >
-            {dessin.calques.map((c, k) => (
-              <g key={k} strokeLinejoin="round" strokeLinecap="round" {...attributsCalque(c)}>
-                {c.chemins.map((ch, i) => (
-                  <path key={i} d={attributD(ch)} fillRule={ch.evenodd ? "evenodd" : "nonzero"} />
-                ))}
-              </g>
-            ))}
-            {dessin.textes?.map((x, k) => (
-              <text key={k} x={x.x} y={x.y} fontSize={x.corps_mm} fill={x.encre} style={{ fontFamily: "var(--font-book)" }}>
-                {x.texte}
-              </text>
-            ))}
-          </g>
-        </svg>
+        <Dessin
+          dessin={dessin}
+          style={
+            geste
+              ? {
+                  transform: `translate(${geste.dx * mmParPx()}px, ${geste.dy * mmParPx()}px) scale(${geste.echelle})`,
+                  transformOrigin: `${vw / 2}px ${vh / 2}px`,
+                }
+              : undefined
+          }
+        />
         {!geste &&
           !pose &&
           lieux.map(
