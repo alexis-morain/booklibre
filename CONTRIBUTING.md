@@ -94,21 +94,27 @@ test, sometimes a new counter in the linter.
 
 ## What will get declined
 
-Masks. Patterned or image backgrounds. Fancy borders and frames. Anything
-that retouches the user's pixels.
+Pixel masks: soft edges, transparency, fades. Patterned or image backgrounds.
+Textures, torn paper, drop shadows. Fancy borders and frames. Anything that
+retouches the user's pixels.
 
-This line moved once, on purpose, and it is drawn here so it does not drift.
+This line moved twice, on purpose, and it is drawn here so it does not drift.
 What is in: typographic ornaments (a fleuron, a rule, a printer's divider);
 stickers, as their own thing and under their own name; a flat colour behind a
-page; and the plain white border of a photo in the *carnet* layouts. What
-those share is that none of them touches a photograph's pixels, and none is
-an image: an ornament and a sticker are vector drawings from a pack shipped
-with the application, under CC0 or the public domain only, because a licence
-that asks for credit would follow the user's own book. A sticker may sit on a
-photo, never across the fold. A background is one colour, never a texture.
-The white border is the only frame there is. Stickers, page backgrounds,
-themes and the carnet layouts are built: to add or change one, open an issue
-first, so it lands in the format the engine reads.
+page; a plain shape in one flat colour; the plain white border of a photo;
+and a vector *contour* around a photo (an arch, a circle, a slanted cut, a
+letter, the outline of its subject). What those share is that none of them
+touches a photograph's pixels, and none is an image. A contour is a clipping
+path: the photo goes into the PDF whole, and the path says where its ink
+stops, with a hard edge. An ornament and a sticker are vector drawings from a
+pack shipped with the application, under CC0 or the public domain only,
+because a licence that asks for credit would follow the user's own book. A
+sticker may sit on a photo. Nothing crosses the fold: not a sticker, not a
+shape, not a contour. A background is one colour, never a texture. The white
+border is the only frame there is; it follows the contour when there is one.
+Stickers, page backgrounds, themes and the carnet layouts are built; contours
+and flat shapes are being built. To add or change one, open an issue first, so
+it lands in the format the engine reads.
 
 Telemetry, in any form, however anonymous, however opt-in. Accounts, logins, sync. Onboarding carousels, guided tours,
 badges, streaks, rating prompts, promotional banners. Any feature that makes a

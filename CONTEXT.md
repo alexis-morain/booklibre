@@ -339,6 +339,38 @@ user picks it in the layout picker, where it is named « Carnet » in French and
 *carnet*). The white border is the only frame the project has.
 _Avoid_: scrapbook mode, collage, free layout
 
+**Habit**:
+What one photo wears on its page: an angle, a white border and a contour, each
+optional. It lives in the slot, beside the place a hand gave the photo, and
+changes neither the template nor the photograph. On a carnet cell it replaces
+the angle and the border read in the layout's name. It belongs to the place,
+as the frame does: swapping two photos leaves it where it is, except a contour
+cut from the subject, which belongs to its photograph. No habit, and the PDF
+is the same to the byte. Not in the code yet.
+_Avoid_: style, effect, frame, decoration, skin
+
+**Contour**:
+The closed vector path that says where a photo's ink stops: an arch, a circle,
+a slanted cut, nine tiles, a letter. It is stored by its name, never as a list
+of points, except the outline of a subject, which only that photograph has. A
+contour is a clipping path with a hard edge: the photo is placed whole, no
+pixel is changed, and resolution is still judged on the whole window. It never
+crosses the fold. Not in the code yet.
+_Avoid_: mask, crop (the crop is the window, chosen by the focal and the
+zoom), cutout, clip, shape
+
+**Transformer**:
+Giving one page a habit in one gesture: the photos keep their page, their
+captions and the objects a hand placed; what changes is each photo's place and
+habit, the fond de page, and a few added objects, marked as such so the next
+variant replaces them and "make the page plain" removes them. A marked object
+that a hand then edits loses its mark. Variants come from rules and a seed, so
+the same page gives the same variants on every machine. It is a command on a
+page, never something the Composer does on its own. The interface says
+« Transformer cette page ». Not in the code yet.
+_Avoid_: recompose (that is the Composer, on the whole album), restyle, magic,
+generate, theme
+
 ## The measures
 
 **Composer**:
