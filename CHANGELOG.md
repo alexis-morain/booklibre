@@ -19,9 +19,11 @@ sur la page des releases.
 - Opening pages: announce a chapter or a country in one step, from Insert › Opening page, the spread
   overview or a spread's menu, and from Edit on iPhone. Four designs (colour, photo, map, title on photo),
   each previewed with the chapter's own photos, with its title and dates filled in. Everything on the page
-  stays editable. The map design needs photos taken in at least two places.
+  stays editable. The map design needs photos taken in at least two places, or an
+  imported trip, whose stages it draws. An opening page can change design later, in place.
 - When the trip changes country, Booklibre offers an opening page for it, with the country's name, its dates
-  and a map of its places alone. It needs photos that carry their position; a refusal is remembered.
+  and a map of its places alone. It needs photos that carry their position, or an imported trip; a refusal is
+  remembered.
 - Darken the bottom of a photo under light text (`veil` in the MCP server's `set_adjustments`).
 - Choose the size and the font of the cover title and subtitle, on the computer and on iPhone: title from
   10 to 120 pt, subtitle from 6 to 60 pt, in any font Booklibre can embed. The spine follows the title's
@@ -181,6 +183,8 @@ sur la page des releases.
 
 ### Fixed
 
+- Duplicating a spread that starts a chapter no longer creates a second chapter with the same name: the copy
+  keeps the words and stays in the chapter.
 - On iPhone, "Privacy" and "Report a problem" open their page, inside the app; nothing happened before.
   Storage, Report and About follow the text size chosen in Settings, their buttons are large enough
   for a finger, and Storage says where the photos you chose are kept and how to delete them.
