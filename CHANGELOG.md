@@ -151,6 +151,10 @@ sur la page des releases.
 
 ### Changed
 
+- Connecting your AI takes three steps: pick it by its logo, paste one text into it, ask for something. The
+  text carries the exact setup for that AI, which does it itself, keeps the servers you already have and
+  checks that Booklibre answers; an AI that cannot reach your files guides you instead. Setting it up by
+  hand is still there, folded.
 - The linter measures a chapter's opening on the chapter's first photo, and in a
   trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
   albums are counted as before.

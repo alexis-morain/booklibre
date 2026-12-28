@@ -7697,12 +7697,6 @@ button.envoi-defaut-ou:focus-visible {
   font-weight: 600;
 }
 
-.ia h4 {
-  margin: 0;
-  font-size: var(--fs-14);
-  font-weight: 600;
-}
-
 .ia-intro {
   margin: 8px 0 0;
   font-size: var(--fs-14);
@@ -7724,11 +7718,142 @@ button.envoi-defaut-ou:focus-visible {
   font-size: var(--fs-13);
 }
 
+/* Une étape : un filet, un titre, au plus un bouton à droite. */
+.ia-etape {
+  margin: 24px 0 0;
+  padding: 20px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ia-etape > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.ia-etape > header h3 {
+  margin: 0;
+}
+
+.ia-etape .ia-note {
+  margin: 6px 0 0;
+}
+
+/* La légende d'un `fieldset` se pose sur le filet : flottante, elle rentre
+   dans le flux et s'aligne sur les titres des autres étapes. */
+.ia-choix {
+  min-width: 0;
+}
+
+.ia-choix legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.ia-grille {
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+}
+
+.ia-carte {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  font-size: var(--fs-13);
+  cursor: pointer;
+  transition: background var(--turn);
+}
+
+.ia-carte img {
+  flex: none;
+}
+
+.ia-carte:hover {
+  background: var(--wash);
+}
+
+/* Le bouton radio reste là pour le clavier et les lecteurs d'écran ; c'est la
+   carte qui montre le choix et le focus. */
+.ia-carte input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ia-carte:has(input:checked) {
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 1px var(--link);
+  font-weight: 600;
+}
+
+.ia-carte:has(input:focus-visible) {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.ia-chemin {
+  overflow-wrap: anywhere;
+}
+
+.ia-introuvable {
+  padding: 12px 14px;
+  border-top: 0;
+  background: var(--wash);
+}
+
+.ia-main {
+  margin-top: 14px;
+  font-size: var(--fs-13);
+}
+
+.ia-main summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ia-main p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.ia-main .ia-copier {
+  margin-top: 8px;
+}
+
+.ia-ouvert {
+  margin: 10px 0 0;
+  font-size: var(--fs-13);
+}
+
+.ia-echec {
+  width: 100%;
+  margin: 0;
+  color: var(--error);
+  font-size: var(--fs-13);
+}
+
 .ia-listes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 16px 32px;
-  margin-top: 24px;
 }
 
 .ia-listes ul {
@@ -7739,56 +7864,6 @@ button.envoi-defaut-ou:focus-visible {
 
 .ia-listes li + li {
   margin-top: 3px;
-}
-
-.ia-listes .ia-note {
-  margin: 8px 0 0;
-}
-
-.ia-ouvert {
-  margin: 20px 0 0;
-  font-size: var(--fs-13);
-}
-
-.ia-brancher,
-.ia-invite {
-  margin-top: 28px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
-}
-
-.ia-brancher > .ia-note {
-  margin: 0 0 4px;
-}
-
-.ia-chemin {
-  overflow-wrap: anywhere;
-}
-
-.ia-introuvable {
-  background: var(--wash);
-}
-
-.ia-client {
-  margin-top: 18px;
-}
-
-.ia-client header,
-.ia-invite header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.ia-invite h3 {
-  margin: 0;
-}
-
-.ia-client p {
-  margin: 4px 0 0;
-  font-size: var(--fs-13);
-  overflow-wrap: anywhere;
 }
 
 .ia-copier {
