@@ -20,7 +20,8 @@ import {
   type ReactNode,
 } from "react";
 import { Couverture } from "./AccueilListe";
-import { slotsFor, spreadGeometry, type Album } from "./album";
+import { spreadGeometry, type Album } from "./album";
+import { casesDe } from "./cadre";
 import { accueilLister, type LigneAccueil } from "./bridge";
 import { chapitreDe, chapitres } from "./chapitres";
 import { centreDe, mesurer, pasDe, planchePourRetoucher, rangPres, type Mesures } from "./enMain";
@@ -426,7 +427,7 @@ export function IphoneAlbum({
   const dits = useMemo(
     () =>
       album.spreads.map((s, i) => {
-        const rects = slotsFor(s.template, s.slots.length, geom);
+        const rects = casesDe(s, geom);
         const n = s.slots.filter(
           (x, c) =>
             rects[c] &&

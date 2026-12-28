@@ -51,7 +51,7 @@ pub fn gardes_de_pose(album: &Album, at: usize, droite: bool) -> Result<Gardes, 
     let photos = if s.slots.is_empty() {
         Vec::new()
     } else {
-        pdf::cases_for(&s.template, s.slots.len(), &g)
+        pdf::cases_de(s, &g)
             .iter()
             .map(|c| {
                 // Le moteur donne son repère ; l'écran, retourné ; la main, de

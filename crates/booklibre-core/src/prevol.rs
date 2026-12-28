@@ -630,7 +630,7 @@ pub fn ppi_de_la_couverture(album: &Album, profil: &'static PrinterProfile) -> O
         .get(slot.src.as_str())
         .copied()?;
     Some(ppi_de(
-        &cover::photo_rect_du_profil(album, profil),
+        &slot.fenetre(&cover::photo_rect_du_profil(album, profil)),
         d,
         slot.zoom,
     ))
@@ -1481,7 +1481,7 @@ fn check_faces(
     let cg = cover::geometry(album, profil);
     if let Some(slot) = album.cover.as_ref().and_then(|c| c.photo.as_ref()) {
         if let Some(&(ow, oh)) = dims.get(slot.src.as_str()) {
-            let rect = cover::photo_rect_du_profil(album, profil);
+            let rect = slot.fenetre(&cover::photo_rect_du_profil(album, profil));
             let ppi = ppi_de(&rect, (ow, oh), slot.zoom);
             if ppi < profil.min_ppi {
                 sous_seuil.push((QuelFichier::Couverture, 1, ppi));
@@ -1699,7 +1699,7 @@ fn check_faces(
                 ),
             });
         }
-        if let (Some(p), Some(cadre)) = (&c.back_photo, &q.cadre) {
+        if let (Some(p), Some(cadre)) = (&c.back_photo, &q.photo) {
             if let Some(&(ow, oh)) = dims.get(p.photo.src.as_str()) {
                 let ppi =
                     print::PRINT_DPI / (print::print_scale(cadre, ow, oh) * p.photo.zoom.max(1.0));
@@ -2943,6 +2943,23 @@ mod tests {
         // Une case droite, même au fond perdu, n'est pas l'affaire de cette règle.
         let pleine = scene::Scene::of(&album_de(24, 3.0).spreads[0], &g);
         assert!(defauts_de_cases(0, "solo", &pleine, &g).is_empty());
+    }
+
+    /// Une photo rétrécie s'imprime sur moins de papier avec les mêmes pixels :
+    /// deux fois plus petite, elle a deux fois plus de points par pouce.
+    #[test]
+    fn le_ppi_se_mesure_sur_la_photo_retrecie() {
+        let r = pdf::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 200.0,
+            h: 150.0,
+        };
+        let mut s = crate::model::Slot::new("a.jpg".into(), [0.5, 0.5]);
+        let pleine = ppi_de(&s.fenetre(&r), (1600, 1200), 1.0);
+        s.cadre = Some([0.0, 0.0, 0.5, 0.5]);
+        let petite = ppi_de(&s.fenetre(&r), (1600, 1200), 1.0);
+        assert!((petite - 2.0 * pleine).abs() < 1e-9);
     }
 
     /// Le ppi d'une case carnet se mesure sur sa fenêtre, la case réelle : ni

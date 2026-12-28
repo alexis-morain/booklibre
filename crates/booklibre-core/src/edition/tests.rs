@@ -71,6 +71,61 @@ fn un_nombre_qui_n_en_est_pas_un_est_refuse() {
     );
 }
 
+const PETIT: Option<[f64; 4]> = Some([0.25, 0.25, 0.5, 0.5]);
+
+#[test]
+fn le_cadre_d_une_photo_se_pose_se_borne_et_se_retire() {
+    let a = album(vec![spread("duo", 2)]);
+    let e = set_slot_cadre(&a, 0, 0, Some([f64::NAN, 0.0, 0.5, 0.5])).unwrap_err();
+    assert_eq!(e.code(), "not_finite");
+    let b = set_slot_cadre(&a, 0, 1, PETIT).unwrap();
+    assert_eq!(b.spreads[0].slots[1].cadre, PETIT);
+    assert!(b.spreads[0].edited && b.spreads[0].slots[0].cadre.is_none());
+    let c = set_slot_cadre(&a, 0, 1, Some([0.9, -1.0, 0.5, 0.5])).unwrap();
+    assert_eq!(c.spreads[0].slots[1].cadre, Some([0.5, 0.0, 0.5, 0.5]));
+    for plein in [None, Some([0.0, 0.0, 1.0, 1.0])] {
+        let d = set_slot_cadre(&b, 0, 1, plein).unwrap();
+        assert_eq!(d.spreads[0].slots[1].cadre, None);
+    }
+}
+
+/// Le cadre appartient à la place : l'échange et le remplacement le laissent,
+/// une autre disposition le retire partout.
+#[test]
+fn le_cadre_reste_a_sa_place() {
+    let cadres = |a: &Album, at: usize| -> Vec<bool> {
+        a.spreads[at]
+            .slots
+            .iter()
+            .map(|s| s.cadre.is_some())
+            .collect()
+    };
+    let mut a = album(vec![spread("trio", 3), spread("solo", 1)]);
+    a.spreads[1].slots[0] = Slot::new("z.jpg".into(), [0.5, 0.5]);
+    a = set_slot_cadre(&a, 0, 0, PETIT).unwrap();
+
+    let s = swap_photos(&a, 0, 0, 2).unwrap();
+    assert_eq!(s.spreads[0].slots[0].src, "p2.jpg");
+    assert_eq!(cadres(&s, 0), [true, false, false]);
+
+    let neuve = Slot::new("n.jpg".into(), [0.5, 0.5]);
+    let s = place_photo(&a, 0, 0, &neuve).unwrap();
+    assert_eq!(s.spreads[0].slots[0].src, "n.jpg");
+    assert_eq!(cadres(&s, 0), [true, false, false]);
+
+    let s = change_template(&a, 0, "trio_verso").unwrap();
+    assert_eq!(cadres(&s, 0), [false; 3]);
+    assert_eq!(cadres(&remove_photo(&a, 0, 1).unwrap(), 0), [false; 2]);
+    assert_eq!(cadres(&add_photo(&a, 0, &neuve).unwrap(), 0), [false; 4]);
+    let s = move_photo(&a, 0, 0, 1).unwrap();
+    assert_eq!(cadres(&s, 0), [false; 2]);
+    assert_eq!(cadres(&s, 1), [false; 2]);
+    assert_eq!(
+        cadres(&duplicate_spread(&a, 0).unwrap(), 1),
+        [true, false, false]
+    );
+}
+
 #[test]
 fn trim_js_est_celui_de_javascript_pas_celui_de_rust() {
     // U+FEFF est un blanc de JavaScript, pas de Rust ; U+0085 l'inverse.

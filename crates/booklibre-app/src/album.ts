@@ -20,6 +20,10 @@ export type Slot = {
    *  moteur, posés par `edits.ts::poserMentions` et `avecMentions`. Miroir
    *  de `model.rs::Slot::mention`. */
   mention?: string;
+  /** La place de la photo dans sa case quand la main l'a rétrécie :
+   *  `[x, y, w, h]` en fractions de la case, coin haut gauche. Absente, elle
+   *  la remplit. Se lit par `cadre.ts`. Miroir de `model.rs::Slot::cadre`. */
+  cadre?: [number, number, number, number];
 };
 export type Spread = {
   template: string;

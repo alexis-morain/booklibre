@@ -285,6 +285,7 @@ pub fn bascule(
                     bilan.epinglees_touchees.push(planche);
                 }
                 spread.template = choisi.to_string();
+                spread.photos_pleines();
             }
             None => {
                 bilan.inaptes.push(Inapte {
@@ -302,8 +303,8 @@ pub fn bascule(
     //    photograph prints into is the one it ends up in, not the one it
     //    started from.
     for (i, (av, ap)) in album.spreads.iter().zip(&apres.spreads).enumerate() {
-        let rects_avant = pdf::slots_for(&av.template, av.slots.len(), &g_avant);
-        let rects_apres = pdf::slots_for(&ap.template, ap.slots.len(), &g_apres);
+        let rects_avant = pdf::cases_de(av, &g_avant);
+        let rects_apres = pdf::cases_de(ap, &g_apres);
         for (ci, slot) in ap.slots.iter().enumerate() {
             let (Some(&(w, h)), Some(ra), Some(rb)) = (
                 tailles.get(&slot.src),
@@ -312,8 +313,8 @@ pub fn bascule(
             ) else {
                 continue;
             };
-            let avant = print::effective_ppi(ra, w, h, slot.zoom);
-            let apres_ppi = print::effective_ppi(rb, w, h, slot.zoom);
+            let avant = print::effective_ppi(&ra.rect, w, h, slot.zoom);
+            let apres_ppi = print::effective_ppi(&rb.rect, w, h, slot.zoom);
             if apres_ppi < MIN_EFFECTIVE_PPI {
                 if avant < MIN_EFFECTIVE_PPI {
                     bilan.deja_sous_resolution += 1;
@@ -339,8 +340,8 @@ pub fn bascule(
             c_ap.photo.as_ref().and_then(|s| tailles.get(&s.src)),
         ) {
             let _ = c_av;
-            let ra = cover::photo_rect(&cover::geometry(album, profil));
-            let rb = cover::photo_rect(&cover::geometry(&apres, profil));
+            let ra = slot.fenetre(&cover::photo_rect(&cover::geometry(album, profil)));
+            let rb = slot.fenetre(&cover::photo_rect(&cover::geometry(&apres, profil)));
             let avant = print::effective_ppi(&ra, w, h, slot.zoom);
             let apres_ppi = print::effective_ppi(&rb, w, h, slot.zoom);
             if apres_ppi < MIN_EFFECTIVE_PPI {
@@ -392,9 +393,9 @@ fn replacant(courant: &str, aspects: &[f64], g: &SpreadGeometry) -> Option<&'sta
 /// question a format change makes everybody ask.
 pub fn rect_du_slot(album: &Album, planche: usize, case: usize) -> Option<Rect> {
     let spread = album.spreads.get(planche)?;
-    pdf::slots_for(&spread.template, spread.slots.len(), &pdf::geometry(album))
+    pdf::cases_de(spread, &pdf::geometry(album))
         .get(case)
-        .copied()
+        .map(|c| c.rect)
 }
 
 #[cfg(test)]

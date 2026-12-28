@@ -28,6 +28,7 @@ import {
   templateForCount,
   titreDuLivre,
 } from "./album";
+import { avecCadreDePhoto, borner, casesDe, pleines, type Cadre } from "./cadre";
 import { ReglagesCarte } from "./carte";
 import { couleurValide } from "./couleur";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
@@ -62,14 +63,14 @@ export function removePhoto(album: Album, at: number, slot: number): Album {
   return withSpread(album, at, touched({
     ...spread,
     template: fb.template,
-    slots: slots.slice(0, fb.capacity),
+    slots: pleines(slots.slice(0, fb.capacity)),
   }));
 }
 
 /**
  * Give a spread another template. A smaller one drops the tail photos; the
  * picker only offers templates the current count can fill, so no grid ever
- * shows a hole.
+ * shows a hole. Every photo takes its new cell whole.
  */
 export function changeTemplate(album: Album, at: number, template: string): Album {
   const spread = album.spreads[at];
@@ -79,7 +80,7 @@ export function changeTemplate(album: Album, at: number, template: string): Albu
   return withSpread(album, at, touched({
     ...spread,
     template,
-    slots: spread.slots.slice(0, cap),
+    slots: pleines(spread.slots.slice(0, cap)),
   }));
 }
 
@@ -113,7 +114,7 @@ function grownWith(spread: Spread, slot: Slot): Spread | null {
   return touched({
     ...spread,
     template: grown.template,
-    slots: [...spread.slots, slot],
+    slots: pleines([...spread.slots, slot]),
   });
 }
 
@@ -212,7 +213,7 @@ export function movePhoto(
   const rest = src.slots.filter((_, i) => i !== slot);
   const fb = fallbackTemplate(src.template, rest.length);
   if (!fb) spreads.splice(from, 1);
-  else spreads[from] = touched({ ...src, template: fb.template, slots: rest });
+  else spreads[from] = touched({ ...src, template: fb.template, slots: pleines(rest) });
   return { ...album, spreads };
 }
 
@@ -286,12 +287,14 @@ export function photoEnPageUne(avant: Album, apres: Album): boolean {
   return (apres.spreads[0]?.slots ?? []).some((s) => !deja.has(s.src));
 }
 
-/** Swap two photos of the same spread, focal points travelling with them. */
+/** Swap two photos of the same spread, focal points travelling with them. The
+ *  frames stay: they belong to the place. */
 export function swapPhotos(album: Album, at: number, a: number, b: number): Album {
   const spread = album.spreads[at];
   if (!spread || a === b || !spread.slots[a] || !spread.slots[b]) return album;
   const slots = spread.slots.slice();
-  [slots[a], slots[b]] = [slots[b], slots[a]];
+  slots[a] = avecCadreDePhoto(spread.slots[b], spread.slots[a].cadre ?? null);
+  slots[b] = avecCadreDePhoto(spread.slots[a], spread.slots[b].cadre ?? null);
   return withSpread(album, at, touched({ ...spread, slots }));
 }
 
@@ -325,6 +328,25 @@ export function setSlotCrop(
   }
   const slots = spread.slots.slice();
   slots[slot] = next;
+  return withSpread(album, at, touched({ ...spread, slots }));
+}
+
+/** Pose la place d'une photo dans sa case (`cadre.ts`), bornée ; `null`, ou un
+ *  cadre qui couvre la case, lui rend sa taille pleine. */
+export function setSlotCadre(
+  album: Album,
+  at: number,
+  slot: number,
+  cadre: Cadre | null,
+): Album {
+  const spread = album.spreads[at];
+  const s = spread?.slots[slot];
+  if (!s) return album;
+  const r = slotsFor(spread.template, spread.slots.length, spreadGeometry(album))[slot];
+  const suivant = r ? borner(cadre, r.w, r.h) : null;
+  if (String(suivant ?? "") === String(s.cadre ?? "")) return album;
+  const slots = spread.slots.slice();
+  slots[slot] = avecCadreDePhoto(s, suivant);
   return withSpread(album, at, touched({ ...spread, slots }));
 }
 
@@ -741,7 +763,7 @@ function horsDesPhotos(
 /**
  * Ce qu'une pose doit éviter et où elle doit tenir, en repère moteur : les
  * cases photo de la planche, et la boîte de contenu d'une de ses pages. Une
- * planche sans photo n'en a aucune à éviter, et il faut le dire : `slotsFor`
+ * planche sans photo n'en a aucune à éviter, et il faut le dire : `casesDe`
  * rend toujours au moins une case, donc une page de garde repousserait un
  * objet loin d'une photo qui n'existe pas.
  */
@@ -749,7 +771,7 @@ export function gardesDePose(album: Album, spread: Spread, droite: boolean) {
   const g = spreadGeometry(album);
   const page = retournerBoite(boiteDePage(droite, g), g);
   const photos = spread.slots.length
-    ? slotsFor(spread.template, spread.slots.length, g).map((r, cell) => {
+    ? casesDe(spread, g).map((r, cell) => {
         // Une case carnet prend sa boîte tournée, bord compris (C-s1) ;
         // une case droite, sa fenêtre, comme avant.
         const c = carnetsFor(spread.template, spread.slots.length, g)[cell];
@@ -1112,7 +1134,8 @@ export function placePhoto(
     return album; // already on this spread: a duplicate pair is a defect
   }
   const slots = spread.slots.slice();
-  slots[slot] = photo;
+  // À la taille que la place avait.
+  slots[slot] = avecCadreDePhoto(photo, spread.slots[slot].cadre ?? null);
   return withSpread(album, at, touched({ ...spread, slots }));
 }
 
@@ -1139,13 +1162,13 @@ export function poserDansCase(
     const vide =
       spread.template === "vide" && spread.slots.length === 0 && !spread.objets?.length;
     if (!vide || cellule !== 0 || templateCapacity(gabarit) < 1) return album;
-    return withSpread(album, at, touched({ ...spread, template: gabarit, slots: [photo] }));
+    return withSpread(album, at, touched({ ...spread, template: gabarit, slots: pleines([photo]) }));
   }
   if (spread.template === "vide") return album;
   if (cellule !== spread.slots.length || cellule >= templateCapacity(spread.template)) {
     return album;
   }
-  return withSpread(album, at, touched({ ...spread, slots: [...spread.slots, photo] }));
+  return withSpread(album, at, touched({ ...spread, slots: [...spread.slots, ...pleines([photo])] }));
 }
 
 /** Move a whole spread to another position. */

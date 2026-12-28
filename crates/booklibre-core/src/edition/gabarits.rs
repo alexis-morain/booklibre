@@ -34,6 +34,7 @@ pub(super) fn grown_with(spread: &Spread, slot: Slot) -> Option<Spread> {
     let mut suite = spread.clone();
     suite.template = gabarit;
     suite.slots.push(slot);
+    suite.photos_pleines();
     Some(touche(suite))
 }
 
@@ -51,6 +52,7 @@ pub(super) fn connu(nom: &str) -> Result<(), ErreurEdition> {
 /// Donne à une planche un autre gabarit. Un plus petit laisse tomber les
 /// photos de queue ; le sélecteur n'offre que les gabarits que le compte
 /// actuel peut remplir, donc aucune grille n'a de trou.
+/// Chaque photo reprend la taille de sa nouvelle case.
 pub fn change_template(
     album: &crate::model::Album,
     at: usize,
@@ -72,6 +74,7 @@ pub fn change_template(
     let mut suite = spread.clone();
     suite.template = gabarit.to_string();
     suite.slots.truncate(capacite);
+    suite.photos_pleines();
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 

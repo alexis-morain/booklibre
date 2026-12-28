@@ -25,6 +25,7 @@ import {
   type Objet,
   type Rect,
 } from "./album";
+import { casesDe } from "./cadre";
 import {
   gabaritsCompatibles,
   photoFiche,
@@ -437,7 +438,7 @@ export function RetoucheView({
   }
 
   if (outil === "recadrer" && slot && cell !== null) {
-    const r = slotsFor(spread.template, spread.slots.length, geom)[cell];
+    const r = casesDe(spread, geom)[cell];
     if (r) {
       return (
         <>
@@ -681,7 +682,7 @@ export function RetoucheView({
               rect={
                 cell === null
                   ? undefined
-                  : slotsFor(spread.template, spread.slots.length, geom)[cell]
+                  : casesDe(spread, geom)[cell]
               }
               styleDuTheme={styleDuTheme}
               onOutil={ouvrir}
@@ -1070,7 +1071,7 @@ function Planche({
     return () => ro.disconnect();
   }, []);
 
-  const rects = slotsFor(spread.template, spread.slots.length, geom);
+  const rects = casesDe(spread, geom);
   const carnets = carnetsFor(spread.template, spread.slots.length, geom);
   const boites = spread.slots.map((_, i) =>
     rects[i] ? emprise(rects[i], carnets[i]?.angle ?? 0, carnets[i]?.bordMm ?? 0) : null,

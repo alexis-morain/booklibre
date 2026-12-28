@@ -3,7 +3,8 @@
 // every line produced here: numbers and file names only. No path, no GPS
 // coordinate and no caption ever enters the text, whatever the album holds.
 
-import { Album, spreadGeometry, Rect, slotsFor } from "./album";
+import { Album, spreadGeometry, Rect } from "./album";
+import { casesDe } from "./cadre";
 import { ReportData } from "./bridge";
 import { t } from "./i18n";
 
@@ -54,7 +55,7 @@ const mm = (v: number) => Math.round(v);
 function spreadBlock(album: Album, index: number): string[] {
   const spread = album.spreads[index];
   if (!spread) return [];
-  const rects = slotsFor(spread.template, spread.slots.length, spreadGeometry(album));
+  const rects = casesDe(spread, spreadGeometry(album));
   const lines = [
     t("rapport.planche", {
       n: index + 1,
@@ -83,7 +84,7 @@ function cellBlock(album: Album, index: number, cell: number): string[] {
   const spread = album.spreads[index];
   const slot = spread?.slots[cell];
   if (!spread || !slot) return [];
-  const r = slotsFor(spread.template, spread.slots.length, spreadGeometry(album))[cell];
+  const r = casesDe(spread, spreadGeometry(album))[cell];
   const geo = r
     ? `${mm(r.w)} × ${mm(r.h)} mm (${shape(r)})`
     : t("rapport.hors.gabarit");

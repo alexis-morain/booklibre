@@ -23,7 +23,8 @@
 import { couleurValide, encreSurFond } from "./couleur";
 import { useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
-import { Album, Spread, spreadGeometry, slotsFor } from "./album";
+import { Album, Spread, spreadGeometry } from "./album";
+import { casesDe } from "./cadre";
 import { largeurCollee } from "./scene";
 import { Alerte, badgesDe, useReleve } from "./photos";
 import { legendeQualite, motDeLigne } from "./qualite";
@@ -91,7 +92,7 @@ export function PlanchesView({
   const releve = useReleve();
   const geom = spreadGeometry(album);
   const parPlanche: Alerte[][][] = album.spreads.map((spread, i) => {
-    const rects = slotsFor(spread.template, spread.slots.length, geom);
+    const rects = casesDe(spread, geom);
     return spread.slots.map((slot, c) => {
       const r = rects[c];
       if (!r) return [];
@@ -643,7 +644,7 @@ export function MiniSpread({
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const geom = spreadGeometry(album);
-  const rects = slotsFor(spread.template, spread.slots.length, geom);
+  const rects = casesDe(spread, geom);
 
   useEffect(() => {
     const el = ref.current;
