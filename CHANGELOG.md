@@ -47,8 +47,9 @@ sur la page des releases.
   exactly as before.
 - Tilt a photo, give it a white border or cut it to a shape (arch, circle, pill, one rounded corner), and put a
   flat coloured shape under the photos. The PDF cuts the photo along the curve itself, so the edge stays
-  sharp. For now the MCP server sets it, with `set_photo_look`; the app shows and prints it. An album
-  without any prints exactly as before.
+  sharp. On the computer, select a photo: its shape, tilt and white border are in the panel, under "On the
+  page". A circle takes a square in the middle of the photo. The MCP server does the same with
+  `set_photo_look`. An album without any prints exactly as before.
 - Darken the bottom of a photo so that light text reads over it: "Darken the bottom", in the photo's
   adjustments. It belongs to that place in the book: the same photo elsewhere stays as it was, and
   it is melted into the pixels, so the PDF carries no transparency. MCP: `veil` in `set_adjustments`.

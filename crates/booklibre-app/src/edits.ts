@@ -29,10 +29,11 @@ import {
   titreDuLivre,
 } from "./album";
 import {
-  aLaPlaceDe, avecCadreDePhoto, avecHabit, avecVoile, borner, bornerHabit, emprisesDe, lieuxDe, pleines, type Cadre,
+  aLaPlaceDe, avecCadreDePhoto, avecHabit, avecVoile, borner, bornerHabit, carreDe, emprisesDe, habitPorte,
+  lieuxDe, pleines, type Cadre,
 } from "./cadre";
 import { type Position, PREFIXE_AJOUT, type ReglageLieu, type ReglagesCarte, vueSerde } from "./carte";
-import { lireContour } from "./contour";
+import { lireContour, type Contour } from "./contour";
 import { couleurValide } from "./couleur";
 import { geometrieCourante } from "./geometrie";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
@@ -364,6 +365,9 @@ export function setSlotVoile(album: Album, at: number, slot: number, voile: bool
   return withSpread(album, at, touched({ ...spread, slots }));
 }
 
+const cleHabit = (h: Habit | null | undefined) =>
+  h ? [h.angle ?? 0, h.bord_mm ?? 0, h.contour ?? ""].join() : "";
+
 /** Pose l'habit d'une photo, borné ; `null` lui rend celui de sa disposition.
  *  Un habit qui ne change rien à sa case ne s'écrit pas. Son cadre ne bouge
  *  pas : redresser une photo lui rend la place qu'elle avait. */
@@ -377,12 +381,59 @@ export function setSlotHabit(album: Album, at: number, slot: number, habit: Habi
   const droite = !geometrieCourante().templates[spread.template]?.carnet;
   const net = habit && bornerHabit(habit);
   const suivant = net && !(droite && Object.keys(net).length === 0) ? net : null;
-  const cle = (h: Habit | null | undefined) =>
-    h ? [h.angle ?? 0, h.bord_mm ?? 0, h.contour ?? ""].join() : "";
-  if (cle(suivant) === cle(s.habit)) return album;
+  if (cleHabit(suivant) === cleHabit(s.habit)) return album;
   const slots = spread.slots.slice();
   slots[slot] = avecHabit(s, suivant);
   return withSpread(album, at, touched({ ...spread, slots }));
+}
+
+/** Ce qu'un réglage change à l'allure d'une photo ; `contour: null` rend le
+ *  rectangle. */
+export type Allure = { angle?: number; bord_mm?: number; contour?: Contour | null };
+
+/** La place qu'avait une photo avant le carré que le rond lui a donné, sous sa
+ *  source et ce carré exact : la moindre main dessus, et la clé ne répond plus.
+ *  Le temps de la séance ; après, « Place d'origine » reste. */
+const avantLeRond = new Map<string, Cadre | null>();
+const cleDuRond = (s: Slot) => `${s.src}|${s.cadre}`;
+
+/** Change l'allure d'une photo en gardant ce que `allure` ne nomme pas ; `null`
+ *  lui rend celle de sa disposition. Le rond est rond : il prend un carré au
+ *  milieu de la photo, et le rend en partant si personne n'y a touché. */
+export function habillerPhoto(
+  album: Album,
+  at: number,
+  cell: number,
+  allure: Allure | null,
+): Album {
+  const spread = album.spreads[at];
+  const slot = spread?.slots[cell];
+  if (!slot) return album;
+  const g = spreadGeometry(album);
+  const porte = habitPorte(spread, cell, g);
+  const { contour, ...reste } = allure ?? {};
+  const habit = allure && {
+    ...porte,
+    ...reste,
+    ...(contour === undefined ? {} : { contour: contour ?? undefined }),
+  };
+  // Ce que la disposition donne déjà ne s'écrit pas.
+  if (habit && !slot.habit && cleHabit(bornerHabit(habit)) === cleHabit(porte)) return album;
+  const suivant = setSlotHabit(album, at, cell, habit);
+  const neuf = suivant.spreads[at].slots[cell];
+  const rond = neuf.habit?.contour === "rond";
+  if (rond === (slot.habit?.contour === "rond")) return suivant;
+  if (!rond) {
+    const avant = avantLeRond.get(cleDuRond(slot));
+    return avant === undefined ? suivant : setSlotCadre(suivant, at, cell, avant);
+  }
+  const lieu = lieuxDe(suivant.spreads[at], g)[cell];
+  if (!lieu) return suivant;
+  const carre = setSlotCadre(suivant, at, cell, carreDe(slot.cadre, lieu, g));
+  const pose = carre.spreads[at].slots[cell];
+  if (String(pose.cadre) === String(slot.cadre)) avantLeRond.delete(cleDuRond(pose));
+  else avantLeRond.set(cleDuRond(pose), slot.cadre ?? null);
+  return carre;
 }
 
 /**

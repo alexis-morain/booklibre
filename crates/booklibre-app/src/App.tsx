@@ -129,6 +129,7 @@ import {
   setSlotCaption,
   daterLegendes,
   dedaterLegendes,
+  habillerPhoto,
   setSlotCadre,
   setSlotVoile,
   setSlotCrop,
@@ -4153,6 +4154,7 @@ export default function App() {
             onReglage={(src, r) => apply((a) => setReglage(a, src, r))}
             onCadre={(cell, cadre) => apply((a) => setSlotCadre(a, index, cell, cadre))}
             onVoile={(cell, voile) => apply((a) => setSlotVoile(a, index, cell, voile))}
+            onHabiller={(cell, allure) => apply((a) => habillerPhoto(a, index, cell, allure))}
             onInformations={() => fire("menu", "informations")}
             onRemplacer={(cell, point) => ouvrirChoix({ type: "remplacer", cell }, point)}
             onRetirer={(cell) => {

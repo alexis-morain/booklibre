@@ -62,10 +62,22 @@ impl Habit {
     }
 }
 
-/// Lit la clé sans jamais faire échouer l'ouverture.
+/// Lit la clé sans jamais faire échouer l'ouverture : un champ abîmé se tait,
+/// les autres restent. Rien de lisible : pas d'habit.
 pub(crate) fn lire<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Habit>, D::Error> {
     let v: serde_json::Value = Deserialize::deserialize(d)?;
-    Ok(serde_json::from_value(v).ok())
+    let Some(o) = v.as_object() else {
+        return Ok(None);
+    };
+    let nombre = |cle| o.get(cle).and_then(serde_json::Value::as_f64);
+    let (angle, bord) = (nombre("angle"), nombre("bord_mm"));
+    let contour = o.get("contour").and_then(|c| c.as_str());
+    let lisible = angle.is_some() || bord.is_some() || contour.is_some();
+    Ok((o.is_empty() || lisible).then(|| Habit {
+        angle: angle.unwrap_or(0.0),
+        bord_mm: bord.unwrap_or(0.0),
+        contour: contour.map(str::to_owned),
+    }))
 }
 
 /// Ce qui tient la photo de `case` : son angle, son bord, et la surface qu'elle
@@ -283,6 +295,16 @@ mod tests {
                     .unwrap();
             assert!(s.habit.is_none(), "{v}");
         }
+        let s: Slot = serde_json::from_str(
+            r#"{"src":"a","focal":[0.5,0.5],"habit":{"angle":"x","bord_mm":4,"contour":"arche"}}"#,
+        )
+        .unwrap();
+        let h = s.habit.unwrap();
+        assert_eq!((h.angle, h.bord_mm), (0.0, 4.0));
+        assert_eq!(h.contour.as_deref(), Some("arche"));
+        let vide: Slot =
+            serde_json::from_str(r#"{"src":"a","focal":[0.5,0.5],"habit":{}}"#).unwrap();
+        assert_eq!(vide.habit, Some(Habit::default()));
         let json = r#"{"src":"a","focal":[0.5,0.5],"habit":{"angle":-3.0,"contour":"etoile"}}"#;
         let s: Slot = serde_json::from_str(json).unwrap();
         assert_eq!(s.habit.as_ref().unwrap().contour_lu(), None);

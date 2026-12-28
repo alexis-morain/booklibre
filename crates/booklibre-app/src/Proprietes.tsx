@@ -18,13 +18,14 @@ import { DecorPicker } from "./DecorPicker";
 import { Ornement } from "./ornement";
 import { Sticker } from "./sticker";
 import { FondDePage } from "./FondDePage";
-import type { CoteDuFond } from "./edits";
+import type { Allure, CoteDuFond } from "./edits";
+import { HabitBloc } from "./HabitBloc";
 import { Alerte, phraseDAlerte, detailDAlerte } from "./photos";
 import { legendeQualite, motDeLigne } from "./qualite";
 import { ReglageBloc } from "./ReglageBloc";
 import { TailleDansCase } from "./CadreCalque";
-import { poserBrouillonCadre, useCadreEnGeste } from "./brouillonCadre";
-import { lieuxDe, type Cadre } from "./cadre";
+import { poserBrouillonCadre, poserBrouillonHabit, useCadreEnGeste } from "./brouillonCadre";
+import { bornerHabit, habitPorte, lieuxDe, type Cadre } from "./cadre";
 import { Reglage } from "./album";
 import { TemplatePicker } from "./TemplatePicker";
 import { useAlertesDeLaPlanche } from "./LegendeQualite";
@@ -84,6 +85,7 @@ export function Proprietes({
   onReglage,
   onCadre,
   onVoile,
+  onHabiller,
   onInformations,
   onRemplacer,
   onRetirer,
@@ -114,6 +116,9 @@ export function Proprietes({
   onCadre: (cell: number, cadre: Cadre | null) => void;
   /** Assombrir le bas de la photo sous un texte. */
   onVoile: (cell: number, voile: boolean) => void;
+  /** La forme, l'inclinaison et le bord blanc de la photo ; `null` lui rend
+   *  l'allure de sa disposition. */
+  onHabiller: (cell: number, allure: Allure | null) => void;
   onInformations: () => void;
   onRemplacer: (cell: number, point: { x: number; y: number }) => void;
   onRetirer: (cell: number) => void;
@@ -165,6 +170,14 @@ export function Proprietes({
     selected !== null
       ? lieuxDe(spread, spreadGeometry(album))[selected]
       : undefined;
+  // L'allure que la glissière tenue montre, sinon celle de l'album.
+  const tenue = slot && enGeste(slot);
+  const enHabit =
+    slot && tenue && selected !== null
+      ? tenue.habit !== slot.habit
+        ? bornerHabit(tenue.habit ?? {})
+        : habitPorte(spread, selected, spreadGeometry(album))
+      : null;
   const carte = objet != null ? spread.objets?.[objet] : undefined;
   const carteChoisie = carte?.type === "carte" && objet != null && onCarte ? carte : null;
 
@@ -337,6 +350,19 @@ export function Proprietes({
             />
             <span className="reglage-libelle">{t("photo.voile")}</span>
           </label>
+          {enHabit && (
+            <>
+              <h3 className="props-titre">{t("habit.titre")}</h3>
+              <HabitBloc
+                key={`habit-${index}-${selected}`}
+                habit={enHabit}
+                pose={habitPorte(spread, selected, spreadGeometry(album))}
+                propre={Boolean(slot.habit)}
+                onDraft={poserBrouillonHabit}
+                onHabiller={(a) => onHabiller(selected, a)}
+              />
+            </>
+          )}
           {lieuChoisi && (
             <TailleDansCase
               key={`${index}-${selected}`}
