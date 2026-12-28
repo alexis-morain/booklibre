@@ -24,7 +24,7 @@ const CAS = {
 const CHAPITRE = "Le grand tour de la presqu'île par le sentier des douaniers, sous la pluie fine";
 
 const cases = `document.querySelectorAll(".iphone-retouche-case")`;
-const outil = (i) => `document.querySelectorAll(".iphone-outils button")[${i}]`;
+const outil = (noms) => `[...document.querySelectorAll(".iphone-outils button")].find(b=>/^(${noms})/.test(b.textContent.trim()))`;
 const mesurer = async (nom) => {
   await attendre(700);
   await capturer(nom);
@@ -83,12 +83,12 @@ try {
     await lire(`${q(".iphone-retouche .iphone-corps")}.scrollTo(0,9999)`);
     await attendre(300);
     await capturer(`${cas} 3 bas`);
-    await toucher(outil(0));
+    await toucher(outil("Permuter|Swap"));
     await mesurer(`${cas} 4 permuter`);
     await toucher(`${cases}[1]`);
     await mesurer(`${cas} 5 bandeau`);
     await toucher(`${cases}[0]`);
-    await toucher(outil(1));
+    await toucher(outil("Recadrer|Crop"));
     await mesurer(`${cas} 6 recadrer`);
     await toucher(`[...document.querySelectorAll(".iphone-recadrage button")].find(b=>/^(Annuler|Cancel)$/.test(b.textContent.trim()))`);
     const c = await lire(`(()=>{const r=${cases}[0].getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
