@@ -210,7 +210,9 @@ export function Creation({
               </h2>
               <p className="creation-theme-texte">{descriptionDuTheme(theme)}</p>
             </div>
-            <p className="setup-hint">{t("creation.theme.exemple")}</p>
+            <p className="setup-hint">
+              {t(photos.length ? "creation.theme.exemple" : "creation.theme.exemple.vide")}
+            </p>
           </div>
         </div>
       )}

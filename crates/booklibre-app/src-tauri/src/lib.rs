@@ -1305,6 +1305,18 @@ async fn survol_dossier(dir: String) -> Result<booklibre_core::survol::Survol, S
     .map_err(|e| e.to_string())
 }
 
+/// The theme preview's photographs, read from the originals once the screen is
+/// drawn: the miniatures of `survol_dossier` are 160 × 120 when they exist.
+#[tauri::command]
+async fn photos_dossier(dir: String) -> Result<Vec<booklibre_core::survol::Miniature>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use booklibre_core::survol;
+        survol::photos(Path::new(&dir), survol::PLACES, survol::BUDGET_NET)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// One album folder per source folder, keyed by its absolute path so two
 /// folders sharing a name never collide, inside the app's own data dir.
 fn album_out_dir(app: &tauri::AppHandle, photos: &Path) -> Result<PathBuf, String> {
@@ -3593,6 +3605,7 @@ pub fn run() {
             list_formats,
             formats_imprimables,
             survol_dossier,
+            photos_dossier,
             build_album_from_folder,
             recompose_album,
             bascule_album,

@@ -67,8 +67,7 @@ export function LongueurPrix({
   const reliures = livresPour(livres, pays);
   const livre = reliures.find((l) => l.finition === finitionChoisie) ?? reliures[0];
 
-  const estimer = (n: number) => estimerLivre({ ...dossier, planches: n, parPlanche });
-  const estimation = estimer(planches);
+  const estimation = estimerLivre({ ...dossier, planches, parPlanche });
   /** Hors des bornes de la reliure, le relais refuserait : on ne demande pas. */
   const cle = (pages: number) => {
     if (!livre) return null;
@@ -82,7 +81,7 @@ export function LongueurPrix({
       <div className="longueur-livre">
         {dossier.petit ? (
           <p className="longueur-petit">
-            {t("creation.pages.petit", { n: dossier.photos, pages: estimation.pages })}
+            {t("creation.pages.petit", { pages: estimation.pages })}
           </p>
         ) : (
           <>
@@ -91,7 +90,6 @@ export function LongueurPrix({
                 <LigneLongueur
                   key={l.role}
                   longueur={l}
-                  photos={estimer(l.planches).photos}
                   cle={cle(l.planches * 2)}
                   langue={langue}
                   choisie={l.planches === planches}
@@ -167,14 +165,12 @@ export function LongueurPrix({
 
 function LigneLongueur({
   longueur,
-  photos,
   cle,
   langue,
   choisie,
   onChoisir,
 }: {
   longueur: Longueur;
-  photos: number;
   cle: string | null;
   langue: Lang;
   choisie: boolean;
@@ -187,7 +183,7 @@ function LigneLongueur({
       <input type="radio" name="creation-longueur" checked={choisie} onChange={onChoisir} />
       <span className="longueur-nom">{t(`creation.longueur.${longueur.role}`)}</span>
       <span className="longueur-prix-ligne">{prix}</span>
-      <small>{t("creation.longueur.contenu", { pages: longueur.planches * 2, n: photos })}</small>
+      <small>{t("creation.longueur.contenu", { pages: longueur.planches * 2 })}</small>
     </label>
   );
 }

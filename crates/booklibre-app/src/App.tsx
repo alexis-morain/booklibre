@@ -35,7 +35,6 @@ import {
   listDensities,
   listFormats,
   formatsImprimables,
-  survolDossier,
   chargeOrnements,
   chargeStickers,
   chargeThemes,
@@ -185,7 +184,8 @@ import { type LienApercu, avecApercuPartout } from "./apercu";
 import { langue, t, useLangue } from "./i18n";
 import { etatRacine, refusRevoir } from "./racine";
 import { jusquAuRendu } from "./mesure";
-import { type ChoixCreation, Creation, type LectureDossier, LivreAVenir, PAR_PLANCHE } from "./Creation";
+import { type ChoixCreation, Creation, LivreAVenir, PAR_PLANCHE } from "./Creation";
+import { useSurvol } from "./useSurvol";
 import { formatsOfferts } from "./nouvelAlbum";
 import { RaccourcisView } from "./Raccourcis";
 import { BasculeView } from "./BasculeView";
@@ -4970,19 +4970,7 @@ function Empty({
   // The folder's survol, before any composition: its photo count and a
   // handful of miniatures the files embed (`survol.rs`). `"echec"` keeps the
   // column drawn, in flat tints, without claiming the folder is empty.
-  const [survol, setSurvol] = useState<LectureDossier>(null);
-  useEffect(() => {
-    setSurvol(null);
-    if (!dir) return;
-    let vivant = true;
-    survolDossier(dir).then(
-      (a) => vivant && setSurvol(a),
-      () => vivant && setSurvol("echec"),
-    );
-    return () => {
-      vivant = false;
-    };
-  }, [dir]);
+  const survol = useSurvol(dir);
 
   const folderName = dir?.split("/").pop() ?? "";
   const chosen = formats.find((f) => f.name === format);

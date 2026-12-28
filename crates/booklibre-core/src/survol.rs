@@ -1,7 +1,8 @@
 //! Le survol d'un dossier, avant toute composition : combien de photos il
 //! porte, et une poignée de miniatures pour garnir l'écran de création.
 //!
-//! Rien ici ne décode un original, et rien ne passe par le cache de vignettes
+//! Le survol ne décode aucun original ([`photos`], qui vient après lui et sans
+//! presser l'écran, le fait pour huit photos), et rien ne passe par le cache de vignettes
 //! d'un album, qui n'existe pas encore. Une photo JPEG porte presque toujours,
 //! dans son bloc EXIF, une miniature que l'appareil a écrite (160 × 120 en
 //! général) : on ne lit que l'en-tête du fichier, jusqu'à ce bloc, et on en
@@ -127,6 +128,93 @@ pub fn miniature(path: &Path) -> Option<DynamicImage> {
         .and_then(|f| f.value.get_uint(0))
         .unwrap_or(1);
     Some(crate::thumb::apply_orientation(img, orientation))
+}
+
+/// Le plus long côté des photos de l'aperçu d'un thème : 460 px à l'écran, au
+/// double pour un écran dense, et une photo n'en couvre jamais plus de la moitié.
+const COTE_NET: u32 = 640;
+
+/// Le temps au-delà duquel [`photos`] n'ouvre plus de photo.
+pub const BUDGET_NET: Duration = Duration::from_secs(4);
+
+/// Les photos de l'aperçu d'un thème, aux mêmes places que [`survol`], lues
+/// dans les originaux : une miniature d'EXIF fait 160 × 120, et une photo reçue
+/// par messagerie n'en a pas. Une à la fois, pour la mémoire d'un téléphone.
+/// Une photo illisible est sautée au profit de sa voisine.
+pub fn photos(dir: &Path, n: usize, limite: Duration) -> Vec<Miniature> {
+    let debut = Instant::now();
+    let images = crate::scan::scan(dir).images;
+    let total = images.len();
+    let mut lues = Vec::new();
+    let mut prises = std::collections::BTreeSet::new();
+    for k in 0..n.min(total) {
+        let depart = (2 * k + 1) * total / (2 * n.min(total));
+        for i in depart..(depart + ESSAIS).min(total) {
+            if debut.elapsed() > limite {
+                return lues;
+            }
+            if !prises.insert(i) {
+                continue;
+            }
+            let src = images[i]
+                .strip_prefix(dir)
+                .unwrap_or(&images[i])
+                .to_string_lossy()
+                .to_string();
+            if let Some(m) = nette(&images[i]).and_then(|img| encoder(src, &img)) {
+                lues.push(m);
+                break;
+            }
+        }
+    }
+    lues
+}
+
+/// Une photo réduite à [`COTE_NET`], orientation appliquée. Le décodeur du
+/// système d'abord, qui réduit en lisant ; un RAW rend son aperçu embarqué,
+/// jamais son dématriçage.
+fn nette(path: &Path) -> Option<DynamicImage> {
+    let systeme = crate::heic::system().and_then(|d| {
+        let lue = if crate::heic::is_raw(path) {
+            d.preview(path, Some(COTE_NET), crate::heic::Espace::Srgb)
+        } else {
+            d.preview_calcule(path, COTE_NET, crate::heic::Espace::Srgb)
+        };
+        lue.ok().map(|(img, _)| img)
+    });
+    let img = match systeme {
+        Some(img) => img,
+        None if crate::heic::systeme_requis(path) => return None,
+        None => crate::heic::open(path).ok()?,
+    };
+    let img = if img.width().max(img.height()) > COTE_NET {
+        img.thumbnail(COTE_NET, COTE_NET)
+    } else {
+        img
+    };
+    Some(crate::thumb::apply_orientation(img, orientation(path)))
+}
+
+/// L'orientation EXIF, 1 quand le fichier n'en dit rien.
+fn orientation(path: &Path) -> u32 {
+    if crate::heic::systeme_requis(path) {
+        return crate::heic::system()
+            .and_then(|d| d.exif(path))
+            .and_then(|e| e.orientation)
+            .unwrap_or(1);
+    }
+    File::open(path)
+        .ok()
+        .and_then(|f| {
+            exif::Reader::new()
+                .read_from_container(&mut BufReader::new(f))
+                .ok()
+        })
+        .and_then(|e| {
+            e.get_field(exif::Tag::Orientation, exif::In::PRIMARY)
+                .and_then(|f| f.value.get_uint(0))
+        })
+        .unwrap_or(1)
 }
 
 fn encoder(src: String, img: &DynamicImage) -> Option<Miniature> {
@@ -283,6 +371,54 @@ mod tests {
         let a = survol(&dir, 3, Duration::from_secs(5));
         let srcs: Vec<_> = a.miniatures.iter().map(|v| v.src.as_str()).collect();
         assert_eq!(srcs, ["01.jpg", "06.jpg", "08.jpg"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Une photo sans miniature a quand même son aperçu, réduit et tourné comme
+    /// elle ; une photo illisible laisse la place à sa voisine.
+    #[test]
+    fn les_photos_nettes_viennent_des_originaux() {
+        let dir = dossier("nettes");
+        let mut jpeg = Vec::new();
+        DynamicImage::new_rgb8(1200, 600)
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpeg),
+                image::ImageFormat::Jpeg,
+            )
+            .unwrap();
+        let champ = Field {
+            tag: Tag::Orientation,
+            ifd_num: In::PRIMARY,
+            value: Value::Short(vec![6]),
+        };
+        let mut tiff = std::io::Cursor::new(Vec::new());
+        let mut w = Writer::new();
+        w.push_field(&champ);
+        w.write(&mut tiff, false).unwrap();
+        let mut app1 = b"Exif\0\0".to_vec();
+        app1.extend_from_slice(&tiff.into_inner());
+        let mut tournee = vec![0xff, 0xd8, 0xff, 0xe1];
+        tournee.extend_from_slice(&((app1.len() + 2) as u16).to_be_bytes());
+        tournee.extend_from_slice(&app1);
+        tournee.extend_from_slice(&jpeg[2..]);
+        std::fs::write(dir.join("a.jpg"), &tournee).unwrap();
+        std::fs::write(dir.join("b.jpg"), b"\xff\xd8 rien").unwrap();
+        std::fs::write(dir.join("c.jpg"), &jpeg).unwrap();
+        assert!(survol(&dir, 3, Duration::from_secs(5))
+            .miniatures
+            .is_empty());
+        let lues: Vec<_> = photos(&dir, 8, Duration::from_secs(60))
+            .into_iter()
+            .map(|m| (m.src, m.w, m.h))
+            .collect();
+        assert_eq!(
+            lues,
+            [
+                ("a.jpg".to_string(), 320, 640),
+                ("c.jpg".to_string(), 640, 320)
+            ]
+        );
+        assert!(photos(&dir, 8, Duration::ZERO).len() < 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -38,12 +38,13 @@ et marque `edited`. Les badges de case sont l'alerte de qualité (voir plus bas)
 **L'écran Nouvel album n'offre que ce qui s'imprime, et ne laisse aucune colonne vide**
 (C1-C2). Huit formats, ceux de `printer::formats_imprimables` (les
 `formats` de Peecho, commande `formats_imprimables`) : carré 21 et 29, A4, Lettre et A5 dans les deux sens ; carré 30, 20 × 25, 28 × 21 et la taille libre restent à la
-CLI. À
-droite, dès qu'un dossier est choisi : une couverture proposée (`nouvelAlbum.ts::couvertureProposee`,
+CLI. À droite, dès qu'un dossier est choisi : une couverture proposée (`nouvelAlbum.ts::couvertureProposee`,
 dite « aperçu », pas celle du Composer), la **visionneuse de format** et le compte des photos. Tout vient du **survol**
 (`core::survol`, commande `survol_dossier`, CLI cachée `--survol`) : le compte de `scan`
 et huit **miniatures** lues dans l'en-tête des fichiers, jamais un original, budget
-200 ms — 4 ms sur corse, 70 sur mauritanie, mesuré le 18/10. `VisionneuseFormat.tsx`
+200 ms — 4 ms sur corse, 70 sur mauritanie, mesuré le 18/10. Huit photos nettes les remplacent ensuite
+(`survol::photos`, commande `photos_dossier`, `useSurvol.ts`), lues dans les originaux : une miniature
+d'en-tête fait 160 × 120, et une photo reçue par messagerie n'en a pas. `VisionneuseFormat.tsx`
 ne sait rien de l'écran qui l'appelle : une échelle commune à tous les formats
 (`visionneuse.ts::BOITE_MM`, une constante, jamais calculée sur la liste offerte), les
 cases du moteur (`slotsFor`), une main de 19 cm, la cote ouverte, des aplats sans
@@ -58,8 +59,8 @@ les thèmes, ni Recomposer, ni le MCP n'en proposent d'autre ; un album `aeree` 
 toujours, et le recomposer depuis l'app le ramène à `equilibree`.
 **La longueur** (`nouvelAlbum.ts`) : conseillée (48 planches au plus, moins si le dossier est
 court), courte, longue, ou un nombre exact ; moins de 25 photos, tout entre et rien ne se choisit.
-Le compte de photos annoncé est de 1,6 par planche, pas 3,2 : le tri écarte les photos trop proches
-et laisse des planches à une photo. **Le prix** vient du relais (`guichet.ts` : 400 ms d'attente,
+L'étape n'annonce que des pages, jamais un compte de photos (Alexis, 28/12) : à longueur égale il
+varie presque du simple au double d'un dossier à l'autre. **Le prix** vient du relais (`guichet.ts` : 400 ms d'attente,
 une heure de mémoire), jamais d'un calcul de l'app ; il part un format, une reliure, un nombre de
 pages et un pays, ni photo ni titre. Il est dit « estimé » : l'album composé peut avoir quelques
 pages de plus, et la page de paiement fait foi. Sans relais compilé, l'étape ne parle pas de prix ;

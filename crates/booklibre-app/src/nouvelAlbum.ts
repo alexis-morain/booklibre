@@ -17,12 +17,6 @@ export function formatsOfferts(
   return formats.filter((f) => imprimables.includes(f.name));
 }
 
-/** Ce que le Composer pose en moyenne sur une planche, mesuré sur les jeux
- *  d'essai (`docs/app.md`, « La création ») : de 1,3 à 2,1, loin des 3,2 que
- *  son rythme vise, parce que deux vues trop proches ne partagent pas une
- *  planche. */
-const PHOTOS_POSEES_PAR_PLANCHE = 1.6;
-
 /** Les bornes du moteur (`build_album_from_folder`). */
 export const PLANCHES_MIN = 8;
 export const PLANCHES_MAX = 200;
@@ -70,14 +64,14 @@ export function longueursOffertes(photos: number, parPlanche: number): Longueur[
   ];
 }
 
-export type Estimation = { photos: number; planches: number; pages: number };
+export type Estimation = { planches: number; pages: number };
 
 /**
- * Ce que le livre portera, à la manière du Composer (`build.rs`) : un petit
+ * La longueur du livre, à la manière du Composer (`build.rs`) : un petit
  * dossier entre en entier, et sa longueur suit ses photos ; sinon les planches
- * demandées, dans la limite de ce que le dossier remplit. L'écran dit
- * « environ » : la curation et le découpage en chapitres déplacent les deux
- * chiffres de quelques unités.
+ * demandées, dans la limite de ce que le dossier remplit. La curation et le
+ * découpage en chapitres la déplacent de quelques pages. Aucun compte de
+ * photos : il varie trop d'un dossier à l'autre pour s'annoncer.
  */
 export function estimerLivre(e: {
   photos: number;
@@ -85,20 +79,13 @@ export function estimerLivre(e: {
   planches: number;
   parPlanche: number;
 }): Estimation {
-  if (e.photos <= 0) return { photos: 0, planches: 0, pages: 0 };
+  if (e.photos <= 0) return { planches: 0, pages: 0 };
   if (e.petit) {
     const planches = Math.max(1, Math.ceil(e.photos / e.parPlanche));
-    return { photos: e.photos, planches, pages: planches * 2 };
+    return { planches, pages: planches * 2 };
   }
   const planches = Math.min(e.planches, planchesPossibles(e.photos, e.parPlanche));
-  const photos = Math.min(e.photos, Math.round(planches * PHOTOS_POSEES_PAR_PLANCHE));
-  return { photos: arrondiDizaine(photos), planches, pages: planches * 2 };
-}
-
-/** À la dizaine la plus proche ; sous vingt le chiffre exact, qu'un arrondi
- *  rendrait faux du simple au double. */
-export function arrondiDizaine(n: number): number {
-  return n < 20 ? n : Math.round(n / 10) * 10;
+  return { planches, pages: planches * 2 };
 }
 
 /** La photo de la couverture proposée : la première paysage ou carrée, comme

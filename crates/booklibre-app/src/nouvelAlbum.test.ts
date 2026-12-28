@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  arrondiDizaine,
   couvertureProposee,
   estimerLivre,
   formatsOfferts,
@@ -29,9 +28,8 @@ describe("les formats offerts", () => {
 });
 
 describe("l'estimation du livre", () => {
-  it("annonce ce que le Composer pose, pas ce qu'il vise", () => {
+  it("suit les planches demandées, deux pages chacune", () => {
     expect(estimerLivre({ photos: 572, petit: false, planches: 48, parPlanche: 3.2 })).toEqual({
-      photos: 80,
       planches: 48,
       pages: 96,
     });
@@ -41,12 +39,10 @@ describe("l'estimation du livre", () => {
     const e = estimerLivre({ photos: 100, petit: false, planches: 48, parPlanche: 3.2 });
     expect(e.planches).toBe(32);
     expect(e.pages).toBe(64);
-    expect(e.photos).toBe(50);
   });
 
   it("prend tout un petit dossier, quelles que soient les planches demandées", () => {
     expect(estimerLivre({ photos: 13, petit: true, planches: 48, parPlanche: 3.2 })).toEqual({
-      photos: 13,
       planches: 5,
       pages: 10,
     });
@@ -54,7 +50,6 @@ describe("l'estimation du livre", () => {
 
   it("ne compte rien pour un dossier vide", () => {
     expect(estimerLivre({ photos: 0, petit: true, planches: 48, parPlanche: 3.2 })).toEqual({
-      photos: 0,
       planches: 0,
       pages: 0,
     });
@@ -87,16 +82,6 @@ describe("le nombre de pages tapé", () => {
 
   it("n'est rien tant que le moteur le refuserait", () => {
     for (const x of ["", "9", "15", "401", "24.5", "abc"]) expect(pagesSaisies(x), x).toBeNull();
-  });
-});
-
-describe("l'arrondi à la dizaine", () => {
-  it("arrondit au plus proche, sauf sous vingt où le chiffre exact parle mieux", () => {
-    expect(arrondiDizaine(153)).toBe(150);
-    expect(arrondiDizaine(155)).toBe(160);
-    expect(arrondiDizaine(24)).toBe(20);
-    expect(arrondiDizaine(13)).toBe(13);
-    expect(arrondiDizaine(0)).toBe(0);
   });
 });
 

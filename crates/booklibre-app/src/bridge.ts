@@ -114,6 +114,12 @@ export async function survolDossier(dir: string): Promise<Survol> {
   return invoke<Survol>("survol_dossier", { dir });
 }
 
+/** The theme preview's photographs, read from the originals: slower than the
+ *  survol, so asked after it. None in the browser, which keeps its own. */
+export async function photosDossier(dir: string): Promise<Miniature[]> {
+  return inTauri ? invoke<Miniature[]>("photos_dossier", { dir }) : [];
+}
+
 /** A composition pace offered at the first build, as the engine names it. */
 export type DensitePreset = {
   id: string;

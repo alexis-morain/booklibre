@@ -17,7 +17,6 @@ import {
   formatsImprimables,
   listDensities,
   listFormats,
-  survolDossier,
   type Arrivage,
   type EchecArrivage,
   type FormatPreset,
@@ -41,7 +40,8 @@ import {
 import { CommandesIphone } from "./CommandesIphone";
 import { CompteIphone, type PanneauIphone } from "./CompteIphone";
 import { ApercuThemeGrand } from "./ApercuThemeGrand";
-import { dossierLu, type LectureDossier, PAR_PLANCHE, photosDApercu } from "./Creation";
+import { dossierLu, PAR_PLANCHE, photosDApercu } from "./Creation";
+import { useSurvol } from "./useSurvol";
 import { LongueurPrix } from "./LongueurPrix";
 import { formatsOfferts, planchesConseillees } from "./nouvelAlbum";
 import { type Onglet, OngletsIphone } from "./OngletsIphone";
@@ -396,7 +396,6 @@ export function IphoneAccueil({
   const [formats, setFormats] = useState<FormatPreset[]>([]);
   const [ecran, setEcran] = useState<EcranCreation>(livre?.ecran ?? "taille");
   const [choisies, setChoisies] = useState<number | null>(livre?.planches ?? null);
-  const [survol, setSurvol] = useState<LectureDossier>(null);
   const [parPlanche, setParPlanche] = useState(PAR_PLANCHE);
   const themes = useThemes();
   const [onglet, setOnglet] = useState<Onglet>("albums");
@@ -464,18 +463,7 @@ export function IphoneAccueil({
   }, [jetonCopie, enComposition, arrivage, echecs, format, theme, ecran, choisies]);
 
   const dossier = arrivage?.dossier;
-  useEffect(() => {
-    setSurvol(null);
-    if (!dossier) return;
-    let vivant = true;
-    survolDossier(dossier).then(
-      (s) => vivant && setSurvol(s),
-      () => vivant && setSurvol("echec"),
-    );
-    return () => {
-      vivant = false;
-    };
-  }, [dossier]);
+  const survol = useSurvol(dossier);
 
   const recevoir = async (
     jeton: string,
@@ -605,7 +593,13 @@ export function IphoneAccueil({
               {descriptionDuTheme(theme)}
             </p>
             <Themes themes={themes} choisi={theme} onChoisir={setTheme} />
-            <p className="iphone-note">{t("creation.theme.exemple")}</p>
+            <p className="iphone-note">
+              {t(
+                photosDApercu(survol).length
+                  ? "creation.theme.exemple"
+                  : "creation.theme.exemple.vide",
+              )}
+            </p>
           </>
         )}
         {ecran === "pages" && (

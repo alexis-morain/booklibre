@@ -2,7 +2,7 @@
 // retrouvée après un échec, et ce que chaque thème dit et montre.
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApercuThemeGrand } from "./ApercuThemeGrand";
 import { type ChoixCreation, Creation, dossierLu, legendesAuChoix, photosDApercu } from "./Creation";
 import { clePrix } from "./guichet";
@@ -43,10 +43,15 @@ const rendre = (depart: ChoixCreation | null = null) =>
   );
 
 beforeEach(() => {
+  // Node 20, celui de la CI, n'a pas de `navigator`.
+  vi.stubGlobal("navigator", { language: "fr-FR" });
   setLangue("fr");
   setThemes(T);
 });
-afterEach(() => setLangue("en"));
+afterEach(() => {
+  setLangue("en");
+  vi.unstubAllGlobals();
+});
 
 describe("la création", () => {
   it("s'ouvre sur la taille, sans thème, ni prix, ni bouton Composer", () => {
@@ -63,6 +68,9 @@ describe("la création", () => {
     expect(h).toContain("Étape 3 sur 3");
     expect(h).toContain("Mariage");
     expect(h).toContain('value="48"');
+    // Des pages, jamais un compte de photos.
+    expect(h).toContain("48 pages");
+    expect(h).not.toMatch(/\d+ photos/);
   });
 
   it("ne demande les légendes que si le thème n'écrit rien", () => {
