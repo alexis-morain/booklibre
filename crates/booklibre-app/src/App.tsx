@@ -3529,17 +3529,15 @@ export default function App() {
     const actuel = histRef.current?.album;
     const planche = actuel?.spreads[index];
     if (!actuel || !planche || dossierRef.current !== dossier || indexRef.current !== index) return;
-    if (!i?.rapport) {
-      if (i?.raison) setStatus(t(`carte.raison.${i.raison}`));
-      return;
-    }
+    if (!i) return;
     const reliure = printers?.find((p) => p.id === profil);
     const libre = [true, false].find((droite) => {
       if (pageDePose(index, reliure, droite) === null) return false;
       const { page, photos } = gardesDePose(actuel, planche, droite);
       return !photos.some((p) => recouvre(page, 0, p, 0));
     });
-    const rapport = i.rapport;
+    // Sans deux lieux, elle se pose vide : l'auteur ajoute les siens (K1).
+    const rapport = i.rapport ?? 1;
     poser((a, page) => addCarte(a, index, page, rapport), libre, actuel);
   };
 

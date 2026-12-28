@@ -1395,7 +1395,7 @@ fn check_faces(
                             "la carte n° {n} ne dessine rien : aucune photo de l'album \
                              n'est datée et située"
                         ),
-                        "supprimez la carte, ou placez des photos qui portent leur position",
+                        "ajoutez des lieux dans le panneau de la carte, ou supprimez-la",
                         "carte_vide.photos",
                         "carte_vide.situer",
                     ),
@@ -1404,7 +1404,7 @@ fn check_faces(
                             "la carte n° {n} n'a qu'un lieu : toutes les photos situées \
                              de l'album sont au même endroit"
                         ),
-                        "supprimez la carte, ou placez des photos qui portent leur position",
+                        "ajoutez des lieux dans le panneau de la carte, ou supprimez-la",
                         "carte_vide.un_lieu",
                         "carte_vide.situer",
                     ),

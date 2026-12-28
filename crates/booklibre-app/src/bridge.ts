@@ -4,7 +4,7 @@
 // the book view gets checked without rebuilding the Rust side.
 
 import { invoke } from "@tauri-apps/api/core";
-import { CarteDessinee, InfosCarte, ReglagesCarte, SourceCarte, setCartes } from "./carte";
+import { CarteDessinee, InfosCarte, ReglagesCarte, SourceCarte, setCartes, Ville } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
 import { Sticker, setStickers, setStickersConnus } from "./sticker";
 import { setThemes, themeDe, type Faces, type Theme } from "./theme";
@@ -627,7 +627,7 @@ export async function rechargerCartes(album: Album): Promise<boolean> {
  *  l'écran (C-s4) ; `null` quand il ne répond pas (la démo n'a pas de moteur). */
 export async function carteInfos(
   album: Album,
-  demande: SourceCarte & { reglages?: ReglagesCarte; largeur_mm: number },
+  demande: SourceCarte & { reglages?: ReglagesCarte; largeur_mm: number; point?: [number, number] },
 ): Promise<InfosCarte | null> {
   try {
     if (inTauri) return await invoke<InfosCarte>("carte_infos", { album, demande });
@@ -638,6 +638,18 @@ export async function carteInfos(
     return res.ok ? ((await res.json()) as InfosCarte) : null;
   } catch {
     return null;
+  }
+}
+
+/** Les villes dont le nom répond à `texte`, prises dans la liste embarquée (K1) :
+ *  rien ne part de la machine. Aucune quand le moteur ne répond pas. */
+export async function chercherLieux(texte: string): Promise<Ville[]> {
+  try {
+    if (inTauri) return await invoke<Ville[]>("chercher_lieux", { texte });
+    const res = await fetch(`/__dev/lieux?texte=${encodeURIComponent(texte)}`);
+    return res.ok ? ((await res.json()) as Ville[]) : [];
+  } catch {
+    return [];
   }
 }
 

@@ -1,10 +1,10 @@
 //! Les réglages du dessin d'une carte (C-s3a) et **le seul chemin du rendu** :
 //! [`rendre`].
 //!
-//! [`ReglagesCarte`] est ce que `Contenu::Carte` portera (C-s3b) : sérialisable,
-//! additif (un réglage par défaut ne s'écrit pas, `{}` est la carte d'avant),
-//! et son [`Default`] est le comportement d'avant C-s3. Rien ici ne touche
-//! `album.json` : le schéma n'a pas bougé.
+//! [`ReglagesCarte`] est ce que `Contenu::Carte` porte : sérialisable, additif
+//! (un réglage par défaut ne s'écrit pas, `{}` est la carte d'avant), et son
+//! [`Default`] est le comportement d'avant C-s3. Les lieux ajoutés, déplacés et
+//! habillés (K1) sont ce que garde le schéma 9.
 //!
 //! [`rendre`] est ce que le PDF (`pdf::carte_op`) et l'écran (`--dump-cartes`,
 //! commande `cartes`, `carte.ts`) lisent, l'un comme l'autre : itinéraire,

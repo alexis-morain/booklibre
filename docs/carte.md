@@ -209,11 +209,52 @@ le point de départ du cadrage à la souris (test `le_cadrage_rapporte_redessine
 (vignettes des palettes en radiogroup aux flèches, forme, taille au relâcher, couleur au `change` natif et
 retour à celle des encres, noms, relier, lieux à cocher et à renommer au blur, aperçu du dessin du moteur
 qu'on glisse et qu'on roule, flèches et +/− au clavier, un seul pas par geste, « Revenir au cadrage
-automatique ») ; bouton « Carte » dans « Ajouter à la planche », grisé avec la raison sous lui
-(`carte.raison.*`), qui pose sur la page sans photo, la droite d'abord (`poserCarte`). **Les dessins
+automatique ») ; bouton « Carte » dans « Ajouter à la planche », la raison du vide sous lui
+(`carte.raison.*` ; depuis K1 il pose quand même, pour les lieux à soi), qui pose sur la page sans photo, la droite d'abord (`poserCarte`). **Les dessins
 suivent l'album de l'écran** : `App` recharge (`rechargerCartes(album)`, commande `cartes` avec
 `album`, `POST /__dev/cartes`) quand la clé des cartes (source, réglages, largeur au dixième de mm)
 change, ⌘Z compris, sans attendre l'écriture automatique ; `carteVersion` fait redessiner. **MCP** :
 `add_map`, `set_map` (palette, `pin_shape`, `pin_size_mm` 2 à 20, `pin_color` ou `"palette"`, `names`,
 `link` yes/no/auto, `framing` ou `auto_framing`, `places` par identifiant), `read_map` (lecture) ;
 `empty_map` quand les photos ne donnent pas deux lieux.
+
+## La carte modifiable (K1)
+
+**Le modèle, schéma 9.** `ReglagesCarte` gagne `ajoutes` (`{id, nom, lat, lon}`), `ordre` (identifiants), `titre`,
+`sous_titre`, `cadre`, `echelle`, `trajet` (`{courbe, pointille, couleur, epaisseur_mm}`) ; `ReglageLieu` gagne
+`position`, `forme`, `couleur`, `taille_mm`, `note`, `cote`. Tout est additif : un défaut ne s'écrit pas, une carte sans
+nouveau réglage garde son dessin et son PDF. L'étape 8 → 9 (`etape_de_la_carte_modifiable`) estampille seulement : une
+app plus ancienne refuse l'album au lieu d'y perdre les lieux.
+
+**Les lieux.** Un ajout s'appelle `ajout:N` (`ReglagesCarte::ajouter` = `edits.ts::ajouterLieu`, le plus grand numéro
+présent plus un) ; son nom modifié, son style et son déplacement vivent dans `lieux`, comme pour les autres. Il se
+supprime, un lieu des photos se masque. Les ajouts suivent les lieux des photos ; `ordre` porte la numérotation et le
+trajet, un lieu qu'il ne nomme pas suit celui qui le précède naturellement, un inconnu ou un doublon s'ignore. Deux
+lieux suffisent à la carte, d'où qu'ils viennent. **Une carte de voyage garde ses étapes** : ni ajout, ni ordre, ni
+position. Dès que l'auteur a remanié les lieux, les dates ne disent plus rien des trajets : un saut de plus de 500 km
+est un vol.
+
+**Les groupes.** Un lieu ajouté, déplacé ou habillé (forme, couleur, taille, note, côté) **n'est jamais fondu dans un
+groupe** : son style et sa note seraient perdus. Deux épingles proches peuvent donc se toucher, c'est le choix de
+l'auteur, qui a la main pour les écarter. Renommer un lieu ne le sort pas de son groupe.
+
+**Les étiquettes.** La note s'écrit sous le nom, plus petite. Un côté choisi est toujours tenu : le nom n'est jamais tu,
+l'étiquette est ramenée dans la carte. Titre et échelle prennent d'abord un coin sans épingle (haut gauche, bas gauche) et
+les noms les évitent. Pas d'échelle sur une carte du monde : aucune n'y serait juste partout.
+
+**Le trajet.** Courbe : un arc dont la flèche vaut un douzième de la corde, seulement là où aucune route n'est connue.
+Épaisseur bornée à 0,1..3 mm. Toute valeur d'un fichier réparé à la main est bornée ou ignorée au rendu.
+
+**Le clic et la recherche.** `DemandeInfos.point` (fractions du dessin) rend `InfosCarte.position` ; chaque lieu dit où il
+tombe (`sur_la_carte`). L'écran ne projette donc rien lui-même. La recherche (`places::chercher_carte`, huit villes,
+cities1000 embarqué) passe par la commande `chercher_lieux`, la CLI `--chercher-lieux`, le harnais `/__dev/lieux`. Aucun
+réseau.
+
+**Le panneau.** `CarteLieux.tsx` (liste, détails repliés, un seul lieu ouvert, ajout) et `CarteChamps.tsx` (champs qui ne
+s'écrivent qu'à la fin du geste). Sur l'aperçu, une poignée par lieu : on la tire, ses flèches la poussent, Entrée ouvre
+les détails. « Placer un lieu sur l'aperçu » prend le clic suivant ; au clavier, Entrée pose au milieu et Échap annule.
+Chaque geste passe par `file-reglages.ts` : un seul pas d'annulation.
+
+**MCP.** `add_map.add_places` ; `set_map` : `add_places` (nom seul, ou avec `lat` et `lon`), `remove_places`, `order`,
+`title`, `subtitle`, `frame`, `scale`, `route`, et par lieu `position`, `reset_position`, `shape`, `color`, `size_mm`,
+`note`, `label_side`.

@@ -288,6 +288,17 @@ function albumDevServer(dir: string): Plugin {
           }
         });
       });
+      // Les villes que le panneau propose quand on ajoute un lieu (K1).
+      server.middlewares.use("/__dev/lieux", (req, res) => {
+        const texte = new URL(req.url ?? "", "http://x").searchParams.get("texte") ?? "";
+        try {
+          res.setHeader("Content-Type", "application/json");
+          res.end(execFileSync(engineBinary, [`--chercher-lieux=${texte}`], { encoding: "utf8" }));
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(String(e));
+        }
+      });
       // The raw geometry dump the editor draws from: the album's own by
       // default, any bare format via ?format=WxH&bleed=N (the creation
       // screen previews formats before an album exists).

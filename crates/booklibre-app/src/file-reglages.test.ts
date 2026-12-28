@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { ReglagesCarte } from "./carte";
+import { ajouterLieu, normaliserReglages, ordreDeplace, reglerLieu } from "./edits";
 import { fileDeReglages } from "./file-reglages";
 
 type O = { reglages?: ReglagesCarte; x: number };
@@ -32,6 +33,40 @@ function banc(depart: ReglagesCarte = {}) {
   };
   return { b, regler, repondre };
 }
+
+describe("les lieux d'une carte (K1)", () => {
+  it("un ajout prend un numéro jamais repris à un autre", () => {
+    const { id, reglages } = ajouterLieu({}, " Corte ", { lat: 42.3, lon: 9.15 });
+    expect(id).toBe("ajout:1");
+    expect(reglages.ajoutes).toEqual([{ id: "ajout:1", nom: "Corte", lat: 42.3, lon: 9.15 }]);
+    expect(ajouterLieu({ ajoutes: [{ id: "ajout:7", lat: 0, lon: 0 }] }, "", { lat: 1, lon: 1 }).id).toBe("ajout:8");
+  });
+
+  it("rendre un réglage à la carte l'efface, sans toucher aux autres", () => {
+    const r = { lieux: { a: { note: "x", position: { lat: 1, lon: 2 } }, b: { masque: true } } };
+    expect(normaliserReglages({ ...r, ...reglerLieu(r, "a", { position: undefined }) }).lieux).toEqual({
+      a: { note: "x" },
+      b: { masque: true },
+    });
+  });
+
+  it("un lieu passe son voisin et s'arrête en butée", () => {
+    expect(ordreDeplace(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"]);
+    expect(ordreDeplace(["a", "b", "c"], "b", 1)).toEqual(["a", "c", "b"]);
+    expect(ordreDeplace(["a", "b"], "a", -1)).toEqual(["a", "b"]);
+  });
+
+  it("deux ajouts avant la réponse du moteur : deux lieux, un pas chacun", async () => {
+    const { b, regler, repondre } = banc();
+    const ajout = (nom: string) => regler((r) => ajouterLieu(r, nom, { lat: 1, lon: 1 }).reglages);
+    const tous = [ajout("a"), ajout("b")];
+    await repondre();
+    await repondre();
+    await Promise.all(tous);
+    expect(b.pas).toHaveLength(2);
+    expect(b.objet.reglages?.ajoutes?.map((a) => a.id)).toEqual(["ajout:1", "ajout:2"]);
+  });
+});
 
 describe("la file des réglages d'une carte", () => {
   it("deux bascules avant la réponse du moteur : les deux restent, un pas chacune", async () => {

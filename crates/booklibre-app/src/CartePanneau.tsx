@@ -14,23 +14,30 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Album, Objet } from "./album";
 import { carteInfos } from "./bridge";
+import { Choix, Couleur, Ligne, Mesure } from "./CarteChamps";
+import { AjoutLieu, Lieux, nomDeLieu } from "./CarteLieux";
 import {
   attributsCalque,
   attributViewBox,
   Cadrage,
   carteDe,
+  EPAISSEUR_MAX_MM,
+  EPAISSEUR_MIN_MM,
   FORMES,
   Forme,
   InfosCarte,
+  LieuDeCarte,
   Palette,
   PALETTES,
+  Position,
   ReglagesCarte,
+  ReglageTrajet,
   SourceCarte,
   TAILLE_DEFAUT_MM,
   TAILLE_MAX_MM,
   TAILLE_MIN_MM,
 } from "./carte";
-import { normaliserReglages } from "./edits";
+import { ajouterLieu, normaliserReglages, ordreDeplace, reglerLieu } from "./edits";
 import { fileDeReglages } from "./file-reglages";
 import { t } from "./i18n";
 import { attributD } from "./ornement";
@@ -40,6 +47,8 @@ type ObjetCarte = Extract<Objet, { type: "carte" }>;
 /** Les bornes d'un cadrage à la main : celles que le serveur MCP tient. */
 const DEMI_KM_MIN = 1;
 const DEMI_KM_MAX = 20000;
+/** L'épaisseur du trajet tant que rien ne la règle, à peu près celle du dessin. */
+const TRAJET_MM = 0.5;
 
 /** La source d'un objet carte, sans le reste. */
 export function sourceDe(o: ObjetCarte): SourceCarte {
@@ -65,6 +74,7 @@ export function cadrageZoome(c: Cadrage, facteur: number): Cadrage {
   return { ...c, demi_km: arrondi(demi) };
 }
 
+const borne01 = (v: number) => Math.max(0, Math.min(1, v));
 const arrondi = (v: number) => Math.round(v * 1000) / 1000;
 
 export function CartePanneau({
@@ -127,6 +137,39 @@ export function CartePanneau({
   const forme: Forme = reglages.forme ?? "goutte";
   const relie = reglages.relier ?? infos?.relie_par_defaut ?? true;
   const noms = reglages.noms ?? true;
+  const taille = reglages.taille_mm ?? TAILLE_DEFAUT_MM;
+  const couleurEpingle =
+    reglages.couleur_epingle ?? infos?.nuanciers.find((x) => x.palette === palette)?.epingle ?? "#1a1a1a";
+  const trajet = reglages.trajet ?? {};
+  const reglerTrajet = (x: ReglageTrajet) => regler((r) => ({ trajet: { ...r.trajet, ...x } }));
+
+  // Une carte de voyage garde ses étapes : rien ne s'y ajoute, rien n'y bouge.
+  const desPhotos = "source" in source;
+  const [ouvert, setOuvert] = useState<string | null>(null);
+  const [pose, setPose] = useState(false);
+  const interroger = (r: ReglagesCarte, point?: [number, number]) => {
+    const o = actuel.current.objet;
+    return carteInfos(actuel.current.album, { ...sourceDe(o), reglages: r, largeur_mm: o.w, point });
+  };
+  const ajouter = (nom: string, ou: (r: ReglagesCarte) => Promise<Position | undefined>, depuis?: ObjetCarte) =>
+    regler(async (r) => {
+      const p = await ou(r);
+      if (!p) return {};
+      const { id, reglages } = ajouterLieu(r, nom, p);
+      setOuvert(id);
+      return reglages;
+    }, depuis);
+  /** Un lieu tiré de `du`, `dv` (fractions du dessin) : le moteur dit où il
+   *  tombe avec les réglages du moment, puis quelle position c'est. */
+  const deplacer = (id: string, du: number, dv: number, depuis?: ObjetCarte) =>
+    regler(async (r) => {
+      const de = (await interroger(r))?.lieux.find((l) => l.id === id)?.sur_la_carte;
+      const position = de && (await interroger(r, [borne01(de[0] + du), borne01(de[1] + dv)]))?.position;
+      if (position) return reglerLieu(r, id, { position });
+      // Rien ne s'écrira : la poignée tirée doit revenir d'elle-même.
+      setAbandons((n) => n + 1);
+      return {};
+    }, depuis);
 
   return (
     <section className="carte-panneau" aria-label={t("carte.panneau")}>
@@ -153,6 +196,16 @@ export function CartePanneau({
         manuel={reglages.cadrage != null}
         vide={infos?.raison != null}
         abandons={abandons}
+        lieux={desPhotos ? (infos?.lieux ?? []) : []}
+        ouvert={ouvert}
+        goutte={forme === "goutte" || forme === "goutte_numerotee"}
+        pose={pose}
+        onLieu={setOuvert}
+        onDeplacer={deplacer}
+        onPoser={(point, depuis) => {
+          setPose(false);
+          if (point) ajouter("", async (r) => (await interroger(r, point))?.position, depuis);
+        }}
         onCadrage={(f, depuis) =>
           regler(async (r) => {
             if (!f) return { cadrage: undefined };
@@ -166,6 +219,43 @@ export function CartePanneau({
           }, depuis)
         }
       />
+
+      {(desPhotos || (infos && infos.lieux.length > 0)) && (
+        <fieldset className="carte-champ">
+          <legend className="props-titre">{t("carte.lieux")}</legend>
+          {infos && infos.lieux.length > 0 && (
+            <Lieux
+              key={abandons}
+              lieux={infos.lieux}
+              reglages={reglages.lieux ?? {}}
+              carte={{ couleur: couleurEpingle, taille }}
+              ouvert={ouvert}
+              detaillable={desPhotos}
+              onOuvrir={setOuvert}
+              onLieu={(id, l) => regler((r) => reglerLieu(r, id, l))}
+              onOrdre={(id, pas) =>
+                regler(async (r) => {
+                  const ids = (await interroger(r))?.lieux.map((l) => l.id);
+                  return ids ? { ordre: ordreDeplace(ids, id, pas) } : {};
+                })
+              }
+              onRetirer={(id) => regler((r) => ({ ajoutes: r.ajoutes?.filter((a) => a.id !== id) }))}
+            />
+          )}
+          {reglages.ordre && (
+            <button type="button" className="link carte-auto" onClick={() => regler(() => ({ ordre: undefined }))}>
+              {t("carte.ordre.rendre")}
+            </button>
+          )}
+          {desPhotos && (
+            <AjoutLieu
+              pose={infos?.raison ? undefined : pose}
+              onPose={setPose}
+              onVille={(v) => ajouter(v.name, async () => ({ lat: v.lat, lon: v.lon }))}
+            />
+          )}
+        </fieldset>
+      )}
 
       <fieldset className="carte-champ">
         <legend className="props-titre">{t("carte.palette")}</legend>
@@ -221,25 +311,21 @@ export function CartePanneau({
             </label>
           ))}
         </div>
-        <Taille
+        <Mesure
           key={abandons}
-          valeur={reglages.taille_mm ?? TAILLE_DEFAUT_MM}
+          libelle={t("carte.taille")}
+          valeur={taille}
+          min={TAILLE_MIN_MM}
+          max={TAILLE_MAX_MM}
+          pas={0.5}
           onCommit={(v) => regler(() => ({ taille_mm: v }))}
         />
-        <div className="carte-couleur">
-          <Couleur
-            valeur={reglages.couleur_epingle ?? infos?.nuanciers.find((x) => x.palette === palette)?.epingle ?? "#1a1a1a"}
-            onCommit={(c) => regler(() => ({ couleur_epingle: c }))}
-          />
-          <button
-            type="button"
-            className="link"
-            disabled={reglages.couleur_epingle == null}
-            onClick={() => regler(() => ({ couleur_epingle: undefined }))}
-          >
-            {t("carte.couleur.palette")}
-          </button>
-        </div>
+        <Couleur
+          libelle={t("carte.couleur")}
+          valeur={couleurEpingle}
+          rendre={{ texte: t("carte.couleur.palette"), actif: reglages.couleur_epingle != null }}
+          onCommit={(c) => regler(() => ({ couleur_epingle: c }))}
+        />
       </fieldset>
 
       <div className="carte-bascules">
@@ -259,156 +345,82 @@ export function CartePanneau({
         </label>
       </div>
 
-      {infos && infos.lieux.length > 0 && (
-        <fieldset className="carte-champ">
-          <legend className="props-titre">{t("carte.lieux")}</legend>
-          <ul key={abandons} className="carte-lieux">
-            {infos.lieux.map((l) => (
-              <Lieu
-                key={l.id}
-                lieu={l}
-                onMasque={(masque) =>
-                  regler((r) => ({
-                    lieux: { ...r.lieux, [l.id]: { ...r.lieux?.[l.id], masque } },
-                  }))
-                }
-                onNom={(nom) =>
-                  regler((r) => ({
-                    lieux: {
-                      ...r.lieux,
-                      [l.id]: { ...r.lieux?.[l.id], nom: nom.trim() === "" ? undefined : nom },
-                    },
-                  }))
-                }
-              />
-            ))}
-          </ul>
-        </fieldset>
+      {relie && (
+        <details className="carte-pli">
+          <summary>{t("carte.trajet")}</summary>
+          <div className="carte-champ">
+            <Choix<"droit" | "courbe">
+              libelle={t("carte.trajet.trace")}
+              valeur={trajet.courbe ? "courbe" : "droit"}
+              options={[
+                ["droit", t("carte.trajet.droit")],
+                ["courbe", t("carte.trajet.courbe")],
+              ]}
+              onCommit={(v) => reglerTrajet({ courbe: v === "courbe" })}
+            />
+            <Choix<"auto" | "plein" | "pointille">
+              libelle={t("carte.trajet.trait")}
+              valeur={trajet.pointille == null ? "auto" : trajet.pointille ? "pointille" : "plein"}
+              options={[
+                ["auto", t("carte.trajet.auto")],
+                ["plein", t("carte.trajet.plein")],
+                ["pointille", t("carte.trajet.pointille")],
+              ]}
+              onCommit={(v) => reglerTrajet({ pointille: v === "auto" ? undefined : v === "pointille" })}
+            />
+            <Mesure
+              key={abandons}
+              libelle={t("carte.trajet.epaisseur")}
+              valeur={trajet.epaisseur_mm ?? TRAJET_MM}
+              min={EPAISSEUR_MIN_MM}
+              max={EPAISSEUR_MAX_MM}
+              pas={0.1}
+              onCommit={(v) => reglerTrajet({ epaisseur_mm: v === TRAJET_MM ? undefined : v })}
+            />
+            <Couleur
+              libelle={t("carte.trajet.couleur")}
+              valeur={trajet.couleur ?? couleurEpingle}
+              rendre={{ texte: t("carte.trajet.couleur.epingles"), actif: trajet.couleur != null }}
+              onCommit={(couleur) => reglerTrajet({ couleur })}
+            />
+          </div>
+        </details>
       )}
+
+      <details className="carte-pli">
+        <summary>{t("carte.habillage")}</summary>
+        <div key={abandons} className="carte-champ">
+          <label className="carte-choix">
+            <span className="reglage-libelle">{t("carte.titre")}</span>
+            <Ligne valeur={reglages.titre ?? ""} nom={t("carte.titre")} onCommit={(titre) => regler(() => ({ titre }))} />
+          </label>
+          <label className="carte-choix">
+            <span className="reglage-libelle">{t("carte.sous_titre")}</span>
+            <Ligne
+              valeur={reglages.sous_titre ?? ""}
+              nom={t("carte.sous_titre")}
+              onCommit={(sous_titre) => regler(() => ({ sous_titre }))}
+            />
+          </label>
+          <div className="carte-bascules">
+            <label className="carte-bascule">
+              <input type="checkbox" checked={reglages.cadre ?? false} onChange={(e) => {
+                  const cadre = e.target.checked;
+                  regler(() => ({ cadre }));
+                }} />
+              {t("carte.cadre")}
+            </label>
+            <label className="carte-bascule">
+              <input type="checkbox" checked={reglages.echelle ?? false} onChange={(e) => {
+                  const echelle = e.target.checked;
+                  regler(() => ({ echelle }));
+                }} />
+              {t("carte.echelle")}
+            </label>
+          </div>
+        </div>
+      </details>
     </section>
-  );
-}
-
-/** La taille des épingles : elle s'écrit au relâcher, de la glissière comme de
- *  la touche. Le brouillon reste affiché jusqu'à ce que la carte le porte :
- *  sinon l'appui suivant repartirait de l'ancienne taille. */
-function Taille({ valeur, onCommit }: { valeur: number; onCommit: (v: number) => void }) {
-  const [brouillon, setBrouillon] = useState<number | null>(null);
-  const enGeste = useRef(false);
-  /** La dernière taille demandée, écrite ou en route. */
-  const demandee = useRef(valeur);
-  if (brouillon === null) demandee.current = valeur;
-  useEffect(() => setBrouillon((b) => (b === valeur ? null : b)), [valeur]);
-  const v = brouillon ?? valeur;
-  const demander = (n: number) => {
-    if (n !== demandee.current) onCommit(n);
-    else if (n === valeur) setBrouillon(null);
-    demandee.current = n;
-  };
-  const fin = () => {
-    enGeste.current = false;
-    if (brouillon !== null) demander(brouillon);
-  };
-  return (
-    <label className="reglage-champ carte-taille">
-      <span className="reglage-libelle">{t("carte.taille")}</span>
-      <input
-        type="range"
-        min={TAILLE_MIN_MM}
-        max={TAILLE_MAX_MM}
-        step={0.5}
-        value={v}
-        aria-label={t("carte.taille")}
-        aria-valuetext={t("carte.taille.v", { v: v.toLocaleString() })}
-        onPointerDown={() => {
-          enGeste.current = true;
-        }}
-        onPointerUp={fin}
-        onKeyDown={() => {
-          enGeste.current = true;
-        }}
-        onKeyUp={fin}
-        onBlur={fin}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          setBrouillon(n);
-          // Ni souris ni touche : une technologie d'assistance.
-          if (!enGeste.current) demander(n);
-        }}
-      />
-      <span className="reglage-valeur typed">{t("carte.taille.v", { v: v.toLocaleString() })}</span>
-    </label>
-  );
-}
-
-/** La couleur des épingles : le sélecteur natif, écrit à sa fermeture (son
- *  événement `change`), pas à chaque teinte survolée. */
-function Couleur({ valeur, onCommit }: { valeur: string; onCommit: (c: string) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const rappel = useRef(onCommit);
-  rappel.current = onCommit;
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const surChange = () => rappel.current(el.value.toLowerCase());
-    el.addEventListener("change", surChange);
-    return () => el.removeEventListener("change", surChange);
-  }, []);
-  // La couleur de la palette arrive après le premier rendu : elle se pose dans
-  // le champ en place. Le recréer lui retirerait son écouteur.
-  useEffect(() => {
-    if (ref.current) ref.current.value = valeur;
-  }, [valeur]);
-  return (
-    <label className="carte-bascule">
-      <input ref={ref} type="color" defaultValue={valeur} aria-label={t("carte.couleur")} />
-      {t("carte.couleur")}
-    </label>
-  );
-}
-
-function Lieu({
-  lieu,
-  onMasque,
-  onNom,
-}: {
-  lieu: { id: string; nom: string; renomme?: string; photos: number; masque: boolean };
-  onMasque: (masque: boolean) => void;
-  onNom: (nom: string) => void;
-}) {
-  const [texte, setTexte] = useState(lieu.renomme ?? "");
-  useEffect(() => setTexte(lieu.renomme ?? ""), [lieu.renomme]);
-  const ecrire = () => {
-    if (texte.trim() !== (lieu.renomme ?? "").trim()) onNom(texte);
-  };
-  return (
-    <li className={"carte-lieu" + (lieu.masque ? " masque" : "")}>
-      <input
-        type="checkbox"
-        checked={!lieu.masque}
-        onChange={(e) => onMasque(!e.target.checked)}
-        aria-label={t("carte.lieu.montrer", { nom: lieu.renomme ?? lieu.nom })}
-      />
-      <input
-        type="text"
-        className="carte-lieu-nom"
-        value={texte}
-        placeholder={lieu.nom}
-        aria-label={t("carte.lieu.nom", { nom: lieu.nom })}
-        onChange={(e) => setTexte(e.target.value)}
-        onBlur={ecrire}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") {
-            setTexte(lieu.renomme ?? "");
-            requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
-          }
-        }}
-      />
-      <span className="carte-lieu-photos typed" title={t("carte.lieu.photos", { n: lieu.photos })}>
-        {lieu.photos}
-      </span>
-    </li>
   );
 }
 
@@ -417,6 +429,10 @@ function Lieu({
  * qu'on roule pour rapprocher. Pendant le geste, seul l'aperçu bouge (une
  * transformation) ; au relâcher, un seul pas d'annulation et le vrai dessin.
  * Au clavier : les flèches déplacent d'un dixième, + et − rapprochent.
+ *
+ * Par-dessus, une poignée par lieu (K1), quand la carte en a de déplaçables :
+ * on la tire, ou ses flèches la poussent ; Entrée ouvre ses détails. Avec
+ * `pose`, le clic ne cadre plus : il donne un point.
  */
 function Cadreur({
   objet,
@@ -425,6 +441,13 @@ function Cadreur({
   manuel,
   vide,
   abandons,
+  lieux,
+  ouvert,
+  goutte,
+  pose,
+  onLieu,
+  onDeplacer,
+  onPoser,
   onCadrage,
 }: {
   objet: ObjetCarte;
@@ -435,6 +458,17 @@ function Cadreur({
   vide: boolean;
   /** Change quand un réglage est abandonné : l'aperçu du geste s'efface. */
   abandons: number;
+  lieux: LieuDeCarte[];
+  ouvert: string | null;
+  /** Les épingles sont des gouttes : leur tête est au-dessus du point. */
+  goutte: boolean;
+  /** Le prochain clic pose un lieu. */
+  pose: boolean;
+  onLieu: (id: string) => void;
+  /** En fractions du dessin. */
+  onDeplacer: (id: string, du: number, dv: number, depuis?: ObjetCarte) => void;
+  /** Le point cliqué, en fractions du dessin ; `undefined` : la pose s'annule. */
+  onPoser: (point: [number, number] | undefined, depuis?: ObjetCarte) => void;
   /** Ce que le geste fait du cadrage du moment ; `undefined` rend l'automatique.
    *  `depuis` : la carte du début d'un geste qui a duré. */
   onCadrage: (f: ((c: Cadrage) => Cadrage) | undefined, depuis?: ObjetCarte) => void;
@@ -451,6 +485,11 @@ function Cadreur({
   const depart = useRef<{ x: number; y: number; carte: ObjetCarte } | null>(null);
   const molette = useRef<{ facteur: number; minuterie: number; carte: ObjetCarte } | null>(null);
   const aide = useId();
+
+  // Le placement se fait ici : au clavier, Entrée pose au milieu.
+  useEffect(() => {
+    if (pose) boite.current?.focus();
+  }, [pose]);
 
   // Une carte redessinée efface le geste en cours d'affichage.
   useEffect(() => setGeste(null), [dessin, abandons]);
@@ -476,7 +515,7 @@ function Cadreur({
     <div className="carte-cadrage">
       <div
         ref={boite}
-        className={"carte-cadreur" + (geste ? " en-geste" : "")}
+        className={"carte-cadreur" + (geste ? " en-geste" : "") + (pose ? " en-pose" : "")}
         // Le rapport du dessin, à 260 px de haut au plus : la boîte rétrécit
         // en largeur plutôt que d'écraser la carte.
         style={{ aspectRatio: `${vw} / ${vh}`, width: `min(100%, ${Math.round((260 * vw) / vh)}px)` }}
@@ -486,6 +525,11 @@ function Cadreur({
         aria-describedby={aide}
         onPointerDown={(e) => {
           if (!cadrage || e.button !== 0) return;
+          if (pose) {
+            const r = e.currentTarget.getBoundingClientRect();
+            onPoser([(e.clientX - r.x) / r.width, (e.clientY - r.y) / r.height], objet);
+            return;
+          }
           e.currentTarget.setPointerCapture(e.pointerId);
           depart.current = { x: e.clientX, y: e.clientY, carte: objet };
           setGeste({ dx: 0, dy: 0, echelle: 1 });
@@ -524,6 +568,11 @@ function Cadreur({
         }}
         onKeyDown={(e) => {
           if (!cadrage || e.metaKey || e.ctrlKey || e.altKey) return;
+          if (pose && e.key === "Escape") {
+            e.stopPropagation();
+            return onPoser(undefined);
+          }
+          if (pose && e.key === "Enter") return onPoser([0.5, 0.5], objet);
           const pas = Math.max(vw, vh) / 10;
           const deplacer: Record<string, [number, number]> = {
             ArrowLeft: [pas, 0],
@@ -571,13 +620,114 @@ function Cadreur({
             ))}
           </g>
         </svg>
+        {!geste &&
+          !pose &&
+          lieux.map(
+            (l) =>
+              l.sur_la_carte && (
+                <Poignee
+                  key={l.id}
+                  nom={nomDeLieu(l)}
+                  ou={l.sur_la_carte}
+                  goutte={goutte}
+                  actif={l.id === ouvert}
+                  carte={objet}
+                  abandons={abandons}
+                  onOuvrir={() => onLieu(l.id)}
+                  onDeplacer={(du, dv, depuis) => onDeplacer(l.id, du, dv, depuis)}
+                />
+              ),
+          )}
       </div>
       <p id={aide} className="props-aide carte-cadrage-aide">
-        {t("carte.cadrage.aide")}
+        {t(pose ? "carte.ajout.pose.aide" : lieux.length ? "carte.cadrage.aide.lieux" : "carte.cadrage.aide")}
       </p>
       <button type="button" className="link carte-auto" disabled={!manuel} onClick={() => onCadrage(undefined)}>
         {t("carte.cadrage.auto")}
       </button>
     </div>
+  );
+}
+
+/** Le pas d'une flèche sur une poignée, en fraction du dessin. */
+const PAS_POIGNEE = 0.02;
+
+/** La poignée d'un lieu sur l'aperçu. Le geste n'écrit qu'au relâcher. */
+function Poignee({
+  nom,
+  ou,
+  goutte,
+  actif,
+  carte,
+  abandons,
+  onOuvrir,
+  onDeplacer,
+}: {
+  nom: string;
+  ou: [number, number];
+  goutte: boolean;
+  actif: boolean;
+  carte: ObjetCarte;
+  abandons: number;
+  onOuvrir: () => void;
+  onDeplacer: (du: number, dv: number, depuis?: ObjetCarte) => void;
+}) {
+  const [glisse, setGlisse] = useState<{ dx: number; dy: number } | null>(null);
+  const depart = useRef<{ x: number; y: number; carte: ObjetCarte } | null>(null);
+  // Le moteur a redit où est le lieu (même au même endroit), ou le geste n'a
+  // rien donné : la poignée rejoint le point.
+  useEffect(() => setGlisse(null), [ou, abandons]);
+  return (
+    <button
+      type="button"
+      className={"carte-poignee" + (goutte ? " goutte" : "") + (actif ? " actif" : "") + (glisse ? " en-geste" : "")}
+      style={{
+        left: `${ou[0] * 100}%`,
+        top: `${ou[1] * 100}%`,
+        translate: glisse ? `${glisse.dx}px ${glisse.dy}px` : undefined,
+      }}
+      aria-label={t("carte.poignee", { nom })}
+      title={nom}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        depart.current = { x: e.clientX, y: e.clientY, carte };
+      }}
+      onPointerMove={(e) => {
+        const d = depart.current;
+        if (!d) return;
+        e.stopPropagation();
+        const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
+        if (glisse || Math.hypot(dx, dy) > 3) setGlisse({ dx, dy });
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        const d = depart.current;
+        depart.current = null;
+        const r = e.currentTarget.parentElement!.getBoundingClientRect();
+        if (d && glisse) onDeplacer(glisse.dx / r.width, glisse.dy / r.height, d.carte);
+      }}
+      onPointerCancel={() => {
+        depart.current = null;
+        setGlisse(null);
+      }}
+      onClick={() => !glisse && onOuvrir()}
+      onKeyDown={(e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const vers: Record<string, [number, number]> = {
+          ArrowLeft: [-PAS_POIGNEE, 0],
+          ArrowRight: [PAS_POIGNEE, 0],
+          ArrowUp: [0, -PAS_POIGNEE],
+          ArrowDown: [0, PAS_POIGNEE],
+        };
+        const v = vers[e.key];
+        if (!v) return;
+        // Ni le cadrage ni l'objet choisi ne bougent avec elle.
+        e.preventDefault();
+        e.stopPropagation();
+        onDeplacer(...v);
+      }}
+    />
   );
 }
