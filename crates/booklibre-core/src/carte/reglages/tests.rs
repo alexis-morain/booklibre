@@ -74,6 +74,7 @@ fn les_reglages_par_defaut_s_ecrivent_vides_et_se_relisent() {
         ReglageLieu {
             masque: true,
             nom: None,
+            ..Default::default()
         },
     );
     lieux.insert(
@@ -81,6 +82,7 @@ fn les_reglages_par_defaut_s_ecrivent_vides_et_se_relisent() {
         ReglageLieu {
             masque: false,
             nom: Some("Kyōto".into()),
+            ..Default::default()
         },
     );
     let plein = ReglagesCarte {
@@ -96,6 +98,23 @@ fn les_reglages_par_defaut_s_ecrivent_vides_et_se_relisent() {
             demi_km: 40.0,
         }),
         lieux,
+        ajoutes: vec![LieuAjoute {
+            id: "ajout:1".into(),
+            nom: "Uji".into(),
+            lat: 34.88,
+            lon: 135.8,
+        }],
+        ordre: vec!["ajout:1".into()],
+        titre: Some("Japon".into()),
+        sous_titre: Some("mai 2024".into()),
+        cadre: true,
+        echelle: true,
+        trajet: ReglageTrajet {
+            courbe: true,
+            pointille: Some(true),
+            couleur: Some("#123456".into()),
+            epaisseur_mm: Some(1.0),
+        },
     };
     let s = serde_json::to_string(&plein).unwrap();
     assert_eq!(serde_json::from_str::<ReglagesCarte>(&s).unwrap(), plein);
@@ -277,6 +296,7 @@ fn un_lieu_masque_disparait_et_un_lieu_renomme_change_de_nom() {
         ReglageLieu {
             masque: true,
             nom: None,
+            ..Default::default()
         },
     );
     lieux.insert(
@@ -284,6 +304,7 @@ fn un_lieu_masque_disparait_et_un_lieu_renomme_change_de_nom() {
         ReglageLieu {
             masque: false,
             nom: Some("  Kyōto ".into()),
+            ..Default::default()
         },
     );
     let r = ReglagesCarte {
@@ -317,6 +338,7 @@ fn un_lieu_masque_disparait_et_un_lieu_renomme_change_de_nom() {
                     ReglageLieu {
                         masque: true,
                         nom: None,
+                        ..Default::default()
                     },
                 )
             })
@@ -349,6 +371,7 @@ fn masquer_une_etape_renumerote_les_trajets() {
         ReglageLieu {
             masque: true,
             nom: None,
+            ..Default::default()
         },
     );
     let r = ReglagesCarte {
@@ -407,4 +430,434 @@ fn le_cadrage_manuel_choisit_centre_niveau_et_lieux() {
         };
         assert_eq!(rendre(&j, 0..4, &r, &page()).unwrap().niveau, niveau);
     }
+}
+
+// --- K1 : lieux modifiables, trajet --------------------------------------
+
+fn id(it: &Itineraire, nom: &str) -> String {
+    it.lieux.iter().find(|l| l.nom == nom).unwrap().id.clone()
+}
+
+fn uji() -> LieuAjoute {
+    LieuAjoute {
+        id: "ajout:1".into(),
+        nom: "Kanazawa".into(),
+        lat: 36.56,
+        lon: 136.65,
+    }
+}
+
+fn avec_lieu(id: &str, r: ReglageLieu) -> ReglagesCarte {
+    ReglagesCarte {
+        lieux: BTreeMap::from([(id.to_string(), r)]),
+        ..Default::default()
+    }
+}
+
+fn noms_de(r: &ReglagesCarte, i: &Itineraire) -> Vec<String> {
+    let (it, plage) = r.appliquer(i, 0..i.lieux.len());
+    assert_eq!(plage, 0..it.lieux.len());
+    it.lieux.iter().map(|l| l.nom.clone()).collect()
+}
+
+/// Un lieu ajouté suit ceux des photos ; l'ordre le range, et un lieu que
+/// l'ordre ne nomme pas suit celui qui le précède naturellement.
+#[test]
+fn un_lieu_ajoute_se_range_ou_l_ordre_le_dit() {
+    let j = japon();
+    let mut r = ReglagesCarte {
+        ajoutes: vec![uji()],
+        ..Default::default()
+    };
+    assert_eq!(
+        noms_de(&r, &j),
+        ["Tokyo", "Kyoto", "Osaka", "Nara", "Kanazawa"]
+    );
+    r.ordre = vec![id(&j, "Osaka"), "ajout:1".into(), id(&j, "Tokyo")];
+    assert_eq!(
+        noms_de(&r, &j),
+        ["Osaka", "Nara", "Kanazawa", "Tokyo", "Kyoto"]
+    );
+    // Un doublon et un inconnu ne comptent pas, un identifiant de photos non plus.
+    r.ordre.push(id(&j, "Osaka"));
+    r.ordre.push("ajout:99".into());
+    r.ajoutes.push(LieuAjoute {
+        id: id(&j, "Tokyo"),
+        ..uji()
+    });
+    assert_eq!(
+        noms_de(&r, &j),
+        ["Osaka", "Nara", "Kanazawa", "Tokyo", "Kyoto"]
+    );
+}
+
+/// L'ordre porte la numérotation et le trajet.
+#[test]
+fn l_ordre_porte_les_numeros_et_le_trajet() {
+    let j = japon();
+    let r = ReglagesCarte {
+        forme: Forme::GoutteNumerotee,
+        relier: Some(true),
+        taille_mm: 2.0,
+        ordre: vec![
+            id(&j, "Nara"),
+            id(&j, "Tokyo"),
+            id(&j, "Kyoto"),
+            id(&j, "Osaka"),
+        ],
+        ..Default::default()
+    };
+    let d = rendre(&j, 0..4, &r, &page()).unwrap();
+    assert_eq!(
+        d.epingles
+            .iter()
+            .map(|e| e.nom.as_str())
+            .collect::<Vec<_>>(),
+        ["Nara", "Tokyo", "Kyoto", "Osaka"]
+    );
+    let numeros: Vec<_> = d
+        .textes
+        .iter()
+        .filter(|t| t.role == RoleTexte::Numero)
+        .map(|t| t.texte.as_str())
+        .collect();
+    assert_eq!(numeros, ["1", "2", "3", "4"]);
+    // Le premier point du trajet est Nara.
+    let premier = d.calque(Role::Trace).unwrap().chemins[0].segments[0];
+    let crate::ornement::Segment::Vers { x, y } = premier else {
+        panic!("{premier:?}")
+    };
+    let e = &d.epingles[0];
+    assert!((x - e.x).hypot(y - e.y) < 0.01, "{x},{y} contre {e:?}");
+}
+
+/// Déplacer un lieu bouge son épingle ; retirer la position la rend.
+#[test]
+fn un_lieu_deplace_bouge_et_revient() {
+    let j = japon();
+    let r = avec_lieu(
+        &id(&j, "Osaka"),
+        ReglageLieu {
+            position: Some(Position {
+                lat: 34.0,
+                lon: 131.0,
+            }),
+            ..Default::default()
+        },
+    );
+    let (i, _) = r.appliquer(&j, 0..4);
+    assert_eq!((i.lieux[2].lat, i.lieux[2].lon), (34.0, 131.0));
+    let base = rendre(&j, 0..4, &ReglagesCarte::default(), &page()).unwrap();
+    assert_ne!(
+        rendre(&j, 0..4, &r, &page()).unwrap().empreinte(),
+        base.empreinte()
+    );
+    // Le geste de retour vide le réglage, et la table avec lui.
+    let mut rendu = r.clone();
+    rendu.lieux.values_mut().for_each(|l| l.position = None);
+    assert!(rendu.normalise().est_defaut());
+}
+
+/// **Un lieu que l'auteur a placé ou habillé n'est jamais fondu** : sa forme,
+/// sa couleur et sa note ne se perdent dans aucun groupe.
+#[test]
+fn un_lieu_habille_ne_se_fond_dans_aucun_groupe() {
+    let j = japon();
+    let grosses = ReglagesCarte {
+        taille_mm: 14.0,
+        ..Default::default()
+    };
+    let base = rendre(&j, 0..4, &grosses, &page()).unwrap();
+    assert!(base.epingles.len() < 4, "Osaka, Kyoto et Nara se touchent");
+    let mut r = avec_lieu(
+        &id(&j, "Nara"),
+        ReglageLieu {
+            forme: Some(Forme::Disque),
+            couleur: Some("#2255AA".into()),
+            taille_mm: Some(10.0),
+            ..Default::default()
+        },
+    );
+    r.taille_mm = grosses.taille_mm;
+    let d = rendre(&j, 0..4, &r, &page()).unwrap();
+    let nara = d.epingles.iter().find(|e| e.nom == "Nara").expect("seule");
+    assert_eq!(nara.lieux, 1);
+    let bleu = d
+        .calques
+        .iter()
+        .find(|c| c.role == Role::Epingles && c.encre == "#2255aa")
+        .expect("un calque à sa couleur");
+    assert_eq!(bleu.chemins.len(), 1);
+    // Dix millimètres à l'impression, sur une page de 150 mm.
+    let xs: Vec<f64> = bleu.chemins[0]
+        .segments
+        .iter()
+        .filter_map(|s| match *s {
+            crate::ornement::Segment::Courbe { x, .. } => Some(x),
+            _ => None,
+        })
+        .collect();
+    let l =
+        xs.iter().cloned().fold(f64::MIN, f64::max) - xs.iter().cloned().fold(f64::MAX, f64::min);
+    assert!((l * 150.0 / d.viewbox[2] - 10.0).abs() < 0.01, "{l}");
+    // Les autres gardent l'encre de la carte.
+    assert!(d
+        .calques
+        .iter()
+        .any(|c| c.role == Role::Epingles && c.encre == "#c0392b"));
+}
+
+/// Le numéro d'une épingle de couleur se lit sur elle, pas sur celle de la carte.
+#[test]
+fn le_numero_se_lit_sur_la_couleur_du_lieu() {
+    let j = japon();
+    let mut r = avec_lieu(
+        &id(&j, "Tokyo"),
+        ReglageLieu {
+            couleur: Some("#ffe066".into()),
+            ..Default::default()
+        },
+    );
+    r.forme = Forme::DisqueNumerote;
+    let d = rendre(&j, 0..4, &r, &page()).unwrap();
+    let n: Vec<_> = d
+        .textes
+        .iter()
+        .filter(|t| t.role == RoleTexte::Numero)
+        .collect();
+    assert_eq!(n[0].texte, "1");
+    assert_ne!(n[0].encre, "#ffffff", "du blanc sur du jaune ne se lit pas");
+    assert_eq!(n[1].encre, "#ffffff");
+}
+
+/// La note se pose sous le nom, plus petite ; à gauche, les deux s'alignent
+/// sur l'épingle ; un côté choisi est tenu.
+#[test]
+fn la_note_suit_le_nom_du_cote_choisi() {
+    let j = japon();
+    let pose = |cote| {
+        let r = avec_lieu(
+            &id(&j, "Tokyo"),
+            ReglageLieu {
+                note: Some("arrivée".into()),
+                cote,
+                ..Default::default()
+            },
+        );
+        let d = rendre(&j, 0..4, &r, &page()).unwrap();
+        let t = |role, s: &str| {
+            d.textes
+                .iter()
+                .find(|t| t.role == role && t.texte == s)
+                .unwrap_or_else(|| panic!("{s} absent : {:?}", d.textes))
+                .clone()
+        };
+        let e = d
+            .epingles
+            .iter()
+            .find(|e| e.nom == "Tokyo")
+            .unwrap()
+            .clone();
+        (t(RoleTexte::Nom, "Tokyo"), t(RoleTexte::Note, "arrivée"), e)
+    };
+    let (nom, note, e) = pose(Some(Cote::Gauche));
+    assert!(note.y > nom.y && note.corps_mm < nom.corps_mm);
+    assert!(nom.x < e.x && note.x < e.x);
+    let (nom, _, e) = pose(Some(Cote::Dessous));
+    assert!(nom.y > e.y);
+    let (nom, _, e) = pose(Some(Cote::Dessus));
+    assert!(nom.y < e.y);
+    pose(None);
+}
+
+/// Un côté choisi tient même là où le moteur aurait tu le nom, et l'étiquette
+/// reste dans la carte.
+#[test]
+fn un_cote_choisi_n_est_jamais_tu() {
+    let j = japon();
+    let long = "Un nom beaucoup trop long pour tenir à droite de Tokyo sans déborder";
+    for cote in [Cote::Droite, Cote::Gauche, Cote::Dessus, Cote::Dessous] {
+        let r = avec_lieu(
+            &id(&j, "Tokyo"),
+            ReglageLieu {
+                nom: Some(long.into()),
+                cote: Some(cote),
+                ..Default::default()
+            },
+        );
+        let d = rendre(&j, 0..4, &r, &page()).unwrap();
+        let t = d.textes.iter().find(|t| t.texte == long).expect("posé");
+        assert!(t.x >= 0.0, "{cote:?} : {}", t.x);
+    }
+}
+
+/// Le trajet réglé : arc, pointillé, couleur, épaisseur ; rien de cela ne
+/// touche une carte qui ne le demande pas.
+#[test]
+fn le_trajet_prend_ses_reglages() {
+    let j = japon();
+    let droit = ReglagesCarte {
+        relier: Some(true),
+        ..Default::default()
+    };
+    let d = rendre(&j, 0..4, &droit, &page()).unwrap();
+    assert_eq!(d.calque(Role::Trace).unwrap().style, Role::Trace.style());
+    let r = ReglagesCarte {
+        trajet: ReglageTrajet {
+            courbe: true,
+            pointille: Some(true),
+            couleur: Some("#113355".into()),
+            epaisseur_mm: Some(1.2),
+        },
+        ..droit.clone()
+    };
+    let c = rendre(&j, 0..4, &r, &page()).unwrap();
+    let t = c.calque(Role::Trace).unwrap();
+    assert_eq!(t.encre, "#113355");
+    let super::super::Style::Tracer {
+        epaisseur_mm,
+        pointille,
+    } = t.style
+    else {
+        panic!()
+    };
+    assert!((epaisseur_mm * 150.0 / c.viewbox[2] - 1.2).abs() < 0.01);
+    assert!(pointille.is_some());
+    assert!(
+        t.chemins[0].segments.len() > d.calque(Role::Trace).unwrap().chemins[0].segments.len() + 6
+    );
+    assert_eq!(
+        c.calque(Role::Epingles).unwrap().encre,
+        "#c0392b",
+        "les épingles gardent la leur"
+    );
+    // Plein partout, vol compris.
+    let mut loin = japon();
+    loin.lieux[1].lat = -33.8;
+    loin.lieux[1].lon = 151.2;
+    let mut plein = droit;
+    plein.trajet.pointille = Some(false);
+    let v = rendre(&loin, 0..4, &plein, &page()).unwrap();
+    for c in v
+        .calques
+        .iter()
+        .filter(|c| matches!(c.role, Role::Trace | Role::Vol))
+    {
+        assert!(matches!(
+            c.style,
+            super::super::Style::Tracer {
+                pointille: None,
+                ..
+            }
+        ));
+    }
+}
+
+/// Un fichier réparé à la main : des nombres absurdes se bornent, rien ne panique.
+#[test]
+fn des_valeurs_absurdes_se_bornent() {
+    let j = japon();
+    for v in [f64::NAN, f64::INFINITY, -1e300, 1e300, 0.0] {
+        let mut r = avec_lieu(
+            &id(&j, "Tokyo"),
+            ReglageLieu {
+                position: Some(Position { lat: v, lon: v }),
+                taille_mm: Some(v),
+                couleur: Some("rouge".into()),
+                note: Some("\n".into()),
+                ..Default::default()
+            },
+        );
+        r.ajoutes = vec![LieuAjoute {
+            lat: v,
+            lon: v,
+            ..uji()
+        }];
+        r.relier = Some(true);
+        r.trajet.epaisseur_mm = Some(v);
+        r.trajet.courbe = true;
+        r.trajet.couleur = Some("".into());
+        r.titre = Some("x".repeat(400));
+        r.cadre = true;
+        r.echelle = true;
+        for largeur in [1.0, 150.0] {
+            let d = rendre(
+                &j,
+                0..4,
+                &r,
+                &Page {
+                    largeur_mm: largeur,
+                    ..page()
+                },
+            )
+            .unwrap();
+            assert!(
+                d.points().all(|(x, y)| x.is_finite() && y.is_finite()),
+                "{v}"
+            );
+            assert!(d
+                .textes
+                .iter()
+                .all(|t| t.x.is_finite() && t.corps_mm.is_finite()));
+        }
+    }
+}
+
+/// La normalisation (la même que `edits.ts`) : ce qui ne dit rien disparaît,
+/// et ce que l'auteur a réglé d'un lieu ajouté part avec lui.
+#[test]
+fn normaliser_retire_ce_qui_ne_dit_rien() {
+    let vide = ReglageLieu {
+        note: Some("  ".into()),
+        ..Default::default()
+    };
+    let mut r = avec_lieu(
+        "ajout:7",
+        ReglageLieu {
+            note: Some("x".into()),
+            ..Default::default()
+        },
+    );
+    r.lieux.insert("@1.00,2.00".into(), vide);
+    r.ordre = vec!["ajout:7".into(), "@1.00,2.00".into(), "@1.00,2.00".into()];
+    r.titre = Some(" ".into());
+    r.sous_titre = Some(String::new());
+    let n = r.normalise();
+    assert!(n.lieux.is_empty(), "{:?}", n.lieux);
+    assert_eq!(n.ordre, ["@1.00,2.00"]);
+    assert!(n.titre.is_none() && n.sous_titre.is_none());
+    let garde = ReglagesCarte {
+        ajoutes: vec![uji(), uji()],
+        ..avec_lieu(
+            "ajout:1",
+            ReglageLieu {
+                cote: Some(Cote::Dessus),
+                ..Default::default()
+            },
+        )
+    }
+    .normalise();
+    assert_eq!(garde.ajoutes.len(), 1);
+    assert_eq!(garde.lieux.len(), 1);
+}
+
+/// Une carte de voyage garde ses étapes : ni lieu ajouté, ni ordre, ni
+/// position (son trajet vient de sa source).
+#[test]
+fn un_voyage_garde_ses_etapes() {
+    let mut v = japon();
+    v.des_photos = false;
+    v.relie = true;
+    let r = ReglagesCarte {
+        ajoutes: vec![uji()],
+        ordre: vec![id(&v, "Nara")],
+        ..avec_lieu(
+            &id(&v, "Osaka"),
+            ReglageLieu {
+                position: Some(Position { lat: 0.0, lon: 0.0 }),
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(noms_de(&r, &v), ["Tokyo", "Kyoto", "Osaka", "Nara"]);
 }

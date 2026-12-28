@@ -732,10 +732,15 @@ fn carte_infos(
     let dir = dossier_ouvert(&state)?;
     Ok(booklibre_core::carte::infos_de_l_album(
         &album_recu(&dir, album),
-        &demande.source,
-        &demande.reglages,
-        demande.largeur_mm,
+        &demande,
     ))
+}
+
+/// The towns whose name answers `texte`, for adding a place to a map (K1).
+/// The gazetteer is embedded: nothing leaves the machine.
+#[tauri::command(async)]
+fn chercher_lieux(texte: String) -> Vec<&'static booklibre_core::places::City> {
+    booklibre_core::places::chercher_carte(&texte, booklibre_core::places::LIEUX_PROPOSES)
 }
 
 /// The photos curation set aside, with reasons, from curation.json.
@@ -3610,6 +3615,7 @@ pub fn run() {
             themes,
             cartes,
             carte_infos,
+            chercher_lieux,
             geometrie_format,
             detected_focal,
             curation,

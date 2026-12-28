@@ -36,7 +36,7 @@ pub const MAX_KM: f64 = 30.0;
 /// « Bonifacio », it is just a day.
 const AGREEMENT: f64 = 0.5;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct City {
     pub name: &'static str,
     pub lat: f64,
@@ -120,6 +120,61 @@ pub fn gazetteer_carte() -> &'static [City] {
     &GAZETTEER_CARTE
 }
 
+/// Un nom tel qu'on le tape : sans accent ni casse, tout ce qui n'est ni
+/// lettre ni chiffre devenu une espace.
+fn cle_de_recherche(s: &str) -> String {
+    use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
+    let plat: String = s
+        .nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
+    plat.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Combien de villes une recherche propose.
+pub const LIEUX_PROPOSES: usize = 8;
+
+/// Les villes de `cities1000` dont le nom répond à `texte` (K1), au plus
+/// `limite` : le nom entier d'abord, puis son début, puis le début d'un de ses
+/// mots ; à égalité, la plus peuplée. Tout est embarqué, rien ne part.
+pub fn chercher_carte(texte: &str, limite: usize) -> Vec<&'static City> {
+    static CLES: LazyLock<Vec<String>> = LazyLock::new(|| {
+        GAZETTEER_CARTE
+            .iter()
+            .map(|c| cle_de_recherche(c.name))
+            .collect()
+    });
+    let cle = cle_de_recherche(texte);
+    if cle.is_empty() {
+        return Vec::new();
+    }
+    let mot = format!(" {cle}");
+    let mut trouves: Vec<(u8, &'static City)> = GAZETTEER_CARTE
+        .iter()
+        .zip(CLES.iter())
+        .filter_map(|(ville, nom)| {
+            let rang = if *nom == cle {
+                0
+            } else if nom.starts_with(&cle) {
+                1
+            } else if nom.contains(&mot) {
+                2
+            } else {
+                return None;
+            };
+            Some((rang, ville))
+        })
+        .collect();
+    trouves.sort_by(|(a, x), (b, y)| {
+        a.cmp(b)
+            .then(y.population.cmp(&x.population))
+            .then(x.name.cmp(y.name))
+    });
+    trouves.into_iter().map(|(_, c)| c).take(limite).collect()
+}
+
 fn plus_proche(cities: &'static [City], lat: f64, lon: f64) -> Option<(&'static City, f64)> {
     // The list is sorted by latitude: only the band that could hold a match
     // is worth measuring, which turns 64 000 comparisons into a few hundred.
@@ -177,6 +232,21 @@ pub fn place_of(points: &[(f64, f64)]) -> Option<&'static City> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn on_cherche_une_ville_comme_on_la_tape() {
+        let noms = |t: &str| -> Vec<&str> { chercher_carte(t, 8).iter().map(|c| c.name).collect() };
+        assert_eq!(chercher_carte("paris", 8)[0].country, "FR");
+        assert_eq!(noms("saint florent")[0], "Saint-Florent");
+        assert_eq!(noms("  EVREUX ")[0], "Évreux");
+        assert!(
+            noms("vecchio").contains(&"Porto-Vecchio"),
+            "{:?}",
+            noms("vecchio")
+        );
+        assert!(noms("").is_empty() && noms("--").is_empty());
+        assert_eq!(chercher_carte("a", 5).len(), 5);
+    }
 
     /// D8 : `cities1000` ne sert qu'aux noms de la carte. Le point de Saint-Florent,
     /// à 400 m du village, était « Biguglia » (11 km) dans `cities5000` ; il prend

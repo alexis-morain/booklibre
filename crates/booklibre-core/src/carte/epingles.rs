@@ -31,9 +31,11 @@
 //! nom ni une épingle. Un nom sans place est tu, et compté
 //! ([`Dessin::noms_tus`]).
 
+use super::reglages::{borner_taille, Cote, ReglageLieu, PREFIXE_AJOUT};
 use super::{r3, Calque, Dessin, Role};
 use crate::ornement::{Chemin, Segment};
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 /// La forme d'une épingle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
@@ -44,8 +46,16 @@ pub enum Forme {
     Goutte,
     /// Un disque centré sur le point GPS.
     Disque,
+    /// Une goutte portant l'ordre du voyage dans sa tête (K1).
+    GoutteNumerotee,
     /// Un disque portant l'ordre du voyage (le nombre de lieux, pour un groupe).
     DisqueNumerote,
+}
+
+impl Forme {
+    fn est_numerotee(self) -> bool {
+        matches!(self, Forme::GoutteNumerotee | Forme::DisqueNumerote)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,6 +88,12 @@ impl Default for Reglages {
 pub enum RoleTexte {
     Nom,
     Numero,
+    /// La note sous un nom (K1).
+    Note,
+    Titre,
+    SousTitre,
+    /// Les chiffres de l'échelle graphique.
+    Echelle,
 }
 
 /// Un texte posé sur la carte, dans la police de l'album.
@@ -93,6 +109,68 @@ pub struct Texte {
     pub corps_mm: f64,
     /// `#rrggbb`, celle de la palette ([`super::Encres::texte`]).
     pub encre: String,
+    /// Une encre que la palette ne change pas (K1) : le numéro d'une épingle
+    /// dont l'auteur a choisi la couleur.
+    #[serde(skip)]
+    pub encre_choisie: bool,
+}
+
+impl Texte {
+    pub(super) fn de(role: RoleTexte, texte: String, x: f64, y: f64, corps_mm: f64) -> Self {
+        Texte {
+            role,
+            texte,
+            x: r3(x),
+            y: r3(y),
+            corps_mm: r3(corps_mm),
+            encre: super::Encres::papier().texte(role).to_string(),
+            encre_choisie: false,
+        }
+    }
+}
+
+/// Ce qui entoure les épingles (K1) : les réglages des lieux, les rectangles
+/// déjà pris (titre, échelle) et la marge du cadre, en mm de page.
+pub struct Autour<'a> {
+    pub lieux: &'a BTreeMap<String, ReglageLieu>,
+    pub(super) reserve: &'a [Rect],
+    pub marge_mm: f64,
+}
+
+/// La forme et le diamètre de l'épingle d'un lieu : les siens, sinon ceux de la
+/// carte.
+fn epingle_de(r: &Reglages, l: Option<&ReglageLieu>) -> (Forme, f64) {
+    (
+        l.and_then(|l| l.forme).unwrap_or(r.forme),
+        l.and_then(|l| l.taille_mm)
+            .and_then(borner_taille)
+            .unwrap_or(r.diametre_mm),
+    )
+}
+
+/// La boîte de l'épingle de chaque repère, avant tout regroupement, en mm de
+/// page : ce que le titre et l'échelle évitent.
+pub(super) fn boites(
+    d: &Dessin,
+    it: &super::Itineraire,
+    largeur_page_mm: f64,
+    r: &Reglages,
+    lieux: &BTreeMap<String, ReglageLieu>,
+) -> Vec<Rect> {
+    let k = largeur_page_mm / d.viewbox[2];
+    d.reperes
+        .iter()
+        .map(|p| {
+            let (forme, diametre) = epingle_de(r, lieux.get(&it.lieux[p.etape].id));
+            boite(forme, p.x * k, p.y * k, diametre / 2.0)
+        })
+        .collect()
+}
+
+/// Un texte de l'auteur sur une ligne, au propre ; `None` s'il n'en reste rien.
+pub(super) fn une_ligne(t: Option<&str>) -> Option<String> {
+    let s = crate::cover::titre_propre(t?);
+    (!s.is_empty()).then_some(s)
 }
 
 /// Une épingle posée, groupe ou lieu seul.
@@ -138,7 +216,7 @@ fn arc(cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> Vec<Segment> {
 fn chemin(forme: Forme, x: f64, y: f64, r: f64) -> Chemin {
     let mut segments = Vec::new();
     match forme {
-        Forme::Goutte => {
+        Forme::Goutte | Forme::GoutteNumerotee => {
             let c = (x, y - 2.0 * r);
             // La pointe, la tangente à droite, le tour de la tête par le haut,
             // la tangente à gauche : la tête est à deux rayons de la pointe,
@@ -169,7 +247,7 @@ fn chemin(forme: Forme, x: f64, y: f64, r: f64) -> Chemin {
 /// Le centre de la tête, pour y mettre un numéro.
 fn tete(forme: Forme, x: f64, y: f64, r: f64) -> (f64, f64) {
     match forme {
-        Forme::Goutte => (x, y - 2.0 * r),
+        Forme::Goutte | Forme::GoutteNumerotee => (x, y - 2.0 * r),
         _ => (x, y),
     }
 }
@@ -177,24 +255,34 @@ fn tete(forme: Forme, x: f64, y: f64, r: f64) -> (f64, f64) {
 /// La boîte d'une épingle : `(x0, y0, x1, y1)`.
 fn boite(forme: Forme, x: f64, y: f64, r: f64) -> (f64, f64, f64, f64) {
     match forme {
-        Forme::Goutte => (x - r, y - 3.0 * r, x + r, y),
+        Forme::Goutte | Forme::GoutteNumerotee => (x - r, y - 3.0 * r, x + r, y),
         _ => (x - r, y - r, x + r, y + r),
     }
 }
 
-type Rect = (f64, f64, f64, f64);
+pub(super) type Rect = (f64, f64, f64, f64);
 
-fn se_touchent(a: Rect, b: Rect) -> bool {
+pub(super) fn se_touchent(a: Rect, b: Rect) -> bool {
     a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
 }
 
-fn dedans(a: Rect, l: f64, h: f64) -> bool {
-    a.0 >= 0.0 && a.1 >= 0.0 && a.2 <= l && a.3 <= h
+fn dedans(a: Rect, l: f64, h: f64, marge: f64) -> bool {
+    a.0 >= marge && a.1 >= marge && a.2 <= l - marge && a.3 <= h - marge
 }
+
+/// `v` dans `min..max`, `min` l'emportant quand rien n'y tient.
+fn entre(v: f64, min: f64, max: f64) -> f64 {
+    v.min(max).max(min)
+}
+
+/// Le corps d'une note, pour celui du nom qu'elle suit.
+const NOTE_SUR_NOM: f64 = 0.8;
 
 /// Un groupe d'épingles : les rangs des repères qu'il fond.
 struct Cluster {
     membres: Vec<usize>,
+    /// Un lieu que l'auteur a placé ou habillé (K1) : il reste seul.
+    seul: bool,
 }
 
 /// La position du médoïde d'un ensemble de points : celle des points dont la
@@ -222,22 +310,46 @@ impl Dessin {
     /// chaque épingle) mais ne se dessinent pas : le calque des épingles les
     /// remplace.
     pub fn avec_epingles(
-        mut self,
+        self,
         it: &super::Itineraire,
         largeur_page_mm: f64,
         r: &Reglages,
         mesure: &dyn Fn(&str, f64) -> f64,
     ) -> Dessin {
+        let rien = Autour {
+            lieux: &BTreeMap::new(),
+            reserve: &[],
+            marge_mm: 0.0,
+        };
+        self.avec_epingles_reglees(it, largeur_page_mm, r, &rien, mesure)
+    }
+
+    /// [`Dessin::avec_epingles`], chaque lieu avec ses réglages (K1).
+    pub fn avec_epingles_reglees(
+        mut self,
+        it: &super::Itineraire,
+        largeur_page_mm: f64,
+        r: &Reglages,
+        autour: &Autour,
+        mesure: &dyn Fn(&str, f64) -> f64,
+    ) -> Dessin {
+        let reglage = |rang: usize| autour.lieux.get(&it.lieux[rang].id);
+        let seul = |rang: usize| {
+            it.lieux[rang].id.starts_with(PREFIXE_AJOUT)
+                || reglage(rang).is_some_and(ReglageLieu::est_habille)
+        };
         let k = largeur_page_mm / self.viewbox[2];
         let (largeur, hauteur) = (self.viewbox[2] * k, self.viewbox[3] * k);
         let pts: Vec<(f64, f64)> = self.reperes.iter().map(|p| (p.x * k, p.y * k)).collect();
         let premier = self.reperes.iter().map(|p| p.etape).min().unwrap_or(0);
-        let rayon = r.diametre_mm / 2.0;
 
         // Le regroupement : la paire la plus proche d'abord, jusqu'à ce que plus
         // rien ne se touche.
         let mut groupes: Vec<Cluster> = (0..pts.len())
-            .map(|i| Cluster { membres: vec![i] })
+            .map(|i| Cluster {
+                membres: vec![i],
+                seul: seul(self.reperes[i].etape),
+            })
             .collect();
         let seuil = r.diametre_mm + r.marge_mm;
         loop {
@@ -248,6 +360,9 @@ impl Dessin {
             let mut paire: Option<(f64, usize, usize)> = None;
             for a in 0..groupes.len() {
                 for b in a + 1..groupes.len() {
+                    if groupes[a].seul || groupes[b].seul {
+                        continue;
+                    }
                     let d = (place[a].0 - place[b].0).hypot(place[a].1 - place[b].1);
                     if d < seuil && paire.is_none_or(|(m, _, _)| d < m - 1e-9) {
                         paire = Some((d, a, b));
@@ -261,7 +376,12 @@ impl Dessin {
         }
 
         // Ce que chaque groupe est : où, combien, quel nom.
-        struct Pose {
+        struct Pose<'a> {
+            forme: Forme,
+            diametre: f64,
+            /// Les réglages d'un lieu resté seul.
+            regle: Option<&'a ReglageLieu>,
+            seul: bool,
             x: f64,
             y: f64,
             lieux: usize,
@@ -283,7 +403,13 @@ impl Dessin {
                         pa.cmp(&pb).then(rang(b).cmp(&rang(a)))
                     })
                     .unwrap();
+                let regle = g.seul.then(|| reglage(rang(g.membres[0]))).flatten();
+                let (forme, diametre) = epingle_de(r, regle);
                 Pose {
+                    forme,
+                    diametre,
+                    regle,
+                    seul: g.seul,
                     x: pts[m].0,
                     y: pts[m].1,
                     lieux: g.membres.len(),
@@ -295,37 +421,45 @@ impl Dessin {
             .collect();
         poses.sort_by_key(|p| p.ordre);
 
-        // Le calque des épingles.
+        // Le calque des épingles, puis un par épingle à la couleur choisie.
+        let couleur = |p: &Pose| p.regle?.couleur.as_deref().and_then(crate::couleur::parse);
+        let goutte = |p: &Pose| chemin(p.forme, p.x / k, p.y / k, p.diametre / 2.0 / k);
         let chemins: Vec<Chemin> = poses
             .iter()
-            .map(|p| chemin(r.forme, p.x / k, p.y / k, rayon / k))
+            .filter(|p| couleur(p).is_none())
+            .map(goutte)
             .collect();
         if !chemins.is_empty() {
             self.calques.push(Calque::de(Role::Epingles, chemins));
         }
-
-        let mut textes: Vec<Texte> = Vec::new();
-        // Les numéros, dans la tête.
-        if r.forme == Forme::DisqueNumerote {
-            for p in &poses {
-                let n = if p.lieux > 1 { p.lieux } else { p.ordre };
-                let s = n.to_string();
-                let mut pt = r.diametre_mm * 0.55 * 72.0 / 25.4;
-                let l = mesure(&s, pt);
-                if l > r.diametre_mm * 0.8 {
-                    pt *= r.diametre_mm * 0.8 / l;
-                }
-                let (cx, cy) = tete(r.forme, p.x, p.y, rayon);
-                let corps = pt * 25.4 / 72.0;
-                textes.push(Texte {
-                    role: RoleTexte::Numero,
-                    x: r3((cx - mesure(&s, pt) / 2.0) / k),
-                    y: r3((cy + corps * 0.36) / k),
-                    texte: s,
-                    corps_mm: r3(corps / k),
-                    encre: super::Encres::papier().texte(RoleTexte::Numero).to_string(),
-                });
+        for p in &poses {
+            if let Some(c) = couleur(p) {
+                self.calques.push(
+                    Calque::de(Role::Epingles, vec![goutte(p)]).choisie(super::palette::hex(c)),
+                );
             }
+        }
+
+        let mut textes: Vec<Texte> = std::mem::take(&mut self.textes);
+        // Les numéros, dans la tête.
+        for p in poses.iter().filter(|p| p.forme.est_numerotee()) {
+            let n = if p.lieux > 1 { p.lieux } else { p.ordre };
+            let s = n.to_string();
+            let mut pt = p.diametre * 0.55 * 72.0 / 25.4;
+            let l = mesure(&s, pt);
+            if l > p.diametre * 0.8 {
+                pt *= p.diametre * 0.8 / l;
+            }
+            let (cx, cy) = tete(p.forme, p.x, p.y, p.diametre / 2.0);
+            let corps = pt * 25.4 / 72.0;
+            let x = (cx - mesure(&s, pt) / 2.0) / k;
+            let y = (cy + corps * 0.36) / k;
+            let mut t = Texte::de(RoleTexte::Numero, s, x, y, corps / k);
+            if let Some(c) = couleur(p) {
+                t.encre = super::palette::numero_sur(c);
+                t.encre_choisie = true;
+            }
+            textes.push(t);
         }
 
         // Les noms : glouton, les plus photographiés d'abord.
@@ -336,54 +470,127 @@ impl Dessin {
             let ecart = 0.8;
             let boites: Vec<Rect> = poses
                 .iter()
-                .map(|p| boite(r.forme, p.x, p.y, rayon))
+                .map(|p| boite(p.forme, p.x, p.y, p.diametre / 2.0))
                 .collect();
             let mut ordre: Vec<usize> = (0..poses.len()).collect();
+            // Un côté choisi d'abord, puis les lieux de l'auteur.
+            let choix = |p: &Pose| (p.regle.is_none_or(|r| r.cote.is_none()), !p.seul);
             ordre.sort_by(|&a, &b| {
-                poses[b]
-                    .photos
-                    .cmp(&poses[a].photos)
+                choix(&poses[a])
+                    .cmp(&choix(&poses[b]))
+                    .then(poses[b].photos.cmp(&poses[a].photos))
                     .then(poses[a].ordre.cmp(&poses[b].ordre))
             });
-            let mut pris: Vec<Rect> = Vec::new();
+            let mut pris: Vec<Rect> = autour.reserve.to_vec();
             let mut posees: Vec<(usize, Texte)> = Vec::new();
             for i in ordre {
                 let p = &poses[i];
-                let etiquette = match (p.nom.is_empty(), p.lieux > 1, r.forme) {
-                    (true, _, _) => continue,
-                    (false, true, Forme::DisqueNumerote) | (false, false, _) => p.nom.clone(),
-                    (false, true, _) => format!("{} · {}", p.nom, p.lieux),
+                let note = une_ligne(p.regle.and_then(|r| r.note.as_deref()));
+                let etiquette = match (p.nom.is_empty(), p.lieux > 1) {
+                    (true, _) if note.is_none() => continue,
+                    (false, true) if !p.forme.est_numerotee() => {
+                        format!("{} · {}", p.nom, p.lieux)
+                    }
+                    _ => p.nom.clone(),
                 };
-                let w = mesure(&etiquette, r.nom_pt);
+                // Un côté choisi se tient : une étiquette plus large que la
+                // carte se resserre au lieu de déborder.
+                let cote = p.regle.and_then(|r| r.cote);
+                let mesurer = |nom_pt: f64| {
+                    let l_nom = mesure(&etiquette, nom_pt);
+                    let l_note = note
+                        .as_deref()
+                        .map_or(0.0, |n| mesure(n, nom_pt * NOTE_SUR_NOM));
+                    (l_nom, l_note, l_nom.max(l_note))
+                };
+                let mut nom_pt = r.nom_pt;
+                let (mut l_nom, mut l_note, mut w) = mesurer(nom_pt);
+                let place = largeur - 2.0 * autour.marge_mm;
+                if cote.is_some() && w > place {
+                    nom_pt *= place.max(0.0) / w;
+                    (l_nom, l_note, w) = mesurer(nom_pt);
+                }
+                let echelle = nom_pt / r.nom_pt;
+                let cap_nom = if etiquette.is_empty() {
+                    0.0
+                } else {
+                    cap * echelle
+                };
+                // Sous le nom, un interligne et la hauteur de la note.
+                let sous = match (&note, etiquette.is_empty()) {
+                    (None, _) => 0.0,
+                    (Some(_), true) => cap * echelle * NOTE_SUR_NOM,
+                    (Some(_), false) => hauteur_nom * echelle * NOTE_SUR_NOM * 1.15,
+                };
+                let h = cap_nom + sous;
                 let b = boites[i];
                 let (cx, cy) = ((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0);
-                let candidats: [Rect; 4] = [
-                    (b.2 + ecart, cy - cap / 2.0, b.2 + ecart + w, cy + cap / 2.0),
-                    (b.0 - ecart - w, cy - cap / 2.0, b.0 - ecart, cy + cap / 2.0),
-                    (cx - w / 2.0, b.1 - ecart - cap, cx + w / 2.0, b.1 - ecart),
-                    (cx - w / 2.0, b.3 + ecart, cx + w / 2.0, b.3 + ecart + cap),
+                let candidats: [(Cote, Rect); 4] = [
+                    (
+                        Cote::Droite,
+                        (b.2 + ecart, cy - h / 2.0, b.2 + ecart + w, cy + h / 2.0),
+                    ),
+                    (
+                        Cote::Gauche,
+                        (b.0 - ecart - w, cy - h / 2.0, b.0 - ecart, cy + h / 2.0),
+                    ),
+                    (
+                        Cote::Dessus,
+                        (cx - w / 2.0, b.1 - ecart - h, cx + w / 2.0, b.1 - ecart),
+                    ),
+                    (
+                        Cote::Dessous,
+                        (cx - w / 2.0, b.3 + ecart, cx + w / 2.0, b.3 + ecart + h),
+                    ),
                 ];
-                let libre = candidats.iter().copied().find(|&c| {
-                    dedans(c, largeur, hauteur)
-                        && !pris.iter().any(|&q| se_touchent(c, q))
-                        && !boites.iter().any(|&q| se_touchent(c, q))
-                });
-                match libre {
-                    Some(c) => {
-                        pris.push(c);
-                        posees.push((
-                            p.ordre,
-                            Texte {
-                                role: RoleTexte::Nom,
-                                texte: etiquette,
-                                x: r3(c.0 / k),
-                                y: r3(c.3 / k),
-                                corps_mm: r3(hauteur_nom / k),
-                                encre: super::Encres::papier().texte(RoleTexte::Nom).to_string(),
-                            },
-                        ));
-                    }
-                    None => noms_tus += 1,
+                let libre = match cote {
+                    Some(c) => candidats.iter().find(|(d, _)| *d == c).map(|&(d, q)| {
+                        let m = autour.marge_mm;
+                        let x = entre(q.0, m, largeur - m - w);
+                        let y = entre(q.1, m, hauteur - m - h);
+                        (d, (x, y, x + w, y + h))
+                    }),
+                    None => candidats.iter().copied().find(|&(_, c)| {
+                        dedans(c, largeur, hauteur, autour.marge_mm)
+                            && !pris.iter().any(|&q| se_touchent(c, q))
+                            && !boites.iter().any(|&q| se_touchent(c, q))
+                    }),
+                };
+                let Some((cote, c)) = libre else {
+                    noms_tus += 1;
+                    continue;
+                };
+                pris.push(c);
+                // Chaque ligne se serre contre l'épingle, ou se centre sur elle.
+                let bord = |l: f64| match cote {
+                    Cote::Droite => c.0,
+                    Cote::Gauche => c.0 + (w - l),
+                    Cote::Dessus | Cote::Dessous => c.0 + (w - l) / 2.0,
+                };
+                if !etiquette.is_empty() {
+                    let y = if note.is_none() { c.3 } else { c.1 + cap_nom };
+                    posees.push((
+                        p.ordre,
+                        Texte::de(
+                            RoleTexte::Nom,
+                            etiquette,
+                            bord(l_nom) / k,
+                            y / k,
+                            hauteur_nom * echelle / k,
+                        ),
+                    ));
+                }
+                if let Some(n) = note {
+                    posees.push((
+                        p.ordre,
+                        Texte::de(
+                            RoleTexte::Note,
+                            n,
+                            bord(l_note) / k,
+                            c.3 / k,
+                            hauteur_nom * echelle * NOTE_SUR_NOM / k,
+                        ),
+                    ));
                 }
             }
             posees.sort_by_key(|(o, _)| *o);

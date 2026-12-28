@@ -2089,6 +2089,11 @@ pub fn migrate_album_in_memory(dir: &Path) -> Result<Option<(model::Album, Migra
         etape_de_la_carte_des_photos(&mut album);
     }
 
+    // Étape 8 → 9 (K1) : la carte modifiable. Une estampille aussi.
+    if depuis < SCHEMA_DE_LA_CARTE_MODIFIABLE {
+        etape_de_la_carte_modifiable(&mut album);
+    }
+
     // Estampiller même quand tout ne s'est pas résolu : ne pas le faire ferait
     // re-migrer au chargement suivant les slots déjà convertis, et une double
     // migration abîme ce qu'une simple réparait.
@@ -2113,6 +2118,14 @@ const SCHEMA_DE_LA_CARTE_DES_PHOTOS: u32 = 8;
 /// réglage, à l'octet ; ce que la montée achète est le refus nommé d'un build
 /// qui ne connaît pas `source` ni `reglages`.
 pub fn etape_de_la_carte_des_photos(_album: &mut model::Album) {}
+
+/// Le schéma qui porte les lieux ajoutés, déplacés et habillés d'une carte (K1).
+const SCHEMA_DE_LA_CARTE_MODIFIABLE: u32 = 9;
+
+/// L'étape vers [`SCHEMA_DE_LA_CARTE_MODIFIABLE`] : **rien à convertir**, les
+/// réglages sont additifs. Ce que la montée achète est le refus nommé d'un
+/// build qui jetterait ces lieux et ces notes à la première sauvegarde.
+pub fn etape_de_la_carte_modifiable(_album: &mut model::Album) {}
 
 /// [`migrate_album_in_memory`], then the file rewritten.
 ///
@@ -3426,6 +3439,32 @@ mod tests {
         assert!(migrate_album_folder(&out).unwrap().is_none());
     }
 
+    /// **L'étape de la carte modifiable (K1) est une estampille.** La carte
+    /// réglée d'un album en 8 se réécrit comme elle était.
+    #[test]
+    fn un_album_en_8_n_est_qu_estampille_et_garde_sa_carte() {
+        let (_photos, out) = dossier_test("migration-carte-modifiable");
+        fs::create_dir_all(&out).unwrap();
+        let avant = SCHEMA_DE_LA_CARTE_MODIFIABLE - 1;
+        assert_eq!(avant, SCHEMA_DE_LA_CARTE_DES_PHOTOS);
+        let reglages = r#"{"forme":"disque","lieux":{"p":{"nom":"Corte"}}}"#;
+        let ecrit = format!(
+            r#"{{"version":{avant},"title":"t","album_id":"0123456789abcdef0123456789abcdef",
+               "trim_mm":{{"w":210.0,"h":210.0}},
+               "bleed_mm":3.0,"spreads":[{{"template":"vide","slots":[],"objets":[
+                 {{"x":1.0,"y":2.0,"w":3.0,"h":4.0,"type":"carte","source":"photos","reglages":{reglages}}}]}}]}}"#
+        );
+        fs::write(out.join("album.json"), &ecrit).unwrap();
+        let m = migrate_album_folder(&out).unwrap().expect("à estampiller");
+        assert_eq!((m.depuis, m.slots, m.empreintes), (avant, 0, 0));
+        let relu = fs::read_to_string(out.join("album.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&relu).unwrap();
+        assert_eq!(v["version"], model::SCHEMA);
+        let attendu: serde_json::Value = serde_json::from_str(reglages).unwrap();
+        assert_eq!(v["spreads"][0]["objets"][0]["reglages"], attendu);
+        assert!(migrate_album_folder(&out).unwrap().is_none());
+    }
+
     /// **L'étape de la carte des photos (C-s3b) est une estampille.** Un album
     /// d'avant elle, qui porte une carte de voyage, monte au schéma courant
     /// sans qu'un octet d'autre ne bouge : la carte se relit `Voyage` sans
@@ -3795,16 +3834,16 @@ mod tests {
         assert_eq!(pdf_sans_instant(&avant), pdf_sans_instant(&apres));
     }
 
-    /// **Un album en 6 et un album en 7 s'ouvrent tous les deux en 8, et la
+    /// **Un album en 6 et un album en 7 s'ouvrent tous les deux, et la
     /// carte des photos y trouve ses lieux** alors que `root` n'est plus dans
     /// `album.json` : l'itinéraire se lit sous la racine que la résolution a
     /// posée. Le 6 passe par les deux étapes (identité, empreintes), le 7 par
     /// la seule estampille. Puis le projet entier déménage, `lieu.json` ne dit
     /// plus rien de vrai, et la carte se dessine encore, à l'identique.
     #[test]
-    fn un_6_et_un_7_s_ouvrent_en_8_et_leur_carte_des_photos_se_dessine() {
+    fn un_6_et_un_7_s_ouvrent_et_leur_carte_des_photos_se_dessine() {
         for depuis in [6_u32, 7] {
-            let (photos, out) = dossier_test(&format!("vers-8-depuis-{depuis}"));
+            let (photos, out) = dossier_test(&format!("courant-depuis-{depuis}"));
             photos_situees(&photos, false);
             build_album(&photos, &out, options_datees()).unwrap();
             let json = out.join("album.json");
@@ -3827,12 +3866,12 @@ mod tests {
             }
             fs::write(&json, serde_json::to_string_pretty(&brut).unwrap()).unwrap();
 
-            let m = migrate_album_folder(&out).unwrap().expect("sous 8");
+            let m = migrate_album_folder(&out).unwrap().expect("à migrer");
             assert_eq!(m.depuis, depuis);
             assert_eq!(m.empreintes, if depuis == 6 { 4 } else { 0 });
             assert!(migrate_album_folder(&out).unwrap().is_none());
             let mut album = crate::portable::lire(&out).unwrap();
-            assert_eq!(album.version, 8);
+            assert_eq!(album.version, model::SCHEMA);
             assert_eq!(album.photos.len(), 4);
             if depuis == 7 {
                 assert_eq!(album.album_id, avant.album_id, "l'identité ne bouge pas");
@@ -3866,9 +3905,11 @@ mod tests {
             crate::portable::poser_racine_locale(&out, &mut recu);
             let infos = crate::carte::infos_de_l_album(
                 &recu,
-                &model::SourceCarte::Photos,
-                &Default::default(),
-                150.0,
+                &crate::carte::DemandeInfos::de(
+                    &model::SourceCarte::Photos,
+                    &Default::default(),
+                    150.0,
+                ),
             );
             assert_eq!(infos.raison, None);
             assert_eq!(infos.lieux.len(), 2, "depuis {depuis} : {:?}", infos.lieux);

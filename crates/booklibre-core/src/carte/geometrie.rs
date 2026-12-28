@@ -86,6 +86,27 @@ pub fn arc_grand_cercle(a: P, b: P) -> Vec<P> {
     sortie
 }
 
+/// La corde de `a` à `b` cambrée en un arc doux : une quadratique dont la
+/// flèche fait un douzième de la corde, à gauche du sens de la marche (l'aller
+/// et le retour ne se recouvrent pas). Extrémités exactes.
+pub fn cambrer(a: P, b: P) -> Vec<P> {
+    const N: usize = 24;
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let c = ((a.0 + b.0) / 2.0 - dy / 6.0, (a.1 + b.1) / 2.0 + dx / 6.0);
+    (0..=N)
+        .map(|i| match i {
+            0 => a,
+            N => b,
+            _ => {
+                let t = i as f64 / N as f64;
+                let u = 1.0 - t;
+                let q = |p: f64, m: f64, r: f64| u * u * p + 2.0 * u * t * m + t * t * r;
+                (q(a.0, c.0, b.0), q(a.1, c.1, b.1))
+            }
+        })
+        .collect()
+}
+
 fn distance_au_segment(p: P, a: P, b: P) -> f64 {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let l2 = dx * dx + dy * dy;

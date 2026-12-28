@@ -155,7 +155,7 @@ plage est un refus serde nommé. `Contenu::{carte_de_voyage, carte_des_photos, p
 (`build::etape_de_la_carte_des_photos`, `SCHEMA_DE_LA_CARTE_DES_PHOTOS`) ; un 6 passe par les deux étapes.
 **La carte des photos lit `album.root` en mémoire**, donc un album ouvert par `portable::lire` (ou reçu en
 valeur puis passé par `poser_racine_locale`) : le fichier ne le porte plus. Tenu par
-`un_6_et_un_7_s_ouvrent_en_8_et_leur_carte_des_photos_se_dessine` (projet déménagé compris). **Les sources d'un album se lisent une fois** (`carte::Sources::de` : `voyage.json` si une
+`un_6_et_un_7_s_ouvrent_et_leur_carte_des_photos_se_dessine` (projet déménagé compris). **Les sources d'un album se lisent une fois** (`carte::Sources::de` : `voyage.json` si une
 carte de voyage le demande, l'itinéraire des photos si une carte des photos le demande, l'accent de la
 couverture) puis `Sources::dessin(source, reglages, largeur_mm)` ; le PDF (`dessin_de_carte`, cache par
 source + réglages + largeur), l'écran (`dessins_de_l_album`, une `CarteDessinee` par source, réglages et
