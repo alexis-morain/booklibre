@@ -520,6 +520,8 @@ pub const COTE_MM: f64 = 180.0;
 pub const SOMMETS_MAX: usize = 500;
 /// La tolérance du tracé, en mm à l'échelle d'impression (plan D9).
 pub const TOLERANCE_TRACE_MM: f64 = 0.2;
+/// Celle d'un trajet courbe : à 0,2 mm, ses arcs se liraient en ligne brisée.
+const TOLERANCE_ARC_MM: f64 = 0.02;
 
 const MARGE: f64 = 0.10;
 const RAPPORT_MAX: f64 = 2.1;
@@ -1376,7 +1378,11 @@ pub fn dessiner_cadre(
             _ => en_mm.push((*role, pts)),
         }
     }
-    let mut tolerance = TOLERANCE_TRACE_MM;
+    let mut tolerance = if voyage.courbe {
+        TOLERANCE_ARC_MM
+    } else {
+        TOLERANCE_TRACE_MM
+    };
     let simplifie = loop {
         let s: Vec<(Role, Vec<P>)> = en_mm
             .iter()

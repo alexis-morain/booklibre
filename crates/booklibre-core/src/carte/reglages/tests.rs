@@ -4,6 +4,7 @@ use super::super::epingles::RoleTexte;
 use super::super::itineraire::{id_de_point, Lieu};
 use super::super::{dessiner, Encres, Role};
 use super::*;
+use crate::carte::Segment;
 use chrono::{DateTime, Utc};
 
 fn t0() -> DateTime<Utc> {
@@ -751,6 +752,42 @@ fn le_trajet_prend_ses_reglages() {
             }
         ));
     }
+}
+
+/// Un arc se lit comme un arc : il ne casse qu'aux lieux, jamais entre deux.
+#[test]
+fn un_trajet_courbe_n_a_pas_d_angles() {
+    let mut r = ReglagesCarte {
+        relier: Some(true),
+        ..Default::default()
+    };
+    r.trajet.courbe = true;
+    let j = japon();
+    let d = rendre(&j, 0..j.lieux.len(), &r, &page()).unwrap();
+    let mut angles = 0;
+    for c in &d.calque(Role::Trace).unwrap().chemins {
+        let pts: Vec<(f64, f64)> = c
+            .segments
+            .iter()
+            .filter_map(|s| match s {
+                Segment::Vers { x, y } | Segment::Ligne { x, y } => Some((*x, *y)),
+                _ => None,
+            })
+            .collect();
+        angles += pts
+            .windows(3)
+            .filter(|w| {
+                let (u, v) = (
+                    (w[1].0 - w[0].0, w[1].1 - w[0].1),
+                    (w[2].0 - w[1].0, w[2].1 - w[1].1),
+                );
+                let tourne = (u.0 * v.1 - u.1 * v.0).atan2(u.0 * v.0 + u.1 * v.1);
+                // L'écart d'une corde à son arc, en mm.
+                tourne.abs() * u.0.hypot(u.1).min(v.0.hypot(v.1)) / 8.0 > 0.05
+            })
+            .count();
+    }
+    assert!(angles <= j.lieux.len() - 2, "{angles} angles");
 }
 
 /// Un fichier réparé à la main : des nombres absurdes se bornent, rien ne panique.

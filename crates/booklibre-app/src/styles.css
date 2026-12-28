@@ -7136,6 +7136,11 @@ button.envoi-defaut-ou:focus-visible {
 .carte-ajout input {
   width: 100%;
   min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  background: var(--ground);
+  border: 1px solid var(--field-border);
+  padding: 2px 6px;
 }
 
 .carte-ajout {
