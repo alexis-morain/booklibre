@@ -4,7 +4,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { spreadGeometry, templateCapacity, type Album } from "./album";
-import { habilleesDe } from "./cadre";
+import { habilleesDe, type Cadre } from "./cadre";
 import { habillerPhoto, setSlotCadre } from "./edits";
 import fixture from "./geometrie.fixture.json";
 import { setGeometrie, type Dump } from "./geometrie";
@@ -60,11 +60,61 @@ describe("habillerPhoto", () => {
     expect(slot0(a)).toEqual(slot0(depart));
   });
 
-  it("un rond déplacé à la main garde sa place quand il redevient un rectangle", () => {
-    let a = habillerPhoto(album(), 0, 0, { contour: "rond" });
-    a = setSlotCadre(a, 0, 0, [0.3, 0.3, 0.4, 0.4 * (slot0(a).cadre![3] / slot0(a).cadre![2])]);
-    const { cadre } = slot0(a);
-    expect(slot0(habillerPhoto(a, 0, 0, { contour: "pilule" })).cadre).toEqual(cadre);
+  it("la place revient quel que soit le bord ou l'inclinaison réglés entre-temps", () => {
+    for (const reglage of [{ bord_mm: 20 }, { angle: 15 }, { angle: -45, bord_mm: 10 }]) {
+      const depart = album();
+      let a = habillerPhoto(depart, 0, 0, { contour: "rond" });
+      a = habillerPhoto(a, 0, 0, reglage);
+      a = habillerPhoto(a, 0, 0, { contour: "arche" });
+      expect(slot0(a).cadre).toBeUndefined();
+      a = habillerPhoto(habillerPhoto(depart, 0, 0, reglage), 0, 0, { contour: "rond" });
+      a = habillerPhoto(a, 0, 0, { bord_mm: 0, angle: 0 });
+      a = habillerPhoto(a, 0, 0, { contour: null });
+      expect(slot0(a).cadre).toBeUndefined();
+    }
+  });
+
+  it("un rond à peine déplacé ou réduit à la main garde sa place", () => {
+    const rond = habillerPhoto(album(), 0, 0, { contour: "rond" });
+    const [x, y, w, h] = slot0(rond).cadre!;
+    for (const main of [
+      [x + 0.01, y, w, h],
+      [x + w * 0.05, y + h * 0.05, w * 0.9, h * 0.9],
+    ] as Cadre[]) {
+      const a = setSlotCadre(rond, 0, 0, main);
+      const { cadre } = slot0(a);
+      expect(slot0(habillerPhoto(a, 0, 0, { contour: "pilule" })).cadre).toEqual(cadre);
+    }
+  });
+
+  it("une photo déjà placée retrouve la place choisie avant le rond", () => {
+    const placee = setSlotCadre(album(), 0, 0, [0.05, 0.05, 0.9, 0.9]);
+    const a = habillerPhoto(placee, 0, 0, { contour: "rond" });
+    expect(case0(a).rect.w).toBeCloseTo(case0(a).rect.h, 1);
+    expect(slot0(habillerPhoto(a, 0, 0, { contour: null }))).toEqual(slot0(placee));
+  });
+
+  it("toutes les dispositions : un rond est carré et la coupe ne l'entame pas", () => {
+    for (const nom of Object.keys((fixture as unknown as Dump).templates)) {
+      const depart = album(nom, templateCapacity(nom));
+      const g = spreadGeometry(depart);
+      depart.spreads[0].slots.forEach((_, i) => {
+        const a = habillerPhoto(depart, 0, i, { contour: "rond" });
+        const { rect: r } = habilleesDe(a.spreads[0], g)[i];
+        expect(Math.abs(r.w - r.h), nom).toBeLessThan(0.1);
+        expect(Math.min(r.x, r.y, g.w - r.x - r.w, g.h - r.y - r.h), nom).toBeGreaterThan(g.bleed - 0.05);
+        expect(habillerPhoto(a, 0, i, null).spreads[0].slots[i], nom).toEqual(depart.spreads[0].slots[i]);
+      });
+    }
+  });
+
+  it("une photo sans case ne fait rien tomber", () => {
+    expect(() => habillerPhoto(album("duo", 5), 0, 4, { contour: "rond" })).not.toThrow();
+  });
+
+  it("le réglage que la disposition donne déjà ne s'écrit pas", () => {
+    const a = album(carnet, templateCapacity(carnet));
+    expect(habillerPhoto(a, 0, 0, { contour: null })).toBe(a);
   });
 
   it("rien à changer : le même album, donc aucun pas d'annulation", () => {

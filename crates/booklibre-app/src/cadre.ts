@@ -234,13 +234,30 @@ export function habitPorte(spread: Spread, cell: number, g: SpreadGeometry): Hab
   });
 }
 
-/** Le plus grand carré au centre de la photo : la place d'un rond. */
-export function carreDe(cadre: Cadre | null | undefined, lieu: Lieu): Cadre | null {
-  const { w, h } = fenetre(cadre, lieu);
-  const c = Math.min(w, h);
-  const [x, y, cw, ch] = departDe(cadre, lieu);
-  const [nw, nh] = [(cw * c) / w, (ch * c) / h];
-  return borner(net([x + (cw - nw) / 2, y + (ch - nh) / 2, nw, nh]), lieu);
+/** Le plus grand carré au centre de la photo : la place d'un rond. Une photo
+ *  que la coupe entame le prend dans les marges, sinon le rond s'imprimerait
+ *  avec des plats. */
+export function carreDe(cadre: Cadre | null | undefined, lieu: Lieu, g: SpreadGeometry): Cadre | null {
+  const { rect: r } = lieu;
+  const f = fenetre(cadre, lieu);
+  const e = emprise(f, lieu.angle, lieu.bordMm ?? 0);
+  let m = centre(f);
+  let c = Math.min(f.w, f.h);
+  const coupee =
+    Math.min(e.x, e.y) < g.bleed - RIEN_MM ||
+    e.x + e.w > g.w - g.bleed + RIEN_MM ||
+    e.y + e.h > g.h - g.bleed + RIEN_MM;
+  if (coupee) {
+    const b =
+      pageDe(r, g).w < g.w
+        ? retournerBoite(boiteDePage(m.x > g.w / 2, g), g)
+        : { x: g.margin, y: g.margin, w: g.w - 2 * g.margin, h: g.h - 2 * g.margin };
+    c = Math.min(c, b.w, b.h);
+    const tenir = (v: number, d: number, l: number) => Math.min(Math.max(v, d + c / 2), d + l - c / 2);
+    m = { x: tenir(m.x, b.x, b.w), y: tenir(m.y, b.y, b.h) };
+  }
+  m = tourner(m, centre(r), -repereDe(lieu));
+  return borner(net([(m.x - c / 2 - r.x) / r.w, (m.y - c / 2 - r.y) / r.h, c / r.w, c / r.h]), lieu);
 }
 
 /** Leurs fenêtres seules. */

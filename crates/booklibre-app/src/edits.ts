@@ -29,7 +29,7 @@ import {
   titreDuLivre,
 } from "./album";
 import {
-  aLaPlaceDe, avecCadreDePhoto, avecHabit, avecVoile, borner, bornerHabit, carreDe, emprisesDe, fenetre, habitPorte,
+  aLaPlaceDe, avecCadreDePhoto, avecHabit, avecVoile, borner, bornerHabit, carreDe, emprisesDe, habitPorte,
   lieuxDe, pleines, type Cadre,
 } from "./cadre";
 import { type Position, PREFIXE_AJOUT, type ReglageLieu, type ReglagesCarte, vueSerde } from "./carte";
@@ -365,6 +365,9 @@ export function setSlotVoile(album: Album, at: number, slot: number, voile: bool
   return withSpread(album, at, touched({ ...spread, slots }));
 }
 
+const cleHabit = (h: Habit | null | undefined) =>
+  h ? [h.angle ?? 0, h.bord_mm ?? 0, h.contour ?? ""].join() : "";
+
 /** Pose l'habit d'une photo, borné ; `null` lui rend celui de sa disposition.
  *  Un habit qui ne change rien à sa case ne s'écrit pas. Son cadre ne bouge
  *  pas : redresser une photo lui rend la place qu'elle avait. */
@@ -378,9 +381,7 @@ export function setSlotHabit(album: Album, at: number, slot: number, habit: Habi
   const droite = !geometrieCourante().templates[spread.template]?.carnet;
   const net = habit && bornerHabit(habit);
   const suivant = net && !(droite && Object.keys(net).length === 0) ? net : null;
-  const cle = (h: Habit | null | undefined) =>
-    h ? [h.angle ?? 0, h.bord_mm ?? 0, h.contour ?? ""].join() : "";
-  if (cle(suivant) === cle(s.habit)) return album;
+  if (cleHabit(suivant) === cleHabit(s.habit)) return album;
   const slots = spread.slots.slice();
   slots[slot] = avecHabit(s, suivant);
   return withSpread(album, at, touched({ ...spread, slots }));
@@ -389,6 +390,12 @@ export function setSlotHabit(album: Album, at: number, slot: number, habit: Habi
 /** Ce qu'un réglage change à l'allure d'une photo ; `contour: null` rend le
  *  rectangle. */
 export type Allure = { angle?: number; bord_mm?: number; contour?: Contour | null };
+
+/** La place qu'avait une photo avant le carré que le rond lui a donné, sous sa
+ *  source et ce carré exact : la moindre main dessus, et la clé ne répond plus.
+ *  Le temps de la séance ; après, « Place d'origine » reste. */
+const avantLeRond = new Map<string, Cadre | null>();
+const cleDuRond = (s: Slot) => `${s.src}|${s.cadre}`;
 
 /** Change l'allure d'une photo en gardant ce que `allure` ne nomme pas ; `null`
  *  lui rend celle de sa disposition. Le rond est rond : il prend un carré au
@@ -400,41 +407,34 @@ export function habillerPhoto(
   allure: Allure | null,
 ): Album {
   const spread = album.spreads[at];
-  if (!spread?.slots[cell]) return album;
+  const slot = spread?.slots[cell];
+  if (!slot) return album;
   const g = spreadGeometry(album);
+  const porte = habitPorte(spread, cell, g);
   const { contour, ...reste } = allure ?? {};
   const habit = allure && {
-    ...habitPorte(spread, cell, g),
+    ...porte,
     ...reste,
     ...(contour === undefined ? {} : { contour: contour ?? undefined }),
   };
+  // Ce que la disposition donne déjà ne s'écrit pas.
+  if (habit && !slot.habit && cleHabit(bornerHabit(habit)) === cleHabit(porte)) return album;
   const suivant = setSlotHabit(album, at, cell, habit);
-  const [avant, apres] = [album, suivant].map(
-    (a) => a.spreads[at].slots[cell].habit?.contour === "rond",
-  );
-  if (avant === apres) return suivant;
-  const [lieu, cadre] = [
-    lieuxDe(suivant.spreads[at], g)[cell],
-    spread.slots[cell].cadre ?? null,
-  ];
-  if (apres) {
-    const { w, h } = fenetre(cadre, lieu);
-    return Math.abs(w - h) < 0.1
-      ? suivant
-      : setSlotCadre(suivant, at, cell, carreDe(cadre, lieu));
+  const neuf = suivant.spreads[at].slots[cell];
+  const rond = neuf.habit?.contour === "rond";
+  if (rond === (slot.habit?.contour === "rond")) return suivant;
+  if (!rond) {
+    const avant = avantLeRond.get(cleDuRond(slot));
+    return avant === undefined ? suivant : setSlotCadre(suivant, at, cell, avant);
   }
-  const ancien = lieuxDe(spread, g)[cell];
-  return cadre && estLeCarre(fenetre(cadre, ancien), fenetre(carreDe(null, ancien), ancien))
-    ? setSlotCadre(suivant, at, cell, null)
-    : suivant;
+  const lieu = lieuxDe(suivant.spreads[at], g)[cell];
+  if (!lieu) return suivant;
+  const carre = setSlotCadre(suivant, at, cell, carreDe(slot.cadre, lieu, g));
+  const pose = carre.spreads[at].slots[cell];
+  if (String(pose.cadre) === String(slot.cadre)) avantLeRond.delete(cleDuRond(pose));
+  else avantLeRond.set(cleDuRond(pose), slot.cadre ?? null);
+  return carre;
 }
-
-/** Le carré qu'un rond a pris, à ce qu'un bord ou une inclinaison réglés après
- *  lui ont pu lui ôter près. */
-const estLeCarre = (f: Rect, neuf: Rect) =>
-  Math.abs(f.w - f.h) < 0.1 &&
-  Math.abs(f.w / neuf.w - 1) < 0.2 &&
-  Math.hypot(f.x + f.w / 2 - neuf.x - neuf.w / 2, f.y + f.h / 2 - neuf.y - neuf.h / 2) < 2;
 
 /**
  * Set one photo's adjustment, by source: the step ⌘Z undoes, one per slider

@@ -57,7 +57,8 @@ propre centre. Il suit les règles du cadre ci-dessous. La couverture l'ignore.
 
 À l'écran, `HabitBloc.tsx` le règle depuis le panneau de la photo : un réglage garde les deux autres
 (`habillerPhoto`), une glissière montre un brouillon (`brouillonCadre.ts`) et n'écrit qu'au relâchement. Le rond
-prend un carré au milieu de la photo et le rend en partant, sauf si la photo a été déplacée ou redimensionnée.
+prend un carré au milieu de la photo (dans les marges si la coupe l'entamait) et rend la place d'avant en partant,
+sauf si la photo a été déplacée ou redimensionnée. L'app s'en souvient le temps de la séance, pas dans le fichier.
 
 **Le contour** (`contour.rs`, `contour.ts`, table commune `tests/contours.json`) s'écrit par son nom : `arche`,
 `arche:bas`, `rond` (ovale si la fenêtre n'est pas carrée), `pilule`, `coin:hg`, `coin:hd`, `coin:bg`, `coin:bd`.
