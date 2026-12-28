@@ -7,7 +7,6 @@ couverture.fond = "#c2255c"
 pages.fonds = ["#fde8ef", "#e6f0fb", "#fff6d5"]
 pages.regle = "alterne"
 legendes = "date"
-densite = "equilibree"
 # Le carnet marqué (C-s2) : la fête se colle de travers, à 5°, un bord blanc de 6 mm.
 carnet = "k5w6"
 ornements = ["fleuron-trophee", "separateur-boucles", "filet-fleurettes", "fleuron-grappe", "separateur-spirales"]

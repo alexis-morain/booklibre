@@ -7,7 +7,6 @@ import {
   issueDeReprise,
   motifEnClair,
   nomCourt,
-  noteDuTheme,
   phraseArrivage,
   relireChoix,
   retenirAnnulation,
@@ -54,11 +53,9 @@ describe("les écrans de l'iPhone", () => {
     expect(faitsDeComposition(LIGNES)).toEqual({ chapitres: 3, tri: true });
   });
 
-  it("gardent le nom d'un format ou d'un thème inconnu sans mentir", () => {
+  it("gardent le nom d'un format inconnu sans mentir", () => {
     expect(nomCourt("carre-21")).toBe("Carré 21");
     expect(nomCourt("autre")).toBe("autre");
-    expect(noteDuTheme("autre")).toBeNull();
-    expect(noteDuTheme(null)).not.toBeNull();
   });
 });
 

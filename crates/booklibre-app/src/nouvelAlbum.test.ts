@@ -4,6 +4,9 @@ import {
   couvertureProposee,
   estimerLivre,
   formatsOfferts,
+  longueursOffertes,
+  pagesSaisies,
+  planchesConseillees,
 } from "./nouvelAlbum";
 
 describe("les formats offerts", () => {
@@ -26,20 +29,19 @@ describe("les formats offerts", () => {
 });
 
 describe("l'estimation du livre", () => {
-  it("vise la densité du Composer sur les planches demandées", () => {
-    // 48 × 3,2 = 153 photos, que 572 photos remplissent.
+  it("annonce ce que le Composer pose, pas ce qu'il vise", () => {
     expect(estimerLivre({ photos: 572, petit: false, planches: 48, parPlanche: 3.2 })).toEqual({
-      photos: 150,
+      photos: 80,
       planches: 48,
       pages: 96,
     });
   });
 
-  it("ne promet jamais plus de photos que le dossier n'en a", () => {
+  it("s'arrête aux planches que le dossier remplit", () => {
     const e = estimerLivre({ photos: 100, petit: false, planches: 48, parPlanche: 3.2 });
-    expect(e.photos).toBe(100);
     expect(e.planches).toBe(32);
     expect(e.pages).toBe(64);
+    expect(e.photos).toBe(50);
   });
 
   it("prend tout un petit dossier, quelles que soient les planches demandées", () => {
@@ -56,6 +58,35 @@ describe("l'estimation du livre", () => {
       planches: 0,
       pages: 0,
     });
+  });
+});
+
+describe("les longueurs offertes", () => {
+  const de = (photos: number) => longueursOffertes(photos, 3.2).map((l) => [l.role, l.planches]);
+
+  it("sont trois pour un gros dossier, la conseillée au milieu", () => {
+    expect(de(500)).toEqual([["courte", 24], ["conseillee", 48], ["longue", 72]]);
+  });
+
+  it("perdent la longue, puis la courte, quand les photos ne suivent pas", () => {
+    expect(de(160)).toEqual([["courte", 24], ["conseillee", 48]]);
+    expect(de(45)).toEqual([["conseillee", 15]]);
+  });
+
+  it("gardent la conseillée quand le dossier n'a pas de compte", () => {
+    expect(planchesConseillees(Infinity, 3.2)).toBe(48);
+    expect(de(Infinity)).toHaveLength(3);
+  });
+});
+
+describe("le nombre de pages tapé", () => {
+  it("devient des planches, une page impaire comptant la planche entière", () => {
+    expect(pagesSaisies("96")).toBe(48);
+    expect(pagesSaisies("97")).toBe(49);
+  });
+
+  it("n'est rien tant que le moteur le refuserait", () => {
+    for (const x of ["", "9", "15", "401", "24.5", "abc"]) expect(pagesSaisies(x), x).toBeNull();
   });
 });
 

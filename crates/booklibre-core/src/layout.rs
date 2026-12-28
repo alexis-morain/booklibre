@@ -152,11 +152,10 @@ impl Densite {
         [Densite::Aeree, Densite::Equilibree, Densite::Dense]
     }
 
-    /// The paces the creation screen offers. A pace only reaches this list
-    /// once it passes the linter on the three reference sets: see
-    /// [`Densite::Dense`] for the one that does not.
+    /// The one pace the app composes at. The others stay in the type to read
+    /// the albums already composed at them, and for the CLI's `--densite`.
     pub fn offertes() -> &'static [Densite] {
-        &[Densite::Aeree, Densite::Equilibree]
+        &[Densite::Equilibree]
     }
 
     /// Whether this is the pace an album gets when nobody chose. Keeps the

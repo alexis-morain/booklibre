@@ -38,10 +38,9 @@ et marque `edited`. Les badges de case sont l'alerte de qualité (voir plus bas)
 **L'écran Nouvel album n'offre que ce qui s'imprime, et ne laisse aucune colonne vide**
 (C1-C2). Huit formats, ceux de `printer::formats_imprimables` (les
 `formats` de Peecho, commande `formats_imprimables`) : carré 21 et 29, A4, Lettre et A5 dans les deux sens ; carré 30, 20 × 25, 28 × 21 et la taille libre restent à la
-CLI. Plus de rythme : `equilibree` part toujours, C3 rouvre le choix dans Recomposer. À
+CLI. À
 droite, dès qu'un dossier est choisi : une couverture proposée (`nouvelAlbum.ts::couvertureProposee`,
-dite « aperçu », pas celle du Composer), la **visionneuse de format** et trois lignes
-(`estimerLivre`, la règle du Composer, « environ »). Tout vient du **survol**
+dite « aperçu », pas celle du Composer), la **visionneuse de format** et le compte des photos. Tout vient du **survol**
 (`core::survol`, commande `survol_dossier`, CLI cachée `--survol`) : le compte de `scan`
 et huit **miniatures** lues dans l'en-tête des fichiers, jamais un original, budget
 200 ms — 4 ms sur corse, 70 sur mauritanie, mesuré le 18/10. `VisionneuseFormat.tsx`
@@ -49,6 +48,22 @@ ne sait rien de l'écran qui l'appelle : une échelle commune à tous les format
 (`visionneuse.ts::BOITE_MM`, une constante, jamais calculée sur la liste offerte), les
 cases du moteur (`slotsFor`), une main de 19 cm, la cote ouverte, des aplats sans
 vignette, la taille animée en 250 ms.
+
+**La création tient en trois étapes, et chacune a déjà sa réponse** (`Creation.tsx` ; l'iPhone a
+les mêmes dans `IphoneView.tsx`). 1 : dossier, titre, taille. 2 : le thème, seul sur sa page
+(`ThemeChoix` avec les couleurs de chacun, `ApercuThemeGrand` et sa description), « Sans thème »
+par défaut. 3 : les pages et le prix (`LongueurPrix.tsx`). Une composition arrêtée ou en panne
+ramène à l'étape 3 avec ses choix (`depart`). **Un seul rythme**, `equilibree` : ni la création, ni
+les thèmes, ni Recomposer, ni le MCP n'en proposent d'autre ; un album `aeree` ou `dense` se lit
+toujours, et le recomposer depuis l'app le ramène à `equilibree`.
+**La longueur** (`nouvelAlbum.ts`) : conseillée (48 planches au plus, moins si le dossier est
+court), courte, longue, ou un nombre exact ; moins de 25 photos, tout entre et rien ne se choisit.
+Le compte de photos annoncé est de 1,6 par planche, pas 3,2 : le tri écarte les photos trop proches
+et laisse des planches à une photo. **Le prix** vient du relais (`guichet.ts` : 400 ms d'attente,
+une heure de mémoire), jamais d'un calcul de l'app ; il part un format, une reliure, un nombre de
+pages et un pays, ni photo ni titre. Il est dit « estimé » : l'album composé peut avoir quelques
+pages de plus, et la page de paiement fait foi. Sans relais compilé, l'étape ne parle pas de prix ;
+sans réponse, elle le dit et « Composer » reste ouvert.
 
 **Le sélecteur de gabarits montre des dispositions** (`gabarit.ts`) : verso, bande de
 légende et forme de cellule repliés, une entrée par disposition, groupées par nombre
@@ -66,8 +81,7 @@ redit une forme du moteur. G et ⇧G lisent la même liste.
 **Recomposer ouvre un panneau, et c'est là que le format se change** (C3,
 `RecomposerView.tsx`, `recomposer.ts`). Les huit formats de Nouvel album (le format
 d'un album en 28 × 21 ou en taille libre s'y ajoute, coché, « non imprimable par
-Booklibre »), la `VisionneuseFormat` garnie des vignettes de l'album, la case « Moins de
-photos, plus grandes » (`aeree`), la phrase chiffrée des planches gardées, et le bouton.
+Booklibre »), la `VisionneuseFormat` garnie des vignettes de l'album, la phrase chiffrée des planches gardées, et le bouton.
 Le panneau n'envoie **que ce qui a changé** (`choixDeRecomposition`) : rien de changé,
 `recompose_album` reçoit `format: null, densite: null` et rend l'`album.json` d'avant au
 bit près — c'est le test `sans_parametres_le_meme_album_json_qu_avant`, qui recopie

@@ -851,11 +851,9 @@ fn check_faces(
             remede: if let Some(page) = decochable {
                 format!("décochez la page {page} dans l'écran Envoi : elle vaut deux pages, et sans elle le compte tombe juste")
             } else if pages_fichier < profil.pages_min {
-                // Sous le plancher, retirer n'a aucun sens. Un rythme plus
-                // aéré pose moins de photos par planche, donc allonge le livre
-                // sans en ajouter une seule.
+                // Sous le plancher, retirer n'a aucun sens.
                 format!(
-                    "ajoutez des planches ou choisissez un rythme plus aéré : une planche vaut deux pages, il en faut au moins {planches_min}"
+                    "ajoutez des planches : une planche vaut deux pages, il en faut au moins {planches_min}"
                 )
             } else {
                 format!(
@@ -3397,8 +3395,7 @@ mod tests {
     }
 
     /// Sous le plancher, retirer n'a aucun sens : le remède ne propose que ce
-    /// qui allonge le livre, et le rythme en est une manière, parce qu'un
-    /// rythme plus aéré pose moins de photos par planche.
+    /// qui allonge le livre.
     #[test]
     fn sous_le_plancher_le_remede_allonge_le_livre() {
         let pr = crate::printer::relieur();
@@ -3413,12 +3410,7 @@ mod tests {
         .find(|d| d.regle == "pagination")
         .expect("22 pages, sous les 24 du relieur");
         assert!(d.bloquant);
-        assert!(
-            d.remede
-                .starts_with("ajoutez des planches ou choisissez un rythme plus aéré"),
-            "{}",
-            d.remede
-        );
+        assert!(d.remede.starts_with("ajoutez des planches"), "{}", d.remede);
         assert!(!d.remede.contains("retirez"), "{}", d.remede);
     }
 

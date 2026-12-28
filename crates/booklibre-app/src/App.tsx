@@ -36,7 +36,6 @@ import {
   listFormats,
   formatsImprimables,
   survolDossier,
-  Survol,
   chargeOrnements,
   chargeStickers,
   chargeThemes,
@@ -186,9 +185,8 @@ import { type LienApercu, avecApercuPartout } from "./apercu";
 import { langue, t, useLangue } from "./i18n";
 import { etatRacine, refusRevoir } from "./racine";
 import { jusquAuRendu } from "./mesure";
-import VisionneuseFormat from "./VisionneuseFormat";
-import { FormatCard } from "./FormatCard";
-import { couvertureProposee, estimerLivre, formatsOfferts } from "./nouvelAlbum";
+import { type ChoixCreation, Creation, type LectureDossier, LivreAVenir, PAR_PLANCHE } from "./Creation";
+import { formatsOfferts } from "./nouvelAlbum";
 import { RaccourcisView } from "./Raccourcis";
 import { BasculeView } from "./BasculeView";
 import { PoliceView } from "./PoliceView";
@@ -219,9 +217,8 @@ import { LegendesView } from "./LegendesView";
 import { VoyageImport } from "./VoyageImport";
 import { RapportVoyage, reglerChiffres, voyageOffert } from "./voyage";
 import { avecMentions, bilanMentions, cleDe, poserMentions, TableMentions } from "./mentions";
-import { carnetAVenir, changerDeTheme, densiteChange, themeDe, type Theme } from "./theme";
-import { ApercuThemeCreation } from "./ApercuTheme";
-import { BoutonTheme, nomDuTheme, ThemeChoix } from "./ThemeChoix";
+import { carnetAVenir, changerDeTheme, themeDe, type Theme } from "./theme";
+import { BoutonTheme, nomDuTheme } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
 import { ExportIphone } from "./ExportIphone";
 import { CommanderIphone } from "./CommanderIphone";
@@ -1306,7 +1303,6 @@ export default function App() {
     dir: string,
     format: string,
     spreads: number,
-    densite: string,
     title: string | null,
     legendes: boolean = false,
     theme: string | null = null,
@@ -1334,7 +1330,7 @@ export default function App() {
       const reglage: Legendes | null = legendes
         ? { contenu: "date_lieu", date: "jour", langue: langue() }
         : null;
-      const result = await buildAlbum(dir, format, spreads, densite, title, reglage, theme);
+      const result = await buildAlbum(dir, format, spreads, title, reglage, theme);
       adopt(result.opened);
       setCuration(await fetchCuration().catch(() => []));
       setBilan(result.bilan);
@@ -1576,9 +1572,6 @@ export default function App() {
         let phrase = nouveau
           ? t("theme.pose", { nom: nomDuTheme(nouveau) })
           : t("theme.retire");
-        if (densiteChange(avant, final)) {
-          phrase += " " + t("theme.densite", { rythme: t(`theme.rythme.${final.densite ?? "equilibree"}`) });
-        }
         // Le carnet du thème vient à la composition : poser ne penche aucune photo.
         if (carnetAVenir(avant, nouveau)) phrase += " " + t("theme.carnet.status");
         setStatus(phrase);
@@ -3137,7 +3130,7 @@ export default function App() {
           onReprendre={(c) => void reprendreComposition(c)}
           erreur={error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
           onCreer={(c) =>
-            void createAlbum(c.dossier, c.format, 48, RYTHME_DE_CREATION, c.titre, false, c.theme)
+            void createAlbum(c.dossier, c.format, c.planches, c.titre, false, c.theme)
           }
           onAnnulerComposition={() => {
             repriseAnnulee.current = true;
@@ -4918,11 +4911,6 @@ function TriFoot({
   );
 }
 
-/** The pace every new album is composed at: the engine's default. The
- *  creation screen no longer asks (the difference did not show); Recomposer
- *  offers the other one. */
-const RYTHME_DE_CREATION = "equilibree";
-
 function Empty({
   onOpen,
   onCreate,
@@ -4940,7 +4928,6 @@ function Empty({
     dir: string,
     format: string,
     spreads: number,
-    densite: string,
     title: string | null,
     legendes: boolean,
     theme: string | null,
@@ -4957,17 +4944,13 @@ function Empty({
 }) {
   const [tousFormats, setTousFormats] = useState<FormatPreset[]>([]);
   const [imprimables, setImprimables] = useState<string[] | null>(null);
-  const [parPlanche, setParPlanche] = useState<number | null>(null);
+  const [parPlanche, setParPlanche] = useState(PAR_PLANCHE);
   const [dir, setDir] = useState<string | null>(null);
   const [title, setTitle] = useState("");
-  // Décochée par défaut (1.2-b) : rien n'est écrit sous les photos sans
-  // qu'on l'ait demandé.
-  const [legendes, setLegendes] = useState(false);
-  // « Sans thème » d'abord (T-s2) : un thème est un choix, jamais un défaut.
-  const [theme, setTheme] = useState<string | null>(null);
-  const themesDispo = useThemes();
   const [format, setFormat] = useState("carre-21");
-  const [spreads, setSpreads] = useState(48);
+  // Une composition arrêtée ou en panne revient à la dernière étape, avec ses
+  // choix : l'écran de création est démonté pendant qu'elle court.
+  const [dernier, setDernier] = useState<ChoixCreation | null>(null);
 
   // The formats Booklibre can have printed, and their geometry dumps loaded
   // ahead: the preview draws the engine's own cells, and switching format
@@ -4979,8 +4962,7 @@ function Empty({
     }, () => {});
     formatsImprimables().then(setImprimables, () => {});
     listDensities().then((d) => {
-      const r = d.find((x) => x.id === RYTHME_DE_CREATION);
-      if (r) setParPlanche(r.photos_par_planche);
+      if (d[0]) setParPlanche(d[0].photos_par_planche);
     }, () => {});
   }, []);
   const formats = formatsOfferts(tousFormats, imprimables);
@@ -4988,7 +4970,7 @@ function Empty({
   // The folder's survol, before any composition: its photo count and a
   // handful of miniatures the files embed (`survol.rs`). `"echec"` keeps the
   // column drawn, in flat tints, without claiming the folder is empty.
-  const [survol, setSurvol] = useState<Survol | "echec" | null>(null);
+  const [survol, setSurvol] = useState<LectureDossier>(null);
   useEffect(() => {
     setSurvol(null);
     if (!dir) return;
@@ -5002,7 +4984,6 @@ function Empty({
     };
   }, [dir]);
 
-  const lu = survol !== null && survol !== "echec" ? survol : null;
   const folderName = dir?.split("/").pop() ?? "";
   const chosen = formats.find((f) => f.name === format);
   const titreVu = title.trim() || folderName;
@@ -5010,6 +4991,7 @@ function Empty({
   const pick = async () => {
     const picked = await pickPhotosFolder();
     if (!picked) return;
+    setDernier(null);
     setDir(picked);
     setTitle(picked.split("/").pop() ?? "");
   };
@@ -5040,7 +5022,7 @@ function Empty({
   const voyageImporte = (r: RapportVoyage) => {
     setVoyageOuvert(false);
     onVoyageImporte(r);
-    onCreate(r.dossier, "carre-21", 48, RYTHME_DE_CREATION, r.titre, false, null);
+    onCreate(r.dossier, "carre-21", 48, r.titre, false, null);
   };
 
   const ouvrirPhotos = async () => {
@@ -5089,6 +5071,7 @@ function Empty({
 
   const entrerDansLaCreation = (r: RapportImport) => {
     setPhotosOuvert(false);
+    setDernier(null);
     setDir(r.dossier);
     setTitle(r.album);
   };
@@ -5248,120 +5231,33 @@ function Empty({
           </div>
         )}
 
-        {(dir || building) && (
+        {dir && !building && (
+          <Creation
+            key={dir}
+            dir={dir}
+            titre={title}
+            onTitre={setTitle}
+            nomDossier={folderName}
+            formats={formats}
+            format={format}
+            onFormat={setFormat}
+            survol={survol}
+            parPlanche={parPlanche}
+            onChangerDossier={() => void pick()}
+            depart={dernier}
+            onAnnuler={() => {
+              setDernier(null);
+              setDir(null);
+            }}
+            onComposer={(c) => {
+              setDernier(c);
+              onCreate(dir, c.format, c.planches, title.trim() || null, c.legendes, c.theme);
+            }}
+          />
+        )}
+
+        {building && (
           <div className="setup-layout">
-            {dir && !building && (
-              <form
-                className="setup"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  onCreate(
-                    dir,
-                    format,
-                    spreads,
-                    RYTHME_DE_CREATION,
-                    title.trim() || null,
-                    legendes,
-                    theme && themeDe(theme) ? theme : null,
-                  );
-                }}
-              >
-                <h1 className="setup-heading">{t("setup.nouvel")}</h1>
-                <p className="setup-folder">
-                  <code>{dir}</code>
-                  <button type="button" className="link" onClick={() => void pick()}>
-                    {t("setup.changer.dossier")}
-                  </button>
-                </p>
-
-                <div className="setup-duo">
-                  <label className="setup-field">
-                    <span className="setup-label">{t("setup.titre")}</span>
-                    <input
-                      className="setup-input"
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder={folderName}
-                      autoFocus
-                    />
-                  </label>
-                  <label className="setup-field">
-                    <span className="setup-label">{t("setup.planches")}</span>
-                    <span className="setup-spreads">
-                      <input
-                        className="setup-input narrow"
-                        type="number"
-                        min={8}
-                        max={200}
-                        value={spreads}
-                        onChange={(e) => setSpreads(Number(e.target.value) || 48)}
-                      />
-                      <span className="setup-hint">
-                        {t("setup.pages", { n: spreads * 2 })}
-                      </span>
-                    </span>
-                  </label>
-                </div>
-
-                <div className="setup-field">
-                  <span className="setup-label">{t("setup.format")}</span>
-                  <div className="format-cards">
-                    {formats.map((f) => (
-                      <FormatCard
-                        key={f.name}
-                        f={f}
-                        active={f.name === format}
-                        onPick={() => setFormat(f.name)}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {themesDispo.length > 0 && (
-                  <fieldset className="setup-field setup-theme">
-                    <legend className="setup-label">{t("setup.theme")}</legend>
-                    <p className="setup-hint">{t("setup.theme.note")}</p>
-                    <ThemeChoix
-                      nom="theme-creation"
-                      themes={themesDispo}
-                      choisi={theme}
-                      onChoisir={setTheme}
-                      apercu={(th) => (
-                        <ApercuThemeCreation
-                          theme={th}
-                          photos={(lu?.miniatures ?? []).map((m) => ({ url: m.url, ratio: m.w / m.h }))}
-                          titre={titreVu || t("compo.album.defaut")}
-                          ratio={chosen ? chosen.w / chosen.h : 1}
-                        />
-                      )}
-                    />
-                  </fieldset>
-                )}
-
-                <label className="setup-case">
-                  <input
-                    type="checkbox"
-                    checked={legendes}
-                    onChange={(e) => setLegendes(e.target.checked)}
-                  />
-                  <span>
-                    <span className="setup-case-nom">{t("setup.legendes")}</span>
-                    <span className="setup-case-note">{t("setup.legendes.note")}</span>
-                  </span>
-                </label>
-
-                <p className="setup-actions">
-                  <button className="cta" type="submit">
-                    {t("setup.composer")}
-                  </button>
-                  <button type="button" className="link" onClick={() => setDir(null)}>
-                    {t("setup.annuler")}
-                  </button>
-                </p>
-              </form>
-            )}
-
-            {building && (
               <div className="setup">
                 <h1 className="setup-heading">
                   {busyTitle
@@ -5375,113 +5271,14 @@ function Empty({
                   {busyTitle ? t("compo.hint.recomp") : t("compo.hint.compo")}
                 </p>
               </div>
-            )}
 
-            {dir && chosen && (
-              <LivreAVenir
-                format={chosen}
-                titre={titreVu}
-                survol={survol}
-                planches={spreads}
-                parPlanche={parPlanche}
-              />
-            )}
+            {dir && chosen && <LivreAVenir format={chosen} titre={titreVu} survol={survol} />}
           </div>
         )}
 
         {error && <FaultBlock fault={error} onDismiss={onDismissError} />}
       </div>
     </div>
-  );
-}
-
-/**
- * The right column of the creation screen, drawn as soon as a folder is
- * chosen: a small cover (the photo we would propose, the title as it is
- * typed), the format viewer filled with the folder's own miniatures, and
- * three lines saying what the book will hold. Every number is an estimate
- * of what the Composer does, and says so.
- */
-function LivreAVenir({
-  format,
-  titre,
-  survol,
-  planches,
-  parPlanche,
-}: {
-  format: FormatPreset;
-  titre: string;
-  survol: Survol | "echec" | null;
-  planches: number;
-  parPlanche: number | null;
-}) {
-  const lu = survol !== null && survol !== "echec" ? survol : null;
-  const miniatures = lu?.miniatures ?? [];
-  const couverture = couvertureProposee(miniatures);
-  const interieur = miniatures
-    .filter((v) => v !== couverture)
-    .map((v) => ({ url: v.url, ratio: v.w / v.h }));
-  const estimation =
-    lu && parPlanche !== null
-      ? estimerLivre({ photos: lu.photos, petit: lu.petit, planches, parPlanche })
-      : null;
-  return (
-    <aside className="setup-livre" aria-label={t("setup.livre.nom")}>
-      <CouvertureProposee format={format} url={couverture?.url ?? null} titre={titre} />
-      <VisionneuseFormat format={format} vignettes={interieur} titre={titre} />
-      <ul className="setup-chiffres" role="status">
-        {survol === null && <li>{t("setup.dossier.lecture")}</li>}
-        {lu && lu.photos === 0 && <li>{t("setup.dossier.vide")}</li>}
-        {lu && lu.photos > 0 && (
-          <>
-            <li>
-              {t(lu.photos === 1 ? "setup.dossier.photo" : "setup.dossier.photos", {
-                n: lu.photos,
-              })}
-            </li>
-            {estimation && (
-              <>
-                <li>{t("setup.livre.photos", { n: estimation.photos })}</li>
-                <li>
-                  {t("setup.livre.planches", {
-                    planches: estimation.planches,
-                    pages: estimation.pages,
-                  })}
-                </li>
-              </>
-            )}
-          </>
-        )}
-      </ul>
-    </aside>
-  );
-}
-
-/** The front cover, small, at the format's proportions: the proposed photo
- *  over the title. The screen says « aperçu »: the Composer picks its own. */
-function CouvertureProposee({
-  format,
-  url,
-  titre,
-}: {
-  format: FormatPreset;
-  url: string | null;
-  titre: string;
-}) {
-  const h = 150;
-  const w = (format.w / format.h) * h;
-  return (
-    <figure className="setup-couverture">
-      <div className="setup-couverture-plat" style={{ width: w, height: h }}>
-        {url ? (
-          <img className="setup-couverture-photo" src={url} alt="" />
-        ) : (
-          <span className="setup-couverture-photo aplat" />
-        )}
-        <span className="setup-couverture-titre">{titre || t("compo.album.defaut")}</span>
-      </div>
-      <figcaption className="setup-hint">{t("setup.couverture.apercu")}</figcaption>
-    </figure>
   );
 }
 

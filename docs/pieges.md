@@ -7,7 +7,7 @@ Extrait du CLAUDE.md le 2026-12-24. Chemins relatifs à la racine du projet.
 **Ce que le moteur rédige reste en français, et l'app l'écrit en anglais depuis des
 codes** (`moteur.ts`) : les défauts du prévol portent `phrase` (codes et valeurs déjà
 formatées, table `prevol::PHRASES`), un format, un rythme et une proposition leur
-identifiant (`VarianteResume.densite` pour « autre-rythme »), et les textes fixes —
+identifiant, et les textes fixes —
 notes du rapport, réserves des profils — se reconnaissent à leur français exact.
 L'écran français affiche le français du moteur tel quel, aucune copie dans l'app. La
 liste est `moteur.codes.json`, tenue fraîche par `codes.rs` (régénérer :

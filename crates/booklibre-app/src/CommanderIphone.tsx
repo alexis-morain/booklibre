@@ -18,14 +18,12 @@ import {
   preparerIphone,
   preparerIphoneReprendre,
   type PrevolReport,
-  relaisPrix,
   verifierDos,
 } from "./bridge";
 import {
   avancer,
   type CommandeVue,
   type Finition,
-  guichetDesPrix,
   livresDuFormat,
   livresPour,
   type LivreOuvert,
@@ -57,15 +55,9 @@ import {
 import { DefautsIphone, type ExportIphoneProps, Fait, useRetrait } from "./ExportIphone";
 import { estAnnule, phraseSurIphone } from "./export-iphone";
 import { EtatGestes, type Gestes, QuestionGestes, useGestes, useVentes } from "./GestesCommande";
+import { guichet } from "./guichet";
 import { t, useLangue } from "./i18n";
 import { Ecran, formatDe, Jauge, Retour, Titre } from "./IphoneView";
-
-
-/** Hors du composant : refermer l'écran n'oublie pas les prix. */
-const guichet = guichetDesPrix((cle) => {
-  const [format, finition, pages, pays] = cle.split("|");
-  return relaisPrix(format, finition as Finition, Number(pages), pays);
-});
 
 export interface PrixVu {
   prix: Prix | null;

@@ -260,11 +260,11 @@ fn un_theme_demande_le_carnet_par_un_style_de_la_famille() {
     assert!(!serde_json::to_string(&clair()).unwrap().contains("carnet"));
 }
 
-/// C-s2, D7 : Vacances au moins, et chaque autre thème pour une raison. Les
-/// deux thèmes `aeree` (Mariage, Naissance) gardent leur calme : une ou deux
-/// photos par double page, pas de carnet que personne n'a pris.
+/// C-s2, D7 : Vacances au moins, et chaque autre thème pour une raison. Mariage
+/// et Naissance gardent leur calme : des photos droites. Aucun thème ne touche au
+/// rythme : l'app n'en compose qu'un.
 #[test]
-fn les_themes_qui_demandent_le_carnet_sont_ceux_du_rythme_equilibre() {
+fn les_themes_demandent_le_carnet_sauf_les_deux_calmes() {
     let demandes: Vec<(&str, Option<&str>)> = themes()
         .iter()
         .map(|t| (t.id.as_str(), t.carnet.as_deref()))
@@ -274,13 +274,12 @@ fn les_themes_qui_demandent_le_carnet_sont_ceux_du_rythme_equilibre() {
         match id {
             &"mariage" | &"naissance" => {
                 assert_eq!(*k, None, "{id} garde son calme");
-                assert_eq!(t.densite, Some(Densite::Aeree));
             }
             _ => {
                 assert!(k.is_some(), "{id} demande le carnet : {demandes:?}");
-                assert_eq!(t.densite, Some(Densite::Equilibree));
             }
         }
+        assert_eq!(t.densite, None, "{id} ne change pas le rythme");
     }
     assert_eq!(par_id("vacances").unwrap().carnet.as_deref(), Some("k5w6"));
 }
@@ -997,12 +996,6 @@ fn les_cinq_themes_de_depart_sont_livres_et_contrastes() {
             Some(Regle::Alterne) => assert!(t.pages_fonds.len() > 1, "{}", t.id),
             _ => {}
         }
-        // « dense » n'est pas offerte.
-        assert!(
-            t.densite.map_or(true, |d| Densite::offertes().contains(&d)),
-            "{}",
-            t.id
-        );
     }
 }
 

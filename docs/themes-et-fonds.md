@@ -78,7 +78,7 @@ Même TOML lu à la main que `pack.toml`, avec les listes `["a", "b"]` en plus. 
 fichier, `[a-z0-9-]+`. Champs, tous facultatifs sauf `nom.fr` et `nom.en` : `police.texte` et
 `police.titres` (un **nom de famille**, jamais un fichier), `couverture.fond`, `pages.fonds`
 (1 à 6 `#rrggbb` minuscules) avec `pages.regle` (`uni`, `alterne`, `aucun`), `legendes`
-(`date`, `lieu`, `date-lieu`, `rien`), `densite`, `ornements` (validés contre le pack) et
+(`date`, `lieu`, `date-lieu`, `rien`), `densite` (lu, mais aucun thème ne le pose : l'app n'a qu'un rythme), `ornements` (validés contre le pack) et
 `stickers` (en forme au chargement ; qu'ils existent dans le pack exposé, un test le tient). **Marges et style de légende n'y sont pas** : l'album n'a
 pas de champ pour eux. Les cinq thèmes réels sont dans le dossier (T-s3, section suivante) ; les tests portent
 en plus deux thèmes d'essai et douze fichiers mal formés.
@@ -131,8 +131,8 @@ des polices par une commande Tauri sont faits.
 **Cinq thèmes, six faces dans le binaire.** `assets/themes/{mariage,anniversaire,vacances,naissance,famille}.toml`
 (inscrits dans `FICHIERS` ; leur champ `stickers` est rempli par S-s3, voir « Le pack de stickers »). Palette de pages **très pâle**
 (luminance > 0,8, 4,5:1 contre `pdf::TEXT_INK`) et titre de couverture lisible
-(`encre_lisible`) : un test par thème. **Vacances reste en `equilibree`** : `dense` n'est pas
-offerte (`Densite::offertes`), le `.toml` le dit en commentaire.
+(`encre_lisible`) : un test par thème. **Aucun ne pose de rythme**
+(`Densite::offertes` n'en a qu'un), un test le tient.
 
 **`theme::FACES_EMBARQUEES`** : six instances statiques OFL 1.1 (`assets/polices-themes/`, licences et
 `LISEZMOI.md` à côté, `scripts/instancier-polices.py` pour les retirer à l'identique), `include_bytes!`,
@@ -158,8 +158,8 @@ nomme le `.toml` non inscrit et compare les fichiers en valeurs (CRLF de Windows
 
 **Un choix, deux endroits, un pas d'annulation.** `ThemeChoix.tsx` est un groupe de radios natifs
 (« Sans thème » d'abord, puis les cinq thèmes de `themes()`, noms FR/EN) : flèches, état et nom
-accessible viennent du navigateur. La création le pose avant « Dates et lieux » (`theme: null` par
-défaut) ; le panneau **« Thème et police »** (`PoliceView`, intitulé `bar.format`) en tête, section « Thème » — **sur tout album, ancien ou neuf** (voir « Les retours d'Alexis, première passe »).
+accessible viennent du navigateur. La création lui donne sa page (étape 2, `theme: null` par
+défaut ; « Dates et lieux » ne s'y demande que si le thème n'écrit rien sous les photos) ; le panneau **« Thème et police »** (`PoliceView`, intitulé `bar.format`) en tête, section « Thème » — **sur tout album, ancien ou neuf** (voir « Les retours d'Alexis, première passe »).
 `App::changerLeTheme` → `theme.ts::changerDeTheme(album, ancien, nouveau, langue)` (pure, testée :
 égale `retirerTheme` puis `appliquerTheme`, aller-retour A → B → A exact, valeurs de la main gardées,
 un `apply` donc un ⌘Z). Les mots sous les photos sont lus (`mentionsPhotos`) **avant** l'`apply`, pour
@@ -177,8 +177,8 @@ l'app Tauri) ; `themeWeb.ts` en fait les `Faces` (fichiers `police-<nom>.ttf`, `
 **Aperçu sur les vraies photos** : `ApercuTheme` dessine le candidat (le `changerDeTheme` du choix) avec
 `sceneOf` + `SceneCanvas` (la planche, dans la face des titres et du texte du thème) et une
 **vignette DOM** de couverture (la couverture n'a pas de scène). À la création, sans album,
-`ApercuThemeCreation` prend les miniatures du dossier (celles de `survol`) : couverture et deux cases sur
-le fond du thème ; la planche composée se voit dès la composition, dans le panneau.
+`ApercuThemeGrand` prend les miniatures du dossier (celles de `survol`) : couverture et deux planches
+d'exemple, avec les fonds, les polices, les photos penchées et les mots du thème ; la planche composée se voit dès la composition, dans le panneau.
 **La face des titres à l'écran** : `album.police_titres` entre dans `fichiersObjet` d'`App` (un fichier
 `objet-*` chargé comme celle d'un bloc), `sceneOf(spread, g, mesure, familleTitres)` mesure la légende
 de chapitre dedans et la nomme (`role.famille`), les deux rendus la posent, `CoverView` aussi (titre
@@ -191,7 +191,7 @@ l'encre de la légende de chapitre, rien d'autre ne bouge) : `scene.rs` et `scen
 `theme::reposer_fonds` (pure, mêmes règles `uni`/`alterne`/`aucun` qu'`appliquer_theme`, planches
 `pinned()` exceptées) quand `opts.theme` nomme un thème de ce build, et le fond de couverture d'une
 couverture fabriquée là ; un nom inconnu ne fait rien, le rendu ne lit toujours jamais `album.theme`.
-La création passe par `theme::pour_la_creation` (densité, légendes dans la langue de l'interface, `rien`
+La création passe par `theme::pour_la_creation` (légendes dans la langue de l'interface, `rien`
 = plus de réglage et pas de défaut de voyage) puis `BuildOptions` : tout est posé **avant** la
 première composition.
 **⌘Z d'un changement de thème, sans PDF faux** (deux couches, la grammaire de `police.fichier` n'a pas

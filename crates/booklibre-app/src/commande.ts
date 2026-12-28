@@ -183,12 +183,17 @@ export function guichetDesPrix(demander: (cle: string) => Promise<Prix>) {
           (p) => vivant && recu(p),
           (e) => vivant && refus(e),
         );
-      const connu = gardes.get(cle);
-      if (connu && Date.now() < connu.fin) {
+      const valable = () => {
+        const g = gardes.get(cle);
+        return g && Date.now() < g.fin ? g : null;
+      };
+      const connu = valable();
+      if (connu) {
         lire(connu);
         return () => void (vivant = false);
       }
-      const minuterie = setTimeout(() => lire(garder(cle)), PRIX_DELAI_MS);
+      // Relu à l'échéance : un autre endroit de l'écran a pu le demander.
+      const minuterie = setTimeout(() => lire(valable() ?? garder(cle)), PRIX_DELAI_MS);
       return () => {
         vivant = false;
         clearTimeout(minuterie);

@@ -579,7 +579,7 @@ mod tests {
     }
 
     /// **T-s2, la création** : le thème est posé *avant* la première composition,
-    /// comme l'app le fait (`build_album_from_folder`) : son rythme et ses mots
+    /// comme l'app le fait (`build_album_from_folder`) : ses mots
     /// sous les photos comptent dès le premier album, ses faces sont à côté
     /// d'`album.json`, la composition pose les fonds de page et celui de la
     /// couverture qu'elle fabrique.
@@ -610,7 +610,7 @@ mod tests {
         .expect("un album")
         .album;
 
-        assert_eq!(album.densite, Densite::Aeree, "le rythme du thème");
+        assert_eq!(album.densite, Densite::Equilibree, "un seul rythme");
         let l = album.legendes.expect("les mots du thème");
         assert_eq!(l.contenu, crate::model::Mention::Date);
         assert_eq!(l.langue, Langue::En, "la langue de l'interface");

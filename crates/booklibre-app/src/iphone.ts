@@ -19,6 +19,9 @@ const CLE_CHOIX = "iphone.choix";
 const CLE_ANNULE = "iphone.annule";
 type Stockage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** Les écrans de la création, dans l'ordre. */
+export type EcranCreation = "taille" | "theme" | "pages";
+
 /** Où en est la création : la copie court, le livre se choisit, il se compose ;
  *  ou un album déjà fait se recompose. */
 export type ChoixRetenu =
@@ -30,6 +33,11 @@ export type ChoixRetenu =
       echecs: EchecArrivage[];
       format: string;
       theme: string | null;
+      /** L'écran de la création, et la longueur choisie. Absents d'un choix
+       *  retenu par une version d'avant : le premier écran, la longueur
+       *  conseillée. */
+      ecran?: EcranCreation;
+      planches?: number | null;
     };
 
 /** iOS peut tuer la page d'une app en arrière-plan et la recharger : la
@@ -140,21 +148,6 @@ const FORMATS: Record<string, Cle> = {
 export function nomCourt(format: string): string {
   const cle = FORMATS[format];
   return cle ? t(cle) : format;
-}
-
-const NOTES: Record<string, Cle> = {
-  vacances: "iphone.theme.vacances",
-  famille: "iphone.theme.famille",
-  anniversaire: "iphone.theme.anniversaire",
-  naissance: "iphone.theme.naissance",
-  mariage: "iphone.theme.mariage",
-};
-
-/** Ce qu'un thème change, en une ligne ; rien pour un thème inconnu. */
-export function noteDuTheme(id: string | null): string | null {
-  if (id === null) return t("theme.aucun.note");
-  const cle = NOTES[id];
-  return cle ? t(cle) : null;
 }
 
 /** Le nom d'un format depuis la taille que l'album garde. */

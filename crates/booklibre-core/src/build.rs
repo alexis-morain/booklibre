@@ -1663,44 +1663,29 @@ pub fn build_album(photos_dir: &Path, out: &Path, opts: BuildOptions) -> Result<
     composer(releve, out, opts)
 }
 
-/// The two proposals shown beside the one the creation screen asked for.
-/// One question, three answers: a lighter book at the same length, and the
-/// same trip in fewer pages. Both use pace values the linter is green on
-/// (`Densite::offertes`), and neither touches a composer threshold.
+/// The proposal shown beside the one the creation screen asked for: the same
+/// trip in fewer pages, at the same pace, no composer threshold touched.
 pub fn variantes_offertes(densite: layout::Densite, spreads: usize) -> Vec<VarianteSpec> {
-    let autre = layout::Densite::offertes()
-        .iter()
-        .copied()
-        .find(|d| *d != densite)
-        .unwrap_or(densite);
-    vec![
-        VarianteSpec {
-            id: "autre-rythme".into(),
-            nom: autre.nom().to_string(),
-            about: autre.about().to_string(),
-            densite: autre,
-            spreads,
-        },
-        VarianteSpec {
-            id: "resserree".into(),
-            nom: "Plus court".into(),
-            // Says what it does and not what it flatters: a third fewer
-            // spreads means a third fewer photographs, and a cheaper book.
-            about: "Un tiers de planches en moins, donc moins de photos retenues. \
+    vec![VarianteSpec {
+        id: "resserree".into(),
+        nom: "Plus court".into(),
+        // Says what it does and not what it flatters: a third fewer
+        // spreads means a third fewer photographs, and a cheaper book.
+        about: "Un tiers de planches en moins, donc moins de photos retenues. \
                     Un livre qui se feuillette d'un trait, et qui coûte moins cher \
                     à imprimer."
-                .into(),
-            densite,
-            // A third shorter, floored so a small album cannot collapse under
-            // the eight spreads the composer works from.
-            spreads: (spreads * 2 / 3).max(8),
-        },
-    ]
+            .into(),
+        densite,
+        // A third shorter, floored so a small album cannot collapse under
+        // the eight spreads the composer works from.
+        spreads: (spreads * 2 / 3).max(8),
+    }]
 }
 
 /// Les identifiants des propositions que le composeur écrit, et les seuls
 /// noms que l'oubli a le droit de supprimer. `demandee` est celle qui devient
-/// l'album ; les deux autres sont les alternatives posées à côté.
+/// l'album, `resserree` l'alternative posée à côté ; `autre-rythme` n'est plus
+/// composée, et reste ici pour que ses fichiers d'avant s'effacent aussi.
 ///
 /// Un appelant qui passerait un identifiant hors de cette liste garde son
 /// fichier, et c'est le bon sens de l'erreur : une proposition périmée qui

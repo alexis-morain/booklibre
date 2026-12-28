@@ -1,4 +1,4 @@
-# Mariage : ivoire chaud, deux garaldes, un rythme calme.
+# Mariage : ivoire chaud, deux garaldes, des photos droites.
 nom.fr = "Mariage"
 nom.en = "Wedding"
 police.titres = "Cormorant Garamond"
@@ -7,6 +7,5 @@ couverture.fond = "#ece3d3"
 pages.fonds = ["#fbf8f1"]
 pages.regle = "uni"
 legendes = "date"
-densite = "aeree"
 ornements = ["filet-flare", "fleuron-lys", "filet-perle", "fleuron-rose", "filet-fuseaux", "fleuron-brin"]
 stickers = ["alliances", "coeurs-deux", "colombes", "gateau-de-mariage", "bouquet", "coupes", "cloches", "bague", "coeur-fleche", "couronne-de-fleurs", "rose", "noeud-papillon", "champagne", "colombe", "bougies-mariage", "petales", "enveloppe", "coeur", "etoiles-trois", "fleur", "branche", "noeud", "papillon", "confettis", "fanions", "bougie", "appareil-photo", "cadre", "voiture"]

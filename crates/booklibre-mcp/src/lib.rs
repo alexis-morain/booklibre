@@ -258,8 +258,6 @@ struct Composer {
     /// paysage-a4, portrait-lettre, paysage-lettre, portrait-a5, paysage-a5,
     /// paysage-28x21, portrait-20x25, or WIDTHxHEIGHT in millimetres.
     format: Option<String>,
-    /// Pace: aeree, equilibree (default), dense.
-    density: Option<String>,
     /// Target number of spreads (double pages). Default 48.
     spreads: Option<usize>,
     /// Album title. Default: the photo folder's name.
@@ -274,8 +272,6 @@ struct Recomposer {
     album: String,
     /// A new page format, or absent to keep the album's.
     format: Option<String>,
-    /// A new pace (aeree, equilibree, dense), or absent to keep the album's.
-    density: Option<String>,
     /// Language of the words the book prints: fr (default) or en.
     language: Option<String>,
     /// true: apply in memory only. Nothing is written and no history entry is
@@ -534,7 +530,6 @@ impl Booklibre {
                     photos: &p.photos,
                     out: p.out.as_deref(),
                     format: p.format.as_deref(),
-                    density: p.density.as_deref(),
                     spreads: p.spreads,
                     title: p.title.as_deref(),
                     language: p.language.as_deref(),
@@ -556,7 +551,6 @@ impl Booklibre {
                 r,
                 &p.album,
                 p.format.as_deref(),
-                p.density.as_deref(),
                 p.language.as_deref(),
                 p.dry_run.unwrap_or(false),
             )

@@ -53,8 +53,8 @@ describe("le groupe de choix du thème", () => {
   it("ne dit « Colophon » nulle part dans ses chaînes", () => {
     for (const l of ["fr", "en"] as const) {
       setLangue(l);
-      for (const cle of ["theme.titre", "theme.intro", "theme.aucun", "theme.aucun.note", "theme.pose", "theme.retire", "theme.densite", "erreur.theme", "setup.theme", "setup.theme.note"] as const) {
-        const s = t(cle, { nom: "x", rythme: "x" });
+      for (const cle of ["theme.titre", "theme.intro", "theme.aucun", "theme.aucun.note", "theme.pose", "theme.retire", "erreur.theme", "creation.theme.titre", "creation.theme.intro", "creation.theme.aucun"] as const) {
+        const s = t(cle, { nom: "x" });
         expect(s, `${l} ${cle}`).not.toMatch(/colophon/i);
         expect(s, `${l} ${cle}`).not.toBe(cle);
       }
