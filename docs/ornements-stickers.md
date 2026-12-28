@@ -18,7 +18,8 @@ côtés recalculeraient chacun de son côté.
 publiquement, réécrite le 29/11 : l'ornement typographique entre sous son nom, et le
 **sticker** aussi, sous le sien (dessin vectoriel en couleur d'un pack, CC0 ou domaine
 public, permis sur une photo, jamais à travers le pli), avec le fond de page uni et le bord
-blanc de la famille carnet ; masques, fonds à motif ou à image, cadres fantaisie et toute
+blanc d'une photo ; depuis le 28/12, un contour vectoriel autour d'une photo et une forme unie aussi ;
+masques en pixels, textures, ombres, fonds à motif ou à image, cadres fantaisie et toute
 retouche des pixels restent refusés. `CONTEXT.md` définit les deux mots et interdit l'un
 comme synonyme de l'autre. Le carnet est codé (C-s1, C-s2, voir « La case carnet » et « La famille carnet ») ; le sticker l'est dans le moteur (S-s1, voir « Les stickers ») ; le fond de page l'est (F-s1, F-s2) et le thème aussi (T-s1, voir « Le thème »).
 
