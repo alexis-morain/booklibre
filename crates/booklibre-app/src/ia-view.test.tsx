@@ -18,11 +18,11 @@ const SERVEUR: Serveur = { commande: MAC, args: ["--mcp"] };
 
 function rendu(
   lang: Lang,
-  o: { serveur?: Serveur | null | undefined; geste?: GesteIa | null; plateforme?: Plateforme; copie?: string | null } = {},
+  o: { serveur?: Serveur | null | undefined; geste?: GesteIa | null; plateforme?: Plateforme; copie?: string | null; echec?: string | null; choix?: string } = {},
 ): string {
   // `serveur: undefined` est un état (la recherche), pas un oubli : pas de défaut.
   const serveur = "serveur" in o ? o.serveur : SERVEUR;
-  const { geste = null, plateforme = "mac", copie = null } = o;
+  const { geste = null, plateforme = "mac", copie = null, echec = null, choix = "claude-desktop" } = o;
   setLangue(lang);
   return renderToStaticMarkup(
     <IaPage
@@ -30,7 +30,10 @@ function rendu(
       serveur={serveur}
       plateforme={plateforme}
       geste={geste}
+      choix={choix}
       copie={copie}
+      echec={echec}
+      onChoisir={() => {}}
       onCopier={() => {}}
     />,
   );
@@ -73,32 +76,51 @@ describe("ce que l'IA fait et ne fait pas", () => {
 });
 
 describe("le chemin du serveur", () => {
-  it("rempli : un bloc et un bouton Copier par IA, le chemin dans chaque texte", () => {
+  it("rempli : une carte par IA avec son logo, et le réglage de la seule IA choisie", () => {
     const h = rendu("fr");
     const t = texte(h);
     for (const c of CLIENTS_IA) expect(t).toContain(nomDe(c));
-    expect(t).toContain(`claude mcp add --transport stdio --scope user booklibre -- ${MAC} --mcp`);
+    expect(h.match(/type="radio"/g)).toHaveLength(CLIENTS_IA.length);
+    expect(h.match(/<img /g)).toHaveLength(CLIENTS_IA.length);
+    expect(h.match(/checked=""/g)).toHaveLength(1);
+    expect(t).not.toContain("claude mcp add");
     expect(t).toContain(`"command": "${MAC}"`);
     expect(t).toContain(`Ce que votre IA lance : ${MAC} --mcp`);
     expect(t).toContain("ChatGPT dans le navigateur et Perplexity");
     expect(t).toContain("~/Library/Application Support/Claude/claude_desktop_config.json");
-    // Cinq IA plus l'invite d'exemple.
-    expect(h.match(/aria-label="Copier /g)).toHaveLength(CLIENTS_IA.length + 1);
+    // Le texte pour l'IA, le réglage à la main, la demande d'exemple.
+    expect(h.match(/aria-label="Copier /g)).toHaveLength(3);
     expect(t).not.toContain("introuvable");
+  });
+
+  it("changer d'IA change le texte et le réglage", () => {
+    const t = texte(rendu("fr", { choix: "claude-code" }));
+    expect(t).toContain("2. Collez ce texte dans Claude Code");
+    expect(t).toContain(`claude mcp add --transport stdio --scope user booklibre -- ${MAC} --mcp`);
+    expect(t).not.toContain("mcpServers");
+    expect(texte(rendu("fr", { choix: "autre" }))).toContain("2. Collez ce texte dans votre IA");
+  });
+
+  it("une IA de conversation seule guide, les autres règlent elles-mêmes", () => {
+    expect(texte(rendu("fr", { choix: "claude-desktop" }))).toContain("elle vous guide pas à pas");
+    const t = texte(rendu("fr", { choix: "codex" }));
+    expect(t).toContain("fait le réglage elle-même");
+    expect(t).not.toContain("elle vous guide pas à pas");
   });
 
   it("sous Windows, cite le fichier de Windows", () => {
     expect(texte(rendu("en", { plateforme: "windows" }))).toContain("%APPDATA%\\Claude\\claude_desktop_config.json");
   });
 
-  it("absent : la phrase, aucun texte de configuration, et l'invite reste", () => {
+  it("absent : la phrase, aucune étape à suivre", () => {
     for (const lang of ["fr", "en"] as const) {
       const h = rendu(lang, { serveur: null });
       const t = texte(h);
       expect(t).toContain(lang === "fr" ? "Serveur introuvable dans cette version" : "Server not found in this version");
       expect(t).not.toContain("mcpServers");
       expect(t).not.toContain("claude mcp add");
-      expect(h.match(/<pre/g)).toHaveLength(1);
+      expect(h).not.toContain("<pre");
+      expect(h).not.toContain("radio");
     }
   });
 
@@ -126,17 +148,24 @@ describe("le chemin du serveur", () => {
   });
 
   it("le bouton de ce qu'on vient de copier dit « Copié »", () => {
-    const h = rendu("fr", { copie: "cursor" });
+    const h = rendu("fr", { copie: "texte" });
     expect(h.match(/>Copié</g)).toHaveLength(1);
+    expect(h).toContain("Texte copié.");
+  });
+
+  it("une copie refusée le dit à côté du bouton, une fois", () => {
+    const h = rendu("fr", { echec: "invite" });
+    expect(h.match(/role="alert"/g)).toHaveLength(1);
+    expect(texte(h)).toContain("copiez-le à la main");
+    expect(rendu("fr")).not.toContain('role="alert"');
   });
 });
 
 describe("les indications à confirmer", () => {
-  it("une ligne discrète par IA que la note n'a pas pu vérifier, et pas plus", () => {
-    setLangue("fr");
-    const h = rendu("fr");
-    expect(h.match(/ia-a-confirmer/g)).toHaveLength(CLIENTS_IA.filter((c) => c.aVerifier).length);
-    expect(texte(rendu("en"))).toContain("not yet tried on a real machine");
+  it("une ligne discrète pour chaque IA que la note n'a pas pu vérifier, et pas plus", () => {
+    for (const c of CLIENTS_IA)
+      expect(rendu("fr", { choix: c.id }).includes("ia-a-confirmer")).toBe(c.aVerifier);
+    expect(texte(rendu("en", { choix: "zed" }))).toContain("not yet tried on a real machine");
   });
 });
 

@@ -12,6 +12,19 @@
 // (chemin ou détail déduit, pas lu dans la doc de l'éditeur). L'onglet le
 // signale d'une ligne discrète dans le bloc.
 
+import claude from "./logos-ia/claude.svg";
+import claudeCode from "./logos-ia/claude-code.svg";
+import openai from "./logos-ia/openai.svg";
+import codex from "./logos-ia/codex.svg";
+import cursor from "./logos-ia/cursor.svg";
+import githubCopilot from "./logos-ia/github-copilot.svg";
+import lmStudio from "./logos-ia/lm-studio.svg";
+import geminiCli from "./logos-ia/gemini-cli.svg";
+import windsurf from "./logos-ia/windsurf.svg";
+import zed from "./logos-ia/zed.svg";
+import goose from "./logos-ia/goose.svg";
+import autre from "./logos-ia/autre.svg";
+
 export type Plateforme = "mac" | "windows";
 
 /** Un texte dans les deux langues de l'interface. */
@@ -35,6 +48,12 @@ export type ClientIa = {
   id: string;
   /** Le nom affiché ; une chaîne quand c'est un nom de produit. */
   nom: string | Texte2;
+  /** Son logo, embarqué (`logos-ia/`, licences à côté) : rien ne se charge
+   *  du réseau. */
+  logo: string;
+  /** Une conversation seule, sans terminal ni accès aux fichiers : l'IA ne
+   *  peut pas écrire son réglage, elle guide la personne. */
+  guideSeulement?: boolean;
   forme: FormeConfig;
   /** Où coller, en une ou deux phrases. `{fichier}` devient le fichier de
    *  la plate-forme. */
@@ -50,6 +69,8 @@ export type ClientIa = {
 export const CLIENTS_IA: ClientIa[] = [
   {
     id: "claude-desktop",
+    logo: claude,
+    guideSeulement: true,
     nom: "Claude Desktop",
     forme: { genre: "json-mcpServers", avecType: false },
     ou: {
@@ -65,6 +86,7 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "claude-code",
+    logo: claudeCode,
     nom: "Claude Code",
     forme: { genre: "commande", modele: "claude mcp add --transport stdio --scope user booklibre -- {commande} {args}" },
     ou: {
@@ -76,6 +98,7 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "chatgpt",
+    logo: openai,
     nom: { fr: "ChatGPT (app de bureau)", en: "ChatGPT (desktop app)" },
     forme: { genre: "toml-codex" },
     ou: {
@@ -91,6 +114,7 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "codex",
+    logo: codex,
     nom: "Codex",
     forme: { genre: "toml-codex" },
     ou: {
@@ -106,6 +130,7 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "cursor",
+    logo: cursor,
     nom: "Cursor",
     forme: { genre: "json-mcpServers", avecType: true },
     ou: {
@@ -121,6 +146,7 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "vscode",
+    logo: githubCopilot,
     nom: "VS Code (Copilot)",
     forme: { genre: "json-mcpServers", avecType: true },
     ou: {
@@ -136,6 +162,8 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "lm-studio",
+    logo: lmStudio,
+    guideSeulement: true,
     nom: "LM Studio",
     forme: { genre: "json-mcpServers", avecType: false },
     ou: {
@@ -147,6 +175,7 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "gemini-cli",
+    logo: geminiCli,
     nom: "Gemini CLI",
     forme: { genre: "commande", modele: "gemini mcp add -s user booklibre {commande} -- {args}" },
     ou: {
@@ -158,6 +187,7 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "windsurf",
+    logo: windsurf,
     nom: "Windsurf (Devin Desktop)",
     forme: { genre: "json-mcpServers", avecType: false },
     ou: {
@@ -173,6 +203,7 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "zed",
+    logo: zed,
     nom: "Zed",
     forme: { genre: "json-context_servers" },
     ou: {
@@ -188,6 +219,7 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "goose",
+    logo: goose,
     nom: "Goose",
     forme: { genre: "yaml-goose" },
     ou: {
@@ -203,6 +235,7 @@ export const CLIENTS_IA: ClientIa[] = [
   },
   {
     id: "autre",
+    logo: autre,
     nom: { fr: "Autre IA", en: "Another AI" },
     forme: { genre: "json-mcpServers", avecType: false },
     ou: {

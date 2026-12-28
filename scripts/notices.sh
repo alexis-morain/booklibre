@@ -82,6 +82,14 @@ with sortie.open("a", encoding="utf-8") as f:
     f.write("\n")
 PY
 
+# The AI logos are copied files, in no lock file: their licence is said here.
+{
+  echo
+  echo "## Logos (src/logos-ia)"
+  echo
+  cat crates/booklibre-app/src/logos-ia/LICENCES.md
+} >> "$tmp"
+
 mkdir -p "$(dirname "$SORTIE")"
 mv "$tmp" "$SORTIE"
 trap - EXIT
