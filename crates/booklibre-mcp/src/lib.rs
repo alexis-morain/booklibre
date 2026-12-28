@@ -931,7 +931,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Change a map's settings (the object must be a map, read_spread says which): palette (papier, encre_noire, sepia, nuit, theme), pin_shape (goutte, disque, disque_numerote), pin_size_mm (2 to 20), pin_color (#rrggbb or \"palette\"), names, link (yes, no, auto), framing {lat, lon, half_km} or auto_framing, places [{id, hidden, name}] by the stable ids read_map lists. Absent fields keep their value. When hiding places changes the drawing's shape, the box keeps its centre and area. Rewrites album.json; returns the map as read_map does."
+        description = "Change a map's settings (the object must be a map, read_spread says which): palette (papier, encre_noire, sepia, nuit, theme), pin_shape (goutte, disque, disque_numerote), pin_size_mm (2 to 20), pin_color (pins and the lines between places, #rrggbb or \"palette\"), names, link (yes, no, auto), framing {lat, lon, half_km} or auto_framing, places [{id, hidden, name}] by the stable ids read_map lists. Absent fields keep their value. When hiding places changes the drawing's shape, the box keeps its centre and area. Rewrites album.json; returns the map as read_map does."
     )]
     async fn set_map(
         &self,
@@ -1153,6 +1153,8 @@ pub fn servir_stdio_avec(
     bac: Option<Arc<dyn BacASable>>,
 ) -> std::process::ExitCode {
     use std::process::ExitCode;
+    // Avant tout : le binaire peut être remplacé pendant que le serveur tourne.
+    rendu::moteur();
     let sous_bac = bac.is_some();
     let racines = match lire_arguments(args).and_then(|r| match r {
         None => Ok(None),

@@ -99,6 +99,8 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("carte_vide.supprimer", &[]),
     ("carte_vide.photos", &["n"]),
     ("carte_vide.un_lieu", &["n"]),
+    ("carte_vide.masques", &["n"]),
+    ("carte_vide.remettre", &[]),
     ("carte_vide.situer", &[]),
     ("case_carnet", &["n", "sort_mm"]),
     ("case_carnet.rentrer", &[]),
@@ -1280,7 +1282,7 @@ fn check_faces(
                 None => (faces.livre)(s, pt),
             });
             let marge = boite.min(texte);
-            if marge < 0.0 {
+            if marge < -scene::ARRONDI_MM {
                 defauts.push(Defaut {
                     regle: "objet_coupe",
                     bloquant: true,
@@ -1354,7 +1356,8 @@ fn check_faces(
     // ce qui reste à dire est qu'elle est vide. Une carte de voyage : le
     // `voyage.json` a disparu ou ne se lit plus, ou la plage d'étapes n'y tient
     // plus. Une carte des photos : aucune photo placée n'est datée et située,
-    // ou toutes tiennent en un seul lieu. L'export ne casse pas, la page
+    // ou toutes tiennent en un seul lieu. L'une ou l'autre : tous ses lieux
+    // sont masqués à la main. L'export ne casse pas, la page
     // porterait un rectangle de papier (ou un fond sans épingle), et le dire
     // est le travail d'ici. Un avertissement : l'auteur peut vouloir la page,
     // la supprimer est un geste, la garder aussi.
@@ -1388,6 +1391,12 @@ fn check_faces(
                         "supprimez la carte, ou placez des photos qui portent leur position",
                         "carte_vide.un_lieu",
                         "carte_vide.situer",
+                    ),
+                    crate::carte::Vide::ToutMasque => (
+                        format!("la carte n° {n} ne dessine rien : tous ses lieux sont masqués"),
+                        "remettez un lieu dans le panneau de la carte, ou supprimez-la",
+                        "carte_vide.masques",
+                        "carte_vide.remettre",
                     ),
                     _ => (
                         format!(
@@ -2344,6 +2353,17 @@ mod tests {
             .slots
             .push(Slot::new("2.jpg".into(), [0.5, 0.5]));
         assert_eq!(vides(&a), vec![]);
+        // Les deux masqués à la main : ce n'est pas la source qui manque.
+        let lieux = crate::carte::itineraire_de_l_album(&a).unwrap().lieux;
+        let crate::model::Contenu::Carte { reglages, .. } =
+            &mut a.spreads.last_mut().unwrap().objets[0].contenu
+        else {
+            unreachable!()
+        };
+        for l in lieux {
+            reglages.lieux.entry(l.id).or_default().masque = true;
+        }
+        assert_eq!(vides(&a), vec![("carte_vide.masques", false)]);
         let _ = fs::remove_dir_all(&dir);
     }
 
