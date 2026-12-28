@@ -25,7 +25,23 @@ import {
   type Objet,
   type Rect,
 } from "./album";
-import { avecCadreDePhoto, casesDe } from "./cadre";
+import {
+  avecCadreDePhoto,
+  casesDe,
+  deplacerCadre,
+  lieuxDe,
+  ordreDePeinture,
+  pleinePage,
+  reperesDe,
+  SANS_REPERES,
+  tailleDuCadre,
+  tailleMax,
+  tailleMin,
+  taillerCadre,
+  type Cadre,
+} from "./cadre";
+import { CadreCalque, PAS_MM } from "./CadreCalque";
+import { saisirPhoto, type Saisie } from "./saisirPhoto";
 import {
   gabaritsCompatibles,
   photoFiche,
@@ -449,27 +465,22 @@ export function RetoucheView({
   }
 
   if (outil === "recadrer" && slot && cell !== null) {
-    const r = slotsFor(spread.template, spread.slots.length, geom)[cell];
+    const r = casesDe(spread, geom)[cell];
     if (r) {
       return (
         <>
           {zone(false)}
           <Recadrage
             key={slot.src}
-            slot={slot}
+            slot={avecCadreDePhoto(slot, null)}
             rect={r}
+            placeFixe
             onAnnuler={() => aller({ outil: null })}
-            onOk={(k, place) => {
+            onOk={(k) => {
               if (
                 !faire(
                   "recadrer",
-                  (a) =>
-                    setSlotCadre(
-                      setSlotCrop(a, planche, cell, k.focal, k.zoom),
-                      planche,
-                      cell,
-                      place,
-                    ),
+                  (a) => setSlotCrop(a, planche, cell, k.focal, k.zoom),
                   { outil: null },
                 )
               )
@@ -671,6 +682,11 @@ export function RetoucheView({
           }}
           onMenu={permute ? undefined : (c) => aller({ cell: c, outil: "plus", objet: undefined })}
           onGlisser={montree === planche ? (de, vers) => permuter(planche, vers, de) : undefined}
+          onPlacer={
+            permute || cell === null
+              ? undefined
+              : (c) => faire("placer", (a) => setSlotCadre(a, planche, cell, c), {})
+          }
           onObjet={permute ? undefined : prendreObjet}
           tenu={permute ? undefined : e.objet}
           gaucheInterdite={gaucheInterdite}
@@ -697,8 +713,10 @@ export function RetoucheView({
             {ajout && alerteDAjout(ajout, geom) && (
               <p className="iphone-alerte-ajout">{alerteDAjout(ajout, geom)}</p>
             )}
-            {!sansPhoto && !ajout && cell === null && (
-              <p className="iphone-consigne">{t(aide ? "tuto.aide" : "retouche.choisir")}</p>
+            {!sansPhoto && !ajout && (
+              <p className="iphone-consigne">
+                {t(cell !== null ? "retouche.placer.consigne" : aide ? "tuto.aide" : "retouche.choisir")}
+              </p>
             )}
             <Lignes
               album={album}
@@ -918,6 +936,17 @@ export function RetoucheView({
             <li>
               <button onClick={() => prendre("recadrer")}>{t("retouche.recadrer")}</button>
             </li>
+            {spread.slots[cell]?.cadre && (
+              <li>
+                <button
+                  onClick={() =>
+                    faire("placer", (a) => setSlotCadre(a, planche, cell, null), { outil: null })
+                  }
+                >
+                  {t("cadre.origine")}
+                </button>
+              </li>
+            )}
             {(spread.slots[cell]?.caption || legendePossible(album, planche, cell)) && (
               <li>
                 <button onClick={() => prendre("legende")}>{t("texte.legende")}</button>
@@ -1065,6 +1094,7 @@ function Planche({
   onChoisir,
   onMenu,
   onGlisser,
+  onPlacer,
   onObjet,
   tenu,
   gaucheInterdite,
@@ -1079,6 +1109,8 @@ function Planche({
   onChoisir: (cell: number) => void;
   onMenu?: (cell: number) => void;
   onGlisser?: (de: number, vers: number) => void;
+  /** La photo choisie a changé de place ou de taille ; `null` : celle de sa case. */
+  onPlacer?: (cadre: Cadre | null) => void;
   onObjet?: (i: number) => void;
   /** L'ajout pris en main, ce qu'un geste en fait, et ce qu'un toucher ouvre. */
   tenu?: number;
@@ -1092,13 +1124,17 @@ function Planche({
   const [brouillon, setBrouillon] = useState<Objet | null>(null);
   const pose = album.spreads[planche];
   const ajout = tenu === undefined ? undefined : pose.objets?.[tenu];
-  const spread = useMemo(
-    () =>
-      brouillon
-        ? { ...pose, objets: pose.objets?.map((o, i) => (i === tenu ? brouillon : o)) }
-        : pose,
-    [pose, brouillon, tenu],
-  );
+  /** La photo choisie pendant son geste ; `undefined` : aucun. */
+  const [placee, setPlacee] = useState<Cadre | null | undefined>(undefined);
+  const spread = useMemo(() => {
+    if (brouillon)
+      return { ...pose, objets: pose.objets?.map((o, i) => (i === tenu ? brouillon : o)) };
+    if (placee === undefined || choisie === null) return pose;
+    return {
+      ...pose,
+      slots: pose.slots.map((s, i) => (i === choisie ? avecCadreDePhoto(s, placee) : s)),
+    };
+  }, [pose, brouillon, tenu, placee, choisie]);
   const geom = useMemo(() => spreadGeometry(album), [album]);
   // Les textes comme le livre les imprime.
   const [famillePlanche, familleLegendes] = famillesLegendes(album);
@@ -1123,6 +1159,43 @@ function Planche({
   const boites = spread.slots.map((_, i) =>
     rects[i] ? emprise(rects[i], carnets[i]?.angle ?? 0, carnets[i]?.bordMm ?? 0) : null,
   );
+
+  // ---- la photo choisie : un doigt la déplace, deux la redimensionnent ----
+  const photo = choisie === null || !onPlacer || ajout ? undefined : pose.slots[choisie];
+  const lieu = photo ? lieuxDe(pose, geom)[choisie!] : undefined;
+  const reperes = lieu
+    ? reperesDe(lieu, geom, boites.filter((b, i): b is Rect => b !== null && i !== choisie))
+    : SANS_REPERES;
+  const deplacable = lieu !== undefined && !pleinePage(photo?.cadre, lieu);
+  const saisie = useRef<Saisie | null>(null);
+  useEffect(() => () => saisie.current?.abandonner(), [choisie, planche]);
+  const finirPlace = (c: Cadre | null | undefined) => {
+    saisie.current = null;
+    setPlacee(undefined);
+    if (c !== undefined) onPlacer?.(c);
+  };
+  const saisir = (ev: React.PointerEvent) => {
+    if (!lieu || mm <= 0 || saisie.current || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+    saisie.current = saisirPhoto(ev, {
+      depart: photo?.cadre ?? null,
+      lieu,
+      reperes,
+      mm,
+      seuil: SEUIL,
+      seul: deplacable && geste.current?.de === choisie,
+      onBrouillon: setPlacee,
+      onFin: finirPlace,
+    });
+  };
+  const pousser = (x: number, y: number) =>
+    lieu && onPlacer?.(deplacerCadre(photo?.cadre ?? null, x * PAS_MM * 5, y * PAS_MM * 5, lieu));
+  const grandir = (de: number) => {
+    if (!lieu) return;
+    const n = tailleDuCadre(photo?.cadre, lieu) + de;
+    onPlacer?.(
+      taillerCadre(photo?.cadre, Math.min(Math.max(n, tailleMin(lieu)), tailleMax(lieu)), lieu),
+    );
+  };
 
   // ---- toucher, tenir, glisser ----
   const geste = useRef<{ id: number; de: number; x: number; y: number; appui: number } | null>(null);
@@ -1160,7 +1233,7 @@ function Planche({
     if (!b || mm <= 0) return null;
     const px = (x - b.left) / mm;
     const py = (y - b.top) / mm;
-    for (let i = boites.length - 1; i >= 0; i--) {
+    for (const i of ordreDePeinture(spread.slots, rects).reverse()) {
       const r = boites[i];
       if (r && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return i;
     }
@@ -1192,7 +1265,8 @@ function Planche({
     if (!vol && Math.hypot(dx, dy) < SEUIL) return;
     window.clearTimeout(g.appui);
     if (!vol) avalerLeClic();
-    if (!onGlisser) return;
+    // La photo choisie se déplace : `saisirPhoto` la tient.
+    if (!onGlisser || (deplacable && g.de === choisie)) return;
     const sur = caseSous(ev.clientX, ev.clientY);
     setVol({ de: g.de, dx, dy, sur: sur === g.de ? null : sur });
   };
@@ -1222,7 +1296,10 @@ function Planche({
     <div className="iphone-retouche-table">
       <div
         ref={boite}
-        className={"iphone-retouche-planche" + (cibles ? " cibles" : "")}
+        className={
+          "iphone-retouche-planche" + (cibles ? " cibles" : "") + (lieu ? " tient-une-photo" : "")
+        }
+        onPointerDown={saisir}
         style={{ aspectRatio: `${geom.w} / ${geom.h}` }}
       >
         {largeur > 0 && <SceneCanvas scene={scene} geom={geom} mm={mm} fidele canvasRef={canvas} />}
@@ -1288,6 +1365,21 @@ function Planche({
             onToucher={onToucher}
           />
         )}
+        {lieu && mm > 0 && !vol && (
+          <CadreCalque
+            key={`cadre-${choisie}`}
+            tactile
+            poignee={false}
+            lieu={lieu}
+            reperes={reperes}
+            cadre={(placee === undefined ? photo?.cadre : placee) ?? null}
+            enGeste={placee !== undefined}
+            mm={mm}
+            vue={{ x: 0, y: 0, w: geom.w, h: geom.h }}
+            onDraft={setPlacee}
+            onFin={finirPlace}
+          />
+        )}
         {vol && boites[vol.de] && (
           <PhotoEnVol
             src={spread.slots[vol.de].src}
@@ -1295,6 +1387,20 @@ function Planche({
           />
         )}
       </div>
+      {lieu && (
+        <div className="iphone-recadrage-pas">
+          {deplacable && (
+            <>
+              <button onClick={() => pousser(-1, 0)}>{t("cadre.pas.gauche")}</button>
+              <button onClick={() => pousser(1, 0)}>{t("cadre.pas.droite")}</button>
+              <button onClick={() => pousser(0, -1)}>{t("cadre.pas.haut")}</button>
+              <button onClick={() => pousser(0, 1)}>{t("cadre.pas.bas")}</button>
+            </>
+          )}
+          <button onClick={() => grandir(10)}>{t("cadre.pas.grand")}</button>
+          <button onClick={() => grandir(-10)}>{t("cadre.pas.petit")}</button>
+        </div>
+      )}
     </div>
   );
 }

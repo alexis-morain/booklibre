@@ -143,6 +143,7 @@ export type Pas =
   | "disposition"
   | "remplacer"
   | "deplacer"
+  | "placer"
   | "retirer"
   | "legende"
   | "styleLegendes"

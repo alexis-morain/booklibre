@@ -1,7 +1,6 @@
-// Les prises d'une photo dans sa case : quatre coins qui la rétrécissent, et,
-// dès qu'elle ne remplit plus sa case, une poignée qui l'y déplace. Le reste de
-// la photo garde son geste, qui la recadre : ce calque ne prend le pointeur
-// que sous ses poignées.
+// Les prises d'une photo sur sa page : quatre coins pour sa taille, une poignée
+// pour la déplacer au clavier, un bouton pour la recadrer. Le corps de la photo
+// n'est pas ici : `saisirPhoto.ts` le déplace, dans les deux rendus.
 //
 // Du DOM au-dessus des deux rendus, comme `ObjetLibreCalque`, et la même
 // règle : un geste, un pas d'annulation. Les comptes sont dans `cadre.ts`.
@@ -12,36 +11,48 @@ import {
   COINS,
   deplacerCadre,
   fenetre,
+  reperesTouches,
+  SANS_REPERES,
   taillerCadre,
   tailleDuCadre,
+  tailleMax,
   tailleMin,
   tirerCoin,
   type Cadre,
   type Coin,
+  type Lieu,
+  type Reperes,
 } from "./cadre";
 import { t } from "./i18n";
-import { angleEcran, centre, tourner, versRepereCase } from "./scene";
+import { angleEcran, centre, tourner } from "./scene";
 
-/** Un pas de flèche, en part de case ; ⇧ en fait cinq. */
-export const PAS = 0.01;
+/** Un pas de flèche, en millimètres ; ⇧ en fait cinq. */
+export const PAS_MM = 1;
 
 export function CadreCalque({
-  rect,
-  angle = 0,
+  lieu,
+  reperes = SANS_REPERES,
   cadre,
+  enGeste = false,
   mm,
   vue,
   tactile = false,
+  poignee = true,
+  recadre = false,
+  onRecadrer,
   onPrendre,
   onDraft,
   onFin,
 }: {
-  /** La case entière, en millimètres depuis le coin haut gauche du parent. */
-  rect: Rect;
-  /** L'angle de la case, sens du moteur. */
-  angle?: number;
+  /** La case, son angle et sa page, en millimètres depuis le coin haut gauche
+   *  du parent. */
+  lieu: Lieu;
+  /** Ce qui attire la photo. */
+  reperes?: Reperes;
   /** La place montrée : la posée, ou celle du geste. */
   cadre: Cadre | null;
+  /** Une main tient la photo, ici ou ailleurs : les repères touchés se tracent. */
+  enGeste?: boolean;
   /** Un millimètre en pixels. */
   mm: number;
   /** Ce que l'écran montre du parent : une photo à fond perdu a ses coins
@@ -49,6 +60,13 @@ export function CadreCalque({
   vue: Rect;
   /** Au doigt : des prises de 44 points, dans le style de celles des ajouts. */
   tactile?: boolean;
+  /** La poignée de déplacement : inutile quand le corps de la photo la vaut et
+   *  que le clavier a d'autres boutons, ou quand la photo tient sa page. */
+  poignee?: boolean;
+  /** La photo se recadre : ses prises de taille se retirent. */
+  recadre?: boolean;
+  /** Entrer dans le recadrage, ou en sortir. */
+  onRecadrer?: () => void;
   /** Faux : un autre geste est en cours, celui-ci ne démarre pas. */
   onPrendre?: () => boolean;
   onDraft: (c: Cadre | null) => void;
@@ -102,10 +120,9 @@ export function CadreCalque({
     if (!g || g.id !== e.pointerId) return;
     const [px, py] = [e.clientX - g.x, e.clientY - g.y];
     if (g.dernier === undefined && Math.abs(px) + Math.abs(py) < 3) return;
-    const { dx, dy } = versRepereCase(px / mm, py / mm, angle);
     const suivant = g.coin
-      ? tirerCoin(g.depart, g.coin, dx, dy, rect.w, rect.h)
-      : g.depart && deplacerCadre(g.depart, dx, dy, rect.w, rect.h);
+      ? tirerCoin(g.depart, g.coin, px / mm, py / mm, lieu, reperes)
+      : deplacerCadre(g.depart, px / mm, py / mm, lieu, reperes);
     g.dernier = suivant;
     onDraft(suivant);
   };
@@ -123,7 +140,8 @@ export function CadreCalque({
     onPointerCancel: lacher,
   });
 
-  const f = fenetre(rect, angle, cadre);
+  const { rect, angle, page } = lieu;
+  const f = fenetre(cadre, lieu);
   const c = centre(f);
   /** Un point du repère de la photo, en pixels du parent, tenu en vue. */
   const poser = (x: number, y: number, marge: number) => {
@@ -133,10 +151,14 @@ export function CadreCalque({
     return { left: tenir(p.x, vue.x, vue.w), top: tenir(p.y, vue.y, vue.h) };
   };
   const marge = tactile ? 22 : 7;
+  // Au doigt, les prises d'une petite photo s'écartent d'elle : il reste de quoi
+  // la prendre au milieu.
+  const recul = (cote: number) => (tactile ? Math.max(0, (88 - cote * mm) / 2) / mm : 0);
+  const [rx, ry] = [recul(f.w), recul(f.h)];
   const coin = (k: Coin) =>
     poser(
-      k === "hg" || k === "bg" ? f.x : f.x + f.w,
-      k === "hg" || k === "hd" ? f.y : f.y + f.h,
+      k === "hg" || k === "bg" ? f.x - rx : f.x + f.w + rx,
+      k === "hg" || k === "hd" ? f.y - ry : f.y + f.h + ry,
       marge,
     );
   // La poignée de déplacement : à cheval sur le bord haut à la souris. Au
@@ -159,20 +181,41 @@ export function CadreCalque({
     />
   );
 
+  const touches = tenu || enGeste ? reperesTouches(cadre, lieu, reperes) : { x: [], y: [] };
+
   return (
     <div
-      className={"cadre-calque" + (tactile ? " tactile" : "") + (tenu ? " tenu" : "")}
+      className={
+        "cadre-calque" +
+        (tactile ? " tactile" : "") +
+        (tenu ? " tenu" : "") +
+        (recadre ? " recadre" : "")
+      }
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
     >
       {(cadre || tenu) && boite(rect, "cadre-case")}
       {!tactile && boite(f, "cadre-photo")}
-      {COINS.map((k) => (
+      {touches.x.map((x) => (
+        <span
+          key={`x${x}`}
+          className="cadre-repere"
+          style={{ left: x * mm, top: page.y * mm, height: page.h * mm, width: 1 }}
+        />
+      ))}
+      {touches.y.map((y) => (
+        <span
+          key={`y${y}`}
+          className="cadre-repere"
+          style={{ top: y * mm, left: page.x * mm, width: page.w * mm, height: 1 }}
+        />
+      ))}
+      {!recadre && COINS.map((k) => (
         // La glissière de taille porte le nom et le clavier : quatre arrêts
         // de plus n'apprendraient rien à VoiceOver.
         <span key={k} className={`cadre-prise cadre-prise-${k}`} style={coin(k)} {...main(k)} />
       ))}
-      {cadre && (
+      {poignee && !recadre && (
         <button
           type="button"
           className="cadre-prise cadre-deplacer"
@@ -190,15 +233,34 @@ export function CadreCalque({
             e.preventDefault();
             // La flèche déplace la photo : elle ne tourne pas aussi la page.
             e.stopPropagation();
-            const n = PAS * (e.shiftKey ? 5 : 1);
-            onFin(
-              deplacerCadre(cadre, sens[0] * n * rect.w, sens[1] * n * rect.h, rect.w, rect.h, 0),
-            );
+            const n = PAS_MM * (e.shiftKey ? 5 : 1);
+            onFin(deplacerCadre(cadre, sens[0] * n, sens[1] * n, lieu));
           }}
         >
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
             <path
               d="M8 1.5v13M1.5 8h13M6 3.5l2-2 2 2M6 12.5l2 2 2-2M3.5 6l-2 2 2 2M12.5 6l2 2-2 2"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+            />
+          </svg>
+        </button>
+      )}
+      {onRecadrer && (
+        <button
+          type="button"
+          className="cadre-prise cadre-recadrer"
+          style={poser(c.x, f.y + f.h, 11)}
+          aria-label={t("retouche.recadrer")}
+          title={t(recadre ? "cadre.recadrer.fini" : "retouche.recadrer")}
+          aria-pressed={recadre}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onRecadrer}
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path
+              d="M4.5 1.5v10h10M1.5 4.5h10v10"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.4"
@@ -217,13 +279,11 @@ const FLECHES: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 };
 
-/** La taille de la photo dans sa case, sans viser un coin : une glissière et
- *  le retour à la case entière. */
+/** La taille de la photo sans viser un coin, et le retour à sa place d'origine. */
 export function TailleDansCase({
   cadre,
   pose,
-  w,
-  h,
+  lieu,
   nom,
   onDraft,
   onFin,
@@ -232,9 +292,7 @@ export function TailleDansCase({
   cadre: Cadre | null;
   /** La place écrite dans l'album : celle d'où part la glissière. */
   pose: Cadre | null;
-  /** La case, en millimètres. */
-  w: number;
-  h: number;
+  lieu: Lieu;
   nom?: string;
   onDraft: (c: Cadre | null) => void;
   onFin: (c: Cadre | null | undefined) => void;
@@ -249,10 +307,10 @@ export function TailleDansCase({
     },
     [],
   );
-  const min = tailleMin(w, h);
-  // Une case à la taille du minimum : rien à rétrécir.
-  if (min >= 100) return null;
-  const taille = tailleDuCadre(cadre, w, h);
+  const [min, max] = [tailleMin(lieu), tailleMax(lieu)];
+  // Une case à la taille du minimum, sur une surface qui est la sienne.
+  if (min >= max) return null;
+  const taille = tailleDuCadre(cadre, lieu);
   const lacher = (ecrire: boolean) => {
     if (!enMain.current) return;
     enMain.current = false;
@@ -265,7 +323,7 @@ export function TailleDansCase({
         <input
           type="range"
           min={min}
-          max={100}
+          max={max}
           step={1}
           value={taille}
           aria-label={nom ?? t("cadre.taille.nom")}
@@ -275,7 +333,7 @@ export function TailleDansCase({
             dernier.current = undefined;
           }}
           onChange={(e) => {
-            const c = taillerCadre(pose, Number(e.target.value), w, h);
+            const c = taillerCadre(pose, Number(e.target.value), lieu);
             // Au clavier rien ne se relâche : chaque pas s'écrit.
             if (!enMain.current) return onFin(c);
             dernier.current = c;

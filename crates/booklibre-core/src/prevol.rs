@@ -614,11 +614,14 @@ pub fn ppi_des_cases(album: &Album, i: usize) -> Vec<Option<f64>> {
     let g = pdf::geometry(album);
     let scene = scene::Scene::of(spread, &g);
     let mut v = vec![None; spread.slots.len()];
-    for (ci, object) in scene.objects.iter().enumerate() {
-        let scene::Role::Photo { src, zoom, .. } = &object.role else {
+    for object in &scene.objects {
+        let scene::Role::Photo {
+            cell, src, zoom, ..
+        } = &object.role
+        else {
             continue;
         };
-        if let (Some(&d), Some(c)) = (dims.get(src), v.get_mut(ci)) {
+        if let (Some(&d), Some(c)) = (dims.get(src), v.get_mut(*cell)) {
             *c = Some(ppi_de(&object.rect, d, *zoom));
         }
     }
@@ -1004,8 +1007,14 @@ fn check_faces(
     let mut sous_seuil: Vec<(QuelFichier, u32, f64)> = Vec::new();
     for (si, spread) in album.spreads.iter().enumerate() {
         let scene = scene::Scene::of(spread, &g);
-        for (ci, object) in scene.objects.iter().enumerate() {
-            let scene::Role::Photo { src, zoom, .. } = &object.role else {
+        for object in &scene.objects {
+            let &scene::Role::Photo {
+                cell: ci,
+                ref src,
+                ref zoom,
+                ..
+            } = &object.role
+            else {
                 continue;
             };
             let Some(&(ow, oh)) = dims.get(src) else {

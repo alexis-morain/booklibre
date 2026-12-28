@@ -1,5 +1,7 @@
 // Recadrer au doigt (i4b, maquette 4c) : la case ne bouge pas, la photo passe
-// dessous. Ses coins la rétrécissent dans sa case (`cadre.ts`). Rien ne s'écrit avant « OK », qui fait un seul pas d'annulation.
+// dessous. Une photo de couverture y change aussi de taille ; celle d'une
+// planche le fait sur sa page (`RetoucheView`). Rien ne s'écrit avant « OK »,
+// qui fait un seul pas d'annulation.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cropWindow, imageSpan, ZOOM_MAX, ZOOM_MIN, type Rect, type Slot } from "./album";
@@ -9,8 +11,8 @@ import { Ecran } from "./IphoneView";
 import { filtreDe, useReglages } from "./reglages";
 import { glisser, memeCadre, ramener, zoomer, type Cadre } from "./retouche";
 import { useVignette } from "./useVignette";
-import { borner, deplacerCadre, fenetre, type Cadre as Place } from "./cadre";
-import { CadreCalque, PAS as PAS_DE_PLACE, TailleDansCase } from "./CadreCalque";
+import { borner, deplacerCadre, fenetre, surface, type Cadre as Place } from "./cadre";
+import { CadreCalque, PAS_MM, TailleDansCase } from "./CadreCalque";
 
 /** Un pas de VoiceOver : un dixième de la case. */
 const PAS = 0.1;
@@ -18,6 +20,7 @@ const PAS = 0.1;
 export function Recadrage({
   slot,
   rect: caseEntiere,
+  placeFixe = false,
   onAnnuler,
   onOk,
 }: {
@@ -25,6 +28,8 @@ export function Recadrage({
   /** La case entière, en millimètres. Penchée sur la planche, elle se redresse ici :
    *  le doigt pousse droit. */
   rect: Rect;
+  /** La photo garde sa place et sa taille : on ne fait que la recadrer. */
+  placeFixe?: boolean;
   onAnnuler: () => void;
   /** Le cadrage, et la place de la photo dans sa case (`null` : pleine). */
   onOk: (c: Cadre, place: Place | null) => void;
@@ -33,7 +38,9 @@ export function Recadrage({
   const url = useVignette(slot.src);
   const depart: Cadre = { focal: slot.focal, zoom: slot.zoom ?? 1 };
   const [cadre, setCadre] = useState<Cadre>(depart);
-  const placeDepart = borner(slot.cadre, caseEntiere.w, caseEntiere.h);
+  const entiere: Rect = { x: 0, y: 0, w: caseEntiere.w, h: caseEntiere.h };
+  const lieu = surface(entiere);
+  const placeDepart = borner(slot.cadre, lieu);
   const [posee, setPosee] = useState<Place | null>(placeDepart);
   /** `undefined` : aucun geste de taille en cours. */
   const [enGeste, setEnGeste] = useState<Place | null | undefined>(undefined);
@@ -45,9 +52,8 @@ export function Recadrage({
     if (c !== undefined) setPosee(c);
     setEnGeste(undefined);
   };
-  const entiere: Rect = { x: 0, y: 0, w: caseEntiere.w, h: caseEntiere.h };
   /** Ce que la photo remplit : tout le recadrage se compte dedans. */
-  const rect = fenetre(entiere, 0, placee);
+  const rect = fenetre(placee, lieu);
   const cadreRef = useRef(cadre);
   cadreRef.current = cadre;
   const [taille, setTaille] = useState<{ w: number; h: number } | null>(null);
@@ -182,18 +188,7 @@ export function Recadrage({
   };
 
   const placer = (x: number, y: number) =>
-    setPosee(
-      (p) =>
-        p &&
-        deplacerCadre(
-          p,
-          x * entiere.w * PAS_DE_PLACE * 5,
-          y * entiere.h * PAS_DE_PLACE * 5,
-          entiere.w,
-          entiere.h,
-          0,
-        ),
-    );
+    setPosee((p) => p && deplacerCadre(p, x * PAS_MM * 5, y * PAS_MM * 5, lieu));
   const pas = (x: number, y: number) => pousser(x * rect.w * PAS, y * rect.h * PAS);
 
   return (
@@ -225,15 +220,16 @@ export function Recadrage({
         }
         bas={
           <div className="iphone-recadrage-bas">
-            <p>{t("retouche.recadrer.aide")}</p>
-            <TailleDansCase
-              cadre={placee}
-              pose={posee}
-              w={entiere.w}
-              h={entiere.h}
-              onDraft={setEnGeste}
-              onFin={finirPlace}
-            />
+            <p>{t(placeFixe ? "retouche.recadrer.aide.planche" : "retouche.recadrer.aide")}</p>
+            {!placeFixe && (
+              <TailleDansCase
+                cadre={placee}
+                pose={posee}
+                lieu={lieu}
+                onDraft={setEnGeste}
+                onFin={finirPlace}
+              />
+            )}
             <div className="iphone-recadrage-boutons">
               <button
                 onClick={() => {
@@ -302,11 +298,12 @@ export function Recadrage({
                 }}
               />
             </div>
-            {mm > 0 && (
+            {mm > 0 && !placeFixe && (
               <CadreCalque
                 tactile
-                rect={entiere}
+                lieu={lieu}
                 cadre={placee}
+                poignee={placee !== null}
                 mm={mm}
                 vue={{
                   x: (entiere.w - place.w / mm) / 2,

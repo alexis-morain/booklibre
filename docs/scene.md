@@ -32,24 +32,31 @@ l'encre mesurée échappe, faute de fonte sous Vitest, et court la mesure synth�
 deux côtés. **Les deux fixtures se régénèrent** quand le dump ou la scène change
 (`--dump-geometry`, `scripts/fixture-scene.sh`) : leur fraîcheur est un test.
 
-### Une photo plus petite que sa case
+### Une photo posée à la main sur sa page
 
-`Slot.cadre` = `[x, y, w, h]`, fractions de la case, origine en haut à gauche, y vers le bas. Clé additive,
-sans montée de schéma ; absente = case entière, et le PDF est celui d'avant à l'octet. Une version plus
-ancienne l'ignore et la perd à l'enregistrement. **Une seule porte** : `cadre.rs` (`borner`, `fenetre`,
-`Slot::fenetre`, `pdf::cases_de`) et son miroir `cadre.ts` ; `slots_for` et `slotsFor` ne rendent que la case
-pleine. Un cadre non fini ou vide est ignoré, trop petit il grandit en proportion jusqu'à `CADRE_MIN_MM` (20 mm
-du petit côté), et il ne sort jamais de la case. La fenêtre rétrécit dans le repère de la case : angle et bord
-blanc inchangés. Ppi, prévol, légende de photo et recadrage se comptent sur la fenêtre ; la légende de chapitre
-reste calée sur les cases pleines.
+`Slot.cadre` = `[x, y, w, h]`, fractions de la case, origine en haut à gauche, y vers le bas. Il peut sortir de la
+case et la dépasser. Clé additive, sans montée de schéma ; absente = case entière, et le PDF est celui d'avant à
+l'octet. Une version plus ancienne l'ignore et la perd à l'enregistrement. **Une seule porte** : `cadre.rs`
+(`borner`, `fenetre`, `pdf::cases_de`) et son miroir `cadre.ts` ; `slots_for` et `slotsFor` ne rendent que la case
+pleine. Un cadre non fini ou vide est ignoré, trop petit il grandit en proportion jusqu'à `CADRE_MIN_MM` (20 mm du
+petit côté). **Ce qui le tient est sa page** (`page_de` : sa moitié de planche, fond perdu compris, jamais au-delà
+du pli ; une couverture est sa propre page), par la boîte tournée d'une case carnet. Ppi, prévol, légende de photo
+et recadrage se comptent sur la fenêtre ; la légende de chapitre reste calée sur les cases pleines.
+
+**L'ordre de peinture** (`ordre_de_peinture`) : dès qu'une photo de la planche a un cadre, la plus grande passe
+dessous. Le rang d'un objet `Photo` n'est donc plus sa case : lire `cell`. Un chevauchement voulu ne se signale pas.
+
+**Sa légende** passe au-dessus d'elle quand elle n'a plus la place dessous (`legende_au_dessus`) ; une photo sans
+cadre garde la règle d'avant.
 
 **Le cadre appartient à la place** : échanger ou remplacer une photo le garde ; changer de disposition,
 ajouter ou retirer une photo rend les photos pleines.
 
-À l'écran, `CadreCalque.tsx` pose quatre coins et une poignée de déplacement ; elles seules prennent le
-pointeur, glisser la photo recadre donc toujours. Aimant de 3 % vers la taille pleine et vers le centre.
-`TailleDansCase` (glissière et « Taille d'origine ») est la voie du clavier et de VoiceOver. Épreuve, souris et
-doigt : `scripts/photo-taille-cdp.mjs`.
+À l'écran, glisser la photo choisie la déplace (`saisirPhoto.ts`, un ou deux doigts), ses coins la redimensionnent
+(`CadreCalque.tsx`) ; double-clic, bouton ou ⌥ la recadrent. Une photo qui tient toute sa page se recadre en
+glissant. Aimants de 2 mm : place d'origine, marge, bord et milieu de page, voisines. Les écouteurs du geste vivent
+sur la fenêtre : la photo change de rang dans le DOM en cours de route. Clavier et VoiceOver : flèches sur la
+poignée, `TailleDansCase`. Épreuve, souris et doigt : `scripts/photo-taille-cdp.mjs`.
 
 ### Les objets libres, et l'angle qu'ils ont apporté
 

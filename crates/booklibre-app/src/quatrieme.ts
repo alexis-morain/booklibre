@@ -12,7 +12,7 @@
 import { onGeometrie } from "./geometrie";
 import type { Cover, PhotoQuatrieme, Rect, Slot } from "./album";
 import { PT_MM } from "./album";
-import { avecCadreDePhoto, fenetre } from "./cadre";
+import { avecCadreDePhoto, fenetre, surface } from "./cadre";
 import { replier } from "./scene";
 
 /** La part du panneau que la boîte intérieure laisse de chaque côté :
@@ -62,7 +62,7 @@ export function cadreQuatrieme(panneau: Rect, p: PhotoQuatrieme): Rect {
 /** La fenêtre de la photo dans son carré, en repère du moteur (y vers le
  *  haut), quand `cadre.ts::fenetre` compte du haut. */
 function fenetreDuBas(carre: Rect, photo: Slot): Rect {
-  const f = fenetre({ ...carre, y: 0 }, 0, photo.cadre);
+  const f = fenetre(photo.cadre, surface({ ...carre, y: 0 }));
   return { ...f, y: carre.y + carre.h - f.y - f.h };
 }
 

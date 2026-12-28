@@ -18,7 +18,8 @@ const MONTEE = 0.85;
 /**
  * Où poser une légende de photo à l'écran : sur sa ligne d'impression, sauf
  * si le corps grossi la ferait mordre sur la case, auquel cas elle descend
- * juste ce qu'il faut pour commencer un pixel sous la photo.
+ * juste ce qu'il faut pour commencer un pixel sous la photo. Au-dessus d'une
+ * photo posée en bas de page, elle reste sur sa ligne.
  */
 export function legendeSousSaCase(o: {
   ligneMm: number;
@@ -27,7 +28,10 @@ export function legendeSousSaCase(o: {
   corpsPx: number;
 }): { lignePx: number; hautPx: number } {
   const montee = MONTEE * o.corpsPx;
-  const lignePx = Math.max(o.ligneMm * o.mm, o.basCaseMm * o.mm + 1 + montee);
+  const lignePx =
+    o.ligneMm < o.basCaseMm
+      ? o.ligneMm * o.mm
+      : Math.max(o.ligneMm * o.mm, o.basCaseMm * o.mm + 1 + montee);
   return { lignePx, hautPx: lignePx - montee };
 }
 

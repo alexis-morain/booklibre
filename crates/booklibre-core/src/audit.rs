@@ -576,12 +576,17 @@ pub(crate) fn compteurs_avec_titres<'f>(
     let rects_of: Vec<Vec<pdf::Rect>> = scenes
         .iter()
         .map(|scene| {
-            scene
+            // Par case, pas par profondeur : la scène peint les grandes d'abord.
+            let mut rects: Vec<(usize, pdf::Rect)> = scene
                 .objects
                 .iter()
-                .filter(|o| matches!(o.role, crate::scene::Role::Photo { .. }))
-                .map(|o| o.rect)
-                .collect()
+                .filter_map(|o| match o.role {
+                    crate::scene::Role::Photo { cell, .. } => Some((cell, o.rect)),
+                    _ => None,
+                })
+                .collect();
+            rects.sort_by_key(|(cell, _)| *cell);
+            rects.into_iter().map(|(_, r)| r).collect()
         })
         .collect();
 

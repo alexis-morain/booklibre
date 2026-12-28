@@ -730,6 +730,13 @@ textarea {
   cursor: grabbing;
 }
 
+.slot.deplacable,
+.slot.deplacable:active,
+.cover-fenetre.deplacable,
+.cover-fenetre.deplacable * {
+  cursor: move;
+}
+
 /* Zoom readout while cropping, inside the slot so nothing shifts. */
 .slot-zoom {
   position: absolute;
@@ -1039,9 +1046,9 @@ textarea {
   touch-action: none;
 }
 
-/* ---- les prises d'une photo dans sa case ------------------------------- */
+/* ---- les prises d'une photo sur sa page -------------------------------- */
 
-/* Seules les prises prennent le pointeur : sur la photo, glisser recadre. */
+/* Seules les prises prennent le pointeur : le corps de la photo a son geste. */
 .cadre-calque {
   position: absolute;
   inset: 0;
@@ -1057,6 +1064,15 @@ textarea {
 
 .cadre-case {
   border: 1px dashed rgb(var(--ink-rgb) / 0.4);
+}
+
+.cadre-repere {
+  position: absolute;
+  background: var(--link-paper);
+}
+
+.cadre-calque.recadre .cadre-photo {
+  border-style: dashed;
 }
 
 .cadre-photo {
@@ -1095,6 +1111,24 @@ textarea {
 .cadre-prise-hd,
 .cadre-prise-bg {
   cursor: nesw-resize;
+}
+
+.cadre-prise.cadre-recadrer {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.cadre-recadrer[aria-pressed="true"] {
+  background: var(--link-paper);
+  color: var(--paper);
+}
+
+.cadre-recadrer:focus-visible {
+  outline: 2px solid var(--link-paper);
+  outline-offset: 2px;
 }
 
 .cadre-prise.cadre-deplacer {
@@ -8833,6 +8867,13 @@ html.iphone {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+/* Deux doigts, où qu'ils se posent, redimensionnent la photo choisie. */
+.iphone-retouche-planche.tient-une-photo {
+  touch-action: none;
+}
+.iphone-retouche-planche .cadre-calque.tactile .cadre-case {
+  border-color: rgb(var(--ink-rgb) / 0.4);
 }
 .iphone-retouche-planche canvas {
   display: block;

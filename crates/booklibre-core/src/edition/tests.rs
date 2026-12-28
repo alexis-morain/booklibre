@@ -81,8 +81,11 @@ fn le_cadre_d_une_photo_se_pose_se_borne_et_se_retire() {
     let b = set_slot_cadre(&a, 0, 1, PETIT).unwrap();
     assert_eq!(b.spreads[0].slots[1].cadre, PETIT);
     assert!(b.spreads[0].edited && b.spreads[0].slots[0].cadre.is_none());
+    // Hors de sa case, jusqu'au bord de sa page : le coin haut droit.
     let c = set_slot_cadre(&a, 0, 1, Some([0.9, -1.0, 0.5, 0.5])).unwrap();
-    assert_eq!(c.spreads[0].slots[1].cadre, Some([0.5, 0.0, 0.5, 0.5]));
+    let g = crate::pdf::geometry(&c);
+    let r = crate::pdf::cases_de(&c.spreads[0], &g)[1].rect;
+    assert!((r.x + r.w - g.media_w).abs() < 1e-9 && (r.y + r.h - g.media_h).abs() < 1e-9);
     for plein in [None, Some([0.0, 0.0, 1.0, 1.0])] {
         let d = set_slot_cadre(&b, 0, 1, plein).unwrap();
         assert_eq!(d.spreads[0].slots[1].cadre, None);

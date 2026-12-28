@@ -347,7 +347,11 @@ pub fn render_print_pdf(
         let mut assets = Vec::with_capacity(spread.slots.len());
         for object in &scene.objects {
             let scene::Role::Photo {
-                src, focal, zoom, ..
+                cell,
+                src,
+                focal,
+                zoom,
+                ..
             } = &object.role
             else {
                 continue;
@@ -366,10 +370,11 @@ pub fn render_print_pdf(
                 album.reglages.get(src),
             )
             .with_context(|| format!("planche {} : {}", i + 1, src))?;
-            assets.push(asset);
+            assets.push((*cell, asset));
             done += 1;
             progress(&format!("render: {done}/{total}"));
         }
+        let assets = par_case(assets);
         if profil.pages_simples {
             for cote in imposition::faces(i) {
                 writer.add_page_simple(&album, spread, &assets, *cote, profil)?;
@@ -393,6 +398,13 @@ pub fn render_print_pdf(
     }
 
     poser_pdf(writer, out)
+}
+
+/// Les images d'une planche dans l'ordre de ses cases, celui où le PDF les
+/// prend : la scène, elle, les rend dans l'ordre où elles se peignent.
+fn par_case(mut assets: Vec<(usize, pdf::JpegAsset)>) -> Vec<pdf::JpegAsset> {
+    assets.sort_by_key(|(cell, _)| *cell);
+    assets.into_iter().map(|(_, a)| a).collect()
 }
 
 /// Une seule planche, entière (les deux pages et le fond perdu, jamais
@@ -430,7 +442,11 @@ pub fn render_spread_pdf(
     let mut assets = Vec::with_capacity(spread.slots.len());
     for object in &scene.objects {
         let scene::Role::Photo {
-            src, focal, zoom, ..
+            cell,
+            src,
+            focal,
+            zoom,
+            ..
         } = &object.role
         else {
             continue;
@@ -449,8 +465,9 @@ pub fn render_spread_pdf(
             dpi,
         )
         .with_context(|| format!("planche {} : {}", index + 1, src))?;
-        assets.push(asset);
+        assets.push((*cell, asset));
     }
+    let assets = par_case(assets);
     let mut writer = pdf::PdfWriter::new(album, dir);
     writer.add_spread(spread, &assets)?;
     poser_pdf(writer, out)

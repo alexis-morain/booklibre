@@ -7,7 +7,7 @@
 // déplacé et habillé, on n'a pas recodé.
 
 import { useEffect, useState } from "react";
-import { Album, Objet, Spread, slotsFor, spreadGeometry, templateCapacity } from "./album";
+import { Album, Objet, Spread, spreadGeometry, templateCapacity } from "./album";
 import { FichePhoto as Fiche, photoFiche } from "./bridge";
 import { Chapitre } from "./chapitres";
 import { libelleGabarit } from "./gabarit";
@@ -24,7 +24,7 @@ import { legendeQualite, motDeLigne } from "./qualite";
 import { ReglageBloc } from "./ReglageBloc";
 import { TailleDansCase } from "./CadreCalque";
 import { poserBrouillonCadre, useCadreEnGeste } from "./brouillonCadre";
-import type { Cadre } from "./cadre";
+import { lieuxDe, type Cadre } from "./cadre";
 import { Reglage } from "./album";
 import { TemplatePicker } from "./TemplatePicker";
 import { useAlertesDeLaPlanche } from "./LegendeQualite";
@@ -158,9 +158,9 @@ export function Proprietes({
   const lignes = legendeQualite([alertes]);
   const photoSpread = templateCapacity(spread.template) > 0;
   const alertesDeLaCase: Alerte[] = selected !== null ? (alertes[selected] ?? []) : [];
-  const caseChoisie =
+  const lieuChoisi =
     selected !== null
-      ? slotsFor(spread.template, spread.slots.length, spreadGeometry(album))[selected]
+      ? lieuxDe(spread, spreadGeometry(album))[selected]
       : undefined;
   const carte = objet != null ? spread.objets?.[objet] : undefined;
   const carteChoisie = carte?.type === "carte" && objet != null && onCarte ? carte : null;
@@ -326,13 +326,12 @@ export function Proprietes({
 
           <h3 className="props-titre">{t("props.reglages")}</h3>
           <ReglageBloc src={slot.src} onCommit={onReglage} />
-          {caseChoisie && (
+          {lieuChoisi && (
             <TailleDansCase
               key={`${index}-${selected}`}
               cadre={enGeste(slot).cadre ?? null}
               pose={slot.cadre ?? null}
-              w={caseChoisie.w}
-              h={caseChoisie.h}
+              lieu={lieuChoisi}
               onDraft={(c) => poserBrouillonCadre("planche", c)}
               onFin={(c) => {
                 if (c !== undefined) onCadre(selected, c);
