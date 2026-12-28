@@ -521,7 +521,8 @@ pub struct AddMap {
 #[serde(deny_unknown_fields)]
 pub struct NewMapPlace {
     /// The name printed for it. Without `lat` and `lon`, the town looked up in
-    /// the embedded GeoNames list (the most populated of that name).
+    /// the embedded GeoNames list: exact name first, then near the places already
+    /// on the map, then the most populated.
     pub name: String,
     pub lat: Option<f64>,
     pub lon: Option<f64>,

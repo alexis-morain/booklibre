@@ -41,7 +41,8 @@ sur la page des releases.
   it back, change the order of the places. Each place can have its own shape, colour and size, a note under its
   name, and a side for its label. The map takes a title, a subtitle, a frame and a scale bar, and the route can
   be curved, dashed, thicker or in another colour. A map now works with places you add even if no photo says
-  where it was taken. Town names come from a list inside the app: nothing is sent anywhere. Albums saved by
+  where it was taken. Town names come from a list inside the app, those near your map first: nothing is sent
+  anywhere. On these maps the names keep clear of the route when they can. Albums saved by
   this version do not open in 1.5.1 or earlier.
 - Choose the size and the font of the captions, for the whole book: Normal, Large or Extra large
   (11 and 14 pt instead of 7 under the photos, 13 and 16 instead of 9 for the chapter titles), and any
