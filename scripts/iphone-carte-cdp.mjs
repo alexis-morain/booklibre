@@ -107,7 +107,7 @@ try {
     await jusqua(`!!${q(".iphone-album-tete")}`, "la fiche");
     await toucher(bouton(mot("Retoucher", "Edit")));
     await jusqua(`!!${q(".iphone-retouche-planche canvas")}`, "la planche");
-    while (await lire(`!document.querySelector(".iphone-corps h1,.iphone-corps h2").textContent.trim().endsWith(" 1")`))
+    while (await lire(`!document.querySelector(".iphone-retouche-titre").textContent.trim().endsWith(" 1")`))
       await toucher(`document.querySelectorAll(".iphone-voisines button")[0]`);
 
     // ---- la poser ------------------------------------------------------------

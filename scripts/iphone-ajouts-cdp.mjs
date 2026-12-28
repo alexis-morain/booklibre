@@ -73,6 +73,9 @@ try {
     await jusqua(`!!${q(".iphone-album-tete")}`, "la fiche");
     await toucher(bouton(mot("Retoucher", "Edit")));
     await jusqua(`!!${q(".iphone-retouche-planche canvas")}`, "la planche");
+    // La retouche s'ouvre sur la première planche qui a des photos.
+    while (await lire(`!document.querySelector(".iphone-retouche-titre").textContent.trim().endsWith(" 1")`))
+      await toucher(`document.querySelectorAll(".iphone-voisines button")[0]`);
     for (let i = 0; i < p; i++) await toucher(`document.querySelectorAll(".iphone-voisines button")[1]`);
     await mesurer(nom("01 barre"));
 
