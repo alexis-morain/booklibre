@@ -10730,3 +10730,159 @@ html.iphone {
 .iphone-feuille .ouverture-fin .cta {
   min-height: 44px;
 }
+
+/* ---- la carte sur iPhone (K1) --------------------------------------------
+   Les champs sont ceux du panneau de l'ordinateur ; ici, leur taille sous le
+   doigt. L'aperçu reste en haut pendant que le reste défile. */
+.iphone-carte {
+  position: fixed;
+  left: 0;
+  right: 0;
+  background: var(--ground);
+  outline: none;
+  --carte-h: calc(var(--vue, 100vh) * 0.36);
+}
+.iphone-carte .iphone-nav {
+  font-size: min(1rem, 24px);
+}
+.iphone-carte .iphone-corps {
+  padding-top: 0;
+  padding-bottom: calc(24px + var(--sous, var(--sur-bas)));
+  scroll-padding: calc(var(--carte-h) + 24px) 0 16px;
+}
+.iphone-carte .carte-cadrage {
+  display: contents;
+}
+.iphone-carte-vue {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  margin: 0 calc(-1 * var(--marge-d)) 0 calc(-1 * var(--marge-g));
+  padding: 4px var(--marge-d) 12px var(--marge-g);
+  background: var(--ground);
+}
+.iphone-carte :is(.props-aide, .reglage-libelle, .reglage-valeur, .fond-cibles, .carte-lieu-photos, .carte-ville-pays) {
+  font-size: 0.88rem;
+}
+.iphone-carte .carte-poignee {
+  width: 44px;
+  height: 44px;
+}
+.iphone-carte .carte-champ {
+  gap: 12px;
+}
+.iphone-carte .carte-champ > .iphone-section {
+  margin: 28px 0 8px;
+}
+.iphone-carte .carte-champ .iphone-doux,
+.iphone-carte-raison {
+  margin: 0;
+}
+.iphone-carte-raison {
+  padding: 4px 0 12px;
+}
+.iphone-carte .link {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 0;
+  color: var(--link);
+  text-align: left;
+}
+.iphone-carte .carte-auto,
+.iphone-carte .carte-lieu-actions {
+  margin-left: 0;
+}
+.iphone-carte .carte-lieu-actions {
+  gap: 0 24px;
+}
+.iphone-carte .link.carte-lieu-plus {
+  color: var(--ink-muted);
+}
+.iphone-carte .carte-lieu-plus svg {
+  width: 20px;
+  height: 20px;
+}
+.iphone-carte .carte-choix,
+.iphone-carte .carte-taille {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  white-space: normal;
+}
+.iphone-carte .carte-taille {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.iphone-carte .carte-taille input {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+}
+.iphone-carte :is(input[type="text"], input[type="search"], select) {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-ctl);
+  background-color: var(--ground);
+  font-size: max(16px, 1rem);
+}
+.iphone-carte :is(input[type="checkbox"], input[type="radio"]) {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--action);
+}
+.iphone-carte .carte-lieux {
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+}
+.iphone-carte .carte-lieu {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+  gap: 4px 8px;
+}
+/* La case garde ses 24 points ; sa cible en fait 44. */
+.iphone-carte .carte-lieu > input[type="checkbox"] {
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  background: none;
+}
+.iphone-carte .carte-lieu-details {
+  gap: 16px;
+  padding: 12px;
+}
+.iphone-carte .iphone-reglage {
+  border-top: 0;
+  padding: 0;
+}
+.iphone-carte .iphone-reglage p {
+  margin: 0;
+}
+.iphone-carte .carte-bascules,
+.iphone-carte .fond-cibles {
+  gap: 0 24px;
+}
+.iphone-carte :is(.carte-bascule, .fond-cible) {
+  gap: 12px;
+  min-height: 44px;
+}
+.iphone-carte .carte-bascule input[type="color"] {
+  flex: none;
+  width: 52px;
+  height: 44px;
+}
+.iphone-carte .carte-palettes {
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+}
+.iphone-carte .carte-villes button {
+  min-height: 44px;
+}
+/* Une carte sans dessin : sa place se voit et se touche. */
+.iphone-retouche-objet.vide {
+  border: 1px dashed var(--ink-muted);
+}

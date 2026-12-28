@@ -1,4 +1,4 @@
-// Les textes, stickers et ornements qu'un iPhone pose sur une planche : les
+// Les textes, dessins et cartes qu'un iPhone pose sur une planche : les
 // choisir, les tenir sous le doigt, les régler.
 //
 // Aucune règle ici : les gestes sont dans `objetTactile.ts`, les packs et leur
@@ -11,6 +11,7 @@ import { ChoixPolice } from "./ChoixPolice";
 import { ENCRE_LIVRE, ENCRE_ORNEMENT, PASTILLES } from "./couleur";
 import { faceObjetManque } from "./font";
 import { t, type Cle } from "./i18n";
+import { Fleches, Signe } from "./Fleches";
 import { AlignGlyph } from "./icons";
 import {
   auCorps,
@@ -42,6 +43,7 @@ const DESSINS = {
   texte: "M 4 6 H 20 M 12 6 V 20 M 8 20 H 16",
   sticker: "M 12 3 L 14.6 9 L 21 9.6 L 16.2 13.9 L 17.6 20.3 L 12 17 L 6.4 20.3 L 7.8 13.9 L 3 9.6 L 9.4 9 Z",
   ornement: "M 2 12 H 8 M 16 12 H 22 M 12 7 L 17 12 L 12 17 L 7 12 Z",
+  carte: "M 3 6 L 9 4 L 15 6 L 21 4 V 18 L 15 20 L 9 18 L 3 20 Z M 9 4 V 18 M 15 6 V 20",
 } as const;
 
 export type Ajout = keyof typeof DESSINS;
@@ -149,6 +151,9 @@ export function GrilleDessins({
 
 /** En deçà, on touche ; au-delà, on glisse. */
 const SEUIL = 5;
+
+/** Ceux qui ont leur écran, qu'un toucher ouvre ; les autres, leurs réglages. */
+export const seModifie = (o: Objet) => o.type === "texte" || o.type === "carte";
 
 /** L'ajout choisi, son contour et ses prises, par-dessus la planche. Le geste
  *  montre un brouillon, et ne vaut un pas d'annulation qu'au lever. */
@@ -258,7 +263,7 @@ export function CalqueTactile({
           transform: angle ? `rotate(${-angle}deg)` : undefined,
         }}
         aria-label={t("retouche.action.nom", {
-          verbe: t(objet.type === "texte" ? "retouche.modifier" : "ajout.reglages"),
+          verbe: t(seModifie(objet) ? "retouche.modifier" : "ajout.reglages"),
           nom: nomDObjet(objet),
         })}
         onClick={() => !glisse.current && onToucher()}
@@ -319,7 +324,7 @@ export function ReglagesObjet({
   onChanger,
   onPolice,
 }: {
-  objet: Exclude<Objet, { type: "carte" }>;
+  objet: Objet;
   geom: SpreadGeometry;
   gaucheInterdite: boolean;
   onChanger: (pas: Pas, o: Objet) => void;
@@ -359,7 +364,7 @@ export function ReglagesObjet({
       { mode: "deplacer", coin: -1, objet: o, geom, gaucheInterdite, centre: { x: 0, y: 0 }, depart: { x: 0, y: 0 } },
       { x: x * PAS_MM, y: y * PAS_MM },
     );
-  const couleur = o.type === "sticker" ? undefined : o.couleur?.toLowerCase();
+  const couleur = o.type === "sticker" || o.type === "carte" ? undefined : o.couleur?.toLowerCase();
   const pastille = PASTILLES.find((p) => (p.hex ?? undefined) === couleur);
   const defaut = o.type === "texte" ? ENCRE_LIVRE : ENCRE_ORNEMENT;
   // Sans couleur, un ornement est noir : une seule pastille le dit.
@@ -407,7 +412,7 @@ export function ReglagesObjet({
           </Rangee>
         </>
       )}
-      {o.type !== "sticker" && (
+      {o.type !== "sticker" && o.type !== "carte" && (
         <Rangee nom={t("objet.couleur")} valeur={pastille ? nomDe(pastille) : t("objet.couleur.autre")}>
           <span className="iphone-pastilles">
             {offertes.map((p) => (
@@ -438,10 +443,10 @@ export function ReglagesObjet({
         {bouton({ nom: t("ajout.tourner.droite"), signe: <Signe d="M 19 12 A 7 7 0 1 1 15 5.7 M 15 1.5 V 6.2 H 10.5" />, vers: pivoter(o, -1, geom), pas: "tournerObjet" })}
       </Rangee>
       <Rangee nom={t("ajout.position")}>
-        {bouton({ nom: t("ajout.vers.gauche"), signe: <Signe d="M 20 12 H 4 M 10 6 L 4 12 L 10 18" />, vers: pousser(-1, 0), pas: "deplacerObjet" })}
-        {bouton({ nom: t("ajout.vers.droite"), signe: <Signe d="M 4 12 H 20 M 14 6 L 20 12 L 14 18" />, vers: pousser(1, 0), pas: "deplacerObjet" })}
-        {bouton({ nom: t("ajout.vers.haut"), signe: <Signe d="M 12 20 V 4 M 6 10 L 12 4 L 18 10" />, vers: pousser(0, -1), pas: "deplacerObjet" })}
-        {bouton({ nom: t("ajout.vers.bas"), signe: <Signe d="M 12 4 V 20 M 6 14 L 12 20 L 18 14" />, vers: pousser(0, 1), pas: "deplacerObjet" })}
+        <Fleches
+          butee={(x, y) => finDuGeste(o, pousser(x, y)) === null}
+          onPousser={(x, y) => onChanger("deplacerObjet", pousser(x, y))}
+        />
       </Rangee>
       {!gaucheInterdite && (
         <button className="iphone-secondaire" onClick={() => onChanger("deplacerObjet", autrePage(o, geom))}>
@@ -457,12 +462,6 @@ const versAxe = (angle: number, l: number) => {
   const a = (-angle * Math.PI) / 180;
   return { x: Math.cos(a) * l, y: Math.sin(a) * l };
 };
-
-export const Signe = ({ d }: { d: string }) => (
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-    <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" />
-  </svg>
-);
 
 /** La police d'un texte posé sur la planche. */
 export function PoliceObjet({

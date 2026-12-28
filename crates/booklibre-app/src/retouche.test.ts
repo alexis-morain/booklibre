@@ -116,9 +116,18 @@ describe("l'ajout choisi", () => {
   const a = { spreads: [{ slots: [{ src: "x" }], objets }, { slots: [] }] } as unknown as Album;
   const la = (e: Partial<Endroit>) => endroitValide(a, { planche: 0, cell: null, outil: null, ...e });
 
-  it("se tient, sauf une carte et ce qui n'est plus là", () => {
+  it("l'écran de la carte ne s'ouvre que sur une carte, et se retrouve", () => {
+    expect(la({ objet: 1, outil: "carte" }).outil).toBe("carte");
+    expect(la({ objet: 0, outil: "carte" }).outil).toBeNull();
+    expect(la({ outil: "carte" }).outil).toBeNull();
+    // Une annulation a retiré la carte : l'écran s'en va avec elle.
+    expect(la({ objet: 7, outil: "carte" }).outil).toBeNull();
+  });
+
+  it("se tient, une carte aussi, sauf ce qui n'est plus là", () => {
     expect(la({ objet: 0 }).objet).toBe(0);
-    expect(la({ objet: 1 })).not.toHaveProperty("objet");
+    expect(la({ objet: 1 }).objet).toBe(1);
+    expect(la({ objet: 1, outil: "reglages" }).outil).toBe("reglages");
     expect(la({ objet: 7 })).not.toHaveProperty("objet");
     expect(la({ planche: 9, objet: 0 })).not.toHaveProperty("objet");
   });

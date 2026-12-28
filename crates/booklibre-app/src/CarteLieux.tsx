@@ -18,6 +18,7 @@ import {
   TAILLE_MIN_MM,
   Ville,
 } from "./carte";
+import { Fleches } from "./Fleches";
 import { langue, t } from "./i18n";
 import { Chevron } from "./icons";
 
@@ -35,6 +36,7 @@ export function Lieux({
   onLieu,
   onOrdre,
   onRetirer,
+  onPousser,
 }: {
   lieux: LieuDeCarte[];
   reglages: Record<string, ReglageLieu>;
@@ -49,6 +51,8 @@ export function Lieux({
   onLieu: (id: string, l: ReglageLieu) => void;
   onOrdre: (id: string, pas: -1 | 1) => void;
   onRetirer: (id: string) => void;
+  /** Déplacer un lieu d'un pas : des boutons, là où il n'y a pas de flèches. */
+  onPousser?: (id: string, x: number, y: number) => void;
 }) {
   const liste = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -83,6 +87,7 @@ export function Lieux({
             onOrdre(l.id, pas);
           }}
           onRetirer={() => onRetirer(l.id)}
+          onPousser={onPousser && l.sur_la_carte ? (x, y) => onPousser(l.id, x, y) : undefined}
         />
       ))}
     </ul>
@@ -100,6 +105,7 @@ function Lieu({
   onLieu,
   onOrdre,
   onRetirer,
+  onPousser,
 }: {
   lieu: LieuDeCarte;
   reglage: ReglageLieu;
@@ -111,6 +117,7 @@ function Lieu({
   onLieu: (l: ReglageLieu) => void;
   onOrdre: (pas: -1 | 1) => void;
   onRetirer: () => void;
+  onPousser?: (x: number, y: number) => void;
 }) {
   const details = useId();
   const nom = nomDeLieu(lieu);
@@ -201,6 +208,14 @@ function Lieu({
             rendre={{ texte: commeLaCarte, actif: reglage.couleur != null }}
             onCommit={(couleur) => onLieu({ couleur })}
           />
+          {onPousser && (
+            <div className="iphone-reglage" role="group" aria-label={t("ajout.position")}>
+              <p>{t("ajout.position")}</p>
+              <div>
+                <Fleches onPousser={onPousser} />
+              </div>
+            </div>
+          )}
           <div className="carte-lieu-actions">
             {/* `aria-disabled` et non `disabled` : en butée, le focus reste. */}
             {([-1, 1] as const).map((pas) => {

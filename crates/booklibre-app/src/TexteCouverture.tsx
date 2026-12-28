@@ -5,7 +5,8 @@
 
 import { useMemo, useState } from "react";
 import type { Album, Cover, Police } from "./album";
-import { Rangee, Signe } from "./AjoutsIphone";
+import { Rangee } from "./AjoutsIphone";
+import { Signe } from "./Fleches";
 import { policesDeFamille, poserPoliceObjet, type PoliceOfferte, type Printer } from "./bridge";
 import { ChoixPolice } from "./ChoixPolice";
 import { ApercuPremiere, ApercuQuatrieme } from "./CouvertureApercu";

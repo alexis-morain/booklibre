@@ -43,6 +43,7 @@ import {
 import { CadreCalque, PAS_MM } from "./CadreCalque";
 import { saisirPhoto, type Saisie } from "./saisirPhoto";
 import {
+  carteInfos,
   gabaritsCompatibles,
   photoFiche,
   reserveClassee,
@@ -54,10 +55,13 @@ import { chapitreDe, chapitres } from "./chapitres";
 import { ChoixPhoto, CouvertureCorps } from "./CouvertureRetouche";
 import { Dialogue } from "./Dialogue";
 import {
+  addCarte,
   changeTemplate,
   estPageDeTexte,
+  gardesDePose,
   moveBlocker,
   movePhoto,
+  pageDeCarte,
   photoEnPageUne,
   removeObjet,
   removePhoto,
@@ -71,7 +75,7 @@ import {
 } from "./edits";
 import { famillesLegendes, measureMm, substituer } from "./font";
 import { choixOfferts, cleDeForme, faceFor, formeDe, styleCarnetDe, type Choix } from "./gabarit";
-import { langue, t } from "./i18n";
+import { langue, t, type Cle } from "./i18n";
 import { IcoAnnuler, IcoRetablir } from "./icons";
 import { corpsDuTexte, Ecran } from "./IphoneView";
 import { aideRetoucheVue, noterAideRetoucheVue } from "./TutoIphone";
@@ -90,7 +94,10 @@ import {
   GrilleDessins,
   PoliceObjet,
   ReglagesObjet,
+  seModifie,
 } from "./AjoutsIphone";
+import { carteDe, type InfosCarte } from "./carte";
+import { CarteIphone } from "./CarteIphone";
 import { couvrePresque, ecrireObjet, pageLibre, poseDe, poserDessin } from "./objetTactile";
 import { alerteDeCandidat, poser } from "./reserve";
 import {
@@ -113,12 +120,16 @@ import { TexteLibreView } from "./TexteLibreView";
 import { StyleLegendes } from "./StyleLegendes";
 import { StyleTexteCouverture } from "./TexteCouverture";
 import { ApercuLegende, faceDe, TexteView } from "./TexteView";
+import type { EcrireCarte } from "./useCarte";
 import { useVignette } from "./useVignette";
 
 const BANDEAU_MS = 4000;
 const APPUI_MS = 450;
 /** En deçà, le doigt tremble ; au-delà, il glisse. */
 const SEUIL = 10;
+
+/** Les outils où l'on essaie : annuler les laisse ouverts. */
+const GARDES: readonly (Outil | null)[] = ["disposition", "reglages", "police", "carte", "styleLegendes"];
 
 type Bandeau = { texte: string; annulable: boolean; cle: number };
 
@@ -131,7 +142,9 @@ export function RetoucheView({
   passe,
   futur,
   erreur,
+  carteVersion,
   onGeste,
+  onCarte,
   onAnnuler,
   onRetablir,
   onEndroit,
@@ -147,7 +160,11 @@ export function RetoucheView({
   passe: Pas | "autre" | null;
   futur: Pas | "autre" | null;
   erreur?: ReactNode;
+  /** Change quand les dessins des cartes ont été rechargés. */
+  carteVersion: number;
   onGeste: (pas: Pas, edit: (a: Album) => Album) => void;
+  /** Régler une carte de cette planche ; rend la carte écrite. */
+  onCarte: (planche: number, ...r: Parameters<EcrireCarte>) => ReturnType<EcrireCarte>;
   onAnnuler: () => void;
   onRetablir: () => void;
   onEndroit: (e: Endroit) => void;
@@ -156,7 +173,7 @@ export function RetoucheView({
   const e = endroitValide(album, demande);
   const { planche, cell, outil } = e;
   const spread = album.spreads[planche];
-  /** Le texte ou le dessin choisi. */
+  /** Le texte, le dessin ou la carte choisi. */
   const ajout = e.objet === undefined ? undefined : spread.objets?.[e.objet];
   const geom = useMemo(() => spreadGeometry(album), [album]);
   const releve = useReleve();
@@ -269,7 +286,7 @@ export function RetoucheView({
         cell: outil === "styleLegendes" ? cell : null,
         objet: garde ? e.objet : undefined,
         // La feuille où l'on essaie reste sous le doigt.
-        outil: outil === "disposition" || outil === "reglages" || outil === "police" || outil === "styleLegendes" ? outil : null,
+        outil: GARDES.includes(outil) ? outil : null,
       }),
     );
   }, [album]);
@@ -342,14 +359,38 @@ export function RetoucheView({
     faire(pas, (a) => setObjet(a, planche, e.objet!, o), suite);
   const retirerObjet = (i: number) =>
     faire("objets", (a) => removeObjet(a, planche, i), { outil: null, objet: undefined });
-  /** Toucher un ajout le prend en main ; une carte s'explique. */
+  /** Toucher un ajout le prend en main. */
   const prendreObjet = (i: number) => {
-    if (spread.objets?.[i]?.type === "carte") voirObjets(i);
-    else {
-      setBandeau(null);
-      aller({ cell: null, objet: i, outil: null });
-    }
+    setBandeau(null);
+    aller({ cell: null, objet: i, outil: null });
   };
+  const carteEnRoute = useRef(false);
+  const apresCarte = useRef<((ou: number, i: InfosCarte | null) => void) | null>(null);
+  /** La carte des photos, sur une page entière. Le moteur dit d'abord son
+   *  rapport : la pose se fait sur l'album d'après, si l'on est encore là. */
+  const poserCarte = async () => {
+    if (carteEnRoute.current) return;
+    carteEnRoute.current = true;
+    const i = await carteInfos(album, { source: "photos", largeur_mm: 180 });
+    carteEnRoute.current = false;
+    apresCarte.current?.(planche, i);
+  };
+  useEffect(() => () => void (apresCarte.current = null), []);
+  useEffect(() => {
+    apresCarte.current = (ou, i) => {
+      if (outil !== "ajouter" || planche !== ou) return;
+      if (!i) return dire(t("retouche.refus"));
+      faire(
+        "ajouterCarte",
+        (a) => {
+          const { page } = gardesDePose(a, a.spreads[planche], pageDeCarte(a, planche, profil));
+          return addCarte(a, planche, page, i.rapport ?? 1);
+        },
+        // Sans deux lieux, elle se pose vide : ses lieux s'ajoutent sur son écran.
+        { outil: i.raison ? "carte" : null, cell: null, objet: spread.objets?.length ?? 0 },
+      );
+    };
+  });
   const voirObjets = (i: number | null) => {
     setObjetVu(i);
     ouvrir("objets");
@@ -363,6 +404,30 @@ export function RetoucheView({
   );
   const styler = (style: Parameters<typeof setStyleLegendes>[1]) =>
     faire("styleLegendes", (a) => setStyleLegendes(a, style), {});
+
+  const nomDe = (p: Pas | "autre" | null) => t(`retouche.pas.${p ?? "autre"}`);
+  const lesPas = (
+    <span className="iphone-nav-pas">
+      <button
+        className="iphone-nav-bouton"
+        disabled={passe === null}
+        aria-label={passe ? t("retouche.annuler.nom", { geste: nomDe(passe) }) : t("retouche.annuler")}
+        onClick={defaire}
+      >
+        <IcoAnnuler />
+        <span>{t("retouche.annuler")}</span>
+      </button>
+      <button
+        className="iphone-nav-bouton"
+        disabled={futur === null}
+        aria-label={futur ? t("retouche.retablir.nom", { geste: nomDe(futur) }) : t("retouche.retablir")}
+        onClick={refaire}
+      >
+        <IcoRetablir />
+        <span>{t("retouche.retablir")}</span>
+      </button>
+    </span>
+  );
 
   const cible = cibleDe(e);
   // D'où l'on vient, où l'on retourne : la couverture, ou la planche.
@@ -423,6 +488,26 @@ export function RetoucheView({
                   );
             if (!fait) aller({ outil: null });
           }}
+        />
+      </>
+    );
+  }
+
+  if (outil === "carte" && ajout?.type === "carte") {
+    return (
+      <>
+        {zone(false)}
+        <CarteIphone
+          key={`${planche}/${e.objet}`}
+          album={album}
+          cle={cle}
+          planche={planche}
+          index={e.objet!}
+          objet={ajout}
+          version={carteVersion}
+          pas={lesPas}
+          onReglages={(...r) => onCarte(planche, ...r)}
+          onOk={() => aller({ outil: null })}
         />
       </>
     );
@@ -502,7 +587,6 @@ export function RetoucheView({
       ? compter(album) - compter(removePhoto(album, planche, cell))
       : 1;
   const sansPhoto = spread.slots.length === 0;
-  const nomDe = (p: Pas | "autre" | null) => t(`retouche.pas.${p ?? "autre"}`);
 
   const leBandeau = bandeau && (
     <div className="iphone-bandeau">
@@ -525,28 +609,7 @@ export function RetoucheView({
       {zone(false)}
     <div className="iphone-retouche" ref={racine}>
       <Ecran
-        gauche={
-          <span className="iphone-nav-pas">
-            <button
-              className="iphone-nav-bouton"
-              disabled={passe === null}
-              aria-label={passe ? t("retouche.annuler.nom", { geste: nomDe(passe) }) : t("retouche.annuler")}
-              onClick={defaire}
-            >
-              <IcoAnnuler />
-              <span>{t("retouche.annuler")}</span>
-            </button>
-            <button
-              className="iphone-nav-bouton"
-              disabled={futur === null}
-              aria-label={futur ? t("retouche.retablir.nom", { geste: nomDe(futur) }) : t("retouche.retablir")}
-              onClick={refaire}
-            >
-              <IcoRetablir />
-              <span>{t("retouche.retablir")}</span>
-            </button>
-          </span>
-        }
+        gauche={lesPas}
         droite={
           <button className="iphone-nav-bouton iphone-nav-ok" onClick={onOk}>
             {t("retouche.ok")}
@@ -563,11 +626,11 @@ export function RetoucheView({
             >
               {ajout ? (
                 <>
-                  {ajout.type === "texte" && (
+                  {seModifie(ajout) && (
                     <OutilBouton
                       nom={t("retouche.modifier")}
                       icone={<IcoCrayon />}
-                      onClick={() => ouvrir("texteLibre")}
+                      onClick={() => ouvrir(ecranDe(ajout))}
                     />
                   )}
                   <OutilBouton
@@ -674,6 +737,7 @@ export function RetoucheView({
         <Planche
           key={montree}
           album={album}
+          carteVersion={carteVersion}
           planche={montree}
           choisie={montree === planche ? cell : null}
           cibles={permute}
@@ -698,7 +762,7 @@ export function RetoucheView({
               o,
             )
           }
-          onToucher={() => ouvrir(ajout?.type === "texte" ? "texteLibre" : "reglages")}
+          onToucher={() => ajout && ouvrir(ecranDe(ajout))}
         />
         {permute ? (
           <>
@@ -709,7 +773,7 @@ export function RetoucheView({
           <>
             {ajout && (
               <p className="iphone-consigne">
-                {t(ajout.type === "texte" ? "ajout.consigne.texte" : "ajout.consigne.dessin")}
+                {t(`ajout.consigne.${seModifie(ajout) ? ajout.type : "dessin"}` as Cle)}
               </p>
             )}
             {ajout && alerteDAjout(ajout, geom) && (
@@ -837,6 +901,7 @@ export function RetoucheView({
           <ChoixAjout
             onChoisir={(a) => {
               setBandeau(null);
+              if (a === "carte") return void poserCarte();
               // Le clavier ne monte que dans ce geste.
               flushSync(() =>
                 aller({ cell: null, objet: undefined, outil: a === "texte" ? "texteLibre" : a }),
@@ -870,7 +935,7 @@ export function RetoucheView({
         </Feuille>
       )}
 
-      {outil === "reglages" && ajout && ajout.type !== "carte" && (
+      {outil === "reglages" && ajout && (
         <Feuille titre={t("ajout.reglages")} onFermer={() => aller({ outil: null })}>
           <ReglagesObjet
             objet={ajout}
@@ -1074,6 +1139,9 @@ export function RetoucheView({
   );
 }
 
+/** Ce qu'ouvre un toucher sur un ajout déjà choisi. */
+const ecranDe = (o: Objet): Outil => (o.type === "texte" ? "texteLibre" : o.type === "carte" ? "carte" : "reglages");
+
 const compter = (a: Album) => a.spreads.reduce((n, s) => n + s.slots.length, 0);
 
 const porteUneCarte = (s: Album["spreads"][number]) =>
@@ -1123,6 +1191,7 @@ function avalerLeClic() {
  *  photo posé dessus. */
 function Planche({
   album,
+  carteVersion,
   planche,
   choisie,
   cibles,
@@ -1137,6 +1206,7 @@ function Planche({
   onToucher,
 }: {
   album: Album;
+  carteVersion: number;
   planche: number;
   choisie: number | null;
   /** Chaque photo est une place possible pour celle qu'on tient. */
@@ -1175,7 +1245,8 @@ function Planche({
   const [famillePlanche, familleLegendes] = famillesLegendes(album);
   const scene = useMemo(
     () => substituer(sceneOf(spread, geom, measureMm, famillePlanche, familleLegendes)),
-    [spread, geom, famillePlanche, familleLegendes],
+    // Le dessin d'une carte se lit à la peinture : une scène neuve la redemande.
+    [spread, geom, famillePlanche, familleLegendes, carteVersion],
   );
   const mm = largeur / geom.w;
 
@@ -1377,7 +1448,7 @@ function Planche({
             i === tenu || couvrePresque(poseDe(o, geom).rect, boites) ? null : (
               <button
                 key={`objet-${i}`}
-                className="iphone-retouche-objet"
+                className={"iphone-retouche-objet" + (o.type === "carte" && !carteDe(o) ? " vide" : "")}
                 style={{
                   ...place(poseDe(o, geom).rect),
                   transform: o.angle ? `rotate(${-o.angle}deg)` : undefined,

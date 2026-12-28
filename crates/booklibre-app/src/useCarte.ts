@@ -66,6 +66,22 @@ export function cadrageZoome(c: Cadrage, facteur: number): Cadrage {
 /** Kilomètres par millimètre de ce dessin, avec ce cadrage. */
 export const kmParMm = (c: Cadrage, d: DessinCarte) => (2 * c.demi_km) / Math.max(d.viewbox[2], d.viewbox[3]);
 
+/** Un cadrage pris à deux doigts : `echelle` autour du milieu, puis `dx`, `dy`
+ *  millimètres du dessin, comme l'aperçu l'a montré. */
+export function cadragePince(c: Cadrage, d: DessinCarte, echelle: number, dx: number, dy: number): Cadrage {
+  const z = cadrageZoome(c, 1 / echelle);
+  return cadrageDeplace(z, dx, dy, kmParMm(z, d));
+}
+
+/** Un cadrage poussé d'un dixième du dessin vers ce côté (−1, 0 ou 1). */
+export const cadragePousse = (c: Cadrage, d: DessinCarte, x: number, y: number): Cadrage => {
+  const pas = Math.max(d.viewbox[2], d.viewbox[3]) / 10;
+  return cadrageDeplace(c, -x * pas, -y * pas, kmParMm(c, d));
+};
+
+/** Un appui sur « + » ou « − ». */
+export const PAS_ZOOM = 0.8;
+
 /** Autour de quoi chercher une ville : les lieux que la carte montre, sinon le
  *  centre de son cadrage. Miroir de `booklibre-mcp::ops::pres_de`. */
 export function presDe(lieux: LieuDeCarte[], cadrage: Cadrage | undefined): [number, number][] {

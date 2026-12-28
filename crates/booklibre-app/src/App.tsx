@@ -76,7 +76,7 @@ import {
   rechargerCartes,
   carteInfos,
 } from "./bridge";
-import { cleReglages, cleSource, type InfosCarte } from "./carte";
+import { cleReglages, cleSource, type InfosCarte, type ReglagesCarte } from "./carte";
 import { annulationTapee } from "./annulation";
 import { creerEcrivain } from "./autosave";
 import { BandeauIA } from "./BandeauIA";
@@ -86,6 +86,7 @@ import {
   Album,
   Discard,
   Legendes,
+  Objet,
   OpenedAlbum,
   Rect,
   Slot,
@@ -141,6 +142,7 @@ import {
   addOrnement,
   addSticker,
   addCarte,
+  pageDeCarte,
   placeDeCarte,
   setCarteDe,
   addPhoto,
@@ -980,6 +982,20 @@ export default function App() {
       };
     });
   }, []);
+
+  /** Régler une carte de cette planche, d'un pas. Rendu tout de suite : le
+   *  réglage suivant part de la carte écrite, même si son panneau s'est fermé
+   *  entre-temps. */
+  const ecrireCarte = useCallback(
+    (planche: number, carte: Objet, r: ReglagesCarte, rapport: number | undefined, pas?: Pas) => {
+      const avant = histRef.current?.album;
+      const place = avant ? placeDeCarte(avant, planche, carte) : null;
+      if (!place) return undefined;
+      flushSync(() => apply((a) => setCarteDe(a, planche, carte, r, rapport), pas));
+      return histRef.current?.album.spreads[place.at]?.objets?.[place.index];
+    },
+    [apply],
+  );
 
   const undo = useCallback(() => {
     setSelected(null);
@@ -3358,7 +3374,9 @@ export default function App() {
           passe={hist.past.length > 0 ? (nomDuPas(album) ?? "autre") : null}
           futur={hist.future.length > 0 ? (nomDuPas(hist.future[0]) ?? "autre") : null}
           erreur={panne}
+          carteVersion={carteVersion}
           onGeste={(pas, edit) => apply(edit, pas)}
+          onCarte={(planche, carte, r, rapport) => ecrireCarte(planche, carte, r, rapport, "reglerCarte")}
           onAnnuler={undo}
           onRetablir={redo}
           onEndroit={(endroit) => {
@@ -3567,15 +3585,10 @@ export default function App() {
     const planche = actuel?.spreads[index];
     if (!actuel || !planche || dossierRef.current !== dossier || indexRef.current !== index) return;
     if (!i) return;
-    const reliure = printers?.find((p) => p.id === profil);
-    const libre = [true, false].find((droite) => {
-      if (pageDePose(index, reliure, droite) === null) return false;
-      const { page, photos } = gardesDePose(actuel, planche, droite);
-      return !photos.some((p) => recouvre(page, 0, p, 0));
-    });
+    const droite = pageDeCarte(actuel, index, printers?.find((p) => p.id === profil));
     // Sans deux lieux, elle se pose vide : l'auteur ajoute les siens (K1).
     const rapport = i.rapport ?? 1;
-    poser((a, page) => addCarte(a, index, page, rapport), libre, actuel);
+    poser((a, page) => addCarte(a, index, page, rapport), droite, actuel);
   };
 
   /** Le clic droit sur la planche : un objet se choisit d'abord, pour que ses
@@ -4129,15 +4142,7 @@ export default function App() {
             ajoutCarte={ajoutCarte}
             objet={objet}
             carteVersion={carteVersion}
-            onCarte={(carte, r, rapport) => {
-              const avant = histRef.current?.album;
-              const place = avant ? placeDeCarte(avant, index, carte) : null;
-              if (!place) return undefined;
-              // Rendu tout de suite : le réglage suivant part de la carte écrite,
-              // même si son panneau s'est fermé entre-temps.
-              flushSync(() => apply((a) => setCarteDe(a, index, carte, r, rapport)));
-              return histRef.current?.album.spreads[place.at]?.objets?.[place.index];
-            }}
+            onCarte={(carte, r, rapport) => ecrireCarte(index, carte, r, rapport)}
             onAjouterOrnement={
               spread && !onCover
                 ? (o) =>

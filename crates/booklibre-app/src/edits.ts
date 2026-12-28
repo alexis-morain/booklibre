@@ -33,7 +33,7 @@ import { type Position, PREFIXE_AJOUT, type ReglageLieu, type ReglagesCarte, vue
 import { couleurValide } from "./couleur";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
 import { ObjetColle } from "./pressePapier";
-import { Cote, coteDe, emprise, recouvre, retenirAuPli, retournerBoite } from "./scene";
+import { Cote, coteDe, emprise, pageDePose, recouvre, retenirAuPli, retournerBoite } from "./scene";
 
 function withSpread(album: Album, at: number, spread: Spread | null): Album {
   const spreads = album.spreads.slice();
@@ -892,6 +892,18 @@ export function nudgeObjet(
   const tenu = retenirAuPli(bouge, objet.angle ?? 0, g, coteDe(objet, g));
   if (tenu.x === objet.x && bouge.y === objet.y) return album;
   return setObjet(album, at, index, { ...bouge, x: tenu.x });
+}
+
+/** La page où une carte se pose (vrai : la droite) : une page sans photo, la
+ *  droite d'abord, là où la composition met « Destinations » ; sinon celle des
+ *  autres ajouts. */
+export function pageDeCarte(album: Album, at: number, reliure: Parameters<typeof pageDePose>[1]): boolean {
+  const libre = [true, false].find((droite) => {
+    if (pageDePose(at, reliure, droite) === null) return false;
+    const { page, photos } = gardesDePose(album, album.spreads[at], droite);
+    return !photos.some((p) => recouvre(page, 0, p, 0));
+  });
+  return libre ?? pageDePose(at, reliure) ?? true;
 }
 
 /**
