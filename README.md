@@ -5,7 +5,9 @@ Free, offline, open source. Your photos never leave your machine, the album is
 a file you own, and you print it wherever you like.
 
 What Darktable is to Lightroom, Booklibre is to Blurb.
-Website: [booklibre.app](https://booklibre.app). Contact:
+Website: [booklibre.app](https://booklibre.app). Documentation:
+[booklibre.app/docs](https://booklibre.app/docs/)
+([français](https://booklibre.app/fr/docs/)). Contact:
 [hello@booklibre.app](mailto:hello@booklibre.app).
 
 > **Status:** 1.5. The release chain builds installers for macOS and
@@ -122,7 +124,7 @@ to it, and the app offers to reopen the old one first.
 
 ## The linter
 
-`booklibre --audit` runs fourteen counters over a finished album.
+`booklibre --audit` runs fifteen counters over a finished album.
 
 Ten of them judge the composer, and each has a tolerance: cropped face,
 betrayed orientation, duplicate spread, under-resolution, orphan chapter,
@@ -132,10 +134,10 @@ tolerate nothing; orphan chapter, flat rhythm and template repetition allow
 one; under-resolution allows three cells before it trips. The print
 preflight allows none.
 
-Four count without deciding. Three judge what a hand placed: a free object
-inside the safe area, a text block whose text does not fit its box, an
-ornament over a photo. The fourth names the characters of the book its
-typeface cannot draw, which print as `?`, and which the editor shows as `?`
+Five count without deciding. Four judge what a hand placed: a free object
+that runs into the safe margin, a text block whose text does not fit its box,
+an ornament over a photo, a sticker over a photo. The fifth names the
+characters of the book its typeface cannot draw, which print as `?`, and which the editor shows as `?`
 too. They are listed in the report and never turn it red, because a hand has
 the right to set a block to the edge on purpose, and a typeface chosen for a
 Japanese album is a choice. What the guillotine cuts through or the binding
@@ -279,9 +281,10 @@ The whole pipeline runs on 1600 px thumbnails. The original file is opened
 once, at final render, one at a time, so a 600-photo album does not eat your
 memory.
 
-A Cargo workspace with three crates: `booklibre-core` is the engine,
-`booklibre-cli` the command line, `booklibre-app` a React interface behind a
-Tauri shell.
+A Cargo workspace with four crates: `booklibre-core` is the engine,
+`booklibre-cli` the command line, `booklibre-mcp` the server an AI assistant
+plugs into, `booklibre-app` a React interface behind a Tauri shell. The
+[documentation](https://booklibre.app/docs/how-it-works/) goes further.
 
 ## Questions people actually ask
 
