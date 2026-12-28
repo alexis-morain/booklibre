@@ -311,6 +311,9 @@ function projeter(c: Point[], axe: Point): [number, number] {
   return [min, max];
 }
 
+/** Un arrondi au bord exact n'est pas un débord. Port de `scene.rs::ARRONDI_MM`. */
+const ARRONDI_MM = 1e-6;
+
 /** Whether an oriented box runs across the fold. Port of
  *  `scene.rs::traverse_le_pli`: the editor stops a gesture with this, because
  *  nothing has ever crossed the fold and a free object does not start. */
@@ -321,7 +324,7 @@ export function traverseLePli(
 ): boolean {
   const xs = corners(r, angle).map((p) => p.x);
   const pli = g.w / 2;
-  return Math.min(...xs) < pli && Math.max(...xs) > pli;
+  return Math.min(...xs) < pli - ARRONDI_MM && Math.max(...xs) > pli + ARRONDI_MM;
 }
 
 /** Distance from an oriented box to the trimmed edge, in millimetres.

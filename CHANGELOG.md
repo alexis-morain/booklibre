@@ -21,25 +21,26 @@ sur la page des releases.
   font. A line too wide for the cover is made smaller, never cut, and the size that will print is shown;
   a large title moves up so the two lines never overlap. On iPhone, "Size and font" is in the writing
   screen of the title, the subtitle and the back cover text, and the back cover photo gets its size and
-  position. A cover you leave alone prints exactly as before. Opening and saving the album in 1.5.0 or
+  position. A cover you leave alone prints exactly as before. Opening and saving the album in 1.5.1 or
   earlier drops the title and subtitle settings.
 - Make a photo smaller in its frame. Select it and pull a corner: the opposite corner stays put and the
   photo keeps its shape. The round handle then moves it inside the frame, dragging the photo still
   recrops it, and "Original size" fills the frame again. A "Size" slider does the same from the keyboard.
   It works on spreads and on both covers, on the computer and on iPhone (in "Crop"). A cover title that no
   longer sits on the photo is printed in the ink of the paper. The MCP server reads it as `frame` in
-  `read_spread`. Albums that do not use it print exactly as before. Opening and saving the album in 1.5.0 or
+  `read_spread`. Albums that do not use it print exactly as before. Opening and saving the album in 1.5.1 or
   earlier drops the setting.
 - Adjust the "Destinations" map. Select it, or add one with "Carte" on any page, and a panel
   lets you choose the palette, the pins, the names and the line between places, hide or rename
-  a place, and drag or zoom to frame it. The MCP server gets `add_map`, `set_map` and `read_map`.
+  a place, and drag or zoom to frame it. The lines between places take the colour of the pins.
+  The MCP server gets `add_map`, `set_map` and `read_map`.
 - Choose the size and the font of the captions, for the whole book: Normal, Large or Extra large
   (11 and 14 pt instead of 7 under the photos, 13 and 16 instead of 9 for the chapter titles), and any
   font Booklibre can embed. On the computer it is in "Theme and typeface"; on iPhone, in "Size and
   font" while writing a caption. The layout does not move. Where an enlarged caption would run into
   something or too close to the cut, it takes the largest size that fits, and the preflight says so. New albums start
   in Large; an existing album keeps its size and prints exactly as before. Opening and saving the
-  album in 1.5.0 or earlier drops the setting.
+  album in 1.5.1 or earlier drops the setting.
 - On iPhone, "Add" puts a text, a sticker or an ornament on a spread. Drag it, resize it by a
   corner, turn it, or use the buttons in its settings; a text takes its size, colour, alignment
   and font. Same packs as on the computer, and everything can be undone.
@@ -150,6 +151,18 @@ sur la page des releases.
 
 ### Fixed
 
+- Changing the format of an album now tells you, before you apply it, which spreads hold a text you
+  placed that will no longer fit its box.
+- After an update, the MCP server draws its page images again instead of showing the ones the previous
+  version had kept.
+- A map whose places are all hidden now says so, in its panel and in the check before export, and
+  how to show one again, instead of blaming the trip or the photos. The box beside each place is
+  announced "Show Tokyo" to screen readers whether it is ticked or not, and a spread without photos
+  reads "No photo" instead of "vide".
+- Changing the format of an album now carries along what you placed by hand: texts, stickers,
+  ornaments and maps keep their place on the page and scale with it. They used to stay at the
+  millimetres of the old format, so a map on the right-hand page of a 21 × 21 album ended up
+  outside an A5 one. "Give back to the machine" on a spread follows the current format too.
 - A very long chapter name no longer runs over the album title in the top bar: the chapter is cut
   short first, and the current spread stays readable.
 - The check before export no longer repeats the same warning once per spread. With a theme that

@@ -227,7 +227,12 @@ pub fn centre(r: &Rect) -> Point {
     }
 }
 
-/// Whether an oriented rectangle runs across the fold.
+/// Ce que le pli et la coupe tiennent pour un arrondi, en millimètres. Un objet
+/// buté au bord exact, tourné ou porté dans un autre format, retombe à 1e-14 mm
+/// près : aucun massicot ne le voit, et le prévol bloquait l'export pour ça.
+pub const ARRONDI_MM: f64 = 1e-6;
+
+/// Whether an oriented rectangle runs across the fold, beyond [`ARRONDI_MM`].
 ///
 /// The fold is the middle of the media box. No image has ever crossed it —
 /// the doctrine is older than this module — and a free object does not
@@ -238,7 +243,7 @@ pub fn traverse_le_pli(r: &Rect, angle_deg: f64, g: &SpreadGeometry) -> bool {
     let xs = corners(r, angle_deg).map(|p| p.x);
     let min = xs.iter().copied().fold(f64::INFINITY, f64::min);
     let max = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    min < pli && max > pli
+    min < pli - ARRONDI_MM && max > pli + ARRONDI_MM
 }
 
 /// Whether an oriented rectangle leaves the safe zone.

@@ -1217,6 +1217,41 @@ fn les_infos_d_une_carte_vide_disent_pourquoi() {
     assert_eq!(i.raison, Some("carte_vide"));
 }
 
+/// Tous les lieux masqués à la main : la source n'y est pour rien, et la liste
+/// reste là pour les remettre. Une carte de voyage aussi, et sa plage vide
+/// garde sa propre raison.
+#[test]
+fn tous_les_lieux_masques_ont_leur_raison() {
+    let v = france();
+    let s = Sources::avec(
+        Some(Itineraire::depuis_voyage(&v)),
+        Some(Ok(Itineraire::depuis_voyage(&v))),
+        None,
+    );
+    let n = v.etapes.len();
+    let voyage = SourceCarte::Voyage { debut: 0, fin: n };
+    let mut r = ReglagesCarte::default();
+    for l in s.infos(&SourceCarte::Photos, &r, COTE_MM).lieux {
+        r.lieux.insert(
+            l.id,
+            ReglageLieu {
+                masque: true,
+                nom: None,
+            },
+        );
+    }
+    for source in [&SourceCarte::Photos, &voyage] {
+        let i = s.infos(source, &r, COTE_MM);
+        assert_eq!(i.raison, Some("carte_vide.masques"), "{source:?}");
+        assert_eq!(i.lieux.len(), n);
+    }
+    let hors = SourceCarte::Voyage {
+        debut: n + 1,
+        fin: n + 3,
+    };
+    assert_eq!(s.infos(&hors, &r, COTE_MM).raison, Some("carte_vide"));
+}
+
 /// Le cadrage qu'un dessin automatique rapporte, rejoué comme cadrage manuel,
 /// montre les mêmes lieux aux mêmes places, à quelques pour cent près : c'est
 /// le point de départ d'un cadrage à la souris, il ne doit pas sauter.

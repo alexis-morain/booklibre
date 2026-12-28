@@ -11,8 +11,8 @@
 //! `pinned` rebuilds everything not pinned; the bascule rebuilds nothing. It
 //! carries every spread across and re-fits only what stopped fitting.
 //!
-//! **It decodes no photograph.** The only measurement it needs is each
-//! photo's pixel size. An album carrying a relevé ([`crate::releve`]) gives
+//! **It decodes no photograph.** The only thing it measures on one is its
+//! pixel size (the bilan also measures the free texts, in the album's faces). An album carrying a relevé ([`crate::releve`]) gives
 //! it in one file, and that album may hold no photograph at all — which is
 //! what makes the bascule verifiable in full in the portable gate, on the
 //! three OS. An album composed *from* photographs carries no relevé, and the
@@ -20,14 +20,15 @@
 //! never a decode. Either way a bascule answers in a second rather than in
 //! the minutes a recomposition costs.
 //!
-//! Two things can change, and nothing else: `trim_mm`, and the `template` of
-//! a spread whose photos would betray their new cells. Everything the bilan
+//! Three things can change, and nothing else: `trim_mm`, the `template` of a
+//! spread whose photos would betray their new cells, and the box of a free
+//! object, which follows the page (`replacer_objet`). Everything the bilan
 //! names is something a human would otherwise have discovered too late.
 
 use crate::audit::MIN_EFFECTIVE_PPI;
 use crate::cover;
 use crate::gabarit;
-use crate::model::{Album, Size};
+use crate::model::{Album, Contenu, Objet, Size, Spread};
 use crate::pdf::{self, Rect, SpreadGeometry};
 use crate::print;
 use crate::printer::PrinterProfile;
@@ -104,6 +105,10 @@ pub struct Bilan {
     /// is the largest printed image of the book, so an enlargement hits it
     /// first.
     pub couverture_sous_resolution: Option<SousResolution>,
+    /// Les planches où un texte posé à la main tenait dans sa boîte et n'y
+    /// tient plus : son corps s'est arrêté au plancher de l'éditeur. Rempli
+    /// par [`bascule_dossier`] seule, qui a les polices de l'album.
+    pub textes_a_l_etroit: Vec<usize>,
 }
 
 impl Bilan {
@@ -112,6 +117,7 @@ impl Bilan {
         self.sous_resolution.is_empty()
             && self.inaptes.is_empty()
             && self.couverture_sous_resolution.is_none()
+            && self.textes_a_l_etroit.is_empty()
     }
 }
 
@@ -195,11 +201,45 @@ pub fn bascule_dossier(
 ) -> Result<(Album, Bilan)> {
     let album: Album = crate::portable::lire(dir)?;
     let tailles = tailles_du_dossier(dir, &album)?;
-    let (apres, bilan) = bascule(&album, trim, &tailles, profil);
+    let (apres, mut bilan) = bascule(&album, trim, &tailles, profil);
+    bilan.textes_a_l_etroit = textes_a_l_etroit(dir, &album, &apres);
     if ecrire {
         crate::build::write_album_json(dir, &apres)?;
     }
     Ok((apres, bilan))
+}
+
+/// Les planches (à partir de 1) où un texte libre déborde après la bascule et
+/// ne débordait pas avant, mesuré dans les faces de l'album comme le linter.
+fn textes_a_l_etroit(dir: &std::path::Path, avant: &Album, apres: &Album) -> Vec<usize> {
+    let livre = crate::font::face_album_fiche(dir, avant.police.as_ref());
+    let mesure = |s: &str, pt: f64| livre.face.largeur_mm(s, pt);
+    let faces = crate::audit::faces_des_objets(dir, avant);
+    let face_objet = |o: &Objet| faces.get(&o.police_texte()?.fichier).map(|f| &**f);
+    let deborde = |spread: &Spread, g: &pdf::SpreadGeometry| -> BTreeSet<usize> {
+        crate::scene::Scene::of_avec_titres(spread, g, &mesure, &face_objet, None)
+            .objects
+            .iter()
+            .filter_map(|o| match o.role {
+                crate::scene::Role::FreeText {
+                    index,
+                    overflow,
+                    trop_large,
+                    ..
+                } if overflow || trop_large => Some(index),
+                _ => None,
+            })
+            .collect()
+    };
+    let (g_avant, g_apres) = (pdf::geometry(avant), pdf::geometry(apres));
+    avant
+        .spreads
+        .iter()
+        .zip(&apres.spreads)
+        .enumerate()
+        .filter(|(_, (av, ap))| !deborde(ap, &g_apres).is_subset(&deborde(av, &g_avant)))
+        .map(|(i, _)| i + 1)
+        .collect()
 }
 
 /// The same album, in another format.
@@ -244,6 +284,7 @@ pub fn bascule(
         epinglees_touchees: Vec::new(),
         tailles_manquantes: Vec::new(),
         couverture_sous_resolution: None,
+        textes_a_l_etroit: Vec::new(),
     };
 
     let mut manquantes = BTreeSet::new();
@@ -312,6 +353,11 @@ pub fn bascule(
         }
     }
 
+    // Les objets libres : aucun gabarit ne les replace, donc la bascule le fait.
+    for spread in &mut apres.spreads {
+        suivre_la_page(spread, album.trim_mm, trim, album.bleed_mm);
+    }
+
     // 2. The resolution, once the templates have settled: the rectangle a
     //    photograph prints into is the one it ends up in, not the one it
     //    started from.
@@ -372,6 +418,76 @@ pub fn bascule(
     (apres, bilan)
 }
 
+/// Les bornes du champ de corps de l'éditeur (`CORPS_MIN` et `CORPS_MAX`,
+/// `ObjetBloc.tsx`) : la bascule ne pousse aucun bloc au-delà.
+const CORPS_MIN_PT: f64 = 5.0;
+const CORPS_MAX_PT: f64 = 96.0;
+
+/// Les objets libres d'une planche suivent la page, d'un format à l'autre. Au
+/// même format, rien ne bouge, pas même d'un arrondi.
+pub(crate) fn suivre_la_page(spread: &mut Spread, avant: Size, apres: Size, fond_perdu: f64) {
+    if (avant.w, avant.h) == (apres.w, apres.h) {
+        return;
+    }
+    for objet in &mut spread.objets {
+        replacer_objet(objet, avant, apres, fond_perdu);
+    }
+}
+
+/// Un objet libre suit la page. Son centre garde sa place relative dans la
+/// planche rognée, et sa boîte prend **une seule** échelle, la plus petite des
+/// deux : rien ne se déforme, l'angle ne bouge pas, et ce qui tenait dans la
+/// page (ou d'un côté du pli) y tient encore. Le corps et l'interligne d'un
+/// bloc suivent la boîte.
+///
+/// Au bord exact, l'arrondi est l'affaire des juges ([`crate::scene::ARRONDI_MM`]).
+/// Rogner la boîte ici ferait déborder un texte ajusté à sa boîte.
+fn replacer_objet(o: &mut Objet, avant: Size, apres: Size, fond_perdu: f64) {
+    let (kx, ky) = (apres.w / avant.w, apres.h / avant.h);
+    let k = kx.min(ky);
+    // Un format absurde, écrit à la main : on ne touche à rien.
+    if !(k > 0.0 && kx.is_finite() && ky.is_finite()) {
+        return;
+    }
+    let cx = fond_perdu + (o.x + o.w / 2.0 - fond_perdu) * kx;
+    let cy = fond_perdu + (o.y + o.h / 2.0 - fond_perdu) * ky;
+    if k != 1.0 {
+        o.w *= k;
+        o.h *= k;
+        if let Contenu::Texte {
+            taille_pt,
+            interligne_mm,
+            ..
+        } = &mut o.contenu
+        {
+            let corps = *taille_pt;
+            // Le demi-point du champ, vers le bas : un corps arrondi au-dessus
+            // de sa part changerait la coupe des lignes. Un corps déjà hors
+            // des bornes n'y est pas ramené, et une boîte qui grandit ne
+            // réduit jamais son texte.
+            let part = ((corps * k * 2.0 + 1e-9).floor() / 2.0).min(corps.max(CORPS_MAX_PT));
+            let plancher = if k > 1.0 {
+                corps
+            } else {
+                corps.min(CORPS_MIN_PT)
+            };
+            let suivi = part.max(plancher);
+            if corps > 0.0 && suivi.is_finite() {
+                *taille_pt = suivi;
+                if let Some(i) = interligne_mm {
+                    *i *= suivi / corps;
+                }
+            }
+        }
+    }
+    if k != 1.0 || kx != 1.0 {
+        o.x = cx - o.w / 2.0;
+    }
+    if k != 1.0 || ky != 1.0 {
+        o.y = cy - o.h / 2.0;
+    }
+}
+
 /// The template a spread falls back to when its own stops fitting: fit for
 /// the photographs, and **of the same capacity**, so not one photograph is
 /// dropped. Among those, the closest to what the spread had — same family
@@ -414,7 +530,7 @@ pub fn rect_du_slot(album: &Album, planche: usize, case: usize) -> Option<Rect> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Slot, Spread};
+    use crate::model::Slot;
 
     fn profil() -> &'static PrinterProfile {
         PrinterProfile::par_id("generique").unwrap()
@@ -458,6 +574,231 @@ mod tests {
             .iter()
             .map(|(s, w, h)| ((*s).to_string(), (*w, *h)))
             .collect()
+    }
+
+    fn objet(
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        contenu: crate::model::Contenu,
+    ) -> crate::model::Objet {
+        crate::model::Objet {
+            x,
+            y,
+            w,
+            h,
+            angle: 0.0,
+            contenu,
+            couleur: None,
+            police: None,
+        }
+    }
+
+    fn bloc_de(taille_pt: f64, interligne_mm: Option<f64>) -> crate::model::Contenu {
+        crate::model::Contenu::Texte {
+            texte: "un mot".into(),
+            taille_pt,
+            interligne_mm,
+            alignement: Default::default(),
+        }
+    }
+
+    /// Un objet posé à la main suit la page : au 21 × 21 il tient, il tient
+    /// donc dans tous les formats, du même côté du pli, sans se déformer.
+    /// Avant, une carte de la page de droite sortait de la feuille en A5.
+    #[test]
+    fn les_objets_libres_suivent_la_page() {
+        let mut p = planche("vide", &[]);
+        let mut penche = objet(30.0, 40.0, 60.0, 20.0, bloc_de(24.0, Some(12.0)));
+        penche.angle = 30.0;
+        p.objets = vec![
+            objet(
+                216.5,
+                61.45,
+                195.5,
+                93.09,
+                crate::model::Contenu::carte_des_photos(),
+            ),
+            penche,
+        ];
+        let album = album_de(vec![p], carre());
+        for f in crate::format::FORMATS {
+            let trim = Size { w: f.1, h: f.2 };
+            let (apres, _) = bascule(&album, trim, &tailles(&[]), profil());
+            let g = pdf::geometry(&apres);
+            for (av, ap) in album.spreads[0].objets.iter().zip(&apres.spreads[0].objets) {
+                let r = Rect {
+                    x: ap.x,
+                    y: ap.y,
+                    w: ap.w,
+                    h: ap.h,
+                };
+                assert!(
+                    crate::scene::distance_to_trim(&r, ap.angle, &g) >= 0.0,
+                    "{trim:?} : hors de la page, {ap:?}"
+                );
+                assert!((ap.w / ap.h - av.w / av.h).abs() < 1e-9, "déformé");
+                assert_eq!(ap.angle, av.angle);
+                let droite = |x: f64, w: f64, pli: f64| x + w / 2.0 > pli;
+                assert_eq!(
+                    droite(ap.x, ap.w, g.media_w / 2.0),
+                    droite(av.x, av.w, pdf::geometry(&album).media_w / 2.0),
+                    "changé de page"
+                );
+            }
+            assert!(
+                apres.spreads[0].objets[0].x >= g.media_w / 2.0,
+                "{trim:?} : la carte traverse le pli"
+            );
+        }
+    }
+
+    /// Au bord exact du pli et de la coupe, là où l'éditeur bute les objets : un
+    /// arrondi n'y est jamais un défaut, dans aucun sens de format, objet droit
+    /// ou tourné.
+    #[test]
+    fn un_objet_colle_au_pli_ou_a_la_coupe_ne_passe_pas_de_l_autre_cote() {
+        let formats: Vec<Size> = crate::format::FORMATS
+            .iter()
+            .map(|f| Size { w: f.1, h: f.2 })
+            .collect();
+        for &de in &formats {
+            let album = album_de(vec![planche("vide", &[])], de);
+            let g = pdf::geometry(&album);
+            let (b, pli) = (g.bleed, g.media_w / 2.0);
+            let (droite, haut) = (g.media_w - b, g.media_h - b);
+            let mut objets = Vec::new();
+            for (w, h) in [(20.0, 10.0), (33.3, 47.1), (61.7, 13.9)] {
+                for x in [b, pli - w, pli, droite - w] {
+                    for y in [b, haut - h, 50.0] {
+                        for angle in [0.0, 12.0, 45.0, 90.0, 180.0, -33.7] {
+                            let mut o = objet(x, y, w, h, bloc_de(12.0, None));
+                            o.angle = angle;
+                            // Tourné, l'objet se cale par ses coins.
+                            let r = Rect { x, y, w, h };
+                            let xs = crate::scene::corners(&r, angle).map(|p| p.x);
+                            let ys = crate::scene::corners(&r, angle).map(|p| p.y);
+                            let min = |v: [f64; 4]| v.into_iter().fold(f64::INFINITY, f64::min);
+                            let max = |v: [f64; 4]| v.into_iter().fold(f64::NEG_INFINITY, f64::max);
+                            o.x += if x == b || x == pli {
+                                x - min(xs)
+                            } else {
+                                x + w - max(xs)
+                            };
+                            if y == b {
+                                o.y += y - min(ys);
+                            } else if y != 50.0 {
+                                o.y += y + h - max(ys);
+                            }
+                            objets.push(o);
+                        }
+                    }
+                }
+            }
+            for &vers in &formats {
+                let ga = SpreadGeometry {
+                    media_w: vers.w * 2.0 + b * 2.0,
+                    media_h: vers.h + b * 2.0,
+                    ..g
+                };
+                for av in &objets {
+                    let mut ap = av.clone();
+                    replacer_objet(&mut ap, de, vers, b);
+                    let juge = |o: &crate::model::Objet, g: &SpreadGeometry| {
+                        let r = Rect {
+                            x: o.x,
+                            y: o.y,
+                            w: o.w,
+                            h: o.h,
+                        };
+                        (
+                            crate::scene::distance_to_trim(&r, o.angle, g)
+                                >= -crate::scene::ARRONDI_MM,
+                            !crate::scene::traverse_le_pli(&r, o.angle, g),
+                        )
+                    };
+                    let (dedans, d_un_cote) = juge(av, &g);
+                    let (dedans_ap, d_un_cote_ap) = juge(&ap, &ga);
+                    assert!(!dedans || dedans_ap, "coupe, {de:?} {vers:?} : {av:?}");
+                    assert!(!d_un_cote || d_un_cote_ap, "pli, {de:?} {vers:?} : {av:?}");
+                }
+            }
+        }
+    }
+
+    /// Un fichier retouché à la main ne donne jamais un nombre que JSON ne
+    /// sait pas écrire, et une boîte qui grandit ne réduit pas son texte.
+    #[test]
+    fn un_corps_ou_un_format_absurde_reste_lisible() {
+        let a5 = Size { w: 148.0, h: 210.0 };
+        let grand = Size { w: 300.0, h: 300.0 };
+        let lu = |taille: f64, de: Size, vers: Size| {
+            let mut o = objet(30.0, 40.0, 60.0, 20.0, bloc_de(taille, Some(12.0)));
+            replacer_objet(&mut o, de, vers, 3.0);
+            assert!([o.x, o.y, o.w, o.h].iter().all(|v| v.is_finite()));
+            match o.contenu {
+                crate::model::Contenu::Texte {
+                    taille_pt,
+                    interligne_mm,
+                    ..
+                } => {
+                    assert!(taille_pt.is_finite() && interligne_mm.unwrap().is_finite());
+                    taille_pt
+                }
+                _ => unreachable!(),
+            }
+        };
+        assert_eq!(lu(0.0, carre(), a5), 0.0);
+        assert_eq!(lu(4.0, carre(), a5), 4.0);
+        assert_eq!(lu(1e308, carre(), grand), 1e308);
+        assert_eq!(lu(24.0, Size { w: 0.0, h: 210.0 }, a5), 24.0);
+        assert_eq!(lu(96.0, carre(), grand), 96.0);
+        assert_eq!(lu(5.3, carre(), Size { w: 211.0, h: 211.0 }), 5.3);
+    }
+
+    /// Le corps et l'interligne d'un bloc suivent sa boîte, sinon le texte en
+    /// déborde. Le corps reste au demi-point du champ, jamais au-dessus de sa
+    /// part, et ne descend pas sous le plancher de l'éditeur.
+    #[test]
+    fn le_corps_d_un_bloc_suit_sa_boite() {
+        let mut p = planche("vide", &[]);
+        p.objets = vec![
+            objet(30.0, 40.0, 60.0, 20.0, bloc_de(24.0, Some(12.0))),
+            objet(30.0, 80.0, 60.0, 20.0, bloc_de(6.0, None)),
+        ];
+        let album = album_de(vec![p], carre());
+        let a5 = Size { w: 148.0, h: 210.0 };
+        let (apres, _) = bascule(&album, a5, &tailles(&[]), profil());
+        let lu = |i: usize| match &apres.spreads[0].objets[i].contenu {
+            crate::model::Contenu::Texte {
+                taille_pt,
+                interligne_mm,
+                ..
+            } => (*taille_pt, *interligne_mm),
+            _ => unreachable!(),
+        };
+        // 24 × 148/210 = 16,91 : 16,5 au demi-point.
+        let (taille, interligne) = lu(0);
+        assert_eq!(taille, 16.5);
+        assert!((interligne.unwrap() - 12.0 * 16.5 / 24.0).abs() < 1e-9);
+        assert_eq!(lu(1), (5.0, None));
+    }
+
+    /// Le même format, ou un format plus large à la même hauteur, ne touche
+    /// pas à la taille ; le même format ne touche à rien, au bit près.
+    #[test]
+    fn un_format_qui_ne_reduit_rien_garde_la_taille_des_objets() {
+        let mut p = planche("vide", &[]);
+        p.objets = vec![objet(33.3, 41.7, 61.1, 20.3, bloc_de(11.3, Some(7.7)))];
+        let album = album_de(vec![p], carre());
+        let (meme, _) = bascule(&album, carre(), &tailles(&[]), profil());
+        assert_eq!(meme.spreads[0].objets, album.spreads[0].objets);
+        let (large, _) = bascule(&album, paysage(), &tailles(&[]), profil());
+        let (av, ap) = (&album.spreads[0].objets[0], &large.spreads[0].objets[0]);
+        assert_eq!((ap.w, ap.h), (av.w, av.h));
+        assert_eq!(ap.contenu, av.contenu);
+        assert!(ap.x > av.x, "la place suit la largeur de la page");
     }
 
     /// The promise, and the whole reason the module is not a recomposition:
@@ -946,6 +1287,37 @@ mod tests {
         let r = crate::reprise::reprise(&dir).unwrap();
         assert_eq!(r.verdict, "non mesurable");
         assert!(r.ok);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Un texte arrêté au plancher de 5 pt peut dépasser sa boîte rétrécie :
+    /// le bilan nomme sa planche avant qu'on applique. Celui qui débordait
+    /// déjà n'est pas l'œuvre de la bascule.
+    #[test]
+    fn le_bilan_nomme_les_textes_qui_ne_tiennent_plus() {
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-bascule-textes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let avec = |h: f64, corps: f64| {
+            let mut p = planche("vide", &[]);
+            p.objets = vec![objet(30.0, 40.0, 60.0, h, bloc_de(corps, None))];
+            p
+        };
+        let album = album_de(
+            vec![avec(20.0, 24.0), avec(3.0, 6.0), avec(1.0, 6.0)],
+            carre(),
+        );
+        let json = serde_json::to_string_pretty(&album).unwrap();
+        std::fs::write(dir.join("album.json"), &json).unwrap();
+
+        let a5 = Size { w: 148.0, h: 210.0 };
+        let (_, bilan) = bascule_dossier(&dir, a5, profil(), false).unwrap();
+        assert_eq!(bilan.textes_a_l_etroit, vec![2]);
+        assert!(!bilan.sans_degat());
+        let (_, bilan) = bascule_dossier(&dir, paysage(), profil(), false).unwrap();
+        assert!(bilan.textes_a_l_etroit.is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
