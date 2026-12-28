@@ -59,6 +59,7 @@ import {
   changeTemplate,
   estPageDeTexte,
   gardesDePose,
+  habillerPhoto,
   moveBlocker,
   movePhoto,
   pageDeCarte,
@@ -98,6 +99,8 @@ import {
 } from "./AjoutsIphone";
 import { carteDe, type InfosCarte } from "./carte";
 import { CarteIphone } from "./CarteIphone";
+import { habitPorte } from "./cadre";
+import { HabitIphone } from "./HabitIphone";
 import { couvrePresque, ecrireObjet, pageLibre, poseDe, poserDessin } from "./objetTactile";
 import { alerteDeCandidat, poser } from "./reserve";
 import {
@@ -129,7 +132,7 @@ const APPUI_MS = 450;
 const SEUIL = 10;
 
 /** Les outils où l'on essaie : annuler les laisse ouverts. */
-const GARDES: readonly (Outil | null)[] = ["disposition", "reglages", "police", "carte", "styleLegendes"];
+const GARDES: readonly (Outil | null)[] = ["disposition", "allure", "reglages", "police", "carte", "styleLegendes"];
 
 type Bandeau = { texte: string; annulable: boolean; cle: number };
 
@@ -207,6 +210,7 @@ export function RetoucheView({
   const feuille =
     outil === "disposition" ||
     outil === "plus" ||
+    outil === "allure" ||
     outil === "remplacer" ||
     outil === "objets" ||
     outil === "ajouter" ||
@@ -283,10 +287,12 @@ export function RetoucheView({
     // Défaire un réglage laisse l'ajout sous le doigt ; en défaire la pose, ou
     // en rendre un, change les rangs.
     const garde = vers === planche && posesDe(r.avant) === posesDe(album);
+    const srcDe = (a: Album) => (cell === null ? undefined : a.spreads[vers]?.slots[cell]?.src);
+    const memePhoto = vers === planche && srcDe(r.avant) === srcDe(album);
     onEndroit(
       endroitValide(album, {
         planche: vers,
-        cell: outil === "styleLegendes" ? cell : null,
+        cell: outil === "styleLegendes" || (outil === "allure" && memePhoto) ? cell : null,
         objet: garde ? e.objet : undefined,
         // La feuille où l'on essaie reste sous le doigt.
         outil: GARDES.includes(outil) ? outil : null,
@@ -1019,6 +1025,18 @@ export function RetoucheView({
         </Feuille>
       )}
 
+      {outil === "allure" && cell !== null && (
+        <Feuille key="allure" titre={t("habit.ouvrir")} onFermer={() => aller({ outil: null })}>
+          <HabitIphone
+            habit={habitPorte(spread, cell, geom)}
+            propre={!!spread.slots[cell].habit}
+            onHabiller={(pas, a) => faire(pas, (al) => habillerPhoto(al, planche, cell, a), {})}
+          />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
+
       {outil === "plus" && cell !== null && (
         <Feuille titre={t("retouche.photo.n", { n: cell + 1 })} onFermer={() => aller({ outil: null })}>
           <ul className="iphone-menu">
@@ -1027,6 +1045,9 @@ export function RetoucheView({
             </li>
             <li>
               <button onClick={() => prendre("recadrer")}>{t("retouche.recadrer")}</button>
+            </li>
+            <li>
+              <button onClick={() => prendre("allure")}>{t("habit.ouvrir")}</button>
             </li>
             <li>
               <button

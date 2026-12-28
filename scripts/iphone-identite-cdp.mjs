@@ -20,10 +20,11 @@ const depart = fichier + ".avant-identite";
 copyFileSync(fichier, depart);
 const lu = () => JSON.parse(readFileSync(fichier, "utf8"));
 
-// La première planche à trois photos au moins, suivie d'une planche à photos.
+// La première planche à trois photos au moins, suivie d'une planche à photos ; à
+// deux photos si l'album n'en a pas de plus fournie.
 const album = lu();
-const P = album.spreads.findIndex((s, i) => i > 0 && s.slots.length >= 3);
-if (P < 0) throw new Error("aucune planche à trois photos");
+const P = [3, 2].map((n) => album.spreads.findIndex((s, i) => i > 0 && s.slots.length >= n)).find((i) => i > 0) ?? -1;
+if (P < 0) throw new Error("aucune planche à deux photos");
 
 const pret = async (sel) => {
   await jusqua(`!!${sel}`, sel);
@@ -76,7 +77,8 @@ const ordinateur = async (nom, geste) => {
   });
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1500, height: 950, deviceScaleFactor: 1, mobile: false });
   await cdp("Page.navigate", { url: URL_APP });
-  await pret(q(".scene-proxy"));
+  // La première planche n'a pas toujours de photo.
+  await pret(bouton("Exporter le PDF"));
   // De la couverture ou de la première planche, jusqu'à la nôtre.
   for (let i = 0; i < P + 1; i++) {
     const srcs = await lire(`[...document.querySelectorAll(".scene-proxy")].filter(e=>/photo/i.test(e.getAttribute("aria-label"))).length`);
@@ -177,6 +179,27 @@ const GESTES = {
       await toucher(plus("Remplacer"));
       await pret(q(".iphone-reserve button"));
       await toucher(q(".iphone-reserve button"));
+    },
+  ],
+  allure: [
+    async () => {
+      await cliquer(await centre(0));
+      await pret(q(".habit-formes"));
+      await lire(`${q('.habit-forme[aria-label="Arche"]')}.click()`);
+      await attendre(500);
+      // Deux demi-crans au clavier : un cran du doigt.
+      for (const i of [0, 1]) {
+        await lire(`document.querySelectorAll(".habit-bloc input[type=range]")[${i}].focus()`);
+        await touche("ArrowRight");
+        await touche("ArrowRight");
+      }
+    },
+    async () => {
+      await toucher(`${cases}[0]`);
+      await toucher(bouton("Plus"));
+      await toucher(plus("Forme"));
+      for (const nom of ["Arche", "Pencher vers la droite", "Bord plus large"])
+        await toucher(q(`[role=dialog] button[aria-label="${nom}"]`));
     },
   ],
   retirer: [

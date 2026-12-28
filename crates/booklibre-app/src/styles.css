@@ -9774,6 +9774,10 @@ html.iphone {
   width: 20px;
   height: 20px;
 }
+.iphone-reglage svg[width="18"] {
+  width: 24px;
+  height: 29px;
+}
 .iphone-pastilles {
   gap: 4px;
 }

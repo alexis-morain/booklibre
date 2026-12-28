@@ -8,16 +8,16 @@ import { cheminSvg, CONTOURS, lireContour, traceDe, type Contour } from "./conto
 import type { Allure } from "./edits";
 import { langue, t } from "./i18n";
 
-const FORMES: (Contour | null)[] = [null, ...CONTOURS];
+export const FORMES: (Contour | null)[] = [null, ...CONTOURS];
 /** Au-delà, une photo ne penche plus, elle tombe : la glissière s'arrête là et
  *  garde sa finesse, sauf pour une photo déjà posée plus loin. */
-const PENCHE_DEG = 15;
+export const PENCHE_DEG = 15;
 const VUE = { x: 1.5, y: 1.5, w: 15, h: 19 };
 
 export const nomDeForme = (c: Contour | null) => t(`habit.forme.${c ?? "droite"}`);
 
 /** Le dessin d'une forme, à la taille d'un bouton. */
-function GlypheForme({ contour }: { contour: Contour | null }) {
+export function GlypheForme({ contour }: { contour: Contour | null }) {
   // Le rond se montre rond, pas en œuf.
   const r = contour === "rond" ? { x: 1.5, y: 3.5, w: 15, h: 15 } : VUE;
   const d = contour ? cheminSvg(traceDe(contour, r)) : `M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}Z`;
@@ -28,13 +28,13 @@ function GlypheForme({ contour }: { contour: Contour | null }) {
   );
 }
 
-const nombre = (n: number) =>
+export const nombre = (n: number) =>
   n.toLocaleString(langue(), { maximumFractionDigits: 1 });
 
 /** L'inclinaison telle qu'on la lit : à droite, dans le sens des aiguilles. Le
  *  moteur compte dans l'autre. */
-const versLaDroite = (angle: number) => (angle === 0 ? 0 : -angle);
-const direInclinaison = (n: number) =>
+export const versLaDroite = (angle: number) => (angle === 0 ? 0 : -angle);
+export const direInclinaison = (n: number) =>
   n === 0
     ? t("habit.inclinaison.droite")
     : t(n > 0 ? "habit.inclinaison.vers.droite" : "habit.inclinaison.vers.gauche", {

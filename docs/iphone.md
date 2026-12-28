@@ -129,6 +129,11 @@ soient et ses coins de 44 points la redimensionnent, un seul pas. Sous la planch
 « Place d'origine » est dans « Plus ». « Recadrer » n'y touche qu'au cadrage (`placeFixe`) ; sur les couvertures, où
 la planche n'existe pas, `Recadrage.tsx` garde prises et glissière.
 
+**La forme, l'inclinaison et le bord d'une photo** : « Plus », puis « Forme, inclinaison et bord » (`HabitIphone.tsx`,
+outil `allure`). Les réglages de `HabitBloc.tsx`, en boutons : un degré ou un millimètre par appui, un appui un pas.
+Annuler laisse la feuille ouverte tant que c'est la même photo. Épreuve : `scripts/iphone-habit-cdp.mjs` ; l'identité
+avec l'ordinateur est le geste `allure` de `iphone-identite-cdp.mjs`.
+
 **La présentation de l'iPhone** (`TutoIphone.tsx`) : trois écrans, montrés si `booklibre.tuto` est absent
 **et** la liste d'albums lue et vide ; une liste non vide vaut « déjà vu » ; relus depuis Compte. L'aide de la
 première retouche (`booklibre.aide-retouche`) part à la première modification de l'album. Un stockage qui ne s'écrit pas les tait. Elle n'annonce que ce qui marche dans ce build : un test
