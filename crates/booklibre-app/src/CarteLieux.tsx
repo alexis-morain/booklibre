@@ -31,6 +31,7 @@ export function Lieux({
   ouvert,
   detaillable,
   onOuvrir,
+  onEchap,
   onLieu,
   onOrdre,
   onRetirer,
@@ -43,6 +44,8 @@ export function Lieux({
   /** Une carte de voyage garde ses repères et ses étapes : ni style, ni ordre. */
   detaillable: boolean;
   onOuvrir: (id: string | null) => void;
+  /** Échap dans les détails d'un lieu : le focus retourne à son épingle. */
+  onEchap: (id: string) => void;
   onLieu: (id: string, l: ReglageLieu) => void;
   onOrdre: (id: string, pas: -1 | 1) => void;
   onRetirer: (id: string) => void;
@@ -73,6 +76,7 @@ export function Lieux({
           rang={{ premier: i === 0, dernier: i === lieux.length - 1 }}
           ouvert={detaillable && ouvert === l.id}
           onBasculer={detaillable ? () => onOuvrir(ouvert === l.id ? null : l.id) : undefined}
+          onEchap={() => onEchap(l.id)}
           onLieu={(r) => onLieu(l.id, r)}
           onOrdre={(pas) => {
             bouge.current = { id: l.id, pas };
@@ -92,6 +96,7 @@ function Lieu({
   rang,
   ouvert,
   onBasculer,
+  onEchap,
   onLieu,
   onOrdre,
   onRetirer,
@@ -102,6 +107,7 @@ function Lieu({
   rang: { premier: boolean; dernier: boolean };
   ouvert: boolean;
   onBasculer?: () => void;
+  onEchap: () => void;
   onLieu: (l: ReglageLieu) => void;
   onOrdre: (pas: -1 | 1) => void;
   onRetirer: () => void;
@@ -147,7 +153,17 @@ function Lieu({
         </button>
       )}
       {ouvert && (
-        <div id={details} className="carte-lieu-details" role="group" aria-label={nom}>
+        <div
+          id={details}
+          className="carte-lieu-details"
+          role="group"
+          aria-label={nom}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            onEchap();
+          }}
+        >
           <label className="carte-choix">
             <span className="reglage-libelle">{t("carte.lieu.note")}</span>
             <Ligne
@@ -234,22 +250,27 @@ function pays(code: string): string {
 export function AjoutLieu({
   pose,
   onPose,
+  pres,
   onVille,
 }: {
   /** Le prochain clic sur l'aperçu pose un lieu ; absent, il n'y a pas d'aperçu. */
   pose: boolean | undefined;
   onPose: (oui: boolean) => void;
+  /** Les villes proches de ces points passent devant. */
+  pres: [number, number][];
   onVille: (v: Ville) => void;
 }) {
   const [texte, setTexte] = useState("");
   const [reponse, setReponse] = useState<{ texte: string; villes: Ville[] } | null>(null);
   const champ = useRef<HTMLInputElement>(null);
   const cherche = texte.trim();
+  const autour = useRef(pres);
+  autour.current = pres;
   useEffect(() => {
     if (!cherche) return setReponse(null);
     let vivant = true;
     const minuterie = window.setTimeout(() => {
-      chercherLieux(cherche).then((villes) => vivant && setReponse({ texte: cherche, villes }));
+      chercherLieux(cherche, autour.current).then((villes) => vivant && setReponse({ texte: cherche, villes }));
     }, 150);
     return () => {
       vivant = false;

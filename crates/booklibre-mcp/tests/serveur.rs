@@ -3716,10 +3716,11 @@ fn une_carte_recoit_des_lieux_un_ordre_et_un_habillage() {
     };
     let lire = |c: &mut Client| c.json("read_map", avec(&album, json!({"spread": p, "object": k})));
 
-    // Par le nom d'une ville, et par une position.
+    // Par le nom d'une ville (son début suffit, la plus proche de la carte
+    // répond), et par une position.
     regler(
         &mut c,
-        json!({"add_places": [{"name": "Corte"}, {"name": "La cabane", "lat": 42.0, "lon": 9.0}],
+        json!({"add_places": [{"name": "Cort"}, {"name": "La cabane", "lat": 42.0, "lon": 9.0}],
                "title": "Notre été", "subtitle": "2013", "frame": true, "scale": true,
                "route": {"curved": true, "dashed": "yes", "color": "#112233", "width_mm": 0.8}}),
     )

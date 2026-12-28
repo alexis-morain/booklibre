@@ -242,17 +242,28 @@ l'auteur, qui a la main pour les écarter. Renommer un lieu ne le sort pas de so
 l'étiquette est ramenée dans la carte. Titre et échelle prennent d'abord un coin sans épingle (haut gauche, bas gauche) et
 les noms les évitent. Pas d'échelle sur une carte du monde : aucune n'y serait juste partout.
 
+**Le trajet et les étiquettes.** Au côté automatique, un nom et sa note prennent le premier côté libre du trait (droite,
+gauche, dessus, dessous) ; aucun ne l'est, celui qui en couvre le moins : un nom barré vaut mieux que tu. Le bout du
+trait monte d'une épaisseur sous la pointe d'une goutte, plus fine que lui (`trajet_sous_les_pointes`). **Les deux ne
+valent que pour une carte qui porte un réglage K1** (`ReglagesCarte::est_modifiee` : lieu ajouté, rangé, placé ou
+habillé, titre, sous-titre, cadre, échelle, trajet) : une carte d'avant, même reliée, garde son dessin à l'octet. Le
+premier réglage K1 posé peut donc changer un nom de côté.
+
 **Le trajet.** Courbe : un arc dont la flèche vaut un douzième de la corde, seulement là où aucune route n'est connue.
 Épaisseur bornée à 0,1..3 mm. Toute valeur d'un fichier réparé à la main est bornée ou ignorée au rendu.
 
 **Le clic et la recherche.** `DemandeInfos.point` (fractions du dessin) rend `InfosCarte.position` ; chaque lieu dit où il
 tombe (`sur_la_carte`). L'écran ne projette donc rien lui-même. La recherche (`places::chercher_carte`, huit villes,
-cities1000 embarqué) passe par la commande `chercher_lieux`, la CLI `--chercher-lieux`, le harnais `/__dev/lieux`. Aucun
-réseau.
+cities1000 embarqué) passe par la commande `chercher_lieux`, la CLI `--chercher-lieux` (avec `--pres`), le harnais
+`/__dev/lieux`. Aucun réseau. **L'ordre** : le nom exact, puis la distance au lieu montré le plus proche (à défaut le
+centre du cadrage) par cercles de 100, 1 000 et 3 000 km, puis un nom qui commence par le texte avant un nom dont un
+autre mot le fait, puis la population. Des cercles et non la distance nue : un hameau voisin passerait sinon devant
+toute ville. Accents, casse et lettres barrées (`Tromsø`) ne comptent pas.
 
 **Le panneau.** `CarteLieux.tsx` (liste, détails repliés, un seul lieu ouvert, ajout) et `CarteChamps.tsx` (champs qui ne
 s'écrivent qu'à la fin du geste). Sur l'aperçu, une poignée par lieu : on la tire, ses flèches la poussent, Entrée ouvre
-les détails. « Placer un lieu sur l'aperçu » prend le clic suivant ; au clavier, Entrée pose au milieu et Échap annule.
+les détails et y met le focus, Échap le ramène à la poignée. ⌘Z et Ctrl+Z passent depuis tout bouton de l'app
+(`annulation.ts`), sans lui prendre le focus. « Placer un lieu sur l'aperçu » prend le clic suivant ; au clavier, Entrée pose au milieu et Échap annule.
 Chaque geste passe par `file-reglages.ts` : un seul pas d'annulation.
 
 **MCP.** `add_map.add_places` ; `set_map` : `add_places` (nom seul, ou avec `lat` et `lon`), `remove_places`, `order`,

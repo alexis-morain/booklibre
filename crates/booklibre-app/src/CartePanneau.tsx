@@ -74,6 +74,13 @@ export function cadrageZoome(c: Cadrage, facteur: number): Cadrage {
   return { ...c, demi_km: arrondi(demi) };
 }
 
+/** Autour de quoi chercher une ville : les lieux que la carte montre, sinon le
+ *  centre de son cadrage. Miroir de `booklibre-mcp::ops::pres_de`. */
+export function presDe(lieux: LieuDeCarte[], cadrage: Cadrage | undefined): [number, number][] {
+  const montres = lieux.filter((l) => !l.masque).map((l): [number, number] => [l.lat, l.lon]);
+  return montres.length || !cadrage ? montres : [[cadrage.lat, cadrage.lon]];
+}
+
 const borne01 = (v: number) => Math.max(0, Math.min(1, v));
 const arrondi = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -147,6 +154,17 @@ export function CartePanneau({
   const desPhotos = "source" in source;
   const [ouvert, setOuvert] = useState<string | null>(null);
   const [pose, setPose] = useState(false);
+  // De l'épingle à ses détails par Entrée, et retour par Échap.
+  const panneau = useRef<HTMLElement>(null);
+  const [vise, setVise] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (vise) panneau.current?.querySelector<HTMLElement>(".carte-lieu-details input")?.focus();
+  }, [vise]);
+  // Après `Ligne`, qui rend d'abord son texte : quitter le champ avant l'écrirait.
+  const versPoignee = (id: string) =>
+    requestAnimationFrame(() =>
+      panneau.current?.querySelector<HTMLElement>(`[data-poignee="${CSS.escape(id)}"]`)?.focus(),
+    );
   const interroger = (r: ReglagesCarte, point?: [number, number]) => {
     const o = actuel.current.objet;
     return carteInfos(actuel.current.album, { ...sourceDe(o), reglages: r, largeur_mm: o.w, point });
@@ -172,7 +190,7 @@ export function CartePanneau({
     }, depuis);
 
   return (
-    <section className="carte-panneau" aria-label={t("carte.panneau")}>
+    <section ref={panneau} className="carte-panneau" aria-label={t("carte.panneau")}>
       <h3 className="props-titre">{t("carte.panneau")}</h3>
       <p className="props-aide">
         {"source" in source
@@ -200,7 +218,10 @@ export function CartePanneau({
         ouvert={ouvert}
         goutte={forme === "goutte" || forme === "goutte_numerotee"}
         pose={pose}
-        onLieu={setOuvert}
+        onLieu={(id, auClavier) => {
+          setOuvert(id);
+          if (auClavier) setVise({ id });
+        }}
         onDeplacer={deplacer}
         onPoser={(point, depuis) => {
           setPose(false);
@@ -232,6 +253,7 @@ export function CartePanneau({
               ouvert={ouvert}
               detaillable={desPhotos}
               onOuvrir={setOuvert}
+              onEchap={versPoignee}
               onLieu={(id, l) => regler((r) => reglerLieu(r, id, l))}
               onOrdre={(id, pas) =>
                 regler(async (r) => {
@@ -251,6 +273,7 @@ export function CartePanneau({
             <AjoutLieu
               pose={infos?.raison ? undefined : pose}
               onPose={setPose}
+              pres={presDe(infos?.lieux ?? [], reglages.cadrage ?? infos?.cadrage)}
               onVille={(v) => ajouter(v.name, async () => ({ lat: v.lat, lon: v.lon }))}
             />
           )}
@@ -464,7 +487,7 @@ function Cadreur({
   goutte: boolean;
   /** Le prochain clic pose un lieu. */
   pose: boolean;
-  onLieu: (id: string) => void;
+  onLieu: (id: string, auClavier: boolean) => void;
   /** En fractions du dessin. */
   onDeplacer: (id: string, du: number, dv: number, depuis?: ObjetCarte) => void;
   /** Le point cliqué, en fractions du dessin ; `undefined` : la pose s'annule. */
@@ -627,13 +650,14 @@ function Cadreur({
               l.sur_la_carte && (
                 <Poignee
                   key={l.id}
+                  id={l.id}
                   nom={nomDeLieu(l)}
                   ou={l.sur_la_carte}
                   goutte={goutte}
                   actif={l.id === ouvert}
                   carte={objet}
                   abandons={abandons}
-                  onOuvrir={() => onLieu(l.id)}
+                  onOuvrir={(auClavier) => onLieu(l.id, auClavier)}
                   onDeplacer={(du, dv, depuis) => onDeplacer(l.id, du, dv, depuis)}
                 />
               ),
@@ -654,6 +678,7 @@ const PAS_POIGNEE = 0.02;
 
 /** La poignée d'un lieu sur l'aperçu. Le geste n'écrit qu'au relâcher. */
 function Poignee({
+  id,
   nom,
   ou,
   goutte,
@@ -663,13 +688,14 @@ function Poignee({
   onOuvrir,
   onDeplacer,
 }: {
+  id: string;
   nom: string;
   ou: [number, number];
   goutte: boolean;
   actif: boolean;
   carte: ObjetCarte;
   abandons: number;
-  onOuvrir: () => void;
+  onOuvrir: (auClavier: boolean) => void;
   onDeplacer: (du: number, dv: number, depuis?: ObjetCarte) => void;
 }) {
   const [glisse, setGlisse] = useState<{ dx: number; dy: number } | null>(null);
@@ -686,6 +712,7 @@ function Poignee({
         top: `${ou[1] * 100}%`,
         translate: glisse ? `${glisse.dx}px ${glisse.dy}px` : undefined,
       }}
+      data-poignee={id}
       aria-label={t("carte.poignee", { nom })}
       title={nom}
       onPointerDown={(e) => {
@@ -712,7 +739,9 @@ function Poignee({
         depart.current = null;
         setGlisse(null);
       }}
-      onClick={() => !glisse && onOuvrir()}
+      // `detail` compte les clics de la souris : zéro, c'est Entrée, Espace ou
+      // une technologie d'assistance.
+      onClick={(e) => !glisse && onOuvrir(e.detail === 0)}
       onKeyDown={(e) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         const vers: Record<string, [number, number]> = {

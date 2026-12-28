@@ -529,7 +529,11 @@ fn l_ordre_porte_les_numeros_et_le_trajet() {
         panic!("{premier:?}")
     };
     let e = &d.epingles[0];
-    assert!((x - e.x).hypot(y - e.y) < 0.01, "{x},{y} contre {e:?}");
+    // Remonté d'une épaisseur, sous la pointe de la goutte.
+    assert!(
+        (x - e.x).abs() < 0.01 && (0.0..1.0).contains(&(e.y - y)),
+        "{x},{y} contre {e:?}"
+    );
 }
 
 /// Déplacer un lieu bouge son épingle ; retirer la position la rend.
@@ -897,4 +901,150 @@ fn un_voyage_garde_ses_etapes() {
         )
     };
     assert_eq!(noms_de(&r, &v), ["Tokyo", "Kyoto", "Osaka", "Nara"]);
+}
+
+/// Les segments du trajet, en mm de page.
+fn traits(d: &Dessin, k: f64) -> Vec<((f64, f64), (f64, f64))> {
+    d.calques
+        .iter()
+        .filter(|c| matches!(c.role, Role::Trace | Role::Vol))
+        .flat_map(|c| &c.chemins)
+        .flat_map(|c| {
+            let pts: Vec<_> = c
+                .segments
+                .iter()
+                .filter_map(|s| match *s {
+                    Segment::Vers { x, y } | Segment::Ligne { x, y } => Some((x * k, y * k)),
+                    _ => None,
+                })
+                .collect();
+            pts.windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Le trajet passe-t-il sur ce texte ? Le segment s'échantillonne tous les
+/// dixièmes de millimètre : le test ne reprend pas le calcul du moteur.
+fn barre(d: &Dessin, texte: &str) -> bool {
+    let k = 150.0 / d.viewbox[2];
+    let t = d
+        .textes
+        .iter()
+        .find(|t| t.texte == texte)
+        .unwrap_or_else(|| panic!("{texte} tu : {:?}", d.textes));
+    let corps = t.corps_mm * k;
+    let (x0, y1) = (t.x * k, t.y * k);
+    let (x1, y0) = (x0 + mesure(texte, corps * 72.0 / 25.4), y1 - corps * 0.75);
+    traits(d, k).iter().any(|&(a, b)| {
+        let n = ((b.0 - a.0).hypot(b.1 - a.1) * 10.0).ceil() as usize;
+        (0..=n).any(|i| {
+            let u = i as f64 / n.max(1) as f64;
+            let (x, y) = (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u);
+            x > x0 && x < x1 && y > y0 && y < y1
+        })
+    })
+}
+
+fn reliee() -> ReglagesCarte {
+    ReglagesCarte {
+        relier: Some(true),
+        forme: Forme::Disque,
+        ..Default::default()
+    }
+}
+
+/// Un nom posé sans qu'on ait choisi son côté laisse le trajet libre, sur une
+/// carte qui porte un réglage K1 ; une carte d'avant garde son dessin (R4).
+#[test]
+fn un_nom_evite_le_trajet() {
+    let j = it(&[("Ouest", 45.0, 5.0, 3), ("Est", 45.0, 8.0, 2)], true);
+    let avant = rendre(&j, 0..2, &reliee(), &page()).unwrap();
+    assert!(barre(&avant, "Ouest"), "la carte d'avant ne bouge pas");
+
+    let k1 = ReglagesCarte {
+        cadre: true,
+        ..reliee()
+    };
+    let d = rendre(&j, 0..2, &k1, &page()).unwrap();
+    assert!(!barre(&d, "Ouest") && !barre(&d, "Est"));
+
+    // La note aussi.
+    let mut r = avec_lieu(
+        &id(&j, "Ouest"),
+        ReglageLieu {
+            note: Some("le départ du voyage".into()),
+            ..Default::default()
+        },
+    );
+    r.relier = Some(true);
+    r.forme = Forme::Disque;
+    let d = rendre(&j, 0..2, &r, &page()).unwrap();
+    assert!(!barre(&d, "Ouest") && !barre(&d, "le départ du voyage"));
+}
+
+/// Barré des quatre côtés, un nom reste sur la carte.
+#[test]
+fn un_nom_cerne_par_le_trajet_n_est_pas_tu() {
+    let nom = "Un nom assez long pour être barré";
+    let j = it(
+        &[
+            ("A", 45.0, 4.0, 1),
+            (nom, 45.0, 6.0, 9),
+            ("B", 45.0, 8.0, 1),
+            ("C", 45.113, 8.0, 1),
+            ("D", 45.113, 4.0, 1),
+            ("E", 44.887, 4.0, 1),
+            ("F", 44.887, 8.0, 1),
+        ],
+        true,
+    );
+    let r = ReglagesCarte {
+        cadre: true,
+        ..reliee()
+    };
+    let d = rendre(&j, 0..7, &r, &page()).unwrap();
+    assert!(barre(&d, nom), "le cas doit être celui d'un nom cerné");
+}
+
+/// Le bout du trajet reste sous l'épingle : rien ne dépasse de sa pointe.
+#[test]
+fn le_trajet_ne_depasse_pas_de_la_pointe() {
+    // Le lieu du bas : le trajet y arrive d'en haut, des deux côtés.
+    let j = it(
+        &[
+            ("A", 46.0, 5.0, 3),
+            ("Bas", 45.0, 6.0, 2),
+            ("C", 46.0, 7.0, 1),
+        ],
+        true,
+    );
+    let depasse = |r: &ReglagesCarte| {
+        let d = rendre(&j, 0..3, r, &page()).unwrap();
+        let k = 150.0 / d.viewbox[2];
+        let pointe = d.epingles.iter().find(|e| e.nom == "Bas").unwrap().y * k;
+        let super::super::Style::Tracer { epaisseur_mm, .. } = d.calque(Role::Trace).unwrap().style
+        else {
+            panic!()
+        };
+        let bas = traits(&d, k)
+            .iter()
+            .flat_map(|(a, b)| [a.1, b.1])
+            .fold(f64::MIN, f64::max);
+        bas + epaisseur_mm * k / 2.0 - pointe
+    };
+    let mut r = ReglagesCarte {
+        relier: Some(true),
+        ..Default::default()
+    };
+    assert!(depasse(&r) > 0.1, "la carte d'avant ne bouge pas");
+    for (courbe, epaisseur_mm) in [(false, None), (true, None), (true, Some(2.0))] {
+        r.trajet = ReglageTrajet {
+            courbe,
+            pointille: Some(true),
+            epaisseur_mm,
+            ..Default::default()
+        };
+        let d = depasse(&r);
+        assert!(d < 0.0, "{courbe} {epaisseur_mm:?} : {d}");
+    }
 }

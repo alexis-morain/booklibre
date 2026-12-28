@@ -290,10 +290,11 @@ function albumDevServer(dir: string): Plugin {
       });
       // Les villes que le panneau propose quand on ajoute un lieu (K1).
       server.middlewares.use("/__dev/lieux", (req, res) => {
-        const texte = new URL(req.url ?? "", "http://x").searchParams.get("texte") ?? "";
+        const demande = new URL(req.url ?? "", "http://x").searchParams;
+        const args = [`--chercher-lieux=${demande.get("texte") ?? ""}`, `--pres=${demande.get("pres") ?? "[]"}`];
         try {
           res.setHeader("Content-Type", "application/json");
-          res.end(execFileSync(engineBinary, [`--chercher-lieux=${texte}`], { encoding: "utf8" }));
+          res.end(execFileSync(engineBinary, args, { encoding: "utf8" }));
         } catch (e) {
           res.statusCode = 500;
           res.end(String(e));

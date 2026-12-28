@@ -421,6 +421,19 @@ impl ReglagesCarte {
         Cow::Owned(rangs.into_iter().map(|(_, l)| l).collect())
     }
 
+    /// La carte porte un réglage que K1 a apporté. Les autres gardent leur
+    /// dessin à l'octet : ce que K1 corrige du dessin ne vaut que pour elle.
+    pub(super) fn est_modifiee(&self) -> bool {
+        !self.ajoutes.is_empty()
+            || !self.ordre.is_empty()
+            || self.titre.is_some()
+            || self.sous_titre.is_some()
+            || self.cadre
+            || self.echelle
+            || self.trajet != ReglageTrajet::default()
+            || self.lieux.values().any(ReglageLieu::est_habille)
+    }
+
     /// Les réglages des épingles que ceux-ci donnent.
     pub fn epingles(&self) -> ReglagesEpingles {
         ReglagesEpingles {
@@ -539,6 +552,11 @@ pub fn rendre(
     let d = if it.des_photos {
         let epingles = r.epingles();
         let boites = super::epingles::boites(&d, &it, page.largeur_mm, &epingles, &r.lieux);
+        let d = if r.est_modifiee() {
+            super::epingles::trajet_sous_les_pointes(d, &it, &epingles, &r.lieux)
+        } else {
+            d
+        };
         let (d, reserve) = habillage::poser(d, r, page, &boites);
         d.avec_epingles_reglees(
             &it,
@@ -552,6 +570,7 @@ pub fn rendre(
                 } else {
                     0.0
                 },
+                evite_trajet: r.est_modifiee(),
             },
             page.mesure,
         )

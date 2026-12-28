@@ -2378,7 +2378,12 @@ fn ajouter_carte(album: &mut Album, a: &AddMap) -> Result<Value, Erreur> {
     let droite = page_visee(a.page.as_deref())?;
     let source = booklibre_core::model::SourceCarte::Photos;
     let mut r = booklibre_core::carte::ReglagesCarte::default();
-    ajouter_lieux(&mut r, a.add_places.as_deref().unwrap_or_default())?;
+    ajouter_lieux(
+        album,
+        &source,
+        &mut r,
+        a.add_places.as_deref().unwrap_or_default(),
+    )?;
     let infos = infos_carte(album, &source, &r, booklibre_core::carte::COTE_MM);
     let Some(rapport) = infos.rapport else {
         return Err(carte_vide(infos.raison.unwrap_or("carte_vide")));
@@ -2406,16 +2411,42 @@ fn position_d(lat: f64, lon: f64) -> Result<booklibre_core::carte::Position, Err
     Ok(booklibre_core::carte::Position { lat, lon })
 }
 
+/// Autour de quoi chercher une ville : les lieux que la carte montre, sinon le
+/// centre de son cadrage. Miroir de `CartePanneau.tsx::presDe`.
+fn pres_de(infos: &booklibre_core::carte::InfosCarte) -> Vec<(f64, f64)> {
+    let mut pres: Vec<(f64, f64)> = infos
+        .lieux
+        .iter()
+        .filter(|l| !l.masque)
+        .map(|l| (l.lat, l.lon))
+        .collect();
+    if pres.is_empty() {
+        pres.extend(infos.cadrage.map(|c| (c.lat, c.lon)));
+    }
+    pres
+}
+
 /// Ajoute des lieux aux réglages d'une carte (K1) : à leur position, ou à celle
-/// de la ville de ce nom.
+/// de la ville de ce nom, la plus proche des lieux que la carte montre déjà.
 fn ajouter_lieux(
+    album: &Album,
+    source: &booklibre_core::model::SourceCarte,
     r: &mut booklibre_core::carte::ReglagesCarte,
     lieux: &[NewMapPlace],
 ) -> Result<(), Erreur> {
+    if lieux.is_empty() {
+        return Ok(());
+    }
+    let mut pres = pres_de(&infos_carte(
+        album,
+        source,
+        r,
+        booklibre_core::carte::COTE_MM,
+    ));
     for l in lieux {
         let p = match (l.lat, l.lon) {
             (Some(lat), Some(lon)) => position_d(lat, lon)?,
-            (None, None) => booklibre_core::places::chercher_carte(&l.name, 1)
+            (None, None) => booklibre_core::places::chercher_carte(&l.name, &pres, 1)
                 .first()
                 .map(|c| booklibre_core::carte::Position {
                     lat: c.lat,
@@ -2436,6 +2467,7 @@ fn ajouter_lieux(
             }
         };
         r.ajouter(&l.name, p);
+        pres.push((p.lat, p.lon));
     }
     Ok(())
 }
@@ -2609,7 +2641,7 @@ fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
     }
     if let Some(l) = &a.add_places {
         photos_seulement("add_places")?;
-        ajouter_lieux(&mut r, l)?;
+        ajouter_lieux(album, &source, &mut r, l)?;
     }
     let connus: Vec<String> = if a.places.is_some() || a.order.is_some() {
         let infos = infos_carte(album, &source, &r, largeur);

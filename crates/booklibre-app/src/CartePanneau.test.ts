@@ -2,7 +2,7 @@
 // les bornes sont celles que le moteur et le serveur MCP tiennent.
 
 import { describe, expect, it } from "vitest";
-import { cadrageDeplace, cadrageZoome, sourceDe } from "./CartePanneau";
+import { cadrageDeplace, cadrageZoome, presDe, sourceDe } from "./CartePanneau";
 
 const KYOTO = { lat: 35, lon: 135.5, demi_km: 40 };
 
@@ -40,5 +40,18 @@ describe("la source d'un objet carte", () => {
     expect(
       sourceDe({ type: "carte", debut: 2, fin: 5, x: 0, y: 0, w: 1, h: 1, reglages: { palette: "nuit" } }),
     ).toEqual({ debut: 2, fin: 5 });
+  });
+});
+
+describe("autour de quoi chercher une ville", () => {
+  const lieu = (id: string, lat: number, masque = false) => ({ id, nom: id, photos: 1, masque, lat, lon: 9 });
+
+  it("les lieux que la carte montre", () => {
+    expect(presDe([lieu("a", 42), lieu("b", 48, true)], KYOTO)).toEqual([[42, 9]]);
+  });
+
+  it("à défaut le centre du cadrage, sinon rien", () => {
+    expect(presDe([lieu("b", 48, true)], KYOTO)).toEqual([[35, 135.5]]);
+    expect(presDe([], undefined)).toEqual([]);
   });
 });

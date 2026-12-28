@@ -32,7 +32,7 @@
 //! ([`Dessin::noms_tus`]).
 
 use super::reglages::{borner_taille, Cote, ReglageLieu, PREFIXE_AJOUT};
-use super::{r3, Calque, Dessin, Role};
+use super::{r3, Calque, Dessin, Role, Style};
 use crate::ornement::{Chemin, Segment};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -135,6 +135,73 @@ pub struct Autour<'a> {
     pub lieux: &'a BTreeMap<String, ReglageLieu>,
     pub(super) reserve: &'a [Rect],
     pub marge_mm: f64,
+    /// Un nom au côté automatique laisse le trajet libre, s'il le peut.
+    pub evite_trajet: bool,
+}
+
+/// Le vide qu'une étiquette garde avec le bord du trait, en mm de page.
+const VIDE_DU_TRAIT_MM: f64 = 0.3;
+
+/// Un segment du trajet et la demi-épaisseur de son trait, en mm de page.
+type Trait = ((f64, f64), (f64, f64), f64);
+
+/// Les segments du trajet, `k` mm de page par mm de dessin.
+fn traits(d: &Dessin, k: f64) -> Vec<Trait> {
+    let mut sortie = Vec::new();
+    for c in &d.calques {
+        let (Role::Trace | Role::Vol, Style::Tracer { epaisseur_mm, .. }) = (c.role, c.style)
+        else {
+            continue;
+        };
+        for ch in &c.chemins {
+            let mut dernier = None;
+            for s in &ch.segments {
+                let (Segment::Vers { x, y } | Segment::Ligne { x, y }) = *s else {
+                    continue;
+                };
+                let p = (x * k, y * k);
+                if let (Segment::Ligne { .. }, Some(a)) = (s, dernier) {
+                    sortie.push((a, p, epaisseur_mm * k / 2.0));
+                }
+                dernier = Some(p);
+            }
+        }
+    }
+    sortie
+}
+
+/// La longueur du segment `a`-`b` à l'intérieur de `r` (Liang et Barsky).
+fn longueur_dedans(r: Rect, a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, q) in [
+        (-dx, a.0 - r.0),
+        (dx, r.2 - a.0),
+        (-dy, a.1 - r.1),
+        (dy, r.3 - a.1),
+    ] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return 0.0;
+            }
+        } else if p < 0.0 {
+            t0 = t0.max(q / p);
+        } else {
+            t1 = t1.min(q / p);
+        }
+    }
+    (t1 - t0).max(0.0) * dx.hypot(dy)
+}
+
+/// La longueur de trajet qu'une étiquette couvrirait, en mm de page.
+fn trajet_couvert(r: Rect, traits: &[Trait]) -> f64 {
+    traits
+        .iter()
+        .map(|&(a, b, demi)| {
+            let m = demi + VIDE_DU_TRAIT_MM;
+            longueur_dedans((r.0 - m, r.1 - m, r.2 + m, r.3 + m), a, b)
+        })
+        .sum()
 }
 
 /// La forme et le diamètre de l'épingle d'un lieu : les siens, sinon ceux de la
@@ -165,6 +232,74 @@ pub(super) fn boites(
             boite(forme, p.x * k, p.y * k, diametre / 2.0)
         })
         .collect()
+}
+
+/// Le trajet, remonté d'une épaisseur là où il touche la pointe d'une goutte
+/// (K1) : la pointe est plus fine que le trait, dont le bout rond dépassait
+/// dessous. À 60° d'ouverture, elle cache un rond d'une épaisseur de diamètre
+/// posé une épaisseur plus haut. Entre deux lieux le décalage passe de l'un à
+/// l'autre, ce qui garde la forme d'un arc.
+pub(super) fn trajet_sous_les_pointes(
+    mut d: Dessin,
+    it: &super::Itineraire,
+    r: &Reglages,
+    lieux: &BTreeMap<String, ReglageLieu>,
+) -> Dessin {
+    let points: Vec<(f64, f64, bool)> = d
+        .reperes
+        .iter()
+        .map(|p| {
+            let (forme, _) = epingle_de(r, lieux.get(&it.lieux[p.etape].id));
+            let goutte = matches!(forme, Forme::Goutte | Forme::GoutteNumerotee);
+            (p.x, p.y, goutte)
+        })
+        .collect();
+    for c in &mut d.calques {
+        let (Role::Trace | Role::Vol, Style::Tracer { epaisseur_mm, .. }) = (c.role, c.style)
+        else {
+            continue;
+        };
+        for ch in &mut c.chemins {
+            let mut pts: Vec<&mut Segment> = ch.segments.iter_mut().collect();
+            let place = |s: &Segment| match *s {
+                Segment::Vers { x, y } | Segment::Ligne { x, y } => (x, y),
+                _ => (0.0, 0.0),
+            };
+            // Le long du trait : où sont les lieux, et de combien ils montent.
+            let mut au_long = Vec::with_capacity(pts.len());
+            let mut ancres: Vec<(f64, f64)> = Vec::new();
+            let mut l = 0.0;
+            for (i, s) in pts.iter().enumerate() {
+                let p = place(s);
+                if i > 0 {
+                    let q = place(pts[i - 1]);
+                    l += (p.0 - q.0).hypot(p.1 - q.1);
+                }
+                au_long.push(l);
+                let lieu = points
+                    .iter()
+                    .find(|(x, y, _)| (x - p.0).hypot(y - p.1) < 0.01);
+                let bout = i == 0 || i + 1 == pts.len();
+                if lieu.is_some() || bout {
+                    let monte = lieu.is_some_and(|l| l.2);
+                    ancres.push((l, if monte { epaisseur_mm } else { 0.0 }));
+                }
+            }
+            for (s, l) in pts.iter_mut().zip(au_long) {
+                let i = ancres.partition_point(|a| a.0 < l).max(1);
+                let (a, b) = (ancres[i - 1], ancres[i.min(ancres.len() - 1)]);
+                let u = if b.0 > a.0 {
+                    ((l - a.0) / (b.0 - a.0)).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                if let Segment::Vers { y, .. } | Segment::Ligne { y, .. } = &mut **s {
+                    *y = r3(*y - (a.1 + (b.1 - a.1) * u));
+                }
+            }
+        }
+    }
+    d
 }
 
 /// Un texte de l'auteur sur une ligne, au propre ; `None` s'il n'en reste rien.
@@ -320,6 +455,7 @@ impl Dessin {
             lieux: &BTreeMap::new(),
             reserve: &[],
             marge_mm: 0.0,
+            evite_trajet: false,
         };
         self.avec_epingles_reglees(it, largeur_page_mm, r, &rien, mesure)
     }
@@ -481,6 +617,11 @@ impl Dessin {
                     .then(poses[b].photos.cmp(&poses[a].photos))
                     .then(poses[a].ordre.cmp(&poses[b].ordre))
             });
+            let traits = if autour.evite_trajet {
+                traits(&self, k)
+            } else {
+                Vec::new()
+            };
             let mut pris: Vec<Rect> = autour.reserve.to_vec();
             let mut posees: Vec<(usize, Texte)> = Vec::new();
             for i in ordre {
@@ -550,11 +691,19 @@ impl Dessin {
                         let y = entre(q.1, m, hauteur - m - h);
                         (d, (x, y, x + w, y + h))
                     }),
-                    None => candidats.iter().copied().find(|&(_, c)| {
-                        dedans(c, largeur, hauteur, autour.marge_mm)
-                            && !pris.iter().any(|&q| se_touchent(c, q))
-                            && !boites.iter().any(|&q| se_touchent(c, q))
-                    }),
+                    // Le premier côté libre du trait ; aucun ne l'est, celui
+                    // qui en couvre le moins : un nom barré vaut mieux que tu.
+                    None => candidats
+                        .iter()
+                        .copied()
+                        .filter(|&(_, c)| {
+                            dedans(c, largeur, hauteur, autour.marge_mm)
+                                && !pris.iter().any(|&q| se_touchent(c, q))
+                                && !boites.iter().any(|&q| se_touchent(c, q))
+                        })
+                        .min_by(|&(_, a), &(_, b)| {
+                            trajet_couvert(a, &traits).total_cmp(&trajet_couvert(b, &traits))
+                        }),
                 };
                 let Some((cote, c)) = libre else {
                     noms_tus += 1;

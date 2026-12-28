@@ -151,6 +151,11 @@ struct Cli {
     #[arg(long, value_name = "TEXTE")]
     chercher_lieux: Option<String>,
 
+    /// With --chercher-lieux: the map's places, as JSON `[[lat, lon], …]`; the
+    /// towns near them come first.
+    #[arg(long, value_name = "JSON", requires = "chercher_lieux")]
+    pres: Option<String>,
+
     /// Print the adjustment LUTs over a fixed grid of settings as JSON and
     /// exit. Feeds the parity check like --dump-geometry: the committed
     /// fixture of `reglage.test.ts` is this output. Not a user feature —
@@ -634,9 +639,13 @@ fn main() -> Result<()> {
 
     if let Some(texte) = &cli.chercher_lieux {
         use booklibre_core::places::{chercher_carte, LIEUX_PROPOSES};
+        let pres: Vec<(f64, f64)> = match &cli.pres {
+            Some(j) => serde_json::from_str(j)?,
+            None => Vec::new(),
+        };
         println!(
             "{}",
-            serde_json::to_string(&chercher_carte(texte, LIEUX_PROPOSES))?
+            serde_json::to_string(&chercher_carte(texte, &pres, LIEUX_PROPOSES))?
         );
         return Ok(());
     }

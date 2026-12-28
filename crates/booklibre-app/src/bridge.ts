@@ -642,11 +642,12 @@ export async function carteInfos(
 }
 
 /** Les villes dont le nom répond à `texte`, prises dans la liste embarquée (K1) :
- *  rien ne part de la machine. Aucune quand le moteur ne répond pas. */
-export async function chercherLieux(texte: string): Promise<Ville[]> {
+ *  rien ne part de la machine. Celles proches des points de `pres` (latitude,
+ *  longitude) passent devant. Aucune quand le moteur ne répond pas. */
+export async function chercherLieux(texte: string, pres: [number, number][]): Promise<Ville[]> {
   try {
-    if (inTauri) return await invoke<Ville[]>("chercher_lieux", { texte });
-    const res = await fetch(`/__dev/lieux?texte=${encodeURIComponent(texte)}`);
+    if (inTauri) return await invoke<Ville[]>("chercher_lieux", { texte, pres });
+    const res = await fetch(`/__dev/lieux?texte=${encodeURIComponent(texte)}&pres=${JSON.stringify(pres)}`);
     return res.ok ? ((await res.json()) as Ville[]) : [];
   } catch {
     return [];
