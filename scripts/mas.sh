@@ -193,6 +193,7 @@ prouver() {
   if grep -aqF "latest.json" "$binaire"; then echouer "le binaire porte encore le flux des versions"; fi
   if grep -aqF "${cle:0:40}" "$binaire"; then echouer "le binaire porte encore la clé de l'updater"; fi
   if grep -rqF "plugin:updater" "$APP_DIR/dist"; then echouer "le bundle web porte encore le plugin updater"; fi
+  if grep -aqF "com.apple.photolibraryd" "$binaire"; then echouer "le binaire lit encore le réglage privé de Photos"; fi
   # Le lecteur du lien d'un voyage (P-s1, plan D2) : l'adresse de l'API d'un
   # service tiers dont les CGU interdisent le scraping, absente du Store
   # (règle 5.2.2). L'app ne l'appelle que derrière `cfg(not(feature = "mas"))`.
