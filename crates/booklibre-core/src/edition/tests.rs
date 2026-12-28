@@ -129,6 +129,19 @@ fn l_habit_reste_a_sa_place() {
     let s = move_photo(&a, 0, 0, 1).unwrap();
     assert!(!habits(&s, 0).contains(&true) && !habits(&s, 1).contains(&true));
 
+    // Une forme venue d'une version plus récente se garde quand on penche la
+    // photo ; elle ne se pose pas sur une autre.
+    let futur = Some(crate::habit::Habit {
+        angle: 5.0,
+        contour: Some("etoile".into()),
+        ..Default::default()
+    });
+    let mut b = a.clone();
+    b.spreads[0].slots[0].habit.as_mut().unwrap().contour = Some("etoile".into());
+    let b = set_slot_habit(&b, 0, 0, futur.clone()).unwrap();
+    assert_eq!(b.spreads[0].slots[0].habit, futur);
+    assert!(set_slot_habit(&b, 0, 1, futur).is_err());
+
     let vide = Some(crate::habit::Habit::default());
     assert_eq!(
         habits(&set_slot_habit(&a, 0, 0, vide).unwrap(), 0),

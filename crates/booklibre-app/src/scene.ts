@@ -1125,6 +1125,23 @@ export function caseAuPoint(scene: Scene, x: number, y: number): number | null {
   return role.role === "photo" || role.role === "photo_caption" ? role.cell : null;
 }
 
+/** La photo ou la forme sous un doigt : la première peinte dessus, le papier
+ *  d'un coin découpé laissant passer. Les textes et les autres objets ont leur
+ *  propre cible sur l'iPhone. */
+export function sousLeDoigt(
+  scene: Scene,
+  x: number,
+  y: number,
+): { cell: number } | { objet: number } | null {
+  for (let i = scene.objects.length - 1; i >= 0; i -= 1) {
+    const { role } = scene.objects[i];
+    if (role.role !== "photo" && role.role !== "forme") continue;
+    if (touche(scene.objects[i], x, y))
+      return role.role === "photo" ? { cell: role.cell } : { objet: role.index };
+  }
+  return null;
+}
+
 /** The depth of the photograph in a given cell, or null when that cell holds
  *  none. The editor still speaks in cells — a selection, a swap, a drop are
  *  all about the cell — and this is the one place that translation lives. */

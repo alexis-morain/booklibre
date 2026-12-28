@@ -370,7 +370,10 @@ export function setSlotVoile(album: Album, at: number, slot: number, voile: bool
 export function setSlotHabit(album: Album, at: number, slot: number, habit: Habit | null): Album {
   const spread = album.spreads[at];
   const s = spread?.slots[slot];
-  if (!s || (habit?.contour !== undefined && !lireContour(habit.contour))) return album;
+  // Un contour inconnu ne se pose pas ; celui que le fichier porte se garde.
+  const contour = habit?.contour;
+  if (!s || (contour !== undefined && contour !== s.habit?.contour && !lireContour(contour)))
+    return album;
   const droite = !geometrieCourante().templates[spread.template]?.carnet;
   const net = habit && bornerHabit(habit);
   const suivant = net && !(droite && Object.keys(net).length === 0) ? net : null;

@@ -46,6 +46,7 @@ import {
   SceneObject,
   estLibre,
   sceneOf,
+  sousLeDoigt,
   touche,
   traverseLePli,
 } from "./scene";
@@ -1147,6 +1148,14 @@ describe("une photo découpée et un aplat (pages créatives, P1)", () => {
     const sous = (px: number, py: number) => scene.objects[hitTest(scene, px, py)!].role.role;
     expect(sous(x + w / 2, y + h / 2)).toBe("photo");
     expect(sous(x + 1, y + 1)).toBe("forme");
+  });
+
+  it("sous le doigt : la photo, la forme dans le coin coupé, sinon rien", () => {
+    const { x, y, w, h } = photo.rect;
+    expect(sousLeDoigt(scene, x + w / 2, y + h / 2)).toEqual({ cell: 0 });
+    expect(sousLeDoigt(scene, x + 1, y + 1)).toEqual({ objet: 0 });
+    const seule = sceneOf({ ...spread, objets: [] }, g, mesure);
+    expect(sousLeDoigt(seule, x + 1, y + 1)).toBeNull();
   });
 
   it("penche et borde sans sortir de la page ni changer de proportions", () => {

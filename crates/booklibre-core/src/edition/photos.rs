@@ -359,8 +359,12 @@ pub fn set_slot_habit(
     if let Some(h) = &habit {
         fini(h.angle, "angle")?;
         fini(h.bord_mm, "bord_mm")?;
-        if let Some(nom) = h.contour.as_ref().filter(|_| h.contour_lu().is_none()) {
-            return Err(ErreurEdition::ContourInconnu(nom.clone()));
+        // Un contour inconnu ne se pose pas ; celui que le fichier porte se garde.
+        let porte = s.habit.as_ref().and_then(|h| h.contour.as_ref());
+        if let Some(nom) = &h.contour {
+            if h.contour_lu().is_none() && porte != Some(nom) {
+                return Err(ErreurEdition::ContourInconnu(nom.clone()));
+            }
         }
     }
     let droite = crate::gabarit::spec(&spread.template).map_or(true, |t| t.carnet.is_none());
