@@ -33,7 +33,8 @@ export function HabitIphone({
   const angle = versLaDroite(habit.angle ?? 0);
   const bord = habit.bord_mm ?? 0;
   const cran = (nom: string, d: string, vers: number | null, poser: (n: number) => void) => (
-    <button aria-label={nom} disabled={vers === null} onClick={() => vers !== null && poser(vers)}>
+    // Pas `disabled` : à la butée, le bouton perdrait le focus sous VoiceOver.
+    <button aria-label={nom} aria-disabled={vers === null} onClick={() => vers !== null && poser(vers)}>
       <Signe d={d} />
     </button>
   );
@@ -47,7 +48,8 @@ export function HabitIphone({
             key={c ?? "droite"}
             aria-label={nomDeForme(c)}
             aria-pressed={forme === c}
-            onClick={() => forme !== c && onHabiller("formePhoto", { contour: c })}
+            // Un contour inconnu se montre rectangle, et s'enlève quand même.
+            onClick={() => (habit.contour ?? null) !== c && onHabiller("formePhoto", { contour: c })}
           >
             <GlypheForme contour={c} />
           </button>
@@ -72,7 +74,14 @@ export function HabitIphone({
         {cran(t("habit.bord.plus"), "M 5 12 H 19 M 12 5 V 19", cranSuivant(bord, 1, 0, BORD_MAX_MM), border)}
       </Rangee>
       {propre && (
-        <button className="iphone-secondaire" onClick={() => onHabiller("allurePhoto", null)}>
+        <button
+          className="iphone-secondaire"
+          onClick={(e) => {
+            // Le bouton s'en va avec l'allure : le focus passe à la feuille.
+            e.currentTarget.closest<HTMLElement>("[role=dialog]")?.focus({ preventScroll: true });
+            onHabiller("allurePhoto", null);
+          }}
+        >
           {t("habit.origine")}
         </button>
       )}

@@ -9757,7 +9757,7 @@ html.iphone {
   border-radius: var(--r-ctl);
   color: var(--ink);
 }
-.iphone-reglage button:disabled {
+.iphone-reglage button:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.35;
 }
 .iphone-reglage button[aria-pressed="true"] {

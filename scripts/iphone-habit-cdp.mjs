@@ -75,6 +75,10 @@ try {
   juge("la page tuée rend la feuille", (await dit())[0] === "Rond", await dit());
 
   await toucher(bouton("Rendre l’allure de la disposition"));
+  juge("le focus reste dans la feuille", await lire(`!!document.activeElement?.closest("[role=dialog]")`));
+  await attendre(2500);
+  const rendue = JSON.parse(readFileSync(fichier, "utf8")).spreads[P].slots[0];
+  juge("la place d'avant le rond revient, page tuée comprise", !rendue.cadre && !rendue.habit, rendue);
   juge("l'allure de la disposition revient", JSON.stringify(await dit()) === JSON.stringify(avant), [await dit(), avant]);
   await capturer("4 rendue");
   await toucher(bouton("Fermer"));

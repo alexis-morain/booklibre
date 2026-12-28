@@ -131,7 +131,7 @@ la planche n'existe pas, `Recadrage.tsx` garde prises et glissière.
 
 **La forme, l'inclinaison et le bord d'une photo** : « Plus », puis « Forme, inclinaison et bord » (`HabitIphone.tsx`,
 outil `allure`). Les réglages de `HabitBloc.tsx`, en boutons : un degré ou un millimètre par appui, un appui un pas.
-Annuler laisse la feuille ouverte tant que c'est la même photo. Épreuve : `scripts/iphone-habit-cdp.mjs` ; l'identité
+Le bandeau annule sans fermer la feuille ; comme sous toute feuille, la barre du haut est inerte. Épreuve : `scripts/iphone-habit-cdp.mjs` ; l'identité
 avec l'ordinateur est le geste `allure` de `iphone-identite-cdp.mjs`.
 
 **La présentation de l'iPhone** (`TutoIphone.tsx`) : trois écrans, montrés si `booklibre.tuto` est absent

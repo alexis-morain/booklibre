@@ -1,7 +1,7 @@
 // L'allure d'une photo au doigt : les crans, la feuille, l'endroit retrouvé.
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Album } from "./album";
 import { habillerPhoto } from "./edits";
 import fixture from "./geometrie.fixture.json";
@@ -37,6 +37,26 @@ describe("cranSuivant", () => {
   });
 });
 
+describe("la place d'avant le rond", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("survit à la page qu'iOS tue", async () => {
+    const garde = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => garde.get(k) ?? null,
+      setItem: (k: string, v: string) => void garde.set(k, v),
+    });
+    const charger = async () => {
+      vi.resetModules();
+      (await import("./geometrie")).setGeometrie(fixture as unknown as Dump);
+      return import("./edits");
+    };
+    const rond = (await charger()).habillerPhoto(album, 0, 0, { contour: "rond" });
+    expect(rond.spreads[0].slots[0].cadre).toBeTruthy();
+    const rendu = (await charger()).habillerPhoto(rond, 0, 0, null);
+    expect(rendu.spreads[0].slots).toEqual(album.spreads[0].slots);
+  });
+});
+
 describe("la feuille d'allure", () => {
   it("dit la forme, le sens de l'inclinaison et le bord", () => {
     const vu = rendu({ angle: -3, bord_mm: 4, contour: "arche" });
@@ -44,6 +64,11 @@ describe("la feuille d'allure", () => {
     expect(vu).toContain("4 mm");
     expect(vu).toMatch(/aria-label="Arche" aria-pressed="true"/);
     expect(vu.match(/aria-pressed="true"/g)).toHaveLength(1);
+  });
+  it("garde le focus à la butée, sans désactiver le bouton", () => {
+    const vu = rendu({ angle: -15, bord_mm: 0 });
+    expect(vu).not.toMatch(/ disabled/);
+    expect(vu.match(/aria-disabled="true"/g)).toHaveLength(2);
   });
   it("ne propose de rendre l'allure que si la photo en a une", () => {
     expect(rendu({}, false)).not.toContain("Rendre");
