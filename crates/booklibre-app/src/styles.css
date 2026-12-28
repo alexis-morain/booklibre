@@ -9044,7 +9044,8 @@ html.iphone {
 .iphone-retouche {
   height: 100%;
 }
-.iphone-retouche button:disabled {
+.iphone-retouche button:disabled,
+.iphone-nav-pas button:disabled {
   opacity: 0.4;
 }
 .iphone-nav-pas {

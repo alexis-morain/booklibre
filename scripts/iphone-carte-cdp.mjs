@@ -7,7 +7,8 @@
 //   BOOKLIBRE_ALBUM=<copie jetable> CHROME=… node scripts/iphone-carte-cdp.mjs [captures/]
 //
 // Les photos de l'album doivent dire où elles ont été prises (deux lieux au
-// moins). Le dernier cas les retire toutes : c'est celui de la carte vide.
+// moins). `sans-lieu` les retire toutes : c'est la carte vide. `ensemble` met la carte
+// sur une planche qui porte une photo assombrie et le titre du chapitre en grand.
 //
 // **Il écrit dans l'album**, puis le rend comme il l'a trouvé.
 
@@ -80,7 +81,7 @@ try {
   const nue = JSON.stringify({ ...album, spreads: album.spreads.slice(0, 1).concat(album.spreads.slice(0, 1)) }, null, 2);
 
   await cdp("Page.enable");
-  const CAS = { "": {}, se: { sens: "petit" }, "se-en": { sens: "petit", langue: "en-US" }, ax1: { corps: 28 }, "se-ax3": { sens: "petit", corps: 40 }, "sans-lieu": { nue: true } };
+  const CAS = { "": {}, se: { sens: "petit" }, "se-en": { sens: "petit", langue: "en-US" }, ax1: { corps: 28 }, "se-ax3": { sens: "petit", corps: 40 }, "sans-lieu": { nue: true }, ensemble: { ensemble: true } };
   const seul = process.env.CAS?.split(",");
   for (const [cas, reglage] of Object.entries(CAS)) {
     if (seul && !seul.includes(cas || "iphone")) continue;
@@ -109,6 +110,71 @@ try {
     await jusqua(`!!${q(".iphone-retouche-planche canvas")}`, "la planche");
     while (await lire(`!document.querySelector(".iphone-retouche-titre").textContent.trim().endsWith(" 1")`))
       await toucher(`document.querySelectorAll(".iphone-voisines button")[0]`);
+
+    if (reglage.ensemble) {
+      const n = relire().spreads.findIndex((s) => s.slots.length === 1);
+      const la = (a = relire()) => a.spreads[n];
+      const bloc = (a) => la(a).objets?.find((o) => o.type === "texte");
+      const posee = (a) => la(a).objets?.find((o) => o.type === "carte");
+      const garde = (a) => la(a).slots[0].voile === true && bloc(a)?.chapitre === true && la(a).caption === bloc(a).texte;
+      while (await lire(`!document.querySelector(".iphone-retouche-titre").textContent.trim().endsWith(" ${n + 1}")`))
+        await toucher(`document.querySelectorAll(".iphone-voisines button")[1]`);
+      const ajouter = async (quoi) => {
+        await toucher(bouton("Ajouter"));
+        await toucher(choix(quoi));
+      };
+      await ajouter("Carte");
+      juge(nom("la carte se pose"), await ecrit((a) => !!posee(a)), la());
+      await toucher(bouton("Terminé"));
+
+      await toucher(q(".iphone-retouche-case"));
+      await toucher(bouton("Plus"));
+      await toucher(bouton("Assombrir le bas"));
+      juge(nom("la photo s'assombrit"), await ecrit((a) => la(a).slots[0].voile === true && !!posee(a)), la());
+      await mesurer(nom("01 voile"));
+
+      await ajouter("Texte");
+      await clavier(h);
+      await cdp("Input.insertText", { text: "Le port de Calvi" });
+      await toucher(q(".iphone-nav-ok"));
+      await clavier(0);
+      await jusqua(`!!${q(".iphone-calque-objet")}`, "le texte en main");
+      await toucher(bouton("Réglages"));
+      await toucher(nomme("Titre du chapitre"));
+      juge(nom("le texte devient le titre du chapitre"), await ecrit((a) => garde(a) && la(a).caption === "Le port de Calvi"), la());
+      await toucher(fermer);
+      await toucher(bouton("Terminé"));
+      await mesurer(nom("02 les trois"));
+
+      const carteSurPage = `[...document.querySelectorAll(".iphone-retouche-objet")].find(b=>/^Carte/.test(b.getAttribute("aria-label")))`;
+      // Le titre passe devant son milieu : on la prend par un coin.
+      const coin = await boite(carteSurPage);
+      await doigt("touchStart", [[coin.x - coin.w / 2 + 16, coin.y - coin.h / 2 + 16]]);
+      await doigt("touchEnd", []);
+      await jusqua(`!!${q(".iphone-calque-objet")}`, "la carte en main");
+      const avant = JSON.stringify(la());
+      const x = posee(relire()).x;
+      await glisser(q(".iphone-calque-objet"), 14, 10);
+      juge(nom("la carte se glisse, le reste ne bouge pas"), await ecrit((a) => posee(a).x !== x && garde(a)), la());
+      await defaire();
+      juge(nom("un pas la rend"), await ecrit((a) => JSON.stringify(la(a)) === avant), [avant, la()]);
+      await toucher(`[...document.querySelectorAll(".iphone-outils button")].find(b=>b.textContent.trim()==="Modifier")`);
+      await jusqua(`!!${q(".iphone-carte .carte-poignee")}`, "l'écran de la carte");
+      await toucher(ligne("Cadre"));
+      juge(nom("la carte se règle, le reste ne bouge pas"), await ecrit((a) => posee(a).reglages?.cadre === true && garde(a)), la());
+      await toucher(ok);
+      for (const [quoi, test] of [
+        ["le cadre s'annule", (a) => !posee(a).reglages?.cadre && garde(a)],
+        ["puis le titre", (a) => !bloc(a)?.chapitre && la(a).slots[0].voile === true && !!posee(a)],
+        ["puis le texte", (a) => !bloc(a) && la(a).slots[0].voile === true && !!posee(a)],
+        ["puis le voile", (a) => !la(a).slots[0].voile && !!posee(a)],
+        ["puis la carte", (a) => !posee(a)],
+      ]) {
+        await defaire();
+        juge(nom(quoi), await ecrit(test), la());
+      }
+      continue;
+    }
 
     // ---- la poser ------------------------------------------------------------
     await toucher(bouton(mot("Ajouter", "Add")));

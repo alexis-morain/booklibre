@@ -179,7 +179,7 @@ les réglages dessous. La logique est dans `useCarte.ts`, les champs dans `Carte
 s'écrit pas dans `CarteIphone.tsx`**. Un doigt glisse une épingle ou le fond, deux doigts cadrent ; un geste
 coupé n'écrit rien ; chaque glissement a ses boutons. Le lieu ouvert se retrouve après une page tuée. Une carte de
 voyage garde ses étapes, et l'écran le dit. Épreuve : `scripts/iphone-carte-cdp.mjs`
-(`CAS=iphone,se,se-en,ax1,se-ax3,sans-lieu`), sur la copie d'un album dont les photos ont au moins deux lieux.
+(`CAS=iphone,se,se-en,ax1,se-ax3,sans-lieu,ensemble`), sur la copie d'un album dont les photos ont au moins deux lieux.
 
 **La version App Store de l'iPhone** partage la fiche, l'identifiant et la saveur `mas` du Mac.
 `scripts/ios-store.sh` archive sans signature, signe à l'export avec un profil déjà sur la machine
