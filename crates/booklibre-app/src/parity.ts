@@ -496,6 +496,7 @@ function objetProblems(
       // zéro, absent côté port de même.
       egal("bord", want.role.bord_mm ?? 0, got.role.bordMm ?? 0);
       egal("voile", want.role.voile ?? false, got.role.voile ?? false);
+      egal("contour", want.role.contour ?? null, got.role.contour ?? null);
       break;
     }
     case "photo_caption":
@@ -568,6 +569,11 @@ function objetProblems(
       egal("index", want.role.index, got.role.index);
       egal("pack", want.role.pack, got.role.pack);
       egal("identifiant", want.role.id, got.role.id);
+      break;
+    }
+    case "forme": {
+      egal("index", want.role.index, got.role.index);
+      egal("contour", want.role.contour ?? null, got.role.contour ?? null);
       break;
     }
     case "sticker": {

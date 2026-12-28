@@ -113,6 +113,8 @@ export function nomDObjet(
       const s = stickerDe(role.pack, role.id);
       return s ? t("scene.sticker", { titre: titreSticker(s) }) : t("scene.sticker.inconnu");
     }
+    case "forme":
+      return t("scene.forme");
     // Une carte se nomme par ses étapes (« Carte des étapes 1 à 4 ») ; une
     // plage sans dessin se dit quand même : un objet muet est pire.
     case "carte": {

@@ -683,6 +683,13 @@ textarea {
   background: rgb(var(--ink-rgb) / 0.06);
 }
 
+/* Le bord blanc d'une photo à contour, sous elle. */
+.photo-bord {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
 .photo-voile {
   position: absolute;
   inset: 0;
@@ -754,6 +761,14 @@ textarea {
   font-family: var(--font-mono);
   font-size: var(--fs-12);
   pointer-events: none;
+}
+
+/* Un contour coupe les coins de la photo : ses repères se tiennent au milieu. */
+.slot.decoupee .slot-zoom,
+.slot.decoupee.zoomed:not(.selected)::after {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 /* The quality alerts on a case: one sign per cause in the top-left corner

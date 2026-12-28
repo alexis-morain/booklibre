@@ -613,6 +613,8 @@ export const FR = {
     "{n} planches gardent une mise en page qui ne va plus tout à fait (planches {planches}) : aucune autre ne tient leurs photos sans en retirer. Aucune photo n’est perdue, et vous pouvez changer la mise en page à la main.",
   "bascule.textes":
     "Textes posés à la main qui ne tiendront plus dans leur boîte, par planche : {planches}. Après le changement, agrandissez la boîte ou raccourcissez le texte.",
+  "bascule.habits":
+    "Photos penchées, bordées ou découpées qui redeviennent droites, par planche : {planches}.",
   "bascule.replis": "{n} planches changent de mise en page.",
   "bascule.epinglees":
     "{n} planches que vous aviez modifiées ou figées changent de mise en page (planches {planches}).",
@@ -924,6 +926,8 @@ export const FR = {
     "Un objet posé à la main est à cheval sur le pli : glissez-le d’un seul côté.",
   "envoi.simple.case_carnet":
     "Une photo inclinée sort de sa page : rentrez-la, ou changez la disposition de la planche.",
+  "envoi.simple.contour_inconnu":
+    "Une forme n’existe pas dans ce Booklibre : la photo s’imprimera entière. Choisissez une autre forme, ou ouvrez cet album avec un Booklibre plus récent.",
   "envoi.simple.sticker_inconnu":
     "Un sticker n’existe pas dans ce Booklibre et ne serait pas imprimé. Supprimez-le, ou ouvrez cet album avec un Booklibre plus récent.",
   "envoi.simple.carte_vide":
@@ -1365,6 +1369,7 @@ export const FR = {
   "objet.reglages": "Réglages du bloc de texte",
   "objet.reglages.ornement": "Réglages de l’ornement",
   "objet.reglages.sticker": "Réglages du sticker",
+  "objet.reglages.forme": "Réglages de la forme",
   "objet.alignement.gauche": "À gauche",
   "objet.alignement.centre": "Centré",
   "objet.alignement.droite": "À droite",
@@ -1462,6 +1467,7 @@ export const FR = {
   "objet.couleur.livre": "Encre du livre",
   "objet.couleur.noir": "Noir",
   "objet.couleur.blanc": "Blanc",
+  "objet.couleur.gris15": "Gris 15 %",
   "objet.couleur.gris40": "Gris 40 %",
   "objet.couleur.gris70": "Gris 70 %",
   "objet.couleur.terracotta": "Terracotta",
@@ -2097,6 +2103,8 @@ export const FR = {
   "objet.ornement": "Ornement",
   "objet.sticker": "Sticker",
   "objet.carte": "Carte",
+  "objet.forme": "Forme",
+  "scene.forme": "Forme de couleur",
   "objet.gauche": "Page de gauche",
   "objet.droite": "Page de droite",
   "objet.retirer": "Retirer",
@@ -2287,6 +2295,8 @@ export const FR = {
     "Un élément est à cheval sur le pli et serait coupé en deux.",
   "iphone.export.defaut.case_carnet":
     "Une photo inclinée sort de sa page et serait coupée.",
+  "iphone.export.defaut.contour_inconnu":
+    "Une forme n’existe pas dans ce Booklibre : la photo s’imprimera entière.",
   "iphone.export.defaut.sticker_inconnu":
     "Un sticker n’existe pas dans ce Booklibre et ne serait pas imprimé.",
   "iphone.export.defaut.quatrieme_deborde":
@@ -2873,6 +2883,8 @@ export const EN: Record<Cle, string> = {
     "{n} spreads keep a layout that no longer quite suits them (spreads {planches}): no other one holds their photos without dropping any. No photo is lost, and you can change the layout by hand.",
   "bascule.textes":
     "Texts you placed that will no longer fit their box, by spread: {planches}. After the change, enlarge the box or shorten the text.",
+  "bascule.habits":
+    "Tilted, bordered or cut-out photos that go back to straight, by spread: {planches}.",
   "bascule.replis": "{n} spreads change layout.",
   "bascule.epinglees":
     "{n} spreads you had edited or locked change layout (spreads {planches}).",
@@ -3157,6 +3169,8 @@ export const EN: Record<Cle, string> = {
   "envoi.simple.objet_pli": "An object placed by hand straddles the fold: slide it to one side.",
   "envoi.simple.case_carnet":
     "A tilted photo runs past its page: bring it back inside, or change the spread’s layout.",
+  "envoi.simple.contour_inconnu":
+    "A shape does not exist in this Booklibre: the photo will print whole. Choose another shape, or open this album with a newer Booklibre.",
   "envoi.simple.sticker_inconnu":
     "A sticker does not exist in this Booklibre and would not be printed. Delete it, or open this album with a newer Booklibre.",
   "envoi.simple.carte_vide":
@@ -3583,6 +3597,7 @@ export const EN: Record<Cle, string> = {
   "objet.reglages": "Text block settings",
   "objet.reglages.ornement": "Ornament settings",
   "objet.reglages.sticker": "Sticker settings",
+  "objet.reglages.forme": "Shape settings",
   "objet.alignement.gauche": "Left",
   "objet.alignement.centre": "Centred",
   "objet.alignement.droite": "Right",
@@ -3680,6 +3695,7 @@ export const EN: Record<Cle, string> = {
   "objet.couleur.livre": "Book ink",
   "objet.couleur.noir": "Black",
   "objet.couleur.blanc": "White",
+  "objet.couleur.gris15": "15 % grey",
   "objet.couleur.gris40": "40 % grey",
   "objet.couleur.gris70": "70 % grey",
   "objet.couleur.terracotta": "Terracotta",
@@ -4315,6 +4331,8 @@ export const EN: Record<Cle, string> = {
   "objet.ornement": "Ornament",
   "objet.sticker": "Sticker",
   "objet.carte": "Map",
+  "objet.forme": "Shape",
+  "scene.forme": "Coloured shape",
   "objet.gauche": "Left page",
   "objet.droite": "Right page",
   "objet.retirer": "Remove",
@@ -4505,6 +4523,8 @@ export const EN: Record<Cle, string> = {
     "An item straddles the fold and would be cut in two.",
   "iphone.export.defaut.case_carnet":
     "A tilted photo runs off its page and would be cut.",
+  "iphone.export.defaut.contour_inconnu":
+    "A shape does not exist in this Booklibre: the photo will print whole.",
   "iphone.export.defaut.sticker_inconnu":
     "A sticker does not exist in this Booklibre and would not be printed.",
   "iphone.export.defaut.quatrieme_deborde":

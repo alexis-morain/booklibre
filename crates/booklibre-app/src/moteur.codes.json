@@ -55,6 +55,15 @@
       "imprimeur"
     ],
     "conformite.choisir": [],
+    "contour_inconnu": [
+      "n",
+      "nom"
+    ],
+    "contour_inconnu.choisir": [],
+    "contour_inconnu.objet": [
+      "n",
+      "nom"
+    ],
     "couverture_resolution": [
       "src",
       "ppi",
@@ -254,6 +263,7 @@
   "regles": [
     "case_carnet",
     "conformite",
+    "contour_inconnu",
     "carte_vide",
     "couverture_resolution",
     "couverture_vide",

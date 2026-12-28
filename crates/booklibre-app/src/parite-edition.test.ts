@@ -78,6 +78,7 @@ import {
   setObjetTexte,
   setReglage,
   setSlotCadre,
+  setSlotHabit,
   setSlotVoile,
   setSlotCaption,
   setSlotCrop,
@@ -195,6 +196,7 @@ const atelierTronque = (at: number, n: number): Album => {
 
 /** L'atelier, la première photo de son trio rétrécie. */
 const VOILE: Album = setSlotVoile(A, 4, 0, true);
+const HABILLE: Album = setSlotHabit(A, 4, 0, { angle: 5, bord_mm: 2, contour: "rond" });
 const ENCADRE: Album = setSlotCadre(A, 4, 0, [0.25, 0.25, 0.5, 0.5]);
 
 // ---- les gestes -------------------------------------------------------------
@@ -430,6 +432,7 @@ geste(
 geste("swap_photos", "swapPhotos", (a, g) => alb(a, swapPhotos(a, g.at, g.a, g.b)), [
   { entree: ENCADRE, args: { at: 4, a: 0, b: 2 }, note: "le cadre reste à sa place" },
   { entree: VOILE, args: { at: 4, a: 0, b: 2 }, note: "le voile reste à sa place" },
+  { entree: HABILLE, args: { at: 4, a: 0, b: 2 }, note: "l'habit reste à sa place" },
   { album: "atelier", args: { at: 3, a: 0, b: 2 } },
   { album: "atelier", args: { at: 1, a: 0, b: 7 }, note: "les points focaux voyagent" },
   { album: "corse", args: { at: 6, a: 1, b: 2 }, note: "planche figée" },
@@ -476,6 +479,8 @@ geste(
     { album: "atelier", args: { at: 8, slot: 1, cadre: [3, -3, 1.2, 1.2] }, note: "une case carnet, contre le bord de sa page" },
     { album: "atelier", args: { at: 3, slot: 0, cadre: [0, 0, 1, 1] }, note: "pleine déjà : inchangé" },
     { album: "atelier", args: { at: 3, slot: 0, cadre: null }, note: "pleine déjà : inchangé" },
+    { entree: HABILLE, args: { at: 4, slot: 0, cadre: [0.1, 0.2, 0.6, 0.6] }, note: "une photo habillée" },
+    { entree: HABILLE, args: { at: 4, slot: 0, cadre: [4, -4, 1.4, 1.4] }, note: "une photo habillée, contre le bord de sa page" },
     { entree: ENCADRE, args: { at: 4, slot: 0, cadre: null }, note: "la taille d'origine retire la clé" },
     { entree: ENCADRE, args: { at: 4, slot: 0, cadre: [0.25, 0.25, 0.5, 0.5] }, note: "la même valeur : inchangé" },
     { album: "atelier", args: { at: 3, slot: 9, cadre: null }, erreur: "slot_out_of_range" },
@@ -489,6 +494,20 @@ geste("set_slot_voile", "setSlotVoile", (a, g) => alb(a, setSlotVoile(a, g.at, g
   { entree: VOILE, args: { at: 4, slot: 0, voile: false }, note: "la clé s'en va" },
   { album: "atelier", args: { at: 3, slot: 9, voile: true }, erreur: "slot_out_of_range" },
   { album: "atelier", args: { at: 99, slot: 0, voile: true }, erreur: "spread_out_of_range" },
+]);
+
+geste("set_slot_habit", "setSlotHabit", (a, g) => alb(a, setSlotHabit(a, g.at, g.slot, g.habit)), [
+  { album: "atelier", args: { at: 3, slot: 0, habit: { angle: -4, bord_mm: 3, contour: "arche" } } },
+  { album: "atelier", args: { at: 3, slot: 0, habit: { contour: "coin:hg" } }, note: "un contour seul" },
+  { album: "atelier", args: { at: 3, slot: 0, habit: { angle: 90, bord_mm: 99 } }, note: "tenu dans ses bornes" },
+  { album: "atelier", args: { at: 3, slot: 0, habit: {} }, note: "une case droite n'a rien à redresser : inchangé" },
+  { album: "atelier", args: { at: 8, slot: 1, habit: {} }, note: "redresse une case carnet" },
+  { album: "atelier", args: { at: 3, slot: 0, habit: null }, note: "aucun habit déjà : inchangé" },
+  { entree: HABILLE, args: { at: 4, slot: 0, habit: null }, note: "la clé s'en va" },
+  { entree: HABILLE, args: { at: 4, slot: 0, habit: { angle: 5, bord_mm: 2, contour: "rond" } }, note: "le même : inchangé" },
+  { album: "atelier", args: { at: 3, slot: 0, habit: { contour: "etoile" } }, erreur: "unknown_contour" },
+  { album: "atelier", args: { at: 3, slot: 9, habit: null }, erreur: "slot_out_of_range" },
+  { album: "atelier", args: { at: 99, slot: 0, habit: null }, erreur: "spread_out_of_range" },
 ]);
 
 const reglage = (expo: number, contraste: number, nb: boolean): Reglage => ({ expo, contraste, nb });

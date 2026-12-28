@@ -49,6 +49,21 @@ dessous. Le rang d'un objet `Photo` n'est donc plus sa case : lire `cell`. Un ch
 **Sa légende** passe au-dessus d'elle quand elle n'a plus la place dessous (`legende_au_dessus`) ; une photo sans
 cadre garde la règle d'avant.
 
+**L'habit** (`Slot.habit { angle, bord_mm, contour }`, `habit.rs` et son miroir dans `cadre.ts`) : absent, la
+photo prend l'angle et le bord de sa disposition ; présent, il remplace les deux ensemble (un habit vide redresse
+une case carnet). Bornes : 45° et 20 mm. Penchée ou bordée, la photo tient dans la boîte de contenu de sa page,
+bord compris ; droite et sans bord, elle garde le fond perdu. Pencher une photo déplacée la tourne autour de son
+propre centre. Il suit les règles du cadre ci-dessous. La couverture l'ignore.
+
+**Le contour** (`contour.rs`, `contour.ts`, table commune `tests/contours.json`) s'écrit par son nom : `arche`,
+`arche:bas`, `rond` (ovale si la fenêtre n'est pas carrée), `pilule`, `coin:hg`, `coin:hd`, `coin:bg`, `coin:bd`.
+Il touche les quatre côtés de la fenêtre, donc pli, coupe et ppi se mesurent toujours sur elle. Un nom inconnu
+dans le fichier imprime la photo entière, avec l'avertissement `contour_inconnu`. Un visage qu'il coupe est
+compté par l'audit.
+
+**La forme unie** (`Contenu::Forme { contour }`, couleur par `Objet::couleur`) est le seul objet libre peint
+**sous** les photos : la scène la range en tête, et elle ne gêne pas les légendes.
+
 **Le cadre appartient à la place** : échanger ou remplacer une photo le garde ; changer de disposition,
 ajouter ou retirer une photo rend les photos pleines.
 

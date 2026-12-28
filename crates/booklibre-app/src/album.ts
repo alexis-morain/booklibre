@@ -27,6 +27,18 @@ export type Slot = {
   /** Le bas de la photo s'assombrit sous un texte posé dessus. Il appartient à
    *  la place, comme le cadre ; absent = non. Miroir de `Slot::voile`. */
   voile?: boolean;
+  /** L'angle, le bord blanc et le contour de la photo à cette place. Absent,
+   *  ceux de la disposition ; présent, même vide, il les remplace. Se lit par
+   *  `cadre.ts`. Miroir de `model.rs::Slot::habit`. */
+  habit?: Habit;
+};
+/** Miroir de `habit.rs::Habit` : un zéro ne s'écrit pas. */
+export type Habit = {
+  /** Degrés, sens direct, autour du centre de la photo. */
+  angle?: number;
+  bord_mm?: number;
+  /** Un nom de `contour.ts::CONTOURS` ; inconnu, la photo reste entière. */
+  contour?: string;
 };
 export type Spread = {
   template: string;
@@ -101,6 +113,9 @@ export type ObjetContenu =
    *  are the drawing's own**, so `couleur` never applies. Mirror of
    *  `model.rs::Contenu::Sticker`. */
   | { type: "sticker"; pack: string; id: string }
+  /** Un aplat uni, peint **sous les photos** : sa boîte, son contour et
+   *  `couleur`. Miroir de `model.rs::Contenu::Forme`. */
+  | { type: "forme"; contour?: string }
   /** A map (P-s5, C-s3b): its source — the steps `debut..fin` of the
    *  `voyage.json` beside the photographs (`fin` excluded), or `source:
    *  "photos"`, the itinerary of the album's own photos — and its settings,

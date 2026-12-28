@@ -385,6 +385,7 @@ impl Spread {
         for s in &mut self.slots {
             s.cadre = None;
             s.voile = false;
+            s.habit = None;
         }
     }
 
@@ -520,6 +521,14 @@ pub enum Contenu {
     /// applies to it (S-s0, decision 5). A sticker may sit on a photograph,
     /// never across the fold.
     Sticker { pack: String, id: String },
+    /// Un aplat uni, la seule chose qui passe **sous** les photos : il fait le
+    /// fond d'un sujet ou d'un tirage. `contour` est le nom d'un contour
+    /// ([`crate::contour`]) ; absent ou inconnu, la boîte entière. Sa couleur
+    /// est [`Objet::couleur`], [`Contenu::APLAT`] quand elle manque.
+    Forme {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        contour: Option<String>,
+    },
     /// Une carte (P-s5, C-s3b) : sa **source** (les étapes `debut..fin` du
     /// `voyage.json` à côté des photos, ou l'itinéraire tiré des photos de
     /// l'album) et ses **réglages**. **Le contenu ne porte rien d'autre** :
@@ -612,6 +621,9 @@ impl From<SourceCarte> for SourceBrute {
 }
 
 impl Contenu {
+    /// La couleur d'un aplat qui n'en porte pas : le gris des maquettes.
+    pub const APLAT: [f64; 3] = [0.85, 0.85, 0.85];
+
     /// Une carte de voyage, sans réglage : la forme d'avant C-s3b.
     pub fn carte_de_voyage(debut: usize, fin: usize) -> Self {
         Contenu::Carte {
@@ -666,7 +678,10 @@ impl Objet {
     pub fn police_texte(&self) -> Option<&Police> {
         match self.contenu {
             Contenu::Texte { .. } => self.police.as_ref(),
-            Contenu::Ornement { .. } | Contenu::Sticker { .. } | Contenu::Carte { .. } => None,
+            Contenu::Ornement { .. }
+            | Contenu::Sticker { .. }
+            | Contenu::Forme { .. }
+            | Contenu::Carte { .. } => None,
         }
     }
 
@@ -683,7 +698,10 @@ impl Objet {
             // An ornament sets no line. Zero rather than an `Option`: every
             // caller of this asks "how far down is the next baseline", and an
             // ornament's answer is "there is no next baseline".
-            Contenu::Ornement { .. } | Contenu::Sticker { .. } | Contenu::Carte { .. } => 0.0,
+            Contenu::Ornement { .. }
+            | Contenu::Sticker { .. }
+            | Contenu::Forme { .. }
+            | Contenu::Carte { .. } => 0.0,
         }
     }
 }
@@ -727,6 +745,15 @@ pub struct Slot {
     /// **place** : la même photo ailleurs, couverture comprise, reste claire.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub voile: bool,
+    /// L'angle, le bord blanc et le contour choisis pour cette place
+    /// ([`crate::habit`]). Absent, ceux de la disposition, et le PDF d'avant à
+    /// l'octet. Comme le cadre, une disposition nouvelle le retire.
+    #[serde(
+        default,
+        deserialize_with = "crate::habit::lire",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub habit: Option<crate::habit::Habit>,
 }
 
 impl Slot {
@@ -739,16 +766,25 @@ impl Slot {
             mention: None,
             cadre: None,
             voile: false,
+            habit: None,
         }
     }
 
-    /// La même photo, à la taille de sa case et sans voile.
+    /// La même photo, à la taille de sa case, sans voile ni habit.
     pub fn pleine(self) -> Self {
         Self {
             cadre: None,
             voile: false,
+            habit: None,
             ..self
         }
+    }
+
+    /// Le contour où l'encre de la photo s'arrête ; `None`, elle est entière.
+    pub fn contour(&self) -> Option<crate::contour::Contour> {
+        self.habit
+            .as_ref()
+            .and_then(crate::habit::Habit::contour_lu)
     }
 
     /// La fenêtre de la photo dans la surface droite `case`, qu'elle ne
@@ -971,7 +1007,10 @@ pub fn default_zoom() -> f64 {
 /// additive in [`crate::carte::ReglagesCarte`]. A map without any of them reads
 /// and writes as before, so the step is a stamp
 /// ([`crate::build::etape_de_la_carte_modifiable`]); the bump buys the refusal
-/// by name from a build that would drop them at the next save.
+/// by name from a build that would drop them at the next save. The same number
+/// covers a chapter title set as a block, a photo's own dress
+/// ([`Slot::habit`]) and the flat shape ([`Contenu::Forme`]): all four ship
+/// together, in no published build before.
 pub const SCHEMA: u32 = 9;
 
 /// One schema-1 `focal`, converted into a schema-2 `focal`.

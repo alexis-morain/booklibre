@@ -104,6 +104,7 @@ const CONSTATS = [
   "objet_coupe",
   "objet_pli",
   "case_carnet",
+  "contour_inconnu",
   "sticker_inconnu",
   "quatrieme_deborde",
   "quatrieme_resolution",

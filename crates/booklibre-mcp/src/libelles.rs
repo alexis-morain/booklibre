@@ -22,6 +22,7 @@ fn nom(outil: &str) -> (&str, &str) {
         "rescue_photo" => ("photo repêchée", "photo rescued"),
         "change_layout" => ("disposition", "layout"),
         "set_crop" => ("recadrage", "crop"),
+        "set_photo_look" => ("allure de la photo", "photo look"),
         "set_adjustments" => ("réglages de la photo", "photo adjustments"),
         "set_photo_caption" => ("légende", "caption"),
         "set_chapter_title" => ("titre de chapitre", "chapter title"),

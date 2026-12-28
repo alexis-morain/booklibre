@@ -109,6 +109,9 @@ pub struct Bilan {
     /// tient plus : son corps s'est arrêté au plancher de l'éditeur. Rempli
     /// par [`bascule_dossier`] seule, qui a les polices de l'album.
     pub textes_a_l_etroit: Vec<usize>,
+    /// Les planches dont la disposition change et qui avaient des photos
+    /// penchées, bordées ou découpées à la main : elles y redeviennent droites.
+    pub habits_perdus: Vec<usize>,
 }
 
 impl Bilan {
@@ -285,6 +288,7 @@ pub fn bascule(
         tailles_manquantes: Vec::new(),
         couverture_sous_resolution: None,
         textes_a_l_etroit: Vec::new(),
+        habits_perdus: Vec::new(),
     };
 
     let mut manquantes = BTreeSet::new();
@@ -337,6 +341,9 @@ pub fn bascule(
                 });
                 if spread.pinned() {
                     bilan.epinglees_touchees.push(planche);
+                }
+                if spread.slots.iter().any(|s| s.habit.is_some()) {
+                    bilan.habits_perdus.push(planche);
                 }
                 spread.template = choisi.to_string();
                 spread.photos_pleines();

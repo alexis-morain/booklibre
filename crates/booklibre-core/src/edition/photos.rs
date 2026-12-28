@@ -263,7 +263,7 @@ pub fn photo_en_page_une(avant: &Album, apres: &Album) -> bool {
 }
 
 /// Échange deux photos d'une planche, leurs points focaux avec elles. Les
-/// cadres et les voiles restent : ils appartiennent à la place.
+/// cadres, les voiles et les habits restent : ils appartiennent à la place.
 pub fn swap_photos(album: &Album, at: usize, a: usize, b: usize) -> Result<Album, ErreurEdition> {
     let (spread, _) = case(album, at, a)?;
     case(album, at, b)?;
@@ -275,6 +275,7 @@ pub fn swap_photos(album: &Album, at: usize, a: usize, b: usize) -> Result<Album
     for k in [a, b] {
         suite.slots[k].cadre = spread.slots[k].cadre;
         suite.slots[k].voile = spread.slots[k].voile;
+        suite.slots[k].habit = spread.slots[k].habit.clone();
     }
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
@@ -318,10 +319,9 @@ pub fn set_slot_cadre(
     }
     let g = crate::pdf::geometry(album);
     let cases = crate::pdf::cases_for(&spread.template, spread.slots.len(), &g);
-    let suivant = cases.get(slot).and_then(|c| {
-        let page = crate::cadre::page_de(&c.rect, &g);
-        crate::cadre::borner(cadre, &c.rect, c.angle, &page)
-    });
+    let suivant = cases
+        .get(slot)
+        .and_then(|c| crate::habit::borner_cadre(cadre, c, s.habit.as_ref(), &g));
     if suivant == s.cadre {
         return Ok(album.clone());
     }
@@ -343,6 +343,35 @@ pub fn set_slot_voile(
     }
     let mut suite = spread.clone();
     suite.slots[slot].voile = voile;
+    Ok(avec_planche(album, at, Some(touche(suite))))
+}
+
+/// Pose l'habit d'une photo ([`crate::habit`]), borné ; `None` lui rend celui de
+/// sa disposition. Un habit qui ne change rien à sa case ne s'écrit pas. Le
+/// cadre ne bouge pas : redresser une photo lui rend la place qu'elle avait.
+pub fn set_slot_habit(
+    album: &Album,
+    at: usize,
+    slot: usize,
+    habit: Option<crate::habit::Habit>,
+) -> Result<Album, ErreurEdition> {
+    let (spread, s) = case(album, at, slot)?;
+    if let Some(h) = &habit {
+        fini(h.angle, "angle")?;
+        fini(h.bord_mm, "bord_mm")?;
+        if let Some(nom) = h.contour.as_ref().filter(|_| h.contour_lu().is_none()) {
+            return Err(ErreurEdition::ContourInconnu(nom.clone()));
+        }
+    }
+    let droite = crate::gabarit::spec(&spread.template).map_or(true, |t| t.carnet.is_none());
+    let suivant = habit
+        .map(|h| h.borne())
+        .filter(|h| !(droite && *h == crate::habit::Habit::default()));
+    if suivant == s.habit {
+        return Ok(album.clone());
+    }
+    let mut suite = spread.clone();
+    suite.slots[slot].habit = suivant;
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 
@@ -400,6 +429,7 @@ pub fn place_photo(
     suite.slots[slot] = Slot {
         cadre: spread.slots[slot].cadre,
         voile: spread.slots[slot].voile,
+        habit: spread.slots[slot].habit.clone(),
         ..photo.clone()
     };
     Ok(avec_planche(album, at, Some(touche(suite))))

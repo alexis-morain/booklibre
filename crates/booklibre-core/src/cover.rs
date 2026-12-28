@@ -1958,6 +1958,18 @@ mod tests {
             let attendu = format!("q {} {} {} {} re W n", pt(c.x), pt(c.y), pt(c.w), pt(c.h));
             assert!(flux.contains(&attendu), "{attendu} absent : {flux}");
         }
+        // Un habit appartient aux planches : la couverture l'ignore.
+        let habit = Some(crate::habit::Habit {
+            angle: 5.0,
+            bord_mm: 3.0,
+            contour: Some("arche".into()),
+        });
+        let c = album.cover.as_mut().unwrap();
+        c.photo.as_mut().unwrap().habit = habit.clone();
+        c.back_photo.as_mut().unwrap().photo.habit = habit;
+        crate::build::write_album_json(&dir, &album).unwrap();
+        render_cover_pdf_at(&dir, cp, &out, instant()).expect("rendu");
+        assert_eq!(flux, flux_de(&fs::read(&out).unwrap()));
         let lignes = |c: &Cover| {
             quatrieme(&PANNEAU, 7.0, c, 10.5, &mesure_simple)
                 .lignes

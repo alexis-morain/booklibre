@@ -28,6 +28,7 @@ import {
 import {
   avecCadreDePhoto,
   casesDe,
+  emprisesDe,
   deplacerCadre,
   lieuxDe,
   ordreDePeinture,
@@ -113,7 +114,7 @@ import {
   type Outil,
   type Pas,
 } from "./retouche";
-import { emprise, largeurCollee, sceneOf } from "./scene";
+import { largeurCollee, sceneOf } from "./scene";
 import { SceneCanvas } from "./SceneCanvas";
 import { chapitrePossible, cibleDe, couvertureDe, ecrireTexte, legendePossible, panneauDe } from "./textes";
 import { TexteLibreView } from "./TexteLibreView";
@@ -1260,11 +1261,8 @@ function Planche({
     return () => ro.disconnect();
   }, []);
 
-  const rects = casesDe(spread, geom);
-  const carnets = carnetsFor(spread.template, spread.slots.length, geom);
-  const boites = spread.slots.map((_, i) =>
-    rects[i] ? emprise(rects[i], carnets[i]?.angle ?? 0, carnets[i]?.bordMm ?? 0) : null,
-  );
+  const prises = emprisesDe(spread, geom);
+  const boites = spread.slots.map((_, i) => prises[i] ?? null);
 
   // ---- la photo choisie : un doigt la déplace, deux la redimensionnent ----
   const photo = choisie === null || !onPlacer || ajout ? undefined : pose.slots[choisie];
@@ -1339,7 +1337,7 @@ function Planche({
     if (!b || mm <= 0) return null;
     const px = (x - b.left) / mm;
     const py = (y - b.top) / mm;
-    for (const i of ordreDePeinture(spread.slots, rects).reverse()) {
+    for (const i of ordreDePeinture(spread.slots, casesDe(spread, geom)).reverse()) {
       const r = boites[i];
       if (r && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return i;
     }

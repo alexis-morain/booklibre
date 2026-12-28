@@ -663,6 +663,122 @@
      ]
     }
    ]
+  },
+  {
+   "template": "quad",
+   "slots": [
+    {
+     "src": "d.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "angle": -6,
+      "bord_mm": 3,
+      "contour": "arche"
+     },
+     "caption": "Penchée"
+    },
+    {
+     "src": "e.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "contour": "rond"
+     }
+    },
+    {
+     "src": "f.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "angle": 12
+     },
+     "cadre": [
+      0.2,
+      -0.3,
+      0.8,
+      0.8
+     ]
+    },
+    {
+     "src": "g.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "bord_mm": 4,
+      "contour": "une-etoile"
+     },
+     "voile": true
+    }
+   ],
+   "objets": [
+    {
+     "type": "texte",
+     "x": 30,
+     "y": 30,
+     "w": 60,
+     "h": 20,
+     "texte": "Devant",
+     "taille_pt": 12
+    },
+    {
+     "type": "forme",
+     "contour": "pilule",
+     "x": 20,
+     "y": 40,
+     "w": 80,
+     "h": 30,
+     "angle": 8,
+     "couleur": "#c96f4a"
+    },
+    {
+     "type": "forme",
+     "x": 100,
+     "y": 20,
+     "w": 50,
+     "h": 40
+    }
+   ]
+  },
+  {
+   "template": "g_1x1q_1x1q_k4w5",
+   "slots": [
+    {
+     "src": "d.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {},
+     "caption": "Redressée"
+    },
+    {
+     "src": "e.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "angle": -9,
+      "bord_mm": 2,
+      "contour": "coin:bd"
+     },
+     "cadre": [
+      0.3,
+      0.3,
+      0.6,
+      0.6
+     ]
+    }
+   ]
   }
  ]
 }

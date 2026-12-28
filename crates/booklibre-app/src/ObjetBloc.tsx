@@ -282,7 +282,7 @@ export function ObjetBloc({
           hex === null
             ? !objet.couleur || !couleurValide(objet.couleur)
             : objet.couleur?.toLowerCase() === hex;
-        const nom = t(`objet.couleur.${cle}` as Cle);
+        const nom = t(`objet.couleur.${hex === null && objet.type === "forme" ? "gris15" : cle}` as Cle);
         return (
           <button
             key={cle}
@@ -317,6 +317,8 @@ export function ObjetBloc({
           ? "objet.reglages"
           : objet.type === "sticker"
             ? "objet.reglages.sticker"
+            : objet.type === "forme"
+            ? "objet.reglages.forme"
             : "objet.reglages.ornement",
       )}
       style={{ left, top, visibility: taille.w ? undefined : "hidden" }}

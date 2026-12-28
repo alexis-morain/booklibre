@@ -395,3 +395,92 @@ pub fn encre_du_fichier(
     let (pixmap, _, _) = rasteriser(&octets, None, 800)?;
     Ok(Panneaux::de(album, profil).mesurer(&pixmap))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use booklibre_core::contour::Contour;
+    use booklibre_core::habit::Habit;
+    use booklibre_core::model::{Size, Slot, Spread};
+    use booklibre_core::pdf::{cases_de, geometry, Point};
+    use booklibre_core::scene::{centre, tourner};
+
+    /// L'encre du vrai PDF, pixel par pixel : la photo dans son contour, le
+    /// blanc tout autour, le fond de la page au-delà. Le ppi ne bouge pas.
+    #[test]
+    fn l_encre_suit_le_contour_et_le_blanc_aussi() {
+        const ROUGE: [u8; 3] = [200, 30, 40];
+        const FOND: [u8; 3] = [30, 90, 160];
+        let dir = std::env::temp_dir().join(format!("booklibre-encre-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        booklibre_core::image::RgbImage::from_pixel(1200, 900, booklibre_core::image::Rgb(ROUGE))
+            .save(dir.join("a.png"))
+            .unwrap();
+        let mut album = Album::new("Encre", &dir, Size { w: 210.0, h: 210.0 });
+        let fond = Some("#1e5aa0".to_string());
+        for (angle, bord_mm) in [(0.0, 0.0), (7.0, 4.0)] {
+            for c in Contour::TOUS {
+                let mut s = Spread {
+                    template: "solo".into(),
+                    slots: vec![Slot::new("a.png".into(), [0.5, 0.5])],
+                    fond_gauche: fond.clone(),
+                    fond_droite: fond.clone(),
+                    ..Spread::vide()
+                };
+                s.slots[0].cadre = Some([0.25, 0.25, 0.5, 0.5]);
+                s.slots[0].habit = Some(Habit {
+                    angle,
+                    bord_mm,
+                    contour: Some(c.nom().into()),
+                });
+                album.spreads = vec![s];
+                let out = dir.join("p.pdf");
+                booklibre_core::print::render_spread_pdf(&dir, &album, 0, 72.0, &out).unwrap();
+                let (image, _, _) = rasteriser(&std::fs::read(&out).unwrap(), None, 900).unwrap();
+                let g = geometry(&album);
+                let case = cases_de(&album.spreads[0], &g)[0];
+                let mm = g.media_w / f64::from(image.width());
+                let (mut dans, mut blancs, mut hors) = (0, 0, 0);
+                for py in 0..image.height() {
+                    for px in 0..image.width() {
+                        let p = Point {
+                            x: (f64::from(px) + 0.5) * mm,
+                            y: g.media_h - (f64::from(py) + 0.5) * mm,
+                        };
+                        let p = tourner(p, centre(&case.rect), -case.angle);
+                        let en = |marge: f64| c.contient(&case.rect, p, marge);
+                        // Un millimètre de part et d'autre d'un trait : ce que
+                        // le lissage du rendu mélange.
+                        let attendu = if en(-1.0) {
+                            dans += 1;
+                            ROUGE
+                        } else if bord_mm > 0.0 && en(bord_mm - 1.0) && !en(1.0) {
+                            blancs += 1;
+                            [255; 3]
+                        } else if !en(bord_mm + 1.0) {
+                            hors += 1;
+                            FOND
+                        } else {
+                            continue;
+                        };
+                        let vu = image.sample(px, py);
+                        let vu = [vu.r, vu.g, vu.b];
+                        assert!(
+                            vu.iter().zip(attendu).all(|(a, b)| a.abs_diff(b) < 25),
+                            "{} à {angle}° : {vu:?} au lieu de {attendu:?} en ({px}, {py})",
+                            c.nom()
+                        );
+                    }
+                }
+                assert!(dans > 5000 && hors > 5000, "{dans} {hors}");
+                assert_eq!(blancs > 500, bord_mm > 0.0, "{blancs}");
+                let ppi = |a: &Album| booklibre_core::prevol::ppi_des_cases(a, 0)[0].unwrap();
+                let avec = ppi(&album);
+                album.spreads[0].slots[0].habit.as_mut().unwrap().contour = None;
+                assert!((avec - ppi(&album)).abs() < 1e-9);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

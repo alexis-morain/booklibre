@@ -92,9 +92,13 @@ export function encreLisible(fond: string | null | undefined, encre: string): st
   return ce >= CONTRASTE_MIN || ce >= contraste(f, PAPIER) ? encre : versHex(PAPIER);
 }
 
+/** Un aplat sans couleur : le gris de `model.rs::Contenu::APLAT`. */
+const APLAT = "#d9d9d9";
+
 /** La couleur dans laquelle un objet s'imprime. */
 export function couleurDe(objet: Objet): string {
   if (objet.couleur !== undefined && couleurValide(objet.couleur)) return objet.couleur;
+  if (objet.type === "forme") return APLAT;
   return objet.type === "texte" ? ENCRE_LIVRE : ENCRE_ORNEMENT;
 }
 

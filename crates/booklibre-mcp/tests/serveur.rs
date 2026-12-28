@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::OnceLock;
 
-const OUTILS: [&str; 55] = [
+const OUTILS: [&str; 56] = [
     "list_albums",
     "read_album",
     "read_spread",
@@ -42,6 +42,7 @@ const OUTILS: [&str; 55] = [
     "rescue_photo",
     "change_layout",
     "set_crop",
+    "set_photo_look",
     "set_adjustments",
     "set_photo_caption",
     "set_chapter_title",
@@ -2766,6 +2767,53 @@ fn read_spread_dit_la_place_d_une_photo_retrecie_et_set_crop_la_garde() {
     assert_eq!(case["frame"], json!([0.25, 0.25, 0.5, 0.5]), "{lu}");
     let w = |v: &Value| v["slots"][0]["box"]["w"].as_f64().unwrap();
     assert!((w(&lu) - w(&avant) / 2.0).abs() < 0.1, "{lu}");
+}
+
+#[test]
+fn set_photo_look_penche_borde_decoupe_et_rend_l_allure() {
+    let (racine, album) = album_a_rendre("habit");
+    let mut c = Client::lancer(&[&racine]);
+    let p = planche_a_photos(&lire_album(&album));
+    let lire = |c: &mut Client| {
+        c.json("read_spread", avec(&album, json!({"spread": p})))["slots"][0].clone()
+    };
+    let depart = lire(&mut c);
+    assert!(depart["look"].is_null(), "{depart}");
+    let geste = |v: Value| {
+        let mut a = json!({"spread": p, "slot": 1});
+        a.as_object_mut()
+            .unwrap()
+            .extend(v.as_object().unwrap().clone());
+        avec(&album, a)
+    };
+    c.json(
+        "set_photo_look",
+        geste(json!({"angle": -4, "border_mm": 3})),
+    );
+    // Un champ absent garde sa valeur.
+    let r = c.json("set_photo_look", geste(json!({"shape": "arche"})));
+    assert_eq!(r["shape"], "arche", "{r}");
+    let lu = lire(&mut c);
+    assert_eq!(
+        lu["look"],
+        json!({"angle": -4.0, "border_mm": 3.0, "shape": "arche"})
+    );
+    for (faux, dit) in [
+        (json!({"angle": 60}), "angle: 60"),
+        (json!({"border_mm": -1}), "border_mm: -1"),
+        (json!({"shape": "etoile"}), "unknown_contour"),
+        (json!({}), "reset=true alone"),
+        (json!({"angle": 2, "reset": true}), "reset=true alone"),
+    ] {
+        let e = c.outil("set_photo_look", geste(faux)).unwrap_err();
+        assert!(e.contains(dit), "{e}");
+    }
+    assert_eq!(lire(&mut c)["look"], lu["look"], "un refus n'écrit rien");
+    c.json("set_photo_look", geste(json!({"shape": "none"})));
+    assert!(lire(&mut c)["look"]["shape"].is_null());
+    c.json("set_photo_look", geste(json!({"reset": true})));
+    assert_eq!(lire(&mut c)["box"], depart["box"]);
+    assert!(lire(&mut c)["look"].is_null());
 }
 
 #[test]

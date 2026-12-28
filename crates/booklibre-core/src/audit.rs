@@ -598,7 +598,15 @@ pub(crate) fn compteurs_avec_titres<'f>(
         for (ci, (slot, rect)) in spread.slots.iter().zip(&rects_of[si]).enumerate() {
             let info = &infos[&slot.src];
 
-            for side in face_cuts(rect, info.w, info.h, slot.focal, slot.zoom, &info.faces) {
+            for side in face_cuts(
+                rect,
+                info.w,
+                info.h,
+                slot.focal,
+                slot.zoom,
+                &info.faces,
+                slot.contour(),
+            ) {
                 visage.push(Finding {
                     planche: si + 1,
                     case_idx: Some(ci),
@@ -1034,7 +1042,8 @@ pub(crate) fn compteurs_avec_titres<'f>(
     }
 }
 
-/// Which crop edges cut a face, as edge names. Only edges the crop actually
+/// Which crop edges cut a face, as edge names; `de la forme` is the photo's own
+/// contour ([`crate::contour`]). Only edges the crop actually
 /// created count: a face the photographer framed against the border is not
 /// our defect, and no recadrage of ours can fix it.
 fn face_cuts(
@@ -1044,6 +1053,7 @@ fn face_cuts(
     focal: [f64; 2],
     zoom: f64,
     faces: &[[f64; 4]],
+    contour: Option<crate::contour::Contour>,
 ) -> Vec<&'static str> {
     let (x0, y0, vw, vh) = pdf::crop_window(rect, iw, ih, focal, zoom);
     let (mx, my) = (FACE_MARGIN * vw, FACE_MARGIN * vh);
@@ -1066,6 +1076,23 @@ fn face_cuts(
             cuts.push("haut");
         } else if cropped_bottom && by + bh > y0 + vh - my {
             cuts.push("bas");
+        } else if contour.is_some_and(|c| {
+            // Le visage est l'ovale de sa boîte, la même marge autour : les
+            // coins de la boîte ne sont pas du visage. Ramené dans la fenêtre,
+            // un visage que le photographe a coupé lui-même ne compte pas.
+            let (rx, ry) = (bw / 2.0 + mx, bh / 2.0 + my);
+            (0..16).any(|i| {
+                let (s, k) = (f64::from(i) * std::f64::consts::TAU / 16.0).sin_cos();
+                let u = ((bx + bw / 2.0 + rx * k - x0) / vw).clamp(0.0, 1.0);
+                let v = ((by + bh / 2.0 + ry * s - y0) / vh).clamp(0.0, 1.0);
+                let p = pdf::Point {
+                    x: rect.x + u * rect.w,
+                    y: rect.y + (1.0 - v) * rect.h,
+                };
+                !c.contient(rect, p, 1e-6)
+            })
+        }) {
+            cuts.push("de la forme");
         }
     }
     cuts
@@ -1246,20 +1273,41 @@ mod tests {
         };
         // Face against the left edge of the visible window: cut.
         let faces = [[0.05, 0.4, 0.2, 0.3]];
-        let cuts = face_cuts(&rect, 2000.0, 1000.0, [0.5, 0.5], 1.0, &faces);
+        let cuts = face_cuts(&rect, 2000.0, 1000.0, [0.5, 0.5], 1.0, &faces, None);
         assert_eq!(cuts, vec!["gauche"]);
         // Same face, but the crop anchored left keeps it fully visible.
-        let cuts = face_cuts(&rect, 2000.0, 1000.0, [0.0, 0.5], 1.0, &faces);
+        let cuts = face_cuts(&rect, 2000.0, 1000.0, [0.0, 0.5], 1.0, &faces, None);
         assert!(cuts.is_empty());
         // A face against the top border was framed that way by the
         // photographer: vertical edges are not cropped here, no cut.
         let faces = [[0.45, 0.0, 0.2, 0.3]];
-        let cuts = face_cuts(&rect, 2000.0, 1000.0, [0.5, 0.5], 1.0, &faces);
+        let cuts = face_cuts(&rect, 2000.0, 1000.0, [0.5, 0.5], 1.0, &faces, None);
         assert!(cuts.is_empty());
         // Zoomed in around the centre, the top edge becomes a crop too:
         // the same top-border face now reads as cut.
-        let cuts = face_cuts(&rect, 2000.0, 1000.0, [0.5, 0.5], 1.5, &faces);
+        let cuts = face_cuts(&rect, 2000.0, 1000.0, [0.5, 0.5], 1.5, &faces, None);
         assert_eq!(cuts, vec!["haut"]);
+    }
+
+    /// Le contour coupe un visage que le recadrage laissait entier ; au centre,
+    /// ou sous le côté droit de l'arche, il n'est pas touché.
+    #[test]
+    fn un_visage_que_l_arche_coupe_est_signale() {
+        let rect = pdf::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 100.0,
+            h: 100.0,
+        };
+        let coupe = |x: f64, y: f64, contour| {
+            let faces = [[x, y, 0.15, 0.15]];
+            face_cuts(&rect, 1000.0, 1000.0, [0.5, 0.5], 1.0, &faces, contour)
+        };
+        let arche = Some(crate::contour::Contour::Arche);
+        assert_eq!(coupe(0.02, 0.02, arche), vec!["de la forme"]);
+        assert!(coupe(0.02, 0.02, None).is_empty());
+        assert!(coupe(0.42, 0.4, arche).is_empty());
+        assert!(coupe(0.05, 0.75, arche).is_empty());
     }
 
     /// Le débordement se mesure **dans la face de l'album**, jamais dans celle

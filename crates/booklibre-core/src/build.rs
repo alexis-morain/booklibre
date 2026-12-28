@@ -2110,7 +2110,8 @@ const SCHEMA_DE_LA_CARTE_MODIFIABLE: u32 = 9;
 /// L'étape vers [`SCHEMA_DE_LA_CARTE_MODIFIABLE`] : **rien à convertir**, les
 /// réglages sont additifs. Ce que la montée achète est le refus nommé d'un
 /// build qui jetterait ces lieux et ces notes à la première sauvegarde. Le même
-/// numéro couvre le titre de chapitre en grand (O1), publié avec elle.
+/// numéro couvre le titre de chapitre en grand (O1), l'habit d'une photo et
+/// l'aplat uni (pages créatives), publiés avec elle.
 pub fn etape_de_la_carte_modifiable(_album: &mut model::Album) {}
 
 /// [`migrate_album_in_memory`], then the file rewritten.

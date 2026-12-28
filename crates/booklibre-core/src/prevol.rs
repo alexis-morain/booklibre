@@ -106,6 +106,9 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("case_carnet.rentrer", &[]),
     ("case_carnet.vide", &["n", "bord_mm"]),
     ("case_carnet.reduire", &[]),
+    ("contour_inconnu", &["n", "nom"]),
+    ("contour_inconnu.objet", &["n", "nom"]),
+    ("contour_inconnu.choisir", &[]),
     ("sticker_inconnu", &["n", "pack", "id"]),
     ("sticker_inconnu.supprimer", &[]),
     (
@@ -170,6 +173,7 @@ pub const PHRASES: &[(&str, &[&str])] = &[
 pub const REGLES: &[&str] = &[
     "case_carnet",
     "conformite",
+    "contour_inconnu",
     "carte_vide",
     "couverture_resolution",
     "couverture_vide",
@@ -1368,7 +1372,7 @@ fn check_faces(
     for (si, spread) in album.spreads.iter().enumerate() {
         defauts.extend(defauts_de_cases(
             si,
-            &spread.template,
+            spread,
             &scene::Scene::of(spread, &g),
             &g,
         ));
@@ -1481,6 +1485,54 @@ fn check_faces(
                         ("pack", pack.clone()),
                         ("id", id.clone()),
                     ],
+                ),
+            });
+        }
+    }
+
+    // 6 quinquies. Une forme que ce Booklibre ne connaît pas. La photo s'imprime
+    // entière et le livre reste bon : un avertissement, jamais un blocage.
+    for (si, spread) in album.spreads.iter().enumerate() {
+        let inconnu = |nom: &Option<String>| {
+            nom.clone()
+                .filter(|n| crate::contour::Contour::lire(n).is_none())
+        };
+        let photos = spread.slots.iter().enumerate().filter_map(|(k, s)| {
+            let nom = inconnu(&s.habit.as_ref()?.contour)?;
+            Some((k, Some((k, s.src.clone())), "contour_inconnu", nom))
+        });
+        let formes = spread.objets.iter().enumerate().filter_map(|(k, o)| {
+            let crate::model::Contenu::Forme { contour } = &o.contenu else {
+                return None;
+            };
+            Some((k, None, "contour_inconnu.objet", inconnu(contour)?))
+        });
+        for (k, photo, code, nom) in photos.chain(formes) {
+            let n = (k + 1).to_string();
+            defauts.push(Defaut {
+                regle: "contour_inconnu",
+                bloquant: false,
+                planche: Some(si + 1),
+                case_idx: photo.as_ref().map(|(k, _)| *k),
+                src: photo.map(|(_, src)| src),
+                cause: if code == "contour_inconnu" {
+                    format!(
+                        "la photo n° {n} demande la forme « {nom} », que ce Booklibre ne \
+                         connaît pas : elle s'imprimera entière"
+                    )
+                } else {
+                    format!(
+                        "l'objet libre n° {n} demande la forme « {nom} », que ce Booklibre \
+                         ne connaît pas : il s'imprimera en rectangle"
+                    )
+                },
+                remede: "choisissez une autre forme, ou ouvrez cet album avec un Booklibre \
+                         plus récent"
+                    .into(),
+                phrase: phrase(
+                    code,
+                    "contour_inconnu.choisir",
+                    vec![("n", n), ("nom", nom)],
                 ),
             });
         }
@@ -1962,11 +2014,11 @@ fn check_faces(
 /// l'occasion, ne sont pas l'affaire de cette règle.
 fn defauts_de_cases(
     si: usize,
-    template: &str,
+    spread: &crate::model::Spread,
     scene: &scene::Scene,
     g: &pdf::SpreadGeometry,
 ) -> Vec<Defaut> {
-    let nominal = crate::gabarit::spec(template).and_then(|s| s.carnet);
+    let carnet = crate::gabarit::spec(&spread.template).and_then(|s| s.carnet);
     scene
         .objects
         .iter()
@@ -1974,6 +2026,10 @@ fn defauts_de_cases(
             let scene::Role::Photo { cell, bord_mm, .. } = o.role else {
                 return None;
             };
+            // Sous un habit, l'angle et le bord sont ceux que la main a choisis :
+            // le nom de la disposition n'a plus rien à exiger.
+            let nominal =
+                carnet.filter(|_| spread.slots.get(cell).is_some_and(|s| s.habit.is_none()));
             if o.angle == 0.0 && bord_mm == 0.0 && nominal.is_none() {
                 return None;
             }
@@ -2949,7 +3005,7 @@ mod tests {
             .find(|o| matches!(o.role, scene::Role::Photo { .. }))
             .unwrap();
         photo.rect.x = g.media_w / 2.0 - photo.rect.w / 2.0;
-        let d = defauts_de_cases(1, &a.spreads[1].template, &scene, &g);
+        let d = defauts_de_cases(1, &a.spreads[1], &scene, &g);
         assert_eq!(d.len(), 1, "{d:?}");
         assert_eq!(d[0].regle, "case_carnet");
         assert!(d[0].bloquant);
@@ -2961,7 +3017,7 @@ mod tests {
         // fenêtre (le PDF ne sort jamais de la page), et le prévol le dit.
         a.spreads[1].template = "g_4x4l_4x4l_k15w20".into();
         let scene = scene::Scene::of(&a.spreads[1], &g);
-        let d = defauts_de_cases(1, &a.spreads[1].template, &scene, &g);
+        let d = defauts_de_cases(1, &a.spreads[1], &scene, &g);
         assert!(!d.is_empty(), "un bord réduit passe sans un mot");
         assert!(d.iter().all(|d| d.bloquant && d.regle == "case_carnet"));
         assert_eq!(d[0].phrase.cause, "case_carnet.vide");
@@ -2969,11 +3025,12 @@ mod tests {
         // Et le carnet qui tient ne dit rien.
         a.spreads[1].template = "g_1x1c_1x1c_k6w8".into();
         let scene = scene::Scene::of(&a.spreads[1], &g);
-        assert!(defauts_de_cases(1, &a.spreads[1].template, &scene, &g).is_empty());
+        assert!(defauts_de_cases(1, &a.spreads[1], &scene, &g).is_empty());
 
         // Une case droite, même au fond perdu, n'est pas l'affaire de cette règle.
-        let pleine = scene::Scene::of(&album_de(24, 3.0).spreads[0], &g);
-        assert!(defauts_de_cases(0, "solo", &pleine, &g).is_empty());
+        let droites = album_de(24, 3.0);
+        let pleine = scene::Scene::of(&droites.spreads[0], &g);
+        assert!(defauts_de_cases(0, &droites.spreads[0], &pleine, &g).is_empty());
     }
 
     /// Une photo rétrécie s'imprime sur moins de papier avec les mêmes pixels :

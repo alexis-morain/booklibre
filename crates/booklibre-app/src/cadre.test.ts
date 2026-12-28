@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { Album, Slot, SpreadGeometry } from "./album";
 import {
   avecCadreDePhoto,
+  avecHabit,
+  aLaPlaceDe,
   borner,
+  bornerHabit,
   deplacerCadre,
   fenetre,
   ordreDePeinture,
+  pleines,
   pageDe,
   pleinePage,
   reperesDe,
@@ -192,5 +196,21 @@ describe("le titre de la première", () => {
     expect(dit(bas)).toEqual({ titre: true, sousTitre: true });
     expect(dit(bas, 110)).toEqual({ titre: false, sousTitre: true });
     expect(surLaPhoto(photo([0, 0.3, 0.7, 0.7]), { x: 0, y: 0, ...trim }, 19, 190, 7, 40)).toBe(true);
+  });
+});
+
+describe("l'habit d'une photo (le port de habit.rs, la parité tient les cotes)", () => {
+  const photo: Slot = { src: "a.jpg", focal: [0.5, 0.5] };
+
+  it("reste dans ses bornes et omet ses zéros", () => {
+    expect(bornerHabit({ angle: 90, bord_mm: -3 })).toEqual({ angle: 45 });
+    expect(bornerHabit({ angle: NaN, bord_mm: 50, contour: "rond" })).toEqual({ bord_mm: 20, contour: "rond" });
+  });
+
+  it("appartient à la place, et une disposition nouvelle le retire", () => {
+    const place = avecHabit(photo, { angle: 5 });
+    expect(aLaPlaceDe({ ...photo, src: "b.jpg" }, place)).toEqual({ ...photo, src: "b.jpg", habit: { angle: 5 } });
+    expect(aLaPlaceDe(place, photo)).toEqual(photo);
+    expect(pleines([place])).toEqual([photo]);
   });
 });

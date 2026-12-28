@@ -63,7 +63,7 @@ fn tolerance(geste: &str) -> f64 {
     match geste {
         "add_objet" | "add_ornement" | "add_sticker" | "paste_objet" | "duplicate_objet"
         | "nudge_objet" | "gardes_de_pose" | "retenir_au_pli" | "tailler" | "set_carte"
-        | "set_slot_cadre" => 1e-9,
+        | "set_slot_cadre" | "set_slot_habit" => 1e-9,
         _ => 0.0,
     }
 }
@@ -226,6 +226,12 @@ fn jouer(geste: &str, a: &Album, g: &Value) -> Result<Value, ErreurEdition> {
             usz(g, "at"),
             usz(g, "slot"),
             en(arg(g, "voile")),
+        )),
+        "set_slot_habit" => alb(ed::set_slot_habit(
+            a,
+            usz(g, "at"),
+            usz(g, "slot"),
+            en(arg(g, "habit")),
         )),
         "set_reglage" => alb(ed::set_reglage(
             a,

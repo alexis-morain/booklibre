@@ -391,6 +391,27 @@ pub(crate) fn ornement_op(
     content.push_str("Q\n");
 }
 
+/// Le tracé d'un contour sur `rect`, fermé. Ce qu'on en fait (`S`, `f`, `W n`)
+/// n'est pas d'ici.
+fn contour_op(content: &mut String, contour: crate::contour::Contour, rect: &Rect) {
+    use crate::contour::Pas;
+    let mut ecrire = |points: &[[f64; 2]], op: &str| {
+        for p in points {
+            content.push_str(&format!("{:.4} {:.4} ", p[0] * MM_TO_PT, p[1] * MM_TO_PT));
+        }
+        content.push_str(op);
+        content.push('\n');
+    };
+    for pas in contour.trace(rect) {
+        match pas {
+            Pas::Aller(p) => ecrire(&[p], "m"),
+            Pas::Droite(p) => ecrire(&[p], "l"),
+            Pas::Courbe(a, b, p) => ecrire(&[a, b, p], "c"),
+        }
+    }
+    ecrire(&[], "h");
+}
+
 /// Un chemin d'ornement ou de carte, en opérateurs de construction : `m`, `l`,
 /// `c`, `h`. Le remplissage ou le trait que l'appelant pose ensuite n'est pas
 /// d'ici.
@@ -1708,12 +1729,12 @@ pub fn cases_for(template: &str, n: usize, g: &SpreadGeometry) -> Vec<crate::gab
 }
 
 /// Les cases d'une planche telles qu'elles s'impriment : celles de son gabarit
-/// ([`cases_for`]), chacune à la fenêtre de sa photo ([`crate::cadre`]).
+/// ([`cases_for`]), chacune à la fenêtre de sa photo ([`crate::cadre`]) et avec son
+/// habit ([`crate::habit`]).
 pub fn cases_de(spread: &crate::model::Spread, g: &SpreadGeometry) -> Vec<crate::gabarit::Case> {
     let mut cases = cases_for(&spread.template, spread.slots.len(), g);
     for (case, slot) in cases.iter_mut().zip(&spread.slots) {
-        let page = crate::cadre::page_de(&case.rect, g);
-        case.rect = crate::cadre::fenetre(&case.rect, case.angle, slot.cadre, &page);
+        *case = crate::habit::habiller(case, slot.cadre, slot.habit.as_ref(), g);
     }
     cases
 }
@@ -2166,6 +2187,7 @@ impl PdfWriter {
                     cell,
                     bord_mm,
                     voile,
+                    contour,
                     ..
                 } => {
                     // A spread whose thumbnails went missing is refused by the
@@ -2180,7 +2202,23 @@ impl PdfWriter {
                     } else {
                         asset
                     };
-                    if object.angle == 0.0 && *bord_mm == 0.0 {
+                    if let Some(contour) = contour {
+                        // Le bord est un trait de deux fois sa largeur sous la
+                        // photo : la moitié du dedans disparaît dessous. Puis
+                        // le contour rogne, dans la rotation, comme `re W n`.
+                        content.push_str("q\n");
+                        poser_rotation(&mut content, &object.rect, object.angle);
+                        if *bord_mm > 0.0 {
+                            content
+                                .push_str(&format!("1 1 1 RG {:.2} w\n", 2.0 * bord_mm * MM_TO_PT));
+                            contour_op(&mut content, *contour, &object.rect);
+                            content.push_str("S\n");
+                        }
+                        contour_op(&mut content, *contour, &object.rect);
+                        content.push_str("W n\n");
+                        self.draw_image(&mut content, &mut xobjects, *cell, asset, &object.rect);
+                        content.push_str("Q\n");
+                    } else if object.angle == 0.0 && *bord_mm == 0.0 {
                         self.draw_image(&mut content, &mut xobjects, *cell, asset, &object.rect);
                     } else {
                         // Une case carnet (C-s1) : tournée une fois autour du
@@ -2296,6 +2334,26 @@ impl PdfWriter {
                             &l.text,
                         );
                     }
+                }
+                // Un aplat uni, le seul objet sous les photos.
+                Role::Forme { index, contour } => {
+                    let [r, g, b] = libres
+                        .get(*index)
+                        .and_then(|o| o.rgb())
+                        .unwrap_or(crate::model::Contenu::APLAT);
+                    content.push_str(&format!("q {r:.4} {g:.4} {b:.4} rg\n"));
+                    poser_rotation(&mut content, &object.rect, object.angle);
+                    match contour {
+                        Some(c) => contour_op(&mut content, *c, &object.rect),
+                        None => content.push_str(&format!(
+                            "{:.4} {:.4} {:.4} {:.4} re\n",
+                            object.rect.x * MM_TO_PT,
+                            object.rect.y * MM_TO_PT,
+                            object.rect.w * MM_TO_PT,
+                            object.rect.h * MM_TO_PT
+                        )),
+                    }
+                    content.push_str("f Q\n");
                 }
                 // An ornament: the pack's paths, mapped into the box. A name
                 // that no pack answers draws nothing and fails nothing — an
@@ -2864,6 +2922,7 @@ mod tests {
                     mention: None,
                     cadre,
                     voile: false,
+                    habit: None,
                 },
                 Slot::new("b.jpg".into(), [0.5, 0.5]),
             ],
@@ -2969,6 +3028,7 @@ mod tests {
                         mention: None,
                         cadre: None,
                         voile: false,
+                        habit: None,
                     },
                     Slot::new("b.jpg".into(), [0.5, 0.5]),
                 ],
@@ -3637,6 +3697,80 @@ mod tests {
             .unwrap();
         let sortie = String::from_utf8_lossy(&r.stdout);
         assert!(sortie.starts_with("PASS"), "{sortie}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Chaque contour, droit et penché avec son bord, et un aplat uni : le blanc
+    /// puis la photo, tous deux au tracé du contour, l'aplat sous les photos.
+    /// Avec veraPDF, le fichier passe PDF/A-2b.
+    #[test]
+    fn les_contours_s_impriment_et_passent_pdf_a_2b() {
+        use crate::contour::Contour;
+        use chrono::{Local, TimeZone};
+        let dir =
+            std::env::temp_dir().join(format!("booklibre-pdfa-contours-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut album = album_carnet(&dir);
+        let forme: crate::model::Objet = serde_json::from_value(serde_json::json!({
+            "type": "forme", "contour": "pilule", "x": 20, "y": 20, "w": 80, "h": 40,
+            "angle": 8, "couleur": "#c96f4a"
+        }))
+        .unwrap();
+        album.spreads = Contour::TOUS
+            .iter()
+            .map(|c| {
+                let habit = |angle, bord_mm| {
+                    Some(crate::habit::Habit {
+                        angle,
+                        bord_mm,
+                        contour: Some(c.nom().into()),
+                    })
+                };
+                let mut s = Spread {
+                    template: "duo".into(),
+                    slots: vec![
+                        Slot::new("a.jpg".into(), [0.5, 0.5]),
+                        Slot::new("b.jpg".into(), [0.5, 0.5]),
+                    ],
+                    objets: vec![forme.clone()],
+                    ..Spread::vide()
+                };
+                s.slots[0].habit = habit(0.0, 0.0);
+                s.slots[1].habit = habit(-6.0, 3.0);
+                s
+            })
+            .collect();
+        let stamp = Local.with_ymd_and_hms(2026, 12, 28, 11, 0, 0).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, &dir, stamp);
+        for p in &album.spreads {
+            w.add_spread(p, &deux_pastilles()).unwrap();
+        }
+        let f = dir.join("contours.pdf");
+        w.save(&f).unwrap();
+        let mut w = PdfWriter::with_stamp(&album, &dir, stamp);
+        for p in &album.spreads {
+            w.add_spread(p, &deux_pastilles()).unwrap();
+        }
+        let (flux, _) = ecrit_et_relit(w);
+        for (page, c) in flux.iter().zip(Contour::TOUS) {
+            let ordre = |m: &str| page.find(m).unwrap_or_else(|| panic!("{m} : {page}"));
+            assert_eq!(page.matches(" Do").count(), 2, "{}", c.nom());
+            assert!(page.matches(" c\n").count() >= 3, "{} : {page}", c.nom());
+            assert!(ordre(" rg") < ordre("/Im0 Do"), "l'aplat passe dessous");
+            let entre = &page[ordre("/Im0 Do")..ordre("/Im1 Do")];
+            assert!(entre.contains("1 1 1 RG"), "le bord blanc : {entre}");
+        }
+        if let Ok(r) = std::process::Command::new("verapdf")
+            .args(["-f", "2b", "--format", "text"])
+            .arg(&f)
+            .output()
+        {
+            let sortie = String::from_utf8_lossy(&r.stdout);
+            assert!(sortie.starts_with("PASS"), "{sortie}");
+        } else {
+            eprintln!("saut : veraPDF absent, PDF/A-2b des contours non mesuré");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -5065,6 +5199,7 @@ mod tests {
                     mention: None,
                     cadre: None,
                     voile: false,
+                    habit: None,
                 },
                 Slot::new("b.jpg".into(), [0.5, 0.5]),
             ],
@@ -5600,6 +5735,7 @@ mod tests {
                     mention: None,
                     cadre: None,
                     voile: false,
+                    habit: None,
                 },
                 Slot::new("b.jpg".into(), [0.5, 0.5]),
             ],

@@ -124,6 +124,12 @@ export function BasculeView({
               </p>
             )}
 
+            {apercu.habits_perdus.length > 0 && (
+              <p className="bascule-note">
+                {t("bascule.habits", { planches: apercu.habits_perdus.join(", ") })}
+              </p>
+            )}
+
             {apercu.replis.length > 0 && (
               <p className="bascule-note">
                 {t("bascule.replis", { n: apercu.replis.length })}

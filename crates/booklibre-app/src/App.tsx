@@ -4738,7 +4738,7 @@ function ContextLine({
                 spread.objets?.[objet]?.type === "ornement" ||
                 spread.objets?.[objet]?.type === "sticker"
                 ? t("contexte.ornement")
-                : spread.objets?.[objet]?.type === "carte"
+                : spread.objets?.[objet]?.type !== "texte"
                   ? t("contexte.carte")
                   : t("contexte.objet")
               : selected !== null

@@ -8,6 +8,7 @@ import {
   Cover,
   Discard,
   GARDE_TEMPLATE,
+  Habit,
   Objet,
   Police,
   Rect,
@@ -18,7 +19,6 @@ import {
   TailleLegendes,
   blocTitre,
   boiteDePage,
-  carnetsFor,
   spreadGeometry,
   templates,
   ZOOM_MAX,
@@ -28,9 +28,13 @@ import {
   templateForCount,
   titreDuLivre,
 } from "./album";
-import { aLaPlaceDe, avecVoile, avecCadreDePhoto, borner, casesDe, lieuxDe, pleines, type Cadre } from "./cadre";
+import {
+  aLaPlaceDe, avecCadreDePhoto, avecHabit, avecVoile, borner, bornerHabit, emprisesDe, lieuxDe, pleines, type Cadre,
+} from "./cadre";
 import { type Position, PREFIXE_AJOUT, type ReglageLieu, type ReglagesCarte, vueSerde } from "./carte";
+import { lireContour } from "./contour";
 import { couleurValide } from "./couleur";
+import { geometrieCourante } from "./geometrie";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
 import { ObjetColle } from "./pressePapier";
 import { Cote, coteDe, emprise, pageDePose, recouvre, retenirAuPli, retournerBoite } from "./scene";
@@ -357,6 +361,24 @@ export function setSlotVoile(album: Album, at: number, slot: number, voile: bool
   if (!s || Boolean(s.voile) === voile) return album;
   const slots = spread.slots.slice();
   slots[slot] = avecVoile(s, voile);
+  return withSpread(album, at, touched({ ...spread, slots }));
+}
+
+/** Pose l'habit d'une photo, borné ; `null` lui rend celui de sa disposition.
+ *  Un habit qui ne change rien à sa case ne s'écrit pas. Son cadre ne bouge
+ *  pas : redresser une photo lui rend la place qu'elle avait. */
+export function setSlotHabit(album: Album, at: number, slot: number, habit: Habit | null): Album {
+  const spread = album.spreads[at];
+  const s = spread?.slots[slot];
+  if (!s || (habit?.contour !== undefined && !lireContour(habit.contour))) return album;
+  const droite = !geometrieCourante().templates[spread.template]?.carnet;
+  const net = habit && bornerHabit(habit);
+  const suivant = net && !(droite && Object.keys(net).length === 0) ? net : null;
+  const cle = (h: Habit | null | undefined) =>
+    h ? [h.angle ?? 0, h.bord_mm ?? 0, h.contour ?? ""].join() : "";
+  if (cle(suivant) === cle(s.habit)) return album;
+  const slots = spread.slots.slice();
+  slots[slot] = avecHabit(s, suivant);
   return withSpread(album, at, touched({ ...spread, slots }));
 }
 
@@ -786,12 +808,7 @@ export function gardesDePose(album: Album, spread: Spread, droite: boolean) {
   const g = spreadGeometry(album);
   const page = retournerBoite(boiteDePage(droite, g), g);
   const photos = spread.slots.length
-    ? casesDe(spread, g).map((r, cell) => {
-        // Une case carnet prend sa boîte tournée, bord compris (C-s1) ;
-        // une case droite, sa fenêtre, comme avant.
-        const c = carnetsFor(spread.template, spread.slots.length, g)[cell];
-        return retournerBoite(c ? emprise(r, c.angle, c.bordMm) : r, g);
-      })
+    ? emprisesDe(spread, g).map((r) => retournerBoite(r, g))
     : [];
   return { g, page, photos };
 }

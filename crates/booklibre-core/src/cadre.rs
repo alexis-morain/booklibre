@@ -48,25 +48,60 @@ pub fn page_de(r: &Rect, g: &SpreadGeometry) -> Rect {
 /// s'ignore, un cadre trop petit ou trop grand change dans ses proportions, un
 /// cadre qui déborde rentre dans la page.
 pub fn borner(cadre: Option<[f64; 4]>, r: &Rect, angle: f64, page: &Rect) -> Option<[f64; 4]> {
+    let t = Tenue {
+        repere: angle,
+        angle,
+        bord_mm: 0.0,
+        page: *page,
+    };
+    borner_tenue(cadre, r, &t)
+}
+
+/// Ce qui borne une photo. Le cadre se lit dans le repère de la case, tourné de
+/// `repere` ; la photo, elle, porte `angle` autour de son propre centre. Les
+/// deux ne diffèrent que sous un habit ([`crate::habit`]) : pencher une photo
+/// déplacée ne la fait pas tourner autour de sa case.
+pub(crate) struct Tenue {
+    pub repere: f64,
+    pub angle: f64,
+    pub bord_mm: f64,
+    pub page: Rect,
+}
+
+impl Tenue {
+    /// Le sinus et le cosinus de l'angle, sans signe.
+    pub fn sin_cos(&self) -> (f64, f64) {
+        if self.angle == 0.0 {
+            return (0.0, 1.0);
+        }
+        let (s, c) = self.angle.to_radians().sin_cos();
+        (s.abs(), c.abs())
+    }
+}
+
+/// [`borner`], pour un angle et un bord qui ne sont pas ceux de la case.
+pub(crate) fn borner_tenue(cadre: Option<[f64; 4]>, r: &Rect, t: &Tenue) -> Option<[f64; 4]> {
+    let page = &t.page;
     let [x, y, cw, ch] = cadre?;
     if ![x, y, cw, ch].iter().all(|v| v.is_finite()) || cw <= 0.0 || ch <= 0.0 {
         return None;
     }
+    // Sous un angle ou un bord à elle, une photo sans cadre ne remplit plus sa
+    // case ([`crate::habit`]) : la case pleine est alors une place comme une autre.
+    let habillee = t.angle != t.repere || t.bord_mm != 0.0;
     let pleine = |c: [f64; 4]| {
-        [c[0], c[1], c[2] - 1.0, c[3] - 1.0]
-            .iter()
-            .all(|v| v.abs() < 5e-5)
+        !habillee
+            && [c[0], c[1], c[2] - 1.0, c[3] - 1.0]
+                .iter()
+                .all(|v| v.abs() < 5e-5)
     };
     // Sa case, même quand un gabarit la pose plus près du bord que la page.
     if pleine([x, y, cw, ch]) {
         return None;
     }
-    let (sin, cos) = if angle == 0.0 {
-        (0.0, 1.0)
-    } else {
-        let (s, c) = angle.to_radians().sin_cos();
-        (s.abs(), c.abs())
-    };
+    let (sin, cos) = t.sin_cos();
+    // Ce que le bord blanc ajoute à cette boîte, sur chaque axe.
+    let marge = 2.0 * t.bord_mm * (sin + cos);
     // La boîte droite que la photo occupe sur la page, son angle compris.
     let boite = |cw: f64, ch: f64| {
         let (w, h) = (cw * r.w, ch * r.h);
@@ -76,8 +111,8 @@ pub fn borner(cadre: Option<[f64; 4]>, r: &Rect, angle: f64, page: &Rect) -> Opt
         .max(CADRE_MIN_MM.min(r.h) / (ch * r.h))
         .max(1.0);
     let (bw, bh) = boite(cw * k, ch * k);
-    if bw > page.w + RIEN_MM || bh > page.h + RIEN_MM {
-        k *= (page.w / bw).min(page.h / bh);
+    if bw + marge > page.w + RIEN_MM || bh + marge > page.h + RIEN_MM {
+        k *= ((page.w - marge) / bw).min((page.h - marge) / bh);
     }
     let (cw, ch) = (cw * k, ch * k);
     let (bw, bh) = boite(cw, ch);
@@ -87,7 +122,7 @@ pub fn borner(cadre: Option<[f64; 4]>, r: &Rect, angle: f64, page: &Rect) -> Opt
             y: r.y + (1.0 - y - ch / 2.0) * r.h,
         },
         centre(r),
-        angle,
+        t.repere,
     );
     // Ce qu'il faut ajouter à un axe pour que la boîte tienne dans la page.
     let rentrer = |c: f64, b: f64, bord: f64, taille: f64| {
@@ -101,13 +136,13 @@ pub fn borner(cadre: Option<[f64; 4]>, r: &Rect, angle: f64, page: &Rect) -> Opt
         }
     };
     let d = Point {
-        x: rentrer(c.x, bw, page.x, page.w),
-        y: rentrer(c.y, bh, page.y, page.h),
+        x: rentrer(c.x, bw + marge, page.x, page.w),
+        y: rentrer(c.y, bh + marge, page.y, page.h),
     };
     let (x, y) = if d.x == 0.0 && d.y == 0.0 {
         (x, y)
     } else {
-        let d = tourner(d, Point { x: 0.0, y: 0.0 }, -angle);
+        let d = tourner(d, Point { x: 0.0, y: 0.0 }, -t.repere);
         (x + d.x / r.w, y - d.y / r.h)
     };
     let c = [x, y, cw, ch];
@@ -118,7 +153,13 @@ pub fn borner(cadre: Option<[f64; 4]>, r: &Rect, angle: f64, page: &Rect) -> Opt
 /// autour de son centre. Elle porte le même angle, autour du sien. Sans cadre,
 /// la case elle-même, au bit.
 pub fn fenetre(r: &Rect, angle: f64, cadre: Option<[f64; 4]>, page: &Rect) -> Rect {
-    let Some([x, y, w, h]) = borner(cadre, r, angle, page) else {
+    poser(r, angle, borner(cadre, r, angle, page))
+}
+
+/// Le rectangle qu'un cadre **déjà borné** prend dans la case `r`, dont le
+/// repère est tourné de `angle`.
+pub(crate) fn poser(r: &Rect, angle: f64, cadre: Option<[f64; 4]>) -> Rect {
+    let Some([x, y, w, h]) = cadre else {
         return *r;
     };
     let f = Rect {
