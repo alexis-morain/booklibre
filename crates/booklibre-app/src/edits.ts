@@ -936,7 +936,7 @@ export function ajouterLieu(
   nom: string,
   p: Position,
 ): { id: string; reglages: Partial<ReglagesCarte> } {
-  const numeros = (r.ajoutes ?? []).map((a) => /^ajout:(\d+)$/.exec(a.id)).map((m) => (m ? Number(m[1]) : 0));
+  const numeros = (r.ajoutes ?? []).map((a) => /^ajout:(\d{1,9})$/.exec(a.id)).map((m) => (m ? Number(m[1]) : 0));
   const id = `${PREFIXE_AJOUT}${Math.max(0, ...numeros) + 1}`;
   return { id, reglages: { ajoutes: [...(r.ajoutes ?? []), { id, nom: nom.trim(), lat: p.lat, lon: p.lon }] } };
 }
