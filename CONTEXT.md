@@ -96,9 +96,9 @@ correction
 
 **Bascule**:
 Carrying a composed album into another trim. Not a recomposition: every
-spread, its order, its photographs and their framing come across untouched,
-and only the template of a spread whose photos would betray their new cells is
-replaced. It reads no pixel — the photo sizes come from the relevé, or from
+spread, its order, its photographs and their framing come across untouched.
+The template of a spread whose photos would betray their new cells is
+replaced, and free objects follow the page. It reads no pixel — the photo sizes come from the relevé, or from
 the originals' headers — and writes nothing until the editor's own save, so
 ⌘Z undoes a change of format like any other edit.
 _Avoid_: resize, convert, reflow, re-layout
@@ -547,8 +547,8 @@ the sea.
 _Avoid_: theme (a theme is an album setting), style, skin
 
 **Réglages (of a map)**:
-What an author can change on one map: palette, pin shape, size and colour,
-names on or off, linking the places, a manual framing (a centre and half the
+What an author can change on one map: palette, pin shape, size and colour
+(the lines between places take it too), names on or off, linking the places, a manual framing (a centre and half the
 longest side in kilometres; absent, automatic) and per-place hide/rename by
 place identifier. Their default is the map as it was; a default setting is not
 written.

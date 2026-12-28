@@ -59,7 +59,8 @@ pub struct ReglagesCarte {
         skip_serializing_if = "est_taille_par_defaut"
     )]
     pub taille_mm: f64,
-    /// `#rrggbb` ; absente, celle de la palette. Illisible, ignorée.
+    /// `#rrggbb`, pour les épingles, le tracé, le vol et les repères ; absente,
+    /// celle de la palette. Illisible, ignorée.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub couleur_epingle: Option<String>,
     /// Les noms des lieux.

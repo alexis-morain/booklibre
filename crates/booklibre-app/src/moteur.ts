@@ -129,6 +129,8 @@ export const PHRASES_EN: Record<string, string> = {
   "carte_vide.photos": "map no. {n} draws nothing: no photo in the album is dated and located",
   "carte_vide.un_lieu":
     "map no. {n} has a single place: every located photo in the album was taken in the same spot",
+  "carte_vide.masques": "map no. {n} draws nothing: all its places are hidden",
+  "carte_vide.remettre": "show a place again in the map panel, or delete the map",
   "carte_vide.situer": "delete the map, or place photos that carry their position",
   case_carnet:
     "photo no. {n} of this spread, tilted with its white border, runs {sort_mm} mm past its page: the cut or the binding would reach it",
