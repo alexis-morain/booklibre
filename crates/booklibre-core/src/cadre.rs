@@ -1,43 +1,124 @@
-//! La place qu'une photo prend dans sa case, quand la main l'a rétrécie.
+//! La place qu'une photo prend sur sa page, quand la main l'a déplacée ou
+//! redimensionnée.
 //!
-//! `Slot::cadre` dit cette place en fractions de la case (`[x, y, w, h]`, coin
+//! `Slot::cadre` dit cette place en fractions de sa case (`[x, y, w, h]`, coin
 //! haut gauche, y vers le bas, comme `focal`), dans le repère de la case : une
-//! case carnet garde son angle et son bord. Absent, la photo remplit sa case.
+//! case carnet garde son angle et son bord. Il peut en sortir et la dépasser ;
+//! ce qui le tient est sa **page**, fond perdu compris, donc jamais le pli
+//! ([`page_de`]). Sur une couverture, c'est sa surface. Absent, la photo
+//! remplit sa case.
 //!
 //! [`fenetre`] est la seule porte vers des millimètres : la scène, le PDF, la
 //! couverture et le prévol la prennent, et `cadre.ts::fenetre` en est le port.
 
-use crate::pdf::{Point, Rect};
-use crate::scene::tourner;
+use crate::pdf::{Point, Rect, SpreadGeometry};
+use crate::scene::{centre, tourner};
 
 /// En dessous, une photo ne se lit plus : le petit côté ne descend pas plus
 /// bas, sauf dans une case qui est déjà plus petite.
 pub const CADRE_MIN_MM: f64 = 20.0;
 
-/// Le cadre tel qu'il s'imprime dans une case de `w` × `h` mm : `None` quand la
-/// photo remplit sa case. Lecture tolérante, `album.json` se répare à la main :
-/// une valeur illisible ou une taille nulle s'ignore, un cadre trop petit
-/// grandit dans ses proportions, un cadre qui déborde rentre dans la case.
-pub fn borner(cadre: Option<[f64; 4]>, w: f64, h: f64) -> Option<[f64; 4]> {
+/// Sous ce dépassement, en millimètres, rien ne bouge : une place déjà bornée
+/// se relit au bit.
+const RIEN_MM: f64 = 1e-9;
+
+/// La page qui tient la photo de la case `r` : sa moitié de planche, fond
+/// perdu compris. Une case à cheval sur le pli, qu'aucun gabarit ne fait, a la
+/// feuille entière.
+pub fn page_de(r: &Rect, g: &SpreadGeometry) -> Rect {
+    let pli = g.media_w / 2.0;
+    let (x, w) = if r.x >= pli - 1e-6 {
+        (pli, pli)
+    } else if r.x + r.w <= pli + 1e-6 {
+        (0.0, pli)
+    } else {
+        (0.0, g.media_w)
+    };
+    Rect {
+        x,
+        y: 0.0,
+        w,
+        h: g.media_h,
+    }
+}
+
+/// Le cadre tel qu'il s'imprime pour la case `r`, tournée de `angle` degrés,
+/// dans `page` : `None` quand la photo remplit sa case. Lecture tolérante,
+/// `album.json` se répare à la main : une valeur illisible ou une taille nulle
+/// s'ignore, un cadre trop petit ou trop grand change dans ses proportions, un
+/// cadre qui déborde rentre dans la page.
+pub fn borner(cadre: Option<[f64; 4]>, r: &Rect, angle: f64, page: &Rect) -> Option<[f64; 4]> {
     let [x, y, cw, ch] = cadre?;
     if ![x, y, cw, ch].iter().all(|v| v.is_finite()) || cw <= 0.0 || ch <= 0.0 {
         return None;
     }
-    let k = (CADRE_MIN_MM.min(w) / (cw * w))
-        .max(CADRE_MIN_MM.min(h) / (ch * h))
-        .max(1.0);
-    let (cw, ch) = ((cw * k).min(1.0), (ch * k).min(1.0));
-    if cw >= 1.0 && ch >= 1.0 {
+    let pleine = |c: [f64; 4]| {
+        [c[0], c[1], c[2] - 1.0, c[3] - 1.0]
+            .iter()
+            .all(|v| v.abs() < 5e-5)
+    };
+    // Sa case, même quand un gabarit la pose plus près du bord que la page.
+    if pleine([x, y, cw, ch]) {
         return None;
     }
-    Some([x.clamp(0.0, 1.0 - cw), y.clamp(0.0, 1.0 - ch), cw, ch])
+    let (sin, cos) = if angle == 0.0 {
+        (0.0, 1.0)
+    } else {
+        let (s, c) = angle.to_radians().sin_cos();
+        (s.abs(), c.abs())
+    };
+    // La boîte droite que la photo occupe sur la page, son angle compris.
+    let boite = |cw: f64, ch: f64| {
+        let (w, h) = (cw * r.w, ch * r.h);
+        (w * cos + h * sin, w * sin + h * cos)
+    };
+    let mut k = (CADRE_MIN_MM.min(r.w) / (cw * r.w))
+        .max(CADRE_MIN_MM.min(r.h) / (ch * r.h))
+        .max(1.0);
+    let (bw, bh) = boite(cw * k, ch * k);
+    if bw > page.w + RIEN_MM || bh > page.h + RIEN_MM {
+        k *= (page.w / bw).min(page.h / bh);
+    }
+    let (cw, ch) = (cw * k, ch * k);
+    let (bw, bh) = boite(cw, ch);
+    let c = tourner(
+        Point {
+            x: r.x + (x + cw / 2.0) * r.w,
+            y: r.y + (1.0 - y - ch / 2.0) * r.h,
+        },
+        centre(r),
+        angle,
+    );
+    // Ce qu'il faut ajouter à un axe pour que la boîte tienne dans la page.
+    let rentrer = |c: f64, b: f64, bord: f64, taille: f64| {
+        let (avant, apres) = (bord - (c - b / 2.0), c + b / 2.0 - (bord + taille));
+        if avant > RIEN_MM {
+            avant
+        } else if apres > RIEN_MM {
+            -apres
+        } else {
+            0.0
+        }
+    };
+    let d = Point {
+        x: rentrer(c.x, bw, page.x, page.w),
+        y: rentrer(c.y, bh, page.y, page.h),
+    };
+    let (x, y) = if d.x == 0.0 && d.y == 0.0 {
+        (x, y)
+    } else {
+        let d = tourner(d, Point { x: 0.0, y: 0.0 }, -angle);
+        (x + d.x / r.w, y - d.y / r.h)
+    };
+    let c = [x, y, cw, ch];
+    (!pleine(c)).then_some(c)
 }
 
-/// La fenêtre réelle de la photo dans la case `r`, tournée de `angle` degrés
+/// La fenêtre réelle de la photo de la case `r`, tournée de `angle` degrés
 /// autour de son centre. Elle porte le même angle, autour du sien. Sans cadre,
 /// la case elle-même, au bit.
-pub fn fenetre(r: &Rect, angle: f64, cadre: Option<[f64; 4]>) -> Rect {
-    let Some([x, y, w, h]) = borner(cadre, r.w, r.h) else {
+pub fn fenetre(r: &Rect, angle: f64, cadre: Option<[f64; 4]>, page: &Rect) -> Rect {
+    let Some([x, y, w, h]) = borner(cadre, r, angle, page) else {
         return *r;
     };
     let f = Rect {
@@ -49,16 +130,28 @@ pub fn fenetre(r: &Rect, angle: f64, cadre: Option<[f64; 4]>) -> Rect {
     if angle == 0.0 {
         return f;
     }
-    let centre = |r: &Rect| Point {
-        x: r.x + r.w / 2.0,
-        y: r.y + r.h / 2.0,
-    };
     let c = tourner(centre(&f), centre(r), angle);
     Rect {
         x: c.x - f.w / 2.0,
         y: c.y - f.h / 2.0,
         ..f
     }
+}
+
+/// L'ordre de peinture des photos d'une planche. Dès qu'une main en a posé
+/// une, la plus grande passe dessous : une photo posée sur une autre ne
+/// disparaît jamais entière. Sinon, celui des cases, comme toujours.
+/// L'aire se compare au centième de mm² : deux cases égales gardent leur ordre
+/// des deux côtés du port (`cadre.ts::ordreDePeinture`).
+pub fn ordre_de_peinture(slots: &[crate::model::Slot], fenetres: &[Rect]) -> Vec<usize> {
+    let mut ordre: Vec<usize> = (0..slots.len().min(fenetres.len())).collect();
+    if slots.iter().any(|s| s.cadre.is_some()) {
+        ordre.sort_by_key(|&i| {
+            let aire = (fenetres[i].w * fenetres[i].h * 100.0).round();
+            std::cmp::Reverse(aire as i64)
+        });
+    }
+    ordre
 }
 
 /// Lit la clé sans jamais faire échouer l'ouverture : ce qui n'est pas quatre
@@ -87,7 +180,7 @@ mod tests {
     #[test]
     fn sans_cadre_la_case_au_bit() {
         for cadre in [None, Some([0.0, 0.0, 1.0, 1.0])] {
-            let f = fenetre(&CASE, 4.0, cadre);
+            let f = fenetre(&CASE, 4.0, cadre, &CASE);
             assert_eq!([f.x, f.y, f.w, f.h], [CASE.x, CASE.y, CASE.w, CASE.h]);
         }
     }
@@ -96,9 +189,9 @@ mod tests {
     /// plus grand y du moteur.
     #[test]
     fn le_cadre_part_du_haut_gauche() {
-        let f = fenetre(&CASE, 0.0, Some([0.0, 0.0, 0.5, 0.5]));
+        let f = fenetre(&CASE, 0.0, Some([0.0, 0.0, 0.5, 0.5]), &CASE);
         assert_eq!([f.x, f.y, f.w, f.h], [10.0, 60.0, 60.0, 40.0]);
-        let f = fenetre(&CASE, 0.0, Some([0.5, 0.5, 0.5, 0.5]));
+        let f = fenetre(&CASE, 0.0, Some([0.5, 0.5, 0.5, 0.5]), &CASE);
         assert_eq!([f.x, f.y, f.w, f.h], [70.0, 20.0, 60.0, 40.0]);
     }
 
@@ -110,12 +203,13 @@ mod tests {
             [0.0, 0.0, f64::INFINITY, 0.5],
             [0.0, 0.0, 0.0, 0.5],
             [0.0, 0.0, 0.5, -1.0],
+            // Dans une surface qui est sa case, trop grand se tient plein.
             [0.3, 0.3, 4.0, 4.0],
         ] {
-            assert_eq!(borner(Some(c), 120.0, 80.0), None, "{c:?}");
+            assert_eq!(borner(Some(c), &CASE, 0.0, &CASE), None, "{c:?}");
         }
         assert_eq!(
-            borner(Some([-3.0, 9.0, 0.5, 0.5]), 120.0, 80.0),
+            borner(Some([-3.0, 9.0, 0.5, 0.5]), &CASE, 0.0, &CASE),
             Some([0.0, 0.5, 0.5, 0.5])
         );
     }
@@ -124,23 +218,96 @@ mod tests {
     /// déjà plus petite que lui reste pleine.
     #[test]
     fn trop_petit_grandit_dans_ses_proportions() {
-        let [_, _, w, h] = borner(Some([0.0, 0.0, 0.1, 0.1]), 120.0, 80.0).unwrap();
+        let [_, _, w, h] = borner(Some([0.0, 0.0, 0.1, 0.1]), &CASE, 0.0, &CASE).unwrap();
         proche(h * 80.0, CADRE_MIN_MM);
         proche(w, h);
-        assert_eq!(borner(Some([0.0, 0.0, 0.5, 0.5]), 15.0, 15.0), None);
+        let petite = Rect {
+            w: 15.0,
+            h: 15.0,
+            ..CASE
+        };
+        assert_eq!(
+            borner(Some([0.0, 0.0, 0.5, 0.5]), &petite, 0.0, &petite),
+            None
+        );
     }
 
     /// Case tournée : les coins de la photo restent dans la case tournée, et
     /// le coin haut gauche du cadre est celui de la case.
     #[test]
     fn une_case_tournee_retrecit_dans_son_repere() {
-        let f = fenetre(&CASE, 10.0, Some([0.0, 0.0, 0.5, 0.5]));
+        let f = fenetre(&CASE, 10.0, Some([0.0, 0.0, 0.5, 0.5]), &PAGE);
         let (a, b) = (
             crate::scene::corners(&f, 10.0)[3],
             crate::scene::corners(&CASE, 10.0)[3],
         );
         proche(a.x, b.x);
         proche(a.y, b.y);
+    }
+
+    const PAGE: Rect = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 213.0,
+        h: 216.0,
+    };
+
+    /// Sur sa page, la photo sort de sa case et la dépasse, jusqu'au fond
+    /// perdu ; au-delà elle bute, et la place bornée se relit au bit.
+    #[test]
+    fn la_photo_va_jusqu_au_bord_de_sa_page() {
+        let c = Some([0.5, -0.5, 0.5, 0.5]);
+        assert_eq!(borner(c, &CASE, 0.0, &PAGE), c);
+        let f = fenetre(&CASE, 0.0, Some([9.0, 9.0, 0.5, 0.5]), &PAGE);
+        proche(f.x + f.w, PAGE.w);
+        proche(f.y, 0.0);
+        let grand = borner(Some([0.0, 0.0, 9.0, 9.0]), &CASE, 0.0, &PAGE);
+        let f = fenetre(&CASE, 0.0, grand, &PAGE);
+        proche(f.w, PAGE.w);
+        proche(f.w / f.h, CASE.w / CASE.h);
+        assert_eq!(borner(grand, &CASE, 0.0, &PAGE), grand);
+    }
+
+    /// Une photo penchée tient par la boîte qu'elle occupe, pas par son
+    /// rectangle droit.
+    #[test]
+    fn une_photo_penchee_bute_par_ses_coins() {
+        for c in [
+            [-9.0, -9.0, 0.7, 0.7],
+            [9.0, 9.0, 1.4, 1.4],
+            [0.0, 0.0, 9.0, 9.0],
+        ] {
+            let f = fenetre(&CASE, 8.0, Some(c), &PAGE);
+            let b = crate::scene::emprise(&f, 8.0, 0.0);
+            assert!(b.x > -1e-6 && b.x + b.w < PAGE.w + 1e-6, "{c:?} {b:?}");
+            assert!(b.y > -1e-6 && b.y + b.h < PAGE.h + 1e-6, "{c:?} {b:?}");
+        }
+    }
+
+    #[test]
+    fn la_page_d_une_case_s_arrete_au_pli() {
+        let g = SpreadGeometry {
+            media_w: 426.0,
+            media_h: 216.0,
+            margin: 12.0,
+            gutter: 4.0,
+            bleed: 3.0,
+            legendes: crate::model::CorpsLegendes::NORMAL,
+        };
+        let x = |r: &Rect| (page_de(r, &g).x, page_de(r, &g).w);
+        assert_eq!(x(&CASE), (0.0, 213.0));
+        assert_eq!(x(&Rect { x: 213.0, ..CASE }), (213.0, 213.0));
+        assert_eq!(x(&Rect { x: 150.0, ..CASE }), (0.0, 426.0));
+    }
+
+    #[test]
+    fn la_plus_petite_se_peint_dessus() {
+        let mut slots = vec![Slot::new("a".into(), [0.5, 0.5]); 3];
+        let petite = Rect { w: 30.0, ..CASE };
+        let f = [petite, CASE, CASE];
+        assert_eq!(ordre_de_peinture(&slots, &f), [0, 1, 2]);
+        slots[2].cadre = Some([0.1, 0.1, 1.0, 1.0]);
+        assert_eq!(ordre_de_peinture(&slots, &f), [1, 2, 0]);
     }
 
     #[test]

@@ -24,7 +24,7 @@ import { couleurValide, encreSurFond } from "./couleur";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "./i18n";
 import { Album, PT_MM, Spread, spreadGeometry } from "./album";
-import { casesDe, fenetre } from "./cadre";
+import { casesDe, fenetre, surface } from "./cadre";
 import { pile } from "./font";
 import { usePremiere } from "./premiere";
 import { largeurCollee } from "./scene";
@@ -584,7 +584,7 @@ export function MiniCouverture({ album }: { album: Album }) {
   // le titre posé dessus prend l'encre que `cover.rs` lui donnera.
   const fond = cover.fond && couleurValide(cover.fond) ? cover.fond : undefined;
   const { w, h } = album.trim_mm;
-  const f = fenetre({ x: 0, y: 0, w, h }, 0, cover.photo?.cadre);
+  const f = fenetre(cover.photo?.cadre, surface({ x: 0, y: 0, w, h }));
   return (
     <div
       className="mini-cover"

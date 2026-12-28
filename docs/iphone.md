@@ -124,9 +124,10 @@ tiennent en `sessionStorage` (`retenirRetouche`), pour la page qu'iOS tue. Épre
 `scripts/iphone-retouche-cdp.mjs` (gestes), `-tailles-` (petit iPhone, AX1, AX3, anglais),
 `-coupures-` (écriture ratée, focus, gestes coupés) ; toutes écrivent dans une copie jetable.
 
-**La taille d'une photo dans sa case** se règle dans `Recadrage.tsx`, même écran, même OK, un seul pas :
-coins et poignée de 44 points (`CadreCalque tactile`), glissière, et des boutons de pas pour VoiceOver. Un doigt
-sur une prise ne recadre pas, et un recadrage en cours ne prend pas de prise.
+**La place et la taille d'une photo** se règlent sur la planche : choisie, un doigt la déplace, deux doigts où qu'ils
+soient et ses coins de 44 points la redimensionnent, un seul pas. Sous la planche, des boutons de pas pour VoiceOver ;
+« Place d'origine » est dans « Plus ». « Recadrer » n'y touche qu'au cadrage (`placeFixe`) ; sur les couvertures, où
+la planche n'existe pas, `Recadrage.tsx` garde prises et glissière.
 
 **La présentation de l'iPhone** (`TutoIphone.tsx`) : trois écrans, montrés si `booklibre.tuto` est absent
 **et** la liste d'albums lue et vide ; une liste non vide vaut « déjà vu » ; relus depuis Compte. L'aide de la

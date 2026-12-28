@@ -302,8 +302,8 @@ pub fn set_slot_crop(
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 
-/// Pose la place d'une photo dans sa case ([`crate::cadre`]), bornée ; `None`,
-/// ou un cadre qui couvre la case, lui rend sa taille pleine.
+/// Pose la place d'une photo sur sa page ([`crate::cadre`]), bornée ; `None`,
+/// ou un cadre qui est sa case, lui rend sa taille pleine.
 pub fn set_slot_cadre(
     album: &Album,
     at: usize,
@@ -316,9 +316,10 @@ pub fn set_slot_cadre(
     }
     let g = crate::pdf::geometry(album);
     let cases = crate::pdf::cases_for(&spread.template, spread.slots.len(), &g);
-    let suivant = cases
-        .get(slot)
-        .and_then(|c| crate::cadre::borner(cadre, c.rect.w, c.rect.h));
+    let suivant = cases.get(slot).and_then(|c| {
+        let page = crate::cadre::page_de(&c.rect, &g);
+        crate::cadre::borner(cadre, &c.rect, c.angle, &page)
+    });
     if suivant == s.cadre {
         return Ok(album.clone());
     }

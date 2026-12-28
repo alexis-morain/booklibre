@@ -740,7 +740,7 @@ pub fn sur_la_photo(
     taille_pt: f64,
     large: f64,
 ) -> bool {
-    if crate::cadre::borner(photo.cadre, surface.w, surface.h).is_none() {
+    if crate::cadre::borner(photo.cadre, surface, 0.0, surface).is_none() {
         return true;
     }
     let f = photo.fenetre(surface);

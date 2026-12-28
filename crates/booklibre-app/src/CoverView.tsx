@@ -37,7 +37,8 @@ import { Livre3D } from "./Livre3D";
 import { PaletteFond } from "./PaletteFond";
 import { QuatriemePanneau, QuatriemeReglages } from "./QuatriemeView";
 import { avecCadre, avecPhotoQuatrieme, cadreQuatrieme } from "./quatrieme";
-import { avecCadreDePhoto, fenetre } from "./cadre";
+import { avecCadreDePhoto, fenetre, reperesDe, surface } from "./cadre";
+import { saisirPhoto, type Saisie } from "./saisirPhoto";
 import { CadreCalque, TailleDansCase } from "./CadreCalque";
 import { poserBrouillonCadre, useCadreEnGeste, type LieuDeCadre } from "./brouillonCadre";
 import type { PoliceOfferte } from "./bridge";
@@ -397,7 +398,7 @@ export function CoverView({
 /** Une photo de couverture à sa place dans sa case, et les prises qui la
  *  changent : le plat entier de la première, le carré de la quatrième. */
 export function PhotoDansSaCase({
-  lieu,
+  lieu: ou,
   photo,
   w,
   h,
@@ -421,13 +422,43 @@ export function PhotoDansSaCase({
     ro.observe(el);
     return () => ro.disconnect();
   }, [w]);
-  const montree = useCadreEnGeste(lieu)(photo);
-  const rect = { x: 0, y: 0, w, h };
-  const f = fenetre(rect, 0, montree.cadre);
+  const montree = useCadreEnGeste(ou)(photo);
+  const lieu = surface({ x: 0, y: 0, w, h });
+  const reperes = reperesDe(lieu);
+  const f = fenetre(montree.cadre, lieu);
+  // Comme sur une planche : une photo qui a de la place se déplace, et se
+  // recadre après un double-clic ou sous ⌥. Pleine, la glisser la recadre.
+  const [recadre, setRecadre] = useState(false);
+  const deplacable = Boolean(photo.cadre) && !recadre;
+  const finir = (c: Slot["cadre"] | null) => {
+    if (c !== undefined) onChange(avecCadreDePhoto(photo, c));
+    poserBrouillonCadre(ou, undefined);
+  };
+  const saisie = useRef<Saisie | null>(null);
+  useEffect(() => () => saisie.current?.abandonner(), []);
   return (
     <div ref={place} className="cover-case">
       <div
-        className="cover-fenetre"
+        className={"cover-fenetre" + (deplacable ? " deplacable" : "")}
+        title={deplacable ? t("planche.deplacer") : undefined}
+        onPointerDownCapture={(e) => {
+          if (!deplacable || e.altKey || e.button !== 0) return;
+          e.stopPropagation();
+          saisie.current = saisirPhoto(e, {
+            depart: photo.cadre ?? null,
+            lieu,
+            reperes,
+            mm,
+            seuil: 3,
+            onBrouillon: (c) => poserBrouillonCadre(ou, c),
+            onFin: finir,
+          });
+        }}
+        onDoubleClickCapture={(e) => {
+          if (!deplacable) return;
+          e.stopPropagation();
+          setRecadre(true);
+        }}
         style={{
           left: `${(f.x / w) * 100}%`,
           top: `${(f.y / h) * 100}%`,
@@ -440,15 +471,17 @@ export function PhotoDansSaCase({
       {mm > 0 && (
         <CadreCalque
           key={photo.src}
-          rect={rect}
+          lieu={lieu}
+          reperes={reperes}
           cadre={montree.cadre ?? null}
+          enGeste={montree !== photo}
           mm={mm}
-          vue={rect}
-          onDraft={(c) => poserBrouillonCadre(lieu, c)}
-          onFin={(c) => {
-            if (c !== undefined) onChange(avecCadreDePhoto(photo, c));
-            poserBrouillonCadre(lieu, undefined);
-          }}
+          vue={lieu.rect}
+          poignee={Boolean(montree.cadre)}
+          recadre={recadre && Boolean(montree.cadre)}
+          onRecadrer={photo.cadre ? () => setRecadre((r) => !r) : undefined}
+          onDraft={(c) => poserBrouillonCadre(ou, c)}
+          onFin={finir}
         />
       )}
     </div>
@@ -476,8 +509,7 @@ function TailleDeCouverture({
     <TailleDansCase
       cadre={montree.cadre ?? null}
       pose={photo.cadre ?? null}
-      w={w}
-      h={h}
+      lieu={surface({ x: 0, y: 0, w, h })}
       nom={nom}
       onDraft={(c) => poserBrouillonCadre(lieu, c)}
       onFin={(c) => {

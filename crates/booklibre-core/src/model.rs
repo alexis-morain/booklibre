@@ -685,8 +685,9 @@ pub struct Slot {
     /// après la légende ([`crate::scene::legende_imprimee`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mention: Option<String>,
-    /// La place de la photo dans sa case quand la main l'a rétrécie :
-    /// `[x, y, w, h]` en fractions de la case, coin haut gauche, y vers le bas.
+    /// La place de la photo sur sa page quand la main l'a déplacée ou
+    /// redimensionnée : `[x, y, w, h]` en fractions de sa case, coin haut
+    /// gauche, y vers le bas, hors de `0..1` quand elle en sort.
     /// Absent, elle remplit la case. Additive, sans montée de schéma : une
     /// version plus ancienne l'ignore et la photo y reprend sa taille pleine.
     /// Le cadre appartient à la **place** : deux photos échangées ne
@@ -720,9 +721,10 @@ impl Slot {
         }
     }
 
-    /// La fenêtre de la photo dans la surface droite `case`.
+    /// La fenêtre de la photo dans la surface droite `case`, qu'elle ne
+    /// quitte pas : une couverture, une quatrième.
     pub fn fenetre(&self, case: &crate::pdf::Rect) -> crate::pdf::Rect {
-        crate::cadre::fenetre(case, 0.0, self.cadre)
+        crate::cadre::fenetre(case, 0.0, self.cadre, case)
     }
 }
 

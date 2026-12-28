@@ -9,6 +9,7 @@
 import type { Album, Cover, Rect, SpreadGeometry } from "./album";
 import { casesDe } from "./cadre";
 import {
+  cotesLegendes,
   captionAnchor,
   captionPose,
   CAPTION_SIZE_MM,
@@ -37,7 +38,7 @@ import {
 import { ecartsQuatrieme, quatrieme, tailleQuatrieme } from "./quatrieme";
 import type { Endroit } from "./retouche";
 import { tailleDuFormat, tailleReglee } from "./styleCouverture";
-import { emprise, legendeImprimee, replier, type Measure } from "./scene";
+import { emprise, legendeAuDessus, legendeImprimee, monteeLegende, replier, type Measure } from "./scene";
 
 export type Cible =
   | { quoi: "legende"; planche: number; cell: number }
@@ -163,7 +164,11 @@ export function emprises(album: Album, planche: number, g: SpreadGeometry): (Rec
 export function legendePossible(album: Album, planche: number, cell: number): boolean {
   const g = spreadGeometry(album);
   const r = emprises(album, planche, g)[cell];
-  return !!r && r.y + r.h + PHOTO_CAPTION_DROP_MM <= g.h - 4;
+  if (!r) return false;
+  return (
+    r.y + r.h + PHOTO_CAPTION_DROP_MM <= g.h - 4 ||
+    legendeAuDessus(album.spreads[planche].slots[cell], r, g)
+  );
 }
 
 /** Un chapitre peut-il commencer ici ? Les deux pages que le moteur écrit
@@ -233,7 +238,11 @@ export function placeDe(album: Album, c: Cible): { x: number; y: number; w: numb
   if (c.quoi === "legende") {
     const r = emprises(album, c.planche, g)[c.cell];
     if (!r) return null;
-    ancre = { x: r.x, y: r.y + r.h + PHOTO_CAPTION_DROP_MM };
+    const dessus = legendeAuDessus(album.spreads[c.planche].slots[c.cell], r, g);
+    ancre = {
+      x: r.x,
+      y: dessus ? r.y - monteeLegende(cotesLegendes(g)) : r.y + r.h + PHOTO_CAPTION_DROP_MM,
+    };
     bout = r.x + r.w;
   } else {
     const s = c.quoi === "chapitre" ? album.spreads[c.planche] : undefined;

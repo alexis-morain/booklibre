@@ -1685,7 +1685,8 @@ pub fn cases_for(template: &str, n: usize, g: &SpreadGeometry) -> Vec<crate::gab
 pub fn cases_de(spread: &crate::model::Spread, g: &SpreadGeometry) -> Vec<crate::gabarit::Case> {
     let mut cases = cases_for(&spread.template, spread.slots.len(), g);
     for (case, slot) in cases.iter_mut().zip(&spread.slots) {
-        case.rect = crate::cadre::fenetre(&case.rect, case.angle, slot.cadre);
+        let page = crate::cadre::page_de(&case.rect, g);
+        case.rect = crate::cadre::fenetre(&case.rect, case.angle, slot.cadre, &page);
     }
     cases
 }

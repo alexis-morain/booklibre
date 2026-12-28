@@ -1,17 +1,27 @@
 import { describe, expect, it } from "vitest";
-import type { Album, Slot } from "./album";
+import type { Album, Slot, SpreadGeometry } from "./album";
 import {
   avecCadreDePhoto,
   borner,
   deplacerCadre,
   fenetre,
+  ordreDePeinture,
+  pageDe,
+  pleinePage,
+  reperesDe,
+  reperesTouches,
+  surface,
   surLaPhoto,
   tailleDuCadre,
+  tailleMax,
   tailleMin,
   taillerCadre,
   tirerCoin,
   type Cadre,
+  type Lieu,
 } from "./cadre";
+import { pincer } from "./saisirPhoto";
+import { emprise, tourner } from "./scene";
 import { poserPremiere, premiereSurPhoto } from "./premiere";
 
 const proche = (a: number[] | null, b: number[]) => {
@@ -20,21 +30,67 @@ const proche = (a: number[] | null, b: number[]) => {
 };
 const MOITIE: Cadre = [0.25, 0.25, 0.5, 0.5];
 
-describe("le cadre d'une photo dans sa case", () => {
+const RECT = { x: 0, y: 0, w: 100, h: 100 };
+/** Une surface de 100 × 100 : la page est la case, comme en couverture. */
+const SEULE = surface(RECT);
+/** Une case de 80 × 40 dans une page de 200 × 200. */
+const LIEU: Lieu = {
+  rect: { x: 60, y: 80, w: 80, h: 40 },
+  angle: 0,
+  page: { x: 0, y: 0, w: 200, h: 200 },
+};
+const boite = (c: Cadre | null, lieu: Lieu) => {
+  const f = fenetre(c, lieu);
+  return [f.x, f.y, f.w, f.h];
+};
+
+describe("la place d'une photo sur sa page", () => {
   it("lit tout sans jamais échouer", () => {
     for (const c of [null, undefined, [NaN, 0, 1, 1], [0, 0, 0, 1], [0, 0, 1], "x", [0, 0, 1, 1]])
-      expect(borner(c as Cadre, 100, 100)).toBeNull();
-    proche(borner([0.9, -1, 0.5, 0.5], 100, 100), [0.5, 0, 0.5, 0.5]);
+      expect(borner(c as Cadre, SEULE)).toBeNull();
+    proche(borner([0.9, -1, 0.5, 0.5], SEULE), [0.5, 0, 0.5, 0.5]);
     // Trop petit : agrandi en proportion jusqu'à 20 mm.
-    proche(borner([0, 0, 0.1, 0.1], 100, 100), [0, 0, 0.2, 0.2]);
+    proche(borner([0, 0, 0.1, 0.1], SEULE), [0, 0, 0.2, 0.2]);
+  });
+
+  it("sort de sa case et la dépasse, pas de sa page", () => {
+    proche(boite([-0.5, -1, 1, 1], LIEU), [20, 40, 80, 40]);
+    proche(boite([9, 9, 1, 1], LIEU), [120, 160, 80, 40]);
+    const grand = borner([0, 0, 9, 9], LIEU);
+    proche(boite(grand, LIEU).slice(2), [200, 100]);
+    expect(borner(grand, LIEU)).toEqual(grand);
+  });
+
+  it("penchée, bute par ses coins", () => {
+    const lieu = { ...LIEU, angle: 12 };
+    for (const c of [[-9, -9, 1, 1], [9, 9, 1.4, 1.4], [0, 0, 9, 9]] as Cadre[]) {
+      const e = emprise(fenetre(c, lieu), 12, 0);
+      expect(Math.min(e.x, e.y)).toBeGreaterThan(-1e-6);
+      expect(Math.max(e.x + e.w, e.y + e.h)).toBeLessThan(200 + 1e-6);
+    }
   });
 
   it("garde l'angle d'une case penchée, la fenêtre tourne autour de la case", () => {
-    const r = { x: 0, y: 0, w: 100, h: 100 };
-    expect(fenetre(r, 12, MOITIE)).toMatchObject({ w: 50, h: 50 });
-    // Le quart haut gauche passe à un autre coin.
-    const f = fenetre(r, 90, [0, 0, 0.5, 0.5]);
-    proche([f.x, f.y, f.w, f.h], [0, 50, 50, 50]);
+    const lieu = { rect: RECT, angle: 90, page: { x: -50, y: -50, w: 200, h: 200 } };
+    proche(boite([0, 0, 0.5, 0.5], lieu), [0, 50, 50, 50]);
+  });
+
+  it("s'arrête au pli", () => {
+    const g = { w: 426, h: 216, margin: 12, gutter: 4, bleed: 3 } as SpreadGeometry;
+    const x = (r: number, w = 100) => {
+      const p = pageDe({ x: r, y: 10, w, h: 50 }, g);
+      return [p.x, p.w];
+    };
+    expect(x(20)).toEqual([0, 213]);
+    expect(x(213)).toEqual([213, 213]);
+    expect(x(150)).toEqual([0, 426]);
+  });
+
+  it("peint la plus petite dessus dès qu'une main en a posé une", () => {
+    const f = [30, 120, 120].map((w) => ({ x: 0, y: 0, w, h: 80 }));
+    const s = { src: "a.jpg", focal: [0.5, 0.5] } as Slot;
+    expect(ordreDePeinture([s, s, s], f)).toEqual([0, 1, 2]);
+    expect(ordreDePeinture([s, s, { ...s, cadre: MOITIE }], f)).toEqual([1, 2, 0]);
   });
 
   it("rend une clé absente quand la photo est pleine", () => {
@@ -44,36 +100,77 @@ describe("le cadre d'une photo dans sa case", () => {
 });
 
 describe("tirer un coin", () => {
-  it("rétrécit vers le coin opposé, proportions gardées", () => {
-    proche(tirerCoin(null, "bd", -100, -50, 200, 100), [0, 0, 0.5, 0.5]);
-    proche(tirerCoin(null, "hg", 100, 50, 200, 100), [0.5, 0.5, 0.5, 0.5]);
-    proche(tirerCoin(null, "hd", -100, 50, 200, 100), [0, 0.5, 0.5, 0.5]);
-    proche(tirerCoin(null, "bg", 100, -50, 200, 100), [0.5, 0, 0.5, 0.5]);
+  it("garde le coin opposé et les proportions, dans les deux sens", () => {
+    proche(boite(tirerCoin(null, "bd", -40, -20, LIEU), LIEU), [60, 80, 40, 20]);
+    proche(boite(tirerCoin(null, "bd", 40, 20, LIEU), LIEU), [60, 80, 120, 60]);
+    proche(boite(tirerCoin(null, "hg", -40, -20, LIEU), LIEU), [20, 60, 120, 60]);
+    proche(boite(tirerCoin(null, "hd", 40, -20, LIEU), LIEU), [60, 60, 120, 60]);
+    proche(boite(tirerCoin(null, "bg", -40, 20, LIEU), LIEU), [20, 80, 120, 60]);
   });
-  it("s'aimante à la taille pleine et ne sort pas de la case", () => {
-    expect(tirerCoin([0, 0, 0.5, 0.5], "bd", 48, 48, 100, 100)).toBeNull();
-    expect(tirerCoin([0, 0, 0.5, 0.5], "bd", 900, 900, 100, 100)).toBeNull();
-    proche(tirerCoin(MOITIE, "bd", 900, 900, 100, 100), [0.25, 0.25, 0.75, 0.75]);
+  it("s'arrête au bord de la page et à 20 mm", () => {
+    proche(boite(tirerCoin(null, "bd", 900, 900, LIEU), LIEU), [60, 80, 140, 70]);
+    proche(boite(tirerCoin(null, "bd", -900, -900, LIEU), LIEU), [60, 80, 40, 20]);
   });
-  it("s'arrête à 20 mm", () => {
-    proche(tirerCoin(null, "bd", -900, -900, 100, 100), [0, 0, 0.2, 0.2]);
+  it("reprend sa taille d'origine quand elle en est tout près", () => {
+    expect(tirerCoin([0, 0, 0.5, 0.5], "bd", 49, 49, SEULE)).toBeNull();
+    expect(tirerCoin([0, 0, 0.5, 0.5], "bd", 900, 900, SEULE)).toBeNull();
+  });
+  it("penchée, le coin opposé ne bouge pas", () => {
+    const lieu = { ...LIEU, angle: 10 };
+    const coin = (c: Cadre | null) => {
+      const f = fenetre(c, lieu);
+      const p = tourner({ x: f.x, y: f.y }, { x: f.x + f.w / 2, y: f.y + f.h / 2 }, 10);
+      return [p.x, p.y];
+    };
+    const c = tirerCoin(null, "bd", 20, 15, lieu);
+    expect(c![2]).toBeGreaterThan(1);
+    expect(coin(c)[0]).toBeCloseTo(coin(null)[0], 1);
+    expect(coin(c)[1]).toBeCloseTo(coin(null)[1], 1);
   });
 });
 
 describe("déplacer et régler", () => {
-  it("tient la photo dans la case et l'aimante au centre, un axe à la fois", () => {
-    proche(deplacerCadre([0, 0, 0.5, 0.5], 24, 10, 100, 100), [0.25, 0.1, 0.5, 0.5]);
-    proche(deplacerCadre(MOITIE, 900, -900, 100, 100), [0.5, 0, 0.5, 0.5]);
+  const g = { w: 400, h: 200, bleed: 3, margin: 12 };
+  it("déplace d'autant de millimètres que la main, dans la page", () => {
+    proche(boite(deplacerCadre(null, 17, -31, LIEU), LIEU), [77, 49, 80, 40]);
+    proche(boite(deplacerCadre(null, 900, -900, LIEU), LIEU), [120, 0, 80, 40]);
+    // Le repère penché de la case ne penche pas le chemin de la main.
+    const lieu = { ...LIEU, angle: 10 };
+    const [x, y] = boite(deplacerCadre(null, 20, 0, lieu), lieu);
+    expect(x).toBeCloseTo(80, 2);
+    expect(y).toBeCloseTo(80, 2);
   });
-  it("sort du centre à la flèche", () => {
-    proche(deplacerCadre(MOITIE, 1, 0, 100, 100, 0), [0.26, 0.25, 0.5, 0.5]);
+  it("se colle au bord, au milieu, à la marge et à une voisine", () => {
+    const voisine = { x: 100, y: 5, w: 50, h: 21 };
+    const r = reperesDe(LIEU, g, [voisine]);
+    // À 4 mm du bord extérieur, le fond perdu l'emporte ; au pli, 2 mm.
+    expect(boite(deplacerCadre(null, -56, 0, LIEU, r), LIEU)[0]).toBeCloseTo(0, 2);
+    expect(boite(deplacerCadre(null, 56, 0, LIEU, r), LIEU)[0]).toBeCloseTo(116, 2);
+    expect(boite(deplacerCadre(null, -44, 0, LIEU, r), LIEU)[0]).toBeCloseTo(15, 2);
+    expect(boite(deplacerCadre(null, 0, -53, LIEU, r), LIEU)[1]).toBeCloseTo(26, 2);
+    // Revenue chez elle, elle n'a plus de cadre.
+    expect(deplacerCadre([0.1, 0.1, 1, 1], -7, -3, LIEU, r)).toBeNull();
+    expect(reperesTouches(null, LIEU, r).x).toContain(100);
+  });
+  it("sort d'un repère à la flèche", () => {
+    proche(boite(deplacerCadre(null, 1, 0, LIEU), LIEU), [61, 80, 80, 40]);
   });
   it("règle la taille autour du centre", () => {
-    proche(taillerCadre(null, 50, 200, 100), MOITIE);
-    expect(taillerCadre(MOITIE, 100, 200, 100)).toBeNull();
-    expect(tailleDuCadre(MOITIE, 200, 100)).toBe(50);
-    expect(tailleMin(200, 100)).toBe(20);
-    expect(tailleMin(15, 15)).toBe(100);
+    proche(taillerCadre(null, 50, LIEU), MOITIE);
+    expect(taillerCadre(MOITIE, 100, LIEU)).toBeNull();
+    expect(tailleDuCadre(MOITIE, LIEU)).toBe(50);
+    expect(tailleMin(LIEU)).toBe(50);
+    expect(tailleMax(LIEU)).toBe(250);
+    expect(tailleMax(SEULE)).toBe(100);
+    expect(pleinePage(null, LIEU)).toBe(false);
+    expect(pleinePage(null, SEULE)).toBe(true);
+  });
+  it("suit deux doigts : l'écart fait la taille, le milieu la place", () => {
+    const [a, b] = [{ x: 100, y: 100 }, { x: 200, y: 100 }];
+    const loin = [{ x: 60, y: 120 }, { x: 260, y: 120 }] as [typeof a, typeof b];
+    // 2 px par mm : le milieu a glissé de 5 mm à droite et 10 mm en bas.
+    proche(boite(pincer(null, [a, b], loin, 2, LIEU), LIEU), [25, 70, 160, 80]);
+    expect(pincer(null, [a, b], [a, { x: 201, y: 100 }], 1000, LIEU)).toBeNull();
   });
 });
 
