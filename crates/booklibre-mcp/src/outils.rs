@@ -369,6 +369,9 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
             json!({
                 "slot": k + 1, "src": sl.src, "caption": sl.caption, "mention": sl.mention,
                 "focal": sl.focal, "zoom": sl.zoom, "box": cases.get(&k),
+                // La place dans la case (`cadre.rs`), `null` quand la photo la
+                // remplit ; `box` est déjà celle de la photo rétrécie.
+                "frame": sl.cadre,
                 "effective_ppi": ppis.get(k).copied().flatten(),
                 "adjustments": a.reglages.get(&sl.src).map(|r| json!({
                     "exposure": r.expo, "contrast": r.contraste, "black_and_white": r.nb,

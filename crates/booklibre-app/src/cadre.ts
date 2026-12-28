@@ -125,19 +125,21 @@ export function tirerCoin(
 }
 
 /** Le cadre `depart` déplacé de (`dx`, `dy`) mm dans le repère de la case, tenu
- *  dans la case et aimanté à son centre, un axe à la fois. */
+ *  dans la case et aimanté à son centre, un axe à la fois. Les flèches passent
+ *  `aimant` à 0 : un pas plus petit que lui n'en sortirait jamais. */
 export function deplacerCadre(
   depart: Cadre,
   dx: number,
   dy: number,
   w: number,
   h: number,
+  aimant = AIMANT,
 ): Cadre {
   const [x, y, cw, ch] = depart;
   const axe = (v: number, taille: number) => {
     const tenu = Math.min(Math.max(v, 0), 1 - taille);
     const milieu = (1 - taille) / 2;
-    return Math.abs(tenu - milieu) < AIMANT ? milieu : tenu;
+    return Math.abs(tenu - milieu) < aimant ? milieu : tenu;
   };
   return net([axe(x + dx / w, cw), axe(y + dy / h, ch), cw, ch]);
 }

@@ -42,7 +42,7 @@ import {
 import { PoliceOfferte, policesDeFamille, poserPoliceObjet } from "./bridge";
 import { ListePolices } from "./ListePolices";
 import { faceReguliere, nomLisible } from "./police";
-import { CoverPhoto } from "./CoverView";
+import { PhotoDansSaCase } from "./CoverView";
 
 export function QuatriemePanneau({
   cover,
@@ -100,7 +100,10 @@ export function QuatriemePanneau({
             height: pct(q.cadre.h, trim.h),
           }}
         >
-          <CoverPhoto
+          <PhotoDansSaCase
+            lieu="quatrieme"
+            w={q.cadre.w}
+            h={q.cadre.h}
             photo={cover.back_photo.photo}
             onChange={onCadre}
             titre={t("couverture.q.recadrer")}

@@ -1,5 +1,5 @@
 // Recadrer au doigt (i4b, maquette 4c) : la case ne bouge pas, la photo passe
-// dessous. Rien ne s'écrit avant « OK », qui fait un seul pas d'annulation.
+// dessous. Ses coins la rétrécissent dans sa case (`cadre.ts`). Rien ne s'écrit avant « OK », qui fait un seul pas d'annulation.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cropWindow, imageSpan, ZOOM_MAX, ZOOM_MIN, type Rect, type Slot } from "./album";
@@ -9,27 +9,45 @@ import { Ecran } from "./IphoneView";
 import { filtreDe, useReglages } from "./reglages";
 import { glisser, memeCadre, ramener, zoomer, type Cadre } from "./retouche";
 import { useVignette } from "./useVignette";
+import { borner, deplacerCadre, fenetre, type Cadre as Place } from "./cadre";
+import { CadreCalque, PAS as PAS_DE_PLACE, TailleDansCase } from "./CadreCalque";
 
 /** Un pas de VoiceOver : un dixième de la case. */
 const PAS = 0.1;
 
 export function Recadrage({
   slot,
-  rect,
+  rect: caseEntiere,
   onAnnuler,
   onOk,
 }: {
   slot: Slot;
-  /** La case, en millimètres. Penchée sur la planche, elle se redresse ici :
+  /** La case entière, en millimètres. Penchée sur la planche, elle se redresse ici :
    *  le doigt pousse droit. */
   rect: Rect;
   onAnnuler: () => void;
-  onOk: (c: Cadre) => void;
+  /** Le cadrage, et la place de la photo dans sa case (`null` : pleine). */
+  onOk: (c: Cadre, place: Place | null) => void;
 }) {
   useReglages();
   const url = useVignette(slot.src);
   const depart: Cadre = { focal: slot.focal, zoom: slot.zoom ?? 1 };
   const [cadre, setCadre] = useState<Cadre>(depart);
+  const placeDepart = borner(slot.cadre, caseEntiere.w, caseEntiere.h);
+  const [posee, setPosee] = useState<Place | null>(placeDepart);
+  /** `undefined` : aucun geste de taille en cours. */
+  const [enGeste, setEnGeste] = useState<Place | null | undefined>(undefined);
+  const placee = enGeste === undefined ? posee : enGeste;
+  /** Un coin ou la poignée est tenu : la photo ne se recadre pas dessous. */
+  const prise = useRef(false);
+  const finirPlace = (c: Place | null | undefined) => {
+    prise.current = false;
+    if (c !== undefined) setPosee(c);
+    setEnGeste(undefined);
+  };
+  const entiere: Rect = { x: 0, y: 0, w: caseEntiere.w, h: caseEntiere.h };
+  /** Ce que la photo remplit : tout le recadrage se compte dedans. */
+  const rect = fenetre(entiere, 0, placee);
   const cadreRef = useRef(cadre);
   cadreRef.current = cadre;
   const [taille, setTaille] = useState<{ w: number; h: number } | null>(null);
@@ -92,7 +110,7 @@ export function Recadrage({
 
   const mm =
     place.w > 0 && place.h > 0
-      ? Math.min((place.w * 0.8) / rect.w, (place.h * 0.8) / rect.h)
+      ? Math.min((place.w * 0.8) / entiere.w, (place.h * 0.8) / entiere.h)
       : 0;
 
   const pousser = (dxMm: number, dyMm: number) => {
@@ -106,7 +124,7 @@ export function Recadrage({
 
   const poser = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (doigts.current.size >= 2) return;
+    if (prise.current || doigts.current.size >= 2) return;
     if (doigts.current.size === 0) {
       avant.current = cadreRef.current;
       reglageAvant.current = reglage.current;
@@ -163,6 +181,19 @@ export function Recadrage({
       });
   };
 
+  const placer = (x: number, y: number) =>
+    setPosee(
+      (p) =>
+        p &&
+        deplacerCadre(
+          p,
+          x * entiere.w * PAS_DE_PLACE * 5,
+          y * entiere.h * PAS_DE_PLACE * 5,
+          entiere.w,
+          entiere.h,
+          0,
+        ),
+    );
   const pas = (x: number, y: number) => pousser(x * rect.w * PAS, y * rect.h * PAS);
 
   return (
@@ -183,7 +214,11 @@ export function Recadrage({
         droite={
           <button
             className="iphone-nav-bouton iphone-nav-ok"
-            onClick={() => (memeCadre(cadre, depart) ? onAnnuler() : onOk(cadre))}
+            onClick={() =>
+              memeCadre(cadre, depart) && String(posee) === String(placeDepart)
+                ? onAnnuler()
+                : onOk(cadre, posee)
+            }
           >
             {t("retouche.ok")}
           </button>
@@ -191,6 +226,14 @@ export function Recadrage({
         bas={
           <div className="iphone-recadrage-bas">
             <p>{t("retouche.recadrer.aide")}</p>
+            <TailleDansCase
+              cadre={placee}
+              pose={posee}
+              w={entiere.w}
+              h={entiere.h}
+              onDraft={setEnGeste}
+              onFin={finirPlace}
+            />
             <div className="iphone-recadrage-boutons">
               <button
                 onClick={() => {
@@ -213,47 +256,69 @@ export function Recadrage({
           onPointerUp={lever}
           onPointerCancel={abandonner}
         >
-          <div className="iphone-recadrage-case" style={{ width: rect.w * mm, height: rect.h * mm }}>
-            {url && (
-              <>
-                <img
-                  className="dehors"
-                  src={url}
-                  alt=""
-                  draggable={false}
-                  style={image}
-                  onLoad={(e) =>
-                    setTaille({
-                      w: e.currentTarget.naturalWidth,
-                      h: e.currentTarget.naturalHeight,
-                    })
-                  }
-                />
-                <span className="dedans" aria-hidden="true">
-                  <img src={url} alt="" draggable={false} style={image} />
-                </span>
-              </>
+          <div style={{ position: "relative", width: entiere.w * mm, height: entiere.h * mm }}>
+            <div
+              className="iphone-recadrage-case"
+              style={{ left: rect.x * mm, top: rect.y * mm, width: rect.w * mm, height: rect.h * mm }}
+            >
+              {url && (
+                <>
+                  <img
+                    className="dehors"
+                    src={url}
+                    alt=""
+                    draggable={false}
+                    style={image}
+                    onLoad={(e) =>
+                      setTaille({
+                        w: e.currentTarget.naturalWidth,
+                        h: e.currentTarget.naturalHeight,
+                      })
+                    }
+                  />
+                  <span className="dedans" aria-hidden="true">
+                    <img src={url} alt="" draggable={false} style={image} />
+                  </span>
+                </>
+              )}
+              <span className="tiers" aria-hidden="true" />
+              {/* Un vrai curseur : VoiceOver l'augmente et le diminue d'un
+                  balayage, ce qu'un rôle posé sur l'image ne garantit pas. */}
+              <input
+                className="iphone-recadrage-zoom"
+                type="range"
+                min={ZOOM_MIN * 100}
+                max={ZOOM_MAX * 100}
+                step={10}
+                value={Math.round(cadre.zoom * 100)}
+                aria-label={t("retouche.recadrer.zoom")}
+                aria-valuetext={t("retouche.recadrer.zoom.valeur", {
+                  n: Math.round(cadre.zoom * 100),
+                })}
+                onChange={(e) => {
+                  const zoom = Number(e.target.value) / 100;
+                  avancer();
+                  setCadre((c) => ({ ...c, zoom }));
+                }}
+              />
+            </div>
+            {mm > 0 && (
+              <CadreCalque
+                tactile
+                rect={entiere}
+                cadre={placee}
+                mm={mm}
+                vue={{
+                  x: (entiere.w - place.w / mm) / 2,
+                  y: (entiere.h - place.h / mm) / 2,
+                  w: place.w / mm,
+                  h: place.h / mm,
+                }}
+                onPrendre={() => (prise.current = doigts.current.size === 0)}
+                onDraft={setEnGeste}
+                onFin={finirPlace}
+              />
             )}
-            <span className="tiers" aria-hidden="true" />
-            {/* Un vrai curseur : VoiceOver l'augmente et le diminue d'un
-                balayage, ce qu'un rôle posé sur l'image ne garantit pas. */}
-            <input
-              className="iphone-recadrage-zoom"
-              type="range"
-              min={ZOOM_MIN * 100}
-              max={ZOOM_MAX * 100}
-              step={10}
-              value={Math.round(cadre.zoom * 100)}
-              aria-label={t("retouche.recadrer.zoom")}
-              aria-valuetext={t("retouche.recadrer.zoom.valeur", {
-                n: Math.round(cadre.zoom * 100),
-              })}
-              onChange={(e) => {
-                const zoom = Number(e.target.value) / 100;
-                avancer();
-                setCadre((c) => ({ ...c, zoom }));
-              }}
-            />
           </div>
         </div>
         <div className="iphone-recadrage-pas">
@@ -261,6 +326,14 @@ export function Recadrage({
           <button onClick={() => pas(1, 0)}>{t("retouche.recadrer.droite")}</button>
           <button onClick={() => pas(0, -1)}>{t("retouche.recadrer.haut")}</button>
           <button onClick={() => pas(0, 1)}>{t("retouche.recadrer.bas")}</button>
+          {posee && (
+            <>
+              <button onClick={() => placer(-1, 0)}>{t("cadre.pas.gauche")}</button>
+              <button onClick={() => placer(1, 0)}>{t("cadre.pas.droite")}</button>
+              <button onClick={() => placer(0, -1)}>{t("cadre.pas.haut")}</button>
+              <button onClick={() => placer(0, 1)}>{t("cadre.pas.bas")}</button>
+            </>
+          )}
         </div>
       </Ecran>
     </div>

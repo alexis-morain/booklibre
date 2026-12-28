@@ -24,7 +24,8 @@ import { couleurValide, encreSurFond } from "./couleur";
 import { useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
 import { Album, Spread, spreadGeometry } from "./album";
-import { casesDe } from "./cadre";
+import { casesDe, fenetre } from "./cadre";
+import { useStylePremiere } from "./premiere";
 import { largeurCollee } from "./scene";
 import { Alerte, badgesDe, useReleve } from "./photos";
 import { legendeQualite, motDeLigne } from "./qualite";
@@ -574,15 +575,31 @@ export function MiniCouverture({ album }: { album: Album }) {
   // Le fond de la couverture (A4) se voit là où la photo ne couvre pas, et
   // le titre posé dessus prend l'encre que `cover.rs` lui donnera.
   const fond = cover.fond && couleurValide(cover.fond) ? cover.fond : undefined;
+  const { w, h } = album.trim_mm;
+  const f = fenetre({ x: 0, y: 0, w, h }, 0, cover.photo?.cadre);
+  // La vignette n'écrit que le titre, au pied du plat.
+  const { surPhoto } = useStylePremiere(album, cover.title || album.title);
   return (
     <div
       className="mini-cover"
       style={{ aspectRatio: `${album.trim_mm.w} / ${album.trim_mm.h}`, background: fond }}
     >
-      {cover.photo && <MiniImg slot={cover.photo} />}
+      {cover.photo && (
+        <span
+          className="mini-cover-photo"
+          style={{
+            left: `${(f.x / w) * 100}%`,
+            top: `${(f.y / h) * 100}%`,
+            width: `${(f.w / w) * 100}%`,
+            height: `${(f.h / h) * 100}%`,
+          }}
+        >
+          <MiniImg slot={cover.photo} />
+        </span>
+      )}
       <span
-        className="mini-cover-title"
-        style={fond && !cover.photo ? { color: encreSurFond(fond) } : undefined}
+        className={"mini-cover-title" + (surPhoto.titre ? "" : " hors-photo")}
+        style={fond && !surPhoto.titre ? { color: encreSurFond(fond) } : undefined}
       >
         {cover.title || album.title}
       </span>

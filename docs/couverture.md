@@ -40,6 +40,13 @@ dans Envoi il s'enregistre aussi (`appliquerDepuisEnvoi`), le dossier préparé 
 périmé par l'empreinte. Au harnais, `POST /__dev/couverture?profil=` rend l'aperçu de
 couverture par `--cover --apercu` (caché), que `renderCoverPreview` appelle hors Tauri.
 
+### Une photo plus petite que sa place
+
+`cover.photo` et `cover.back_photo.photo` portent le même `cadre` qu'une photo de planche (`docs/scene.md`), le
+fond se voit autour. Première : une ligne de titre n'est en blanc ombré que si elle tient entière sur la photo,
+sinon elle prend l'encre du papier (`cover.rs::sur_la_photo`, `premiere.ts::premiereSurPhoto`). Quatrième : le
+texte évite toujours le carré entier, pour ne pas bouger pendant qu'on règle la photo.
+
 ### La quatrième (1.2-d)
 
 **Trois champs additifs sur `Cover`, sans montée de schéma, comme `fond`** :

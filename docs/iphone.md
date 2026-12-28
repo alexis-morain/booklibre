@@ -124,6 +124,10 @@ tiennent en `sessionStorage` (`retenirRetouche`), pour la page qu'iOS tue. Épre
 `scripts/iphone-retouche-cdp.mjs` (gestes), `-tailles-` (petit iPhone, AX1, AX3, anglais),
 `-coupures-` (écriture ratée, focus, gestes coupés) ; toutes écrivent dans une copie jetable.
 
+**La taille d'une photo dans sa case** se règle dans `Recadrage.tsx`, même écran, même OK, un seul pas :
+coins et poignée de 44 points (`CadreCalque tactile`), glissière, et des boutons de pas pour VoiceOver. Un doigt
+sur une prise ne recadre pas, et un recadrage en cours ne prend pas de prise.
+
 **La présentation de l'iPhone** (`TutoIphone.tsx`) : trois écrans, montrés si `booklibre.tuto` est absent
 **et** la liste d'albums lue et vide ; une liste non vide vaut « déjà vu » ; relus depuis Compte. L'aide de la
 première retouche (`booklibre.aide-retouche`) part à la première modification de l'album. Un stockage qui ne s'écrit pas les tait. Elle n'annonce que ce qui marche dans ce build : un test

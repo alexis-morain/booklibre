@@ -25,7 +25,7 @@ import {
   type Objet,
   type Rect,
 } from "./album";
-import { casesDe } from "./cadre";
+import { avecCadreDePhoto, casesDe } from "./cadre";
 import {
   gabaritsCompatibles,
   photoFiche,
@@ -47,6 +47,7 @@ import {
   removePhoto,
   setObjet,
   setCover,
+  setSlotCadre,
   setSlotCrop,
   setStyleLegendes,
   swapPhotos,
@@ -421,8 +422,11 @@ export function RetoucheView({
           slot={photoCouv.slot}
           rect={photoCouv.rect}
           onAnnuler={() => aller(revenir)}
-          onOk={(k) => {
-            const photo = { ...photoCouv.slot, focal: k.focal, zoom: k.zoom };
+          onOk={(k, place) => {
+            const photo = avecCadreDePhoto(
+              { ...photoCouv.slot, focal: k.focal, zoom: k.zoom },
+              place,
+            );
             faire(
               "recadrer",
               (a) => {
@@ -438,7 +442,7 @@ export function RetoucheView({
   }
 
   if (outil === "recadrer" && slot && cell !== null) {
-    const r = casesDe(spread, geom)[cell];
+    const r = slotsFor(spread.template, spread.slots.length, geom)[cell];
     if (r) {
       return (
         <>
@@ -448,11 +452,19 @@ export function RetoucheView({
             slot={slot}
             rect={r}
             onAnnuler={() => aller({ outil: null })}
-            onOk={(k) => {
+            onOk={(k, place) => {
               if (
-                !faire("recadrer", (a) => setSlotCrop(a, planche, cell, k.focal, k.zoom), {
-                  outil: null,
-                })
+                !faire(
+                  "recadrer",
+                  (a) =>
+                    setSlotCadre(
+                      setSlotCrop(a, planche, cell, k.focal, k.zoom),
+                      planche,
+                      cell,
+                      place,
+                    ),
+                  { outil: null },
+                )
               )
                 aller({ outil: null });
             }}

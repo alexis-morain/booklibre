@@ -35,6 +35,7 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   captionAnchor,
+  slotsFor,
   spreadGeometry,
   slidingRoom,
   imageSpan,
@@ -106,6 +107,9 @@ import {
 } from "./sticker";
 import { cachedThumb, loadThumb } from "./thumbs";
 import { ObjetLibreCalque, PoseObjet } from "./ObjetLibreCalque";
+import { CadreCalque } from "./CadreCalque";
+import { poserBrouillonCadre, useCadreEnGeste } from "./brouillonCadre";
+import type { Cadre } from "./cadre";
 import { ObjetBloc } from "./ObjetBloc";
 import { basUtile, enveloppe, largeurLegende, placerSous } from "./popover";
 import { estDatee, legendeDatee, legendeDedatee } from "./edits";
@@ -124,6 +128,7 @@ export function SpreadView({
   onPlace,
   onMenu,
   onCrop,
+  onCadre,
   onCaption,
   onSpreadCaption,
   proposition,
@@ -154,6 +159,9 @@ export function SpreadView({
   onPlace?: (slot: number, photo: Slot) => void;
   /** A crop gesture ended: commit focal + zoom for one slot. */
   onCrop?: (slot: number, focal: [number, number], zoom: number) => void;
+  /** La photo choisie a changé de place dans sa case (`cadre.ts`) ; `null` :
+   *  elle la remplit. */
+  onCadre?: (slot: number, cadre: Cadre | null) => void;
   /** The caption of one photo changed (the popover under the case). */
   onCaption?: (slot: number, text: string) => void;
   /** The chapter caption was renamed in place. */
@@ -271,10 +279,19 @@ export function SpreadView({
   // sa boîte décide où ses lignes se coupent, donc une boîte substituée après
   // coup montrerait le texte de l'ancienne. Une planche brouillon, et
   // l'assembleur refait son travail — c'est son travail.
+  const enGeste = useCadreEnGeste("planche");
+  const tenue =
+    onCadre && selected !== null && selected !== undefined && spread.slots[selected]
+      ? enGeste(spread.slots[selected])
+      : null;
+  const encadree =
+    tenue && tenue !== spread.slots[selected!]
+      ? { ...spread, slots: spread.slots.map((s, i) => (i === selected ? tenue : s)) }
+      : spread;
   const dessinee =
     draftObjet !== null && objet !== null && objet !== undefined && spread.objets
       ? {
-          ...spread,
+          ...encadree,
           objets: spread.objets.map((o, i) =>
             i === objet
               ? {
@@ -285,7 +302,7 @@ export function SpreadView({
               : o,
           ),
         }
-      : spread;
+      : encadree;
   // Texts as the book prints them: a character the face cannot draw is a
   // « ? » here as in the PDF, in both renderers and in the proxies' names.
   const pose = substituer(sceneOf(dessinee, geom, measureMm, ...famillesLegendes(album)));
@@ -1440,6 +1457,25 @@ export function SpreadView({
             }
           }
         })}
+
+        {/* La prise sur la photo choisie : quatre coins qui la rétrécissent
+            dans sa case, une poignée qui l'y déplace. En DOM dans les deux
+            rendus, pour la même raison que l'objet ci-dessous. */}
+        {onCadre && tenue && selected !== null && selected !== undefined && (
+          <CadreCalque
+            key={`cadre-${planche}-${selected}`}
+            rect={slotsFor(spread.template, spread.slots.length, geom)[selected]}
+            angle={angleDeCase.get(selected) ?? 0}
+            cadre={tenue.cadre ?? null}
+            mm={mm}
+            vue={trim}
+            onDraft={(c) => poserBrouillonCadre("planche", c)}
+            onFin={(c) => {
+              if (c !== undefined) onCadre(selected, c);
+              poserBrouillonCadre("planche", undefined);
+            }}
+          />
+        )}
 
         {/* La prise sur l'objet choisi : cadre, poignées, avertissements. En
             DOM comme au canvas — une poignée a un curseur, un nom pour
