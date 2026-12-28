@@ -7249,6 +7249,10 @@ button.envoi-defaut-ou:focus-visible {
   padding-top: 8px;
 }
 
+.carte-lieu-case {
+  display: contents;
+}
+
 .carte-lieu-nom {
   min-width: 0;
   padding: 3px 6px;
@@ -10771,9 +10775,10 @@ html.iphone {
 }
 .iphone-carte .carte-champ {
   gap: 12px;
+  margin-top: 28px;
 }
 .iphone-carte .carte-champ > .iphone-section {
-  margin: 28px 0 8px;
+  margin: 0 0 8px;
 }
 .iphone-carte .carte-champ .iphone-doux,
 .iphone-carte-raison {
@@ -10846,13 +10851,15 @@ html.iphone {
   gap: 4px 8px;
 }
 /* La case garde ses 24 points ; sa cible en fait 44. */
-.iphone-carte .carte-lieu > input[type="checkbox"] {
+.iphone-carte .carte-lieu-case {
+  display: flex;
+  align-items: center;
   width: 44px;
   height: 44px;
-  padding: 10px;
-  background: none;
 }
+/* Le nom du lieu reste en vue au-dessus de ses détails. */
 .iphone-carte .carte-lieu-details {
+  scroll-margin-top: max(56px, 3.4rem);
   gap: 16px;
   padding: 12px;
 }

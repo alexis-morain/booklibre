@@ -7,7 +7,7 @@
 //   BOOKLIBRE_ALBUM=<copie jetable> CHROME=… node scripts/iphone-carte-cdp.mjs [captures/]
 //
 // Les photos de l'album doivent dire où elles ont été prises (deux lieux au
-// moins). Sans aucun lieu (`SANS_LIEU=1`), l'épreuve est celle de la carte vide.
+// moins). Le dernier cas les retire toutes : c'est celui de la carte vide.
 //
 // **Il écrit dans l'album**, puis le rend comme il l'a trouvé.
 
@@ -77,9 +77,10 @@ try {
   const album = relire();
   album.spreads.splice(0, 1, { template: "vide", slots: [] }, { template: "vide", slots: [], objets: [{ x: 14, y: 14, w: 180, h: 180, type: "carte", debut: 0, fin: 5 }] });
   const pose = JSON.stringify(album, null, 2);
+  const nue = JSON.stringify({ ...album, spreads: album.spreads.slice(0, 1).concat(album.spreads.slice(0, 1)) }, null, 2);
 
   await cdp("Page.enable");
-  const CAS = { "": {}, se: { sens: "petit" }, "se-en": { sens: "petit", langue: "en-US" }, ax1: { corps: 28 }, "se-ax3": { sens: "petit", corps: 40 } };
+  const CAS = { "": {}, se: { sens: "petit" }, "se-en": { sens: "petit", langue: "en-US" }, ax1: { corps: 28 }, "se-ax3": { sens: "petit", corps: 40 }, "sans-lieu": { nue: true } };
   const seul = process.env.CAS?.split(",");
   for (const [cas, reglage] of Object.entries(CAS)) {
     if (seul && !seul.includes(cas || "iphone")) continue;
@@ -101,7 +102,7 @@ try {
     await lire(`sessionStorage.clear()`).catch(() => {});
     await cdp("Page.navigate", { url: "about:blank" });
     await attendre(1200);
-    writeFileSync(fichier, pose);
+    writeFileSync(fichier, reglage.nue ? nue : pose);
     await ouvrirIphone(reglage);
     await jusqua(`!!${q(".iphone-album-tete")}`, "la fiche");
     await toucher(bouton(mot("Retoucher", "Edit")));
@@ -115,7 +116,7 @@ try {
     await toucher(choix(mot("Carte", "Map")));
     juge(nom("la carte se pose"), await ecrit((a) => carte(a)?.type === "carte" && carte(a).source === "photos"), relire().spreads[0]);
 
-    if (process.env.SANS_LIEU) {
+    if (reglage.nue) {
       await jusqua(`!!${q(".iphone-carte")}`, "l'écran de la carte vide");
       juge(nom("elle dit pourquoi elle est vide"), await lire(`!!${q(".iphone-carte-raison")}`));
       await mesurer(nom("02 vide"));
@@ -205,14 +206,14 @@ try {
     await unPas("sa forme", () => choisir(`${selects}[1]`, "disque"), (o) => lieu(o).forme === "disque");
     await unPas("sa taille", () => glisser(q(".carte-lieu-details input[type=range]"), 60, 0), (o) => lieu(o).taille_mm > 0);
     await unPas("sa couleur", () => lire(`void (()=>{const e=${q(".carte-lieu-details input[type=color]")};e.value="#1f5f8b";e.dispatchEvent(new Event("change",{bubbles:true}))})()`), (o) => lieu(o).couleur === "#1f5f8b");
-    await unPas("un bouton le descend dans la liste", () => toucher(det(mot("Descendre", "Move down"))), (o) => o.reglages.ordre?.[1] === id || o.reglages.ordre?.length > 0);
+    await unPas("un bouton le descend dans la liste", () => toucher(det(mot("Descendre", "Move later"))), (o) => o.reglages.ordre?.[1] === id || o.reglages.ordre?.length > 0);
     await toucher(det(mot("Vers la droite", "Move right")));
     juge(nom("un bouton déplace l'épingle"), await ecrit((a) => !!lieu(carte(a)).position), carte());
     await attendre(800);
     await mesurer(nom("08 bas du lieu"));
     await toucher(det(mot("Rendre sa position", "Put it back")));
     juge(nom("sa position se rend"), await ecrit((a) => !lieu(carte(a)).position), carte());
-    await unPas("il se masque", () => toucher(`document.querySelector(".carte-lieu.ouvert > input[type=checkbox]")`), (o) => lieu(o).masque === true);
+    await unPas("il se masque", () => toucher(`document.querySelector(".carte-lieu.ouvert .carte-lieu-case input")`), (o) => lieu(o).masque === true);
 
     // ---- en ajouter ---------------------------------------------------------------
     await taper(q(".carte-ajout input"), "Corte", h);

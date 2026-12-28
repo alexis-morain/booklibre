@@ -124,12 +124,14 @@ function Lieu({
   const commeLaCarte = t("carte.comme");
   return (
     <li className={"carte-lieu" + (lieu.masque ? " masque" : "") + (ouvert ? " ouvert" : "")}>
-      <input
-        type="checkbox"
-        checked={!lieu.masque}
-        onChange={(e) => onLieu({ masque: !e.target.checked })}
-        aria-label={t("carte.lieu.montrer", { nom })}
-      />
+      <label className="carte-lieu-case">
+        <input
+          type="checkbox"
+          checked={!lieu.masque}
+          onChange={(e) => onLieu({ masque: !e.target.checked })}
+          aria-label={t("carte.lieu.montrer", { nom })}
+        />
+      </label>
       <Ligne
         className="carte-lieu-nom"
         valeur={lieu.renomme ?? ""}
