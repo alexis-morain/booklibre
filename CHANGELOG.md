@@ -54,7 +54,8 @@ sur la page des releases.
   it back, change the order of the places. Each place can have its own shape, colour and size, a note under its
   name, and a side for its label. The map takes a title, a subtitle, a frame and a scale bar, and the route can
   be curved, dashed, thicker or in another colour. A map now works with places you add even if no photo says
-  where it was taken. Town names come from a list inside the app, those near your map first: nothing is sent
+  where it was taken. All of it works on iPhone too: "Add" puts a map on a page, one finger moves a pin,
+  two fingers frame the map, and buttons do the same with VoiceOver. Town names come from a list inside the app, those near your map first: nothing is sent
   anywhere. On these maps the names keep clear of the route when they can. Albums saved by
   this version do not open in 1.5.1 or earlier.
 - Choose the size and the font of the captions, for the whole book: Normal, Large or Extra large
