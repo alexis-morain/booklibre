@@ -38,7 +38,7 @@ export type Calque = {
  *  de sa ligne de base et son corps, en mm du dessin, dans la police de
  *  l'album. Absent d'une carte de voyage. */
 export type TexteCarte = {
-  role: "nom" | "numero";
+  role: "nom" | "numero" | "note" | "titre" | "sous_titre" | "echelle";
   texte: string;
   x: number;
   y: number;
@@ -66,14 +66,47 @@ export type SourceCarte = { debut: number; fin: number } | { source: "photos" };
  *  défaut est absent. Miroir de `carte::ReglagesCarte`. */
 export type ReglagesCarte = {
   palette?: "papier" | "encre_noire" | "sepia" | "nuit" | "theme";
-  forme?: "goutte" | "disque" | "disque_numerote";
+  forme?: Forme;
   taille_mm?: number;
   couleur_epingle?: string;
   noms?: boolean;
   relier?: boolean;
   cadrage?: { lat: number; lon: number; demi_km: number };
-  lieux?: Record<string, { masque?: boolean; nom?: string }>;
+  lieux?: Record<string, ReglageLieu>;
+  /** Les lieux que l'auteur a ajoutés (K1), sous un identifiant `ajout:N`. */
+  ajoutes?: { id: string; nom?: string; lat: number; lon: number }[];
+  /** L'ordre des lieux, par identifiant : il porte les numéros et le trajet. */
+  ordre?: string[];
+  titre?: string;
+  sous_titre?: string;
+  cadre?: boolean;
+  echelle?: boolean;
+  trajet?: ReglageTrajet;
 };
+
+/** Ce que l'auteur a fait d'un lieu. Miroir de `carte::ReglageLieu`. */
+export type ReglageLieu = {
+  masque?: boolean;
+  nom?: string;
+  position?: Position;
+  forme?: Forme;
+  couleur?: string;
+  taille_mm?: number;
+  note?: string;
+  cote?: Cote;
+};
+
+/** Le dessin du trajet. Miroir de `carte::ReglageTrajet`. */
+export type ReglageTrajet = {
+  courbe?: boolean;
+  /** Absent : plein au sol, pointillé en vol. */
+  pointille?: boolean;
+  couleur?: string;
+  epaisseur_mm?: number;
+};
+
+/** Une position en degrés. */
+export type Position = { lat: number; lon: number };
 
 /** Le cadrage d'une carte : son centre et la moitié de son plus grand côté,
  *  en kilomètres au centre. Miroir de `carte::Cadrage`. */
@@ -81,12 +114,20 @@ export type Cadrage = { lat: number; lon: number; demi_km: number };
 
 export const PALETTES = ["papier", "encre_noire", "sepia", "nuit", "theme"] as const;
 export type Palette = (typeof PALETTES)[number];
-export const FORMES = ["goutte", "disque", "disque_numerote"] as const;
+export const FORMES = ["goutte", "goutte_numerotee", "disque", "disque_numerote"] as const;
 export type Forme = (typeof FORMES)[number];
 /** Les bornes de la taille d'une épingle, en mm. Miroir de `carte::reglages`. */
 export const TAILLE_MIN_MM = 2;
 export const TAILLE_MAX_MM = 20;
 export const TAILLE_DEFAUT_MM = 6;
+/** Les côtés où une étiquette se pose, et les bornes de l'épaisseur d'un
+ *  trajet. Miroirs de `carte::reglages`. */
+export const COTES = ["droite", "gauche", "dessus", "dessous"] as const;
+export type Cote = (typeof COTES)[number];
+export const EPAISSEUR_MIN_MM = 0.1;
+export const EPAISSEUR_MAX_MM = 3;
+/** Ce qui distingue l'identifiant d'un lieu ajouté. */
+export const PREFIXE_AJOUT = "ajout:";
 
 /** Un lieu de la carte, pour la liste du panneau. Miroir de `carte::LieuDeCarte`. */
 export type LieuDeCarte = {
@@ -95,7 +136,16 @@ export type LieuDeCarte = {
   renomme?: string;
   photos: number;
   masque: boolean;
+  /** Ajouté par l'auteur : il se supprime, un lieu des photos se masque. */
+  ajoute?: boolean;
+  lat: number;
+  lon: number;
+  /** Où il tombe sur le dessin, en fractions de sa largeur et de sa hauteur. */
+  sur_la_carte?: [number, number];
 };
+
+/** Une ville de la recherche embarquée. Miroir de `places::City`. */
+export type Ville = { name: string; lat: number; lon: number; country: string; population: number };
 
 /** Ce que le moteur dit d'une carte pour le panneau (C-s4). Miroir de
  *  `carte::InfosCarte`. `raison` est la phrase du prévol quand elle ne dessine
@@ -106,6 +156,8 @@ export type InfosCarte = {
   cadrage?: Cadrage;
   relie_par_defaut: boolean;
   lieux: LieuDeCarte[];
+  /** La position du point demandé (`point`). */
+  position?: Position;
   nuanciers: { palette: Palette; mer?: string; terre: string; epingle: string }[];
 };
 
@@ -119,31 +171,66 @@ export type CarteDessinee = IdentiteCarte & { largeur_mm: number; dessin: Dessin
 
 let dessins: CarteDessinee[] = [];
 
+/** Ce que serde écrit d'un réglage : sans ses défauts. Un lieu garde la forme
+ *  qu'il a (un lieu sans réglage reste une entrée vide). */
+export function vueSerde(r: ReglagesCarte | undefined): ReglagesCarte {
+  const v = r ?? {};
+  const o: ReglagesCarte = {};
+  if (v.palette != null && v.palette !== "papier") o.palette = v.palette;
+  if (v.forme != null && v.forme !== "goutte") o.forme = v.forme;
+  if (v.taille_mm != null && v.taille_mm !== TAILLE_DEFAUT_MM) o.taille_mm = v.taille_mm;
+  if (v.couleur_epingle != null) o.couleur_epingle = v.couleur_epingle;
+  if (v.noms === false) o.noms = false;
+  if (v.relier != null) o.relier = v.relier;
+  if (v.cadrage != null) o.cadrage = { lat: v.cadrage.lat, lon: v.cadrage.lon, demi_km: v.cadrage.demi_km };
+  const lieux = Object.keys(v.lieux ?? {}).sort();
+  if (lieux.length) {
+    o.lieux = {};
+    for (const id of lieux) {
+      const l = v.lieux![id];
+      const e: ReglageLieu = {};
+      if (l.masque) e.masque = true;
+      if (l.nom != null) e.nom = l.nom;
+      if (l.position != null) e.position = { lat: l.position.lat, lon: l.position.lon };
+      if (l.forme != null) e.forme = l.forme;
+      if (l.couleur != null) e.couleur = l.couleur;
+      if (l.taille_mm != null) e.taille_mm = l.taille_mm;
+      if (l.note != null) e.note = l.note;
+      if (l.cote != null) e.cote = l.cote;
+      o.lieux[id] = e;
+    }
+  }
+  if (v.ajoutes?.length) {
+    o.ajoutes = v.ajoutes.map((a) => ({ id: a.id, ...(a.nom ? { nom: a.nom } : {}), lat: a.lat, lon: a.lon }));
+  }
+  if (v.ordre?.length) o.ordre = [...v.ordre];
+  if (v.titre != null) o.titre = v.titre;
+  if (v.sous_titre != null) o.sous_titre = v.sous_titre;
+  if (v.cadre) o.cadre = true;
+  if (v.echelle) o.echelle = true;
+  const trajet: ReglageTrajet = {};
+  if (v.trajet?.courbe) trajet.courbe = true;
+  if (v.trajet?.pointille != null) trajet.pointille = v.trajet.pointille;
+  if (v.trajet?.couleur != null) trajet.couleur = v.trajet.couleur;
+  if (v.trajet?.epaisseur_mm != null) trajet.epaisseur_mm = v.trajet.epaisseur_mm;
+  if (Object.keys(trajet).length) o.trajet = trajet;
+  return o;
+}
+
 /** Les réglages sans ce qui vaut le défaut (ce que `album.json` n'écrit pas),
  *  en une chaîne aux clés triées : deux écritures du même réglage (clé omise
  *  ou écrite à sa valeur par défaut, ordre des clés) donnent la même. */
 export function cleReglages(r: ReglagesCarte | undefined): string {
-  const tries = (o: Record<string, unknown>): Record<string, unknown> =>
-    Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
-  const net: Record<string, unknown> = {};
-  const v = r ?? {};
-  if (v.palette !== undefined && v.palette !== "papier") net.palette = v.palette;
-  if (v.forme !== undefined && v.forme !== "goutte") net.forme = v.forme;
-  if (v.taille_mm !== undefined && v.taille_mm !== 6) net.taille_mm = v.taille_mm;
-  if (v.couleur_epingle != null) net.couleur_epingle = v.couleur_epingle;
-  if (v.noms === false) net.noms = false;
-  if (v.relier != null) net.relier = v.relier;
-  if (v.cadrage != null) net.cadrage = tries(v.cadrage as Record<string, unknown>);
-  const lieux: Record<string, unknown> = {};
-  for (const id of Object.keys(v.lieux ?? {}).sort()) {
-    const l = v.lieux![id];
-    const e: Record<string, unknown> = {};
-    if (l.masque) e.masque = true;
-    if (l.nom != null) e.nom = l.nom;
-    if (Object.keys(e).length) lieux[id] = tries(e);
+  const net = vueSerde(r);
+  for (const id of Object.keys(net.lieux ?? {})) {
+    if (!Object.keys(net.lieux![id]).length) delete net.lieux![id];
   }
-  if (Object.keys(lieux).length) net.lieux = lieux;
-  return JSON.stringify(tries(net));
+  if (net.lieux && !Object.keys(net.lieux).length) delete net.lieux;
+  return JSON.stringify(net, (_, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]]))
+      : v,
+  );
 }
 
 /** La clé de la source d'une carte. */

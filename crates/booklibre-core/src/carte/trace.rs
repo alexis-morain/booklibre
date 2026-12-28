@@ -16,6 +16,7 @@
 
 use super::geometrie::{arc_grand_cercle, derouler, haversine_km, P};
 use super::itineraire::{Itineraire, Lieu};
+use super::reglages::PREFIXE_AJOUT;
 use chrono::{DateTime, Utc};
 use std::ops::Range;
 
@@ -26,8 +27,14 @@ pub const VITESSE_AVION_KMH: f64 = 250.0;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Piece {
     pub vol: bool,
+    /// Une corde entre deux lieux, sans route connue : ce qu'un trajet courbe
+    /// arrondit (K1).
+    pub corde: bool,
     pub points: Vec<P>,
 }
+
+/// Un saut sans durée lisible, au-delà de cette distance, est un vol.
+const VOL_SANS_DATE_KM: f64 = 500.0;
 
 fn est_vol(mode: &str) -> bool {
     matches!(mode, "flight" | "plane" | "air")
@@ -76,7 +83,11 @@ fn jambe(a: P, b: P, vol: bool) -> Piece {
         vec![a, b]
     };
     derouler(&mut points);
-    Piece { vol, points }
+    Piece {
+        vol,
+        corde: !vol,
+        points,
+    }
 }
 
 /// Une polyligne de la source, déroulée ; un vol se densifie en arcs.
@@ -84,7 +95,11 @@ fn polyligne(points: &[P], vol: bool) -> Piece {
     if !vol {
         let mut p = points.to_vec();
         derouler(&mut p);
-        return Piece { vol, points: p };
+        return Piece {
+            vol,
+            corde: false,
+            points: p,
+        };
     }
     let mut sortie: Vec<P> = Vec::new();
     for w in points.windows(2) {
@@ -98,6 +113,7 @@ fn polyligne(points: &[P], vol: bool) -> Piece {
     derouler(&mut sortie);
     Piece {
         vol,
+        corde: false,
         points: sortie,
     }
 }
@@ -138,6 +154,7 @@ pub fn pieces(voyage: &Itineraire, plage: &Range<usize>) -> Vec<Piece> {
         } else {
             continue;
         };
+        let corde = seg.polyligne.is_empty();
         let vol = match seg.mode.as_deref() {
             Some(m) => est_vol(m),
             None => s != e && rapide(voyage, longueur_km(&pts), heures_entre(etapes, s, e)),
@@ -147,7 +164,10 @@ pub fn pieces(voyage: &Itineraire, plage: &Range<usize>) -> Vec<Piece> {
                 *c = true;
             }
         }
-        sortie.push(polyligne(&pts, vol));
+        sortie.push(Piece {
+            corde: corde && !vol,
+            ..polyligne(&pts, vol)
+        });
     }
 
     if voyage.trajets.is_empty() && !voyage.trace.is_empty() {
@@ -167,7 +187,17 @@ pub fn pieces(voyage: &Itineraire, plage: &Range<usize>) -> Vec<Piece> {
         if !*c {
             let k = plage.start + i;
             let (a, b) = (position(&etapes[k]), position(&etapes[k + 1]));
-            let vol = rapide(voyage, haversine_km(a, b), heures_entre(etapes, k, k + 1));
+            let km = haversine_km(a, b);
+            let ajoute = |i: usize| etapes[i].id.starts_with(PREFIXE_AJOUT);
+            let heures = if ajoute(k) || ajoute(k + 1) {
+                None
+            } else {
+                heures_entre(etapes, k, k + 1)
+            };
+            let vol = match heures {
+                None if voyage.remanie => km > VOL_SANS_DATE_KM,
+                h => rapide(voyage, km, h),
+            };
             sortie.push(jambe(a, b, vol));
         }
     }
@@ -188,7 +218,7 @@ fn decouper_la_trace(points: &[(P, DateTime<Utc>)]) -> Vec<Piece> {
             let vol = if h > 0.0 {
                 km / h > VITESSE_AVION_KMH && km > 50.0
             } else {
-                km > 500.0
+                km > VOL_SANS_DATE_KM
             };
             if vol {
                 if courant.len() >= 2 {

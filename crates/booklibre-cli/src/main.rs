@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 #[command(after_help = FORMAT_HELP.as_str())]
 struct Cli {
     /// Folder of photos to build the album from
-    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "carte_infos", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
+    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "carte_infos", "chercher_lieux", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
     photos: Option<PathBuf>,
 
     /// Output directory (album.json, album.pdf, thumbnail cache)
@@ -145,6 +145,16 @@ struct Cli {
     /// "photos" | "debut":…,"fin":…, "reglages":…, "largeur_mm":…}`.
     #[arg(long, value_name = "JSON")]
     carte_infos: Option<String>,
+
+    /// The towns whose name answers this text, as JSON: what the map panel
+    /// proposes when a place is added (K1).
+    #[arg(long, value_name = "TEXTE")]
+    chercher_lieux: Option<String>,
+
+    /// With --chercher-lieux: the map's places, as JSON `[[lat, lon], …]`; the
+    /// towns near them come first.
+    #[arg(long, value_name = "JSON", requires = "chercher_lieux")]
+    pres: Option<String>,
 
     /// Print the adjustment LUTs over a fixed grid of settings as JSON and
     /// exit. Feeds the parity check like --dump-geometry: the committed
@@ -627,6 +637,19 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
+    if let Some(texte) = &cli.chercher_lieux {
+        use booklibre_core::places::{chercher_carte, LIEUX_PROPOSES};
+        let pres: Vec<(f64, f64)> = match &cli.pres {
+            Some(j) => serde_json::from_str(j)?,
+            None => Vec::new(),
+        };
+        println!(
+            "{}",
+            serde_json::to_string(&chercher_carte(texte, &pres, LIEUX_PROPOSES))?
+        );
+        return Ok(());
+    }
+
     if cli.dump_cartes || cli.carte_infos.is_some() {
         let album: Album = if cli.album_stdin {
             let mut s = String::new();
@@ -644,12 +667,7 @@ fn main() -> Result<()> {
                 serde_json::from_str(demande).context("--carte-infos illisible")?;
             println!(
                 "{}",
-                serde_json::to_string(&booklibre_core::carte::infos_de_l_album(
-                    &album,
-                    &d.source,
-                    &d.reglages,
-                    d.largeur_mm
-                ))?
+                serde_json::to_string(&booklibre_core::carte::infos_de_l_album(&album, &d))?
             );
         } else {
             println!(

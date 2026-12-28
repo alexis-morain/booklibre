@@ -81,6 +81,10 @@ describe("la carte des photos dans la scène (C-s3b)", () => {
     expect(cleReglages({ noms: false })).not.toBe(cleReglages({}));
     expect(cleReglages({ relier: false })).not.toBe(cleReglages({}));
     expect(cleReglages({ lieux: { a: { masque: false } } })).toBe(cleReglages({}));
+    expect(cleReglages({ cadre: false, echelle: false, ajoutes: [], ordre: [], trajet: { courbe: false } })).toBe(cleReglages({}));
+    expect(cleReglages({ trajet: { pointille: false } })).not.toBe(cleReglages({}));
+    expect(cleReglages({ lieux: { a: { cote: "gauche" } } })).not.toBe(cleReglages({}));
+    expect(cleReglages({ ordre: ["a", "b"] })).not.toBe(cleReglages({ ordre: ["b", "a"] }));
     expect(cleReglages({ taille_mm: 9, palette: "nuit" })).toBe(cleReglages({ palette: "nuit", taille_mm: 9 }));
   });
 });

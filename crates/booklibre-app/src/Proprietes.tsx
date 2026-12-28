@@ -358,7 +358,6 @@ export function Proprietes({
               <button
                 className="btn-second"
                 onClick={onAjouterCarte}
-                disabled={ajoutCarte.raison !== null}
                 aria-describedby={ajoutCarte.raison !== null ? "carte-ajout-raison" : undefined}
                 title={t("carte.ajouter.titre")}
               >

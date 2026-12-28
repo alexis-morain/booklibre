@@ -52,7 +52,7 @@ pub const PHRASES_EN: &[(&str, &str)] = &[
     ("carte_vide.un_lieu", "map no. {n} has a single place: every located photo in the album was taken in the same spot"),
     ("carte_vide.masques", "map no. {n} draws nothing: all its places are hidden"),
     ("carte_vide.remettre", "show a place again in the map panel, or delete the map"),
-    ("carte_vide.situer", "delete the map, or place photos that carry their position"),
+    ("carte_vide.situer", "add places in the map panel, or delete the map"),
     ("case_carnet", "photo no. {n} of this spread, tilted with its white border, runs {sort_mm} mm past its page: the cut or the binding would reach it"),
     ("case_carnet.vide", "photo no. {n} of this spread has no room left: its {bord_mm} mm white border fills its cell"),
     ("case_carnet.reduire", "reduce the white border, or choose a layout with fewer photos"),

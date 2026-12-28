@@ -78,6 +78,24 @@ impl Projection {
         }
     }
 
+    /// [`Self::inverse`], Equal Earth comprise (par Newton) : où tombe un clic
+    /// sur la carte (K1). Hors du monde, le bord le plus proche.
+    pub fn inverse_partout(&self, x: f64, y: f64) -> (f64, f64) {
+        self.inverse(x, y).unwrap_or_else(|| {
+            let max = (3f64.sqrt() / 2.0).asin();
+            let mut t = y.clamp(-max, max);
+            for _ in 0..12 {
+                let (t2, t6) = (t * t, t.powi(6));
+                let f = t * (A1 + A2 * t2 + t6 * (A3 + A4 * t2)) - y;
+                let d = A1 + 3.0 * A2 * t2 + t6 * (7.0 * A3 + 9.0 * A4 * t2);
+                t = (t - f / d).clamp(-max, max);
+            }
+            let lat = (t.sin() * 2.0 / 3f64.sqrt()).clamp(-1.0, 1.0).asin();
+            let (bord, _) = self.projeter(180.0, lat.to_degrees());
+            ((x / bord * 180.0).clamp(-180.0, 180.0), lat.to_degrees())
+        })
+    }
+
     /// Les bornes du monde entier, pour Equal Earth : `(demi-largeur, demi-hauteur)`.
     pub fn demi_monde(&self) -> Option<(f64, f64)> {
         match self {
@@ -136,6 +154,18 @@ mod tests {
         let (x2, y2) = p.projeter(-100.0, -40.0);
         assert!((x1 + x2).abs() < 1e-12 && (y1 + y2).abs() < 1e-12);
         assert_eq!(p.projeter(0.0, 50.0).0, 0.0);
+    }
+
+    #[test]
+    fn equal_earth_s_inverse_pour_un_clic() {
+        let p = Projection::EqualEarth { lon0: 0.0 };
+        for (lon, lat) in [(0.0, 0.0), (120.0, 48.0), (-170.0, -80.0), (10.0, 90.0)] {
+            let (x, y) = p.projeter(lon, lat);
+            let (a, b) = p.inverse_partout(x, y);
+            assert!((a - lon).abs() < 1e-4 && (b - lat).abs() < 1e-4, "{a} {b}");
+        }
+        let (a, b) = p.inverse_partout(99.0, 99.0);
+        assert_eq!((a, b.round()), (180.0, 90.0));
     }
 
     #[test]

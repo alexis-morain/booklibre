@@ -935,7 +935,14 @@ pub fn default_zoom() -> f64 {
 /// ([`crate::build::etape_de_la_carte_des_photos`]). What the bump buys is the
 /// refusal by name from a build that would otherwise fail on a missing
 /// `debut`, or drop the settings at the next save.
-pub const SCHEMA: u32 = 8;
+///
+/// 9 means **a map may carry places of its own** (K1): added, moved, ordered
+/// or styled places, notes, a title, a frame, a scale and a drawn route, all
+/// additive in [`crate::carte::ReglagesCarte`]. A map without any of them reads
+/// and writes as before, so the step is a stamp
+/// ([`crate::build::etape_de_la_carte_modifiable`]); the bump buys the refusal
+/// by name from a build that would drop them at the next save.
+pub const SCHEMA: u32 = 9;
 
 /// One schema-1 `focal`, converted into a schema-2 `focal`.
 ///
@@ -1280,7 +1287,7 @@ mod tests {
             "JP:Kyoto@35.02,135.75".into(),
             crate::carte::ReglageLieu {
                 masque: true,
-                nom: None,
+                ..Default::default()
             },
         );
         let o = Objet {

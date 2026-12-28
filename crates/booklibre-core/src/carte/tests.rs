@@ -1169,7 +1169,12 @@ fn sources_des_photos(v: &Voyage) -> Sources {
 fn les_infos_d_une_carte_donnent_rapport_cadrage_lieux_et_nuanciers() {
     let v = france();
     let s = sources_des_photos(&v);
-    let i = s.infos(&SourceCarte::Photos, &ReglagesCarte::default(), COTE_MM);
+    let i = s.infos(
+        &SourceCarte::Photos,
+        &ReglagesCarte::default(),
+        COTE_MM,
+        None,
+    );
     assert_eq!(i.raison, None);
     assert!(i.rapport.unwrap() > 0.0);
     assert!(i.cadrage.is_some());
@@ -1184,9 +1189,10 @@ fn les_infos_d_une_carte_donnent_rapport_cadrage_lieux_et_nuanciers() {
         ReglageLieu {
             masque: true,
             nom: Some("Chez nous".into()),
+            ..Default::default()
         },
     );
-    let j = s.infos(&SourceCarte::Photos, &r, COTE_MM);
+    let j = s.infos(&SourceCarte::Photos, &r, COTE_MM, None);
     let l = j.lieux.iter().find(|l| l.id == id).unwrap();
     assert!(
         l.masque,
@@ -1198,7 +1204,12 @@ fn les_infos_d_une_carte_donnent_rapport_cadrage_lieux_et_nuanciers() {
 #[test]
 fn les_infos_d_une_carte_vide_disent_pourquoi() {
     let un = Sources::avec(None, Some(Err(itineraire::Raison::UnSeulLieu)), None);
-    let i = un.infos(&SourceCarte::Photos, &ReglagesCarte::default(), COTE_MM);
+    let i = un.infos(
+        &SourceCarte::Photos,
+        &ReglagesCarte::default(),
+        COTE_MM,
+        None,
+    );
     assert_eq!(i.raison, Some("carte_vide.un_lieu"));
     assert!(i.rapport.is_none() && i.lieux.is_empty());
     let aucune = Sources::avec(
@@ -1206,13 +1217,19 @@ fn les_infos_d_une_carte_vide_disent_pourquoi() {
         Some(Err(itineraire::Raison::AucunePhotoGeolocalisee)),
         None,
     );
-    let i = aucune.infos(&SourceCarte::Photos, &ReglagesCarte::default(), COTE_MM);
+    let i = aucune.infos(
+        &SourceCarte::Photos,
+        &ReglagesCarte::default(),
+        COTE_MM,
+        None,
+    );
     assert_eq!(i.raison, Some("carte_vide.photos"));
     let sans_voyage = Sources::avec(None, None, None);
     let i = sans_voyage.infos(
         &SourceCarte::Voyage { debut: 0, fin: 3 },
         &ReglagesCarte::default(),
         COTE_MM,
+        None,
     );
     assert_eq!(i.raison, Some("carte_vide"));
 }
@@ -1231,17 +1248,18 @@ fn tous_les_lieux_masques_ont_leur_raison() {
     let n = v.etapes.len();
     let voyage = SourceCarte::Voyage { debut: 0, fin: n };
     let mut r = ReglagesCarte::default();
-    for l in s.infos(&SourceCarte::Photos, &r, COTE_MM).lieux {
+    for l in s.infos(&SourceCarte::Photos, &r, COTE_MM, None).lieux {
         r.lieux.insert(
             l.id,
             ReglageLieu {
                 masque: true,
                 nom: None,
+                ..Default::default()
             },
         );
     }
     for source in [&SourceCarte::Photos, &voyage] {
-        let i = s.infos(source, &r, COTE_MM);
+        let i = s.infos(source, &r, COTE_MM, None);
         assert_eq!(i.raison, Some("carte_vide.masques"), "{source:?}");
         assert_eq!(i.lieux.len(), n);
     }
@@ -1249,7 +1267,7 @@ fn tous_les_lieux_masques_ont_leur_raison() {
         debut: n + 1,
         fin: n + 3,
     };
-    assert_eq!(s.infos(&hors, &r, COTE_MM).raison, Some("carte_vide"));
+    assert_eq!(s.infos(&hors, &r, COTE_MM, None).raison, Some("carte_vide"));
 }
 
 /// Le cadrage qu'un dessin automatique rapporte, rejoué comme cadrage manuel,
@@ -1271,6 +1289,88 @@ fn le_cadrage_rapporte_redessine_le_meme_cadre() {
                 (ax - mx).abs() < 0.05 && (ay - my).abs() < 0.05,
                 "{a:?} contre {m:?} (côté {cote})"
             );
+        }
+    }
+}
+
+// --- K1 : lieux ajoutés, clic --------------------------------------------
+
+fn un_ajout(n: usize, nom: &str, lat: f64, lon: f64) -> LieuAjoute {
+    LieuAjoute {
+        id: format!("ajout:{n}"),
+        nom: nom.into(),
+        lat,
+        lon,
+    }
+}
+
+/// Un album sans photo située, ou d'un seul lieu, porte une carte dès que
+/// l'auteur lui ajoute ce qui manque ; sans ajout, la raison est celle d'avant.
+#[test]
+fn des_lieux_ajoutes_font_une_carte() {
+    let r = ReglagesCarte {
+        ajoutes: vec![un_ajout(1, "Corte", 42.306, 9.151)],
+        ..Default::default()
+    };
+    let deux = ReglagesCarte {
+        ajoutes: vec![
+            un_ajout(1, "Corte", 42.306, 9.151),
+            un_ajout(2, "Calvi", 42.567, 8.757),
+        ],
+        ..Default::default()
+    };
+    let photo = itineraire::PhotoSituee {
+        prise: chrono::NaiveDate::from_ymd_opt(2024, 5, 1)
+            .unwrap()
+            .and_hms_opt(12, 0, 0)
+            .unwrap(),
+        lat: 41.387,
+        lon: 9.159,
+    };
+    let seul = Itineraire::depuis_photos_meme_seul(&[photo]);
+    assert_eq!(seul.as_ref().unwrap().lieux.len(), 1);
+    let rien = || Err(itineraire::Raison::AucunePhotoGeolocalisee);
+    for (photos, reglages, attendu, raison) in [
+        (rien(), &r, 1, "carte_vide.photos"),
+        (rien(), &deux, 2, "carte_vide.photos"),
+        (seul, &r, 2, "carte_vide.un_lieu"),
+    ] {
+        let s = Sources::avec(None, Some(photos), None);
+        let i = s.infos(&SourceCarte::Photos, reglages, COTE_MM, None);
+        assert_eq!(i.raison, None);
+        assert_eq!(i.lieux.len(), attendu);
+        assert!(i.lieux.last().unwrap().ajoute);
+        assert!(i.lieux.iter().all(|l| l.sur_la_carte.is_some()));
+        let vide = ReglagesCarte::default();
+        let sans = s.infos(&SourceCarte::Photos, &vide, COTE_MM, None);
+        assert_eq!(sans.raison, Some(raison));
+    }
+}
+
+/// Un clic sur l'épingle d'un lieu rend sa position, aux trois niveaux.
+#[test]
+fn un_clic_rend_la_position_du_lieu_dessous() {
+    for lieux in [
+        vec![un_ajout(1, "a", 48.85, 2.35), un_ajout(2, "b", 48.95, 2.5)],
+        vec![un_ajout(1, "a", 42.3, 9.15), un_ajout(2, "b", 41.4, 8.7)],
+        vec![
+            un_ajout(1, "a", 48.85, 2.35),
+            un_ajout(2, "b", -33.8, 151.2),
+        ],
+    ] {
+        let r = ReglagesCarte {
+            ajoutes: lieux.clone(),
+            ..Default::default()
+        };
+        let s = Sources::avec(None, None, None);
+        let i = s.infos(&SourceCarte::Photos, &r, COTE_MM, None);
+        for (l, a) in i.lieux.iter().zip(&lieux) {
+            let i = s.infos(&SourceCarte::Photos, &r, COTE_MM, l.sur_la_carte);
+            let p = i.position.unwrap();
+            // Une fraction au millième près : une fraction de la carte.
+            let tol = i.cadrage.unwrap().demi_km / 111.0 * 0.004;
+            assert!((p.lat - a.lat).abs() < tol, "{p:?} contre {a:?}");
+            assert!((p.lon - a.lon).abs() < tol * 2.0, "{p:?} contre {a:?}");
         }
     }
 }

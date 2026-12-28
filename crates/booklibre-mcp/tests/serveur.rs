@@ -3696,6 +3696,128 @@ fn la_carte_se_pose_se_lit_et_se_regle_par_ses_lieux() {
     assert!(e.contains("object"), "{e}");
 }
 
+/// K1 : des lieux à soi, leur place, leur style, leur ordre, et l'habillage.
+#[test]
+fn une_carte_recoit_des_lieux_un_ordre_et_un_habillage() {
+    let racine = temp("carte-k1");
+    let photos = temp("carte-k1-photos");
+    photos_situees(&photos);
+    let mut c = Client::lancer(&[&racine]);
+    let r = c.json(
+        "compose_album",
+        json!({"photos": chemin(&photos), "title": "Corse", "spreads": 3}),
+    );
+    let album = PathBuf::from(r["album"].as_str().unwrap());
+    let (p, k) = premiere_carte(&lire_album(&album)).expect("une carte des destinations");
+    let regler = |c: &mut Client, mut v: serde_json::Value| {
+        v["spread"] = json!(p);
+        v["object"] = json!(k);
+        c.outil("set_map", avec(&album, v))
+    };
+    let lire = |c: &mut Client| c.json("read_map", avec(&album, json!({"spread": p, "object": k})));
+
+    // Par le nom d'une ville (son début suffit, la plus proche de la carte
+    // répond), et par une position.
+    regler(
+        &mut c,
+        json!({"add_places": [{"name": "Cort"}, {"name": "La cabane", "lat": 42.0, "lon": 9.0}],
+               "title": "Notre été", "subtitle": "2013", "frame": true, "scale": true,
+               "route": {"curved": true, "dashed": "yes", "color": "#112233", "width_mm": 0.8}}),
+    )
+    .unwrap();
+    let m = lire(&mut c);
+    let lieux = m["places"].as_array().unwrap().clone();
+    assert_eq!(lieux.len(), 4, "{m}");
+    assert_eq!(lieux[2]["id"], "ajout:1", "{m}");
+    assert_eq!(lieux[2]["added"], true, "{m}");
+    assert!(
+        (lieux[2]["lat"].as_f64().unwrap() - 42.3).abs() < 0.1,
+        "{m}"
+    );
+    assert_eq!(m["settings"]["title"], "Notre été", "{m}");
+    assert_eq!(m["settings"]["route"]["dashed"], "yes", "{m}");
+
+    // L'ordre, puis un lieu déplacé et habillé.
+    let id = lieux[0]["id"].clone();
+    regler(
+        &mut c,
+        json!({"order": ["ajout:2"], "places": [{"id": id, "position": {"lat": 42.1, "lon": 8.8},
+               "shape": "disque", "color": "#445566", "size_mm": 8, "note": "Le port",
+               "label_side": "left"}]}),
+    )
+    .unwrap();
+    let m = lire(&mut c);
+    let l = m["places"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["id"] == id)
+        .unwrap()
+        .clone();
+    assert_eq!(l["moved"], true, "{m}");
+    assert_eq!(l["note"], "Le port", "{m}");
+    assert_eq!(l["label_side"], "left", "{m}");
+
+    // Tout rendre, retirer les ajouts : la carte n'a plus un réglage.
+    regler(
+        &mut c,
+        json!({"remove_places": ["ajout:1", "ajout:2"], "order": [], "title": "", "subtitle": "",
+               "frame": false, "scale": false,
+               "route": {"curved": false, "dashed": "auto", "color": "pins", "width_mm": 0},
+               "places": [{"id": id, "reset_position": true, "shape": "map", "color": "map",
+                           "size_mm": 0, "note": "", "label_side": "auto"}]}),
+    )
+    .unwrap();
+    let a = lire_album(&album);
+    let booklibre_core::model::Contenu::Carte { reglages, .. } =
+        &a.spreads[p - 1].objets[k - 1].contenu
+    else {
+        panic!()
+    };
+    assert!(reglages.est_defaut(), "{reglages:?}");
+
+    // Les refus nomment leur argument.
+    for (v, mot) in [
+        (
+            json!({"add_places": [{"name": "Zzyzxville"}]}),
+            "add_places",
+        ),
+        (
+            json!({"add_places": [{"name": "x", "lat": 4}]}),
+            "add_places",
+        ),
+        (json!({"remove_places": [id]}), "remove_places"),
+        (json!({"order": ["nulle-part"]}), "order"),
+        (json!({"route": {"width_mm": 50}}), "route.width_mm"),
+        (
+            json!({"places": [{"id": id, "label_side": "haut"}]}),
+            "label_side",
+        ),
+    ] {
+        let e = regler(&mut c, v).unwrap_err();
+        assert!(e.contains(mot), "{mot} : {e}");
+    }
+}
+
+/// K1 : sans photo située, des lieux à soi font une carte.
+#[test]
+fn une_carte_de_lieux_ajoutes_seulement_se_pose() {
+    let (_racine, album) = racine_avec_album("carte-ajouts");
+    let mut c = Client::lancer(&[&_racine]);
+    let p = planche_a_photos(&lire_album(&album));
+    let r = c.json(
+        "add_map",
+        avec(
+            &album,
+            json!({"spread": p, "add_places": [{"name": "Lyon"}, {"name": "Marseille"}]}),
+        ),
+    );
+    let k = r["object"].as_u64().unwrap();
+    let m = c.json("read_map", avec(&album, json!({"spread": p, "object": k})));
+    assert!(m["empty_reason"].is_null(), "{m}");
+    assert_eq!(m["places"].as_array().unwrap().len(), 2, "{m}");
+}
+
 #[test]
 fn une_carte_sans_photo_situee_se_refuse_et_dit_pourquoi() {
     let (_racine, album) = racine_avec_album("carte-vide");

@@ -41,6 +41,7 @@ pub mod actif;
 pub mod compilation;
 pub mod epingles;
 pub mod geometrie;
+mod habillage;
 pub mod itineraire;
 pub mod palette;
 pub mod projection;
@@ -56,7 +57,9 @@ use geometrie::{decouper_fuseau, douglas_peucker, envelopper, Rect, P};
 pub use itineraire::Itineraire;
 pub use palette::{Encres, Palette};
 use projection::Projection;
-pub use reglages::{Cadrage, Page, ReglageLieu, ReglagesCarte};
+pub use reglages::{
+    Cadrage, Cote, LieuAjoute, Page, Position, ReglageLieu, ReglageTrajet, ReglagesCarte,
+};
 use serde::Serialize;
 use std::ops::Range;
 use std::sync::OnceLock;
@@ -112,17 +115,33 @@ pub fn itineraire_des_photos<'a>(
     Itineraire::depuis_photos(&photos)
 }
 
-/// [`itineraire_des_photos`] sur le disque : l'EXIF (ou le `.json` de Takeout)
-/// de chaque photo placée, sous la racine de l'album.
+/// Les photos placées, lues sur le disque : l'EXIF (ou le `.json` de Takeout)
+/// de chacune, sous la racine de l'album. Un lieu unique y est aussi : des lieux
+/// ajoutés peuvent en faire une carte (K1), et [`Sources::dessin`] en juge.
+fn photos_de_l_album(album: &crate::model::Album) -> Result<Itineraire, itineraire::Raison> {
+    let racine = crate::confinement::Racine::new(std::path::Path::new(&album.root));
+    let photos: Vec<itineraire::PhotoSituee> = sources_placees(album)
+        .into_iter()
+        .filter_map(|src| {
+            let p = racine.chemin(src).ok()?;
+            p.is_file()
+                .then(|| itineraire::PhotoSituee::de(&crate::meta::read(&p)))
+                .flatten()
+        })
+        .collect();
+    Itineraire::depuis_photos_meme_seul(&photos)
+}
+
+/// [`itineraire_des_photos`] sur le disque.
 pub fn itineraire_de_l_album(
     album: &crate::model::Album,
 ) -> Result<Itineraire, itineraire::Raison> {
-    let racine = crate::confinement::Racine::new(std::path::Path::new(&album.root));
-    itineraire_des_photos(sources_placees(album), |src| {
-        let p = racine.chemin(src).ok()?;
-        p.is_file()
-            .then(|| itineraire::PhotoSituee::de(&crate::meta::read(&p)))
-            .flatten()
+    photos_de_l_album(album).and_then(|it| {
+        if it.lieux.len() < 2 {
+            Err(itineraire::Raison::UnSeulLieu)
+        } else {
+            Ok(it)
+        }
     })
 }
 
@@ -155,7 +174,7 @@ impl Sources {
         let des_photos = cartes_de(album).any(|(s, _, _)| *s == SourceCarte::Photos);
         Sources {
             voyage: voyage_de(album).map(|v| Itineraire::depuis_voyage(&v)),
-            photos: des_photos.then(|| itineraire_de_l_album(album)),
+            photos: des_photos.then(|| photos_de_l_album(album)),
             accent: accent_de(album),
         }
     }
@@ -180,24 +199,39 @@ impl Sources {
         reglages: &ReglagesCarte,
         largeur_mm: f64,
     ) -> Result<Dessin, Vide> {
+        let vide_de_photos;
         let (it, plage) = match source {
             SourceCarte::Voyage { debut, fin } => {
                 (self.voyage.as_ref().ok_or(Vide::SansVoyage)?, *debut..*fin)
             }
             SourceCarte::Photos => {
+                let raison = match self.photos.as_ref() {
+                    Some(Ok(it)) if it.lieux.len() >= 2 => None,
+                    Some(Ok(_)) => Some(itineraire::Raison::UnSeulLieu),
+                    Some(Err(r)) => Some(*r),
+                    None => Some(itineraire::Raison::AucunePhotoGeolocalisee),
+                };
                 let it = match self.photos.as_ref() {
                     Some(Ok(it)) => it,
-                    Some(Err(r)) => return Err(Vide::Photos(*r)),
-                    None => return Err(Vide::Photos(itineraire::Raison::AucunePhotoGeolocalisee)),
+                    _ => {
+                        vide_de_photos = Itineraire::vide_de_photos();
+                        &vide_de_photos
+                    }
                 };
+                // Trop peu de lieux dans les photos : ceux que l'auteur a
+                // ajoutés font la carte (K1).
+                if let Some(r) = raison {
+                    if reglages.lieux_ajoutes(it).next().is_none() {
+                        return Err(Vide::Photos(r));
+                    }
+                }
                 (it, 0..it.lieux.len())
             }
         };
-        if let Some(lieux) = it.lieux.get(plage.start..plage.end.min(it.lieux.len())) {
-            let masque = |id: &str| reglages.lieux.get(id).is_some_and(|r| r.masque);
-            if !lieux.is_empty() && lieux.iter().all(|l| masque(&l.id)) {
-                return Err(Vide::ToutMasque);
-            }
+        let lieux = reglages.lieux_de(it, &plage);
+        let masque = |id: &str| reglages.lieux.get(id).is_some_and(|r| r.masque);
+        if !lieux.is_empty() && lieux.iter().all(|l| masque(&l.id)) {
+            return Err(Vide::ToutMasque);
         }
         dessin_d_une_carte(it, plage, reglages, largeur_mm, self.accent).map_err(Vide::Dessin)
     }
@@ -215,6 +249,16 @@ pub struct LieuDeCarte {
     pub renomme: Option<String>,
     pub photos: usize,
     pub masque: bool,
+    /// Ajouté par l'auteur (K1) : il se supprime, un lieu des photos se masque.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ajoute: bool,
+    /// Où il est, déplacement compris, en degrés.
+    pub lat: f64,
+    pub lon: f64,
+    /// Où il tombe sur le dessin, en fractions de sa largeur et de sa hauteur ;
+    /// absent s'il est masqué ou hors du cadrage.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sur_la_carte: Option<[f64; 2]>,
 }
 
 /// Le nuancier d'une palette, pour sa vignette dans le panneau : la mer (la
@@ -244,18 +288,23 @@ pub struct InfosCarte {
     pub cadrage: Option<Cadrage>,
     /// Le relier que l'itinéraire choisit quand le réglage est absent.
     pub relie_par_defaut: bool,
+    /// Dans l'ordre de la carte.
     pub lieux: Vec<LieuDeCarte>,
+    /// La position géographique du point demandé ([`DemandeInfos::point`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<Position>,
     pub nuanciers: Vec<Nuancier>,
 }
 
 impl Sources {
     /// [`InfosCarte`] d'une carte de l'album : sa source, ses réglages, la
-    /// largeur de sa boîte.
+    /// largeur de sa boîte, et le point du dessin dont on veut la position.
     pub fn infos(
         &self,
         source: &SourceCarte,
         reglages: &ReglagesCarte,
         largeur_mm: f64,
+        point: Option<[f64; 2]>,
     ) -> InfosCarte {
         let nuanciers = Palette::TOUTES
             .iter()
@@ -269,35 +318,58 @@ impl Sources {
                 }
             })
             .collect();
+        let vide_de_photos = Itineraire::vide_de_photos();
         let itineraire = match source {
             SourceCarte::Voyage { debut, fin } => self.voyage.as_ref().map(|it| {
                 let fin = (*fin).min(it.lieux.len());
                 (it, (*debut).min(fin)..fin)
             }),
-            SourceCarte::Photos => match self.photos.as_ref() {
-                Some(Ok(it)) => Some((it, 0..it.lieux.len())),
-                _ => None,
-            },
+            SourceCarte::Photos => {
+                let it = match self.photos.as_ref() {
+                    Some(Ok(it)) => it,
+                    _ => &vide_de_photos,
+                };
+                Some((it, 0..it.lieux.len()))
+            }
         };
         let relie_par_defaut = itineraire.as_ref().is_some_and(|(it, _)| it.relie);
+        let dessin = self.dessin(source, reglages, largeur_mm);
         let lieux = itineraire
             .map(|(it, plage)| {
-                it.lieux[plage]
+                // Le rang d'un repère compte les lieux que la carte montre.
+                let mut rang = reglages.appliquer(it, plage.clone()).1.start;
+                let mut sur_la_carte = |masque: bool| {
+                    if masque {
+                        return None;
+                    }
+                    rang += 1;
+                    let d = dessin.as_ref().ok()?;
+                    let p = d.reperes.iter().find(|p| p.etape == rang - 1)?;
+                    Some([r3(p.x / d.viewbox[2]), r3(p.y / d.viewbox[3])])
+                };
+                reglages
+                    .lieux_de(it, &plage)
                     .iter()
                     .map(|l| {
                         let r = reglages.lieux.get(&l.id);
+                        let masque = r.is_some_and(|r| r.masque);
                         LieuDeCarte {
                             id: l.id.clone(),
                             nom: l.nom.clone(),
                             renomme: r.and_then(|r| r.nom.clone()),
                             photos: l.photos,
-                            masque: r.is_some_and(|r| r.masque),
+                            masque,
+                            ajoute: l.id.starts_with(reglages::PREFIXE_AJOUT),
+                            lat: l.lat,
+                            lon: l.lon,
+                            sur_la_carte: sur_la_carte(masque),
                         }
                     })
                     .collect()
             })
             .unwrap_or_default();
-        let (raison, rapport, cadrage) = match self.dessin(source, reglages, largeur_mm) {
+        let position = point.and_then(|[u, v]| Some(dessin.as_ref().ok()?.position(u, v)));
+        let (raison, rapport, cadrage) = match dessin {
             Ok(d) => (None, Some(d.rapport()), d.cadrage),
             Err(Vide::Photos(itineraire::Raison::AucunePhotoGeolocalisee)) => {
                 (Some("carte_vide.photos"), None, None)
@@ -314,6 +386,7 @@ impl Sources {
             cadrage,
             relie_par_defaut,
             lieux,
+            position,
             nuanciers,
         }
     }
@@ -328,22 +401,32 @@ pub struct DemandeInfos {
     #[serde(default)]
     pub reglages: ReglagesCarte,
     pub largeur_mm: f64,
+    /// Un point du dessin, en fractions de sa largeur et de sa hauteur : la
+    /// réponse en donne la position (un clic, un lieu lâché ; K1).
+    #[serde(default)]
+    pub point: Option<[f64; 2]>,
+}
+
+impl DemandeInfos {
+    pub fn de(source: &SourceCarte, reglages: &ReglagesCarte, largeur_mm: f64) -> Self {
+        DemandeInfos {
+            source: source.clone(),
+            reglages: reglages.clone(),
+            largeur_mm,
+            point: None,
+        }
+    }
 }
 
 /// [`InfosCarte`] d'une carte, posée ou à poser, sur cet album (C-s4). La
 /// source des photos se lit même quand l'album ne porte encore aucune carte
 /// des photos : c'est ce que le bouton « Ajouter une carte » demande.
-pub fn infos_de_l_album(
-    album: &crate::model::Album,
-    source: &SourceCarte,
-    reglages: &ReglagesCarte,
-    largeur_mm: f64,
-) -> InfosCarte {
+pub fn infos_de_l_album(album: &crate::model::Album, d: &DemandeInfos) -> InfosCarte {
     let mut sources = Sources::de(album);
-    if *source == SourceCarte::Photos && sources.photos.is_none() {
-        sources.photos = Some(itineraire_de_l_album(album));
+    if d.source == SourceCarte::Photos && sources.photos.is_none() {
+        sources.photos = Some(photos_de_l_album(album));
     }
-    sources.infos(source, reglages, largeur_mm)
+    sources.infos(&d.source, &d.reglages, d.largeur_mm, d.point)
 }
 
 /// Une carte de l'album dessinée pour l'écran : ce qui l'identifie (sa source
@@ -437,6 +520,8 @@ pub const COTE_MM: f64 = 180.0;
 pub const SOMMETS_MAX: usize = 500;
 /// La tolérance du tracé, en mm à l'échelle d'impression (plan D9).
 pub const TOLERANCE_TRACE_MM: f64 = 0.2;
+/// Celle d'un trajet courbe : à 0,2 mm, ses arcs se liraient en ligne brisée.
+const TOLERANCE_ARC_MM: f64 = 0.02;
 
 const MARGE: f64 = 0.10;
 const RAPPORT_MAX: f64 = 2.1;
@@ -473,10 +558,14 @@ pub enum Role {
     /// [`dessiner`], posé par [`Dessin::avec_epingles`].
     Epingles,
     /// La mer d'une palette qui en pose une (Nuit, Sépia, C-s3a) : un
-    /// rectangle sous tout le reste, posé par [`Dessin::peindre`]. Dernier de
-    /// l'énumération : le code des autres rôles, que l'empreinte lit, ne bouge
-    /// pas.
+    /// rectangle sous tout le reste, posé par [`Dessin::peindre`]. Un rôle
+    /// nouveau s'ajoute à la fin de l'énumération : le code des autres, que
+    /// l'empreinte lit, ne bouge pas.
     Fond,
+    /// Les filets du cadre et la barre de l'échelle (K1), posés par
+    /// `habillage.rs`.
+    Cadre,
+    Echelle,
 }
 
 /// Comment un calque se pose. Les mesures sont en mm **à la taille du dessin**
@@ -517,7 +606,11 @@ impl Role {
                 epaisseur_mm: 0.40,
                 pointille: Some([1.2, 0.9]),
             },
-            Role::Reperes | Role::Epingles | Role::Fond => Style::Remplir,
+            Role::Reperes | Role::Epingles | Role::Fond | Role::Echelle => Style::Remplir,
+            Role::Cadre => Style::Tracer {
+                epaisseur_mm: 0.70,
+                pointille: None,
+            },
         }
     }
 
@@ -547,6 +640,9 @@ pub struct Calque {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contour_mm: Option<f64>,
     pub chemins: Vec<Chemin>,
+    /// L'auteur a choisi cette encre (K1) : la palette n'y touche pas.
+    #[serde(skip)]
+    pub encre_choisie: bool,
 }
 
 impl Calque {
@@ -557,7 +653,15 @@ impl Calque {
             encre: Encres::papier().encre(role).to_string(),
             contour_mm: role.contour_mm(),
             chemins,
+            encre_choisie: false,
         }
+    }
+
+    /// Ce calque dans l'encre que l'auteur a choisie.
+    fn choisie(mut self, encre: String) -> Self {
+        self.encre = encre;
+        self.encre_choisie = true;
+        self
     }
 }
 
@@ -594,6 +698,10 @@ pub struct Dessin {
     /// un cadrage à la souris. Hors de l'empreinte.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cadrage: Option<Cadrage>,
+    /// Le plan de la projection sous le dessin : l'abscisse de son bord gauche,
+    /// l'ordonnée de son bord haut, les mm de dessin par rayon terrestre (K1).
+    #[serde(skip)]
+    pub plan: [f64; 3],
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -693,10 +801,10 @@ impl Dessin {
     /// **sous tout le reste**, un calque [`Role::Fond`] qui couvre la vue.
     /// Papier ne change rien : ni encre, ni calque, ni octet.
     pub fn peindre(mut self, encres: &Encres) -> Dessin {
-        for c in &mut self.calques {
+        for c in self.calques.iter_mut().filter(|c| !c.encre_choisie) {
             c.encre = encres.encre(c.role).to_string();
         }
-        for t in &mut self.textes {
+        for t in self.textes.iter_mut().filter(|t| !t.encre_choisie) {
             t.encre = encres.texte(t.role).to_string();
         }
         if encres.fond.is_some() && self.calque(Role::Fond).is_none() {
@@ -721,6 +829,37 @@ impl Dessin {
     /// Le rapport largeur/hauteur du dessin, que la boîte d'une carte garde.
     pub fn rapport(&self) -> f64 {
         self.viewbox[2] / self.viewbox[3]
+    }
+
+    /// La position géographique d'un point du dessin, en fractions de sa
+    /// largeur et de sa hauteur (0..1, y vers le bas) : un clic (K1).
+    pub fn position(&self, u: f64, v: f64) -> Position {
+        let [x0, y1, e] = self.plan;
+        let borne = |t: f64| {
+            if t.is_finite() {
+                t.clamp(0.0, 1.0)
+            } else {
+                0.5
+            }
+        };
+        let (x, y) = (borne(u) * self.viewbox[2], borne(v) * self.viewbox[3]);
+        let (lon, lat) = self.projection.inverse_partout(x0 + x / e, y1 - y / e);
+        let r5 = |v: f64| (v * 1e5).round() / 1e5;
+        Position {
+            lat: r5(lat.clamp(-90.0, 90.0)),
+            lon: r5(envelopper(lon + self.projection.lon0())),
+        }
+    }
+
+    /// Les kilomètres d'un millimètre de dessin, au centre de la carte.
+    fn km_par_mm(&self) -> f64 {
+        let etirement = match self.projection {
+            Projection::Mercator { .. } => {
+                1.0 / self.position(0.5, 0.5).lat.to_radians().cos().max(1e-6)
+            }
+            _ => 1.0,
+        };
+        geometrie::RAYON_KM / self.plan[2] / etirement
     }
 
     /// Tous les points de tous les chemins, et les repères.
@@ -1153,11 +1292,16 @@ pub fn dessiner_cadre(
     let mut plan_pieces: Vec<(Role, Vec<P>)> = Vec::new();
     for p in &pieces {
         let contour: Vec<P> = p.points.iter().map(|&(lat, lon)| (lon, lat)).collect();
-        for m in decouper_fuseau(&contour, lon0, false) {
-            let pts = m
+        let morceaux = decouper_fuseau(&contour, lon0, false);
+        let arrondie = voyage.courbe && p.corde && morceaux.len() == 1;
+        for m in morceaux {
+            let mut pts: Vec<P> = m
                 .iter()
                 .map(|&(lon, lat)| proj.projeter(lon, lat))
                 .collect();
+            if arrondie {
+                pts = geometrie::cambrer(pts[0], pts[pts.len() - 1]);
+            }
             plan_pieces.push((if p.vol { Role::Vol } else { Role::Trace }, pts));
         }
     }
@@ -1234,7 +1378,11 @@ pub fn dessiner_cadre(
             _ => en_mm.push((*role, pts)),
         }
     }
-    let mut tolerance = TOLERANCE_TRACE_MM;
+    let mut tolerance = if voyage.courbe {
+        TOLERANCE_ARC_MM
+    } else {
+        TOLERANCE_TRACE_MM
+    };
     let simplifie = loop {
         let s: Vec<(Role, Vec<P>)> = en_mm
             .iter()
@@ -1290,6 +1438,7 @@ pub fn dessiner_cadre(
             Some(c) => *c,
             None => cadrage_de(&proj, &cadre, lon0),
         }),
+        plan: [cadre.x0, cadre.y1, cadre.echelle],
     })
 }
 

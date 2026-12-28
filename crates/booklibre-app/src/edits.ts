@@ -28,7 +28,7 @@ import {
   titreDuLivre,
 } from "./album";
 import { avecCadreDePhoto, borner, casesDe, lieuxDe, pleines, type Cadre } from "./cadre";
-import { ReglagesCarte } from "./carte";
+import { type Position, PREFIXE_AJOUT, type ReglageLieu, type ReglagesCarte, vueSerde } from "./carte";
 import { couleurValide } from "./couleur";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
 import { ObjetColle } from "./pressePapier";
@@ -902,46 +902,59 @@ export function addCarte(album: Album, at: number, page: Rect, rapport: number):
   return withSpread(album, at, touched({ ...spread, objets: [...(spread.objets ?? []), objet] }));
 }
 
-/** Ce que serde écrit d'un réglage : sans ses défauts. Un lieu garde la forme
- *  qu'il a (un lieu sans réglage reste une entrée vide). */
-function vueSerde(r: ReglagesCarte | undefined): ReglagesCarte {
-  const v = r ?? {};
-  const o: ReglagesCarte = {};
-  if (v.palette != null && v.palette !== "papier") o.palette = v.palette;
-  if (v.forme != null && v.forme !== "goutte") o.forme = v.forme;
-  if (v.taille_mm != null && v.taille_mm !== 6) o.taille_mm = v.taille_mm;
-  if (v.couleur_epingle != null) o.couleur_epingle = v.couleur_epingle;
-  if (v.noms === false) o.noms = false;
-  if (v.relier != null) o.relier = v.relier;
-  if (v.cadrage != null) o.cadrage = { lat: v.cadrage.lat, lon: v.cadrage.lon, demi_km: v.cadrage.demi_km };
-  const lieux = Object.keys(v.lieux ?? {}).sort();
-  if (lieux.length) {
-    o.lieux = {};
-    for (const id of lieux) {
-      const l = v.lieux![id];
-      o.lieux[id] = {
-        ...(l.masque ? { masque: true } : {}),
-        ...(l.nom != null ? { nom: l.nom } : {}),
-      };
-    }
-  }
-  return o;
-}
-
 /** Les réglages qu'un geste écrit (C-s4) : sans leurs défauts, sans lieu qui
- *  n'a aucun réglage, sans nom fait de blancs. Miroir de
+ *  n'a aucun réglage, sans texte fait de blancs ; un lieu ajouté est unique, et
+ *  ce qui le nommait (réglages, ordre) part avec lui. Miroir de
  *  `carte::ReglagesCarte::normalise`. */
 export function normaliserReglages(r: ReglagesCarte | undefined): ReglagesCarte {
   const o = vueSerde(r);
+  const blanc = (s: string | undefined) => s != null && s.trim() === "";
+  if (blanc(o.titre)) delete o.titre;
+  if (blanc(o.sous_titre)) delete o.sous_titre;
+  const vus = new Set<string>();
+  o.ajoutes = o.ajoutes?.filter((a) => a.id.startsWith(PREFIXE_AJOUT) && !vus.has(a.id) && vus.add(a.id));
+  if (!o.ajoutes?.length) delete o.ajoutes;
+  const existe = (id: string) => !id.startsWith(PREFIXE_AJOUT) || vus.has(id);
+  o.ordre = [...new Set(o.ordre)].filter(existe);
+  if (!o.ordre.length) delete o.ordre;
   if (o.lieux) {
     for (const id of Object.keys(o.lieux)) {
       const l = o.lieux[id];
-      if (l.nom != null && l.nom.trim() === "") delete l.nom;
-      if (!l.masque && l.nom == null) delete o.lieux[id];
+      if (blanc(l.nom)) delete l.nom;
+      if (blanc(l.note)) delete l.note;
+      if (!existe(id) || !Object.keys(l).length) delete o.lieux[id];
     }
     if (!Object.keys(o.lieux).length) delete o.lieux;
   }
   return o;
+}
+
+/** Un lieu de plus (K1), sous le premier numéro libre au-delà des siens. Miroir
+ *  de `carte::ReglagesCarte::ajouter`. */
+export function ajouterLieu(
+  r: ReglagesCarte,
+  nom: string,
+  p: Position,
+): { id: string; reglages: Partial<ReglagesCarte> } {
+  const numeros = (r.ajoutes ?? []).map((a) => /^ajout:(\d+)$/.exec(a.id)).map((m) => (m ? Number(m[1]) : 0));
+  const id = `${PREFIXE_AJOUT}${Math.max(0, ...numeros) + 1}`;
+  return { id, reglages: { ajoutes: [...(r.ajoutes ?? []), { id, nom: nom.trim(), lat: p.lat, lon: p.lon }] } };
+}
+
+/** Ce qu'un geste change d'un lieu ; une clé à `undefined` rend celle de la carte. */
+export function reglerLieu(r: ReglagesCarte, id: string, l: ReglageLieu): Partial<ReglagesCarte> {
+  return { lieux: { ...r.lieux, [id]: { ...r.lieux?.[id], ...l } } };
+}
+
+/** L'ordre où `id` a passé son voisin, avant (`pas` = -1) ou après (1) ; le même
+ *  en butée. */
+export function ordreDeplace(ids: string[], id: string, pas: -1 | 1): string[] {
+  const i = ids.indexOf(id);
+  const j = i + pas;
+  if (i < 0 || j < 0 || j >= ids.length) return ids;
+  const suite = [...ids];
+  [suite[i], suite[j]] = [suite[j], suite[i]];
+  return suite;
 }
 
 const memeJson = (a: unknown, b: unknown): boolean => {

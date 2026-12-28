@@ -511,6 +511,43 @@ pub struct AddMap {
     pub page: Option<String>,
     /// Printer profile (see add_text_block).
     pub printer: Option<String>,
+    /// Places of your own (see set_map): they make a map even when the photos
+    /// give fewer than two places.
+    pub add_places: Option<Vec<NewMapPlace>>,
+}
+
+/// A place the photos do not give.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewMapPlace {
+    /// The name printed for it. Without `lat` and `lon`, the town looked up in
+    /// the embedded GeoNames list: exact name first, then near the places already
+    /// on the map, then the most populated.
+    pub name: String,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+}
+
+/// A position in degrees.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MapPosition {
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// The line that links the places. Absent fields keep their value.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MapRoute {
+    /// Arcs (true) or straight lines (false) between places.
+    pub curved: Option<bool>,
+    /// "yes", "no" or "auto" (solid on the ground, dashed in flight).
+    pub dashed: Option<String>,
+    /// #rrggbb, or "pins" for the pins' colour.
+    pub color: Option<String>,
+    /// Width in mm, 0.1 to 3; 0 gives back the drawing's own.
+    pub width_mm: Option<f64>,
 }
 
 /// One place of a map, by its stable id (read_map lists them).
@@ -523,6 +560,20 @@ pub struct MapPlace {
     pub hidden: Option<bool>,
     /// The name printed for it; "" gives back the GeoNames name.
     pub name: Option<String>,
+    /// Move the place (a map of photos only).
+    pub position: Option<MapPosition>,
+    /// true gives back the position of its photos.
+    pub reset_position: Option<bool>,
+    /// Its own pin shape (see pin_shape), or "map" for the map's.
+    pub shape: Option<String>,
+    /// Its own colour, #rrggbb, or "map".
+    pub color: Option<String>,
+    /// Its own size in mm, 2 to 20; 0 gives back the map's.
+    pub size_mm: Option<f64>,
+    /// A note printed under the name; "" removes it.
+    pub note: Option<String>,
+    /// Side of the label: right, left, above, below or auto.
+    pub label_side: Option<String>,
 }
 
 /// The framing of a map: its centre and half its larger side, in km.
@@ -545,7 +596,7 @@ pub struct SetMap {
     pub object: usize,
     /// papier, encre_noire, sepia, nuit or theme.
     pub palette: Option<String>,
-    /// Pin shape: goutte, disque or disque_numerote.
+    /// Pin shape: goutte, goutte_numerotee, disque or disque_numerote.
     pub pin_shape: Option<String>,
     /// Pin size in mm, 2 to 20.
     pub pin_size_mm: Option<f64>,
@@ -560,8 +611,26 @@ pub struct SetMap {
     pub framing: Option<MapFraming>,
     /// true goes back to the automatic framing.
     pub auto_framing: Option<bool>,
-    /// Places to hide, show or rename.
+    /// Places to hide, show, rename, move or style.
     pub places: Option<Vec<MapPlace>>,
+    /// Places the photos do not give (a map of photos only).
+    pub add_places: Option<Vec<NewMapPlace>>,
+    /// Ids of added places to remove; a place of the photos is hidden instead.
+    pub remove_places: Option<Vec<String>>,
+    /// The ids in the order that numbers and links the places (a map of photos
+    /// only); a place left out follows the one before it. [] gives back the
+    /// order of the photos.
+    pub order: Option<Vec<String>>,
+    /// A title in a corner of the map; "" removes it.
+    pub title: Option<String>,
+    /// A line under the title; "" removes it.
+    pub subtitle: Option<String>,
+    /// A frame of two rules.
+    pub frame: Option<bool>,
+    /// A graphic scale (never drawn on a world map).
+    pub scale: Option<bool>,
+    /// The line that links the places.
+    pub route: Option<MapRoute>,
 }
 
 /// What a map shows: its places with their stable ids, its framing, its
@@ -2308,19 +2377,124 @@ fn ajouter_carte(album: &mut Album, a: &AddMap) -> Result<Value, Erreur> {
     let i = planche_d(album, "spread", a.spread)?;
     let ps = pages_simples(a.printer.as_deref())?;
     let droite = page_visee(a.page.as_deref())?;
-    let infos = booklibre_core::carte::infos_de_l_album(
+    let source = booklibre_core::model::SourceCarte::Photos;
+    let mut r = booklibre_core::carte::ReglagesCarte::default();
+    ajouter_lieux(
         album,
-        &booklibre_core::model::SourceCarte::Photos,
-        &Default::default(),
-        booklibre_core::carte::COTE_MM,
-    );
+        &source,
+        &mut r,
+        a.add_places.as_deref().unwrap_or_default(),
+    )?;
+    let infos = infos_carte(album, &source, &r, booklibre_core::carte::COTE_MM);
     let Some(rapport) = infos.rapport else {
         return Err(carte_vide(infos.raison.unwrap_or("carte_vide")));
     };
     *album = edition::poser_carte(album, i, ps, droite, rapport)?;
     let k = album.spreads[i].objets.len() - 1;
+    *album = edition::set_carte(album, i, k, &r, None)?;
     Ok(rapport_objet(album, i, k))
 }
+
+fn infos_carte(
+    album: &Album,
+    source: &booklibre_core::model::SourceCarte,
+    r: &booklibre_core::carte::ReglagesCarte,
+    largeur_mm: f64,
+) -> booklibre_core::carte::InfosCarte {
+    use booklibre_core::carte::{infos_de_l_album, DemandeInfos};
+    infos_de_l_album(album, &DemandeInfos::de(source, r, largeur_mm))
+}
+
+/// Une position donnée par le client, dans ses bornes.
+fn position_d(lat: f64, lon: f64) -> Result<booklibre_core::carte::Position, Erreur> {
+    borne("lat", lat, -90.0, 90.0, "°", "between -90 and 90")?;
+    borne("lon", lon, -180.0, 180.0, "°", "between -180 and 180")?;
+    Ok(booklibre_core::carte::Position { lat, lon })
+}
+
+/// Autour de quoi chercher une ville : les lieux que la carte montre, sinon le
+/// centre de son cadrage. Miroir de `CartePanneau.tsx::presDe`.
+fn pres_de(infos: &booklibre_core::carte::InfosCarte) -> Vec<(f64, f64)> {
+    let mut pres: Vec<(f64, f64)> = infos
+        .lieux
+        .iter()
+        .filter(|l| !l.masque)
+        .map(|l| (l.lat, l.lon))
+        .collect();
+    if pres.is_empty() {
+        pres.extend(infos.cadrage.map(|c| (c.lat, c.lon)));
+    }
+    pres
+}
+
+/// Ajoute des lieux aux réglages d'une carte (K1) : à leur position, ou à celle
+/// de la ville de ce nom, la plus proche des lieux que la carte montre déjà.
+fn ajouter_lieux(
+    album: &Album,
+    source: &booklibre_core::model::SourceCarte,
+    r: &mut booklibre_core::carte::ReglagesCarte,
+    lieux: &[NewMapPlace],
+) -> Result<(), Erreur> {
+    if lieux.is_empty() {
+        return Ok(());
+    }
+    let mut pres = pres_de(&infos_carte(
+        album,
+        source,
+        r,
+        booklibre_core::carte::COTE_MM,
+    ));
+    for l in lieux {
+        let p = match (l.lat, l.lon) {
+            (Some(lat), Some(lon)) => position_d(lat, lon)?,
+            (None, None) => booklibre_core::places::chercher_carte(&l.name, &pres, 1)
+                .first()
+                .map(|c| booklibre_core::carte::Position {
+                    lat: c.lat,
+                    lon: c.lon,
+                })
+                .ok_or_else(|| {
+                    Erreur::argument(
+                        "add_places",
+                        format!("no town named {:?} is known: give lat and lon.", l.name),
+                    )
+                })?,
+            _ => {
+                return Err(Erreur::argument(
+                    "add_places",
+                    "lat and lon go together: give both, or neither to look the name up."
+                        .to_string(),
+                ))
+            }
+        };
+        r.ajouter(&l.name, p);
+        pres.push((p.lat, p.lon));
+    }
+    Ok(())
+}
+
+/// `yes`, `no` ou `auto`.
+fn oui_non_auto(champ: &str, v: &str) -> Result<Option<bool>, Erreur> {
+    match v {
+        "yes" => Ok(Some(true)),
+        "no" => Ok(Some(false)),
+        "auto" => Ok(None),
+        autre => Err(Erreur::argument(
+            champ,
+            format!("{autre:?} is not known: yes, no or auto."),
+        )),
+    }
+}
+
+const COTES: [(&str, booklibre_core::carte::Cote); 4] = {
+    use booklibre_core::carte::Cote::*;
+    [
+        ("right", Droite),
+        ("left", Gauche),
+        ("above", Dessus),
+        ("below", Dessous),
+    ]
+};
 
 /// La source, les réglages et la largeur de la carte `k` de la planche `i`.
 fn carte_d(
@@ -2355,7 +2529,12 @@ fn en_enum<T: serde::de::DeserializeOwned>(
         .map_err(|_| Erreur::argument(champ, format!("{v:?} is not known: {connus}.")))
 }
 
+const FORMES: &str = "goutte, goutte_numerotee, disque, disque_numerote";
+
 fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
+    use booklibre_core::carte::reglages::{
+        EPAISSEUR_MAX_MM, EPAISSEUR_MIN_MM, PREFIXE_AJOUT, TAILLE_MAX_MM, TAILLE_MIN_MM,
+    };
     use booklibre_core::carte::{Cadrage, ReglageLieu};
     let i = planche_d(album, "spread", a.spread)?;
     let k = objet_d(album, i, a.object)?;
@@ -2364,10 +2543,9 @@ fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
         r.palette = en_enum("palette", p, "papier, encre_noire, sepia, nuit, theme")?;
     }
     if let Some(f) = &a.pin_shape {
-        r.forme = en_enum("pin_shape", f, "goutte, disque, disque_numerote")?;
+        r.forme = en_enum("pin_shape", f, FORMES)?;
     }
     if let Some(t) = a.pin_size_mm {
-        use booklibre_core::carte::reglages::{TAILLE_MAX_MM, TAILLE_MIN_MM};
         borne(
             "pin_size_mm",
             t,
@@ -2385,17 +2563,7 @@ fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
         r.noms = n;
     }
     if let Some(l) = &a.link {
-        r.relier = match l.as_str() {
-            "yes" => Some(true),
-            "no" => Some(false),
-            "auto" => None,
-            autre => {
-                return Err(Erreur::argument(
-                    "link",
-                    format!("{autre:?} is not known: yes, no or auto."),
-                ))
-            }
-        };
+        r.relier = oui_non_auto("link", l)?;
     }
     if a.auto_framing == Some(true) {
         r.cadrage = None;
@@ -2410,15 +2578,98 @@ fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
             demi_km: c.half_km,
         });
     }
-    if let Some(lieux) = &a.places {
-        let connus = booklibre_core::carte::infos_de_l_album(album, &source, &r, largeur).lieux;
-        for l in lieux {
-            if !connus.iter().any(|c| c.id == l.id) {
+    if let Some(t) = &a.title {
+        r.titre = Some(t.clone());
+    }
+    if let Some(t) = &a.subtitle {
+        r.sous_titre = Some(t.clone());
+    }
+    if let Some(c) = a.frame {
+        r.cadre = c;
+    }
+    if let Some(e) = a.scale {
+        r.echelle = e;
+    }
+    if let Some(t) = &a.route {
+        if let Some(c) = t.curved {
+            r.trajet.courbe = c;
+        }
+        if let Some(p) = &t.dashed {
+            r.trajet.pointille = oui_non_auto("route.dashed", p)?;
+        }
+        if let Some(c) = &t.color {
+            r.trajet.couleur = if c == "pins" { None } else { couleur(c)? };
+        }
+        if let Some(e) = t.width_mm {
+            r.trajet.epaisseur_mm = if e == 0.0 {
+                None
+            } else {
+                borne(
+                    "route.width_mm",
+                    e,
+                    EPAISSEUR_MIN_MM,
+                    EPAISSEUR_MAX_MM,
+                    "mm",
+                    "the widths the engine draws, or 0 for its own",
+                )?;
+                Some(e)
+            };
+        }
+    }
+    // Un voyage garde ses étapes, leur place et leur ordre.
+    let des_photos = source == booklibre_core::model::SourceCarte::Photos;
+    let photos_seulement = |champ: &str| {
+        if des_photos {
+            Ok(())
+        } else {
+            Err(Erreur::argument(
+                champ,
+                "a journey map keeps the steps of its journey: only a map of the photos takes this."
+                    .to_string(),
+            ))
+        }
+    };
+    if let Some(ids) = &a.remove_places {
+        for id in ids {
+            if !id.starts_with(PREFIXE_AJOUT) || !r.ajoutes.iter().any(|l| l.id == *id) {
                 return Err(Erreur::argument(
-                    "places",
-                    format!("no place {:?} on this map. read_map lists the ids.", l.id),
+                    "remove_places",
+                    format!("{id:?} is not an added place: hide a place of the photos instead."),
                 ));
             }
+            r.ajoutes.retain(|l| l.id != *id);
+        }
+    }
+    if let Some(l) = &a.add_places {
+        photos_seulement("add_places")?;
+        ajouter_lieux(album, &source, &mut r, l)?;
+    }
+    let connus: Vec<String> = if a.places.is_some() || a.order.is_some() {
+        let infos = infos_carte(album, &source, &r, largeur);
+        infos.lieux.into_iter().map(|l| l.id).collect()
+    } else {
+        Vec::new()
+    };
+    let connu = |champ: &str, id: &String| {
+        if connus.contains(id) {
+            Ok(())
+        } else {
+            Err(Erreur::argument(
+                champ,
+                format!("no place {id:?} on this map. read_map lists the ids."),
+            ))
+        }
+    };
+    if let Some(ordre) = &a.order {
+        photos_seulement("order")?;
+        for id in ordre {
+            connu("order", id)?;
+        }
+        r.ordre = ordre.clone();
+    }
+    if let Some(lieux) = &a.places {
+        for l in lieux {
+            connu("places", &l.id)?;
             let e = r
                 .lieux
                 .entry(l.id.clone())
@@ -2429,10 +2680,61 @@ fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
             if let Some(n) = &l.name {
                 e.nom = Some(n.clone());
             }
+            if l.reset_position == Some(true) {
+                e.position = None;
+            }
+            if let Some(p) = &l.position {
+                photos_seulement("places.position")?;
+                e.position = Some(position_d(p.lat, p.lon)?);
+            }
+            if let Some(f) = &l.shape {
+                e.forme = if f == "map" {
+                    None
+                } else {
+                    Some(en_enum("places.shape", f, FORMES)?)
+                };
+            }
+            if let Some(c) = &l.color {
+                e.couleur = if c == "map" { None } else { couleur(c)? };
+            }
+            if let Some(t) = l.size_mm {
+                e.taille_mm = if t == 0.0 {
+                    None
+                } else {
+                    borne(
+                        "places.size_mm",
+                        t,
+                        TAILLE_MIN_MM,
+                        TAILLE_MAX_MM,
+                        "mm",
+                        "the pin sizes the engine draws, or 0 for the map's",
+                    )?;
+                    Some(t)
+                };
+            }
+            if let Some(n) = &l.note {
+                e.note = Some(n.clone());
+            }
+            if let Some(c) = &l.label_side {
+                e.cote = if c == "auto" {
+                    None
+                } else {
+                    let cote = COTES.iter().find(|(nom, _)| nom == c);
+                    Some(
+                        cote.ok_or_else(|| {
+                            Erreur::argument(
+                                "places.label_side",
+                                format!("{c:?} is not known: right, left, above, below, auto."),
+                            )
+                        })?
+                        .1,
+                    )
+                };
+            }
         }
     }
     let r = r.normalise();
-    let infos = booklibre_core::carte::infos_de_l_album(album, &source, &r, largeur);
+    let infos = infos_carte(album, &source, &r, largeur);
     *album = edition::set_carte(album, i, k, &r, infos.rapport)?;
     let mut v = rapport_objet(album, i, k);
     v["map"] = lire_carte_de(album, i, k)?;
@@ -2442,7 +2744,7 @@ fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
 /// Ce que `read_map` rend de la carte `k` de la planche `i`.
 pub(crate) fn lire_carte_de(album: &Album, i: usize, k: usize) -> Result<Value, Erreur> {
     let (source, r, largeur) = carte_d(album, i, k)?;
-    let infos = booklibre_core::carte::infos_de_l_album(album, &source, &r, largeur);
+    let infos = infos_carte(album, &source, &r, largeur);
     let source = match source {
         booklibre_core::model::SourceCarte::Photos => json!("photos"),
         booklibre_core::model::SourceCarte::Voyage { debut, fin } => {
@@ -2453,12 +2755,23 @@ pub(crate) fn lire_carte_de(album: &Album, i: usize, k: usize) -> Result<Value, 
         .lieux
         .iter()
         .map(|l| {
+            let g = r.lieux.get(&l.id).cloned().unwrap_or_default();
+            let cote = COTES.iter().find(|(_, c)| Some(*c) == g.cote);
             json!({
                 "id": l.id,
                 "name": l.renomme.as_deref().unwrap_or(&l.nom),
                 "geonames_name": l.nom,
                 "photos": l.photos,
                 "hidden": l.masque,
+                "added": l.ajoute,
+                "lat": l.lat,
+                "lon": l.lon,
+                "moved": g.position.is_some(),
+                "shape": g.forme.map_or(json!("map"), |f| json!(f)),
+                "color": g.couleur.as_deref().unwrap_or("map"),
+                "size_mm": g.taille_mm,
+                "note": g.note,
+                "label_side": cote.map_or("auto", |c| c.0),
             })
         })
         .collect();
@@ -2472,6 +2785,16 @@ pub(crate) fn lire_carte_de(album: &Album, i: usize, k: usize) -> Result<Value, 
             "names": r.noms,
             "link": match r.relier { Some(true) => "yes", Some(false) => "no", None => "auto" },
             "framing": r.cadrage.map(|c| json!({"lat": c.lat, "lon": c.lon, "half_km": c.demi_km})),
+            "title": r.titre,
+            "subtitle": r.sous_titre,
+            "frame": r.cadre,
+            "scale": r.echelle,
+            "route": {
+                "curved": r.trajet.courbe,
+                "dashed": match r.trajet.pointille { Some(true) => "yes", Some(false) => "no", None => "auto" },
+                "color": r.trajet.couleur.as_deref().unwrap_or("pins"),
+                "width_mm": r.trajet.epaisseur_mm,
+            },
         },
         "drawn_framing": infos.cadrage.map(|c| json!({"lat": c.lat, "lon": c.lon, "half_km": c.demi_km})),
         "empty_reason": infos.raison,

@@ -77,6 +77,7 @@ import {
   carteInfos,
 } from "./bridge";
 import { cleReglages, cleSource, type InfosCarte } from "./carte";
+import { annulationTapee } from "./annulation";
 import { creerEcrivain } from "./autosave";
 import { BandeauIA } from "./BandeauIA";
 import { usePontIA } from "./usePontIA";
@@ -2777,6 +2778,14 @@ export default function App() {
       // montrent ni planche ouverte ni photo choisie, et ⌫ ou G agiraient sur
       // ce que personne ne voit. La liseuse écoute les siennes.
       if (surIphone) return;
+      // Un bouton n'a pas d'annulation à lui : ⌘Z passe, et le focus reste où
+      // il est (l'épingle d'une carte qu'on vient de pousser).
+      const annulation = annulationTapee(e);
+      if (annulation && !(cible && /^(INPUT|SELECT|TEXTAREA)$/.test(cible.tagName))) {
+        e.preventDefault();
+        fire("kbd", annulation);
+        return;
+      }
       if (cible && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(cible.tagName)) {
         // A focused field keeps its letters and its own editing chords,
         // native ⌘Z included; a few app chords still pass.
@@ -2795,11 +2804,7 @@ export default function App() {
               ? "ouvrir"
               : key === "s"
                 ? "enregistrer"
-                : key === "z"
-                  ? e.shiftKey
-                    ? "retablir"
-                    : "annuler"
-                  : key === "e" && e.shiftKey
+                : key === "e" && e.shiftKey
                     ? "exporter"
                     : key === "p" && e.shiftKey
                       ? "fidele"
@@ -3529,17 +3534,15 @@ export default function App() {
     const actuel = histRef.current?.album;
     const planche = actuel?.spreads[index];
     if (!actuel || !planche || dossierRef.current !== dossier || indexRef.current !== index) return;
-    if (!i?.rapport) {
-      if (i?.raison) setStatus(t(`carte.raison.${i.raison}`));
-      return;
-    }
+    if (!i) return;
     const reliure = printers?.find((p) => p.id === profil);
     const libre = [true, false].find((droite) => {
       if (pageDePose(index, reliure, droite) === null) return false;
       const { page, photos } = gardesDePose(actuel, planche, droite);
       return !photos.some((p) => recouvre(page, 0, p, 0));
     });
-    const rapport = i.rapport;
+    // Sans deux lieux, elle se pose vide : l'auteur ajoute les siens (K1).
+    const rapport = i.rapport ?? 1;
     poser((a, page) => addCarte(a, index, page, rapport), libre, actuel);
   };
 

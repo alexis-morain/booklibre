@@ -71,6 +71,11 @@ pub struct Itineraire {
     pub relie: bool,
     /// L'itinéraire vient des photos (épingles), pas d'un voyage (repères).
     pub des_photos: bool,
+    /// Le trajet en arcs (K1) : chaque corde entre deux lieux se courbe.
+    pub courbe: bool,
+    /// L'auteur a ajouté, déplacé ou rangé des lieux (K1) : leurs dates ne
+    /// disent plus la vitesse d'un saut, et un long trajet sans date est un vol.
+    pub remanie: bool,
 }
 
 /// L'identifiant d'un lieu nommé par une ville GeoNames : son pays, son nom et
@@ -122,11 +127,23 @@ impl Itineraire {
             vol_min_km: 0.0,
             relie: true,
             des_photos: false,
+            courbe: false,
+            remanie: false,
         }
     }
 
     /// Les photos d'un album, groupées par ville puis par continuité.
     pub fn depuis_photos(photos: &[PhotoSituee]) -> Result<Self, Raison> {
+        let it = Self::depuis_photos_meme_seul(photos)?;
+        if it.lieux.len() < 2 {
+            return Err(Raison::UnSeulLieu);
+        }
+        Ok(it)
+    }
+
+    /// [`Self::depuis_photos`], qui rend aussi un lieu unique : seul, il ne fait
+    /// pas une carte, mais l'auteur peut lui en ajouter d'autres (K1).
+    pub fn depuis_photos_meme_seul(photos: &[PhotoSituee]) -> Result<Self, Raison> {
         let mut p: Vec<&PhotoSituee> = photos.iter().collect();
         if p.is_empty() {
             return Err(Raison::AucunePhotoGeolocalisee);
@@ -164,24 +181,23 @@ impl Itineraire {
         // Le cadrage sur la suite chronologique, **avant** la fusion par ville :
         // le retour à la maison est un lieu de la fin, pas une ville revisitée.
         let chrono: Vec<Lieu> = groupes.iter().map(Groupe::lieu).collect();
-        if chrono.len() < 2 {
-            return Err(Raison::UnSeulLieu);
-        }
         let (debut, fin) = cadrer(&chrono);
         let ecartes = debut + (chrono.len() - fin);
         let lieux = fusionner(&groupes[debut..fin]);
-        if lieux.len() < 2 {
-            return Err(Raison::UnSeulLieu);
-        }
         Ok(Itineraire {
             lieux,
-            trajets: Vec::new(),
-            trace: Vec::new(),
             ecartes,
-            vol_min_km: SAUT_MIN_KM,
-            relie: false,
-            des_photos: true,
+            ..Itineraire::vide_de_photos()
         })
+    }
+
+    /// Des photos sans aucun lieu : ce que des lieux ajoutés complètent (K1).
+    pub fn vide_de_photos() -> Self {
+        Itineraire {
+            vol_min_km: SAUT_MIN_KM,
+            des_photos: true,
+            ..Default::default()
+        }
     }
 }
 

@@ -135,6 +135,11 @@ fn rgb(s: &str) -> [f64; 3] {
     parse(s).expect("encre de la table")
 }
 
+/// L'encre d'un numéro posé sur une épingle de cette couleur.
+pub(super) fn numero_sur(epingle: [f64; 3]) -> String {
+    hex(encre_lisible(epingle, BLANC, NOIR_ENCRE))
+}
+
 impl Encres {
     /// La carte d'avant C-s3 : P-s4 pour les calques, C-s2 pour les textes.
     pub fn papier() -> Encres {
@@ -211,7 +216,7 @@ impl Encres {
     /// Le numéro posé dans une épingle de cette couleur : le blanc tant qu'il
     /// s'y lit, sinon l'encre la plus contrastée.
     fn numero_sur(&self, epingle: [f64; 3]) -> String {
-        hex(encre_lisible(epingle, BLANC, NOIR_ENCRE))
+        numero_sur(epingle)
     }
 
     /// La même table, l'épingle d'une autre couleur (`#rrggbb`), et le tracé,
@@ -235,12 +240,17 @@ impl Encres {
             Role::Cotes => &self.cotes,
             Role::Trace | Role::Vol | Role::Reperes => &self.trace,
             Role::Epingles => &self.epingles,
+            Role::Cadre | Role::Echelle => &self.nom,
         }
     }
 
     pub fn texte(&self, role: RoleTexte) -> &str {
         match role {
-            RoleTexte::Nom => &self.nom,
+            RoleTexte::Nom
+            | RoleTexte::Note
+            | RoleTexte::Titre
+            | RoleTexte::SousTitre
+            | RoleTexte::Echelle => &self.nom,
             RoleTexte::Numero => &self.numero,
         }
     }
