@@ -8,12 +8,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Album, spreadGeometry } from "./album";
 import { carteInfos, dessinerCartesDEssai, type Printer, reperesPhotos } from "./bridge";
-import type { ReglagesCarte } from "./carte";
+import type { ReglagesCarte, SourceCarte } from "./carte";
 import { Dialogue } from "./Dialogue";
 import { famillesLegendes, measureMm } from "./font";
 import { cotesOfferts } from "./fondPage";
 import { type Cle, langue, t } from "./i18n";
 import {
+  carteDuVoyage,
   couleurDOuverture,
   type Demande,
   finDuChapitre,
@@ -40,6 +41,7 @@ import { imageDe, surImage } from "./photos";
 import { ditAjout } from "./planches";
 import { sceneOf } from "./scene";
 import { SceneCanvas } from "./SceneCanvas";
+import { sourceDe } from "./useCarte";
 
 const LARGEUR_VIGNETTE = 232;
 /** Deux de front dans une feuille d'iPhone. */
@@ -69,11 +71,16 @@ export function OuvertureView({ onClose, ...props }: Props & { onClose: () => vo
 /** Le contenu de la fenêtre, que la feuille d'iPhone reprend tel quel. */
 export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone }: Props & { iphone?: boolean }) {
   const source = album.spreads[at];
-  const fin = sejour?.fin ?? finDuChapitre(album, at);
-  const places = useMemo(() => photosOffertes(album, at, fin).slice(0, PHOTOS_MAX), [album, at, fin]);
   const geom = useMemo(() => spreadGeometry(album), [album]);
   // La planche est déjà une ouverture : la fenêtre la reprend telle qu'elle est.
   const [deja] = useState(() => (source ? lireOuverture(source, geom) : null));
+  // Une ouverture « Japon » devant « Tokyo » n'a rien à elle : ses photos sont
+  // celles du chapitre qui suit.
+  const fin = sejour?.fin ?? finDuChapitre(album, deja && album.spreads[at + 1]?.caption ? at + 1 : at);
+  const places = useMemo(
+    () => photosOffertes(album, at, fin).filter((p) => !deja || p.planche !== at).slice(0, PHOTOS_MAX),
+    [album, at, fin, deja],
+  );
   const [voulu, setVoulu] = useState<Modele | null>(null);
   const [mode, setMode] = useState<Mode>(
     (deja || !places.length) && transformable(source, deja?.modele ?? "couleur", geom) ? "transformer" : "inserer",
@@ -100,25 +107,32 @@ export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone
     return () => void (vivant = false);
   }, [album, at, fin, sejour]);
 
-  // La carte des photos : son rapport, la couleur de sa mer, et ses seuls lieux
-  // quand elle annonce un pays. Une carte déjà posée garde ses réglages.
+  // La carte des photos, ou celle du voyage importé quand elles n'ont pas de
+  // position : son rapport, la couleur de sa mer, et ses seuls lieux quand elle
+  // annonce un pays. Une carte déjà posée garde sa source et ses réglages.
   useEffect(() => {
     let vivant = true;
-    const infos = (reglages: ReglagesCarte) => carteInfos(album, { source: "photos", largeur_mm: 180, reglages });
     const posee = deja?.modele === "carte" ? source?.objets?.find((o) => o.type === "carte") : undefined;
     void (async () => {
       let reglages: ReglagesCarte = posee?.reglages ?? { palette: "nuit" };
+      let origine: SourceCarte = posee ? sourceDe(posee) : { source: "photos" };
+      const infos = (r: ReglagesCarte) => carteInfos(album, { ...origine, largeur_mm: 180, reglages: r });
       let i = await infos(reglages);
+      const voyage = !posee && i?.raison ? carteDuVoyage(album, at, fin) : null;
+      if (voyage) {
+        origine = voyage;
+        i = await infos(reglages);
+      }
       if (sejour && !posee && i && !i.raison) {
         const lieux = lieuxDuPays(i.lieux, await reperesPhotos(album), sejour.pays);
         if (lieux) i = await infos((reglages = { ...reglages, lieux }));
       }
       if (!vivant || !i || i.raison || !i.rapport) return;
       const mer = i.nuanciers.find((n) => n.palette === (reglages.palette ?? "papier"))?.mer;
-      setCarte({ rapport: i.rapport, mer: mer ?? source?.fond_droite ?? "#ffffff", reglages });
+      setCarte({ rapport: i.rapport, mer: mer ?? source?.fond_droite ?? "#ffffff", reglages, source: origine });
     })();
     return () => void (vivant = false);
-  }, [album, deja, sejour, source]);
+  }, [album, at, fin, deja, sejour, source]);
 
   // En transformant, la photo est celle de la planche.
   const photo: Place | null =
@@ -157,6 +171,13 @@ export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone
   // Une page qui ne se poserait pas laisse le bouton éteint : la fenêtre ne se
   // ferme jamais sans avoir rien fait.
   const pret = titre.trim() !== "" && futur !== null && futur.album !== album;
+
+  // Un voyage importé a déjà ses pages de carte : on le dit, on n'y touche pas.
+  const double =
+    1 +
+    album.spreads.findIndex(
+      (s, i) => i >= at && i < fin && !(i === at && deja) && s.objets?.some((o) => o.type === "carte"),
+    );
 
   // La carte de la vignette se dessine une fois, sur l'album d'essai.
   const [, setCarteDessinee] = useState(false);
@@ -229,7 +250,7 @@ export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone
           </label>
         )}
 
-        {modele !== null && modele !== "carte" && demande?.mode === "inserer" && places.length > 1 && (
+        {modele !== null && modele !== "carte" && photo === choisie && places.length > 1 && (
           <fieldset className="ouverture-photos">
             <legend>{t("ouverture.photo")}</legend>
             <div>
@@ -276,9 +297,13 @@ export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone
           <p className="signaler-note" role="status">
             {demande?.mode === "transformer" && !places.length && `${t("ouverture.transformer", { n: at + 1 })}. `}
             {futur && ditAjout(album.spreads.length, futur.album.spreads.length, profil)}
-            {demande?.mode === "inserer" && modele !== "carte" && photo && album.spreads[photo.planche].slots.length > 1
+            {modele !== "carte" && photo && photo === choisie && album.spreads[photo.planche].slots.length > 1
               ? ` ${t("ouverture.photo.quitte", { n: photo.planche + 1 })}`
               : ""}
+            {demande?.mode === "transformer" && modele === "carte" && source.slots.length
+              ? ` ${t("ouverture.photo.reserve")}`
+              : ""}
+            {modele === "carte" && double > 0 ? ` ${t("ouverture.carte.double", { n: double })}` : ""}
           </p>
           <button type="submit" className="cta" disabled={!pret}>
             {t("ouverture.poser")}

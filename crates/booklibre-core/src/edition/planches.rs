@@ -1,6 +1,7 @@
 //! Les gestes qui portent sur une planche entière : la déplacer, la copier,
 //! en insérer une, la retirer, la figer, lui rendre sa version d'origine.
 
+use super::objets::sans_titre;
 use super::{avec_planche, planche, touche, ErreurEdition};
 use crate::model::{Album, Spread};
 
@@ -18,11 +19,14 @@ pub fn move_spread(album: &Album, from: usize, to: usize) -> Result<Album, Erreu
     Ok(suite)
 }
 
-/// Copie une planche, juste derrière elle. La copie n'est jamais figée.
+/// Copie une planche, juste derrière elle. La copie n'est jamais figée, et reste
+/// dans le même chapitre : ni son nom, ni le rôle de titre, seulement les mots.
 pub fn duplicate_spread(album: &Album, at: usize) -> Result<Album, ErreurEdition> {
     let spread = planche(album, at)?;
     let mut copie = spread.clone();
     copie.locked = false;
+    copie.caption = None;
+    copie.objets = copie.objets.into_iter().map(sans_titre).collect();
     let mut suite = album.clone();
     suite.spreads.insert(at + 1, touche(copie));
     Ok(suite)

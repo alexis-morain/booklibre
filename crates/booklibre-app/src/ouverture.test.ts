@@ -10,6 +10,7 @@ import { contraste, CONTRASTE_MIN, PAPIER, versRgb } from "./couleur";
 import fixture from "./geometrie.fixture.json";
 import { type Dump, setGeometrie, setGeometrieFormat } from "./geometrie";
 import {
+  carteDuVoyage,
   couleurDOuverture,
   type Demande,
   MODELES,
@@ -153,6 +154,45 @@ describe("poser une ouverture", () => {
     expect(lireOuverture(deux.spreads[0], spreadGeometry(deux))).toEqual({
       modele: "titre", titre: "Japon", dates: "7–16 juin 2019", recit: "",
     });
+  });
+
+  it.each(MODELES.flatMap((de) => MODELES.map((vers) => [de, vers] as const)))(
+    "une ouverture « %s » devient « %s » sans en ajouter une seconde",
+    (de, vers) => {
+      const a = album(210, 210, planche("quad", 4, { caption: "Avant" }), planche("trio", 3, { caption: "Japon" }), planche("quad", 4));
+      const un = poserOuverture(a, demande(a, 1, { modele: de }), mesure);
+      const d = demande(un.album, un.at, { mode: "transformer", modele: vers });
+      const deux = poserOuverture(un.album, d, mesure);
+      expect(deux.at).toBe(un.at);
+      expect(deux.album.spreads).toHaveLength(un.album.spreads.length);
+      expect(modeleDe(deux.album.spreads[deux.at])).toBe(vers);
+      expect(deux.album.spreads.filter((s) => s.caption === "Japon")).toHaveLength(1);
+      // Seule une carte rend sa photo, à la réserve.
+      const rendue = vers === "carte" && de !== "carte" ? 1 : 0;
+      expect(srcs(deux.album)).toHaveLength(srcs(a).length - rendue);
+      expect(new Set(srcs(deux.album)).size).toBe(srcs(deux.album).length);
+    },
+  );
+
+  it("la carte d'un voyage importé garde ses étapes", () => {
+    const carte = (debut: number, fin: number) => ({ type: "carte" as const, debut, fin, x: 0, y: 0, w: 90, h: 90 });
+    const a = album(
+      210, 210,
+      planche("vide", 0, { objets: [carte(0, 9), carte(0, 3)] }),
+      planche("quad", 4),
+      planche("vide", 0, { objets: [carte(3, 6)] }),
+      planche("quad", 4),
+      planche("quad", 4),
+    );
+    expect(carteDuVoyage(a, 0, 2)).toEqual({ debut: 0, fin: 3 });
+    expect(carteDuVoyage(a, 2, 4)).toEqual({ debut: 3, fin: 6 });
+    expect(carteDuVoyage(a, 4, 5)).toEqual({ debut: 0, fin: 9 });
+    expect(carteDuVoyage(album(210, 210, planche("quad", 4)), 0, 1)).toBeNull();
+    const source = { debut: 3, fin: 6 };
+    const r = poserOuverture(a, demande(a, 2, { modele: "carte", carte: { rapport: 1, mer: "#14213d", source } }), mesure);
+    const posee = r.album.spreads[r.at].objets!.find((o) => o.type === "carte")!;
+    expect(posee).toMatchObject(source);
+    expect(posee).not.toHaveProperty("source");
   });
 
   it("une planche à plusieurs photos ou à blocs libres ne se transforme pas", () => {

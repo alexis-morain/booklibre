@@ -1269,14 +1269,16 @@ export function moveSpread(album: Album, from: number, to: number): Album {
   return { ...album, spreads };
 }
 
-/** Duplicate a spread, right after itself. */
+/** Duplicate a spread, right after itself. The copy stays in the same chapter:
+ *  it carries neither its name nor the title role, only the words. */
 export function duplicateSpread(album: Album, at: number): Album {
   const spread = album.spreads[at];
   if (!spread) return album;
   const spreads = album.spreads.slice();
   // Des objets à elle : un réglage de carte retrouve la sienne par identité.
-  const objets = spread.objets ? { objets: spread.objets.map((o) => ({ ...o })) } : {};
-  spreads.splice(at + 1, 0, touched({ ...spread, ...objets, locked: false }));
+  const objets = spread.objets ? { objets: spread.objets.map((o) => ({ ...sansTitre(o) })) } : {};
+  const { caption: _, ...copie } = spread;
+  spreads.splice(at + 1, 0, touched({ ...copie, ...objets, locked: false }));
   return { ...album, spreads };
 }
 

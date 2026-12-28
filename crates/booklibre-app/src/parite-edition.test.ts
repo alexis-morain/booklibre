@@ -695,6 +695,20 @@ geste("move_spread", "moveSpread", (a, g) => alb(a, moveSpread(a, g.from, g.to))
 
 geste("duplicate_spread", "duplicateSpread", (a, g) => alb(a, duplicateSpread(a, g.at)), [
   { entree: ENCADRE, args: { at: 4 }, note: "la copie garde ses cadres" },
+  {
+    entree: {
+      ...A,
+      spreads: [
+        {
+          ...A.spreads[0],
+          caption: "Japon",
+          objets: [{ type: "texte", x: 20, y: 30, w: 80, h: 20, texte: "Japon", taille_pt: 30, chapitre: true } as Objet],
+        },
+      ],
+    },
+    args: { at: 0 },
+    note: "la copie d'une ouverture garde ses mots, pas le chapitre",
+  },
   { album: "atelier", args: { at: 3 } },
   { album: "atelier", args: { at: 0 } },
   { album: "atelier", args: { at: 8 } },
