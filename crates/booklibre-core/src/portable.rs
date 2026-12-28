@@ -41,6 +41,9 @@ use std::path::{Path, PathBuf};
 pub const LIEU: &str = "lieu.json";
 /// Le cache des empreintes, à côté d'`album.json`. Jetable.
 pub const EMPREINTES: &str = "empreintes.json";
+/// Les photos dont l'empreinte a été posée ou remplacée sans que personne l'ait
+/// dit ([`Changees`]). À côté d'`album.json`, il ne voyage pas.
+pub const CHANGEES: &str = "photos-changees.json";
 /// Combien de parents du dossier de l'album la résolution essaie.
 pub const PARENTS: usize = 3;
 /// Combien de photos présentes par leur nom un dossier sondé hache au plus
@@ -123,12 +126,137 @@ pub fn ecrire_lieu(dir: &Path, album_id: &str, racine: &Path) -> Result<()> {
     ecrire_atomique(dir, LIEU, &(serde_json::to_string_pretty(&lieu)? + "\n"))
 }
 
+/// Ce que [`resoudre`] et la migration ont changé à la table des empreintes.
+///
+/// `lieu.json` peut désigner n'importe quel dossier, et une racine déclarée se
+/// retient sur le seul nom des photos : `IMG_0001.jpg` y prend l'empreinte de ce
+/// qui s'y trouve, et l'enregistrement suivant la grave. L'album, lui, n'en
+/// souffre pas ; la synchro, si, qui enverrait les photos d'un autre dossier.
+/// Elle lit donc ici ce qui a changé, et attend qu'on le lui confirme.
+///
+/// Rien ici n'est à croire sur parole pour ouvrir la porte : une confirmation
+/// porte l'empreinte du fichier, qu'un dossier reçu d'ailleurs ne peut pas
+/// deviner.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Changees {
+    version: u32,
+    /// `src` → l'empreinte d'avant le premier changement, vide s'il n'y en
+    /// avait pas.
+    #[serde(default)]
+    avant: BTreeMap<String, String>,
+    /// `src` → l'empreinte que la personne a reconnue.
+    #[serde(default)]
+    confirmees: BTreeMap<String, String>,
+}
+
+/// Un nom de photo tel que la synchro l'écrit, d'un système à l'autre.
+fn nom_commun(src: &str) -> String {
+    if cfg!(windows) {
+        src.replace('\\', "/")
+    } else {
+        src.to_string()
+    }
+}
+
+impl Changees {
+    /// Vide si le fichier n'existe pas. Présent et illisible, c'est une erreur :
+    /// l'appelant ne sait alors plus rien, et ne laisse rien partir.
+    pub fn lire(dir: &Path) -> Result<Changees> {
+        let texte = match fs::read_to_string(dir.join(CHANGEES)) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(e).context(CHANGEES),
+        };
+        let c: Changees = serde_json::from_str(&texte).context(CHANGEES)?;
+        anyhow::ensure!(c.version == 1, "{CHANGEES} : version inconnue");
+        Ok(c)
+    }
+
+    fn ecrire(mut self, dir: &Path) -> Result<()> {
+        self.version = 1;
+        ecrire_atomique(
+            dir,
+            CHANGEES,
+            &(serde_json::to_string_pretty(&self)? + "\n"),
+        )
+    }
+
+    /// La photo `src`, d'empreinte `sha`, est-elle celle que l'album connaît ?
+    /// `ecrite` est ce qu'`album.json` en dit, et ne vaut que si rien n'a changé :
+    /// sinon c'est l'empreinte d'avant qui compte.
+    pub fn reconnait(&self, src: &str, ecrite: Option<&String>, sha: &str) -> bool {
+        self.confirmees.get(src).is_some_and(|s| s == sha)
+            || self.avant.get(src).or(ecrite).is_some_and(|s| s == sha)
+    }
+}
+
+/// Retient ce qui vient de changer. L'empreinte la plus ancienne reste. Un
+/// fichier illisible reste tel quel : il arrête déjà tout envoi.
+pub(crate) fn noter_changees<'a>(
+    dir: &Path,
+    changees: impl Iterator<Item = (&'a String, Option<String>)>,
+) {
+    let Ok(avant) = Changees::lire(dir) else {
+        return;
+    };
+    let mut c = avant.clone();
+    for (src, sha) in changees {
+        c.avant
+            .entry(nom_commun(src))
+            .or_insert_with(|| sha.unwrap_or_default());
+    }
+    if c != avant {
+        if let Err(e) = c.ecrire(dir) {
+            crate::log::line(&format!("{CHANGEES} : {e:#}"));
+        }
+    }
+}
+
+/// La personne a vu ces photos (`src` → empreinte) et dit que ce sont bien
+/// celles de l'album. Ne vaut que pour ces octets-là.
+pub(crate) fn confirmer_changees(
+    dir: &Path,
+    album: &Album,
+    vues: &BTreeMap<String, String>,
+) -> Result<()> {
+    let mut c = Changees::lire(dir).unwrap_or_else(|_| Changees {
+        // On ne sait plus ce qui avait changé : tout ce qui n'est pas confirmé
+        // reste à confirmer.
+        avant: album
+            .photos
+            .keys()
+            .map(|s| (nom_commun(s), String::new()))
+            .collect(),
+        ..Changees::default()
+    });
+    for (src, sha) in vues {
+        c.confirmees.insert(nom_commun(src), sha.clone());
+    }
+    c.ecrire(dir)
+}
+
+/// Ces photos viennent du serveur, ou il les a déjà : plus rien à demander.
+pub(crate) fn oublier_changees(dir: &Path, photos: &BTreeMap<String, String>) {
+    let Ok(avant) = Changees::lire(dir) else {
+        return;
+    };
+    let mut c = avant.clone();
+    for src in photos.keys() {
+        c.avant.remove(&nom_commun(src));
+    }
+    if c != avant {
+        if let Err(e) = c.ecrire(dir) {
+            crate::log::line(&format!("{CHANGEES} : {e:#}"));
+        }
+    }
+}
+
 /// Un fichier temporaire **propre à cet appel** (processus, compteur), puis le
 /// renommage : deux lecteurs qui résolvent le même album en même temps (deux
 /// serveurs MCP, l'app et la CLI) réécrivent `lieu.json` ou le cache sans se
 /// voler leur fichier temporaire. Le dernier renommage gagne, et tous deux
 /// écrivent la même chose.
-fn ecrire_atomique(dir: &Path, nom: &str, texte: &str) -> Result<()> {
+pub(crate) fn ecrire_atomique(dir: &Path, nom: &str, texte: &str) -> Result<()> {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let cible = dir.join(nom);
@@ -144,9 +272,8 @@ fn ecrire_atomique(dir: &Path, nom: &str, texte: &str) -> Result<()> {
     r
 }
 
-/// Toutes les photos que l'album cite : cases, couverture, quatrième,
-/// réglages, et ce que `curation.json` nomme (la réserve, les vainqueurs).
-pub fn photos_citees(dir: &Path, album: &Album) -> BTreeSet<String> {
+/// Les photos qu'on voit dans l'album : cases, couverture, quatrième.
+fn photos_montrees(album: &Album) -> BTreeSet<String> {
     let mut s = BTreeSet::new();
     for sl in album.spreads.iter().flat_map(|sp| &sp.slots) {
         s.insert(sl.src.clone());
@@ -159,6 +286,14 @@ pub fn photos_citees(dir: &Path, album: &Album) -> BTreeSet<String> {
             s.insert(q.photo.src.clone());
         }
     }
+    s.remove("");
+    s
+}
+
+/// Toutes les photos que l'album cite : celles qu'il montre, ses réglages, et
+/// ce que `curation.json` nomme (la réserve, les vainqueurs).
+pub fn photos_citees(dir: &Path, album: &Album) -> BTreeSet<String> {
+    let mut s = photos_montrees(album);
     s.extend(album.reglages.keys().cloned());
     let curation: Vec<crate::model::Discard> = fs::read_to_string(dir.join("curation.json"))
         .ok()
@@ -483,6 +618,17 @@ pub fn resoudre(dir: &Path, album: &mut Album, indiques: &[PathBuf]) -> Resoluti
 
     let res = match retenue {
         Some((racine, source, j)) => {
+            // Sans empreinte et hors des pages, une photo de la réserve n'a rien
+            // perdu : la poser sur une page, c'est l'ajouter.
+            let montrees = photos_montrees(album);
+            noter_changees(
+                dir,
+                j.modifiees
+                    .iter()
+                    .chain(&j.recalculees)
+                    .filter(|s| montrees.contains(*s) || album.photos.contains_key(*s))
+                    .map(|s| (s, att.get(s).cloned().flatten())),
+            );
             for (src, sha) in &j.lues {
                 album.photos.insert(src.clone(), sha.clone());
             }
@@ -639,11 +785,36 @@ pub fn lire_fichier(json: &Path) -> Result<Album> {
 pub fn preparer_ecriture(dir: &Path, album: &Album) -> Result<Album> {
     let mut a = album.clone();
     completer(dir, &mut a);
+    noter_ce_que_l_ecriture_efface(dir, &a);
     if !a.root.is_empty() {
         ecrire_lieu(dir, &a.album_id, Path::new(&a.root))
             .context("lieu.json : la racine des photos n'a pas pu être écrite")?;
     }
     Ok(a)
+}
+
+/// Ce que l'album du disque savait d'une photo, et que cette écriture remplace ou
+/// oublie : [`Changees`] le retient. Une photo retirée garde ainsi son empreinte
+/// si elle revient (annuler, choisir une proposition), et ne se redemande que si
+/// son fichier a changé. Toute écriture passe par là, celle de l'app, du serveur
+/// MCP et des migrations. Une photo que l'album ne montrait ni ne connaissait
+/// vient d'y être mise. `curation.json` ne se lit pas : une recomposition l'écrit
+/// avant l'album, il parle déjà du neuf.
+fn noter_ce_que_l_ecriture_efface(dir: &Path, neuf: &Album) {
+    let Ok(avant) = lire_fichier(&dir.join("album.json")) else {
+        return;
+    };
+    let mut sues = photos_montrees(&avant);
+    sues.extend(avant.photos.keys().cloned());
+    noter_changees(
+        dir,
+        sues.iter()
+            .map(|src| (src, avant.photos.get(src)))
+            // Montrée sans empreinte, elle n'a jamais été reconnue : la retirer
+            // n'y change rien.
+            .filter(|(src, sha)| sha.is_none() || neuf.photos.get(*src) != *sha)
+            .map(|(src, sha)| (src, sha.cloned())),
+    );
 }
 
 /// Pose l'identité et complète la table des empreintes de `a`, en mémoire :

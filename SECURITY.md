@@ -83,12 +83,46 @@ binary carries no such address; a build without `BOOKLIBRE_APERCU_REEL` (a debug
 build and a release built with `BOOKLIBRE_RELAIS_SANDBOX=1` use the test server)
 has no button either.
 
+The source also holds a client that keeps your albums in step between your own
+devices, through a Booklibre account. No published build carries it: the
+server's address is fixed at compile time (`BOOKLIBRE_SYNC_REEL`, a host
+alone; a debug build and a release built with `BOOKLIBRE_RELAIS_SANDBOX=1` use
+the test server), and a build without one has no sync at all. Where it exists,
+the app stays whole without an account, and these calls too are made by the
+Rust process, never by the interface. What goes out once you are signed in and
+synchronise an album: your e-mail address and the six-digit code you received,
+the language of that e-mail, a name for the device and its system (macOS,
+Windows or iOS), the album (`album.json`, captions, dates and places included)
+and the original files of the photographs it uses, unchanged, with their EXIF
+data and GPS position. Only the photographs shown on a page or on the cover go
+out: an adjustment naming another photograph of the folder is left out of the
+album sent, and dropped from an album received. Nothing is sent until you have
+agreed for this very account, and an album enters an account only when you ask
+for it, never on its own because you signed in. If even one photograph the album
+already showed, or had a fingerprint for, is no longer the file it knew, because
+it was retouched elsewhere or because the folder is another one, nothing leaves
+until you have confirmed it; opening or saving the album does not count as
+confirming. A photograph you add, or that a new composition brings in, is not
+asked about again: you have just seen it enter the book. Each photograph is
+named by its SHA-256 fingerprint, checked again just before it leaves and on
+arrival; a name sent by the server never becomes a path without passing the
+same confinement as an album file.
+
+The session token lives in the system's keychain and nowhere else: the login
+Keychain on macOS (not synchronised to iCloud), the Keychain on iOS (this
+device only, never in a backup restored elsewhere), Credential Manager on
+Windows. On Linux the client refuses to sign in. It is never written to
+`album.json`, to `synchro.json` (the file beside the album that remembers the
+last common version), to the export manifest, to a log or to a bug report.
+Signing out empties the keychain first, even offline; a session refused by the server
+does the same, and leaves your albums where they are.
+
 The attack surface is the files it reads (your images, `album.json`) and the
 files it writes (PDF, thumbnails). A crafted image or album file that crashes
 the app is a bug; one that executes code or reads files outside the album
 folder is a security problem, and so is anything that makes a photograph or a
-path leave the machine outside that one click on Order, or on
-Share a preview.
+path leave the machine outside that one click on Order, on
+Share a preview, or an album you chose to synchronise.
 
 Report security problems privately, by e-mail to
 [security@booklibre.app](mailto:security@booklibre.app) or through

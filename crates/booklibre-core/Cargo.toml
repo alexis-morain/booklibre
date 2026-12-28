@@ -23,8 +23,9 @@ jiff.workspace = true
 # Le jeton du pont vers l'app (`pont`) : l'aléa du système. Déjà dans le
 # Cargo.lock (0.3, MIT OR Apache-2.0) : aucune licence neuve.
 getrandom = "0.3"
-# Le titre du dos part en NFC chez qui le compose (`cover::dos_fourni`). Déjà
-# dans le Cargo.lock (0.1, MIT OR Apache-2.0) : aucune licence neuve.
+# Le titre du dos part en NFC chez qui le compose (`cover::dos_fourni`), et deux
+# écritures d'un même « é » sont un seul fichier sur Mac (`sync`). Déjà dans le
+# Cargo.lock (0.1, MIT OR Apache-2.0) : aucune licence neuve.
 unicode-normalization = "0.1"
 
 # Le vrai dossier personnel (`maison`), que `$HOME` cache sous le bac à sable
@@ -44,4 +45,11 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_Security",
     "Win32_Security_Authorization",
+    # Le jeton de la synchro (`sync::coffre`) : le gestionnaire d'identifiants.
+    "Win32_Security_Credentials",
 ] }
+
+# Le trousseau du système, pour le jeton de la synchro (`sync::coffre`). Déjà
+# dans le Cargo.lock (3.7, MIT OR Apache-2.0) : aucune licence neuve.
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+security-framework = "3.7"
