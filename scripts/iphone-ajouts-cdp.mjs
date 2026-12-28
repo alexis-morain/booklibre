@@ -135,7 +135,7 @@ try {
     avant = objets()[0];
     await toucher(bouton(mot("Passer sur l’autre page", "Move to the other page")));
     juge(nom("l'autre page"), await ecrit((a) => Math.abs(a.spreads[p].objets[0].x - avant.x) > 100), objets()[0]);
-    await toucher(`document.querySelector(".iphone-reglage .large")`);
+    await toucher(`document.querySelector(".iphone-reglage .large:not([aria-pressed])")`);
     await attendre(500);
     await mesurer(nom("10 police"));
     await toucher(fermer);
