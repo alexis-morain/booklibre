@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Le manifeste de confidentialité de la version Mac App Store.
+  <!-- Le manifeste de confidentialité des versions App Store, Mac et iPhone.
        Rien ne piste. Collecté, pour Commander seulement (C-s1, plan du 15/12,
        D8) et en accord avec l'étiquette d'App Store Connect
        (docs/2026-12-23-etiquette-et-note-store-peecho.md, côté
@@ -20,7 +20,13 @@
        (`reserve.rs`), et la date d'une photo sans EXIF (`meta.rs`), qui peut
        finir dans une légende sous les yeux de la personne. Inventaire du
        15/10 : ni durée de démarrage, ni UserDefaults, dans
-       notre code comme dans wry 0.55 et tao 0.35 côté macOS.
+       notre code comme dans wry 0.55 et tao 0.35 côté macOS. Depuis,
+       `photos.m` lit un NSUserDefaults (la photothèque système), sur le Mac
+       seulement : Apple n'exige de raisons que sur iOS et ses dérivés.
+       La synchro (compte, e-mail, photos envoyées) n'ajoute rien ici : une
+       construction publique sans BOOKLIBRE_SYNC_REEL n'a pas d'adresse où
+       envoyer (`sync::SYNC_URL`). L'e-mail et les photos sont déjà déclarés
+       pour Commander ; à relire quand elle ouvrira.
        L'iPhone (i2) embarque ce même fichier (gen/apple/project.yml). Relevé
        du 22/12 sur le binaire iOS (nm -u, puis les objets de libapp.a) :
        stat, fstat, fstatat, lstat (Rust) et NSFileModificationDate (le
@@ -28,7 +34,10 @@
        conteneur de l'app est l'objet de C617.1. NSUserDefaults, systemUptime
        et activeInputModes n'y sont que des noms de sélecteurs des liaisons
        objc2, qu'aucun code de wry 0.57, tao 0.37, tauri 2.12 ni du greffon
-       n'appelle ; mach_absolute_time et les statfs ne sont pas importés. -->
+       n'appelle ; mach_absolute_time n'est pas importé. Relu le 28/12 :
+       statvfs (`sync/disque.rs`) n'y est que si la synchro est compilée ;
+       E174.1 reste déclarée dans les deux cas. `scripts/ios-store.sh`
+       refait ce relevé sur chaque .ipa. -->
   <key>NSPrivacyTracking</key>
   <false/>
   <key>NSPrivacyTrackingDomains</key>
