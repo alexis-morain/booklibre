@@ -23,7 +23,7 @@ describe("les panneaux partagés, sur l'iPhone", () => {
   });
 
   it("les liens web passent par Safari dans l'app, jamais par un processus", () => {
-    const rust = readFileSync("src-tauri/src/lib.rs", "utf8");
+    const rust = readFileSync("src-tauri/src/lib.rs", "utf8").replace(/\r\n/g, "\n");
     const [, ios] = rust.split('#[cfg(target_os = "ios")]\nfn navigateur(');
     const corps = ios.slice(0, ios.indexOf("\n}\n"));
     expect(corps).toContain("PhotosIos");
