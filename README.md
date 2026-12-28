@@ -385,8 +385,8 @@ support, nothing in return.
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE). An additional permission under
-section 7 allows distribution through the Mac App Store: see
-[LICENSE-APPSTORE.md](LICENSE-APPSTORE.md).
+section 7 allows distribution through the App Store, on the Mac and on iPhone:
+see [LICENSE-APPSTORE.md](LICENSE-APPSTORE.md).
 
 What ships inside the app, each with its licence next to it in
 `crates/booklibre-core/assets/`:
