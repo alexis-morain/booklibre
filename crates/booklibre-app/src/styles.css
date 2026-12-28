@@ -11220,10 +11220,15 @@ html.iphone {
 }
 
 .iphone-ecran .proposition-pays {
+  gap: 0 28px;
   border: 0;
-  padding: 0 16px;
-  font-size: 1rem;
+  padding: 12px 16px 0;
+  font-size: 0.9375rem;
   text-align: center;
+}
+
+.iphone-ecran .proposition-pays p {
+  flex-basis: 100%;
 }
 
 .iphone-ecran .proposition-pays button {

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 #[command(after_help = FORMAT_HELP.as_str())]
 struct Cli {
     /// Folder of photos to build the album from
-    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "carte_infos", "chercher_lieux", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "jours", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
+    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "carte_infos", "chercher_lieux", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "reperes", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
     photos: Option<PathBuf>,
 
     /// Output directory (album.json, album.pdf, thumbnail cache)

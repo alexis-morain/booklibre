@@ -447,6 +447,7 @@ mod tests {
             url: "https://share.booklibre.app/0123456789abcdef0123456789abcdef".into(),
             expire_le: "2026-12-28T10:00:00.000Z".into(),
         });
+        album.pays_refuses = vec!["JP".into(), "FR-2".into()];
         crate::build::write_album_json(&dir, &album).unwrap();
         recomposer(
             &dir,
@@ -457,6 +458,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(lire(&dir).apercu, album.apercu);
+        assert_eq!(lire(&dir).pays_refuses, album.pays_refuses);
     }
 
     /// La face des titres et le nom du thème survivent à la recomposition

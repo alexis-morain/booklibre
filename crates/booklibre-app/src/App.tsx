@@ -3851,10 +3851,8 @@ export default function App() {
   const entries = triEntries(album, curation, opened?.thumb_srcs ?? []);
   const triEntry = entries.find((e) => e.src === triSelected) ?? null;
   const listeChapitres = chapitres(album);
-  // Un livre d'un seul pays n'en change jamais : on ne le propose qu'en
-  // Planches, là où l'on ajoute des pages.
   const sejour = aProposer[0];
-  const propositionPays = sejour && (view === "planches" || (view === "livre" && aProposer.length > 1)) && (
+  const propositionPays = sejour && (view === "planches" || view === "livre") && (
     <PropositionPays
       sejour={sejour}
       onCreer={() => {

@@ -248,7 +248,7 @@ describe("la proposition par pays", () => {
 
   it("une frontière proche ou une escale ne fait pas un pays", () => {
     const { a, reperes } = livre(["FR", "FR"], ["FR", "CH", "CH"], ["CH", "FR"], ["FR", "FR"]);
-    expect(dits(a, reperes)).toEqual([["FR", 0, 4]]);
+    expect(sejours(a, reperes).map((x) => [x.cle, x.at, x.fin])).toEqual([["FR", 0, 4]]);
   });
 
   it("un pays visité deux fois a deux ouvertures, refusées chacune", () => {
@@ -262,9 +262,24 @@ describe("la proposition par pays", () => {
     expect(dits(a, reperes)[1]).toEqual(["IT", 3, 5]);
   });
 
-  it("un seul pays s'annonce en tête, après la page blanche", () => {
+  it("le premier pays s'annonce en tête, après la page blanche, même si le livre s'ouvre sans position", () => {
+    const { a, reperes } = livre([], [null, null], ["FR", "FR"], ["FR", "FR"], ["JP", "JP"], ["JP", "JP"]);
+    expect(dits(a, reperes)).toEqual([["FR", 1, 4], ["JP", 4, 6]]);
+  });
+
+  it("l'ouverture passe devant la carte du pays qu'un voyage importé a posée", () => {
+    const { a, reperes } = livre(["FR", "FR"], ["FR", "FR"], ["IT", "IT"], ["IT", "IT"]);
+    const carte = planche("vide", 0, { objets: [{ type: "carte", debut: 2, fin: 4, x: 0, y: 0, w: 100, h: 100 }] });
+    a.spreads.splice(2, 0, carte);
+    expect(dits(a, reperes)[1]).toEqual(["IT", 2, 5]);
+    const s = sejours(a, reperes)[1];
+    const pose = poserOuverture(a, demande(a, s.at, { modele: "photo" }), mesure);
+    expect(dits(pose.album, reperes).map((x) => x[0])).toEqual(["FR"]);
+  });
+
+  it("un livre d'un seul pays n'en change pas : rien à proposer", () => {
     const { a, reperes } = livre([], [null, null], ["JP", "JP"], ["JP", "JP"]);
-    expect(dits(a, reperes)).toEqual([["JP", 1, 4]]);
+    expect(dits(a, reperes)).toEqual([]);
   });
 
   it.each(MODELES)("l'ouverture « %s » posée, le pays n'est plus proposé et les autres restent", (modele) => {

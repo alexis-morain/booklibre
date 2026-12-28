@@ -211,12 +211,19 @@ export function sejours(album: Album, reperes: Reperes): Sejour[] {
     suites = joindre(suites.filter((_, i) => i !== courts[0].i));
   }
   // Une planche à cheval reste au pays qui y a le plus de photos.
-  const debuts = suites.map(({ pays, photos: siennes }) => {
+  // Le premier prend aussi les photos sans position qui ouvrent le livre.
+  const debuts = suites.map(({ pays, photos: siennes }, i) => {
+    if (i === 0) return 0;
     const majoritaire = siennes.find(({ planche }) => {
       const situees = album.spreads[planche].slots.filter((x) => reperes[x.src]?.pays);
       return situees.filter((x) => reperes[x.src].pays === pays).length * 2 >= situees.length;
     });
-    return (majoritaire ?? siennes[0]).planche;
+    const debut = (majoritaire ?? siennes[0]).planche;
+    // Un voyage importé pose la carte du pays avant ses photos : l'ouverture
+    // passe devant.
+    const carte = album.spreads[debut - 1];
+    const seule = carte && !carte.slots.length && carte.objets?.some((o) => o.type === "carte" && "debut" in o);
+    return seule ? debut - 1 : debut;
   });
   const vus = new Map<string, number>();
   return suites.map(({ pays, photos: siennes }, i) => {
@@ -225,16 +232,18 @@ export function sejours(album: Album, reperes: Reperes): Sejour[] {
     return {
       cle: n === 1 ? pays : `${pays}-${n}`,
       pays,
-      at: plancheAOuvrir(album, suites.length === 1 ? 0 : debuts[i]),
+      at: plancheAOuvrir(album, debuts[i]),
       fin: debuts[i + 1] ?? album.spreads.length,
       srcs: siennes.map((p) => p.src),
     };
   });
 }
 
-/** Les séjours à annoncer : ni déjà ouverts, ni refusés. */
+/** Les séjours à annoncer : ni déjà ouverts, ni refusés. Un livre d'un seul
+ *  pays n'en change pas : rien à proposer. */
 export function sejoursAProposer(album: Album, reperes: Reperes): Sejour[] {
   const tous = sejours(album, reperes);
+  if (tous.length < 2) return [];
   return tous.filter((s, i) => {
     if (album.pays_refuses?.includes(s.cle)) return false;
     if (album.spreads[s.at] && modeleDe(album.spreads[s.at])) return false;
