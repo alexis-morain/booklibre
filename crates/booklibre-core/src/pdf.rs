@@ -40,7 +40,7 @@ pub struct SpreadGeometry {
     /// never from the media edge.
     pub bleed: f64,
     /// Le corps des légendes du livre : la place d'une légende en dépend.
-    pub legendes: crate::model::TailleLegendes,
+    pub legendes: crate::model::CorpsLegendes,
 }
 
 /// The two boxes a page needs: the sheet, and the finished piece inside it.
@@ -628,7 +628,7 @@ pub fn geometry(album: &Album) -> SpreadGeometry {
         margin,
         gutter: margin / 2.0,
         bleed: album.bleed_mm,
-        legendes: album.taille_legendes,
+        legendes: album.taille_legendes.corps(),
     }
 }
 
@@ -778,12 +778,15 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         .iter()
         .filter_map(|nom| crate::gabarit::spec(nom).map(|s| (s.nom, s.capacite)))
         .collect();
-    // Une valeur par taille de légende agrandie, sous son nom.
+    // Tous les paliers de légendes, et une valeur par palier agrandi, sous les
+    // points qu'il ajoute.
+    let paliers = || crate::model::TailleLegendes::TresGrande.corps().paliers();
     let agrandies = |f: &dyn Fn(&SpreadGeometry) -> serde_json::Value| {
-        crate::model::TailleLegendes::TOUTES
-            .into_iter()
-            .filter(|t| !t.est_normale())
-            .map(|legendes| (nom_de(legendes), f(&SpreadGeometry { legendes, ..g })))
+        paliers()
+            .map(|legendes| {
+                let g = SpreadGeometry { legendes, ..g };
+                (legendes.plus_pt().to_string(), f(&g))
+            })
             .collect::<serde_json::Map<_, _>>()
     };
     let templates: serde_json::Map<String, serde_json::Value> = offerts
@@ -1147,15 +1150,20 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
         "fallbacks": fallbacks,
         "anchors": anchors,
         "constantes": constantes,
+        // Les points que chaque taille ajoute, puis les cotes de chaque palier.
         "tailles_legendes": crate::model::TailleLegendes::TOUTES
             .iter()
+            .map(|t| (nom_de(*t), t.corps().plus_pt().into()))
+            .collect::<serde_json::Map<_, _>>(),
+        "cotes_legendes": paliers()
+            .chain([crate::model::CorpsLegendes::NORMAL])
             .map(|t| {
                 let cotes = serde_json::json!({
                     "photo_mm": t.photo_pt() * PT_MM,
                     "planche_mm": t.planche_pt() * PT_MM,
                     "descente_mm": t.descente_mm(),
                 });
-                (nom_de(*t), cotes)
+                (t.plus_pt().to_string(), cotes)
             })
             .collect::<serde_json::Map<_, _>>(),
         "garde_samples": garde_samples,
@@ -1367,7 +1375,7 @@ pub fn caption_height_of(
     // Au corps normal : une légende agrandie qui ne trouve pas sa place y
     // revient (`Scene`), et n'est donc pas pour autant posée sur une photo.
     let g = &SpreadGeometry {
-        legendes: crate::model::TailleLegendes::Normale,
+        legendes: crate::model::CorpsLegendes::NORMAL,
         ..*g
     };
     // The hunt's verdict, carried as the ground the caption box covers.
@@ -2545,7 +2553,7 @@ mod tests {
             margin: 14.0,
             gutter: 7.0,
             bleed: 3.0,
-            legendes: crate::model::TailleLegendes::Normale,
+            legendes: crate::model::CorpsLegendes::NORMAL,
         };
         assert!(caption_height_of(None, &[], &g) > 0.0);
         let tout = [Rect {
@@ -2579,7 +2587,7 @@ mod tests {
             margin: 14.0,
             gutter: 7.0,
             bleed: 3.0,
-            legendes: crate::model::TailleLegendes::Normale,
+            legendes: crate::model::CorpsLegendes::NORMAL,
         };
         let duo = crate::gabarit::spec("duo").unwrap();
 
@@ -4805,7 +4813,7 @@ mod tests {
         );
         let grand = flux_de(TailleLegendes::TresGrande, None, None);
         assert!(
-            grand.contains("/F1 11 Tf") && grand.contains("/F1 13 Tf"),
+            grand.contains("/F1 14 Tf") && grand.contains("/F1 16 Tf"),
             "{grand}"
         );
         let face = flux_de(

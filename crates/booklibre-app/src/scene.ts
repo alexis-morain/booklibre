@@ -45,7 +45,6 @@ import {
   SpreadGeometry,
   slotsFor,
   carnetsFor,
-  type TailleLegendes,
   textePose,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
@@ -618,8 +617,8 @@ const LEGENDE_COUPE_MM = 4;
 
 type Pose = { at: Point; sizeMm: number; rect: Rect };
 
-/** Cette taille puis les plus petites, la normale exclue. */
-const AGRANDIES: TailleLegendes[] = ["tres_grande", "grande"];
+/** L'écart entre deux paliers, en points : `CorpsLegendes::PALIER`. */
+const PALIER_PT = 3;
 
 /** La plus grande taille de légende, à partir de celle du livre, qui ne touche
  *  rien de plus que la normale : le miroir de `scene.rs::la_plus_grande`, qui
@@ -632,7 +631,7 @@ function laPlusGrande(
   const normale = poser({ ...g, legendes: undefined });
   if (!g.legendes) return normale;
   const autour = obstacles();
-  for (const legendes of AGRANDIES.slice(AGRANDIES.indexOf(g.legendes))) {
+  for (let legendes = g.legendes; legendes > 0; legendes -= PALIER_PT) {
     const p = poser({ ...g, legendes });
     if (
       p.rect.y + p.rect.h <= g.h - g.bleed - LEGENDE_COUPE_MM &&

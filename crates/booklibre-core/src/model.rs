@@ -137,7 +137,7 @@ pub struct Apercu {
 
 /// Le corps des légendes d'un livre : trois tailles nommées, jamais un nombre
 /// libre. Les corps, la descente sous la photo et l'encombrement en découlent
-/// ici, pour la scène, le PDF, le prévol et l'écran.
+/// ([`CorpsLegendes`]), pour la scène, le PDF, le prévol et l'écran.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TailleLegendes {
@@ -156,35 +156,61 @@ impl TailleLegendes {
         *self == Self::Normale
     }
 
-    /// Ce que la taille ajoute au corps normal, en points.
-    fn plus_pt(self) -> f64 {
-        match self {
-            Self::Normale => 0.0,
-            Self::Grande => 2.0,
-            Self::TresGrande => 4.0,
-        }
+    /// Les corps que cette taille demande.
+    pub fn corps(self) -> CorpsLegendes {
+        CorpsLegendes(match self {
+            Self::Normale => 0,
+            Self::Grande => 4,
+            // 7 et non 8 : à 14 points la boîte d'encre tient entre deux
+            // photos d'une page de 210, dont l'intervalle fait 7 mm.
+            Self::TresGrande => 7,
+        })
+    }
+}
+
+/// Les corps des légendes, en points ajoutés aux corps normaux. Entre deux
+/// tailles du livre il y a des paliers : une légende qui n'a pas toute sa place
+/// prend le plus grand qui tient, au lieu de retomber d'un coup à la normale.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CorpsLegendes(u8);
+
+impl CorpsLegendes {
+    pub const NORMAL: Self = Self(0);
+    /// L'écart entre deux paliers, en points. Ceux de la très grande passent
+    /// par la grande : l'export de la géométrie n'en décrit qu'une suite.
+    const PALIER: usize = 3;
+
+    pub fn est_normal(self) -> bool {
+        self == Self::NORMAL
+    }
+
+    /// Les points ajoutés : la clé du palier dans l'export de la géométrie.
+    pub fn plus_pt(self) -> u8 {
+        self.0
     }
 
     /// Le corps d'une légende de photo.
     pub fn photo_pt(self) -> f64 {
-        crate::pdf::PHOTO_CAPTION_SIZE_PT + self.plus_pt()
+        crate::pdf::PHOTO_CAPTION_SIZE_PT + f64::from(self.0)
     }
 
     /// Le corps de la légende d'une planche.
     pub fn planche_pt(self) -> f64 {
-        crate::pdf::CAPTION_SIZE_PT + self.plus_pt()
+        crate::pdf::CAPTION_SIZE_PT + f64::from(self.0)
     }
 
     /// La ligne de base sous le bas de la photo. Elle descend d'autant que les
     /// capitales montent : agrandie, une légende ne touche pas sa photo.
+    /// Le moins possible, pour que la plus grande tienne au-dessus de la coupe :
+    /// à 0,7, sa boîte d'encre mord sur la photo.
     pub fn descente_mm(self) -> f64 {
-        crate::pdf::PHOTO_CAPTION_DROP_MM + self.plus_pt() * 25.4 / 72.0 * 1.05
+        crate::pdf::PHOTO_CAPTION_DROP_MM + f64::from(self.0) * 25.4 / 72.0 * 0.73
     }
 
-    /// Cette taille puis les plus petites, jusqu'à la normale : l'ordre où la
+    /// Ces corps puis les paliers plus petits, le normal exclu : l'ordre où la
     /// scène les essaie quand la place manque.
-    pub fn puis_plus_petites(self) -> impl Iterator<Item = Self> {
-        Self::TOUTES[..=self as usize].iter().rev().copied()
+    pub fn paliers(self) -> impl Iterator<Item = Self> {
+        (1..=self.0).rev().step_by(Self::PALIER).map(Self)
     }
 }
 
@@ -894,9 +920,11 @@ mod tests {
         assert!(lu.taille_legendes.est_normale());
         assert_eq!(
             TailleLegendes::Grande
-                .puis_plus_petites()
+                .corps()
+                .paliers()
+                .map(CorpsLegendes::plus_pt)
                 .collect::<Vec<_>>(),
-            [TailleLegendes::Grande, TailleLegendes::Normale]
+            [4, 1]
         );
     }
 

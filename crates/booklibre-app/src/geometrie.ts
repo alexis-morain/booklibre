@@ -45,8 +45,11 @@ export type Dump = {
     garde_place: number;
   };
   constantes: Record<string, number>;
-  /** Les cotes de chaque taille de légende, la normale comprise. */
-  tailles_legendes: Record<
+  /** Les points que chaque taille de légende ajoute au corps normal. */
+  tailles_legendes: Record<string, number>;
+  /** Les cotes de chaque palier, sous les points qu'il ajoute, le normal
+   *  (« 0 ») compris. */
+  cotes_legendes: Record<
     string,
     { photo_mm: number; planche_mm: number; descente_mm: number }
   >;

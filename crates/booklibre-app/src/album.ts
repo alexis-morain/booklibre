@@ -331,9 +331,9 @@ export type SpreadGeometry = {
   gutter: number;
   /** Bleed on every side; the trimmed spread is the media inset by this much. */
   bleed: number;
-  /** Le corps des légendes du livre, absent quand il est normal : la place
-   *  d'une légende en dépend. */
-  legendes?: TailleLegendes;
+  /** Les points que les légendes du livre ajoutent au corps normal, absents
+   *  quand il l'est : la place d'une légende en dépend. */
+  legendes?: number;
 };
 
 /** Full geometry of a spread, from the dump: the media box of two trimmed
@@ -341,15 +341,15 @@ export type SpreadGeometry = {
  *  `pdf::geometry`, whose struct carries the same name. */
 export function spreadGeometry(album: Album): SpreadGeometry {
   const d = geometrie(album.trim_mm, album.bleed_mm);
-  const legendes = album.taille_legendes;
+  const legendes = d.tailles_legendes[album.taille_legendes ?? "normale"];
   return {
     ...d.media,
     bleed: d.bleed_mm,
-    ...(legendes && d.tailles_legendes[legendes] ? { legendes } : {}),
+    ...(legendes ? { legendes } : {}),
   };
 }
 
-/** Les cotes d'une taille de légende : corps et descente sous la photo. */
+/** Les cotes d'un palier de légende : corps et descente sous la photo. */
 export function cotesLegendes(
   g: SpreadGeometry,
 ): { photoMm: number; plancheMm: number; descenteMm: number } {
@@ -360,7 +360,7 @@ export function cotesLegendes(
       descenteMm: PHOTO_CAPTION_DROP_MM,
     };
   }
-  const c = geometrie(trimOf(g), g.bleed).tailles_legendes[g.legendes];
+  const c = geometrie(trimOf(g), g.bleed).cotes_legendes[g.legendes];
   return { photoMm: c.photo_mm, plancheMm: c.planche_mm, descenteMm: c.descente_mm };
 }
 

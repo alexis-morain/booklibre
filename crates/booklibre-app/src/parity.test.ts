@@ -45,6 +45,7 @@ describe.skipIf(!existsSync(BINARY))("geometry parity with the engine", () => {
     const dump = JSON.parse(
       execFileSync(BINARY, ["--dump-geometry", "--format", format], {
         encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
       }),
     );
     expect(geometryProblems(dump, format)).toEqual([]);
@@ -56,6 +57,7 @@ describe.skipIf(!existsSync(BINARY))("geometry parity with the engine", () => {
     const fresh = JSON.parse(
       execFileSync(BINARY, ["--dump-geometry", "--format", "carre-21"], {
         encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
       }),
     );
     expect(fixture).toEqual(fresh);
@@ -96,6 +98,7 @@ describe.skipIf(!existsSync(BINARY))("scene parity with the engine", () => {
     const dump = JSON.parse(
       execFileSync(BINARY, ["--dump-geometry", "--format", format], {
         encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
       }),
     );
     setGeometrie(dump);
@@ -137,7 +140,7 @@ describe.skipIf(!existsSync(BINARY))("scene parity with the engine", () => {
       bleed_mm: dump.bleed_mm,
       taille_legendes: taille,
     } as Album);
-    expect(g.legendes).toBe(taille);
+    expect(g.legendes).toBe({ grande: 4, tres_grande: 7 }[taille]);
     expect(sceneProblems(scenes, (sceneAlbum as Album).spreads, g, format)).toEqual([]);
   });
 });

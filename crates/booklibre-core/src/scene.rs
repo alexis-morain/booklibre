@@ -29,7 +29,7 @@
 //! in two languages needs the 3, the 4 and the role, not the sentence.
 
 use crate::gabarit;
-use crate::model::{Spread, TailleLegendes};
+use crate::model::{CorpsLegendes, Spread};
 use crate::pdf::{self, Point, Rect, SpreadGeometry};
 use serde::Serialize;
 
@@ -755,15 +755,14 @@ const LEGENDE_COUPE_MM: f64 = 4.0;
 fn la_plus_grande(
     g: &SpreadGeometry,
     obstacles: &[Rect],
-    poser: impl Fn(TailleLegendes) -> (Point, f64, Rect),
+    poser: impl Fn(CorpsLegendes) -> (Point, f64, Rect),
 ) -> (Point, f64, Rect) {
-    let normale = poser(TailleLegendes::Normale);
-    if g.legendes.est_normale() {
+    let normale = poser(CorpsLegendes::NORMAL);
+    if g.legendes.est_normal() {
         return normale;
     }
     g.legendes
-        .puis_plus_petites()
-        .filter(|t| !t.est_normale())
+        .paliers()
         .map(poser)
         .find(|(_, _, r)| {
             r.y >= g.bleed + LEGENDE_COUPE_MM
@@ -822,7 +821,7 @@ impl Scene {
     ///
     /// La taille vient de `g.legendes`. **Une légende agrandie n'a pas plus de
     /// droits que la normale** : si elle touchait une photo ou un texte que la
-    /// normale ne touche pas, ou passait la bande sûre, elle prend la taille du
+    /// normale ne touche pas, ou passait la bande sûre, elle prend le palier du
     /// dessous. Le prévol dit celles qui ont rapetissé (`legende_reduite`).
     pub fn of_avec_legendes<'f>(
         spread: &Spread,
@@ -839,11 +838,11 @@ impl Scene {
 
         // Les mêmes textes au corps normal, pour qu'une légende agrandie laisse
         // leur place à ceux qui se posent après elle.
-        let normales: Vec<Object> = if g.legendes.est_normale() {
+        let normales: Vec<Object> = if g.legendes.est_normal() {
             Vec::new()
         } else {
             let g = SpreadGeometry {
-                legendes: TailleLegendes::Normale,
+                legendes: CorpsLegendes::NORMAL,
                 ..*g
             };
             Self::of_avec_legendes(
@@ -893,14 +892,14 @@ impl Scene {
             };
             let text = &text;
             let mesure = mesure_legendes.unwrap_or(mesure);
-            let poser = |taille: TailleLegendes| {
+            let poser = |taille: CorpsLegendes| {
                 let corps = taille.photo_pt();
                 let large = mesure(text, corps);
                 let (x, mut echelle) = pdf::caption_pose(rect.x, large, rect.x + rect.w, g);
-                if !taille.est_normale() {
+                if !taille.est_normal() {
                     // Agrandie, elle ne va pas plus loin que la normale quand
                     // elle dépasse déjà sa photo : elle entrerait chez sa voisine.
-                    let nue = mesure(text, TailleLegendes::Normale.photo_pt());
+                    let nue = mesure(text, CorpsLegendes::NORMAL.photo_pt());
                     let (_, e) = pdf::caption_pose(rect.x, nue, rect.x + rect.w, g);
                     let place = (rect.x + rect.w - x).max(nue * e);
                     echelle = echelle.min(place / large);
@@ -937,7 +936,7 @@ impl Scene {
 
         if let Some(text) = &spread.caption {
             let mesure = mesure_planche.unwrap_or(mesure);
-            let poser = |taille: TailleLegendes| {
+            let poser = |taille: CorpsLegendes| {
                 let g = &SpreadGeometry {
                     legendes: taille,
                     ..*g
@@ -1272,7 +1271,7 @@ pub fn offered() -> Vec<(&'static str, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Album, Alignement, Contenu, Objet, Size, Slot};
+    use crate::model::{Album, Alignement, Contenu, Objet, Size, Slot, TailleLegendes};
 
     /// A measure that does not need a face: one millimetre per character per
     /// point of size, scaled so the numbers are easy to reason about. The
@@ -1306,7 +1305,7 @@ mod tests {
             margin: 14.0,
             gutter: 7.0,
             bleed: 3.0,
-            legendes: crate::model::TailleLegendes::Normale,
+            legendes: CorpsLegendes::NORMAL,
         }
     }
 
@@ -2360,7 +2359,8 @@ mod tests {
                         slot.caption = Some(texte.into());
                     }
                     let avant = Scene::of_avec(&s, &normale, &regle, &sans_face_d_objet);
-                    for legendes in [TailleLegendes::Grande, TailleLegendes::TresGrande] {
+                    for taille in [TailleLegendes::Grande, TailleLegendes::TresGrande] {
+                        let legendes = taille.corps();
                         let g = SpreadGeometry {
                             legendes,
                             ..normale
