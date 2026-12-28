@@ -18,6 +18,7 @@ import {
 } from "./bridge";
 import { Dialogue } from "./Dialogue";
 import { langue, t } from "./i18n";
+import { surIphone } from "./iphone";
 
 /** Base 1024, one decimal past a megabyte: the figure has to be comparable
  *  with what the Finder shows beside it. */
@@ -141,9 +142,11 @@ export function StockageView({
           {rapport ? (
             <>
               <strong>{poids(rapport.total)}</strong>{" "}
-              {albums.length > 1
-                ? t("stockage.total.suite", { n: albums.length })
-                : t("stockage.total.suite.un")}
+              {surIphone
+                ? t("iphone.stockage.total")
+                : albums.length > 1
+                  ? t("stockage.total.suite", { n: albums.length })
+                  : t("stockage.total.suite.un")}
             </>
           ) : (
             t("stockage.mesure")
@@ -172,13 +175,17 @@ export function StockageView({
                 </span>
               </div>
               <span className="stockage-poids">{poids(a.bytes_total)}</span>
-              <button
-                className="link danger"
-                disabled={occupe}
-                onClick={() => supprimer(a)}
-              >
-                {t("stockage.supprimer")}
-              </button>
+              {/* L'iPhone supprime depuis l'onglet Albums, qui dit aussi ce que
+                  deviennent les copies des photos. */}
+              {!surIphone && (
+                <button
+                  className="link danger"
+                  disabled={occupe}
+                  onClick={() => supprimer(a)}
+                >
+                  {t("stockage.supprimer")}
+                </button>
+              )}
             </li>
           ))}
           {rapport && albums.length === 0 && (
@@ -194,11 +201,13 @@ export function StockageView({
           >
             {t("stockage.purger", { poids: poids(caches) })}
           </button>
-          <button className="link" onClick={() => revealDataDir().catch(() => {})}>
-            {t("stockage.ouvrir.dossier")}
-          </button>
+          {!surIphone && (
+            <button className="link" onClick={() => revealDataDir().catch(() => {})}>
+              {t("stockage.ouvrir.dossier")}
+            </button>
+          )}
         </div>
-        <p className="signaler-note">{t("stockage.note")}</p>
+        <p className="signaler-note">{t(surIphone ? "iphone.stockage.note" : "stockage.note")}</p>
     </Dialogue>
   );
 }

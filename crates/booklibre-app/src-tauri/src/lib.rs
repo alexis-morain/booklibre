@@ -2419,9 +2419,9 @@ fn rapport(version: String, audit: Option<booklibre_core::audit::AuditReport>) -
 /// can ever open is the repo's issue page: the report channel must not be
 /// able to become a generic link-opener.
 #[tauri::command]
-fn open_report_url(url: String) -> Result<(), String> {
+fn open_report_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     url_de_rapport(&url)?;
-    navigateur(&url)
+    navigateur(&app, &url)
 }
 
 /// La page de confidentialité du site, la seule adresse que ce bouton ouvre.
@@ -2431,12 +2431,28 @@ const CONFIDENTIALITE: &str = "https://booklibre.app/privacy/";
 /// de vos données, c'est-à-dire rien. Une adresse fixe, jamais une que la
 /// fenêtre envoie.
 #[tauri::command]
-fn ouvrir_confidentialite() -> Result<(), String> {
-    navigateur(CONFIDENTIALITE)
+fn ouvrir_confidentialite(app: tauri::AppHandle) -> Result<(), String> {
+    navigateur(&app, CONFIDENTIALITE)
+}
+
+/// L'iPhone ne lance aucun processus : la page s'ouvre dans l'app, par la
+/// feuille Safari du paiement (`commande_ios`). Sans attendre qu'on la
+/// referme : ces commandes tournent sur le fil principal, celui qui la montre.
+#[cfg(target_os = "ios")]
+fn navigateur(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
+    let (app, url) = (app.clone(), url.to_owned());
+    tauri::async_runtime::spawn(async move {
+        let safari = app.state::<booklibre_photos_ios::PhotosIos<tauri::Wry>>();
+        if let Err(e) = safari.paiement(&url).await {
+            booklibre_core::log::line(&format!("page web non montrée : {e}"));
+        }
+    });
+    Ok(())
 }
 
 /// Hands a URL its guard has already accepted to the system browser.
-fn navigateur(url: &str) -> Result<(), String> {
+#[cfg(not(target_os = "ios"))]
+fn navigateur(_app: &tauri::AppHandle, url: &str) -> Result<(), String> {
     #[cfg(all(target_os = "macos", feature = "mas"))]
     let run = signet::bureau::ouvrir_url(url);
     #[cfg(all(target_os = "macos", not(feature = "mas")))]
@@ -2766,7 +2782,10 @@ async fn ouvrir_paiement(app: tauri::AppHandle, id: String, remplacer: bool) -> 
         move |url: &str| commande_ios::page_de_paiement(&app, url)
     };
     #[cfg(not(target_os = "ios"))]
-    let ouvrir = navigateur;
+    let ouvrir = {
+        let app = app.clone();
+        move |url: &str| navigateur(&app, url)
+    };
     au_comptoir(&app, move |c| c.payer(&id, remplacer, ouvrir)).await
 }
 
@@ -3902,12 +3921,12 @@ mod tests {
     /// Anything else, scheme included, is refused before any process spawns.
     #[test]
     fn report_url_guard_refuses_anything_but_the_issue_form() {
-        assert!(open_report_url("https://example.com/x".into()).is_err());
-        assert!(open_report_url(
-            "http://github.com/alexis-morain/booklibre/issues/new?template=1-bug.yml".into()
+        assert!(url_de_rapport("https://example.com/x").is_err());
+        assert!(url_de_rapport(
+            "http://github.com/alexis-morain/booklibre/issues/new?template=1-bug.yml"
         )
         .is_err());
-        assert!(open_report_url("https://github.com/autre/depot/issues/new".into()).is_err());
+        assert!(url_de_rapport("https://github.com/autre/depot/issues/new").is_err());
         // L'ancien dépôt, renommé en booklibre (R-s1) : GitHub y redirige,
         // mais la garde ne nomme qu'une adresse, et c'est la nouvelle.
         assert!(url_de_rapport("https://github.com/alexis-morain/colophon/issues/new").is_err());

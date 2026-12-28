@@ -151,6 +151,9 @@ sur la page des releases.
 
 ### Fixed
 
+- On iPhone, "Privacy" and "Report a problem" open their page, inside the app; nothing happened before.
+  Storage, Report and About follow the text size chosen in Settings, their buttons are large enough
+  for a finger, and Storage says where the photos you chose are kept and how to delete them.
 - Changing the format of an album now tells you, before you apply it, which spreads hold a text you
   placed that will no longer fit its box.
 - After an update, the MCP server draws its page images again instead of showing the ones the previous

@@ -1302,8 +1302,8 @@ pub async fn synchro_supprimer_compte(app: AppHandle, defi: String, code: String
 /// La page qui dit ce que le serveur garde. Une adresse fixe, jamais une que
 /// la fenêtre envoie.
 #[tauri::command]
-pub fn synchro_page(langue: String) -> Result<(), String> {
-    crate::navigateur(if langue == "fr" { PAGE_FR } else { PAGE_EN })
+pub fn synchro_page(app: AppHandle, langue: String) -> Result<(), String> {
+    crate::navigateur(&app, if langue == "fr" { PAGE_FR } else { PAGE_EN })
 }
 
 #[cfg(test)]
