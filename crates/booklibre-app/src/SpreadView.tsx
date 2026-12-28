@@ -109,7 +109,7 @@ import { cachedThumb, loadThumb } from "./thumbs";
 import { ObjetLibreCalque, PoseObjet } from "./ObjetLibreCalque";
 import { CadreCalque } from "./CadreCalque";
 import { poserBrouillonCadre, useCadreEnGeste } from "./brouillonCadre";
-import { decoupe, type Contour } from "./contour";
+import { decoupe, lireContour, type Contour } from "./contour";
 import { Aplat, BordBlanc } from "./PhotoHabillee";
 import { lieuxDe, pleinePage, reperesDe, SANS_REPERES, type Cadre } from "./cadre";
 import { saisirPhoto, type Saisie } from "./saisirPhoto";
@@ -1566,6 +1566,7 @@ export function SpreadView({
             key={`cadre-${planche}-${selected}`}
             lieu={lieu}
             reperes={reperes}
+            contour={lireContour(tenue.habit?.contour)}
             cadre={tenue.cadre ?? null}
             enGeste={tenue !== spread.slots[selected]}
             mm={mm}

@@ -223,6 +223,26 @@ export function habilleesDe(spread: Spread, g: SpreadGeometry): CaseHabillee[] {
   });
 }
 
+/** Ce que porte la photo `cell`, l'inclinaison et le bord de sa disposition
+ *  compris : ce qu'un réglage qui n'en change qu'un garde. */
+export function habitPorte(spread: Spread, cell: number, g: SpreadGeometry): Habit {
+  const c = habilleesDe(spread, g)[cell];
+  return bornerHabit({
+    angle: c?.angle,
+    bord_mm: c?.bordMm,
+    contour: spread.slots[cell]?.habit?.contour,
+  });
+}
+
+/** Le plus grand carré au centre de la photo : la place d'un rond. */
+export function carreDe(cadre: Cadre | null | undefined, lieu: Lieu): Cadre | null {
+  const { w, h } = fenetre(cadre, lieu);
+  const c = Math.min(w, h);
+  const [x, y, cw, ch] = departDe(cadre, lieu);
+  const [nw, nh] = [(cw * c) / w, (ch * c) / h];
+  return borner(net([x + (cw - nw) / 2, y + (ch - nh) / 2, nw, nh]), lieu);
+}
+
 /** Leurs fenêtres seules. */
 export const casesDe = (spread: Spread, g: SpreadGeometry): Rect[] =>
   habilleesDe(spread, g).map((c) => c.rect);

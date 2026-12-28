@@ -29,10 +29,11 @@ import {
   titreDuLivre,
 } from "./album";
 import {
-  aLaPlaceDe, avecCadreDePhoto, avecHabit, avecVoile, borner, bornerHabit, emprisesDe, lieuxDe, pleines, type Cadre,
+  aLaPlaceDe, avecCadreDePhoto, avecHabit, avecVoile, borner, bornerHabit, carreDe, emprisesDe, fenetre, habitPorte,
+  lieuxDe, pleines, type Cadre,
 } from "./cadre";
 import { type Position, PREFIXE_AJOUT, type ReglageLieu, type ReglagesCarte, vueSerde } from "./carte";
-import { lireContour } from "./contour";
+import { lireContour, type Contour } from "./contour";
 import { couleurValide } from "./couleur";
 import { geometrieCourante } from "./geometrie";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
@@ -384,6 +385,56 @@ export function setSlotHabit(album: Album, at: number, slot: number, habit: Habi
   slots[slot] = avecHabit(s, suivant);
   return withSpread(album, at, touched({ ...spread, slots }));
 }
+
+/** Ce qu'un réglage change à l'allure d'une photo ; `contour: null` rend le
+ *  rectangle. */
+export type Allure = { angle?: number; bord_mm?: number; contour?: Contour | null };
+
+/** Change l'allure d'une photo en gardant ce que `allure` ne nomme pas ; `null`
+ *  lui rend celle de sa disposition. Le rond est rond : il prend un carré au
+ *  milieu de la photo, et le rend en partant si personne n'y a touché. */
+export function habillerPhoto(
+  album: Album,
+  at: number,
+  cell: number,
+  allure: Allure | null,
+): Album {
+  const spread = album.spreads[at];
+  if (!spread?.slots[cell]) return album;
+  const g = spreadGeometry(album);
+  const { contour, ...reste } = allure ?? {};
+  const habit = allure && {
+    ...habitPorte(spread, cell, g),
+    ...reste,
+    ...(contour === undefined ? {} : { contour: contour ?? undefined }),
+  };
+  const suivant = setSlotHabit(album, at, cell, habit);
+  const [avant, apres] = [album, suivant].map(
+    (a) => a.spreads[at].slots[cell].habit?.contour === "rond",
+  );
+  if (avant === apres) return suivant;
+  const [lieu, cadre] = [
+    lieuxDe(suivant.spreads[at], g)[cell],
+    spread.slots[cell].cadre ?? null,
+  ];
+  if (apres) {
+    const { w, h } = fenetre(cadre, lieu);
+    return Math.abs(w - h) < 0.1
+      ? suivant
+      : setSlotCadre(suivant, at, cell, carreDe(cadre, lieu));
+  }
+  const ancien = lieuxDe(spread, g)[cell];
+  return cadre && estLeCarre(fenetre(cadre, ancien), fenetre(carreDe(null, ancien), ancien))
+    ? setSlotCadre(suivant, at, cell, null)
+    : suivant;
+}
+
+/** Le carré qu'un rond a pris, à ce qu'un bord ou une inclinaison réglés après
+ *  lui ont pu lui ôter près. */
+const estLeCarre = (f: Rect, neuf: Rect) =>
+  Math.abs(f.w - f.h) < 0.1 &&
+  Math.abs(f.w / neuf.w - 1) < 0.2 &&
+  Math.hypot(f.x + f.w / 2 - neuf.x - neuf.w / 2, f.y + f.h / 2 - neuf.y - neuf.h / 2) < 2;
 
 /**
  * Set one photo's adjustment, by source: the step ⌘Z undoes, one per slider

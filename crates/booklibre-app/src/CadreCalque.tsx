@@ -23,6 +23,7 @@ import {
   type Lieu,
   type Reperes,
 } from "./cadre";
+import { cheminSvg, traceDe, type Contour } from "./contour";
 import { t } from "./i18n";
 import { angleEcran, centre, tourner } from "./scene";
 
@@ -32,6 +33,7 @@ export const PAS_MM = 1;
 export function CadreCalque({
   lieu,
   reperes = SANS_REPERES,
+  contour = null,
   cadre,
   enGeste = false,
   mm,
@@ -49,6 +51,8 @@ export function CadreCalque({
   lieu: Lieu;
   /** Ce qui attire la photo. */
   reperes?: Reperes;
+  /** La forme de la photo : le trait la suit. */
+  contour?: Contour | null;
   /** La place montrée : la posée, ou celle du geste. */
   cadre: Cadre | null;
   /** Une main tient la photo, ici ou ailleurs : les repères touchés se tracent. */
@@ -195,7 +199,25 @@ export function CadreCalque({
       onDoubleClick={(e) => e.stopPropagation()}
     >
       {(cadre || tenu) && boite(rect, "cadre-case")}
-      {!tactile && boite(f, "cadre-photo")}
+      {!tactile &&
+        (contour ? (
+          <svg
+            className="cadre-photo decoupee"
+            viewBox={`0 0 ${f.w} ${f.h}`}
+            style={{
+              left: f.x * mm,
+              top: f.y * mm,
+              width: f.w * mm,
+              height: f.h * mm,
+              transform: angle === 0 ? undefined : `rotate(${angleEcran(angle)}deg)`,
+            }}
+            aria-hidden="true"
+          >
+            <path d={cheminSvg(traceDe(contour, { x: 0, y: 0, w: f.w, h: f.h }))} />
+          </svg>
+        ) : (
+          boite(f, "cadre-photo")
+        ))}
       {touches.x.map((x) => (
         <span
           key={`x${x}`}

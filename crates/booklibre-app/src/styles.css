@@ -1100,6 +1100,23 @@ textarea {
   border: 1.5px solid var(--link-paper);
 }
 
+/* Une photo découpée : le trait suit sa forme, pas sa boîte. */
+.cadre-photo.decoupee {
+  border: 0;
+  overflow: visible;
+  fill: none;
+  stroke: var(--link-paper);
+}
+
+.cadre-photo.decoupee path {
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.cadre-calque.recadre .cadre-photo.decoupee path {
+  stroke-dasharray: 4 3;
+}
+
 .cadre-prise {
   position: absolute;
   box-sizing: border-box;
@@ -7263,6 +7280,36 @@ button.envoi-defaut-ou:focus-visible {
   text-decoration: underline;
   text-decoration-color: rgb(var(--ui-rgb) / 0.3);
   text-underline-offset: 3px;
+}
+
+/* L'allure d'une photo : une rangée de formes, puis deux glissières. */
+.habit-formes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.habit-forme {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--r-ctl);
+  color: var(--ink-muted);
+}
+
+.props .habit-bloc .reglage-champ {
+  grid-template-columns: 84px minmax(0, 1fr) 46px;
+}
+
+.habit-forme:hover {
+  color: var(--ink);
+}
+
+.habit-forme[aria-pressed="true"] {
+  background: var(--action);
+  color: var(--ground);
 }
 
 /* The adjustments, stacked: a label, a slider, the figure it holds. */
