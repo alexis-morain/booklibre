@@ -46,25 +46,22 @@ export function formatsDeRecomposition(
 
 /** Le rythme d'un album, `equilibree` quand le fichier ne le dit pas (le
  *  moteur ne l'écrit pas quand c'est le défaut). */
-export function rythmeDe(album: Album): string {
+function rythmeDe(album: Album): string {
   return album.densite ?? "equilibree";
 }
 
 /**
  * Ce que le panneau demande au moteur : seulement ce qui change. Rien de
- * changé, rien d'envoyé, et le moteur recompose alors exactement comme avant
- * que le panneau existe. La case « moins de photos » ne parle que si on l'a
- * changée d'état : un album composé dense à la CLI reste dense tant que
- * personne n'y touche.
+ * changé, rien d'envoyé. Un album composé du temps où l'app offrait un autre
+ * rythme revient au seul qu'elle propose.
  */
 export function choixDeRecomposition(
   album: Album,
   format: { w: number; h: number },
-  aeree: boolean,
 ): { format?: { w: number; h: number }; densite?: string } {
   const choix: { format?: { w: number; h: number }; densite?: string } = {};
   if (!memeTaille(format, album.trim_mm)) choix.format = { w: format.w, h: format.h };
-  if (aeree !== (rythmeDe(album) === "aeree")) choix.densite = aeree ? "aeree" : "equilibree";
+  if (rythmeDe(album) !== "equilibree") choix.densite = "equilibree";
   return choix;
 }
 

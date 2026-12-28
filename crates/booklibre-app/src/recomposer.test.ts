@@ -60,27 +60,22 @@ describe("ce que Recomposer envoie au moteur", () => {
   const a = album([planche(["a.jpg"])]);
 
   it("rien quand rien ne change : la recomposition d'avant, au bit près", () => {
-    expect(choixDeRecomposition(a, { w: 210, h: 210 }, false)).toEqual({});
+    expect(choixDeRecomposition(a, { w: 210, h: 210 })).toEqual({});
   });
 
   it("le format quand il change", () => {
-    expect(choixDeRecomposition(a, { w: 297, h: 210 }, false)).toEqual({
+    expect(choixDeRecomposition(a, { w: 297, h: 210 })).toEqual({
       format: { w: 297, h: 210 },
     });
   });
 
-  it("le rythme quand la case change d'état", () => {
-    expect(choixDeRecomposition(a, { w: 210, h: 210 }, true)).toEqual({ densite: "aeree" });
-    const aeree = album([], { w: 210, h: 210 }, "aeree");
-    expect(choixDeRecomposition(aeree, { w: 210, h: 210 }, true)).toEqual({});
-    expect(choixDeRecomposition(aeree, { w: 210, h: 210 }, false)).toEqual({
-      densite: "equilibree",
-    });
-  });
-
-  it("un album dense que personne ne touche reste dense", () => {
-    const dense = album([], { w: 210, h: 210 }, "dense");
-    expect(choixDeRecomposition(dense, { w: 210, h: 210 }, false)).toEqual({});
+  it("ramène un album d'un autre rythme au seul que l'app compose", () => {
+    for (const rythme of ["aeree", "dense"]) {
+      const ancien = album([], { w: 210, h: 210 }, rythme);
+      expect(choixDeRecomposition(ancien, { w: 210, h: 210 })).toEqual({ densite: "equilibree" });
+    }
+    const courant = album([], { w: 210, h: 210 }, "equilibree");
+    expect(choixDeRecomposition(courant, { w: 210, h: 210 })).toEqual({});
   });
 });
 

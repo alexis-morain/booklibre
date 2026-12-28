@@ -44,7 +44,6 @@ describe("le format et le thème", () => {
       <Themes
         themes={[{ id: "vacances", nom_fr: "Vacances", nom_en: "Holidays" }]}
         choisi={null}
-        photos={[]}
         onChoisir={() => {}}
       />,
     );

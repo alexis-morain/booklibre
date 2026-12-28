@@ -26,7 +26,6 @@ import {
   relaisCreer,
   relaisEnvoyer,
   relaisLivres,
-  relaisPrix,
   relaisRelire,
   relaisRetirer,
   verifierDos,
@@ -50,7 +49,6 @@ import {
   avancerAttente,
   bornesInterieures,
   etapeVisible,
-  guichetDesPrix,
   jalonsAtteints,
   livresPour,
   motAttente,
@@ -73,6 +71,7 @@ import {
   retirable,
   visibles,
 } from "./commande";
+import { guichet } from "./guichet";
 import { type Cle, t, useLangue } from "./i18n";
 
 /** Trente secondes entre deux relectures de ce qui attend. */
@@ -117,12 +116,6 @@ export function useRelais(): { relais: Relais | null; sonde: boolean; sonder: ()
 
 /** Le prix d'un exemplaire, demandé à chaque choix. */
 type EtatPrix = { cle: string; prix: Prix | null; erreur: string | null };
-
-/** Hors du composant : refermer Commander ou Envoi n'oublie pas les prix. */
-const guichet = guichetDesPrix((cle) => {
-  const [format, finition, pages, pays] = cle.split("|");
-  return relaisPrix(format, finition as Finition, Number(pages), pays);
-});
 
 export function CommandeView({
   offre,

@@ -14,7 +14,6 @@ import {
   appliquerTheme,
   carnetAVenir,
   changerDeTheme,
-  densiteChange,
   fondDeLaPlanche,
   retirerTheme,
   setThemes,
@@ -194,11 +193,6 @@ describe("changer de thème", () => {
     // Une langue déjà réglée par l'album reste la sienne.
     const deja = { ...nu(), legendes: { contenu: "date", date: "jour", langue: "fr" } } as Album;
     expect(changerDeTheme(deja, null, { theme: B, faces: fb }, "en").legendes?.langue).toBe("fr");
-  });
-
-  it("dit si la densité change, pour que l'écran le dise", () => {
-    expect(densiteChange(nu(), appliquerTheme(nu(), A, fa))).toBe(true);
-    expect(densiteChange(nu(), appliquerTheme(nu(), B, fb))).toBe(false);
   });
 });
 

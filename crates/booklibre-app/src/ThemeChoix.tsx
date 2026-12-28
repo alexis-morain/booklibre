@@ -11,12 +11,24 @@ export function nomDuTheme(theme: Theme): string {
   return langue() === "en" ? theme.nom_en : theme.nom_fr;
 }
 
+/** Les couleurs d'un thème, en petites pages : la couverture d'abord. */
+export function CouleursTheme({ theme }: { theme: Theme | null }) {
+  return (
+    <span className="theme-couleurs" aria-hidden="true">
+      {[theme?.couverture_fond, ...(theme?.pages_fonds ?? [])].map((c, i) => (
+        <span key={i} style={{ background: c }} />
+      ))}
+    </span>
+  );
+}
+
 export function ThemeChoix({
   nom,
   themes,
   choisi,
   onChoisir,
   apercu,
+  court = false,
 }: {
   /** Identifie le groupe : deux groupes sur un écran ne se partagent pas. */
   nom: string;
@@ -26,6 +38,8 @@ export function ThemeChoix({
   onChoisir: (id: string | null) => void;
   /** L'aperçu d'un choix (`null` : « Sans thème »). */
   apercu?: (theme: Theme | null) => ReactNode;
+  /** Le nom seul : l'écran décrit à côté le choix en cours. */
+  court?: boolean;
 }) {
   const ligne = (theme: Theme | null) => {
     const id = theme?.id ?? null;
@@ -42,7 +56,7 @@ export function ThemeChoix({
             aria-label={libelle}
           />
           <span className="theme-choix-nom">{libelle}</span>
-          {!theme && <span className="theme-choix-note">{t("theme.aucun.note")}</span>}
+          {!theme && !court && <span className="theme-choix-note">{t("theme.aucun.note")}</span>}
           {apercu && <span className="theme-choix-apercu">{apercu(theme)}</span>}
         </label>
       </div>

@@ -17,15 +17,61 @@ export function formatsOfferts(
   return formats.filter((f) => imprimables.includes(f.name));
 }
 
-export type Estimation = { photos: number; planches: number; pages: number };
+/** Les bornes du moteur (`build_album_from_folder`). */
+export const PLANCHES_MIN = 8;
+export const PLANCHES_MAX = 200;
+
+/** Le livre qu'on propose d'abord : assez long pour un voyage, et le moins
+ *  cher à la page sans devenir un pavé. */
+const PLANCHES_CONSEILLEES = 48;
+const PLANCHES_LONGUES = 72;
+/** Vingt-quatre pages : le plus court des livres reliés. */
+const PLANCHES_COURTES = 12;
+
+/** Le plus de planches que ce dossier remplit. Le Composer en rend moins
+ *  qu'on n'en demande quand les photos ne suivent pas. */
+export function planchesPossibles(photos: number, parPlanche: number): number {
+  return Math.min(PLANCHES_MAX, Math.max(PLANCHES_COURTES, Math.ceil(photos / parPlanche)));
+}
+
+/** La longueur proposée à qui ne choisit rien. */
+export function planchesConseillees(photos: number, parPlanche: number): number {
+  return Math.min(PLANCHES_CONSEILLEES, planchesPossibles(photos, parPlanche));
+}
+
+/** Un nombre de pages tapé, en planches ; `null` tant que ce n'en est pas un
+ *  que le moteur prend. Un nombre impair compte la planche entière. */
+export function pagesSaisies(texte: string): number | null {
+  const n = Number(texte);
+  if (!Number.isInteger(n) || n < PLANCHES_MIN * 2 || n > PLANCHES_MAX * 2) return null;
+  return Math.ceil(n / 2);
+}
+
+export type Longueur = { role: "courte" | "conseillee" | "longue"; planches: number };
+
+/** Une à trois longueurs pour ce dossier, de la plus courte à la plus longue,
+ *  dont toujours la conseillée. Un choix que le dossier ne remplit pas, ou
+ *  trop proche de la conseillée, ne s'offre pas. */
+export function longueursOffertes(photos: number, parPlanche: number): Longueur[] {
+  const possibles = planchesPossibles(photos, parPlanche);
+  const conseillee = planchesConseillees(photos, parPlanche);
+  const courte = Math.max(PLANCHES_COURTES, Math.round(conseillee / 2));
+  const longue = Math.min(PLANCHES_LONGUES, possibles);
+  return [
+    ...(courte <= conseillee - 6 ? [{ role: "courte", planches: courte } as const] : []),
+    { role: "conseillee", planches: conseillee },
+    ...(longue >= conseillee + 12 ? [{ role: "longue", planches: longue } as const] : []),
+  ];
+}
+
+export type Estimation = { planches: number; pages: number };
 
 /**
- * Ce que le livre portera, à la manière du Composer (`build.rs`) : un petit
- * dossier entre en entier, et ses planches suivent ses photos ; sinon le
- * budget vaut les planches demandées fois la densité moyenne du rythme, et
- * un dossier qui n'atteint pas ce budget donne moins de planches. La
- * curation retire encore des doublons et des parasites : l'écran dit
- * « environ », et le nombre de photos sort arrondi (`arrondiDizaine`).
+ * La longueur du livre, à la manière du Composer (`build.rs`) : un petit
+ * dossier entre en entier, et sa longueur suit ses photos ; sinon les planches
+ * demandées, dans la limite de ce que le dossier remplit. La curation et le
+ * découpage en chapitres la déplacent de quelques pages. Aucun compte de
+ * photos : il varie trop d'un dossier à l'autre pour s'annoncer.
  */
 export function estimerLivre(e: {
   photos: number;
@@ -33,18 +79,13 @@ export function estimerLivre(e: {
   planches: number;
   parPlanche: number;
 }): Estimation {
-  if (e.photos <= 0) return { photos: 0, planches: 0, pages: 0 };
-  const budget = Math.floor(e.planches * e.parPlanche);
-  const livre = e.petit ? e.photos : Math.min(e.photos, budget);
-  const voulues = Math.max(1, Math.ceil(livre / e.parPlanche));
-  const planches = e.petit ? voulues : Math.min(e.planches, voulues);
-  return { photos: arrondiDizaine(livre), planches, pages: planches * 2 };
-}
-
-/** À la dizaine la plus proche ; sous vingt le chiffre exact, qu'un arrondi
- *  rendrait faux du simple au double. */
-export function arrondiDizaine(n: number): number {
-  return n < 20 ? n : Math.round(n / 10) * 10;
+  if (e.photos <= 0) return { planches: 0, pages: 0 };
+  if (e.petit) {
+    const planches = Math.max(1, Math.ceil(e.photos / e.parPlanche));
+    return { planches, pages: planches * 2 };
+  }
+  const planches = Math.min(e.planches, planchesPossibles(e.photos, e.parPlanche));
+  return { planches, pages: planches * 2 };
 }
 
 /** La photo de la couverture proposée : la première paysage ou carrée, comme

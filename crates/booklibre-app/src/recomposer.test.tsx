@@ -70,15 +70,6 @@ describe("le panneau Recomposer", () => {
     expect(html).toContain("non imprimable par Booklibre");
   });
 
-  it("coche « moins de photos » pour un album aéré, et pas pour un autre", () => {
-    const coche = (html: string) => /type="checkbox" checked/.test(html);
-    expect(coche(rendu(album({ w: 210, h: 210 }, "aeree")))).toBe(true);
-    expect(coche(rendu(album({ w: 210, h: 210 })))).toBe(false);
-    expect(rendu(album({ w: 210, h: 210 }))).toContain(
-      "Moins de photos par page, chacune plus grande.",
-    );
-  });
-
   it("se tait sur les planches gardées quand il n'y en a pas", () => {
     expect(rendu(album({ w: 210, h: 210 }), 0)).not.toContain("modifiée");
   });

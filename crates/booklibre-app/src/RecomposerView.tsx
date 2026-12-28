@@ -1,4 +1,4 @@
-// Le panneau Recomposer : le format, le rythme, puis le bouton.
+// Le panneau Recomposer : le format, puis le bouton.
 //
 // Il remplace la confirmation qui précédait la recomposition, et il est le
 // chemin ordinaire d'un changement de format : recomposer refait la mise en
@@ -21,7 +21,6 @@ import {
   choixDeRecomposition,
   type FormatOffert,
   phraseGardees,
-  rythmeDe,
   srcsDeLAlbum,
 } from "./recomposer";
 import VisionneuseFormat from "./VisionneuseFormat";
@@ -50,7 +49,6 @@ export function RecomposerView({
   onClose: () => void;
 }) {
   const [choisi, setChoisi] = useState(courant);
-  const [aeree, setAeree] = useState(rythmeDe(album) === "aeree");
   const vignettes = useVignettes(album);
 
   const format = formats.find((f) => f.name === choisi) ?? formats[0];
@@ -82,14 +80,6 @@ export function RecomposerView({
             ))}
           </div>
 
-          <label className="recomposer-aeree">
-            <input type="checkbox" checked={aeree} onChange={(e) => setAeree(e.target.checked)} />
-            <span>
-              <span className="recomposer-aeree-nom">{t("recomposer.aeree")}</span>
-              <span className="recomposer-aeree-note">{t("recomposer.aeree.note")}</span>
-            </span>
-          </label>
-
           {phrase && <p className="recomposer-gardees">{phrase}</p>}
           <p className="recomposer-historique">{t("recomposer.historique")}</p>
 
@@ -97,7 +87,7 @@ export function RecomposerView({
             <button
               className="cta"
               disabled={format === undefined}
-              onClick={() => format && onRecomposer(choixDeRecomposition(album, format, aeree))}
+              onClick={() => format && onRecomposer(choixDeRecomposition(album, format))}
             >
               {t("recomposer.bouton")}
             </button>

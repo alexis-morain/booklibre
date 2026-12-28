@@ -114,6 +114,12 @@ export async function survolDossier(dir: string): Promise<Survol> {
   return invoke<Survol>("survol_dossier", { dir });
 }
 
+/** The theme preview's photographs, read from the originals: slower than the
+ *  survol, so asked after it. None in the browser, which keeps its own. */
+export async function photosDossier(dir: string): Promise<Miniature[]> {
+  return inTauri ? invoke<Miniature[]>("photos_dossier", { dir }) : [];
+}
+
 /** A composition pace offered at the first build, as the engine names it. */
 export type DensitePreset = {
   id: string;
@@ -123,7 +129,7 @@ export type DensitePreset = {
   photos_par_planche: number;
 };
 
-/** The composition paces, from the engine. Mirrored for the browser harness
+/** The composition pace, from the engine. Mirrored for the browser harness
  *  the way the formats are, so the creation screen works without the shell. */
 export async function listDensities(): Promise<DensitePreset[]> {
   if (!inTauri) return DEV_DENSITES;
@@ -131,13 +137,6 @@ export async function listDensities(): Promise<DensitePreset[]> {
 }
 
 const DEV_DENSITES: DensitePreset[] = [
-  {
-    id: "aeree",
-    nom: "Aérée",
-    about:
-      "Une ou deux photos par double page, souvent une seule en grand. Moins de photos retenues, chacune plus grande.",
-    photos_par_planche: 2.1,
-  },
   {
     id: "equilibree",
     nom: "Équilibrée",
@@ -202,7 +201,6 @@ export async function buildAlbum(
   photosDir: string,
   format: string,
   spreads: number,
-  densite: string,
   title: string | null,
   legendes: Legendes | null = null,
   /** Le thème choisi à la création, `null` pour « Sans thème » (T-s2). */
@@ -220,7 +218,6 @@ export async function buildAlbum(
     langue: langue(),
     format,
     spreads,
-    densite,
     title,
     legendes,
     theme,
@@ -444,7 +441,7 @@ async function devBuild(): Promise<BuiltAlbum> {
   }
   await tick(200);
   const opened = await openAlbum("__dev__");
-  // Three proposals from the harness's one album: the counts and the wording
+  // Two proposals from the harness's one album: the counts and the wording
   // are what the screen has to lay out, the photos are the same.
   const avecPhoto = opened.album.spreads.filter((s) => s.slots.length > 0);
   const apercu = [1, 2, 3]
@@ -456,16 +453,6 @@ async function devBuild(): Promise<BuiltAlbum> {
     // Photos too small for any cell, as corse-2013 leaves in carre-21 (1.1-a2).
     bilan: { photos_scanned: photos, photos_kept: 152, chapters: 9, trop_petites: 2 },
     variantes: [
-      {
-        id: "autre-rythme",
-        nom: "Aérée",
-        densite: "aeree",
-        about:
-          "Une ou deux photos par double page, souvent une seule en grand. Moins de photos retenues, chacune plus grande.",
-        planches: opened.album.spreads.length,
-        photos: 101,
-        apercu,
-      },
       {
         id: "resserree",
         nom: "Plus court",
@@ -1751,7 +1738,7 @@ export type Preparation = {
  *  reliure choisie, et sans boîte. Le moteur l'écrit dans le dossier de
  *  données de l'app, le remplace à chaque fois, et n'en rend que le nom. */
 export async function preparerPourCommande(
-  title: string,
+  title: string | null,
   finition: Finition,
   onProgress?: (done: number, total: number) => void,
 ): Promise<Preparation> {

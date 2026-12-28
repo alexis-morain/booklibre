@@ -42,12 +42,8 @@ use std::path::{Path, PathBuf};
 const LEGENDE_DU_BANC: &str = "Le banc";
 
 /// The album files a bench directory contributes: the composed album and
-/// the two alternative proposals, when their files are still beside it.
-const VARIANTES: [&str; 3] = [
-    "album.json",
-    "album.autre-rythme.json",
-    "album.resserree.json",
-];
+/// the shorter proposal, when its file is still beside it.
+const VARIANTES: [&str; 2] = ["album.json", "album.resserree.json"];
 
 #[derive(Debug, Serialize)]
 pub struct RapportBanc {

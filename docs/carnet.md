@@ -71,9 +71,8 @@ avec un gabarit, et barrait tout le banc.
 **Le Composer ne la prend que si le thème la demande.** `Theme::carnet` (champ `carnet = "k5w6"` du `.toml`, un des deux
 styles, refusé sinon à la fabrication) est une **consigne de composition**, pas une valeur copiée dans l'album : le Composer
 la lit une fois, par `album.theme`, et le rendu ne lit jamais le thème (D4 tient : un album à thème s'exporte dans un build
-qui ne les connaît pas). **Vacances (`k5w6`), Anniversaire (`k5w6`) et Famille (`k3w5`)** la demandent : ce sont les trois
-thèmes au rythme `equilibree`, de deux à quatre photos par planche. **Mariage et Naissance (`aeree`) non** : une ou deux
-photos par double page, un rythme calme que des cases penchées casseraient ; l'utilisateur peut toujours la prendre. **La
+qui ne les connaît pas). **Vacances (`k5w6`), Anniversaire (`k5w6`) et Famille (`k3w5`)** la demandent.
+**Mariage et Naissance non** : des pages calmes que des cases penchées casseraient ; l'utilisateur peut toujours la prendre. **La
 proportion** : une planche de deux à quatre photos sur deux (`Composer::dernier_carnet`), jamais deux de suite, jamais une
 photo seule, six ni huit (une ouverture à texte d'un voyage de 2 à 4 photos compte comme une planche droite) ; si aucun carnet ne tient les photos (panoramas, visages au bord, ppi), le choix droit d'hier
 reste. Mesuré : Japon 12 carnets sur 23 planches éligibles (55 planches à photos), corse 15/30, mauritanie 6/28 (téléphones
@@ -84,7 +83,7 @@ Sans thème ou sous un thème qui ne la demande pas, la composition est celle de
 identiques ; le banc `banc_octets_d_un_album_sans_objet_libre` rend toujours 214 821 o, `cmp` identique sous `TZ=UTC` et
 `TZ=Europe/Paris`. `EMPREINTES_THEMES` n'a pas bougé (les albums d'essai ne composent pas). **La bascule** (`replacant`) ne
 remplace un gabarit que par un carnet si c'était un carnet, et cherche alors d'abord un carnet. CLI : **`--theme <id>`**
-compose comme l'écran de création (faces embarquées, rythme, mots sous les photos, fonds) ; `poser_le_theme` ne s'exécute que
+compose comme l'écran de création (faces embarquées, mots sous les photos, fonds) ; `poser_le_theme` ne s'exécute que
 sur les deux chemins qui composent (jamais `--dump-fiches`), après ce qui peut échouer sans rien écrire (le relevé lu, l'id
 du thème), et **si la composition échoue le dossier retrouve ses faces d'avant** (`theme::instantane_des_polices` /
 `restaurer_les_polices`, que les fichiers `police*` et `objet-*`, un illisible étant protégé ; la CLI garde aussi `album.json` et le remet : l'échec peut venir après son écriture) ; sans `--theme`, rien n'est restauré : un échec après l'écriture d'`album.json` laisse le nouvel album en place, et l'ancien survit dans `album.json.bak` ; avec le thème, un fichier de face ou un `album.json` illisible arrête avant toute pose. Les bornes 2 à 4 photos du carnet sont `audit::CARNET_MIN_PHOTOS`/`CARNET_MAX_PHOTOS` (constantes partagées).

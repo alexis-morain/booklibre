@@ -108,15 +108,6 @@ fn langue(code: Option<&str>) -> Result<booklibre_core::langue::Langue, Erreur> 
         .ok_or_else(|| Erreur::argument("language", format!("{code:?} is not known: fr or en")))
 }
 
-fn densite(id: &str) -> Result<booklibre_core::layout::Densite, Erreur> {
-    booklibre_core::layout::Densite::par_id(id).ok_or_else(|| {
-        Erreur::argument(
-            "density",
-            format!("{id:?} is not known: aeree, equilibree or dense"),
-        )
-    })
-}
-
 /// Les dates de la première et de la dernière photo, quand la composition les a
 /// notées (`colophon`).
 fn dates(a: &Album) -> (Option<String>, Option<String>) {
@@ -1109,7 +1100,6 @@ pub struct Composition<'a> {
     pub photos: &'a str,
     pub out: Option<&'a str>,
     pub format: Option<&'a str>,
-    pub density: Option<&'a str>,
     pub spreads: Option<usize>,
     pub title: Option<&'a str>,
     pub language: Option<&'a str>,
@@ -1129,7 +1119,6 @@ pub fn compose_album(racines: &Racines, c: Composition) -> R {
             ),
         )
     })?;
-    let densite = densite(c.density.unwrap_or("equilibree"))?;
     let spreads = c.spreads.unwrap_or(48);
     if spreads == 0 {
         return Err(Erreur::argument("spreads", "must be at least 1"));
@@ -1149,7 +1138,6 @@ pub fn compose_album(racines: &Racines, c: Composition) -> R {
             title: c.title.map(str::to_string),
             spreads,
             trim,
-            densite,
             langue,
             progress: Box::new(|l| eprintln!("{l}")),
             ..Default::default()
@@ -1178,7 +1166,6 @@ pub fn recompose_album(
     racines: &Racines,
     album: &str,
     format: Option<&str>,
-    density: Option<&str>,
     language: Option<&str>,
     a_blanc: bool,
 ) -> R {
@@ -1187,11 +1174,9 @@ pub fn recompose_album(
         .map(booklibre_core::format::parse)
         .transpose()
         .map_err(|e| Erreur::argument("format", format!("{e:#}")))?;
-    let densite = density.map(densite).transpose()?;
     let langue = langue(language)?;
     let options = |progress: bool| booklibre_core::recomposition::Recomposition {
         format,
-        densite,
         langue,
         progress: Box::new(move |l| {
             if progress {
@@ -1374,8 +1359,8 @@ pub fn set_theme(
         "theme": theme,
         "changed": change,
         "history_id": id,
-        "note": "A theme copies its fonts, backgrounds, captions setting and density into the album. \
-                 It does not recompose: a new density, or the scrapbook layouts a theme asks for, \
+        "note": "A theme copies its fonts, backgrounds, and captions setting into the album. \
+                 It does not recompose: the scrapbook layouts a theme asks for \
                  come with the next recompose_album.",
     });
     if essai.a_blanc {

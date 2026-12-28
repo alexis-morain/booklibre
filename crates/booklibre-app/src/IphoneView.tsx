@@ -15,13 +15,12 @@ import {
   arrivageChoisir,
   arrivageReprendre,
   formatsImprimables,
+  listDensities,
   listFormats,
-  survolDossier,
   type Arrivage,
   type EchecArrivage,
   type FormatPreset,
   type LigneAccueil,
-  type Miniature,
   type ReponseArrivage,
   type SourcePhotos,
 } from "./bridge";
@@ -32,20 +31,24 @@ import {
   formatParTaille,
   motifEnClair,
   nomCourt,
-  noteDuTheme,
   phraseArrivage,
   type ChoixRetenu,
+  type EcranCreation,
   relireChoix,
   retenirChoix,
 } from "./iphone";
 import { CommandesIphone } from "./CommandesIphone";
 import { CompteIphone, type PanneauIphone } from "./CompteIphone";
-import { formatsOfferts } from "./nouvelAlbum";
+import { ApercuThemeGrand } from "./ApercuThemeGrand";
+import { dossierLu, PAR_PLANCHE, photosDApercu } from "./Creation";
+import { useSurvol } from "./useSurvol";
+import { LongueurPrix } from "./LongueurPrix";
+import { formatsOfferts, planchesConseillees } from "./nouvelAlbum";
 import { type Onglet, OngletsIphone } from "./OngletsIphone";
 import { buildStage } from "./progression";
-import type { Theme } from "./theme";
+import { descriptionDuTheme, type Theme } from "./theme";
 import { TutoIphone, noterTutoVu, tutoAMontrer, tutoVu } from "./TutoIphone";
-import { nomDuTheme } from "./ThemeChoix";
+import { CouleursTheme, nomDuTheme } from "./ThemeChoix";
 import { useThemes } from "./useThemes";
 
 /** VoiceOver lit la progression, mais pas à chaque photo. */
@@ -227,24 +230,21 @@ export function Formats({
   );
 }
 
-/** « Sans thème » puis les thèmes du moteur, chacun sur une photo choisie. */
+/** « Sans thème » puis les thèmes du moteur, chacun par ses couleurs : la
+ *  couverture et les pages. L'aperçu, au-dessus, montre le choix en cours. */
 export function Themes({
   themes,
   choisi,
-  photos,
   onChoisir,
 }: {
   themes: Theme[];
   choisi: string | null;
-  photos: Miniature[];
   onChoisir: (id: string | null) => void;
 }) {
   return (
     <div className="iphone-themes" role="radiogroup" aria-label={t("iphone.theme")}>
-      {[null, ...themes].map((th, i) => {
+      {[null, ...themes].map((th) => {
         const id = th?.id ?? null;
-        const note = noteDuTheme(id);
-        const photo = photos.length > 0 ? photos[i % photos.length] : undefined;
         return (
           <label key={id ?? "aucun"} className="iphone-theme">
             <input
@@ -253,17 +253,8 @@ export function Themes({
               checked={id === choisi}
               onChange={() => onChoisir(id)}
             />
-            <span
-              className={"iphone-theme-vignette" + (th?.carnet ? " carnet" : "")}
-              style={{ background: th?.pages_fonds?.[0] }}
-              aria-hidden="true"
-            >
-              {photo && <img src={photo.url} alt="" />}
-            </span>
-            <span className="iphone-theme-texte">
-              <span className="iphone-theme-nom">{th ? nomDuTheme(th) : t("theme.aucun")}</span>
-              {note && <span className="iphone-note">{note}</span>}
-            </span>
+            <CouleursTheme theme={th} />
+            <span className="iphone-theme-nom">{th ? nomDuTheme(th) : t("theme.aucun")}</span>
             <span className="iphone-rond" aria-hidden="true" />
           </label>
         );
@@ -353,6 +344,7 @@ export type Creation = {
   format: string;
   titre: string;
   theme: string | null;
+  planches: number;
 };
 
 /** De l'accueil à la composition : ce que l'iPhone montre sans album ouvert. */
@@ -402,7 +394,9 @@ export function IphoneAccueil({
   const [format, setFormat] = useState(livre?.format ?? "carre-21");
   const [theme, setTheme] = useState<string | null>(livre?.theme ?? null);
   const [formats, setFormats] = useState<FormatPreset[]>([]);
-  const [miniatures, setMiniatures] = useState<Miniature[]>([]);
+  const [ecran, setEcran] = useState<EcranCreation>(livre?.ecran ?? "taille");
+  const [choisies, setChoisies] = useState<number | null>(livre?.planches ?? null);
+  const [parPlanche, setParPlanche] = useState(PAR_PLANCHE);
   const themes = useThemes();
   const [onglet, setOnglet] = useState<Onglet>("albums");
   const [presente, setPresente] = useState(tutoVu);
@@ -429,6 +423,10 @@ export function IphoneAccueil({
   useEffect(() => {
     Promise.all([listFormats(), formatsImprimables()]).then(
       ([tous, offerts]) => setFormats(formatsOfferts(tous, offerts)),
+      () => {},
+    );
+    listDensities().then(
+      (d) => d[0] && setParPlanche(d[0].photos_par_planche),
       () => {},
     );
   }, []);
@@ -458,23 +456,14 @@ export function IphoneAccueil({
         echecs,
         format,
         theme,
+        ecran,
+        planches: choisies,
       });
     else if (relireChoix()?.etape !== "recomposition") retenirChoix(null);
-  }, [jetonCopie, enComposition, arrivage, echecs, format, theme]);
+  }, [jetonCopie, enComposition, arrivage, echecs, format, theme, ecran, choisies]);
 
   const dossier = arrivage?.dossier;
-  useEffect(() => {
-    setMiniatures([]);
-    if (!dossier) return;
-    let vivant = true;
-    survolDossier(dossier).then(
-      (s) => vivant && setMiniatures(s.miniatures),
-      () => {},
-    );
-    return () => {
-      vivant = false;
-    };
-  }, [dossier]);
+  const survol = useSurvol(dossier);
 
   const recevoir = async (
     jeton: string,
@@ -494,6 +483,8 @@ export function IphoneAccueil({
       if (r.arrivage) {
         setFormat("carre-21");
         setTheme(null);
+        setEcran("taille");
+        setChoisies(null);
         setArrivage(r.arrivage);
       } else if (!r.annule) {
         setPanne(t("iphone.aucune"));
@@ -540,32 +531,94 @@ export function IphoneAccueil({
   }
 
   if (arrivage) {
+    const formatChoisi = formats.find((f) => f.name === format);
+    const themePose = themes.find((x) => x.id === theme) ?? null;
+    const dossierDit = dossierLu(survol);
+    const planches = choisies ?? planchesConseillees(dossierDit?.photos ?? arrivage.photos, parPlanche);
+    const suite = ecran === "taille" ? "theme" : "pages";
     return (
+      // Une clé par écran : le corps repart du haut et le titre prend le focus.
       <Ecran
+        key={ecran}
         titre={t("iphone.nouvel")}
         gauche={
-          <button className="iphone-nav-bouton" onClick={renoncer}>
-            {t("iphone.annuler")}
-          </button>
+          ecran === "taille" ? (
+            <button className="iphone-nav-bouton" onClick={renoncer}>
+              {t("iphone.annuler")}
+            </button>
+          ) : (
+            <Retour
+              vers={t(ecran === "pages" ? "iphone.theme" : "iphone.format")}
+              onRetour={() => setEcran(ecran === "pages" ? "theme" : "taille")}
+            />
+          )
         }
         bas={
           <button
             className="iphone-cta"
-            onClick={() => onCreer({ dossier: arrivage.dossier, format, titre, theme })}
+            onClick={() =>
+              ecran === "pages"
+                ? onCreer({ dossier: arrivage.dossier, format, titre, theme, planches })
+                : setEcran(suite)
+            }
           >
-            {t("iphone.composer")}
+            {t(ecran === "pages" ? "iphone.composer" : "creation.continuer")}
           </button>
         }
       >
-        <Titre>{t("iphone.livre")}</Titre>
-        <p className="iphone-doux iphone-sous">{phraseArrivage(arrivage)}</p>
-        {erreur}
-        <Absentes echecs={echecs} />
-        <h2 className="iphone-section">{t("iphone.format")}</h2>
-        <Formats formats={formats} choisi={format} onChoisir={setFormat} />
-        <p className="iphone-note iphone-formats-note">{t("iphone.format.note")}</p>
-        <h2 className="iphone-section">{t("iphone.theme")}</h2>
-        <Themes themes={themes} choisi={theme} photos={miniatures} onChoisir={setTheme} />
+        {ecran === "taille" && (
+          <>
+            <Titre>{t("iphone.livre")}</Titre>
+            <p className="iphone-doux iphone-sous">{phraseArrivage(arrivage)}</p>
+            {erreur}
+            <Absentes echecs={echecs} />
+            <h2 className="iphone-section">{t("iphone.format")}</h2>
+            <Formats formats={formats} choisi={format} onChoisir={setFormat} />
+            <p className="iphone-note iphone-formats-note">{t("iphone.format.note")}</p>
+          </>
+        )}
+        {ecran === "theme" && (
+          <>
+            <Titre>{t("creation.theme.titre")}</Titre>
+            <div className="iphone-theme-vue">
+              <ApercuThemeGrand
+                theme={themePose}
+                photos={photosDApercu(survol)}
+                titre={titre}
+                ratio={formatChoisi ? formatChoisi.w / formatChoisi.h : 1}
+                bref
+              />
+            </div>
+            <p className="iphone-doux" aria-live="polite">
+              {descriptionDuTheme(theme)}
+            </p>
+            <Themes themes={themes} choisi={theme} onChoisir={setTheme} />
+            <p className="iphone-note">
+              {t(
+                photosDApercu(survol).length
+                  ? "creation.theme.exemple"
+                  : "creation.theme.exemple.vide",
+              )}
+            </p>
+          </>
+        )}
+        {ecran === "pages" && (
+          <>
+            <Titre>{t("creation.pages.titre")}</Titre>
+            {erreur}
+            {dossierDit ? (
+              <LongueurPrix
+                dossier={dossierDit}
+                parPlanche={parPlanche}
+                format={format}
+                planches={planches}
+                onPlanches={setChoisies}
+              />
+            ) : (
+              <p role="status">{t("setup.dossier.lecture")}</p>
+            )}
+          </>
+        )}
       </Ecran>
     );
   }

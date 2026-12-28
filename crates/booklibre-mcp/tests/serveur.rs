@@ -3279,10 +3279,7 @@ fn dry_run_applique_en_memoire_n_ecrit_rien_et_rend_un_diff() {
             && !e.file_name().to_string_lossy().ends_with(".otf")),
         "set_theme à blanc ne pose aucune police"
     );
-    let r = c.json(
-        "recompose_album",
-        avec(&album, json!({"density": "dense", "dry_run": true})),
-    );
+    let r = c.json("recompose_album", avec(&album, json!({"dry_run": true})));
     assert_eq!(r["dry_run"], true, "{r}");
     assert!(r["spreads"].as_u64().unwrap() > 0, "{r}");
     assert_eq!(std::fs::read(album.join("album.json")).unwrap(), avant);

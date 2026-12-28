@@ -1323,6 +1323,18 @@ async fn survol_dossier(dir: String) -> Result<booklibre_core::survol::Survol, S
     .map_err(|e| e.to_string())
 }
 
+/// The theme preview's photographs, read from the originals once the screen is
+/// drawn: the miniatures of `survol_dossier` are 160 × 120 when they exist.
+#[tauri::command]
+async fn photos_dossier(dir: String) -> Result<Vec<booklibre_core::survol::Miniature>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use booklibre_core::survol;
+        survol::photos(Path::new(&dir), survol::PLACES, survol::BUDGET_NET)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// One album folder per source folder, keyed by its absolute path so two
 /// folders sharing a name never collide, inside the app's own data dir.
 fn album_out_dir(app: &tauri::AppHandle, photos: &Path) -> Result<PathBuf, String> {
@@ -1429,7 +1441,6 @@ async fn build_album_from_folder(
     photos_dir: String,
     format: String,
     spreads: usize,
-    densite: String,
     title: Option<String>,
     langue: String,
     legendes: Option<booklibre_core::model::Legendes>,
@@ -1448,8 +1459,7 @@ async fn build_album_from_folder(
         ),
     };
     let trim = booklibre_core::format::parse(&format).map_err(|e| e.to_string())?;
-    let densite = booklibre_core::layout::Densite::par_id(&densite)
-        .ok_or_else(|| format!("densité inconnue : {densite}"))?;
+    let densite = booklibre_core::layout::Densite::default();
     let photos = PathBuf::from(&photos_dir);
     let racine = photos.clone();
     let out = album_out_dir(&app, &photos)?;
@@ -1466,10 +1476,9 @@ async fn build_album_from_folder(
     state.cancel_build.store(false, Ordering::Relaxed);
     let flag = state.cancel_build.clone();
     let report = tauri::async_runtime::spawn_blocking(move || {
-        // Le thème est posé **avant** la première composition : son rythme et ses
-        // mots sous les photos comptent dès le premier album, ses faces sont déjà
+        // Le thème est posé **avant** la première composition : ses mots
+        // sous les photos comptent dès le premier album, ses faces sont déjà
         // à côté d'`album.json`, et la composition pose ses fonds de page.
-        let mut densite = densite;
         let mut legendes = legendes;
         let mut legendes_de_voyage = true;
         let (mut police, mut police_titres, mut nom_du_theme) = (None, None, None);
@@ -1477,7 +1486,6 @@ async fn build_album_from_folder(
             std::fs::create_dir_all(&build_out).map_err(|e| anyhow::anyhow!("{e}"))?;
             let faces = faces_du_theme(&build_out, t).map_err(|e| anyhow::anyhow!(e))?;
             let c = booklibre_core::theme::pour_la_creation(t, legendes, langue);
-            densite = c.densite.unwrap_or(densite);
             legendes = c.legendes;
             legendes_de_voyage = c.legendes_de_voyage_par_defaut;
             police = faces.texte;
@@ -1501,9 +1509,9 @@ async fn build_album_from_folder(
                 }),
                 cancel: Box::new(move || flag.load(Ordering::Relaxed)),
                 densite,
-                // One question, three answers. The analysis is what costs;
-                // composing two more proposals from the same photos is
-                // arithmetic, and it turns a wait into a choice.
+                // The analysis is what costs; composing a shorter book from
+                // the same photos is arithmetic, and it turns a wait into a
+                // choice.
                 variantes: booklibre_core::build::variantes_offertes(
                     densite,
                     spreads.clamp(8, 200),
@@ -2353,8 +2361,8 @@ fn ouvrir_dossier(dir: &Path) -> Result<(), String> {
     run.map_err(|e| format!("ouverture du dossier : {e}"))
 }
 
-/// The composition paces the creation screen offers, each with the sentence
-/// that describes it. From the engine, like the formats beside them.
+/// The composition pace, for the photos-per-spread count the creation screen
+/// estimates with. From the engine, like the formats beside them.
 #[derive(Serialize)]
 struct DensitePreset {
     id: &'static str,
@@ -3615,6 +3623,7 @@ pub fn run() {
             list_formats,
             formats_imprimables,
             survol_dossier,
+            photos_dossier,
             build_album_from_folder,
             recompose_album,
             bascule_album,

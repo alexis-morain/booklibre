@@ -22,6 +22,7 @@
 // résolution est une affaire du moteur.
 
 import type { Album, Cover, Legendes, Police, Spread } from "./album";
+import { type Cle, t } from "./i18n";
 
 export type Regle = "uni" | "alterne" | "aucun";
 export type LegendesTheme = "date" | "lieu" | "date_lieu" | "rien";
@@ -230,12 +231,6 @@ export function changerDeTheme(
   return avec;
 }
 
-/** La densité d'un album change-t-elle d'un état à l'autre ? Absente vaut
- *  `equilibree`. Ce que la phrase « la prochaine recomposition… » conditionne. */
-export function densiteChange(avant: Album, apres: Album): boolean {
-  return (avant.densite ?? "equilibree") !== (apres.densite ?? "equilibree");
-}
-
 /**
  * Le thème qu'on pose demande-t-il le carnet, et l'album n'est-il pas déjà
  * sous ce thème ? Alors le carnet **ne viendra qu'à la prochaine composition** :
@@ -246,4 +241,19 @@ export function densiteChange(avant: Album, apres: Album): boolean {
  */
 export function carnetAVenir(album: Album, nouveau: Theme | undefined): boolean {
   return !!nouveau?.carnet && album.theme !== nouveau.id;
+}
+
+const DESCRIPTIONS: Record<string, Cle> = {
+  famille: "creation.theme.famille",
+  vacances: "creation.theme.vacances",
+  anniversaire: "creation.theme.anniversaire",
+  mariage: "creation.theme.mariage",
+  naissance: "creation.theme.naissance",
+};
+
+/** Ce qu'un thème donne, en deux phrases ; rien pour un thème inconnu. */
+export function descriptionDuTheme(id: string | null): string | null {
+  if (id === null) return t("creation.theme.aucun");
+  const cle = DESCRIPTIONS[id];
+  return cle ? t(cle) : null;
 }

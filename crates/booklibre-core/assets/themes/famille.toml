@@ -7,7 +7,6 @@ couverture.fond = "#2f4a3a"
 pages.fonds = ["#faf5ea"]
 pages.regle = "uni"
 legendes = "date-lieu"
-densite = "equilibree"
 # Le carnet doux (C-s2) : 3°, un bord blanc de 5 mm, pour un album de l'année qui reste sage.
 carnet = "k3w5"
 ornements = ["fleuron-lierre", "filet-feuillage", "fleuron-vigne", "separateur-rameaux", "filet-losange"]

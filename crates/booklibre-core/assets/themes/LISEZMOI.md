@@ -17,7 +17,6 @@ couverture.fond = "#f3ead8"
 pages.fonds = ["#f3ead8", "#e8efe6"]
 pages.regle = "alterne"        # uni | alterne | aucun
 legendes = "lieu"              # date | lieu | date-lieu | rien
-densite = "aeree"              # aeree | equilibree | dense
 ornements = ["filet-flare"]    # identifiants du pack d'ornements
 stickers = ["etoile"]          # identifiants, validés en forme seulement
 carnet = "k3w5"                # k3w5 (doux) | k5w6 (marqué) : le Composer pose des photos penchées
@@ -27,6 +26,9 @@ carnet = "k3w5"                # k3w5 (doux) | k5w6 (marqué) : le Composer pose
 le Composer en prend une planche sur deux parmi celles de deux à quatre photos,
 là où elle passe. Sans ce champ, il n'en choisit aucune ; l'utilisateur peut
 toujours la prendre dans le sélecteur de dispositions.
+
+`densite` se lit encore, mais aucun thème ne le pose : l'app ne compose qu'à un
+rythme.
 
 Les couleurs sont en `#rrggbb` minuscules. Seuls `nom.fr` et `nom.en` sont
 obligatoires.
