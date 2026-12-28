@@ -901,6 +901,8 @@ export type BasculeBilan = {
   couverture_sous_resolution:
     | { planche: number; src: string; ppi_avant: number; ppi_apres: number }
     | null;
+  /** Les planches où un texte posé à la main ne tient plus dans sa boîte. */
+  textes_a_l_etroit: number[];
 };
 
 /** The same album in another format, proposed. Nothing is written: the caller

@@ -121,7 +121,7 @@ ne reçoit aucune photo : la règle est aussi dans `edits.ts` et le noyau, `estP
 d'**une seule planche** (`print::render_spread_pdf`, mêmes polices et mêmes fonds que l'export, photos à
 150 dpi, 300 pour un `zoom`), `hayro` le rastérise en 1600 px (ou 2000 px sur le long côté d'un zoom,
 région en mm, repère haut gauche). PDF et PNG vivent dans `.booklibre-mcp/cache/`, sous l'empreinte de
-l'album (`export::empreinte_album`), **purgés à la première édition** : un seul état à la fois. `view_cover`
+l'album (`export::empreinte_album`) et du binaire (version et date), **purgés à la première édition ou mise à jour** : un seul état à la fois. `view_cover`
 rend la feuille de couverture à plat (`cover::render_cover_pdf`) ; `export_pdf` et `view_cover` donnent
 `cover_ink_percent` et l'avertissement `cover_nearly_blank` sous 5 %. **`mode: "mockup"`** garde
 l'ancienne maquette (`maquette.rs` : vignettes au recadrage, textes et objets en blocs numérotés sans
