@@ -1153,6 +1153,8 @@ pub fn servir_stdio_avec(
     bac: Option<Arc<dyn BacASable>>,
 ) -> std::process::ExitCode {
     use std::process::ExitCode;
+    // Avant tout : le binaire peut être remplacé pendant que le serveur tourne.
+    rendu::moteur();
     let sous_bac = bac.is_some();
     let racines = match lire_arguments(args).and_then(|r| match r {
         None => Ok(None),
