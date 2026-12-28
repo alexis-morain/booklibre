@@ -120,6 +120,36 @@ export function ouColler(c: ClientIa, p: Plateforme): string {
   return c.ou[langue()].replace("{fichier}", () => fichierDe(c, p) ?? "");
 }
 
+/** Le texte à coller dans l'IA pour qu'elle se branche elle-même. Il porte la
+ *  configuration exacte de cette IA, et ce qu'une IA ferait mal sans qu'on le
+ *  dise : écraser les serveurs déjà là, buter sur une entrée existante,
+ *  télécharger un paquet, se croire branchée sans avoir essayé. Une IA sans
+ *  accès à l'ordinateur y trouve de quoi guider la personne. */
+export function texteInstallation(c: ClientIa, s: Serveur, p: Plateforme): string {
+  const fichier = fichierDe(c, p);
+  const geste =
+    c.forme.genre === "commande"
+      ? t("ia.texte.commande")
+      : fichier
+        ? t("ia.texte.fichier", { fichier })
+        : t("ia.texte.reglage");
+  const regles = [
+    t(c.forme.genre === "commande" ? "ia.texte.deja.commande" : "ia.texte.deja.fichier"),
+    t("ia.texte.rien"),
+    t("ia.texte.guide", { ou: ouColler(c, p) }),
+    t("ia.texte.verifier"),
+  ];
+  return [
+    c.id === "autre" ? t("ia.texte.debut.autre") : t("ia.texte.debut", { nom: nomDe(c) }),
+    "",
+    geste,
+    "",
+    configDe(c, s, p),
+    "",
+    ...regles.map((r) => `- ${r}`),
+  ].join("\n");
+}
+
 export function inviteExemple(titre: string): string {
   return t("ia.invite.texte", { titre });
 }

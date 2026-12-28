@@ -19,6 +19,7 @@ import {
   ouColler,
   oublierGestes,
   plateformeDe,
+  texteInstallation,
   type Serveur,
 } from "./ia";
 import { setLangue } from "./i18n";
@@ -166,6 +167,47 @@ describe("le texte à copier", () => {
     expect(y).toContain("cmd: '/Users/l''ami/Booklibre'");
     expect(y).toContain("args: ['--mcp']");
     expect(y).toMatch(/^extensions:\n {2}booklibre:\n {4}type: stdio/);
+  });
+});
+
+describe("le texte à coller dans son IA", () => {
+  it("porte la configuration exacte de chaque IA, dans les deux langues, sans trou laissé vide", () => {
+    for (const l of ["fr", "en"] as const) {
+      setLangue(l);
+      for (const c of CLIENTS_IA)
+        for (const [s, p] of [[MAC, "mac"], [WIN, "windows"]] as const) {
+          const t = texteInstallation(c, s, p);
+          expect(t).toContain(configDe(c, s, p));
+          expect(t).toContain("list_albums");
+          expect(t).toContain(ouColler(c, p));
+          expect(t).not.toMatch(/\{(nom|fichier|ou|commande|args)\}/);
+        }
+    }
+  });
+
+  it("nomme l'IA et son fichier, et protège les serveurs déjà là", () => {
+    setLangue("fr");
+    const t = texteInstallation(client("cursor"), MAC, "mac");
+    expect(t).toContain("Voici le réglage pour Cursor.");
+    expect(t).toContain("Ajoute cette entrée à ~/.cursor/mcp.json");
+    expect(t).toContain("Fais d’abord une copie du fichier. Garde tous les autres serveurs");
+  });
+
+  it("une commande : rien à éditer, et une entrée déjà là se retire d'abord", () => {
+    setLangue("en");
+    const t = texteInstallation(client("claude-code"), MAC, "mac");
+    expect(t).toContain("Run this command in a terminal:");
+    expect(t).toContain("already registered, remove it");
+    expect(t).not.toContain("copy of the file");
+  });
+});
+
+describe("les logos", () => {
+  it("un par IA, embarqué, jamais une adresse du réseau", () => {
+    for (const c of CLIENTS_IA) {
+      expect(c.logo).toBeTruthy();
+      expect(c.logo).not.toMatch(/^https?:/);
+    }
   });
 });
 
