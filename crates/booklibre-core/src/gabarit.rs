@@ -1277,6 +1277,7 @@ mod tests {
             margin: 14.0,
             gutter: 7.0,
             bleed: 3.0,
+            legendes: crate::model::CorpsLegendes::NORMAL,
         }
     }
 
@@ -1296,6 +1297,7 @@ mod tests {
             margin,
             gutter,
             bleed,
+            legendes: crate::model::CorpsLegendes::NORMAL,
         })
         .collect()
     }

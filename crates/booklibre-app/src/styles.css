@@ -1039,6 +1039,117 @@ textarea {
   touch-action: none;
 }
 
+/* ---- les prises d'une photo dans sa case ------------------------------- */
+
+/* Seules les prises prennent le pointeur : sur la photo, glisser recadre. */
+.cadre-calque {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.cadre-case,
+.cadre-photo {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.cadre-case {
+  border: 1px dashed rgb(var(--ink-rgb) / 0.4);
+}
+
+.cadre-photo {
+  border: 1.5px solid var(--link-paper);
+}
+
+.cadre-prise {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  padding: 0;
+  border: 1.5px solid var(--link-paper);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--link-paper);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* La main vise plus large que le trait. */
+.cadre-prise::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.cadre-prise-hg,
+.cadre-prise-bd {
+  cursor: nwse-resize;
+}
+
+.cadre-prise-hd,
+.cadre-prise-bg {
+  cursor: nesw-resize;
+}
+
+.cadre-prise.cadre-deplacer {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  cursor: move;
+}
+
+.cadre-deplacer:focus-visible {
+  outline: 2px solid var(--link-paper);
+  outline-offset: 2px;
+}
+
+/* Au doigt : 44 points, dessinées comme celles des ajouts (`.iphone-prise`). */
+.cadre-calque.tactile .cadre-prise {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border: 0;
+  background: none;
+  color: var(--paper, #fcf7f0);
+}
+
+.cadre-calque.tactile .cadre-prise::after {
+  display: none;
+}
+
+.cadre-calque.tactile .cadre-prise::before {
+  content: "";
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--link-paper);
+  box-shadow: 0 0 0 1px var(--link-paper);
+}
+
+.cadre-calque.tactile .cadre-prise svg {
+  grid-area: 1 / 1;
+  z-index: 1;
+}
+
+.cadre-calque.tactile .cadre-deplacer::before {
+  width: 30px;
+  height: 30px;
+}
+
+.cadre-calque.tactile .cadre-case {
+  border-color: rgb(255 255 255 / 0.6);
+}
+
 /* Hors de la zone sûre : l'avertissement est visible sans être un refus. */
 .objet-calque.hors-marge {
   outline-color: rgb(var(--ink-rgb) / 0.72);
@@ -2276,6 +2387,28 @@ textarea {
 .police-rendre {
   margin-left: 10px;
   font-size: var(--fs-12);
+}
+
+.police-panne {
+  margin: 0 0 10px;
+  color: var(--error);
+}
+
+/* Les légendes, après la police du livre dont elles partent. */
+.police-legendes {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 60px;
+}
+.police-legendes-titre {
+  margin: 0 0 12px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-16, 16px);
+  font-weight: 600;
+}
+.police-legendes .prefs-langues {
+  margin-bottom: 6px;
 }
 
 .police-filtre {
@@ -3852,6 +3985,10 @@ kbd {
   overflow: hidden;
 }
 
+.mini-cover {
+  container-type: inline-size;
+}
+
 .mini-cover img {
   width: 100%;
   height: 100%;
@@ -3865,8 +4002,7 @@ kbd {
   left: 8%;
   right: 8%;
   bottom: 8%;
-  font-family: var(--font-book);
-  font-size: 9px;
+  font-size: max(9px, var(--corps-titre));
   color: var(--on-photo);
   text-shadow: 0 1px 4px rgb(var(--ink-rgb) / 0.66);
   overflow: hidden;
@@ -3875,7 +4011,12 @@ kbd {
   pointer-events: none;
 }
 
-.mini-cover:not(:has(img)) .mini-cover-title {
+.mini-cover-photo {
+  position: absolute;
+  overflow: hidden;
+}
+
+.mini-cover .mini-cover-title.hors-photo {
   color: var(--paper-ink);
   text-shadow: none;
 }
@@ -3922,10 +4063,15 @@ kbd {
   --cover-aspect: 2.1;
   /* Kept under the sheet: the note, the adjustments, and the row of the fond
      with its small book (A4). */
-  width: min(100cqw, calc((100cqh - 190px) * var(--cover-aspect)));
+  width: min(100cqw, calc((100cqh - var(--sous-la-feuille, 190px)) * var(--cover-aspect)));
   display: grid;
   gap: 8px;
   justify-items: center;
+}
+
+/* Une photo au dos ajoute sa rangée de taille. */
+.cover:has(> .cover-reglages ~ .cover-reglages) {
+  --sous-la-feuille: 226px;
 }
 
 .cover-sheet {
@@ -4018,6 +4164,10 @@ kbd {
   text-decoration: underline;
 }
 
+.cover-q-note {
+  color: var(--ink);
+}
+
 .cover-q-alerte {
   flex-basis: 100%;
   margin: 0;
@@ -4063,6 +4213,31 @@ kbd {
   container-type: inline-size;
 }
 
+/* La case d'une photo de couverture, et ce que la photo en remplit. */
+.cover-case {
+  position: absolute;
+  inset: 0;
+}
+
+.cover-fenetre {
+  position: absolute;
+  overflow: hidden;
+}
+
+/* Les prises d'une couverture ne se montrent qu'à la main qui vient : la
+   feuille au repos est ce qui s'imprime. */
+@media (hover: hover) {
+  .cover-case .cadre-calque:not(.tenu):not(:focus-within) {
+    opacity: 0;
+    transition: opacity var(--turn);
+  }
+
+  .cover-front:hover .cadre-calque,
+  .cover-back-cadre:hover .cadre-calque {
+    opacity: 1 !important;
+  }
+}
+
 .cover-photo {
   position: absolute;
   inset: 0;
@@ -4097,32 +4272,42 @@ kbd {
   background: rgb(var(--ink-rgb) / 0.1);
 }
 
-.cover-titles {
+/* Une ligne de la première : le champ s'aligne par sa ligne de base sur le bas
+   du filet, que `CoverView` pose à la hauteur du PDF. */
+.cover-ligne {
   position: absolute;
   left: 9%;
-  bottom: 9%;
   right: 9%;
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: baseline;
   pointer-events: none;
+}
+
+.cover-ligne > span {
+  flex: none;
+  width: 0;
+  height: 1.5em;
 }
 
 .cover-title-input,
 .cover-subtitle-input {
   pointer-events: auto;
+  flex: 1;
+  min-width: 0;
   background: transparent;
   border: 0;
   border-bottom: 1px solid transparent;
   outline: none;
-  padding: 2px 0;
-  font-family: var(--font-book);
+  padding: 0;
+  font: inherit;
+  line-height: 1.25;
   color: var(--on-photo);
   text-shadow: 0 1px 8px rgb(var(--ink-rgb) / 0.66);
-  width: 100%;
 }
 
-.cover-front:not(:has(.cover-photo)) .cover-title-input,
-.cover-front:not(:has(.cover-photo)) .cover-subtitle-input {
+/* Hors de la photo, absente ou rétrécie : l'encre du papier (`premiere.ts`). */
+.cover-title-input.hors-photo,
+.cover-subtitle-input.hors-photo {
   color: var(--paper-ink);
   text-shadow: none;
 }
@@ -4135,8 +4320,8 @@ kbd {
 
 .cover-sheet.avec-fond .cover-back-champ,
 .cover-sheet.avec-fond .cover-spine-title,
-.cover-sheet.avec-fond .cover-front:not(:has(.cover-photo)) .cover-title-input,
-.cover-sheet.avec-fond .cover-front:not(:has(.cover-photo)) .cover-subtitle-input {
+.cover-sheet.avec-fond .cover-title-input.hors-photo,
+.cover-sheet.avec-fond .cover-subtitle-input.hors-photo {
   color: var(--couv-encre);
 }
 
@@ -4152,10 +4337,6 @@ kbd {
   display: flex;
   align-items: center;
   gap: 24px;
-}
-
-.cover-title-input {
-  font-weight: 600;
 }
 
 .cover-title-input:hover,
@@ -4317,7 +4498,9 @@ kbd {
 /* La phrase d'aide cède la place aux contrôles : elle se coupe d'une
    ellipse, et son texte entier reste dans l'infobulle. */
 .context-hint {
-  flex: 1 1 auto;
+  /* Une base nulle : une phrase longue n'élargit pas la table sous le panneau. */
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4363,6 +4546,8 @@ kbd {
 /* The cover's copy of the block sits under the sheet, quiet. */
 .cover-reglages {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   justify-content: center;
   padding: 8px 0 0;
   color: var(--ink-muted);
@@ -5131,29 +5316,10 @@ button.envoi-defaut-ou:focus-visible {
   box-shadow: 0 0 0 1px rgb(var(--ink-rgb) / 0.1);
 }
 
-.livre3d-avant .mini-cover {
-  width: 100%;
+.livre3d-avant .iphone-face {
   height: 100%;
-  position: relative;
   background: var(--livre-papier);
-  overflow: hidden;
-  container-type: inline-size;
-}
-
-/* Le titre posé sur la photo est un objet imprimé, pas un texte de
-   l'interface : le blanc papier et l'ombre dure de `cover.rs`, quel que soit
-   le thème. Sans photo, la règle de `.mini-cover` et l'encre du fond
-   reprennent la main. */
-.livre3d-avant .mini-cover-title {
-  left: 9%;
-  right: 9%;
-  bottom: 9%;
-  /* Le corps et la face que le PDF imprime (`premiere.ts`). */
-  font-family: var(--face-titre, var(--font-book));
-  font-size: var(--corps-titre);
-  text-overflow: clip;
-  color: rgb(252 247 240);
-  text-shadow: 0.5px 0.5px 0 rgb(23 20 15);
+  box-shadow: none;
 }
 
 .livre3d-arriere {
@@ -9238,6 +9404,10 @@ html.iphone {
   font-weight: 700;
   line-height: 1.2;
 }
+.iphone-couv-choix {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+}
 .iphone-choix-photo .tri-thumb {
   width: 100%;
   aspect-ratio: 3 / 2;
@@ -9310,6 +9480,59 @@ html.iphone {
   color: var(--ink-muted);
   font-size: min(0.88rem, 24px);
 }
+.iphone-texte-tete {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.iphone-texte-style {
+  min-height: 44px;
+  color: var(--link);
+  font-size: min(1rem, 24px);
+  font-weight: 600;
+}
+/* Ce que le réglage change reste en vue pendant qu'on parcourt les polices. */
+.iphone-apercu-legende {
+  position: sticky;
+  top: 60px;
+  z-index: 1;
+  display: flex;
+  height: min(132px, 15vh);
+  margin: 0 calc(-1 * var(--marge-d)) 12px calc(-1 * var(--marge-g));
+  background: var(--wash);
+}
+/* Ce qui se touche ou se parcourt ne reste pas sous l'aperçu. */
+.iphone-feuille:has(.iphone-apercu-legende) {
+  scroll-padding-top: calc(72px + min(132px, 15vh));
+}
+/* Une couverture entière demande plus de hauteur qu'une ligne. */
+.iphone-apercu-couv {
+  height: min(240px, 30vh);
+}
+/* Le bandeau du dernier geste ne doit pas couvrir les boutons de taille : la
+   feuille monte assez pour porter l'aperçu, la taille et lui. */
+.raccourcis-panel.iphone-feuille:has(.iphone-apercu-couv) {
+  max-height: 74%;
+  scroll-padding-top: calc(72px + min(240px, 30vh));
+}
+/* En très grand texte, il prendrait à lui seul la place de la rangée. */
+.iphone-feuille:has(.iphone-apercu-couv) .iphone-bandeau {
+  font-size: min(1rem, 20px);
+}
+.iphone-tailles {
+  margin-bottom: 8px;
+}
+.iphone-tailles .iphone-langue {
+  flex: 1 1 auto;
+  padding: 8px 10px;
+}
+.iphone-feuille .theme-titre {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+}
 .iphone-texte textarea {
   box-sizing: border-box;
   flex: none;
@@ -9371,7 +9594,32 @@ html.iphone {
   -webkit-touch-callout: none;
 }
 .iphone-recadrage-case {
-  position: relative;
+  position: absolute;
+}
+.iphone-recadrage-bas .cadre-taille {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-bottom: 12px;
+}
+.iphone-recadrage-bas .reglage-champ {
+  flex: 1 1 100%;
+  min-height: 44px;
+  gap: 12px;
+}
+.iphone-recadrage-bas .reglage-champ input {
+  flex: 1;
+  width: auto;
+  min-width: 80px;
+  min-height: 44px;
+}
+.iphone-recadrage-bas .reglage-libelle,
+.iphone-recadrage-bas .reglage-valeur {
+  font-size: inherit;
+}
+.iphone-recadrage-bas .reglage-rendre {
+  min-height: 44px;
+  padding: 0;
 }
 .iphone-recadrage-case img {
   position: absolute;
@@ -9849,7 +10097,7 @@ html.iphone {
   background: var(--paper);
 }
 .en-main-couv .mini-cover-title {
-  font-size: 5cqw;
+  font-size: max(5cqw, var(--corps-titre));
 }
 .en-main-ouvrir {
   position: absolute;

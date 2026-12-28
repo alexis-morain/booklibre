@@ -3,14 +3,13 @@ import type { Cover } from "./album";
 import {
   avecCadre,
   avecPhotoQuatrieme,
-  avecPoliceQuatrieme,
-  avecTailleTexte,
   cadreQuatrieme,
   ecartsQuatrieme,
   quatrieme,
   sansPhotoQuatrieme,
   tailleQuatrieme,
 } from "./quatrieme";
+import { avecPolice, avecTaille } from "./styleCouverture";
 
 const panneau = { x: 0, y: 0, w: 210, h: 210 };
 const mesure = (s: string, pt: number) => [...s].length * pt * 0.2;
@@ -74,8 +73,8 @@ describe("la quatrième", () => {
     expect(sansPhotoQuatrieme(avec)).toEqual(c);
     expect(avecCadre(c, { taille: "grande" })).toBe(c);
     const police = { fichier: "objet-X.ttf", postscript: "X", nom: "X" };
-    expect(avecPoliceQuatrieme(avecPoliceQuatrieme(c, police), null)).toEqual(c);
-    expect(avecTailleTexte(avecTailleTexte(c, 14), null)).toEqual(c);
-    expect(avecTailleTexte(c, 14).back_taille_pt).toBe(14);
+    expect(avecPolice(avecPolice(c, "quatrieme", police), "quatrieme", null)).toEqual(c);
+    expect(avecTaille(avecTaille(c, "quatrieme", 14), "quatrieme", null)).toEqual(c);
+    expect(avecTaille(c, "quatrieme", 14).back_taille_pt).toBe(14);
   });
 });

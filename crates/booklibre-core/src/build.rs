@@ -56,6 +56,10 @@ pub struct BuildOptions {
     /// La face des titres et le nom du thème, reportés comme `police` : un
     /// champ que `BuildOptions` ne porte pas est détruit par la recomposition.
     pub police_titres: Option<model::Police>,
+    /// Le corps et la face des légendes : « Grande » pour un livre neuf, ceux
+    /// de l'album, recopiés tels quels, à la recomposition.
+    pub taille_legendes: model::TailleLegendes,
+    pub police_legendes: Option<model::Police>,
     pub theme: Option<String>,
     /// Le jour de la composition, celui que le colophon imprime (« composé
     /// le »). `None` est le cas ordinaire : l'horloge, ou
@@ -113,6 +117,10 @@ impl Default for BuildOptions {
             reglages: std::collections::BTreeMap::new(),
             police: None,
             police_titres: None,
+            // Un livre neuf part en « Grande » (Alexis, 27/12) : 7 points se lisait
+            // trop petit. Un album existant garde la sienne, reportée telle quelle.
+            taille_legendes: model::TailleLegendes::Grande,
+            police_legendes: None,
             theme: None,
             aujourdhui: None,
             langue: crate::langue::Langue::Fr,
@@ -898,6 +906,8 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         album.reglages = opts.reglages.clone();
         album.police = opts.police.clone();
         album.police_titres = opts.police_titres.clone();
+        album.taille_legendes = opts.taille_legendes;
+        album.police_legendes = opts.police_legendes.clone();
         album.theme = opts.theme.clone();
 
         let total_kept: usize = base.iter().map(|c| c.photos.len()).sum();
@@ -1885,16 +1895,17 @@ pub fn elaguer_polices_objet(dir: &Path, album: &model::Album) -> usize {
         .iter()
         .flat_map(|s| &s.objets)
         .filter_map(|o| o.police.as_ref().map(|p| p.fichier.as_str()))
-        // La quatrième peut porter une face de la même grammaire (1.2-d).
+        // Les textes de la couverture portent des faces de la même grammaire.
         .chain(
             album
                 .cover
                 .iter()
-                .filter_map(|c| c.back_police.as_ref())
+                .flat_map(model::Cover::polices)
                 .map(|p| p.fichier.as_str()),
         )
         // Et la face des titres (T-s1), de la même grammaire.
         .chain(album.police_titres.iter().map(|p| p.fichier.as_str()))
+        .chain(album.police_legendes.iter().map(|p| p.fichier.as_str()))
         .collect();
     let Ok(entrees) = fs::read_dir(dir) else {
         return 0;
@@ -2545,6 +2556,8 @@ mod tests {
         }
         let a = build_album(&photos, &out, options_datees()).unwrap().album;
         assert_eq!(a.colophon.as_ref().unwrap().compose_le, jour_fixe());
+        // Un livre neuf part en « Grande » ; la recomposition, elle, garde la sienne.
+        assert_eq!(a.taille_legendes, model::TailleLegendes::Grande);
         let b = build_album(&photos, &out, options_datees()).unwrap().album;
         assert_eq!(
             serde_json::to_string(&a).unwrap(),
@@ -4653,6 +4666,19 @@ mod tests {
             dir.join(crate::font::POLICE_TTF).exists(),
             "le livre n'est jamais touché"
         );
+        // Le titre et le sous-titre de la première de même.
+        for nom in ["objet-CouvTitre.ttf", "objet-CouvSousTitre.ttf"] {
+            fs::write(dir.join(nom), b"x").unwrap();
+        }
+        let quatrieme = album.cover.clone();
+        album.cover = Some(model::Cover {
+            title_police: Some(police_d_objet("objet-CouvTitre.ttf")),
+            subtitle_police: Some(police_d_objet("objet-CouvSousTitre.ttf")),
+            ..quatrieme.clone().unwrap()
+        });
+        assert_eq!(elaguer_polices_objet(&dir, &album), 0, "les trois restent");
+        album.cover = quatrieme;
+        assert_eq!(elaguer_polices_objet(&dir, &album), 2, "les deux partent");
         // Et la face des titres (T-s1), de la même grammaire : celui qui la
         // nomme la garde, quand plus personne d'autre ne nomme rien.
         fs::write(dir.join("objet-Titres.ttf"), b"x").unwrap();
@@ -4667,7 +4693,10 @@ mod tests {
             dir.join("objet-Titres.ttf").exists(),
             "celle des titres reste"
         );
-        album.police_titres = None;
+        // Et celle des légendes.
+        album.police_legendes = album.police_titres.take();
+        assert_eq!(elaguer_polices_objet(&dir, &album), 0);
+        album.police_legendes = None;
         assert_eq!(elaguer_polices_objet(&dir, &album), 1);
         assert!(!dir.join("objet-Titres.ttf").exists());
         assert_eq!(elaguer_polices_objet(&dir.join("absent"), &album), 0);

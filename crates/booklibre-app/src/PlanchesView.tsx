@@ -21,9 +21,12 @@
 // la session qui lui donnera une scène.
 
 import { couleurValide, encreSurFond } from "./couleur";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "./i18n";
-import { Album, Spread, spreadGeometry, slotsFor } from "./album";
+import { Album, PT_MM, Spread, spreadGeometry } from "./album";
+import { casesDe, fenetre } from "./cadre";
+import { pile } from "./font";
+import { usePremiere } from "./premiere";
 import { largeurCollee } from "./scene";
 import { Alerte, badgesDe, useReleve } from "./photos";
 import { legendeQualite, motDeLigne } from "./qualite";
@@ -91,7 +94,7 @@ export function PlanchesView({
   const releve = useReleve();
   const geom = spreadGeometry(album);
   const parPlanche: Alerte[][][] = album.spreads.map((spread, i) => {
-    const rects = slotsFor(spread.template, spread.slots.length, geom);
+    const rects = casesDe(spread, geom);
     return spread.slots.map((slot, c) => {
       const r = rects[c];
       if (!r) return [];
@@ -570,18 +573,46 @@ function CoverCell({
  *  zéro de la table lumineuse, et le livre d'Envoi. */
 export function MiniCouverture({ album }: { album: Album }) {
   const cover = album.cover ?? { title: album.title };
+  // La vignette n'écrit que le titre, au pied du plat.
+  const { familles, pose, surPhoto } = usePremiere(
+    useMemo(
+      () => ({ ...album, cover: { ...(album.cover ?? { title: album.title }), subtitle: "" } }),
+      [album],
+    ),
+  );
   // Le fond de la couverture (A4) se voit là où la photo ne couvre pas, et
   // le titre posé dessus prend l'encre que `cover.rs` lui donnera.
   const fond = cover.fond && couleurValide(cover.fond) ? cover.fond : undefined;
+  const { w, h } = album.trim_mm;
+  const f = fenetre({ x: 0, y: 0, w, h }, 0, cover.photo?.cadre);
   return (
     <div
       className="mini-cover"
       style={{ aspectRatio: `${album.trim_mm.w} / ${album.trim_mm.h}`, background: fond }}
     >
-      {cover.photo && <MiniImg slot={cover.photo} />}
+      {cover.photo && (
+        <span
+          className="mini-cover-photo"
+          style={{
+            left: `${(f.x / w) * 100}%`,
+            top: `${(f.y / h) * 100}%`,
+            width: `${(f.w / w) * 100}%`,
+            height: `${(f.h / h) * 100}%`,
+          }}
+        >
+          <MiniImg slot={cover.photo} />
+        </span>
+      )}
       <span
-        className="mini-cover-title"
-        style={fond && !cover.photo ? { color: encreSurFond(fond) } : undefined}
+        className={"mini-cover-title" + (surPhoto.titre ? "" : " hors-photo")}
+        style={
+          {
+            // Le corps du livre, tant qu'il se lit en si petit (`styles.css`).
+            "--corps-titre": `${(100 * pose.titrePt * PT_MM) / w}cqw`,
+            fontFamily: pile(familles.titre),
+            color: fond && !surPhoto.titre ? encreSurFond(fond) : undefined,
+          } as React.CSSProperties
+        }
       >
         {cover.title || album.title}
       </span>
@@ -643,7 +674,7 @@ export function MiniSpread({
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const geom = spreadGeometry(album);
-  const rects = slotsFor(spread.template, spread.slots.length, geom);
+  const rects = casesDe(spread, geom);
 
   useEffect(() => {
     const el = ref.current;

@@ -30,7 +30,6 @@ import {
   COLOPHON_LEADING_MM,
   COLOPHON_SIZE_MM,
   COLOPHON_TEMPLATE,
-  CAPTION_SIZE_MM,
   gardeAnchor,
   gardeLayout,
   gardePlace,
@@ -38,18 +37,18 @@ import {
   interligneDe,
   Objet,
   PHOTO_CAPTION_DROP_MM,
-  PHOTO_CAPTION_SIZE_MM,
+  cotesLegendes,
   PT_MM,
   Rect,
   Slot,
   Spread,
   SpreadGeometry,
-  slotsFor,
   carnetsFor,
   textePose,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
 } from "./album";
+import { casesDe } from "./cadre";
 import { couleurDe, couleurValide, encreLisible } from "./couleur";
 import { familleObjet } from "./font";
 
@@ -90,10 +89,17 @@ export type Role =
   /** `at` is the baseline: a set line is placed by where it sits, and covers
    *  the ink it happens to cover; neither derives from the other. `sizeMm` is
    *  the nominal size unless the line shrank to stay clear of the fold. */
-  | { role: "photo_caption"; cell: number; text: string; at: Point; sizeMm: number }
-  /** `famille` : la face des titres (`album.police_titres`, T-s2), quand
+  /** `famille` : la face des légendes (`font.ts::famillesLegendes`), quand
    *  l'album en a une et que son fichier est chargé. Absente : la face du livre,
    *  comme le PDF. */
+  | {
+      role: "photo_caption";
+      cell: number;
+      text: string;
+      at: Point;
+      sizeMm: number;
+      famille?: string;
+    }
   | { role: "chapter_caption"; text: string; at: Point; sizeMm: number; famille?: string }
   /** The half-title, a text page, the colophon: one role, not three cases. */
   | { role: "text"; at: Point; lines: SceneLine[] }
@@ -600,11 +606,44 @@ function union(a: Rect, b: Rect): Rect {
 
 /** Une légende dont le corps a assez rapetissé pour que cela se voie : le seuil
  *  de la règle `legende_reduite` du prévol. */
-export function legendeReduite(role: Role): boolean {
+export function legendeReduite(role: Role, g: SpreadGeometry): boolean {
+  const { photoMm, plancheMm } = cotesLegendes(g);
   return (
-    (role.role === "photo_caption" && role.sizeMm < PHOTO_CAPTION_SIZE_MM * 0.9) ||
-    (role.role === "chapter_caption" && role.sizeMm < CAPTION_SIZE_MM * 0.9)
+    (role.role === "photo_caption" && role.sizeMm < photoMm * 0.9) ||
+    (role.role === "chapter_caption" && role.sizeMm < plancheMm * 0.9)
   );
+}
+
+/** Ce qu'une légende agrandie garde libre au-dessus de la coupe :
+ *  `scene.rs::LEGENDE_COUPE_MM`. */
+const LEGENDE_COUPE_MM = 4;
+
+type Pose = { at: Point; sizeMm: number; rect: Rect };
+
+/** L'écart entre deux paliers, en points : `CorpsLegendes::PALIER`. */
+const PALIER_PT = 3;
+
+/** La plus grande taille de légende, à partir de celle du livre, qui ne touche
+ *  rien de plus que la normale : le miroir de `scene.rs::la_plus_grande`, qui
+ *  dit la règle. */
+function laPlusGrande(
+  g: SpreadGeometry,
+  obstacles: () => Rect[],
+  poser: (g: SpreadGeometry) => Pose,
+): Pose {
+  const normale = poser({ ...g, legendes: undefined });
+  if (!g.legendes) return normale;
+  const autour = obstacles();
+  for (let legendes = g.legendes; legendes > 0; legendes -= PALIER_PT) {
+    const p = poser({ ...g, legendes });
+    if (
+      p.rect.y + p.rect.h <= g.h - g.bleed - LEGENDE_COUPE_MM &&
+      autour.every((o) => !croise(o, p.rect) || croise(o, normale.rect))
+    ) {
+      return p;
+    }
+  }
+  return normale;
 }
 
 /** Ce qui sépare une légende de sa date, ici comme dans `edits.ts`. */
@@ -645,11 +684,12 @@ export function sceneOf(
   spread: Spread,
   g: SpreadGeometry,
   measure: Measure,
-  /** La famille interne de la face des titres (`font.ts::familleObjet`), ou
-   *  rien : la légende de chapitre s'imprime dedans, donc se mesure dedans. */
-  familleTitres?: string,
+  /** Les deux familles de `font.ts::famillesLegendes` : une légende s'imprime
+   *  dans la sienne, donc se mesure dedans. Rien : la face du livre. */
+  famillePlanche?: string,
+  familleLegendes?: string,
 ): Scene {
-  const rects = slotsFor(spread.template, spread.slots.length, g);
+  const rects = casesDe(spread, g);
   // L'angle et le bord de chaque case, vides pour un gabarit droit.
   const carnets = carnetsFor(spread.template, spread.slots.length, g);
   // Ce que chaque case prend sur la page, bord et angle compris : la fenêtre
@@ -658,6 +698,18 @@ export function sceneOf(
     emprise(r, carnets[cell]?.angle ?? 0, carnets[cell]?.bordMm ?? 0),
   );
   const objects: SceneObject[] = [];
+  // Les mêmes textes au corps normal, pour qu'une légende agrandie laisse leur
+  // place à ceux qui se posent après elle.
+  const normales = g.legendes
+    ? sceneOf(spread, { ...g, legendes: undefined }, measure, famillePlanche, familleLegendes)
+        .objects
+    : [];
+  const obstacles = () => [
+    ...[...objects, ...normales.slice(objects.length + 1)]
+      .filter((o) => o.role.role !== "photo")
+      .map((o) => o.rect),
+    ...emprises,
+  ];
 
   spread.slots.forEach((slot, cell) => {
     const rect = rects[cell];
@@ -688,15 +740,36 @@ export function sceneOf(
     const rect = emprises[cell];
     const text = rect && legendeImprimee(slot, rect, g);
     if (!rect || !text) return;
-    const large = measure(text, PHOTO_CAPTION_SIZE_MM);
-    const { x, echelle } = captionPose(rect.x, large, rect.x + rect.w, g);
-    const at = { x, y: rect.y + rect.h + PHOTO_CAPTION_DROP_MM };
-    const sizeMm = PHOTO_CAPTION_SIZE_MM * echelle;
+    const mesure: Measure = familleLegendes ? (t, s) => measure(t, s, familleLegendes) : measure;
+    const { at, sizeMm, rect: encre } = laPlusGrande(g, obstacles, (g) => {
+      const { photoMm, descenteMm } = cotesLegendes(g);
+      const large = mesure(text, photoMm);
+      const pose = captionPose(rect.x, large, rect.x + rect.w, g);
+      const { x } = pose;
+      let { echelle } = pose;
+      if (g.legendes) {
+        // Agrandie, elle ne va pas plus loin que la normale quand elle dépasse
+        // déjà sa photo : elle entrerait chez sa voisine.
+        const nue = mesure(text, cotesLegendes({ ...g, legendes: undefined }).photoMm);
+        const e = captionPose(rect.x, nue, rect.x + rect.w, g).echelle;
+        echelle = Math.min(echelle, Math.max(rect.x + rect.w - x, nue * e) / large);
+      }
+      const at = { x, y: rect.y + rect.h + descenteMm };
+      const sizeMm = photoMm * echelle;
+      return { at, sizeMm, rect: inkBox(at.x, at.y, text, sizeMm, mesure) };
+    });
     objects.push({
-      rect: inkBox(at.x, at.y, text, sizeMm, measure),
+      rect: encre,
       angle: 0,
       reading,
-      role: { role: "photo_caption", cell, text, at, sizeMm },
+      role: {
+        role: "photo_caption",
+        cell,
+        text,
+        at,
+        sizeMm,
+        ...(familleLegendes ? { famille: familleLegendes } : {}),
+      },
     });
     reading += 1;
   });
@@ -710,31 +783,36 @@ export function sceneOf(
   }
 
   if (spread.caption !== undefined && spread.caption !== null) {
-    const anchor = captionAnchor(spread.template, spread.slots.length, g);
-    const mesure: Measure = familleTitres ? (t, s) => measure(t, s, familleTitres) : measure;
-    const large = mesure(spread.caption, CAPTION_SIZE_MM);
-    const { x, echelle } = captionPose(anchor.x, large, Infinity, g);
-    const at = { x, y: anchor.y };
-    const sizeMm = CAPTION_SIZE_MM * echelle;
-    let rect = inkBox(at.x, at.y, spread.caption, sizeMm, mesure);
-    // Page de droite : sous la légende d'une photo posée sur la même ligne, si
-    // la place y est libre. Même règle que `Scene::of_avec_titres`.
-    const touche = (r: Rect) =>
-      Math.max(
-        ...objects.filter((o) => croise(o.rect, r)).map((o) => o.rect.y + o.rect.h),
-      );
-    const bas = at.x > g.w / 2 ? touche(rect) : -Infinity;
-    if (bas > -Infinity) {
-      const descente = bas - rect.y + 0.1;
-      const dessous = { ...rect, y: rect.y + descente };
-      if (
-        at.y + descente <= g.h - g.bleed - g.margin * CAPTION_SAFE &&
-        touche(dessous) === -Infinity
-      ) {
-        at.y += descente;
-        rect = dessous;
+    const caption = spread.caption;
+    const mesure: Measure = famillePlanche ? (t, s) => measure(t, s, famillePlanche) : measure;
+    const { at, sizeMm, rect } = laPlusGrande(g, obstacles, (g) => {
+      const anchor = captionAnchor(spread.template, spread.slots.length, g);
+      const { plancheMm } = cotesLegendes(g);
+      const large = mesure(caption, plancheMm);
+      const { x, echelle } = captionPose(anchor.x, large, Infinity, g);
+      const at = { x, y: anchor.y };
+      const sizeMm = plancheMm * echelle;
+      let rect = inkBox(at.x, at.y, caption, sizeMm, mesure);
+      // Page de droite : sous la légende d'une photo posée sur la même ligne, si
+      // la place y est libre. Même règle que `Scene::of_avec_legendes`.
+      const touche = (r: Rect) =>
+        Math.max(
+          ...objects.filter((o) => croise(o.rect, r)).map((o) => o.rect.y + o.rect.h),
+        );
+      const bas = at.x > g.w / 2 ? touche(rect) : -Infinity;
+      if (bas > -Infinity) {
+        const descente = bas - rect.y + 0.1;
+        const dessous = { ...rect, y: rect.y + descente };
+        if (
+          at.y + descente <= g.h - g.bleed - g.margin * CAPTION_SAFE &&
+          touche(dessous) === -Infinity
+        ) {
+          at.y += descente;
+          rect = dessous;
+        }
       }
-    }
+      return { at, sizeMm, rect };
+    });
     objects.push({
       rect,
       angle: 0,
@@ -744,7 +822,7 @@ export function sceneOf(
         text: spread.caption,
         at,
         sizeMm,
-        ...(familleTitres && spread.caption !== "" ? { famille: familleTitres } : {}),
+        ...(famillePlanche && spread.caption !== "" ? { famille: famillePlanche } : {}),
       },
     });
     reading += 1;

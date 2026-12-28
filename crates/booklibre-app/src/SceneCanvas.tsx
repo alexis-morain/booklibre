@@ -246,6 +246,8 @@ export function peindre(
           role.sizeMm,
           PLANCHER_LEGENDE,
           encreFond(role.at.x, ENCRE_LEGENDE, c.inkSoft),
+          undefined,
+          role.famille,
         );
         break;
       }

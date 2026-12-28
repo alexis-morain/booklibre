@@ -528,6 +528,7 @@ fn same_crop(a: &Slot, b: &Slot) -> bool {
     (a.focal[0] - b.focal[0]).abs() < CROP_EPSILON
         && (a.focal[1] - b.focal[1]).abs() < CROP_EPSILON
         && (a.zoom - b.zoom).abs() < CROP_EPSILON
+        && a.cadre == b.cadre
 }
 
 fn cover_diff(origine: Option<&Cover>, actuel: Option<&Cover>) -> Vec<&'static str> {
@@ -537,10 +538,16 @@ fn cover_diff(origine: Option<&Cover>, actuel: Option<&Cover>) -> Vec<&'static s
         (Some(_), None) => vec!["couverture retirée"],
         (Some(a), Some(b)) => {
             let mut out = Vec::new();
-            if a.title != b.title {
+            if a.title != b.title
+                || a.title_police != b.title_police
+                || a.title_taille_pt != b.title_taille_pt
+            {
                 out.push("titre");
             }
-            if a.subtitle != b.subtitle {
+            if a.subtitle != b.subtitle
+                || a.subtitle_police != b.subtitle_police
+                || a.subtitle_taille_pt != b.subtitle_taille_pt
+            {
                 out.push("sous-titre");
             }
             let photo_moved = match (&a.photo, &b.photo) {
@@ -557,6 +564,7 @@ fn cover_diff(origine: Option<&Cover>, actuel: Option<&Cover>) -> Vec<&'static s
                         p.photo.src.clone(),
                         p.photo.focal,
                         p.photo.zoom,
+                        p.photo.cadre,
                         p.position,
                         p.taille,
                     )

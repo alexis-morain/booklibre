@@ -32,6 +32,25 @@ l'encre mesurée échappe, faute de fonte sous Vitest, et court la mesure synth�
 deux côtés. **Les deux fixtures se régénèrent** quand le dump ou la scène change
 (`--dump-geometry`, `scripts/fixture-scene.sh`) : leur fraîcheur est un test.
 
+### Une photo plus petite que sa case
+
+`Slot.cadre` = `[x, y, w, h]`, fractions de la case, origine en haut à gauche, y vers le bas. Clé additive,
+sans montée de schéma ; absente = case entière, et le PDF est celui d'avant à l'octet. Une version plus
+ancienne l'ignore et la perd à l'enregistrement. **Une seule porte** : `cadre.rs` (`borner`, `fenetre`,
+`Slot::fenetre`, `pdf::cases_de`) et son miroir `cadre.ts` ; `slots_for` et `slotsFor` ne rendent que la case
+pleine. Un cadre non fini ou vide est ignoré, trop petit il grandit en proportion jusqu'à `CADRE_MIN_MM` (20 mm
+du petit côté), et il ne sort jamais de la case. La fenêtre rétrécit dans le repère de la case : angle et bord
+blanc inchangés. Ppi, prévol, légende de photo et recadrage se comptent sur la fenêtre ; la légende de chapitre
+reste calée sur les cases pleines.
+
+**Le cadre appartient à la place** : échanger ou remplacer une photo le garde ; changer de disposition,
+ajouter ou retirer une photo rend les photos pleines.
+
+À l'écran, `CadreCalque.tsx` pose quatre coins et une poignée de déplacement ; elles seules prennent le
+pointeur, glisser la photo recadre donc toujours. Aimant de 3 % vers la taille pleine et vers le centre.
+`TailleDansCase` (glissière et « Taille d'origine ») est la voie du clavier et de VoiceOver. Épreuve, souris et
+doigt : `scripts/photo-taille-cdp.mjs`.
+
 ### Les objets libres, et l'angle qu'ils ont apporté
 
 **Le premier champ stocké au-delà d'un gabarit et de ses cases** : `Spread::objets`

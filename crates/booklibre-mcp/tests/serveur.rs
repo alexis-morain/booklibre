@@ -2692,6 +2692,28 @@ fn une_photo_trop_peu_definie_avertit_des_l_ecriture_et_read_spread_donne_le_ppi
 }
 
 #[test]
+fn read_spread_dit_la_place_d_une_photo_retrecie_et_set_crop_la_garde() {
+    let (racine, album) = album_a_rendre("cadre");
+    let mut c = Client::lancer(&[&racine]);
+    let p = planche_a_photos(&lire_album(&album));
+    let avant = c.json("read_spread", avec(&album, json!({"spread": p})));
+    assert!(avant["slots"][0]["frame"].is_null(), "{avant}");
+    let chemin = album.join("album.json");
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&chemin).unwrap()).unwrap();
+    v["spreads"][p - 1]["slots"][0]["cadre"] = json!([0.25, 0.25, 0.5, 0.5]);
+    std::fs::write(&chemin, v.to_string()).unwrap();
+    c.json(
+        "set_crop",
+        avec(&album, json!({"spread": p, "slot": 1, "zoom": 1.5})),
+    );
+    let lu = c.json("read_spread", avec(&album, json!({"spread": p})));
+    let case = &lu["slots"][0];
+    assert_eq!(case["frame"], json!([0.25, 0.25, 0.5, 0.5]), "{lu}");
+    let w = |v: &Value| v["slots"][0]["box"]["w"].as_f64().unwrap();
+    assert!((w(&lu) - w(&avant) / 2.0).abs() < 0.1, "{lu}");
+}
+
+#[test]
 fn change_layout_avertit_d_une_page_vide_et_list_layouts_dit_les_pages() {
     let (racine, album) = racine_avec_album("pages-vides");
     let mut c = Client::lancer(&[&racine]);

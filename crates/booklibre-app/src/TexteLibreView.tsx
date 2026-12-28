@@ -182,7 +182,7 @@ export function TexteLibreView({
               planche={planche}
               fenetre={fenetre}
               largeur={largeur}
-              titres={face.titres}
+              face={face}
             />
           )}
         </Contenir>

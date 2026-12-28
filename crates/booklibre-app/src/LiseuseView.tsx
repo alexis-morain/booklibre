@@ -5,7 +5,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as PointeurReact, ReactNode } from "react";
-import { coverSheet, slotsFor, spreadGeometry } from "./album";
+import { coverSheet, spreadGeometry } from "./album";
+import { casesDe } from "./cadre";
 import type { Album } from "./album";
 import { chapitreDe, chapitres } from "./chapitres";
 import type { Decoupe } from "./lecture";
@@ -65,7 +66,7 @@ export function decrirePage(album: Album, lieu: Lieu, debout: boolean): string {
   const chapitre = chapitreDe(chapitres(album), lieu.planche);
   if (chapitre) mots.push(chapitre.titre);
   const ici = (x: number) => !debout || x > g.w / 2 === (lieu.cote === "droite");
-  const rects = slotsFor(planche.template, planche.slots.length, g);
+  const rects = casesDe(planche, g);
   const cases = planche.slots.flatMap((slot, i) => {
     const r = rects[i];
     return r && ici(r.x + r.w / 2) ? [{ slot, r }] : [];
@@ -194,7 +195,7 @@ export function Liseuse({
     const s = album.spreads[0];
     if (!s) return false;
     const g = spreadGeometry(album);
-    const rects = slotsFor(s.template, s.slots.length, g);
+    const rects = casesDe(s, g);
     return (
       s.slots.some((_, i) => rects[i] && rects[i].x + rects[i].w / 2 < g.w / 2) ||
       (s.objets ?? []).some((o) => o.x + o.w / 2 < g.w / 2)

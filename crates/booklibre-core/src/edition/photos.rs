@@ -30,6 +30,7 @@ pub fn remove_photo(album: &Album, at: usize, slot: usize) -> Result<Album, Erre
     suite.template = gabarit;
     suite.slots = slots;
     suite.slots.truncate(capacite);
+    suite.photos_pleines();
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 
@@ -142,6 +143,7 @@ pub fn move_photo(
             let mut s = src.clone();
             s.template = gabarit;
             s.slots = reste;
+            s.photos_pleines();
             spreads[from] = touche(s);
         }
     }
@@ -260,7 +262,8 @@ pub fn photo_en_page_une(avant: &Album, apres: &Album) -> bool {
         .is_some_and(|s| s.slots.iter().any(|sl| !deja.contains(sl.src.as_str())))
 }
 
-/// Échange deux photos d'une planche, leurs points focaux avec elles.
+/// Échange deux photos d'une planche, leurs points focaux avec elles. Les
+/// cadres restent : ils appartiennent à la place.
 pub fn swap_photos(album: &Album, at: usize, a: usize, b: usize) -> Result<Album, ErreurEdition> {
     let (spread, _) = case(album, at, a)?;
     case(album, at, b)?;
@@ -269,6 +272,8 @@ pub fn swap_photos(album: &Album, at: usize, a: usize, b: usize) -> Result<Album
     }
     let mut suite = spread.clone();
     suite.slots.swap(a, b);
+    suite.slots[a].cadre = spread.slots[a].cadre;
+    suite.slots[b].cadre = spread.slots[b].cadre;
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 
@@ -294,6 +299,31 @@ pub fn set_slot_crop(
     let mut suite = spread.clone();
     suite.slots[slot].focal = suivant;
     suite.slots[slot].zoom = z;
+    Ok(avec_planche(album, at, Some(touche(suite))))
+}
+
+/// Pose la place d'une photo dans sa case ([`crate::cadre`]), bornée ; `None`,
+/// ou un cadre qui couvre la case, lui rend sa taille pleine.
+pub fn set_slot_cadre(
+    album: &Album,
+    at: usize,
+    slot: usize,
+    cadre: Option<[f64; 4]>,
+) -> Result<Album, ErreurEdition> {
+    let (spread, s) = case(album, at, slot)?;
+    for v in cadre.iter().flatten() {
+        fini(*v, "cadre")?;
+    }
+    let g = crate::pdf::geometry(album);
+    let cases = crate::pdf::cases_for(&spread.template, spread.slots.len(), &g);
+    let suivant = cases
+        .get(slot)
+        .and_then(|c| crate::cadre::borner(cadre, c.rect.w, c.rect.h));
+    if suivant == s.cadre {
+        return Ok(album.clone());
+    }
+    let mut suite = spread.clone();
+    suite.slots[slot].cadre = suivant;
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 
@@ -328,8 +358,9 @@ pub fn set_reglage(album: &Album, src: &str, reglage: Reglage) -> Result<Album, 
     Ok(suite)
 }
 
-/// Met une photo du tiroir dans une case. Celle qui y était quitte l'album
-/// et réapparaît dans le tiroir : rien ne se perd, tout se déplace.
+/// Met une photo du tiroir dans une case, à la taille que la place avait. Celle
+/// qui y était quitte l'album et réapparaît dans le tiroir : rien ne se perd,
+/// tout se déplace.
 pub fn place_photo(
     album: &Album,
     at: usize,
@@ -347,7 +378,10 @@ pub fn place_photo(
         return Err(ErreurEdition::Bloque(Blocage::Duplicate));
     }
     let mut suite = spread.clone();
-    suite.slots[slot] = photo.clone();
+    suite.slots[slot] = Slot {
+        cadre: spread.slots[slot].cadre,
+        ..photo.clone()
+    };
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 
@@ -385,7 +419,7 @@ pub fn poser_dans_case(
         }
         let mut suite = spread.clone();
         suite.template = g.to_string();
-        suite.slots = vec![photo.clone()];
+        suite.slots = vec![photo.clone().pleine()];
         return Ok(avec_planche(album, at, Some(touche(suite))));
     }
     if spread.template == "vide" {
@@ -395,6 +429,6 @@ pub fn poser_dans_case(
         return Err(refus);
     }
     let mut suite = spread.clone();
-    suite.slots.push(photo.clone());
+    suite.slots.push(photo.clone().pleine());
     Ok(avec_planche(album, at, Some(touche(suite))))
 }

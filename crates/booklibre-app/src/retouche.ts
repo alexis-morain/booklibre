@@ -6,6 +6,7 @@
  * fonctions d'`edits.ts` que la fenêtre d'ordinateur appelle aussi : c'est ce
  * qui rend l'`album.json` identique des deux côtés, à l'octet.
  */
+import type { TexteCouverture } from "./styleCouverture";
 import type { Album } from "./album";
 import { placePhoto } from "./edits";
 import { ROOM_EPSILON } from "./photos";
@@ -27,6 +28,7 @@ const SUR_LA_PLANCHE = [
   "ornement",
   "reglages",
   "police",
+  "styleLegendes",
 ] as const;
 
 /** La couverture se retouche comme une planche, avant la première. */
@@ -39,7 +41,20 @@ const SUR_LA_COUVERTURE = [
   "photoQuatrieme",
   "cadrePremiere",
   "cadreQuatrieme",
+  "styleTitre",
+  "styleSousTitre",
+  "styleQuatrieme",
 ] as const;
+
+/** Le texte de couverture dont un outil règle la taille et la police. */
+const STYLES: Partial<Record<Outil, TexteCouverture>> = {
+  styleTitre: "titre",
+  styleSousTitre: "sousTitre",
+  styleQuatrieme: "quatrieme",
+};
+export const styleDe = (o: Outil | null): TexteCouverture | undefined => (o ? STYLES[o] : undefined);
+export const outilDeStyle = (quoi: TexteCouverture) =>
+  ({ titre: "styleTitre", sousTitre: "styleSousTitre", quatrieme: "styleQuatrieme" })[quoi] as Outil;
 
 export type Outil = (typeof SUR_LA_PLANCHE)[number] | (typeof SUR_LA_COUVERTURE)[number];
 
@@ -130,6 +145,7 @@ export type Pas =
   | "deplacer"
   | "retirer"
   | "legende"
+  | "styleLegendes"
   | "chapitre"
   | "page"
   | "titre"
@@ -137,6 +153,8 @@ export type Pas =
   | "quatrieme"
   | "photoPremiere"
   | "photoQuatrieme"
+  | "styleCouverture"
+  | "placeQuatrieme"
   | "objets"
   | "ajouterTexte"
   | "ajouterSticker"

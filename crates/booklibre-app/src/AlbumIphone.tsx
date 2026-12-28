@@ -20,12 +20,13 @@ import {
   type ReactNode,
 } from "react";
 import { Couverture } from "./AccueilListe";
-import { slotsFor, spreadGeometry, type Album } from "./album";
+import { spreadGeometry, type Album } from "./album";
+import { casesDe } from "./cadre";
 import { accueilLister, type LigneAccueil } from "./bridge";
 import { chapitreDe, chapitres } from "./chapitres";
 import { centreDe, mesurer, pasDe, planchePourRetoucher, rangPres, type Mesures } from "./enMain";
 import { pagesDuLivre } from "./envoi";
-import { faceObjetManque, familleObjet, measureMm, substituer } from "./font";
+import { famillesLegendes, measureMm, substituer } from "./font";
 import { useVentes } from "./GestesCommande";
 import { t } from "./i18n";
 import { corpsDuTexte, Ecran, formatDe, Retour, Titre } from "./IphoneView";
@@ -236,11 +237,10 @@ const Planche = memo(function Planche({
   const geom = useMemo(() => spreadGeometry(album), [album]);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [pret, setPret] = useState(false);
-  const titres = album.police_titres;
-  const famille = titres && !faceObjetManque(titres.fichier) ? familleObjet(titres) : undefined;
+  const [famillePlanche, familleLegendes] = famillesLegendes(album);
   const scene = useMemo(
-    () => (pret ? substituer(sceneOf(spread, geom, measureMm, famille)) : null),
-    [pret, spread, geom, famille],
+    () => (pret ? substituer(sceneOf(spread, geom, measureMm, famillePlanche, familleLegendes)) : null),
+    [pret, spread, geom, famillePlanche, familleLegendes],
   );
   useEffect(() => {
     let vivant = true;
@@ -427,7 +427,7 @@ export function IphoneAlbum({
   const dits = useMemo(
     () =>
       album.spreads.map((s, i) => {
-        const rects = slotsFor(s.template, s.slots.length, geom);
+        const rects = casesDe(s, geom);
         const n = s.slots.filter(
           (x, c) =>
             rects[c] &&

@@ -10,8 +10,9 @@
 // `measureMm` converti par `PT_MM`.
 
 import { onGeometrie } from "./geometrie";
-import type { Cover, PhotoQuatrieme, Rect } from "./album";
+import type { Cover, PhotoQuatrieme, Rect, Slot } from "./album";
 import { PT_MM } from "./album";
+import { avecCadreDePhoto, fenetre } from "./cadre";
 import { replier } from "./scene";
 
 /** La part du panneau que la boîte intérieure laisse de chaque côté :
@@ -30,9 +31,6 @@ onGeometrie((d) => {
   const v = d.constantes.back_text_pt_at_210;
   if (typeof v === "number") BACK_TEXT_PT_AT_210 = v;
 });
-
-/** Les tailles que l'éditeur offre, en points d'impression. */
-export const TAILLES_OFFERTES = [8, 9, 10, 10.5, 12, 14, 18, 24];
 
 const PARTS = { petite: 1 / 3, moyenne: 0.5, grande: 2 / 3 } as const;
 
@@ -61,10 +59,20 @@ export function cadreQuatrieme(panneau: Rect, p: PhotoQuatrieme): Rect {
   return { x: panneau.x + (panneau.w - cote) / 2, y, w: cote, h: cote };
 }
 
+/** La fenêtre de la photo dans son carré, en repère du moteur (y vers le
+ *  haut), quand `cadre.ts::fenetre` compte du haut. */
+function fenetreDuBas(carre: Rect, photo: Slot): Rect {
+  const f = fenetre({ ...carre, y: 0 }, 0, photo.cadre);
+  return { ...f, y: carre.y + carre.h - f.y - f.h };
+}
+
 export type LigneQuatrieme = { texte: string; x: number; y: number; largeur: number };
 
 export type Quatrieme = {
+  /** Le carré de la photo : ce que le texte évite. */
   cadre: Rect | null;
+  /** Ce que la photo en remplit (`cadre.ts`) : ce qui s'imprime. */
+  photo: Rect | null;
   bande: Rect;
   lignes: LigneQuatrieme[];
   taillePt: number;
@@ -92,7 +100,15 @@ export function quatrieme(
   } else {
     bande = { ...panneau };
   }
-  const q: Quatrieme = { cadre, bande, lignes: [], taillePt, coupees: 0, tropLarge: false };
+  const q: Quatrieme = {
+    cadre,
+    photo: cadre && photo ? fenetreDuBas(cadre, photo.photo) : null,
+    bande, 
+    lignes: [],
+    taillePt,
+    coupees: 0,
+    tropLarge: false,
+  };
   const texte = cover.back_text ?? "";
   if (texte === "") return q;
   const boxW = panneau.w - 2 * (panneau.w * TITLE_INSET);
@@ -135,7 +151,7 @@ export function ecartsQuatrieme(q: Quatrieme, panneau: Rect, safe: number): [num
     )
       zone += 1;
   }
-  const c = q.cadre;
+  const c = q.photo;
   if (
     c &&
     (c.x < panneau.x + safe ||
@@ -160,7 +176,7 @@ export function avecPhotoQuatrieme(cover: Cover, src: string): Cover {
   return {
     ...cover,
     back_photo: {
-      photo: { src, focal: [0.5, 0.5] },
+      photo: avecCadreDePhoto({ src, focal: [0.5, 0.5] }, avant?.photo.cadre ?? null),
       position: avant?.position ?? "haut",
       taille: avant?.taille ?? "moyenne",
     },
@@ -178,16 +194,4 @@ export function avecCadre(
 ): Cover {
   if (!cover.back_photo) return cover;
   return { ...cover, back_photo: { ...cover.back_photo, ...patch } };
-}
-
-/** `null` rend la quatrième à la face du livre. */
-export function avecPoliceQuatrieme(cover: Cover, police: Cover["back_police"] | null): Cover {
-  const { back_police: _p, ...reste } = cover;
-  return police ? { ...reste, back_police: police } : reste;
-}
-
-/** `null` rend la quatrième à la taille de son format. */
-export function avecTailleTexte(cover: Cover, pt: number | null): Cover {
-  const { back_taille_pt: _t, ...reste } = cover;
-  return pt === null ? reste : { ...reste, back_taille_pt: pt };
 }

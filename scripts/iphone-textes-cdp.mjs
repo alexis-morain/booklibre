@@ -104,6 +104,37 @@ try {
     juge(nom("« Plus » mène à la légende"), (await lire(`${champ}?.value ?? null`)) === tenu);
     await toucher(bouton(mot("Annuler", "Cancel")));
 
+    // ---- la taille et la police de toutes les légendes ---------------------
+    // La phrase commencée attend le retour, et se voit dans l'aperçu.
+    const style = bouton(mot("Taille et police", "Size and font"));
+    const taille = (fr, an) => `[...document.querySelectorAll("[role=dialog] [role=radio]")].find(b=>b.textContent===${JSON.stringify(mot(fr, an))})`;
+    await toucher(ligne(mot("Légende", "Caption")));
+    await clavier(h);
+    await ecrire("Phrase en attente");
+    await mesurer(nom("05b bouton style"));
+    await clavier(0);
+    await toucher(style);
+    await jusqua(`!!${q(".iphone-apercu-legende canvas")}`, "l'aperçu de la légende");
+    juge(nom("la taille du livre est cochée"), await lire(`${taille("Normale", "Normal")}.getAttribute("aria-checked")==="true"`));
+    await mesurer(nom("05c style normale"));
+    for (const [id, fr, an] of [["grande", "Grande", "Large"], ["tres_grande", "Très grande", "Extra large"]]) {
+      await toucher(taille(fr, an));
+      juge(nom(`${id} s'écrit`), await attendreEcrit((a) => a.taille_legendes === id), relire().taille_legendes);
+      juge(nom(`${id} est cochée`), await lire(`${taille(fr, an)}.getAttribute("aria-checked")==="true"`));
+      await mesurer(nom(`05d style ${id}`));
+    }
+    await toucher(`document.querySelector("[role=dialog] .raccourcis-head button")`);
+    juge(nom("la phrase commencée est revenue"), (await lire(`${champ}?.value ?? null`)) === "Phrase en attente", await lire(`${champ}?.value ?? null`));
+    await toucher(bouton(mot("Annuler", "Cancel")));
+    await mesurer(nom("05e planche tres grande"));
+    // Deux pas : un par taille, et la clé s'en va avec le premier.
+    const defaire = q(`.iphone-nav button[aria-label^="${mot("Annuler", "Undo")} :"], .iphone-nav button[aria-label^="${mot("Annuler", "Undo")}:"]`);
+    await toucher(defaire);
+    juge(nom("annuler rend la taille d'avant"), await attendreEcrit((a) => a.taille_legendes === "grande"), relire().taille_legendes);
+    await toucher(defaire);
+    juge(nom("annuler encore rend le livre normal"), await attendreEcrit((a) => !("taille_legendes" in a)), relire().taille_legendes);
+    if (!(await lire(`!!${ligne(mot("Légende", "Caption"))}`))) await toucher(`document.querySelectorAll(".iphone-retouche-case")[${n}]`);
+
     if (!cas) {
       // ---- légende vidée : plus de champ dans le fichier --------------------
       await toucher(ligne("Légende"));
@@ -181,6 +212,27 @@ try {
     await mesurer(nom("12 sous-titre"));
     await toucher(ok);
     await clavier(0);
+
+    // ---- la taille et la police d'un texte de couverture -------------------
+    const plusGrand = `document.querySelector('[role=dialog] button[aria-label="${mot("Plus grand", "Larger")}"]')`;
+    const fermerStyle = `document.querySelector("[role=dialog] .raccourcis-head button")`;
+    for (const [fr, an, cle] of [["Titre", "Title", "title_taille_pt"], ["Sous-titre", "Subtitle", "subtitle_taille_pt"], ["Texte", "Text", "back_taille_pt"]]) {
+      await toucher(ligne(mot(fr, an)));
+      if (cle === "back_taille_pt") await ecrire("Phrase en attente");
+      const frappe = await lire(`${champ}.value`);
+      await toucher(bouton(mot("Taille et police", "Size and font")));
+      juge(nom(`${fr} : l'aperçu est là`), await lire(`!!${q(".iphone-apercu-couv .iphone-face")}`));
+      await toucher(plusGrand);
+      juge(nom(`${fr} : la taille s'écrit`), await attendreEcrit((x) => x.cover?.[cle] > 0), relire().cover);
+      await mesurer(nom(`12b style ${fr}`));
+      // Le bandeau du geste ne couvre pas le bouton qu'on rappuie.
+      juge(nom(`${fr} : « Plus grand » reste sous le doigt`), await lire(`(()=>{const b=${plusGrand};const r=b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&b.contains(document.elementFromPoint(r.x+r.width/2,r.bottom-3))})()`));
+      await toucher(fermerStyle);
+      juge(nom(`${fr} : la frappe est revenue`), (await lire(`${champ}?.value ?? null`)) === frappe, await lire(`${champ}?.value ?? null`));
+      await toucher(bouton(mot("Annuler", "Cancel")));
+    }
+    await mesurer(nom("12c couverture stylee"));
     await toucher(ligne("Photo", mot("Choisir", "Choose")));
     await attendre(900);
     await mesurer(nom("13 choix"));
@@ -202,6 +254,18 @@ try {
     const haut = await lire(`${q(".iphone-couv-verso")}.getBoundingClientRect().top / innerHeight`);
     juge(nom("après « OK », la quatrième est sous les yeux"), haut >= 0 && haut < 0.5, haut);
     await mesurer(nom("17 quatrieme posee"));
+
+    // ---- la photo de la quatrième : sa taille, sa place --------------------
+    const parmi = (fr, an) => `[...document.querySelectorAll("[role=radio]")].find(b=>b.textContent===${JSON.stringify(mot(fr, an))})`;
+    await toucher(ligne("Photo", mot("Ajouter", "Add")));
+    await attendre(900);
+    await toucher(`document.querySelectorAll(".iphone-choix-photo button")[0]`);
+    juge(nom("la photo de quatrième s'écrit"), await attendreEcrit((a) => !!a.cover?.back_photo), relire().cover);
+    await toucher(parmi("Petite", "Small"));
+    juge(nom("sa taille s'écrit"), await attendreEcrit((a) => a.cover?.back_photo?.taille === "petite"), relire().cover);
+    await toucher(parmi("En bas", "Bottom"));
+    juge(nom("sa place s'écrit"), await attendreEcrit((a) => a.cover?.back_photo?.position === "bas"), relire().cover);
+    await mesurer(nom("17b photo de quatrieme"));
 
     if (!cas) {
       await toucher(ligne("Titre"));

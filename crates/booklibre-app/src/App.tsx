@@ -88,12 +88,12 @@ import {
   OpenedAlbum,
   Rect,
   Slot,
-  slotsFor,
   Spread,
   spreadGeometry,
   templateCapacity,
   TITRE_MAX,
 } from "./album";
+import { casesDe } from "./cadre";
 import { adopterGeometrie } from "./geometrie";
 import { coteDe, gaucheCollee, horsMarge, pageDePose, recouvre } from "./scene";
 import { lire, pressePapierActif, serialiser } from "./pressePapier";
@@ -129,6 +129,7 @@ import {
   setSlotCaption,
   daterLegendes,
   dedaterLegendes,
+  setSlotCadre,
   setSlotCrop,
   setObjet as setObjetEdit,
   setObjetTexte,
@@ -143,6 +144,7 @@ import {
   addPhoto,
   setSpreadCaption,
   setSpreadText,
+  setStyleLegendes,
   spreadOf,
   swapPhotos,
   templateChoices,
@@ -315,7 +317,7 @@ function casesCollees(album: Album, at: number, reliure: { pages_simples: boolea
   const s = album.spreads[at];
   if (!s?.slots.length) return 0;
   const g = spreadGeometry(album);
-  return slotsFor(s.template, s.slots.length, g).filter((r) =>
+  return casesDe(s, g).filter((r) =>
     gaucheCollee(at, reliure, r.x + r.w / 2, g),
   ).length;
 }
@@ -477,6 +479,8 @@ export default function App() {
   // bilan, l'aperçu se lit, et l'appliquer passe par `apply` — donc par
   // l'historique, donc par ⌘Z, et l'écriture automatique l'emporte ensuite.
   const themesDuMoteur = useThemes();
+  /** « Thème et police » ouvert depuis les légendes. */
+  const [surLegendes, setSurLegendes] = useState(false);
   const [bascule, setBascule] = useState<"recomposer" | "format" | "police" | false>(false);
   // Les formats que Booklibre fait imprimer, pour Recomposer : la liste de
   // l'écran de création, lue une fois.
@@ -743,10 +747,15 @@ export default function App() {
   const fichiersObjet = (album?.spreads ?? [])
     .flatMap((s) => s.objets ?? [])
     .flatMap((o) => (o.type === "texte" && o.police ? [o.police.fichier] : []))
-    // La quatrième peut porter la sienne (1.2-d), de la même grammaire.
-    .concat(album?.cover?.back_police ? [album.cover.back_police.fichier] : [])
+    // Les textes de la couverture portent la leur, de la même grammaire.
+    .concat(
+      [album?.cover?.title_police, album?.cover?.subtitle_police, album?.cover?.back_police].flatMap(
+        (p) => (p ? [p.fichier] : []),
+      ),
+    )
     // La face des titres (T-s2) : un fichier `objet-*` comme celui d'un bloc.
-    .concat(album?.police_titres ? [album.police_titres.fichier] : []);
+    .concat(album?.police_titres ? [album.police_titres.fichier] : [])
+    .concat(album?.police_legendes ? [album.police_legendes.fichier] : []);
   const fichiersCle = [...new Set(fichiersObjet)].sort().join("|");
   useEffect(() => {
     if (!opened || fichiersCle === "") return;
@@ -1451,6 +1460,7 @@ export default function App() {
     // ne correspond » et un mot tapé il y a une heure se lit comme une panne.
     setPoliceFiltre("");
     setBascule("police");
+    setSurLegendes(false);
     // Les faces de la machine, une fois par ouverture du panneau plutôt
     // qu'une fois par session : une police installée entre-temps doit
     // apparaître, et la marche des dossiers coûte quelques dizaines de
@@ -1486,6 +1496,14 @@ export default function App() {
     setStatus(t("police.rendue"));
   }, [apply]);
 
+
+  const styleLegendes = useCallback(
+    (style: Parameters<typeof setStyleLegendes>[1]) => {
+      apply((a) => setStyleLegendes(a, style));
+      setStatus(t("legendes.style.fait"));
+    },
+    [apply],
+  );
 
   /**
    * Changer de thème, ou le retirer (`null`) : **un seul pas d'annulation**.
@@ -4002,6 +4020,9 @@ export default function App() {
                   onCrop={(slot, focal, zoom) =>
                     apply((a) => setSlotCrop(a, index, slot, focal, zoom))
                   }
+                  onCadre={(slot, cadre) =>
+                    apply((a) => setSlotCadre(a, index, slot, cadre))
+                  }
                   onCaption={(slot, text) =>
                     apply((a) => setSlotCaption(a, index, slot, text))
                   }
@@ -4053,6 +4074,7 @@ export default function App() {
                 : undefined
             }
             onReglage={(src, r) => apply((a) => setReglage(a, src, r))}
+            onCadre={(cell, cadre) => apply((a) => setSlotCadre(a, index, cell, cadre))}
             onInformations={() => fire("menu", "informations")}
             onRemplacer={(cell, point) => ouvrirChoix({ type: "remplacer", cell }, point)}
             onRetirer={(cell) => {
@@ -4187,7 +4209,7 @@ export default function App() {
           src={fiche.src}
           rect={
             spread && fiche.cell !== null && spread.slots[fiche.cell]
-              ? slotsFor(spread.template, spread.slots.length, spreadGeometry(album))[fiche.cell]
+              ? casesDe(spread, spreadGeometry(album))[fiche.cell]
               : null
           }
           zoom={(fiche.cell !== null && spread?.slots[fiche.cell]?.zoom) || 1}
@@ -4313,6 +4335,9 @@ export default function App() {
             setBascule(false);
             void ouvrirRecomposer();
           }}
+          surLegendes={surLegendes}
+          onTailleLegendes={(taille) => styleLegendes({ taille })}
+          onPoliceLegendes={(police) => styleLegendes({ police })}
           onClose={() => setBascule(false)}
         />
       )}
@@ -4338,6 +4363,11 @@ export default function App() {
           }}
           onChiffres={(actif) => void poserChiffres(actif)}
           onOriginaux={inTauri ? apresOriginaux : undefined}
+          onStyle={() => {
+            setLegendesOuvert(false);
+            ouvrirPolice();
+            setSurLegendes(true);
+          }}
           onClose={() => setLegendesOuvert(false)}
         />
       )}

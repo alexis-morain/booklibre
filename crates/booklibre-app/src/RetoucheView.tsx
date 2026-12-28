@@ -25,6 +25,7 @@ import {
   type Objet,
   type Rect,
 } from "./album";
+import { avecCadreDePhoto, casesDe } from "./cadre";
 import {
   gabaritsCompatibles,
   photoFiche,
@@ -46,11 +47,13 @@ import {
   removePhoto,
   setObjet,
   setCover,
+  setSlotCadre,
   setSlotCrop,
+  setStyleLegendes,
   swapPhotos,
   templateChoices,
 } from "./edits";
-import { faceObjetManque, familleObjet, measureMm, substituer } from "./font";
+import { famillesLegendes, measureMm, substituer } from "./font";
 import { choixOfferts, cleDeForme, faceFor, formeDe, styleCarnetDe, type Choix } from "./gabarit";
 import { langue, t } from "./i18n";
 import { IcoAnnuler, IcoRetablir } from "./icons";
@@ -76,8 +79,10 @@ import {
   couperAuMilieu,
   couvertureChangee,
   endroitValide,
+  outilDeStyle,
   permuterEntre,
   plancheChangee,
+  styleDe,
   surLaCouverture,
   type Endroit,
   type Outil,
@@ -87,7 +92,9 @@ import { emprise, largeurCollee, sceneOf } from "./scene";
 import { SceneCanvas } from "./SceneCanvas";
 import { chapitrePossible, cibleDe, couvertureDe, ecrireTexte, legendePossible, panneauDe } from "./textes";
 import { TexteLibreView } from "./TexteLibreView";
-import { faceDe, TexteView } from "./TexteView";
+import { StyleLegendes } from "./StyleLegendes";
+import { StyleTexteCouverture } from "./TexteCouverture";
+import { ApercuLegende, faceDe, TexteView } from "./TexteView";
 import { useVignette } from "./useVignette";
 
 const BANDEAU_MS = 4000;
@@ -169,8 +176,10 @@ export function RetoucheView({
     outil === "ornement" ||
     outil === "reglages" ||
     outil === "police" ||
+    outil === "styleLegendes" ||
     outil === "photoPremiere" ||
-    outil === "photoQuatrieme";
+    outil === "photoQuatrieme" ||
+    styleDe(outil) !== undefined;
   // VoiceOver tait une zone née remplie : elle est montée avant, au-dessus de
   // l'écran et du recadrage, et ne reçoit la phrase qu'ensuite, une seule fois.
   const [annonce, setAnnonce] = useState<(Bandeau & { dedans: boolean }) | null>(null);
@@ -228,7 +237,7 @@ export function RetoucheView({
     if (!r || r.avant === album) return;
     retour.current = null;
     if (couvertureChangee(r.avant, album)) {
-      onEndroit({ planche: 0, cell: null, outil: "couverture" });
+      onEndroit({ planche: 0, cell: null, outil: styleDe(outil) ? outil : "couverture" });
       return;
     }
     const vers = plancheChangee(r.avant, album) ?? planche;
@@ -239,10 +248,10 @@ export function RetoucheView({
     onEndroit(
       endroitValide(album, {
         planche: vers,
-        cell: null,
+        cell: outil === "styleLegendes" ? cell : null,
         objet: garde ? e.objet : undefined,
         // La feuille où l'on essaie reste sous le doigt.
-        outil: outil === "disposition" || outil === "reglages" || outil === "police" ? outil : null,
+        outil: outil === "disposition" || outil === "reglages" || outil === "police" || outil === "styleLegendes" ? outil : null,
       }),
     );
   }, [album]);
@@ -305,7 +314,7 @@ export function RetoucheView({
 
   // Le clavier d'iOS ne monte que dans le geste qui le demande : l'écran du
   // champ se monte donc avant que ce geste finisse.
-  const ouvrir = (o: Outil) => {
+  const ouvrir = (o: Outil | null) => {
     setBandeau(null);
     flushSync(() => aller({ outil: o }));
   };
@@ -328,10 +337,19 @@ export function RetoucheView({
     ouvrir("objets");
   };
   const face = useMemo(() => faceDe(album, profil), [album, profil]);
+  /** Le texte qu'on écrivait en ouvrant le style des légendes. */
+  const [dOu, setDOu] = useState<"legende" | "chapitre" | null>(null);
+  const reglee = useMemo(
+    () => (outil === "styleLegendes" ? cibleDe({ planche, cell, outil: dOu ?? (cell === null ? "chapitre" : "legende") }) : null),
+    [outil, planche, cell, dOu],
+  );
+  const styler = (style: Parameters<typeof setStyleLegendes>[1]) =>
+    faire("styleLegendes", (a) => setStyleLegendes(a, style), {});
 
   const cible = cibleDe(e);
   // D'où l'on vient, où l'on retourne : la couverture, ou la planche.
   const couverte = surLaCouverture(outil);
+  const stylee = styleDe(outil);
   const revenir: Partial<Endroit> = { outil: couverte ? "couverture" : null };
   if (cible) {
     return (
@@ -344,6 +362,16 @@ export function RetoucheView({
           cible={cible}
           profil={profil}
           onAnnuler={() => aller(revenir)}
+          onStyle={
+            outil === "legende" || outil === "chapitre"
+              ? () => {
+                  setDOu(outil);
+                  aller({ outil: "styleLegendes" });
+                }
+              : cible.quoi === "titre" || cible.quoi === "sousTitre" || cible.quoi === "quatrieme"
+                ? () => aller({ outil: outilDeStyle(cible.quoi) })
+                : undefined
+          }
           onEcrire={(texte) => {
             const edit = (a: Album) => ecrireTexte(a, cible, texte);
             if (edit(album) === album || !faire(cible.quoi, edit, revenir)) aller(revenir);
@@ -401,8 +429,11 @@ export function RetoucheView({
           slot={photoCouv.slot}
           rect={photoCouv.rect}
           onAnnuler={() => aller(revenir)}
-          onOk={(k) => {
-            const photo = { ...photoCouv.slot, focal: k.focal, zoom: k.zoom };
+          onOk={(k, place) => {
+            const photo = avecCadreDePhoto(
+              { ...photoCouv.slot, focal: k.focal, zoom: k.zoom },
+              place,
+            );
             faire(
               "recadrer",
               (a) => {
@@ -428,11 +459,19 @@ export function RetoucheView({
             slot={slot}
             rect={r}
             onAnnuler={() => aller({ outil: null })}
-            onOk={(k) => {
+            onOk={(k, place) => {
               if (
-                !faire("recadrer", (a) => setSlotCrop(a, planche, cell, k.focal, k.zoom), {
-                  outil: null,
-                })
+                !faire(
+                  "recadrer",
+                  (a) =>
+                    setSlotCadre(
+                      setSlotCrop(a, planche, cell, k.focal, k.zoom),
+                      planche,
+                      cell,
+                      place,
+                    ),
+                  { outil: null },
+                )
               )
                 aller({ outil: null });
             }}
@@ -600,6 +639,13 @@ export function RetoucheView({
                   revenir,
                 )
               }
+              onPlacePhoto={(place) =>
+                faire(
+                  "placeQuatrieme",
+                  (a) => setCover(a, avecCadre(couvertureDe(a), place)),
+                  revenir,
+                )
+              }
             />
             <nav className="iphone-voisines" aria-label={t("iphone.planches")}>
               <button onClick={() => onEndroit({ planche: 0, cell: null, outil: null })}>
@@ -662,7 +708,7 @@ export function RetoucheView({
               rect={
                 cell === null
                   ? undefined
-                  : slotsFor(spread.template, spread.slots.length, geom)[cell]
+                  : casesDe(spread, geom)[cell]
               }
               styleDuTheme={styleDuTheme}
               onOutil={ouvrir}
@@ -800,6 +846,48 @@ export function RetoucheView({
       {outil === "police" && ajout?.type === "texte" && (
         <Feuille key="police" titre={t("ajout.police")} onFermer={() => aller({ outil: "reglages" })}>
           <PoliceObjet objet={ajout} geom={geom} onChanger={(o) => regler("reglerObjet", o)} />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
+
+      {outil === "styleLegendes" && (
+        <Feuille
+          key="styleLegendes"
+          titre={t("legendes.style")}
+          onFermer={() => {
+            setDOu(null);
+            ouvrir(dOu === "legende" && cell === null ? null : dOu);
+          }}
+        >
+          <ApercuLegende album={album} cle={cle} cible={reglee} profil={profil} />
+          <StyleLegendes
+            album={album}
+            tactile
+            onTaille={(taille) => styler({ taille })}
+            onPolice={(police) => styler({ police })}
+          />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
+
+      {stylee && (
+        <Feuille
+          key={outil}
+          titre={t(`texte.${stylee}`)}
+          // Le champ revient, avec la phrase laissée en route.
+          onFermer={() => ouvrir(stylee)}
+        >
+          <StyleTexteCouverture
+            album={album}
+            cle={cle}
+            quoi={stylee}
+            profil={profil}
+            onCover={(edit) =>
+              faire("styleCouverture", (a) => setCover(a, edit(couvertureDe(a))), {})
+            }
+          />
           {zone(true)}
           {leBandeau}
         </Feuille>
@@ -1012,14 +1100,11 @@ function Planche({
     [pose, brouillon, tenu],
   );
   const geom = useMemo(() => spreadGeometry(album), [album]);
-  // Les textes comme le livre les imprime : la face des titres de l'album tant
-  // que son fichier est là, celle du livre sinon (`SpreadView`).
-  const titres = album.police_titres;
-  const familleTitres =
-    titres && !faceObjetManque(titres.fichier) ? familleObjet(titres) : undefined;
+  // Les textes comme le livre les imprime.
+  const [famillePlanche, familleLegendes] = famillesLegendes(album);
   const scene = useMemo(
-    () => substituer(sceneOf(spread, geom, measureMm, familleTitres)),
-    [spread, geom, familleTitres],
+    () => substituer(sceneOf(spread, geom, measureMm, famillePlanche, familleLegendes)),
+    [spread, geom, famillePlanche, familleLegendes],
   );
   const mm = largeur / geom.w;
 
@@ -1033,7 +1118,7 @@ function Planche({
     return () => ro.disconnect();
   }, []);
 
-  const rects = slotsFor(spread.template, spread.slots.length, geom);
+  const rects = casesDe(spread, geom);
   const carnets = carnetsFor(spread.template, spread.slots.length, geom);
   const boites = spread.slots.map((_, i) =>
     rects[i] ? emprise(rects[i], carnets[i]?.angle ?? 0, carnets[i]?.bordMm ?? 0) : null,

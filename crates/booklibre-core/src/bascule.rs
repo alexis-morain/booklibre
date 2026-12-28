@@ -217,7 +217,7 @@ fn textes_a_l_etroit(dir: &std::path::Path, avant: &Album, apres: &Album) -> Vec
     let faces = crate::audit::faces_des_objets(dir, avant);
     let face_objet = |o: &Objet| faces.get(&o.police_texte()?.fichier).map(|f| &**f);
     let deborde = |spread: &Spread, g: &pdf::SpreadGeometry| -> BTreeSet<usize> {
-        crate::scene::Scene::of_avec_titres(spread, g, &mesure, &face_objet, None)
+        crate::scene::Scene::of_avec(spread, g, &mesure, &face_objet)
             .objects
             .iter()
             .filter_map(|o| match o.role {
@@ -255,6 +255,19 @@ pub fn bascule(
 ) -> (Album, Bilan) {
     let mut apres = album.clone();
     apres.trim_mm = trim;
+    // Une taille réglée sur la couverture suit la page, comme celles du format :
+    // le titre garde sa place dans la largeur. Jamais bornée ici, `cover` borne
+    // à la lecture : un aller-retour rend la taille de départ.
+    if let Some(c) = apres.cover.as_mut() {
+        let echelle = trim.w / album.trim_mm.w;
+        for taille in [
+            &mut c.title_taille_pt,
+            &mut c.subtitle_taille_pt,
+            &mut c.back_taille_pt,
+        ] {
+            *taille = taille.map(|pt| pt * echelle);
+        }
+    }
 
     let g_avant = pdf::geometry(album);
     let g_apres = pdf::geometry(&apres);
@@ -326,6 +339,7 @@ pub fn bascule(
                     bilan.epinglees_touchees.push(planche);
                 }
                 spread.template = choisi.to_string();
+                spread.photos_pleines();
             }
             None => {
                 bilan.inaptes.push(Inapte {
@@ -348,8 +362,8 @@ pub fn bascule(
     //    photograph prints into is the one it ends up in, not the one it
     //    started from.
     for (i, (av, ap)) in album.spreads.iter().zip(&apres.spreads).enumerate() {
-        let rects_avant = pdf::slots_for(&av.template, av.slots.len(), &g_avant);
-        let rects_apres = pdf::slots_for(&ap.template, ap.slots.len(), &g_apres);
+        let rects_avant = pdf::cases_de(av, &g_avant);
+        let rects_apres = pdf::cases_de(ap, &g_apres);
         for (ci, slot) in ap.slots.iter().enumerate() {
             let (Some(&(w, h)), Some(ra), Some(rb)) = (
                 tailles.get(&slot.src),
@@ -358,8 +372,8 @@ pub fn bascule(
             ) else {
                 continue;
             };
-            let avant = print::effective_ppi(ra, w, h, slot.zoom);
-            let apres_ppi = print::effective_ppi(rb, w, h, slot.zoom);
+            let avant = print::effective_ppi(&ra.rect, w, h, slot.zoom);
+            let apres_ppi = print::effective_ppi(&rb.rect, w, h, slot.zoom);
             if apres_ppi < MIN_EFFECTIVE_PPI {
                 if avant < MIN_EFFECTIVE_PPI {
                     bilan.deja_sous_resolution += 1;
@@ -385,8 +399,8 @@ pub fn bascule(
             c_ap.photo.as_ref().and_then(|s| tailles.get(&s.src)),
         ) {
             let _ = c_av;
-            let ra = cover::photo_rect(&cover::geometry(album, profil));
-            let rb = cover::photo_rect(&cover::geometry(&apres, profil));
+            let ra = slot.fenetre(&cover::photo_rect(&cover::geometry(album, profil)));
+            let rb = slot.fenetre(&cover::photo_rect(&cover::geometry(&apres, profil)));
             let avant = print::effective_ppi(&ra, w, h, slot.zoom);
             let apres_ppi = print::effective_ppi(&rb, w, h, slot.zoom);
             if apres_ppi < MIN_EFFECTIVE_PPI {
@@ -508,9 +522,9 @@ fn replacant(courant: &str, aspects: &[f64], g: &SpreadGeometry) -> Option<&'sta
 /// question a format change makes everybody ask.
 pub fn rect_du_slot(album: &Album, planche: usize, case: usize) -> Option<Rect> {
     let spread = album.spreads.get(planche)?;
-    pdf::slots_for(&spread.template, spread.slots.len(), &pdf::geometry(album))
+    pdf::cases_de(spread, &pdf::geometry(album))
         .get(case)
-        .copied()
+        .map(|c| c.rect)
 }
 
 #[cfg(test)]
@@ -1104,6 +1118,28 @@ mod tests {
                 "les recadrages font l'aller-retour sans bouger"
             );
         }
+    }
+
+    /// Les tailles réglées sur la couverture suivent la largeur de la page, et
+    /// reviennent ; celles que personne n'a réglées restent absentes.
+    #[test]
+    fn les_tailles_de_la_couverture_suivent_la_page() {
+        let mut album = album_de(vec![planche("full1", &["c.jpg"])], carre());
+        let t = tailles(&[("c.jpg", 3000, 4000)]);
+        album.cover = Some(crate::model::Cover {
+            title_taille_pt: Some(48.0),
+            back_taille_pt: Some(12.0),
+            ..Default::default()
+        });
+        let (aller, _) = bascule(&album, paysage(), &t, profil());
+        let c = aller.cover.as_ref().unwrap();
+        assert!((c.title_taille_pt.unwrap() - 64.0).abs() < 1e-9);
+        assert!((c.back_taille_pt.unwrap() - 16.0).abs() < 1e-9);
+        assert_eq!(c.subtitle_taille_pt, None);
+        let (retour, _) = bascule(&aller, carre(), &t, profil());
+        let c = retour.cover.unwrap();
+        assert!((c.title_taille_pt.unwrap() - 48.0).abs() < 1e-9);
+        assert!((c.back_taille_pt.unwrap() - 12.0).abs() < 1e-9);
     }
 
     /// A text page has no cell to betray and no pixel to run out of.

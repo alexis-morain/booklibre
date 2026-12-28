@@ -7,6 +7,7 @@
  * comme sur l'ordinateur.
  */
 import type { Album, Cover, Rect, SpreadGeometry } from "./album";
+import { casesDe } from "./cadre";
 import {
   captionAnchor,
   captionPose,
@@ -17,9 +18,7 @@ import {
   PHOTO_CAPTION_DROP_MM,
   PHOTO_CAPTION_SIZE_MM,
   PT_MM,
-  slotsFor,
   spreadGeometry,
-  SUBTITLE_PT_AT_210,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
   textePlace,
@@ -37,6 +36,7 @@ import {
 } from "./edits";
 import { ecartsQuatrieme, quatrieme, tailleQuatrieme } from "./quatrieme";
 import type { Endroit } from "./retouche";
+import { tailleDuFormat, tailleReglee } from "./styleCouverture";
 import { emprise, legendeImprimee, replier, type Measure } from "./scene";
 
 export type Cible =
@@ -50,8 +50,13 @@ export type Cible =
 /** De quoi mesurer comme le livre s'imprimera. */
 export interface Face {
   mesure: Measure;
-  /** La famille des titres, ou rien : celle du livre. */
+  /** La famille du titre de couverture, ou rien : celle du livre. */
   titres?: string;
+  /** Celle du sous-titre, ou rien. */
+  sousTitre?: string;
+  /** Celles de `font.ts::famillesLegendes`, ou rien. */
+  planche?: string;
+  legendes?: string;
   /** Celle de la quatrième, ou rien. */
   quatrieme?: string;
   /** La bande sûre de l'imprimeur, en millimètres. */
@@ -146,7 +151,7 @@ function avecTexte(cover: Cover, champ: "subtitle" | "back_text", texte: string)
 export function emprises(album: Album, planche: number, g: SpreadGeometry): (Rect | null)[] {
   const s = album.spreads[planche];
   if (!s) return [];
-  const rects = slotsFor(s.template, s.slots.length, g);
+  const rects = casesDe(s, g);
   const carnets = carnetsFor(s.template, s.slots.length, g);
   return s.slots.map((_, i) =>
     rects[i] ? emprise(rects[i], carnets[i]?.angle ?? 0, carnets[i]?.bordMm ?? 0) : null,
@@ -183,25 +188,33 @@ function ligne(
       const ou = placeDe(album, c);
       if (!r || !slot || !ou) return null;
       const dit = legendeImprimee({ ...slot, caption: texte || undefined }, r, g) ?? "";
+      // Au corps normal, même dans un livre aux légendes agrandies : c'est
+      // jusque-là qu'une légende rapetisse sans rien perdre.
       const corps = PHOTO_CAPTION_SIZE_MM;
-      return { large: face.mesure(dit, corps), place: ou.w, corps };
+      const famille = face.legendes;
+      return { large: face.mesure(dit, corps, famille), place: ou.w, corps, famille };
     }
     case "chapitre": {
       const ou = placeDe(album, c);
       if (!ou) return null;
       const corps = CAPTION_SIZE_MM;
-      const famille = face.titres;
+      const famille = face.planche;
       return { large: face.mesure(texte, corps, famille), place: ou.w, corps, famille };
     }
     case "sousTitre": {
       // Trop long, le livre le rapetisse : jusqu'au corps d'une légende, le plus
       // petit qu'on y lise.
-      const corps = SUBTITLE_PT_AT_210 * (album.trim_mm.w / 210) * PT_MM;
+      const pt =
+        tailleReglee(couvertureDe(album), "sousTitre") ??
+        tailleDuFormat("sousTitre", album.trim_mm.w);
+      const corps = pt * PT_MM;
+      const famille = face.sousTitre;
       const place = album.trim_mm.w * (1 - 2 * TITLE_INSET);
       return {
-        large: face.mesure(texte, corps),
+        large: face.mesure(texte, corps, famille),
         place: place * Math.max(1, corps / PHOTO_CAPTION_SIZE_MM),
         corps,
+        famille,
       };
     }
     default:

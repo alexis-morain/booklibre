@@ -7,18 +7,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Objet, SpreadGeometry } from "./album";
-import {
-  policeObjetOctets,
-  policesDeFamille,
-  polices_installees,
-  poserPoliceObjet,
-  type PoliceOfferte,
-} from "./bridge";
+import { ChoixPolice } from "./ChoixPolice";
 import { ENCRE_LIVRE, ENCRE_ORNEMENT, PASTILLES } from "./couleur";
-import { chargerFacesObjet, faceObjetManque, oublierFaceObjet } from "./font";
+import { faceObjetManque } from "./font";
 import { t, type Cle } from "./i18n";
 import { AlignGlyph } from "./icons";
-import { ListePolices } from "./ListePolices";
 import {
   auCorps,
   autrePage,
@@ -35,7 +28,7 @@ import {
 } from "./objetTactile";
 import { nomDObjet } from "./ObjetsPlanche";
 import * as orn from "./ornement";
-import { faceReguliere, nomLisible } from "./police";
+import { nomLisible } from "./police";
 import type { Pas } from "./retouche";
 import { centre, horsMarge } from "./scene";
 import * as stk from "./sticker";
@@ -303,7 +296,7 @@ export function alerteDAjout(o: Objet, g: SpreadGeometry): string | null {
 
 type Bouton = { nom: string; signe: ReactNode; vers: Objet | null; pas: Pas };
 
-function Rangee({ nom, valeur, children }: { nom: string; valeur?: string; children: ReactNode }) {
+export function Rangee({ nom, valeur, children }: { nom: string; valeur?: string; children: ReactNode }) {
   return (
     <div className="iphone-reglage" role="group" aria-label={nom}>
       <p>
@@ -455,14 +448,13 @@ const versAxe = (angle: number, l: number) => {
   return { x: Math.cos(a) * l, y: Math.sin(a) * l };
 };
 
-const Signe = ({ d }: { d: string }) => (
+export const Signe = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
     <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" />
   </svg>
 );
 
-/** La police d'un texte, dans la liste de l'ordinateur : les faces que le
- *  moteur sait embarquer dans le PDF, et la raison du refus pour les autres. */
+/** La police d'un texte posé sur la planche. */
 export function PoliceObjet({
   objet,
   geom,
@@ -472,68 +464,16 @@ export function PoliceObjet({
   geom: SpreadGeometry;
   onChanger: (o: Objet) => void;
 }) {
-  const [polices, setPolices] = useState<PoliceOfferte[] | null>(null);
-  const [filtre, setFiltre] = useState("");
-  const [panne, setPanne] = useState(false);
-  const vivant = useRef(true);
-  useEffect(() => {
-    vivant.current = true;
-    polices_installees().then(
-      (p) => vivant.current && setPolices(p),
-      () => vivant.current && setPolices([]),
-    );
-    return () => {
-      vivant.current = false;
-    };
-  }, []);
-  // Deux choix de suite : seul le dernier se pose.
-  const tour = useRef(0);
-  const poser = async (choisir: () => Promise<PoliceOfferte | null>) => {
-    const moi = ++tour.current;
-    setPanne(false);
-    try {
-      const face = await choisir();
-      if (!face) throw new Error("sans face");
-      const police = await poserPoliceObjet(face.rang);
-      if (faceObjetManque(police.fichier)) oublierFaceObjet(police.fichier);
-      // La boîte suit ses lignes : elles se mesurent dans la face neuve.
-      await chargerFacesObjet([police.fichier], policeObjetOctets);
-      if (vivant.current && moi === tour.current && objet.police?.fichier !== police.fichier)
-        onChanger(caler({ ...objet, police }, geom));
-    } catch {
-      if (vivant.current && moi === tour.current) setPanne(true);
-    }
-  };
-  if (!polices) return <p className="iphone-doux">{t("ajout.police.attente")}</p>;
-  const sienne = polices.find((p) => p.postscript === objet.police?.postscript);
   return (
     <div className="iphone-polices">
-      {panne && (
-        <p role="alert" className="iphone-texte-trop">
-          {t("ajout.police.panne")}
-        </p>
-      )}
-      <ListePolices
-        polices={polices}
-        projet={{
-          libelle: t("objet.police.livre"),
-          note: t("objet.police.livre.note"),
-          choisi: !objet.police,
-          onChoisir: () => {
-            tour.current++;
-            if (!objet.police) return;
-            const { police: _, ...sans } = objet;
-            onChanger(caler(sans, geom));
-          },
+      <ChoixPolice
+        police={objet.police}
+        livre={{ libelle: t("objet.police.livre"), note: t("objet.police.livre.note") }}
+        // La boîte suit ses lignes : elles se mesurent dans la face neuve.
+        onPolice={(police) => {
+          const { police: _, ...sans } = objet;
+          onChanger(caler(police ? { ...sans, police } : sans, geom));
         }}
-        estChoisie={(p, genre) =>
-          !!objet.police &&
-          (genre === "voix" ? p.famille === sienne?.famille : p.postscript === objet.police.postscript)
-        }
-        onVoix={(p) => void poser(async () => faceReguliere(await policesDeFamille(p.famille)))}
-        onFace={(p) => void poser(async () => p)}
-        filtre={filtre}
-        onFiltre={setFiltre}
       />
     </div>
   );

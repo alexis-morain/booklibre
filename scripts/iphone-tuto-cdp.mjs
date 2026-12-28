@@ -151,7 +151,7 @@ try {
   await retoucher({});
   const cas = (i) => `document.querySelectorAll(".iphone-retouche-case")[${i}]`;
   await toucher(cas(0));
-  await toucher(`document.querySelectorAll(".iphone-outils button")[0]`);
+  await toucher(`[...document.querySelectorAll(".iphone-outils button")].find(b=>b.textContent.trim().startsWith("Permuter"))`);
   await toucher(cas(1));
   await attendre(400);
   juge("le geste est fait", await lire(`localStorage.getItem("booklibre.aide-retouche")==="vu"`));

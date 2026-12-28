@@ -2,7 +2,8 @@
 // les teintes proposées, quels côtés s'offrent, ce que la palette montre comme
 // posé. Le geste lui-même, lui, est `edits.ts::setFondDePage`.
 
-import { Spread, SpreadGeometry, slotsFor } from "./album";
+import { Spread, SpreadGeometry } from "./album";
+import { casesDe } from "./cadre";
 import { couleurValide } from "./couleur";
 import type { CoteDuFond } from "./edits";
 
@@ -19,7 +20,7 @@ export function photoDeLaPage(
   g: SpreadGeometry,
 ): string | null {
   if (spread.slots.length === 0) return null;
-  const cases = slotsFor(spread.template, spread.slots.length, g).map((r, i) => ({
+  const cases = casesDe(spread, g).map((r, i) => ({
     i,
     aire: r.w * r.h,
     gauche: r.x + r.w / 2 < g.w / 2,

@@ -1,20 +1,20 @@
-// Les deux faces de la couverture sur iPhone, dessinées aux cotes du moteur
+// Les deux faces de la couverture, sur iPhone et sur le livre en volume, dessinées aux cotes du moteur
 // (`cover.rs::draw_front`, `quatrieme.ts`) : l'écran montre ce que le livre
 // imprimera, à une autre échelle.
 
 import type { CSSProperties } from "react";
 import {
-  corpsPremiere,
   PT_MM,
-  SUBTITLE_PT_AT_210,
   TITLE_INSET,
-  TITLE_PT_AT_210,
   titreDuLivre,
   type Album,
+  type Rect,
   type Slot,
 } from "./album";
 import { couleurValide, encreSurFond } from "./couleur";
+import { fenetre } from "./cadre";
 import { afficher, pile } from "./font";
+import { poserPremiere, premiereSurPhoto } from "./premiere";
 import { filtreDe, useReglages } from "./reglages";
 import { couvertureDe, poseQuatrieme, type Face } from "./textes";
 import { useVignette } from "./useVignette";
@@ -23,6 +23,15 @@ const fondDe = (album: Album) => {
   const f = album.cover?.fond;
   return f && couleurValide(f) ? f : undefined;
 };
+
+/** Une boîte en millimètres, en parts du plat. */
+const partDe = (r: Rect, w: number, h: number): CSSProperties => ({
+  inset: "auto",
+  left: `${(r.x / w) * 100}%`,
+  top: `${(r.y / h) * 100}%`,
+  width: `${(r.w / w) * 100}%`,
+  height: `${(r.h / h) * 100}%`,
+});
 
 export function PhotoCadree({ slot, style }: { slot: Slot; style?: CSSProperties }) {
   useReglages();
@@ -48,38 +57,47 @@ export function PhotoCadree({ slot, style }: { slot: Slot; style?: CSSProperties
   );
 }
 
-export function ApercuPremiere({ album, face }: { album: Album; face: Face }) {
+export function ApercuPremiere({
+  album,
+  face,
+}: {
+  album: Album;
+  face: Pick<Face, "mesure" | "titres" | "sousTitre">;
+}) {
   const { w, h } = album.trim_mm;
   const cover = couvertureDe(album);
   const fond = fondDe(album);
-  const titre = titreDuLivre(album);
-  const sous = cover.subtitle ?? "";
-  const corps = (pt: number, texte: string, famille?: string) =>
-    corpsPremiere(pt, w, (mm) => face.mesure(texte, mm, famille));
+  const p = poserPremiere(album, face.mesure, { titre: face.titres, sousTitre: face.sousTitre });
   const x = w * TITLE_INSET;
-  const y = h * (1 - TITLE_INSET);
+  const sur = premiereSurPhoto(album, p, face.mesure, { titre: face.titres, sousTitre: face.sousTitre });
   const lignes = [
-    { texte: sous, y, corps: corps(SUBTITLE_PT_AT_210, sous), famille: undefined },
     {
-      texte: titre,
-      // L'écart au sous-titre est celui du corps plein, même réduit.
-      y: sous ? y - TITLE_PT_AT_210 * (w / 210) * PT_MM * 1.25 : y,
-      corps: corps(TITLE_PT_AT_210, titre, face.titres),
+      texte: cover.subtitle ?? "",
+      y: h - p.sousTitreY,
+      corps: p.sousTitrePt * PT_MM,
+      famille: face.sousTitre,
+      sur: sur.sousTitre,
+    },
+    {
+      texte: titreDuLivre(album),
+      y: h - p.titreY,
+      corps: p.titrePt * PT_MM,
       famille: face.titres,
+      sur: sur.titre,
     },
   ];
   return (
     <span className="iphone-face" style={{ aspectRatio: `${w} / ${h}`, background: fond }}>
-      {cover.photo && <PhotoCadree slot={cover.photo} />}
+      {cover.photo && <PhotoCadree slot={cover.photo} style={partDe(fenetre({ x: 0, y: 0, w, h }, 0, cover.photo.cadre), w, h)} />}
       <svg viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
         {lignes.map((l, i) => (
           <g key={i} fontSize={l.corps} fontFamily={pile(l.famille)}>
-            {cover.photo && (
+            {l.sur && (
               <text x={x + 0.45} y={l.y + 0.45} fill="#171410">
                 {afficher(l.texte)}
               </text>
             )}
-            <text x={x} y={l.y} fill={cover.photo ? "#fcf7f0" : encreSurFond(fond)}>
+            <text x={x} y={l.y} fill={l.sur ? "#fcf7f0" : encreSurFond(fond)}>
               {afficher(l.texte)}
             </text>
           </g>
@@ -94,19 +112,12 @@ export function ApercuQuatrieme({ album, face }: { album: Album; face: Face }) {
   const cover = couvertureDe(album);
   const fond = fondDe(album);
   const q = poseQuatrieme(album, cover, face);
-  const pc = (v: number, total: number) => `${(v / total) * 100}%`;
   return (
     <span className="iphone-face" style={{ aspectRatio: `${w} / ${h}`, background: fond }}>
-      {q.cadre && cover.back_photo && (
+      {q.photo && cover.back_photo && (
         <PhotoCadree
           slot={cover.back_photo.photo}
-          style={{
-            inset: "auto",
-            left: pc(q.cadre.x, w),
-            top: pc(h - q.cadre.y - q.cadre.h, h),
-            width: pc(q.cadre.w, w),
-            height: pc(q.cadre.h, h),
-          }}
+          style={partDe({ ...q.photo, y: h - q.photo.y - q.photo.h }, w, h)}
         />
       )}
       <svg viewBox={`0 0 ${w} ${h}`} aria-hidden="true">

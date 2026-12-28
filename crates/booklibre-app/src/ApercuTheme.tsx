@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Album, spreadGeometry } from "./album";
 import { encreLisible, ENCRE_LIVRE } from "./couleur";
-import { measureMm, pile } from "./font";
+import { famillesLegendes, measureMm, pile } from "./font";
 import { t } from "./i18n";
 import { SceneCanvas } from "./SceneCanvas";
 import { sceneOf } from "./scene";
@@ -80,6 +80,9 @@ export function ApercuTheme({
   const familleTitres = chargeeTitres ? titres : undefined;
   const familleTexte = chargeeTexte ? texte : undefined;
 
+  // Un thème ne porte pas de face de légendes : celle du livre reste devant.
+  const familleLegendes = famillesLegendes(album)[1];
+
   const i = plancheDApercu(album);
   const spread = album.spreads[i];
   const geom = useMemo(() => spreadGeometry(album), [album]);
@@ -91,12 +94,13 @@ export function ApercuTheme({
             spread,
             geom,
             (s, mmTaille, famille) => measureMm(s, mmTaille, famille ?? familleTexte),
-            familleTitres,
+            familleLegendes ?? familleTitres,
+            familleLegendes,
           )
         : null,
     // `tour` : une face qui arrive refait la mesure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [spread, geom, familleTitres, familleTexte, tour],
+    [spread, geom, familleTitres, familleLegendes, familleTexte, tour],
   );
   const canvas = useRef<HTMLCanvasElement | null>(null);
 

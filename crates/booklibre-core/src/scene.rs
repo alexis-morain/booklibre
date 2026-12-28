@@ -29,7 +29,7 @@
 //! in two languages needs the 3, the 4 and the role, not the sentence.
 
 use crate::gabarit;
-use crate::model::Spread;
+use crate::model::{CorpsLegendes, Spread};
 use crate::pdf::{self, Point, Rect, SpreadGeometry};
 use serde::Serialize;
 
@@ -747,6 +747,37 @@ fn union(a: Rect, b: Rect) -> Rect {
     }
 }
 
+/// Ce qu'une légende agrandie garde libre, encre comprise, au-dessus de la
+/// coupe. Une cote à nous : la normale tombe à 7,6 mm sur une page de 210.
+const LEGENDE_COUPE_MM: f64 = 4.0;
+
+/// La plus grande taille de légende, à partir de celle du livre, qui ne touche
+/// rien de plus que la normale et reste loin de la coupe. La normale se pose
+/// toujours : c'est la règle d'avant, que l'éditeur et le prévol jugent.
+///
+/// `obstacles` : les photos, les textes déjà posés, et à leur corps normal ceux
+/// qui viennent après, à qui la place est ainsi gardée.
+fn la_plus_grande(
+    g: &SpreadGeometry,
+    obstacles: &[Rect],
+    poser: impl Fn(CorpsLegendes) -> (Point, f64, Rect),
+) -> (Point, f64, Rect) {
+    let normale = poser(CorpsLegendes::NORMAL);
+    if g.legendes.est_normal() {
+        return normale;
+    }
+    g.legendes
+        .paliers()
+        .map(poser)
+        .find(|(_, _, r)| {
+            r.y >= g.bleed + LEGENDE_COUPE_MM
+                && obstacles
+                    .iter()
+                    .all(|o| !pdf::overlaps(o, r) || pdf::overlaps(o, &normale.2))
+        })
+        .unwrap_or(normale)
+}
+
 impl Scene {
     /// The scene of one spread.
     ///
@@ -785,23 +816,59 @@ impl Scene {
         mesure: &dyn Fn(&str, f64) -> f64,
         face_objet: &dyn Fn(&crate::model::Objet) -> Option<&'f crate::font::Embarquee>,
     ) -> Self {
-        Self::of_avec_titres(spread, g, mesure, face_objet, None)
+        Self::of_avec_legendes(spread, g, mesure, face_objet, None, None)
     }
 
-    /// [`Scene::of_avec`] plus la face des titres (T-s2) : la légende de chapitre
-    /// se dessine dans `album.police_titres`, donc son encre se mesure dans
-    /// cette face. `None` : la face du livre, et la scène est celle d'avant.
-    pub fn of_avec_titres<'f>(
+    /// [`Scene::of_avec`] plus la face des légendes : celle de la planche se
+    /// dessine dans [`crate::model::Album::police_planche`], celles des photos
+    /// dans `album.police_legendes`, donc leur encre se mesure dans ces faces.
+    /// `None` : la face du livre, et la scène est celle d'avant.
+    ///
+    /// La taille vient de `g.legendes`. **Une légende agrandie n'a pas plus de
+    /// droits que la normale** : si elle touchait une photo ou un texte que la
+    /// normale ne touche pas, ou passait la bande sûre, elle prend le palier du
+    /// dessous. Le prévol dit celles qui ont rapetissé (`legende_reduite`).
+    pub fn of_avec_legendes<'f>(
         spread: &Spread,
         g: &SpreadGeometry,
         mesure: &dyn Fn(&str, f64) -> f64,
         face_objet: &dyn Fn(&crate::model::Objet) -> Option<&'f crate::font::Embarquee>,
-        mesure_titres: Option<&dyn Fn(&str, f64) -> f64>,
+        mesure_planche: Option<&dyn Fn(&str, f64) -> f64>,
+        mesure_legendes: Option<&dyn Fn(&str, f64) -> f64>,
     ) -> Self {
-        let cases = pdf::cases_for(&spread.template, spread.slots.len(), g);
+        let cases = pdf::cases_de(spread, g);
         // Ce que chaque case prend sur la page, bord et angle compris. Pour une
         // case droite et sans bord, c'est sa fenêtre, au bit.
         let emprises: Vec<Rect> = cases.iter().map(gabarit::Case::emprise).collect();
+
+        // Les mêmes textes au corps normal, pour qu'une légende agrandie laisse
+        // leur place à ceux qui se posent après elle.
+        let normales: Vec<Object> = if g.legendes.est_normal() {
+            Vec::new()
+        } else {
+            let g = SpreadGeometry {
+                legendes: CorpsLegendes::NORMAL,
+                ..*g
+            };
+            Self::of_avec_legendes(
+                spread,
+                &g,
+                mesure,
+                face_objet,
+                mesure_planche,
+                mesure_legendes,
+            )
+            .objects
+        };
+        let obstacles = |poses: &[Object]| -> Vec<Rect> {
+            poses
+                .iter()
+                .chain(normales.iter().skip(poses.len() + 1))
+                .filter(|o| !matches!(o.role, Role::Photo { .. }))
+                .map(|o| o.rect)
+                .chain(emprises.iter().copied())
+                .collect()
+        };
 
         let mut objects = Vec::with_capacity(spread.slots.len() + 2);
 
@@ -829,14 +896,30 @@ impl Scene {
                 continue;
             };
             let text = &text;
-            let baseline = rect.y - pdf::PHOTO_CAPTION_DROP_MM;
-            let corps = pdf::PHOTO_CAPTION_SIZE_PT;
-            let (x, echelle) = pdf::caption_pose(rect.x, mesure(text, corps), rect.x + rect.w, g);
-            let at = Point { x, y: baseline };
-            let size_pt = corps * echelle;
+            let mesure = mesure_legendes.unwrap_or(mesure);
+            let poser = |taille: CorpsLegendes| {
+                let corps = taille.photo_pt();
+                let large = mesure(text, corps);
+                let (x, mut echelle) = pdf::caption_pose(rect.x, large, rect.x + rect.w, g);
+                if !taille.est_normal() {
+                    // Agrandie, elle ne va pas plus loin que la normale quand
+                    // elle dépasse déjà sa photo : elle entrerait chez sa voisine.
+                    let nue = mesure(text, CorpsLegendes::NORMAL.photo_pt());
+                    let (_, e) = pdf::caption_pose(rect.x, nue, rect.x + rect.w, g);
+                    let place = (rect.x + rect.w - x).max(nue * e);
+                    echelle = echelle.min(place / large);
+                }
+                let size_pt = corps * echelle;
+                let at = Point {
+                    x,
+                    y: rect.y - taille.descente_mm(),
+                };
+                (at, size_pt, ink_box(at.x, at.y, text, size_pt, mesure))
+            };
+            let (at, size_pt, encre) = la_plus_grande(g, &obstacles(&objects), poser);
             objects.push(Object {
                 angle: 0.0,
-                rect: ink_box(at.x, at.y, text, size_pt, mesure),
+                rect: encre,
 
                 reading,
                 role: Role::PhotoCaption {
@@ -857,35 +940,49 @@ impl Scene {
         }
 
         if let Some(text) = &spread.caption {
-            let at = pdf::caption_anchor(&spread.template, &emprises, g);
-            let mesure = mesure_titres.unwrap_or(mesure);
-            let corps = pdf::SPREAD_CAPTION_SIZE_PT;
-            let (x, echelle) = pdf::caption_pose(at.x, mesure(text, corps), f64::INFINITY, g);
-            let size_pt = corps * echelle;
-            let mut at = Point { x, ..at };
-            let mut rect = ink_box(at.x, at.y, text, size_pt, mesure);
-            // Page de droite, son début recule vers la légende d'une photo posée
-            // sur la même ligne : elle passe dessous si la place y est libre.
-            let touche = |r: &Rect| {
-                objects
-                    .iter()
-                    .filter(|o| pdf::overlaps(&o.rect, r))
-                    .map(|o| o.rect.y)
-                    .reduce(f64::min)
-            };
-            if let Some(bas) = touche(&rect).filter(|_| at.x > g.media_w / 2.0) {
-                let descente = rect.y + rect.h - bas + 0.1;
-                let dessous = Rect {
-                    y: rect.y - descente,
-                    ..rect
+            let mesure = mesure_planche.unwrap_or(mesure);
+            // La place libre se cherche contre les cases pleines : la légende de
+            // planche ne saute pas quand une photo rétrécit dans la sienne.
+            let pleines: Vec<Rect> = pdf::cases_for(&spread.template, spread.slots.len(), g)
+                .iter()
+                .map(gabarit::Case::emprise)
+                .collect();
+            let poser = |taille: CorpsLegendes| {
+                let g = &SpreadGeometry {
+                    legendes: taille,
+                    ..*g
                 };
-                if at.y - descente >= g.bleed + g.margin * pdf::CAPTION_SAFE
-                    && touche(&dessous).is_none()
-                {
-                    at.y -= descente;
-                    rect = dessous;
+                let at = pdf::caption_anchor(&spread.template, &pleines, g);
+                let corps = taille.planche_pt();
+                let (x, echelle) = pdf::caption_pose(at.x, mesure(text, corps), f64::INFINITY, g);
+                let size_pt = corps * echelle;
+                let mut at = Point { x, ..at };
+                let mut rect = ink_box(at.x, at.y, text, size_pt, mesure);
+                // Page de droite, son début recule vers la légende d'une photo posée
+                // sur la même ligne : elle passe dessous si la place y est libre.
+                let touche = |r: &Rect| {
+                    objects
+                        .iter()
+                        .filter(|o| pdf::overlaps(&o.rect, r))
+                        .map(|o| o.rect.y)
+                        .reduce(f64::min)
+                };
+                if let Some(bas) = touche(&rect).filter(|_| at.x > g.media_w / 2.0) {
+                    let descente = rect.y + rect.h - bas + 0.1;
+                    let dessous = Rect {
+                        y: rect.y - descente,
+                        ..rect
+                    };
+                    if at.y - descente >= g.bleed + g.margin * pdf::CAPTION_SAFE
+                        && touche(&dessous).is_none()
+                    {
+                        at.y -= descente;
+                        rect = dessous;
+                    }
                 }
-            }
+                (at, size_pt, rect)
+            };
+            let (at, size_pt, rect) = la_plus_grande(g, &obstacles(&objects), poser);
             objects.push(Object {
                 angle: 0.0,
                 rect,
@@ -1185,7 +1282,7 @@ pub fn offered() -> Vec<(&'static str, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Album, Alignement, Contenu, Objet, Size, Slot};
+    use crate::model::{Album, Alignement, Contenu, Objet, Size, Slot, TailleLegendes};
 
     /// A measure that does not need a face: one millimetre per character per
     /// point of size, scaled so the numbers are easy to reason about. The
@@ -1219,6 +1316,7 @@ mod tests {
             margin: 14.0,
             gutter: 7.0,
             bleed: 3.0,
+            legendes: CorpsLegendes::NORMAL,
         }
     }
 
@@ -1399,6 +1497,59 @@ mod tests {
             .collect()
     }
 
+    /// La photo rétrécie prend sa fenêtre dans la scène, et sa légende descend
+    /// ou remonte avec elle : sous la photo, à son bord gauche, pas sous la
+    /// case.
+    #[test]
+    fn la_legende_suit_la_photo_retrecie() {
+        let g = geom();
+        let mut s = spread("duo", 2);
+        s.slots[0].caption = Some("la plage".into());
+        let pleine = Scene::of(&s, &g);
+        s.slots[0].cadre = Some([0.25, 0.1, 0.5, 0.5]);
+        let scene = Scene::of(&s, &g);
+        let case = pleine.objects[0].rect;
+        let photo = scene.objects[0].rect;
+        assert!((photo.w - case.w / 2.0).abs() < 1e-9);
+        assert!((photo.x - (case.x + case.w / 4.0)).abs() < 1e-9);
+        let at = scene
+            .objects
+            .iter()
+            .find_map(|o| match &o.role {
+                Role::PhotoCaption { at, .. } => Some(*at),
+                _ => None,
+            })
+            .expect("la légende est dans la scène");
+        assert_eq!(at.x.to_bits(), photo.x.to_bits());
+        assert_eq!(
+            at.y.to_bits(),
+            (photo.y - pdf::PHOTO_CAPTION_DROP_MM).to_bits()
+        );
+        assert_eq!(
+            scene.objects[1].rect.x.to_bits(),
+            pleine.objects[1].rect.x.to_bits(),
+            "l'autre photo ne bouge pas"
+        );
+    }
+
+    /// Une case carnet garde son bord et son angle : ils entourent la photo
+    /// rétrécie.
+    #[test]
+    fn une_case_carnet_retrecie_garde_bord_et_angle() {
+        let g = geom();
+        let mut s = spread("g_1x1c_1x1c_k8w6", 2);
+        let pleine = Scene::of(&s, &g);
+        s.slots[0].cadre = Some([0.5, 0.5, 0.5, 0.5]);
+        let (a, b) = (&pleine.objects[0], &Scene::of(&s, &g).objects[0]);
+        assert_eq!(a.angle.to_bits(), b.angle.to_bits());
+        let bord = |o: &Object| match o.role {
+            Role::Photo { bord_mm, .. } => bord_mm,
+            _ => unreachable!(),
+        };
+        assert_eq!(bord(a), bord(b));
+        assert!((b.rect.w - a.rect.w / 2.0).abs() < 1e-9);
+    }
+
     /// La mention s'imprime après la légende tapée, seule quand il n'y en a
     /// pas, et pas deux fois quand « Dater » l'a déjà écrite (1.2-b).
     #[test]
@@ -1507,7 +1658,7 @@ mod tests {
                                         } else {
                                             pli + g.gutter / 2.0
                                         };
-                                        (x, at.y, pdf::SPREAD_CAPTION_SIZE_PT)
+                                        (x, at.y, pdf::CAPTION_SIZE_PT)
                                     }
                                     _ => return None,
                                 };
@@ -1664,7 +1815,7 @@ mod tests {
                         } else {
                             g.media_w - g.bleed - g.margin * 0.57
                         };
-                        let corps = pdf::SPREAD_CAPTION_SIZE_PT;
+                        let corps = pdf::CAPTION_SIZE_PT;
                         let echelle = ((bord - x) / mesure(texte, corps)).min(1.0);
                         let avant = ink_box(x, y, texte, corps * echelle, &mesure);
                         if photos
@@ -2238,12 +2389,104 @@ mod tests {
                 .unwrap()
         };
         let sans = Scene::of_avec(&s, &g, &regle, &sans_face_d_objet);
-        let delegue = Scene::of_avec_titres(&s, &g, &regle, &sans_face_d_objet, None);
+        let delegue = Scene::of_avec_legendes(&s, &g, &regle, &sans_face_d_objet, None, None);
         assert_eq!(chapitre(&sans).w, chapitre(&delegue).w);
-        let avec = Scene::of_avec_titres(&s, &g, &regle, &sans_face_d_objet, Some(&large));
+        let avec = Scene::of_avec_legendes(&s, &g, &regle, &sans_face_d_objet, Some(&large), None);
         assert!((chapitre(&avec).w - 2.0 * chapitre(&sans).w).abs() < 1e-9);
         // Le reste de la scène ne bouge pas.
         assert_eq!(avec.objects.len(), sans.objects.len());
+    }
+
+    /// Une légende agrandie, partout où le catalogue peut en poser une : jamais
+    /// plus petite que la normale, jamais sur une photo ou un texte que la
+    /// normale ne touche pas, jamais sous la bande sûre. Et la normale est la
+    /// scène d'avant.
+    #[test]
+    fn une_legende_agrandie_ne_touche_rien_de_plus() {
+        let courte = "Calvi au soir";
+        let longue = "Le marché de Bastia, un samedi matin, avant que la pluie ne vide la place";
+        let (mut agrandies, mut total) = (0, 0);
+        for (w, h) in [
+            (210.0, 210.0),
+            (148.0, 210.0),
+            (297.0, 210.0),
+            (300.0, 300.0),
+        ] {
+            let a = crate::model::Album::new("t", std::path::Path::new("."), Size { w, h });
+            let normale = pdf::geometry(&a);
+            for spec in gabarit::offerts() {
+                let (nom, n) = (spec.nom, spec.capacite);
+                for (texte, chapitre) in [(courte, "Corse, 2013"), (longue, longue)] {
+                    let mut s = spread(nom, n);
+                    s.caption = Some(chapitre.into());
+                    for slot in &mut s.slots {
+                        slot.caption = Some(texte.into());
+                    }
+                    let avant = Scene::of_avec(&s, &normale, &regle, &sans_face_d_objet);
+                    for taille in [TailleLegendes::Grande, TailleLegendes::TresGrande] {
+                        let legendes = taille.corps();
+                        let g = SpreadGeometry {
+                            legendes,
+                            ..normale
+                        };
+                        let apres = Scene::of_avec(&s, &g, &regle, &sans_face_d_objet);
+                        assert_eq!(avant.objects.len(), apres.objects.len());
+                        for (i, (o, p)) in avant.objects.iter().zip(&apres.objects).enumerate() {
+                            let (x, y) = match (&o.role, &p.role) {
+                                (
+                                    Role::PhotoCaption { size_pt: x, .. },
+                                    Role::PhotoCaption { size_pt: y, .. },
+                                )
+                                | (
+                                    Role::ChapterCaption { size_pt: x, .. },
+                                    Role::ChapterCaption { size_pt: y, .. },
+                                ) => (x, y),
+                                _ => {
+                                    assert_eq!(o.rect.y.to_bits(), p.rect.y.to_bits());
+                                    continue;
+                                }
+                            };
+                            total += 1;
+                            agrandies += usize::from(y > x);
+                            assert!(*y >= x - 1e-9, "{nom} {w}x{h} : {y} sous {x}");
+                            let bas = g.bleed + LEGENDE_COUPE_MM;
+                            assert!(p.rect.y >= bas || y == x, "{nom} : trop près de la coupe");
+                            for (j, q) in apres.objects.iter().enumerate().take(i) {
+                                assert!(
+                                    !pdf::overlaps(&q.rect, &p.rect)
+                                        || pdf::overlaps(&avant.objects[j].rect, &o.rect)
+                                        || y == x,
+                                    "{nom} {w}x{h} {legendes:?} : {i} touche {j}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Le réglage sert : la grande majorité des légendes grandit vraiment.
+        assert!(agrandies * 10 >= total * 5, "{agrandies} sur {total}");
+        println!("{agrandies} sur {total}");
+    }
+
+    /// La face des légendes mesure celles des photos, et elles seules.
+    #[test]
+    fn la_face_des_legendes_mesure_celles_des_photos() {
+        let g = geom();
+        let mut s = spread("duo", 2);
+        s.slots[0].caption = Some("Calvi".into());
+        s.caption = Some("Corse".into());
+        let double = |t: &str, pt: f64| regle(t, pt) * 2.0;
+        let sans = Scene::of_avec(&s, &g, &regle, &sans_face_d_objet);
+        let avec = Scene::of_avec_legendes(&s, &g, &regle, &sans_face_d_objet, None, Some(&double));
+        for (o, p) in sans.objects.iter().zip(&avec.objects) {
+            let fois = if matches!(o.role, Role::PhotoCaption { .. }) {
+                2.0
+            } else {
+                1.0
+            };
+            assert!((p.rect.w - fois * o.rect.w).abs() < 1e-9);
+        }
     }
 
     /// A free object is stored, so it is the one thing on the scene that no

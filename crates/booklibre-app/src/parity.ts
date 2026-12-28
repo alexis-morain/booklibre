@@ -15,12 +15,10 @@ import {
   boiteDePage,
   captionAnchor,
   textePose,
-  corpsPremiere,
   coverSheet,
   surfacePhotoCouverture,
   cropWindow,
   gardeLayout,
-  PT_MM as PT_MM_EXACT,
   Spread,
   spreadGeometry,
   SpreadGeometry,
@@ -28,9 +26,13 @@ import {
   templateForCount,
   templates,
 } from "./album";
+import { premiere, reduire } from "./premiere";
 import { Dump, setGeometrie } from "./geometrie";
 import { decalage, estLibre, replier, Scene, SceneObject, sceneOf } from "./scene";
 import { ecartsQuatrieme, quatrieme, tailleQuatrieme } from "./quatrieme";
+
+/** La mesure des échantillons de couverture : en points, sans face. */
+const largePt = (texte: string) => (pt: number) => [...texte].length * pt * 0.2;
 
 /** Page formats the parity run sweeps: every preset shape plus a free size. */
 export const PARITY_FORMATS = [
@@ -226,10 +228,24 @@ export function geometryProblems(dump: Dump, label: string): string[] {
 
   // Le titre et le sous-titre de la première, réduits à leur place.
   for (const [texte, pt, corps] of dump.premiere_samples) {
-    const large = (mm: number) => ([...texte].length * mm * 0.2) / PT_MM_EXACT;
-    const got = corpsPremiere(pt, dump.trim_mm.w, large) / PT_MM_EXACT;
+    const { w } = dump.trim_mm;
+    const got = reduire(pt * (w / 210), w, largePt(texte));
     if (!near(got, corps)) {
       problems.push(`${label} première « ${texte} » : rust ${corps}, ts ${got}`);
+    }
+  }
+  // Leur mise en place quand une taille est réglée.
+  for (const { cover, titre, sous_titre } of dump.couverture_samples) {
+    const p = premiere(
+      { x: 0, y: 0, ...dump.trim_mm },
+      cover,
+      largePt(cover.title),
+      largePt(cover.subtitle ?? ""),
+    );
+    const got = [p.titrePt, p.titreY, p.sousTitrePt, p.sousTitreY];
+    const want = [...titre, ...sous_titre];
+    if (!want.every((v, i) => near(v, got[i]))) {
+      problems.push(`${label} couverture ${JSON.stringify(cover)} : rust ${want}, ts ${got}`);
     }
   }
 

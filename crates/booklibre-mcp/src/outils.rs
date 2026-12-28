@@ -243,6 +243,8 @@ pub fn read_album(racines: &Racines, album: &str) -> R {
         "theme": a.theme,
         "font": a.police.as_ref().map(|p| &p.nom),
         "title_font": a.police_titres.as_ref().map(|p| &p.nom),
+        "caption_size": a.taille_legendes,
+        "caption_font": a.police_legendes.as_ref().map(|p| &p.nom),
         "first_photo_date": premiere,
         "last_photo_date": derniere,
         "spreads": a.spreads.len(),
@@ -255,6 +257,12 @@ pub fn read_album(racines: &Racines, album: &str) -> R {
         "cover": a.cover.as_ref().map(|c| json!({
             "title": c.title, "subtitle": c.subtitle, "back_text": c.back_text,
             "photo": c.photo.as_ref().map(|p| &p.src), "background": c.fond,
+            "title_font": c.title_police.as_ref().map(|p| &p.nom),
+            "title_font_size_pt": c.title_taille_pt,
+            "subtitle_font": c.subtitle_police.as_ref().map(|p| &p.nom),
+            "subtitle_font_size_pt": c.subtitle_taille_pt,
+            "back_font": c.back_police.as_ref().map(|p| &p.nom),
+            "back_font_size_pt": c.back_taille_pt,
         })),
         "half_title": edition::has_garde(&a),
         "colophon": edition::has_colophon(&a),
@@ -367,6 +375,9 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
             json!({
                 "slot": k + 1, "src": sl.src, "caption": sl.caption, "mention": sl.mention,
                 "focal": sl.focal, "zoom": sl.zoom, "box": cases.get(&k),
+                // La place dans la case (`cadre.rs`), `null` quand la photo la
+                // remplit ; `box` est déjà celle de la photo rétrécie.
+                "frame": sl.cadre,
                 "effective_ppi": ppis.get(k).copied().flatten(),
                 "adjustments": a.reglages.get(&sl.src).map(|r| json!({
                     "exposure": r.expo, "contrast": r.contraste, "black_and_white": r.nb,

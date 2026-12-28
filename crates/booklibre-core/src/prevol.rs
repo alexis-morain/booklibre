@@ -513,12 +513,14 @@ fn juger(
     let quatrieme = album.cover.as_ref().and_then(|c| c.back_police.as_ref());
     let livre = face_propre(dir, &album, None);
     let quatrieme = face_propre(dir, &album, quatrieme);
-    let titres = face_propre(dir, &album, album.police_titres.as_ref());
+    let planche = face_propre(dir, &album, album.police_planche());
+    let legendes = face_propre(dir, &album, album.police_legendes.as_ref());
     let objets = crate::audit::faces_des_objets(dir, &album);
     let faces = Faces {
         livre: &|s, pt| livre.largeur_mm(s, pt),
         quatrieme: &|s, pt| quatrieme.largeur_mm(s, pt),
-        titres: &|s, pt| titres.largeur_mm(s, pt),
+        planche: &|s, pt| planche.largeur_mm(s, pt),
+        legendes: &|s, pt| legendes.largeur_mm(s, pt),
         objet: &|o| objets.get(&o.police_texte()?.fichier).map(|f| &**f),
     };
     Ok(avec_police(
@@ -630,7 +632,7 @@ pub fn ppi_de_la_couverture(album: &Album, profil: &'static PrinterProfile) -> O
         .get(slot.src.as_str())
         .copied()?;
     Some(ppi_de(
-        &cover::photo_rect_du_profil(album, profil),
+        &slot.fenetre(&cover::photo_rect_du_profil(album, profil)),
         d,
         slot.zoom,
     ))
@@ -702,24 +704,40 @@ pub fn check(
     let faces = Faces {
         livre,
         quatrieme: livre,
-        titres: livre,
+        planche: livre,
+        legendes: livre,
         objet: &scene::sans_face_d_objet,
     };
     check_faces(album, profil, dims, poses, &faces)
 }
 
-/// La mesure de chaque texte dans la face où il s'imprime : le livre et les
-/// légendes de photo, la quatrième, les légendes de planche, et la face propre
+/// La mesure de chaque texte dans la face où il s'imprime : le livre, la
+/// quatrième, les légendes de planche, celles de photo, et la face propre
 /// d'un bloc libre (`None` : celle du livre). [`juger`] les lit sur le disque.
 struct Faces<'a> {
     livre: &'a dyn Fn(&str, f64) -> f64,
     quatrieme: &'a dyn Fn(&str, f64) -> f64,
-    titres: &'a dyn Fn(&str, f64) -> f64,
+    planche: &'a dyn Fn(&str, f64) -> f64,
+    legendes: &'a dyn Fn(&str, f64) -> f64,
     objet: &'a dyn Fn(&crate::model::Objet) -> Option<&'a crate::font::Embarquee>,
 }
 
+impl Faces<'_> {
+    /// La scène d'une planche, telle que l'export la dessine.
+    fn scene(&self, spread: &crate::model::Spread, g: &pdf::SpreadGeometry) -> scene::Scene {
+        scene::Scene::of_avec_legendes(
+            spread,
+            g,
+            self.livre,
+            self.objet,
+            Some(self.planche),
+            Some(self.legendes),
+        )
+    }
+}
+
 /// [`check`], la quatrième mesurée par `mesure` et les légendes de planche par
-/// `mesure_titres` : dans la face où elles s'impriment, que [`face_propre`] lit
+/// `faces.planche` : dans la face où elles s'impriment, que [`face_propre`] lit
 /// sur le disque. La mesure entre
 /// en valeur comme `dims`, et `check` reste une fonction de valeurs.
 fn check_faces(
@@ -1062,8 +1080,7 @@ fn check_faces(
         // Sauf celle dont l'encre passe la coupe : ce n'est plus une
         // préférence, le texte disparaît du livre, et cela bloque comme un
         // bloc libre (`objet_coupe`), une ligne par légende.
-        let scene =
-            scene::Scene::of_avec_titres(spread, &g, faces.livre, faces.objet, Some(faces.titres));
+        let scene = faces.scene(spread, &g);
         let mut plus_proche: Option<(f64, bool)> = None;
         for o in &scene.objects {
             let (at, cell) = match &o.role {
@@ -1145,15 +1162,14 @@ fn check_faces(
     // marge au pli et à la coupe (`pdf::caption_pose`), et sous 90 % de son
     // corps cela se voit.
     for (si, spread) in album.spreads.iter().enumerate() {
-        let scene =
-            scene::Scene::of_avec_titres(spread, &g, faces.livre, faces.objet, Some(faces.titres));
+        let scene = faces.scene(spread, &g);
         for o in &scene.objects {
             let (cell, corps, nominal) = match &o.role {
                 scene::Role::PhotoCaption { cell, size_pt, .. } => {
-                    (Some(*cell), *size_pt, pdf::PHOTO_CAPTION_SIZE_PT)
+                    (Some(*cell), *size_pt, g.legendes.photo_pt())
                 }
                 scene::Role::ChapterCaption { size_pt, .. } => {
-                    (None, *size_pt, pdf::SPREAD_CAPTION_SIZE_PT)
+                    (None, *size_pt, g.legendes.planche_pt())
                 }
                 _ => continue,
             };
@@ -1268,7 +1284,7 @@ fn check_faces(
     // mutilated fleuron; the box is what is measured, and an ornament's box
     // is its ink. A text that runs past its box is measured line by line too.
     for (si, spread) in album.spreads.iter().enumerate() {
-        for objet in scene::Scene::of_avec(spread, &g, faces.livre, faces.objet).objects {
+        for objet in faces.scene(spread, &g).objects {
             let Some(index) = objet.role.index_libre() else {
                 continue;
             };
@@ -1474,7 +1490,7 @@ fn check_faces(
     let cg = cover::geometry(album, profil);
     if let Some(slot) = album.cover.as_ref().and_then(|c| c.photo.as_ref()) {
         if let Some(&(ow, oh)) = dims.get(slot.src.as_str()) {
-            let rect = cover::photo_rect_du_profil(album, profil);
+            let rect = slot.fenetre(&cover::photo_rect_du_profil(album, profil));
             let ppi = ppi_de(&rect, (ow, oh), slot.zoom);
             if ppi < profil.min_ppi {
                 sous_seuil.push((QuelFichier::Couverture, 1, ppi));
@@ -1692,7 +1708,7 @@ fn check_faces(
                 ),
             });
         }
-        if let (Some(p), Some(cadre)) = (&c.back_photo, &q.cadre) {
+        if let (Some(p), Some(cadre)) = (&c.back_photo, &q.photo) {
             if let Some(&(ow, oh)) = dims.get(p.photo.src.as_str()) {
                 let ppi =
                     print::PRINT_DPI / (print::print_scale(cadre, ow, oh) * p.photo.zoom.max(1.0));
@@ -2608,7 +2624,8 @@ mod tests {
                 &Faces {
                     livre,
                     quatrieme: livre,
-                    titres,
+                    planche: titres,
+                    legendes: livre,
                     objet: &|_| None,
                 },
             );
@@ -2946,6 +2963,23 @@ mod tests {
         // Une case droite, même au fond perdu, n'est pas l'affaire de cette règle.
         let pleine = scene::Scene::of(&album_de(24, 3.0).spreads[0], &g);
         assert!(defauts_de_cases(0, "solo", &pleine, &g).is_empty());
+    }
+
+    /// Une photo rétrécie s'imprime sur moins de papier avec les mêmes pixels :
+    /// deux fois plus petite, elle a deux fois plus de points par pouce.
+    #[test]
+    fn le_ppi_se_mesure_sur_la_photo_retrecie() {
+        let r = pdf::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 200.0,
+            h: 150.0,
+        };
+        let mut s = crate::model::Slot::new("a.jpg".into(), [0.5, 0.5]);
+        let pleine = ppi_de(&s.fenetre(&r), (1600, 1200), 1.0);
+        s.cadre = Some([0.0, 0.0, 0.5, 0.5]);
+        let petite = ppi_de(&s.fenetre(&r), (1600, 1200), 1.0);
+        assert!((petite - 2.0 * pleine).abs() < 1e-9);
     }
 
     /// Le ppi d'une case carnet se mesure sur sa fenêtre, la case réelle : ni

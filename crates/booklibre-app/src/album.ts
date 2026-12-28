@@ -20,6 +20,10 @@ export type Slot = {
    *  moteur, posés par `edits.ts::poserMentions` et `avecMentions`. Miroir
    *  de `model.rs::Slot::mention`. */
   mention?: string;
+  /** La place de la photo dans sa case quand la main l'a rétrécie :
+   *  `[x, y, w, h]` en fractions de la case, coin haut gauche. Absente, elle
+   *  la remplit. Se lit par `cadre.ts`. Miroir de `model.rs::Slot::cadre`. */
+  cadre?: [number, number, number, number];
 };
 export type Spread = {
   template: string;
@@ -126,6 +130,14 @@ export type Cover = {
   /** La taille du texte de la quatrième, en points ; absente, celle du
    *  format (`quatrieme.ts::tailleQuatrieme`). */
   back_taille_pt?: number;
+  /** La face du titre, sur la première et le dos ; absente, celle des titres
+   *  du livre. Les quatre se lisent par `styleCouverture.ts`. */
+  title_police?: Police;
+  /** La taille du titre de la première, en points ; absente, celle du format. */
+  title_taille_pt?: number;
+  /** La face du sous-titre ; absente, celle du livre. */
+  subtitle_police?: Police;
+  subtitle_taille_pt?: number;
 };
 
 export type PositionQuatrieme = "haut" | "centre" | "bas";
@@ -200,11 +212,20 @@ export type Album = {
    *  additif ; son fichier est un `objet-*`. Rien ne l'affiche encore : la face
    *  des titres à l'écran attend T-s2. */
   police_titres?: Police;
+  /** Le corps des légendes de tout le livre. Absent = normal. Miroir de
+   *  `model.rs::TailleLegendes` : une valeur inconnue se lit normale. */
+  taille_legendes?: TailleLegendes;
+  /** La face des légendes, photos et planches. Absente : les premières dans la
+   *  face du livre, les secondes dans celle des titres. */
+  police_legendes?: Police;
   /** Le nom du thème posé, pour l'écran seulement : ses valeurs sont copiées
    *  dans les champs de l'album, et le rendu ne lit jamais ce nom
    *  (`theme.ts`). */
   theme?: string;
 };
+
+/** Les tailles agrandies ; la normale ne s'écrit pas. */
+export type TailleLegendes = "grande" | "tres_grande";
 
 /** Le réglage « sous les photos ». */
 export type Legendes = {
@@ -322,6 +343,9 @@ export type SpreadGeometry = {
   gutter: number;
   /** Bleed on every side; the trimmed spread is the media inset by this much. */
   bleed: number;
+  /** Les points que les légendes du livre ajoutent au corps normal, absents
+   *  quand il l'est : la place d'une légende en dépend. */
+  legendes?: number;
 };
 
 /** Full geometry of a spread, from the dump: the media box of two trimmed
@@ -329,7 +353,27 @@ export type SpreadGeometry = {
  *  `pdf::geometry`, whose struct carries the same name. */
 export function spreadGeometry(album: Album): SpreadGeometry {
   const d = geometrie(album.trim_mm, album.bleed_mm);
-  return { ...d.media, bleed: d.bleed_mm };
+  const legendes = d.tailles_legendes[album.taille_legendes ?? "normale"];
+  return {
+    ...d.media,
+    bleed: d.bleed_mm,
+    ...(legendes ? { legendes } : {}),
+  };
+}
+
+/** Les cotes d'un palier de légende : corps et descente sous la photo. */
+export function cotesLegendes(
+  g: SpreadGeometry,
+): { photoMm: number; plancheMm: number; descenteMm: number } {
+  if (!g.legendes) {
+    return {
+      photoMm: PHOTO_CAPTION_SIZE_MM,
+      plancheMm: CAPTION_SIZE_MM,
+      descenteMm: PHOTO_CAPTION_DROP_MM,
+    };
+  }
+  const c = geometrie(trimOf(g), g.bleed).cotes_legendes[g.legendes];
+  return { photoMm: c.photo_mm, plancheMm: c.planche_mm, descenteMm: c.descente_mm };
 }
 
 /**
@@ -399,7 +443,10 @@ export let CAPTION_SIZE_MM = 9 * 0.352778;
  */
 export function captionAnchor(template: string, n: number, g: SpreadGeometry): Rect {
   const d = geometrie(trimOf(g), g.bleed);
-  const caps = d.templates[template]?.captions ?? [d.anchors.legende_inconnu];
+  const t = d.templates[template];
+  const caps = g.legendes
+    ? (t?.captions_agrandies[g.legendes] ?? [d.anchors.legende_inconnu_agrandie[g.legendes]])
+    : (t?.captions ?? [d.anchors.legende_inconnu]);
   const at = caps[Math.max(0, Math.min(n, caps.length - 1))];
   return { x: at[0], y: g.h - at[1], w: 0, h: 0 };
 }
@@ -561,19 +608,6 @@ export function textePose(
 export let TITLE_PT_AT_210 = 26;
 export let SUBTITLE_PT_AT_210 = 12;
 export let TITLE_INSET = 0.09;
-
-/** Le corps, en millimètres, d'une ligne de la première : le miroir de
- *  `cover::corps_premiere`. `mesure` rend sa largeur à un corps donné. */
-export function corpsPremiere(
-  ptAt210: number,
-  trimW: number,
-  mesure: (sizeMm: number) => number,
-): number {
-  const mm = ptAt210 * PT_MM * (trimW / 210);
-  const large = mesure(mm);
-  const place = trimW * (1 - 2 * TITLE_INSET);
-  return large <= place ? mm : (mm * place) / large;
-}
 
 /** The half-title spread: two sizes on one page, so it carries its own
  *  layout (`gardeLayout`), the algorithm pinned by the dump's samples. */

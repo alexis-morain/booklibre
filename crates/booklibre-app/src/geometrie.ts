@@ -8,6 +8,8 @@
 // and a per-format cache for the creation screen, which previews page
 // formats before any album exists.
 
+import type { Cover } from "./album";
+
 export type DumpTemplate = {
   /** Full-capacity slot rectangles, origin bottom-up like the PDF. */
   slots: number[][];
@@ -15,6 +17,8 @@ export type DumpTemplate = {
   caption: number[];
   /** Caption anchor per photo count, index = count, 0..=capacity. */
   captions: number[][];
+  /** Les mêmes, pour chaque taille de légende agrandie. */
+  captions_agrandies: Record<string, number[][]>;
   /** Signed caption height, mm: positive a band under the frame, negative
    *  an overlay on the photo, zero the free-spot hunt. The anchors above
    *  already account for it; the sign travels for the picker and badges. */
@@ -36,12 +40,21 @@ export type Dump = {
   anchors: {
     /** La légende d'un gabarit que le catalogue ne connaît pas. */
     legende_inconnu: [number, number];
+    legende_inconnu_agrandie: Record<string, [number, number]>;
     texte: [number, number];
     colophon: [number, number];
     garde: [number, number];
     garde_place: number;
   };
   constantes: Record<string, number>;
+  /** Les points que chaque taille de légende ajoute au corps normal. */
+  tailles_legendes: Record<string, number>;
+  /** Les cotes de chaque palier, sous les points qu'il ajoute, le normal
+   *  (« 0 ») compris. */
+  cotes_legendes: Record<
+    string,
+    { photo_mm: number; planche_mm: number; descente_mm: number }
+  >;
   garde_samples: {
     texte: string;
     place: number;
@@ -49,6 +62,8 @@ export type Dump = {
   }[];
   /** `cover::corps_premiere` : texte, corps à 210 mm, corps imprimé. */
   premiere_samples: [string, number, number][];
+  /** `cover::premiere` : `[corps, ligne de base]` de chaque ligne. */
+  couverture_samples: { cover: Cover; titre: [number, number]; sous_titre: [number, number] }[];
   /** `colophon::pose` : colophon ou page de texte, descente, largeur, puis
    *  ancre et échelle. */
   pose_samples: [boolean, number, number, number, number, number][];

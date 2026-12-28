@@ -124,6 +124,10 @@ tiennent en `sessionStorage` (`retenirRetouche`), pour la page qu'iOS tue. Épre
 `scripts/iphone-retouche-cdp.mjs` (gestes), `-tailles-` (petit iPhone, AX1, AX3, anglais),
 `-coupures-` (écriture ratée, focus, gestes coupés) ; toutes écrivent dans une copie jetable.
 
+**La taille d'une photo dans sa case** se règle dans `Recadrage.tsx`, même écran, même OK, un seul pas :
+coins et poignée de 44 points (`CadreCalque tactile`), glissière, et des boutons de pas pour VoiceOver. Un doigt
+sur une prise ne recadre pas, et un recadrage en cours ne prend pas de prise.
+
 **La présentation de l'iPhone** (`TutoIphone.tsx`) : trois écrans, montrés si `booklibre.tuto` est absent
 **et** la liste d'albums lue et vide ; une liste non vide vaut « déjà vu » ; relus depuis Compte. L'aide de la
 première retouche (`booklibre.aide-retouche`) part à la première modification de l'album. Un stockage qui ne s'écrit pas les tait. Elle n'annonce que ce qui marche dans ce build : un test
@@ -134,13 +138,15 @@ seul à savoir la place que laisse le clavier) et `textes.ts`, pur : où chaque 
 y tient, la frappe à retrouver (`iphone.brouillon`). **La limite est une largeur mesurée** dans la face
 du livre, jamais un nombre de signes ; ce qui dépasse est montré, « OK » attend, et rien n'est coupé
 sans « Garder ce qui tient ». Le moteur rapetisse une ligne trop longue (`captionPose`, `textePose`,
-`corpsPremiere`) ; l'écran garde légende, chapitre et page de texte au corps plein, la légende au bout
+`premiere`) ; l'écran garde légende, chapitre et page de texte au corps plein, la légende au bout
 de sa photo, le sous-titre au moins au corps d'une légende, le titre dans `TITRE_MAX`, la borne que le
 moteur a mesurée. Une page de texte va à la ligne à l'écriture (`aEcrire`) : le moteur ne la replie pas.
 « OK » attend que le moteur ait jugé les signes tapés (`conclure`) : un signe absent s'imprime « ? », plus
 ou moins large. La frappe survit à la page qu'iOS tue, pas à l'app fermée (`sessionStorage`).
 La couverture (`CouvertureRetouche.tsx`) est une planche avant la première, par des outils
-d'`Endroit` ; son titre suit celui de l'album tant qu'ils sont égaux. **`SceneCanvas` prend `fidele`
+d'`Endroit` ; son titre suit celui de l'album tant qu'ils sont égaux. « Taille et police », dans l'écran
+d'écriture du titre, du sous-titre et de la quatrième, ouvre `StyleTexteCouverture` : l'aperçu y montre la
+frappe en attente, qu'on retrouve en fermant. La photo de quatrième a sa taille et sa position. **`SceneCanvas` prend `fidele`
 sur iPhone** : sans grossissement ni plancher, une légende qui tient ne sort plus de la page à l'écran.
 Épreuve : `scripts/iphone-textes-cdp.mjs` (`CAS=iphone,se,se-en,ax1,se-ax3,se-ax3-en,pire,pire-ax3`,
 deux ou trois à la fois ; clavier simulé, les signes absents de la police ne s'y voient pas).
@@ -162,5 +168,5 @@ que l'ordinateur. `AjoutsIphone.tsx` porte le choix, le calque et les réglages,
 l'écriture. Un premier toucher prend l'objet, un second ouvre son texte. **Chaque glissement a son bouton
 dans les réglages** (déplacer, élargir, tourner), pour VoiceOver. Un texte vidé se retire. La frappe
 survit à la page qu'iOS tue, comme les autres textes. `ObjetsPlanche.tsx` liste ce que porte la planche.
-Restent à l'ordinateur la carte et les textes de couverture. Épreuve : `scripts/iphone-ajouts-cdp.mjs`
+Reste à l'ordinateur la carte. Épreuve : `scripts/iphone-ajouts-cdp.mjs`
 (`CAS=iphone,se,se-en,ax1,se-ax3,se-ax3-en`) ; il relit l'`album.json` après chaque geste.

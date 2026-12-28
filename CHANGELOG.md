@@ -9,17 +9,38 @@ sur la page des releases.
 
 ## [Non publié]
 
-> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 to 1.5.0 included**:
+> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 to 1.5.1 included**:
 > photos from a trip's public link stop at 960 × 1280, too small for a printed album. The entries
 > below describe code that ships but cannot be reached from the app until the import is turned
 > back on (`VITE_BOOKLIBRE_VOYAGE=1` at build time). Albums already imported open as before.
 
 ### Added
 
+- Choose the size and the font of the cover title and subtitle, on the computer and on iPhone: title from
+  10 to 120 pt, subtitle from 6 to 60 pt, in any font Booklibre can embed. The spine follows the title's
+  font. A line too wide for the cover is made smaller, never cut, and the size that will print is shown;
+  a large title moves up so the two lines never overlap. On iPhone, "Size and font" is in the writing
+  screen of the title, the subtitle and the back cover text, and the back cover photo gets its size and
+  position. A cover you leave alone prints exactly as before. Opening and saving the album in 1.5.1 or
+  earlier drops the title and subtitle settings.
+- Make a photo smaller in its frame. Select it and pull a corner: the opposite corner stays put and the
+  photo keeps its shape. The round handle then moves it inside the frame, dragging the photo still
+  recrops it, and "Original size" fills the frame again. A "Size" slider does the same from the keyboard.
+  It works on spreads and on both covers, on the computer and on iPhone (in "Crop"). A cover title that no
+  longer sits on the photo is printed in the ink of the paper. The MCP server reads it as `frame` in
+  `read_spread`. Albums that do not use it print exactly as before. Opening and saving the album in 1.5.1 or
+  earlier drops the setting.
 - Adjust the "Destinations" map. Select it, or add one with "Carte" on any page, and a panel
   lets you choose the palette, the pins, the names and the line between places, hide or rename
   a place, and drag or zoom to frame it. The lines between places take the colour of the pins.
   The MCP server gets `add_map`, `set_map` and `read_map`.
+- Choose the size and the font of the captions, for the whole book: Normal, Large or Extra large
+  (11 and 14 pt instead of 7 under the photos, 13 and 16 instead of 9 for the chapter titles), and any
+  font Booklibre can embed. On the computer it is in "Theme and typeface"; on iPhone, in "Size and
+  font" while writing a caption. The layout does not move. Where an enlarged caption would run into
+  something or too close to the cut, it takes the largest size that fits, and the preflight says so. New albums start
+  in Large; an existing album keeps its size and prints exactly as before. Opening and saving the
+  album in 1.5.1 or earlier drops the setting.
 - On iPhone, "Add" puts a text, a sticker or an ornament on a spread. Drag it, resize it by a
   corner, turn it, or use the buttons in its settings; a text takes its size, colour, alignment
   and font. Same packs as on the computer, and everything can be undone.
@@ -130,14 +151,22 @@ sur la page des releases.
 
 ### Fixed
 
-- Changing the format of an album now tells you, before you apply it, which spreads hold a text you
-  placed that will no longer fit its box.
-- After an update, the MCP server draws its page images again instead of showing the ones the previous
-  version had kept.
 - A map whose places are all hidden now says so, in its panel and in the check before export, and
   how to show one again, instead of blaming the trip or the photos. The box beside each place is
   announced "Show Tokyo" to screen readers whether it is ticked or not, and a spread without photos
   reads "No photo" instead of "vide".
+- After replacing a trip's thumbnails, the import summary no longer says "N photos too small
+  are left in the reserve" for photos that now have their original: it counts the ones still
+  too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
+
+## [1.5.1] - 2026-12-28
+
+### Fixed
+
+- Changing the format of an album now tells you, before you apply it, which spreads hold a text you
+  placed that will no longer fit its box.
+- After an update, the MCP server draws its page images again instead of showing the ones the previous
+  version had kept.
 - Changing the format of an album now carries along what you placed by hand: texts, stickers,
   ornaments and maps keep their place on the page and scale with it. They used to stay at the
   millimetres of the old format, so a map on the right-hand page of a 21 × 21 album ended up
@@ -148,9 +177,6 @@ sur la page des releases.
   prints the date and place under each photo, "a caption sits close to the trim" filled the screen;
   warnings that call for the same fix now share a line listing their spreads, each number a link,
   and "Details" keeps the measure of each spread.
-- After replacing a trip's thumbnails, the import summary no longer says "N photos too small
-  are left in the reserve" for photos that now have their original: it counts the ones still
-  too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
 
 ## [1.5.0] - 2026-12-25
 

@@ -26,7 +26,7 @@
 // embarque (`police_objet_octets`), crénage et ligatures coupés comme la
 // face du livre. Même règle, même raison.
 
-import type { Police } from "./album";
+import type { Album, Police } from "./album";
 
 /** The album's face, whatever it turns out to be. Internal: nothing on any
  *  machine is called this, so the stack below can only resolve to the bytes
@@ -244,6 +244,16 @@ export async function chargerFacesObjet(
 /** Le fichier d'une face de bloc a-t-il manqué ? Faux tant qu'on ne sait pas. */
 export function faceObjetManque(fichier: string): boolean {
   return facesObjet.get(fichier) === null;
+}
+
+/** Les familles des légendes de l'album, celle de la planche puis celle des
+ *  photos : `Album::police_planche` et `police_legendes`. Rien quand le fichier
+ *  manque ou que l'album n'en a pas : la face du livre, comme le PDF. */
+export function famillesLegendes(
+  album: Pick<Album, "police_titres" | "police_legendes">,
+): [planche: string | undefined, photos: string | undefined] {
+  const de = (p?: Police) => (p && !faceObjetManque(p.fichier) ? familleObjet(p) : undefined);
+  return [de(album.police_legendes ?? album.police_titres), de(album.police_legendes)];
 }
 
 /** Oublier une face, pour la relire : son fichier vient d'être (re)posé. */
