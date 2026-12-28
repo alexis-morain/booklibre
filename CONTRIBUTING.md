@@ -110,10 +110,11 @@ stops, with a hard edge. An ornament and a sticker are vector drawings from a
 pack shipped with the application, under CC0 or the public domain only,
 because a licence that asks for credit would follow the user's own book. A
 sticker may sit on a photo. Nothing crosses the fold: not a sticker, not a
-shape, not a contour. A background is one colour, never a texture. The white border is the only frame there is; it
-follows the contour when there is one. Stickers, page backgrounds, themes and
-the carnet layouts are built; contours and flat shapes are being built. To add
-or change one, open an issue first, so it lands in the format the engine reads.
+shape, not a contour. A background is one colour, never a texture. The white
+border is the only frame there is; it follows the contour when there is one.
+Stickers, page backgrounds, themes and the carnet layouts are built; contours
+and flat shapes are being built. To add or change one, open an issue first, so
+it lands in the format the engine reads.
 
 Telemetry, in any form, however anonymous, however opt-in. Accounts, logins, sync. Onboarding carousels, guided tours,
 badges, streaks, rating prompts, promotional banners. Any feature that makes a
