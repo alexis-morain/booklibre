@@ -380,6 +380,7 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
                 // La place dans la case (`cadre.rs`), `null` quand la photo la
                 // remplit ; `box` est déjà celle de la photo rétrécie.
                 "frame": sl.cadre,
+                "veil": sl.voile,
                 "effective_ppi": ppis.get(k).copied().flatten(),
                 "adjustments": a.reglages.get(&sl.src).map(|r| json!({
                     "exposure": r.expo, "contrast": r.contraste, "black_and_white": r.nb,

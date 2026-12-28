@@ -155,10 +155,20 @@ export function avecCadreDePhoto(slot: Slot, cadre: Cadre | null): Slot {
   return cadre ? { ...pleine, cadre } : pleine;
 }
 
-/** Chaque photo à la taille de sa case : ce que fait toute disposition
- *  nouvelle (`model.rs::photos_pleines`). */
+/** La photo, voilée ou non ; la clé absente quand elle ne l'est pas. */
+export function avecVoile(slot: Slot, voile: boolean | undefined): Slot {
+  const { voile: _, ...claire } = slot;
+  return voile ? { ...claire, voile } : claire;
+}
+
+/** `photo` dans la place de `place` : son cadre et son voile y restent. */
+export const aLaPlaceDe = (photo: Slot, place: Slot): Slot =>
+  avecVoile(avecCadreDePhoto(photo, place.cadre ?? null), place.voile);
+
+/** Chaque photo à la taille de sa case et sans voile : ce que fait toute
+ *  disposition nouvelle (`model.rs::photos_pleines`). */
 export const pleines = (slots: Slot[]): Slot[] =>
-  slots.map((s) => (s.cadre ? avecCadreDePhoto(s, null) : s));
+  slots.map((s) => (s.cadre || s.voile ? avecVoile(avecCadreDePhoto(s, null), false) : s));
 
 // ---- les gestes -------------------------------------------------------------
 

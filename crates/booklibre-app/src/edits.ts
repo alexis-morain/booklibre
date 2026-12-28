@@ -28,7 +28,7 @@ import {
   templateForCount,
   titreDuLivre,
 } from "./album";
-import { avecCadreDePhoto, borner, casesDe, lieuxDe, pleines, type Cadre } from "./cadre";
+import { aLaPlaceDe, avecVoile, avecCadreDePhoto, borner, casesDe, lieuxDe, pleines, type Cadre } from "./cadre";
 import { type Position, PREFIXE_AJOUT, type ReglageLieu, type ReglagesCarte, vueSerde } from "./carte";
 import { couleurValide } from "./couleur";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
@@ -293,8 +293,8 @@ export function swapPhotos(album: Album, at: number, a: number, b: number): Albu
   const spread = album.spreads[at];
   if (!spread || a === b || !spread.slots[a] || !spread.slots[b]) return album;
   const slots = spread.slots.slice();
-  slots[a] = avecCadreDePhoto(spread.slots[b], spread.slots[a].cadre ?? null);
-  slots[b] = avecCadreDePhoto(spread.slots[a], spread.slots[b].cadre ?? null);
+  slots[a] = aLaPlaceDe(spread.slots[b], spread.slots[a]);
+  slots[b] = aLaPlaceDe(spread.slots[a], spread.slots[b]);
   return withSpread(album, at, touched({ ...spread, slots }));
 }
 
@@ -347,6 +347,16 @@ export function setSlotCadre(
   if (String(suivant ?? "") === String(s.cadre ?? "")) return album;
   const slots = spread.slots.slice();
   slots[slot] = avecCadreDePhoto(s, suivant);
+  return withSpread(album, at, touched({ ...spread, slots }));
+}
+
+/** Assombrit le bas d'une photo sous un texte, ou lui rend son jour. */
+export function setSlotVoile(album: Album, at: number, slot: number, voile: boolean): Album {
+  const spread = album.spreads[at];
+  const s = spread?.slots[slot];
+  if (!s || Boolean(s.voile) === voile) return album;
+  const slots = spread.slots.slice();
+  slots[slot] = avecVoile(s, voile);
   return withSpread(album, at, touched({ ...spread, slots }));
 }
 
@@ -1175,7 +1185,7 @@ export function placePhoto(
   }
   const slots = spread.slots.slice();
   // À la taille que la place avait.
-  slots[slot] = avecCadreDePhoto(photo, spread.slots[slot].cadre ?? null);
+  slots[slot] = aLaPlaceDe(photo, spread.slots[slot]);
   return withSpread(album, at, touched({ ...spread, slots }));
 }
 

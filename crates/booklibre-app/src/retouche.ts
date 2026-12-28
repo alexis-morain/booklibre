@@ -140,6 +140,7 @@ const NOMS = new WeakMap<Album, Pas>();
 export type Pas =
   | "permuter"
   | "recadrer"
+  | "voile"
   | "disposition"
   | "remplacer"
   | "deplacer"

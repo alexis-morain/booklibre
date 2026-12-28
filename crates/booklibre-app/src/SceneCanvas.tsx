@@ -31,6 +31,7 @@ import { ornementDe, peindre as peindreOrnement } from "./ornement";
 import { t } from "./i18n";
 import { peindre as peindreSticker, peindreAbsent as peindreStickerAbsent, stickerDe } from "./sticker";
 import { imageDe, imageRegleeDe, surImage } from "./photos";
+import { VOILE } from "./reglage";
 import { filtreDe, reglagePose, surReglage } from "./reglages";
 import { GROSSISSEMENT, legendeSousSaCase } from "./texte-ecran";
 
@@ -225,6 +226,14 @@ export function peindre(
         ctx.clip();
         if (filtre) ctx.filter = filtreDe(role.src) ?? "none";
         ctx.drawImage(source, sx, sy, sw, sh, o.rect.x, o.rect.y, o.rect.w, o.rect.h);
+        if (role.voile) {
+          const d = ctx.createLinearGradient(0, o.rect.y, 0, o.rect.y + o.rect.h);
+          d.addColorStop(VOILE.debut, "rgba(0,0,0,0)");
+          d.addColorStop(VOILE.fin, `rgba(0,0,0,${VOILE.force})`);
+          ctx.filter = "none";
+          ctx.fillStyle = d;
+          ctx.fillRect(o.rect.x, o.rect.y, o.rect.w, o.rect.h);
+        }
         ctx.restore();
         if (penche) ctx.restore();
         break;

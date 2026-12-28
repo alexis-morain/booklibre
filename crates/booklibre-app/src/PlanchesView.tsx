@@ -31,7 +31,7 @@ import { largeurCollee } from "./scene";
 import { Alerte, badgesDe, useReleve } from "./photos";
 import { legendeQualite, motDeLigne } from "./qualite";
 import { reglagePose, useReglages } from "./reglages";
-import { thumbCropStyle } from "./SpreadView";
+import { thumbCropStyle, Voile } from "./SpreadView";
 import { cachedPetite, loadPetite, cachedThumb, loadThumb } from "./thumbs";
 import { cibleSous, RectCellule, seuilFranchi } from "./planches";
 
@@ -737,6 +737,7 @@ export function MiniSpread({
                 onSombre={onSombre && ((v) => onSombre(i, v))}
               />
             )}
+            {visible && slot.voile && <Voile />}
           </span>
         );
       })}

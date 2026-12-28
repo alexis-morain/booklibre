@@ -63,7 +63,7 @@ import {
   removePhoto,
   setObjet,
   setCover,
-  setSlotCadre,
+  setSlotCadre, setSlotVoile,
   setSlotCrop,
   setStyleLegendes,
   swapPhotos,
@@ -935,6 +935,18 @@ export function RetoucheView({
             </li>
             <li>
               <button onClick={() => prendre("recadrer")}>{t("retouche.recadrer")}</button>
+            </li>
+            <li>
+              <button
+                aria-pressed={Boolean(spread.slots[cell]?.voile)}
+                onClick={() =>
+                  faire("voile", (a) => setSlotVoile(a, planche, cell, !spread.slots[cell]?.voile), {
+                    outil: null,
+                  })
+                }
+              >
+                {t(spread.slots[cell]?.voile ? "photo.voile.retirer" : "photo.voile")}
+              </button>
             </li>
             {spread.slots[cell]?.cadre && (
               <li>

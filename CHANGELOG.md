@@ -38,6 +38,9 @@ sur la page des releases.
   longer printed. The block, the chapter list and the chapter field always say the same name. The MCP
   server gets `chapter_title` in `add_text_block` and `update_object`. Albums that do not use it print
   exactly as before.
+- Darken the bottom of a photo so that light text reads over it: "Darken the bottom", in the photo's
+  adjustments. It belongs to that place in the book: the same photo elsewhere stays as it was, and
+  it is melted into the pixels, so the PDF carries no transparency. MCP: `veil` in `set_adjustments`.
 - Adjust the "Destinations" map. Select it, or add one with "Carte" on any page, and a panel
   lets you choose the palette, the pins, the names and the line between places, hide or rename
   a place, and drag or zoom to frame it. The lines between places take the colour of the pins.

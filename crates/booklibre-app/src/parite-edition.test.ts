@@ -78,6 +78,7 @@ import {
   setObjetTexte,
   setReglage,
   setSlotCadre,
+  setSlotVoile,
   setSlotCaption,
   setSlotCrop,
   setSpreadCaption,
@@ -193,6 +194,7 @@ const atelierTronque = (at: number, n: number): Album => {
 };
 
 /** L'atelier, la première photo de son trio rétrécie. */
+const VOILE: Album = setSlotVoile(A, 4, 0, true);
 const ENCADRE: Album = setSlotCadre(A, 4, 0, [0.25, 0.25, 0.5, 0.5]);
 
 // ---- les gestes -------------------------------------------------------------
@@ -203,6 +205,7 @@ const geste = (nom: string, ts: string, run: Geste["run"], cas: Cas[]) =>
 
 geste("remove_photo", "removePhoto", (a, g) => alb(a, removePhoto(a, g.at, g.slot)), [
   { entree: ENCADRE, args: { at: 4, slot: 1 }, note: "autre disposition : photos pleines" },
+  { entree: VOILE, args: { at: 4, slot: 1 }, note: "autre disposition : plus de voile" },
   { album: "atelier", args: { at: 1, slot: 2 }, note: "octo vers six, la photo de queue tombe aussi" },
   { album: "atelier", args: { at: 2, slot: 0 }, note: "six_verso, cinq restantes : quad" },
   { album: "atelier", args: { at: 3, slot: 1 }, note: "quad vers trio" },
@@ -426,6 +429,7 @@ geste(
 
 geste("swap_photos", "swapPhotos", (a, g) => alb(a, swapPhotos(a, g.at, g.a, g.b)), [
   { entree: ENCADRE, args: { at: 4, a: 0, b: 2 }, note: "le cadre reste à sa place" },
+  { entree: VOILE, args: { at: 4, a: 0, b: 2 }, note: "le voile reste à sa place" },
   { album: "atelier", args: { at: 3, a: 0, b: 2 } },
   { album: "atelier", args: { at: 1, a: 0, b: 7 }, note: "les points focaux voyagent" },
   { album: "corse", args: { at: 6, a: 1, b: 2 }, note: "planche figée" },
@@ -479,6 +483,14 @@ geste(
   ],
 );
 
+geste("set_slot_voile", "setSlotVoile", (a, g) => alb(a, setSlotVoile(a, g.at, g.slot, g.voile)), [
+  { album: "atelier", args: { at: 3, slot: 0, voile: true } },
+  { album: "atelier", args: { at: 3, slot: 0, voile: false }, note: "déjà clair : inchangé" },
+  { entree: VOILE, args: { at: 4, slot: 0, voile: false }, note: "la clé s'en va" },
+  { album: "atelier", args: { at: 3, slot: 9, voile: true }, erreur: "slot_out_of_range" },
+  { album: "atelier", args: { at: 99, slot: 0, voile: true }, erreur: "spread_out_of_range" },
+]);
+
 const reglage = (expo: number, contraste: number, nb: boolean): Reglage => ({ expo, contraste, nb });
 geste("set_reglage", "setReglage", (a, g) => alb(a, setReglage(a, g.src, g.reglage)), [
   { album: "atelier", args: { src: "p0.jpg", reglage: reglage(0.5, 0, false) } },
@@ -495,6 +507,7 @@ geste("set_reglage", "setReglage", (a, g) => alb(a, setReglage(a, g.src, g.regla
 
 geste("place_photo", "placePhoto", (a, g) => alb(a, placePhoto(a, g.at, g.slot, g.photo)), [
   { entree: ENCADRE, args: { at: 4, slot: 0, photo: photo("neuve.jpg") }, note: "le cadre reste à sa place" },
+  { entree: VOILE, args: { at: 4, slot: 0, photo: photo("neuve.jpg") }, note: "le voile reste à sa place" },
   { album: "atelier", args: { at: 3, slot: 0, photo: photo("neuve.jpg", [0.3, 0.3]) } },
   { album: "atelier", args: { at: 3, slot: 2, photo: photo("p14.jpg") }, erreur: "duplicate" },
   { album: "atelier", args: { at: 3, slot: 0, photo: photo("p14.jpg", [0.9, 0.9]) }, note: "la même photo à la même place : le focal change" },

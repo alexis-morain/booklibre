@@ -510,6 +510,9 @@ pub enum Role {
         /// celle d'avant, fixture comprise.
         #[serde(default, skip_serializing_if = "est_nul")]
         bord_mm: f64,
+        /// Le bas de la photo s'assombrit sous un texte ([`Slot::voile`]).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        voile: bool,
     },
     /// The caption printed under one photo. `at` is the baseline: a set line
     /// is placed by where it sits, not by the box its ink happens to cover,
@@ -910,6 +913,7 @@ impl Scene {
                     focal: slot.focal,
                     zoom: slot.zoom,
                     bord_mm: case.bord_mm,
+                    voile: slot.voile,
                 },
             });
         }

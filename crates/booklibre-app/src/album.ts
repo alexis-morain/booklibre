@@ -24,6 +24,9 @@ export type Slot = {
    *  `[x, y, w, h]` en fractions de la case, coin haut gauche. Absente, elle
    *  la remplit. Se lit par `cadre.ts`. Miroir de `model.rs::Slot::cadre`. */
   cadre?: [number, number, number, number];
+  /** Le bas de la photo s'assombrit sous un texte posé dessus. Il appartient à
+   *  la place, comme le cadre ; absent = non. Miroir de `Slot::voile`. */
+  voile?: boolean;
 };
 export type Spread = {
   template: string;

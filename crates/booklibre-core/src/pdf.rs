@@ -612,6 +612,33 @@ pub struct JpegAsset {
     pub icc: Option<std::sync::Arc<[u8]>>,
 }
 
+impl JpegAsset {
+    /// La même image, son bas assombri dans la fenêtre `rect` ([`crate::reglage::voiler`]).
+    fn voilee(&self, rect: &Rect) -> Result<Self> {
+        let img = image::load_from_memory_with_format(&self.data, image::ImageFormat::Jpeg)
+            .context("voile d'une photo")?;
+        let mut rgb = img.to_rgb8();
+        let (_, haut, _, hauteur) = crop_window(
+            rect,
+            f64::from(self.width),
+            f64::from(self.height),
+            self.focal,
+            self.zoom,
+        );
+        crate::reglage::voiler(&mut rgb, haut, hauteur);
+        let mut data = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, 95).encode_image(&rgb)?;
+        Ok(Self {
+            data,
+            width: self.width,
+            height: self.height,
+            focal: self.focal,
+            zoom: self.zoom,
+            icc: self.icc.clone(),
+        })
+    }
+}
+
 pub fn geometry(album: &Album) -> SpreadGeometry {
     // 14 mm on a 210 mm page, kept proportional so a 30 × 30 album does not
     // get a hairline margin and an A4 a fat one.
@@ -2044,7 +2071,7 @@ impl PdfWriter {
         self.verifier_la_face()?;
         let scene = self.scene_de(spread);
         let fonds = Fonds::planche(spread, &self.geom);
-        let (content, xobjects) = self.dessiner(&scene.objects, assets, &spread.objets, &fonds);
+        let (content, xobjects) = self.dessiner(&scene.objects, assets, &spread.objets, &fonds)?;
         let b = self.bleed_mm;
         self.add_page(
             Boxes {
@@ -2124,7 +2151,7 @@ impl PdfWriter {
         assets: &[JpegAsset],
         libres: &[crate::model::Objet],
         fonds: &Fonds,
-    ) -> (String, lopdf::Dictionary) {
+    ) -> Result<(String, lopdf::Dictionary)> {
         use crate::scene::Role;
         let mut content = String::new();
         fonds.aplats(&mut content);
@@ -2135,11 +2162,23 @@ impl PdfWriter {
             // pli, et c'est elle qui dit sur quel fond son encre se pose.
             let milieu = object.rect.x + object.rect.w / 2.0;
             match &object.role {
-                Role::Photo { cell, bord_mm, .. } => {
+                Role::Photo {
+                    cell,
+                    bord_mm,
+                    voile,
+                    ..
+                } => {
                     // A spread whose thumbnails went missing is refused by the
                     // caller, never drawn short: this only guards the index.
                     let Some(asset) = assets.get(*cell) else {
                         continue;
+                    };
+                    let voilee;
+                    let asset = if *voile {
+                        voilee = asset.voilee(&object.rect)?;
+                        &voilee
+                    } else {
+                        asset
                     };
                     if object.angle == 0.0 && *bord_mm == 0.0 {
                         self.draw_image(&mut content, &mut xobjects, *cell, asset, &object.rect);
@@ -2303,7 +2342,7 @@ impl PdfWriter {
                 }
             }
         }
-        (content, xobjects)
+        Ok((content, xobjects))
     }
 
     /// One page of a spread, for a supplier who binds page by page.
@@ -2323,7 +2362,7 @@ impl PdfWriter {
         let objets = crate::imposition::page(&scene, cote, &self.geom);
         let f = crate::imposition::page_simple(album, cote);
         let fonds = Fonds::page(spread, cote, [f.media_w, f.media_h]);
-        let (mut content, xobjects) = self.dessiner(&objets, assets, &spread.objets, &fonds);
+        let (mut content, xobjects) = self.dessiner(&objets, assets, &spread.objets, &fonds)?;
         // À la rogne exacte, la page est dessinée comme ailleurs puis glissée
         // d'un bloc : le coin de la page finie vient à l'origine, et le débord
         // tombe hors de la feuille, qui le coupe.
@@ -2534,6 +2573,40 @@ mod tests {
     /// ils sortent de nos propres dictionnaires, jamais d'un fichier lu.
     fn nom(o: &Object) -> &str {
         std::str::from_utf8(o.as_name().expect("un nom")).expect("de l'ASCII")
+    }
+
+    /// Le voile se fond dans les pixels du PDF, compté dans la **fenêtre**
+    /// que la case montre, et une planche sans voile n'en sait rien.
+    #[test]
+    fn le_voile_se_fond_dans_la_fenetre_montree() {
+        let mut data = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, 95)
+            .encode_image(&image::RgbImage::from_pixel(100, 400, image::Rgb([255; 3])))
+            .unwrap();
+        // Une case carrée sur une photo quatre fois plus haute que large,
+        // cadrée tout en haut : seules les cent premières lignes se voient.
+        let asset = JpegAsset {
+            data,
+            width: 100,
+            height: 400,
+            focal: [0.5, 0.0],
+            zoom: 1.0,
+            icc: None,
+        };
+        let v = asset
+            .voilee(&Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 50.0,
+                h: 50.0,
+            })
+            .unwrap();
+        assert_eq!((v.width, v.height), (100, 400));
+        let img = image::load_from_memory(&v.data).unwrap().to_rgb8();
+        let gris = |y: u32| i32::from(img.get_pixel(50, y).0[0]);
+        assert!(gris(10) > 250, "{}", gris(10));
+        assert!((gris(60) - 163).abs() < 8, "{}", gris(60));
+        assert!((gris(95) - 71).abs() < 4, "{}", gris(95));
     }
 
     /// Les A5 gardent les 14 mm du carré 21 et leur légende à 7 mm du
@@ -2790,6 +2863,7 @@ mod tests {
                     caption: Some("la plage".into()),
                     mention: None,
                     cadre,
+                    voile: false,
                 },
                 Slot::new("b.jpg".into(), [0.5, 0.5]),
             ],
@@ -2894,6 +2968,7 @@ mod tests {
                         caption: Some("la plage".into()),
                         mention: None,
                         cadre: None,
+                        voile: false,
                     },
                     Slot::new("b.jpg".into(), [0.5, 0.5]),
                 ],
@@ -4888,7 +4963,7 @@ mod tests {
                 .filter(|o| !matches!(o.role, crate::scene::Role::Photo { .. }))
                 .collect();
             let fonds = Fonds::planche(&album.spreads[0], &w.geom);
-            let (contenu, _) = w.dessiner(&textes, &[], &[], &fonds);
+            let (contenu, _) = w.dessiner(&textes, &[], &[], &fonds).unwrap();
             contenu
         };
         let avant = flux_de(TailleLegendes::Normale, None, None);
@@ -4989,6 +5064,7 @@ mod tests {
                     caption: Some("la plage".into()),
                     mention: None,
                     cadre: None,
+                    voile: false,
                 },
                 Slot::new("b.jpg".into(), [0.5, 0.5]),
             ],
@@ -5523,6 +5599,7 @@ mod tests {
                     caption: Some("la plage".into()),
                     mention: None,
                     cadre: None,
+                    voile: false,
                 },
                 Slot::new("b.jpg".into(), [0.5, 0.5]),
             ],

@@ -146,6 +146,9 @@ pub struct SetAdjustments {
     pub contrast: Option<f64>,
     /// Black and white.
     pub black_and_white: Option<bool>,
+    /// Darken the bottom of the photo so light text reads over it. Belongs to
+    /// the slot, not to the photo: needs `spread` and `slot`.
+    pub veil: Option<bool>,
 }
 
 /// Set or clear the caption under one photo.
@@ -1303,7 +1306,13 @@ fn avertissements(album: &Album, i: usize, k: usize) -> Vec<Value> {
         if gardes
             .photos
             .iter()
-            .any(|p| scene::recouvre(&r, o.angle, p, 0.0))
+            .enumerate()
+            // Une photo voilée attend un texte : c'est fait exprès.
+            .any(|(k, p)| {
+                let attendu = matches!(o.contenu, Contenu::Texte { .. })
+                    && album.spreads[i].slots.get(k).is_some_and(|s| s.voile);
+                !attendu && scene::recouvre(&r, o.angle, p, 0.0)
+            })
         {
             v.push(avertir("overlaps_photo", "the object lies over a photo."));
         }
@@ -1963,6 +1972,17 @@ fn changer_de_gabarit(album: &mut Album, a: &ChangeLayout) -> Result<Value, Erre
 }
 
 fn reglage(album: &mut Album, a: &SetAdjustments) -> Result<Value, Erreur> {
+    if let Some(voile) = a.veil {
+        let (Some(sp), Some(sl), None) = (a.spread, a.slot, &a.src) else {
+            return Err(Erreur::argument(
+                "veil",
+                "the veil belongs to a slot: name it by `spread` and `slot`.",
+            ));
+        };
+        let i = planche_d(album, "spread", sp)?;
+        let c = case_d(album, i, sl)?;
+        *album = edition::set_slot_voile(album, i, c, voile)?;
+    }
     let src = match (&a.src, a.spread, a.slot) {
         (Some(s), None, None) => s.clone(),
         (None, Some(sp), Some(sl)) => {

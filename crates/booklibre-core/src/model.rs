@@ -384,6 +384,7 @@ impl Spread {
     pub fn photos_pleines(&mut self) {
         for s in &mut self.slots {
             s.cadre = None;
+            s.voile = false;
         }
     }
 
@@ -721,6 +722,11 @@ pub struct Slot {
         skip_serializing_if = "Option::is_none"
     )]
     pub cadre: Option<[f64; 4]>,
+    /// Le bas de la photo s'assombrit sous un texte posé dessus
+    /// ([`crate::reglage::voiler`]). Comme le cadre, il appartient à la
+    /// **place** : la même photo ailleurs, couverture comprise, reste claire.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub voile: bool,
 }
 
 impl Slot {
@@ -732,13 +738,15 @@ impl Slot {
             caption: None,
             mention: None,
             cadre: None,
+            voile: false,
         }
     }
 
-    /// La même photo, à la taille de sa case.
+    /// La même photo, à la taille de sa case et sans voile.
     pub fn pleine(self) -> Self {
         Self {
             cadre: None,
+            voile: false,
             ..self
         }
     }

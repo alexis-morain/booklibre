@@ -529,6 +529,7 @@ fn same_crop(a: &Slot, b: &Slot) -> bool {
         && (a.focal[1] - b.focal[1]).abs() < CROP_EPSILON
         && (a.zoom - b.zoom).abs() < CROP_EPSILON
         && a.cadre == b.cadre
+        && a.voile == b.voile
 }
 
 fn cover_diff(origine: Option<&Cover>, actuel: Option<&Cover>) -> Vec<&'static str> {

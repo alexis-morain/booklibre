@@ -263,7 +263,7 @@ pub fn photo_en_page_une(avant: &Album, apres: &Album) -> bool {
 }
 
 /// Échange deux photos d'une planche, leurs points focaux avec elles. Les
-/// cadres restent : ils appartiennent à la place.
+/// cadres et les voiles restent : ils appartiennent à la place.
 pub fn swap_photos(album: &Album, at: usize, a: usize, b: usize) -> Result<Album, ErreurEdition> {
     let (spread, _) = case(album, at, a)?;
     case(album, at, b)?;
@@ -272,8 +272,10 @@ pub fn swap_photos(album: &Album, at: usize, a: usize, b: usize) -> Result<Album
     }
     let mut suite = spread.clone();
     suite.slots.swap(a, b);
-    suite.slots[a].cadre = spread.slots[a].cadre;
-    suite.slots[b].cadre = spread.slots[b].cadre;
+    for k in [a, b] {
+        suite.slots[k].cadre = spread.slots[k].cadre;
+        suite.slots[k].voile = spread.slots[k].voile;
+    }
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 
@@ -325,6 +327,22 @@ pub fn set_slot_cadre(
     }
     let mut suite = spread.clone();
     suite.slots[slot].cadre = suivant;
+    Ok(avec_planche(album, at, Some(touche(suite))))
+}
+
+/// Assombrit le bas d'une photo sous un texte, ou lui rend son jour.
+pub fn set_slot_voile(
+    album: &Album,
+    at: usize,
+    slot: usize,
+    voile: bool,
+) -> Result<Album, ErreurEdition> {
+    let (spread, s) = case(album, at, slot)?;
+    if s.voile == voile {
+        return Ok(album.clone());
+    }
+    let mut suite = spread.clone();
+    suite.slots[slot].voile = voile;
     Ok(avec_planche(album, at, Some(touche(suite))))
 }
 
@@ -381,6 +399,7 @@ pub fn place_photo(
     let mut suite = spread.clone();
     suite.slots[slot] = Slot {
         cadre: spread.slots[slot].cadre,
+        voile: spread.slots[slot].voile,
         ..photo.clone()
     };
     Ok(avec_planche(album, at, Some(touche(suite))))

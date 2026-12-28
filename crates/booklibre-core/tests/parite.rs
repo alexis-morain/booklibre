@@ -221,6 +221,12 @@ fn jouer(geste: &str, a: &Album, g: &Value) -> Result<Value, ErreurEdition> {
             usz(g, "slot"),
             en(arg(g, "cadre")),
         )),
+        "set_slot_voile" => alb(ed::set_slot_voile(
+            a,
+            usz(g, "at"),
+            usz(g, "slot"),
+            en(arg(g, "voile")),
+        )),
         "set_reglage" => alb(ed::set_reglage(
             a,
             texte(g, "src"),

@@ -683,6 +683,12 @@ textarea {
   background: rgb(var(--ink-rgb) / 0.06);
 }
 
+.photo-voile {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .slot img {
   width: 100%;
   height: 100%;

@@ -131,6 +131,7 @@ import {
   daterLegendes,
   dedaterLegendes,
   setSlotCadre,
+  setSlotVoile,
   setSlotCrop,
   setObjet as setObjetEdit,
   setObjetTexte,
@@ -4078,6 +4079,7 @@ export default function App() {
             }
             onReglage={(src, r) => apply((a) => setReglage(a, src, r))}
             onCadre={(cell, cadre) => apply((a) => setSlotCadre(a, index, cell, cadre))}
+            onVoile={(cell, voile) => apply((a) => setSlotVoile(a, index, cell, voile))}
             onInformations={() => fire("menu", "informations")}
             onRemplacer={(cell, point) => ouvrirChoix({ type: "remplacer", cell }, point)}
             onRetirer={(cell) => {
