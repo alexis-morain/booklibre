@@ -69,6 +69,11 @@ export function CarteIphone({
   const cadre = useAuDessusDuClavier();
   const ecran = useRef<HTMLDivElement>(null);
   useEffect(() => ecran.current?.focus({ preventScroll: true }), []);
+  // Le clavier monte, l'écran rétrécit : le champ où l'on écrit reste en vue.
+  useEffect(() => {
+    const champ = document.activeElement;
+    if (champ instanceof HTMLInputElement && ecran.current?.contains(champ)) champ.scrollIntoView({ block: "nearest" });
+  }, [cadre.height]);
   // L'app passe derrière : iOS peut la tuer là. Le champ en cours s'écrit
   // comme quand on le quitte.
   useEffect(() => {

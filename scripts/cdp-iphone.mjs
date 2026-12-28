@@ -188,8 +188,8 @@ export const mesurer = async (nom) => {
   const faux = await lire(`(()=>{const l=[];
     const vis=e=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1};
     const v=window.visualViewport.height;
-    for(const e of document.querySelectorAll(".iphone-retouche *,.iphone-texte *,[role=dialog] *")){
-      if(e.closest(".sr-seul,canvas,svg,.iphone-photo-cadree,.iphone-prise")||!vis(e))continue;
+    for(const e of document.querySelectorAll(".iphone-retouche *,.iphone-texte *,.iphone-carte *,[role=dialog] *")){
+      if(e.closest(".sr-seul,canvas,svg,option,.iphone-photo-cadree,.iphone-prise")||!vis(e))continue;
       const r=e.getBoundingClientRect();
       if(r.left<-1||r.right>innerWidth+1)l.push("sort "+e.tagName+"."+e.className+" "+e.textContent.slice(0,30));
       const st=getComputedStyle(e);
@@ -198,8 +198,13 @@ export const mesurer = async (nom) => {
     }
     for(const b of document.querySelectorAll("button")){const r=b.getBoundingClientRect();
       if(vis(b)&&!b.closest("[inert]")&&!b.matches(".iphone-retouche-case,.iphone-retouche-objet,.iphone-calque-objet")&&(r.width<43.5||r.height<43.5))l.push("petit "+b.textContent+" "+b.className)}
+    for(const e of document.querySelectorAll(".iphone-carte :is(input,select)")){const r=(e.closest("label")??e).getBoundingClientRect();
+      if(vis(e)&&(r.width<43.5||r.height<43.5))l.push("petit champ "+(e.getAttribute("aria-label")??e.type))}
+    const ici=document.activeElement;
+    if(ici?.matches?.(".iphone-carte input:not([type=checkbox],[type=range])")){const r=ici.getBoundingClientRect(),h=document.querySelector(".iphone-carte-vue").getBoundingClientRect().bottom;
+      if(r.bottom>v+1||r.top<h-1)l.push("champ caché "+Math.round(r.top)+"-"+Math.round(r.bottom)+" entre "+Math.round(h)+" et "+v)}
     const chair=e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect()};
-    const barre=[...document.querySelectorAll(".iphone-texte .iphone-nav > *")].filter(vis);
+    const barre=[...document.querySelectorAll(":is(.iphone-texte,.iphone-carte) .iphone-nav > *")].filter(vis);
     barre.forEach((x,i)=>barre.slice(i+1).forEach(y=>{const [r,s]=[chair(x),chair(y)];
       if(Math.min(r.right,s.right)-Math.max(r.left,s.left)>1)l.push("chevauche "+x.textContent+" / "+y.textContent)}));
     const c=${champ};
