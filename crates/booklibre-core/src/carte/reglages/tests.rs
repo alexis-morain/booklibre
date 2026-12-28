@@ -240,6 +240,16 @@ fn relier_ajoute_le_trait_aux_photos_et_l_ote_au_voyage() {
     };
     let d = rendre(&japon(), 0..4, &oui, &page()).unwrap();
     assert!(d.calque(Role::Trace).is_some() || d.calque(Role::Vol).is_some());
+    let bleue = ReglagesCarte {
+        couleur_epingle: Some("#123456".into()),
+        ..oui
+    };
+    let d = rendre(&japon(), 0..4, &bleue, &page()).unwrap();
+    for role in [Role::Trace, Role::Vol, Role::Epingles] {
+        if let Some(c) = d.calque(role) {
+            assert_eq!(c.encre, "#123456", "{role:?}");
+        }
+    }
     let sans = rendre(&japon(), 0..4, &ReglagesCarte::default(), &page()).unwrap();
     assert!(sans.calque(Role::Trace).is_none() && sans.calque(Role::Vol).is_none());
 

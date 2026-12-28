@@ -542,7 +542,7 @@ export const FR = {
   "bascule.titre": "Changer de format sans recomposer",
 
   "bascule.intro":
-    "Le même album dans un autre format : mêmes planches, même ordre, mêmes photos, mêmes recadrages. Seules les mises en page dont les photos ne tiendraient plus sont remplacées, et tout ce qui bouge est dit ci-dessous.",
+    "Le même album dans un autre format : mêmes planches, même ordre, mêmes photos, mêmes recadrages. Les textes, stickers et cartes posés à la main suivent la taille de la page. Seules les mises en page dont les photos ne tiendraient plus sont remplacées : elles sont comptées ci-dessous.",
   "bascule.format.courant": "format actuel",
   "bascule.calcul": "Calcul en cours…",
   "bascule.bilan": "Ce que ça change",
@@ -555,6 +555,8 @@ export const FR = {
     "La photo de couverture tomberait à {apres} ppi. C'est la plus grande image du livre.",
   "bascule.inaptes":
     "{n} planches gardent une mise en page qui ne va plus tout à fait (planches {planches}) : aucune autre ne tient leurs photos sans en retirer. Aucune photo n’est perdue, et vous pouvez changer la mise en page à la main.",
+  "bascule.textes":
+    "Textes posés à la main qui ne tiendront plus dans leur boîte, par planche : {planches}. Après le changement, agrandissez la boîte ou raccourcissez le texte.",
   "bascule.replis": "{n} planches changent de mise en page.",
   "bascule.epinglees":
     "{n} planches que vous aviez modifiées ou figées changent de mise en page (planches {planches}).",
@@ -831,7 +833,7 @@ export const FR = {
   "envoi.simple.sticker_inconnu":
     "Un sticker n’existe pas dans ce Booklibre et ne serait pas imprimé. Supprimez-le, ou ouvrez cet album avec un Booklibre plus récent.",
   "envoi.simple.carte_vide":
-    "Une carte ne dessine rien : le voyage est introuvable à côté des photos, ou les photos de l’album ne donnent pas deux lieux. Supprimez-la, ou rétablissez ce qui manque.",
+    "Une carte ne dessine rien : ses lieux sont tous masqués, le voyage est introuvable à côté des photos, ou les photos de l’album ne donnent pas deux lieux. Supprimez-la, ou rétablissez ce qui manque.",
   "envoi.simple.pagination":
     "Le nombre de pages ne convient pas à cet imprimeur : ajoutez ou retirez des planches.",
   "envoi.simple.pagination.ajouter":
@@ -1382,6 +1384,7 @@ export const FR = {
   "carte.raison.carte_vide": "Cette carte ne dessine rien : sa source ne donne aucun lieu.",
   "carte.raison.carte_vide.photos": "Aucune photo de l’album ne dit où elle a été prise.",
   "carte.raison.carte_vide.un_lieu": "Vos photos ne donnent qu’un seul lieu : une carte en demande deux.",
+  "carte.raison.carte_vide.masques": "Tous les lieux sont masqués : cochez-en un pour revoir la carte.",
   "carte.palette": "Encres",
   "carte.palette.papier": "Papier",
   "carte.palette.encre_noire": "Encre noire",
@@ -1395,19 +1398,18 @@ export const FR = {
   "carte.forme.disque_numerote": "Numérotée",
   "carte.taille": "Taille",
   "carte.taille.v": "{v} mm",
-  "carte.couleur": "Couleur",
+  "carte.couleur": "Couleur, traits compris",
   "carte.couleur.palette": "Celle des encres",
   "carte.noms": "Noms des lieux",
   "carte.relier": "Relier les lieux",
   "carte.lieux": "Lieux",
-  "carte.lieu.masquer": "Masquer {nom}",
   "carte.lieu.montrer": "Montrer {nom}",
   "carte.lieu.nom": "Nom imprimé pour {nom}",
   "carte.lieu.photos": "{n} photos",
   "carte.cadrage": "Cadrage de la carte",
   "carte.cadrage.aide": "Glissez pour déplacer, la molette pour rapprocher. Au clavier : les flèches, + et −.",
   "carte.cadrage.auto": "Revenir au cadrage automatique",
-  "contexte.carte": "Glissez pour déplacer, les coins pour la taille : la carte garde ses proportions. La poignée du haut pour tourner, Suppr pour la retirer.",
+  "contexte.carte": "Glissez pour déplacer, les coins pour la taille, la poignée du haut pour tourner. Suppr pour retirer.",
   "scene.texte.libre": "Texte libre : {texte}",
   "scene.texte.libre.vide": "Texte libre, vide",
   "scene.ornement": "Ornement : {titre}",
@@ -1558,6 +1560,7 @@ export const FR = {
   "gabarit.forme.par_page": "{d} par page",
   "gabarit.forme.deux_cotes": "{a}, et {b}",
   "gabarit.forme.carnet": "Carnet : {d}",
+  "gabarit.vide": "Sans photo",
   "gabarit.texte": "Planche de texte",
   "gabarit.garde": "Page de garde",
   "gabarit.colophon": "Page de colophon",
@@ -2618,7 +2621,7 @@ export const EN: Record<Cle, string> = {
   "bascule.titre": "Change format without recomposing",
 
   "bascule.intro":
-    "The same album in another size: same spreads, same order, same photos, same crops. Only the layouts whose photos would no longer fit are replaced, and everything that moves is listed below.",
+    "The same album in another size: same spreads, same order, same photos, same crops. The texts, stickers and maps you placed follow the page size. Only the layouts whose photos would no longer fit are replaced: they are counted below.",
   "bascule.format.courant": "current format",
   "bascule.calcul": "Working…",
   "bascule.bilan": "What this changes",
@@ -2631,6 +2634,8 @@ export const EN: Record<Cle, string> = {
     "The cover photo would fall to {apres} ppi. It is the largest image in the book.",
   "bascule.inaptes":
     "{n} spreads keep a layout that no longer quite suits them (spreads {planches}): no other one holds their photos without dropping any. No photo is lost, and you can change the layout by hand.",
+  "bascule.textes":
+    "Texts you placed that will no longer fit their box, by spread: {planches}. After the change, enlarge the box or shorten the text.",
   "bascule.replis": "{n} spreads change layout.",
   "bascule.epinglees":
     "{n} spreads you had edited or locked change layout (spreads {planches}).",
@@ -2881,7 +2886,7 @@ export const EN: Record<Cle, string> = {
   "envoi.simple.sticker_inconnu":
     "A sticker does not exist in this Booklibre and would not be printed. Delete it, or open this album with a newer Booklibre.",
   "envoi.simple.carte_vide":
-    "A map draws nothing: the voyage cannot be found beside the photos, or the album’s photos do not give two places. Delete it, or put back what is missing.",
+    "A map draws nothing: all its places are hidden, the voyage cannot be found beside the photos, or the album’s photos do not give two places. Delete it, or put back what is missing.",
   "envoi.simple.pagination":
     "The page count does not suit this printer: add or remove spreads.",
   "envoi.simple.pagination.ajouter":
@@ -3417,6 +3422,7 @@ export const EN: Record<Cle, string> = {
   "carte.raison.carte_vide": "This map draws nothing: its source gives no place.",
   "carte.raison.carte_vide.photos": "No photo in the album says where it was taken.",
   "carte.raison.carte_vide.un_lieu": "Your photos give a single place, and a map needs two.",
+  "carte.raison.carte_vide.masques": "Every place is hidden: tick one to see the map again.",
   "carte.palette": "Inks",
   "carte.palette.papier": "Paper",
   "carte.palette.encre_noire": "Black ink",
@@ -3430,19 +3436,18 @@ export const EN: Record<Cle, string> = {
   "carte.forme.disque_numerote": "Numbered",
   "carte.taille": "Size",
   "carte.taille.v": "{v} mm",
-  "carte.couleur": "Colour",
+  "carte.couleur": "Colour, lines included",
   "carte.couleur.palette": "The inks’ own",
   "carte.noms": "Place names",
   "carte.relier": "Link the places",
   "carte.lieux": "Places",
-  "carte.lieu.masquer": "Hide {nom}",
   "carte.lieu.montrer": "Show {nom}",
   "carte.lieu.nom": "Printed name for {nom}",
   "carte.lieu.photos": "{n} photos",
   "carte.cadrage": "Map framing",
   "carte.cadrage.aide": "Drag to move, scroll to zoom. With the keyboard: arrows, + and −.",
   "carte.cadrage.auto": "Back to the automatic framing",
-  "contexte.carte": "Drag to move, corners to resize: the map keeps its proportions. The top handle to turn, Delete to remove it.",
+  "contexte.carte": "Drag to move, corners to resize, the top handle to turn. Delete to remove.",
   "scene.texte.libre": "Free text: {texte}",
   "scene.texte.libre.vide": "Free text, empty",
   "scene.ornement": "Ornament: {titre}",
@@ -3588,6 +3593,7 @@ export const EN: Record<Cle, string> = {
   "gabarit.forme.par_page": "{d} per page",
   "gabarit.forme.deux_cotes": "{a}, and {b}",
   "gabarit.forme.carnet": "Scrapbook: {d}",
+  "gabarit.vide": "No photo",
   "gabarit.texte": "Text spread",
   "gabarit.garde": "Half-title",
   "gabarit.colophon": "Colophon page",

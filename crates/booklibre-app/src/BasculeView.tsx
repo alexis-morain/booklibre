@@ -116,6 +116,14 @@ export function BasculeView({
               </p>
             )}
 
+            {apercu.textes_a_l_etroit.length > 0 && (
+              <p className="bascule-note">
+                {t("bascule.textes", {
+                  planches: apercu.textes_a_l_etroit.join(", "),
+                })}
+              </p>
+            )}
+
             {apercu.replis.length > 0 && (
               <p className="bascule-note">
                 {t("bascule.replis", { n: apercu.replis.length })}

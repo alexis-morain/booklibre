@@ -387,7 +387,7 @@ function Lieu({
         type="checkbox"
         checked={!lieu.masque}
         onChange={(e) => onMasque(!e.target.checked)}
-        aria-label={t(lieu.masque ? "carte.lieu.montrer" : "carte.lieu.masquer", { nom: lieu.renomme ?? lieu.nom })}
+        aria-label={t("carte.lieu.montrer", { nom: lieu.renomme ?? lieu.nom })}
       />
       <input
         type="text"
