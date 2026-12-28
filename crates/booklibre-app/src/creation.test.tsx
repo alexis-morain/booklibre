@@ -105,7 +105,8 @@ describe("un thème à la création", () => {
     const vu = (theme: Theme | null) =>
       renderToStaticMarkup(<ApercuThemeGrand theme={theme} photos={["data:b"]} titre="Corse" ratio={1} />);
     expect(vu(T[1])).toContain("#1f5f8b");
-    expect(vu(T[1])).toContain("carnet");
+    // Deux photos penchées sur cinq : le Composer n'en penche que quelques-unes.
+    expect(vu(T[1]).split(" carnet").length - 1).toBe(2);
     expect(vu(T[1])).toContain("<small");
     expect(vu(T[0])).toContain("#fbf8f2");
     expect(vu(T[0])).not.toContain("carnet");

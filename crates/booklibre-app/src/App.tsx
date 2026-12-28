@@ -184,7 +184,8 @@ import { type LienApercu, avecApercuPartout } from "./apercu";
 import { langue, t, useLangue } from "./i18n";
 import { etatRacine, refusRevoir } from "./racine";
 import { jusquAuRendu } from "./mesure";
-import { type ChoixCreation, Creation, LivreAVenir, PAR_PLANCHE } from "./Creation";
+import { type ChoixCreation, Creation, PAR_PLANCHE, photosDApercu } from "./Creation";
+import { ApercuThemeGrand } from "./ApercuThemeGrand";
 import { useSurvol } from "./useSurvol";
 import { formatsOfferts } from "./nouvelAlbum";
 import { RaccourcisView } from "./Raccourcis";
@@ -5260,7 +5261,15 @@ function Empty({
                 </p>
               </div>
 
-            {dir && chosen && <LivreAVenir format={chosen} titre={titreVu} survol={survol} />}
+            {/* Le livre dans le thème qu'on vient de choisir, pas un autre. */}
+            {dir && chosen && (
+              <ApercuThemeGrand
+                theme={(dernier?.theme && themeDe(dernier.theme)) || null}
+                photos={photosDApercu(survol)}
+                titre={titreVu || t("compo.album.defaut")}
+                ratio={chosen.w / chosen.h}
+              />
+            )}
           </div>
         )}
 

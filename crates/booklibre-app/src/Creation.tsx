@@ -265,7 +265,7 @@ export function Creation({
  * format viewer filled with the folder's own miniatures, and how many
  * photographs were found.
  */
-export function LivreAVenir({
+function LivreAVenir({
   format,
   titre,
   survol,

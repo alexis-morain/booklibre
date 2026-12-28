@@ -27,10 +27,12 @@ const A_DEUX: Case[] = [
   { x: 7, y: 17, w: 36, h: 60, angle: -2.5 },
   { x: 57, y: 17, w: 36, h: 60, angle: 2 },
 ];
+/** Droites, même avec un thème qui penche : le Composer n'en penche que
+ *  quelques-unes, et l'aperçu ne doit pas promettre le contraire. */
 const A_TROIS: Case[] = [
-  { x: 5, y: 11, w: 40, h: 72, angle: 1.5 },
-  { x: 59, y: 8, w: 32, h: 35, angle: -2 },
-  { x: 59, y: 53, w: 32, h: 35, angle: 2.5 },
+  { x: 5, y: 11, w: 40, h: 72, angle: 0 },
+  { x: 59, y: 8, w: 32, h: 35, angle: 0 },
+  { x: 59, y: 53, w: 32, h: 35, angle: 0 },
 ];
 
 /** Ce qui s'écrit sous les photos avec ce thème : la nature du texte, pas une
@@ -86,7 +88,7 @@ export function ApercuThemeGrand({
           return (
             <span
               key={k}
-              className={"apercu-grand-case" + (theme?.carnet ? " carnet" : "")}
+              className={"apercu-grand-case" + (theme?.carnet && c.angle !== 0 ? " carnet" : "")}
               style={
                 {
                   left: `${c.x}%`,

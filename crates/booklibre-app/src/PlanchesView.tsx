@@ -473,6 +473,7 @@ function PlancheCell({
       onKeyDown={onKey}
     >
       <MiniSpread
+        fonds
         album={album}
         spread={spread}
         onSombre={onSombre}
