@@ -148,8 +148,10 @@ fn options(
         title: Some(album.title.clone()),
         // L'identité ne change jamais : recomposer, c'est le même album.
         album_id: Some(album.album_id.clone()),
-        spreads: a_refaire.len().max(4),
-        photos_portees: Some(a_refaire.iter().sum()),
+        // Un album sans aucune planche à photos n'a pas de longueur à garder.
+        spreads: a_refaire.len(),
+        photos_portees: (!a_refaire.is_empty() || !pinned.is_empty())
+            .then(|| a_refaire.iter().sum()),
         trim: album.trim_mm,
         progress: opts.progress,
         cancel: opts.cancel,
@@ -891,5 +893,58 @@ mod tests {
             }
             fs::remove_dir_all(dir.parent().unwrap()).ok();
         }
+    }
+
+    /// Presque tout est gardé, quelques planches se refont : le livre garde
+    /// sa longueur là aussi. Sous huit planches, la composition en visait
+    /// huit ; sous vingt-cinq photos restantes, elle prenait le reste pour un
+    /// petit dossier et les posait toutes, réserve comprise.
+    #[test]
+    fn refaire_peu_de_planches_n_allonge_pas_le_livre() {
+        let mut mesures = Vec::new();
+        for nom in ["corse-2013", "mauritanie-2019", "random-2024"] {
+            let jeu = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("fiches/{nom}.json"));
+            let (_, dir) = dossier(&format!("peu-{nom}"));
+            let depart = crate::build::composer(
+                crate::releve::Releve::lire(&jeu).unwrap(),
+                &dir,
+                BuildOptions {
+                    aujourdhui: Some(jour_fixe()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .album;
+            let total = depart
+                .spreads
+                .iter()
+                .filter(|s| !s.slots.is_empty())
+                .count();
+            for libres in [0, 1, 2, 4, 6, 10] {
+                let mut album = depart.clone();
+                let photos = album.spreads.iter_mut().filter(|s| !s.slots.is_empty());
+                for s in photos.take(total - libres) {
+                    s.locked = true;
+                }
+                // La réserve ne revient pas entière : le dossier du relevé
+                // garde toutes ses photos, écartées comprises.
+                for passage in 1..=2 {
+                    album = recomposer_depuis_la_fiche(&jeu, &dir, &album, None);
+                    mesures.push((
+                        nom,
+                        libres,
+                        passage,
+                        depart.spreads.len(),
+                        album.spreads.len(),
+                    ));
+                }
+            }
+            fs::remove_dir_all(dir.parent().unwrap()).ok();
+        }
+        let faux: Vec<_> = mesures.iter().filter(|m| m.3.abs_diff(m.4) > 2).collect();
+        assert!(
+            faux.is_empty(),
+            "(jeu, à refaire, passage, avant, après) : {faux:?}"
+        );
     }
 }
