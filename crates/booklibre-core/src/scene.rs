@@ -694,15 +694,15 @@ pub struct Line {
 /// où la ligne de base reste au-dessus de la bande sûre basse,
 /// `bleed + marge × CAPTION_SAFE`, celle des légendes de chapitre : sous une
 /// photo à fond perdu en bas, elle tomberait hors de la page. Une légende
-/// tapée garde sa place d'avant, que l'éditeur signale déjà.
+/// tapée garde sa place d'avant, que l'éditeur signale déjà. Une photo posée à
+/// la main porte les deux au-dessus d'elle ([`legende_au_dessus`]).
 pub fn legende_imprimee(
     slot: &crate::model::Slot,
     rect: &Rect,
     g: &SpreadGeometry,
 ) -> Option<String> {
     let caption = slot.caption.as_deref().unwrap_or("");
-    let a_la_place =
-        rect.y - pdf::PHOTO_CAPTION_DROP_MM >= g.bleed + g.margin * pdf::CAPTION_SAFE - 1e-9;
+    let a_la_place = tient_dessous(rect, g) || legende_au_dessus(slot, rect, g);
     let mention = slot
         .mention
         .as_deref()
@@ -714,6 +714,31 @@ pub fn legende_imprimee(
         (false, None) => Some(caption.to_string()),
         (false, Some(m)) => Some(format!("{caption}{POINT_MEDIAN}{m}")),
     }
+}
+
+/// La ligne de base sous la photo reste-t-elle au-dessus de la bande sûre ?
+fn tient_dessous(rect: &Rect, g: &SpreadGeometry) -> bool {
+    rect.y - pdf::PHOTO_CAPTION_DROP_MM >= g.bleed + g.margin * pdf::CAPTION_SAFE - 1e-9
+}
+
+/// Une photo descendue à la main contre le bas de sa page porte sa légende
+/// au-dessus d'elle, quand la place y est. Les autres n'y ont pas droit : les
+/// albums d'avant s'impriment comme avant. Port : `scene.ts::legendeAuDessus`.
+fn legende_au_dessus(slot: &crate::model::Slot, rect: &Rect, g: &SpreadGeometry) -> bool {
+    let haut = rect.y + rect.h + montee_mm(g.legendes) + corps_mm(g.legendes) * 1.05;
+    slot.cadre.is_some()
+        && !tient_dessous(rect, g)
+        && haut <= g.media_h - g.bleed - g.margin * pdf::CAPTION_SAFE + 1e-9
+}
+
+fn corps_mm(taille: CorpsLegendes) -> f64 {
+    taille.photo_pt() / (72.0 / 25.4)
+}
+
+/// La ligne de base au-dessus de la photo : le même blanc entre la photo et la
+/// boîte d'encre ([`ink_box`]) que dessous.
+fn montee_mm(taille: CorpsLegendes) -> f64 {
+    taille.descente_mm() - corps_mm(taille) * 0.75
 }
 
 /// Ce qui sépare une légende de sa date, ici comme dans `edits.ts`.
@@ -872,7 +897,9 @@ impl Scene {
 
         let mut objects = Vec::with_capacity(spread.slots.len() + 2);
 
-        for (cell, (slot, case)) in spread.slots.iter().zip(cases.iter()).enumerate() {
+        let fenetres: Vec<Rect> = cases.iter().map(|c| c.rect).collect();
+        for cell in crate::cadre::ordre_de_peinture(&spread.slots, &fenetres) {
+            let (slot, case) = (&spread.slots[cell], &cases[cell]);
             objects.push(Object {
                 angle: case.angle,
                 rect: case.rect,
@@ -896,6 +923,7 @@ impl Scene {
                 continue;
             };
             let text = &text;
+            let dessus = legende_au_dessus(slot, rect, g);
             let mesure = mesure_legendes.unwrap_or(mesure);
             let poser = |taille: CorpsLegendes| {
                 let corps = taille.photo_pt();
@@ -912,7 +940,11 @@ impl Scene {
                 let size_pt = corps * echelle;
                 let at = Point {
                     x,
-                    y: rect.y - taille.descente_mm(),
+                    y: if dessus {
+                        rect.y + rect.h + montee_mm(taille)
+                    } else {
+                        rect.y - taille.descente_mm()
+                    },
                 };
                 (at, size_pt, ink_box(at.x, at.y, text, size_pt, mesure))
             };
@@ -1497,6 +1529,30 @@ mod tests {
             .collect()
     }
 
+    fn photo_de(scene: &Scene, case: usize) -> &Object {
+        scene
+            .objects
+            .iter()
+            .find(|o| matches!(o.role, Role::Photo { cell, .. } if cell == case))
+            .expect("la case a sa photo")
+    }
+
+    /// Une photo posée par-dessus sa voisine se peint après elle, garde son
+    /// rang de lecture, et reste sur sa page.
+    #[test]
+    fn une_photo_deplacee_passe_devant_la_plus_grande() {
+        let g = geom();
+        let mut s = spread("duo", 2);
+        s.slots[0].cadre = Some([5.0, 0.2, 0.4, 0.4]);
+        let scene = Scene::of(&s, &g);
+        let Role::Photo { cell, .. } = scene.objects[1].role else {
+            panic!("les photos se peignent avant le reste");
+        };
+        assert_eq!((cell, scene.objects[1].reading), (0, 0));
+        let r = scene.objects[1].rect;
+        assert!((r.x + r.w - g.media_w / 2.0).abs() < 1e-9, "{r:?}");
+    }
+
     /// La photo rétrécie prend sa fenêtre dans la scène, et sa légende descend
     /// ou remonte avec elle : sous la photo, à son bord gauche, pas sous la
     /// case.
@@ -1509,7 +1565,7 @@ mod tests {
         s.slots[0].cadre = Some([0.25, 0.1, 0.5, 0.5]);
         let scene = Scene::of(&s, &g);
         let case = pleine.objects[0].rect;
-        let photo = scene.objects[0].rect;
+        let photo = photo_de(&scene, 0).rect;
         assert!((photo.w - case.w / 2.0).abs() < 1e-9);
         assert!((photo.x - (case.x + case.w / 4.0)).abs() < 1e-9);
         let at = scene
@@ -1526,7 +1582,7 @@ mod tests {
             (photo.y - pdf::PHOTO_CAPTION_DROP_MM).to_bits()
         );
         assert_eq!(
-            scene.objects[1].rect.x.to_bits(),
+            photo_de(&scene, 1).rect.x.to_bits(),
             pleine.objects[1].rect.x.to_bits(),
             "l'autre photo ne bouge pas"
         );
@@ -1540,7 +1596,8 @@ mod tests {
         let mut s = spread("g_1x1c_1x1c_k8w6", 2);
         let pleine = Scene::of(&s, &g);
         s.slots[0].cadre = Some([0.5, 0.5, 0.5, 0.5]);
-        let (a, b) = (&pleine.objects[0], &Scene::of(&s, &g).objects[0]);
+        let retrecie = Scene::of(&s, &g);
+        let (a, b) = (&pleine.objects[0], photo_de(&retrecie, 0));
         assert_eq!(a.angle.to_bits(), b.angle.to_bits());
         let bord = |o: &Object| match o.role {
             Role::Photo { bord_mm, .. } => bord_mm,
@@ -1589,6 +1646,40 @@ mod tests {
             legendes_de(&Scene::of(&s, &g)),
             [(0, "la plage".to_string())]
         );
+    }
+
+    /// Descendue à la main contre le bas de sa page, une photo porte sa légende
+    /// et sa mention au-dessus d'elle, à la même distance que dessous.
+    #[test]
+    fn une_photo_posee_en_bas_porte_sa_legende_au_dessus() {
+        for legendes in [
+            CorpsLegendes::NORMAL,
+            crate::model::TailleLegendes::Grande.corps(),
+        ] {
+            let g = SpreadGeometry { legendes, ..geom() };
+            let mut s = spread("duo", 2);
+            s.slots[0].caption = Some("la plage".into());
+            s.slots[0].mention = Some("Calvi".into());
+            let ecart = |s: &Spread| {
+                let scene = Scene::of(s, &g);
+                let photo = scene.objects.iter().find_map(|o| match o.role {
+                    Role::Photo { cell: 0, .. } => Some(o.rect),
+                    _ => None,
+                });
+                let legende = scene.objects.iter().find_map(|o| match &o.role {
+                    Role::PhotoCaption { text, .. } => Some((o.rect, text.clone())),
+                    _ => None,
+                });
+                let (p, (l, texte)) = (photo.unwrap(), legende.unwrap());
+                assert_eq!(texte, "la plage · Calvi");
+                (p.y - l.y - l.h, l.y - p.y - p.h)
+            };
+            let (sous, _) = ecart(&s);
+            assert!(sous > 0.0);
+            s.slots[0].cadre = Some([0.0, 9.0, 0.6, 0.6]);
+            let (_, sur) = ecart(&s);
+            assert!((sous - sur).abs() < 1e-9, "{sous} contre {sur}");
+        }
     }
 
     /// **Aucune légende n'a d'encre à moins de 10 mm du pli, ni sous le

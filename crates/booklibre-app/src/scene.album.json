@@ -580,6 +580,89 @@
      ]
     }
    ]
+  },
+  {
+   "template": "quad",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "la plage",
+     "cadre": [
+      -0.3,
+      0.2,
+      1.7,
+      1.7
+     ]
+    },
+    {
+     "src": "b.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "posée dessus"
+    },
+    {
+     "src": "d.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "au coin de la page",
+     "cadre": [
+      9,
+      9,
+      1.2,
+      1.2
+     ]
+    }
+   ],
+   "caption": "Calvi",
+   "fond_gauche": "#1A1A1A"
+  },
+  {
+   "template": "g_1x1q_1x1q_k4w5",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "la plage",
+     "cadre": [
+      -9,
+      -9,
+      1.3,
+      1.3
+     ]
+    },
+    {
+     "src": "b.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "caption": "le port",
+     "cadre": [
+      -0.8,
+      0.2,
+      1,
+      1
+     ]
+    }
+   ]
   }
  ]
 }

@@ -11,7 +11,7 @@ import {
   type Album,
 } from "./album";
 import type { Printer } from "./bridge";
-import { fenetre } from "./cadre";
+import { fenetre, surface } from "./cadre";
 import { ApercuPremiere, ApercuQuatrieme } from "./CouvertureApercu";
 import { langue, t, type Cle } from "./i18n";
 import { alerteDeCouverture, phraseDAlerte, useReleve } from "./photos";
@@ -44,7 +44,7 @@ export function CouvertureCorps({
     cover.photo && profil
       ? alerteDeCouverture(
           cover.photo.src,
-          fenetre({ x: 0, y: 0, ...surfacePhotoCouverture(album, profil) }, 0, cover.photo.cadre),
+          fenetre(cover.photo.cadre, surface({ x: 0, y: 0, ...surfacePhotoCouverture(album, profil) })),
           profil.min_ppi,
           releve,
         )

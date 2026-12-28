@@ -660,16 +660,17 @@ export const FR = {
   // -- la barre, la ligne de contexte, les pieds de vue
   "bar.recomposer.titre":
     "Recompose l’album ; les planches éditées ou verrouillées sont conservées",
-  "contexte.couverture":
-    "La couverture : titre et sous-titre en place, glissez la photo pour la recadrer, tirez un coin pour la rétrécir. Le tiroir de photos revient sur les planches.",
-  "contexte.recadrage":
-    "Recadrage : glisser déplace, molette zoome, un coin rétrécit, ⌥ affine, ⌫ retire la photo",
+  "contexte.couverture": "La couverture : titre et sous-titre en place, glissez la photo pour la recadrer, tirez un coin pour la rétrécir puis la déplacer. Le tiroir de photos revient sur les planches.",
+  "contexte.recadrage": "Photo : glisser la déplace, un coin change sa taille, double-clic la recadre, molette zoome, ⌫ la retire",
   "cadre.taille": "Taille",
-  "cadre.taille.nom": "Taille dans la case",
+  "cadre.taille.nom": "Taille de la photo",
   "cadre.taille.quatrieme": "Taille de la photo au dos",
   "cadre.taille.valeur": "{n} %",
-  "cadre.origine": "Taille d’origine",
-  "cadre.deplacer": "Déplacer la photo dans sa case",
+  "cadre.origine": "Place d’origine",
+  "cadre.deplacer": "Déplacer la photo",
+  "cadre.recadrer.fini": "Finir le recadrage",
+  "cadre.pas.grand": "Agrandir la photo",
+  "cadre.pas.petit": "Rétrécir la photo",
   "cadre.pas.gauche": "Placer plus à gauche",
   "cadre.pas.droite": "Placer plus à droite",
   "cadre.pas.haut": "Placer plus haut",
@@ -1444,6 +1445,7 @@ export const FR = {
   "scene.carte.vide": "Carte vide, étapes {de} à {a} : le voyage est introuvable",
   "scene.carte.photos": "Carte des destinations",
   "scene.carte.photos.vide": "Carte des destinations vide : aucune photo située, ou un seul lieu",
+  "planche.deplacer": "Glisser pour déplacer · un coin pour la taille · double-clic ou ⌥ pour recadrer",
   "planche.recadrer":
     "Glisser pour recadrer · molette pour zoomer · double-clic recentre · ⌥ affine",
   "planche.recadrer.pleine":
@@ -1763,6 +1765,7 @@ export const FR = {
   "retouche.pas.disposition": "Changer la disposition",
   "retouche.pas.remplacer": "Remplacer la photo",
   "retouche.pas.deplacer": "Déplacer la photo",
+  "retouche.pas.placer": "Placer la photo",
   "retouche.pas.retirer": "Retirer la photo",
   "retouche.pas.autre": "Dernier changement",
   "retouche.fait.permuter": "Photos permutées.",
@@ -1770,8 +1773,10 @@ export const FR = {
   "retouche.fait.disposition": "Disposition changée.",
   "retouche.fait.remplacer": "Photo remplacée.",
   "retouche.fait.deplacer": "Photo déplacée.",
+  "retouche.fait.placer": "Photo placée.",
   "retouche.fait.retirer": "Photo retirée.",
   "retouche.fait.retirer.n": "{n} photos retirées.",
+  "retouche.placer.consigne": "Glissez la photo pour la déplacer, pincez ou tirez un coin pour changer sa taille",
   "retouche.permuter.consigne": "Touchez la photo qui prendra sa place",
   "retouche.permuter.ruban":
     "Pour aller chercher une photo sur une autre planche, faites défiler les planches en dessous",
@@ -1779,6 +1784,7 @@ export const FR = {
   "retouche.permuter.cible": "Permuter avec : {photo}, planche {planche}",
   "retouche.recadrer.aide":
     "Pincez pour agrandir, glissez pour déplacer. Tirez un coin pour rétrécir la photo dans sa case.",
+  "retouche.recadrer.aide.planche": "Pincez pour agrandir, glissez pour déplacer.",
   "retouche.recadrer.centrer": "Centrer",
   "retouche.recadrer.auto": "Cadrage automatique",
   "retouche.recadrer.zoom": "Agrandissement de la photo",
@@ -2768,16 +2774,17 @@ export const EN: Record<Cle, string> = {
 
   "bar.recomposer.titre":
     "Recomposes the album; edited or locked spreads are kept",
-  "contexte.couverture":
-    "The cover: title and subtitle in place, drag the photo to recrop it, pull a corner to make it smaller. The photo drawer returns on the spreads.",
-  "contexte.recadrage":
-    "Crop: drag moves, wheel zooms, a corner makes it smaller, ⌥ refines, ⌫ removes the photo",
+  "contexte.couverture": "The cover: title and subtitle in place, drag the photo to recrop it, pull a corner to make it smaller, then move it. The photo drawer returns on the spreads.",
+  "contexte.recadrage": "Photo: drag to move, pull a corner to resize, double-click to crop, wheel zooms, ⌫ removes it",
   "cadre.taille": "Size",
-  "cadre.taille.nom": "Size in frame",
+  "cadre.taille.nom": "Photo size",
   "cadre.taille.quatrieme": "Back photo size",
   "cadre.taille.valeur": "{n}%",
-  "cadre.origine": "Original size",
-  "cadre.deplacer": "Move the photo in its frame",
+  "cadre.origine": "Original position",
+  "cadre.deplacer": "Move the photo",
+  "cadre.recadrer.fini": "Finish cropping",
+  "cadre.pas.grand": "Make the photo larger",
+  "cadre.pas.petit": "Make the photo smaller",
   "cadre.pas.gauche": "Place further left",
   "cadre.pas.droite": "Place further right",
   "cadre.pas.haut": "Place higher",
@@ -3513,6 +3520,7 @@ export const EN: Record<Cle, string> = {
   "scene.carte.vide": "Empty map, steps {de} to {a}: the voyage cannot be found",
   "scene.carte.photos": "Map of destinations",
   "scene.carte.photos.vide": "Empty map of destinations: no located photo, or a single place",
+  "planche.deplacer": "Drag to move · pull a corner to resize · double-click or ⌥ to crop",
   "planche.recadrer":
     "Drag to crop · wheel to zoom · double-click recentres · ⌥ refines",
   "planche.recadrer.pleine":
@@ -3836,6 +3844,7 @@ export const EN: Record<Cle, string> = {
   "retouche.pas.disposition": "Change layout",
   "retouche.pas.remplacer": "Replace photo",
   "retouche.pas.deplacer": "Move photo",
+  "retouche.pas.placer": "Place photo",
   "retouche.pas.retirer": "Remove photo",
   "retouche.pas.autre": "Last change",
   "retouche.fait.permuter": "Photos swapped.",
@@ -3843,13 +3852,16 @@ export const EN: Record<Cle, string> = {
   "retouche.fait.disposition": "Layout changed.",
   "retouche.fait.remplacer": "Photo replaced.",
   "retouche.fait.deplacer": "Photo moved.",
+  "retouche.fait.placer": "Photo placed.",
   "retouche.fait.retirer": "Photo removed.",
   "retouche.fait.retirer.n": "{n} photos removed.",
+  "retouche.placer.consigne": "Drag the photo to move it, pinch or pull a corner to resize it",
   "retouche.permuter.consigne": "Tap the photo that will take its place",
   "retouche.permuter.ruban": "To pick a photo from another spread, scroll through the spreads below",
   "retouche.permuter.source": "{photo}, the one you are moving. Tap to stop.",
   "retouche.permuter.cible": "Swap with: {photo}, spread {planche}",
   "retouche.recadrer.aide": "Pinch to enlarge, drag to move. Pull a corner to make the photo smaller in its frame.",
+  "retouche.recadrer.aide.planche": "Pinch to enlarge, drag to move.",
   "retouche.recadrer.centrer": "Center",
   "retouche.recadrer.auto": "Automatic framing",
   "retouche.recadrer.zoom": "Photo zoom",

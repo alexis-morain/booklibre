@@ -23,10 +23,13 @@ sur la page des releases.
   screen of the title, the subtitle and the back cover text, and the back cover photo gets its size and
   position. A cover you leave alone prints exactly as before. Opening and saving the album in 1.5.1 or
   earlier drops the title and subtitle settings.
-- Make a photo smaller in its frame. Select it and pull a corner: the opposite corner stays put and the
-  photo keeps its shape. The round handle then moves it inside the frame, dragging the photo still
-  recrops it, and "Original size" fills the frame again. A "Size" slider does the same from the keyboard.
-  It works on spreads and on both covers, on the computer and on iPhone (in "Crop"). A cover title that no
+- Move a photo anywhere on its page and change its size, directly. Select it and drag: it follows the hand.
+  Pull a corner: it grows or shrinks and keeps its shape. It can leave its frame, overlap another photo (the
+  smaller one stays on top) and reach the edge of the page, never across the fold. It snaps lightly to its
+  original place, the margins, the middle of the page and its neighbours. Double-click, or the crop button,
+  to recrop it in place; "Original place" puts it back. On iPhone, one finger moves the selected photo and
+  two fingers resize it. The arrow keys and a "Size" slider do the same from the keyboard. It works on both
+  covers too. A photo set down at the foot of its page carries its caption above it. A cover title that no
   longer sits on the photo is printed in the ink of the paper. The MCP server reads it as `frame` in
   `read_spread`. Albums that do not use it print exactly as before. Opening and saving the album in 1.5.1 or
   earlier drops the setting.

@@ -464,9 +464,12 @@ geste(
   (a, g) => alb(a, setSlotCadre(a, g.at, g.slot, g.cadre)),
   [
     { album: "atelier", args: { at: 3, slot: 0, cadre: [0.25, 0.1, 0.5, 0.5] } },
-    { album: "atelier", args: { at: 3, slot: 0, cadre: [-2, 0.9, 0.5, 0.5] }, note: "tenu dans la case" },
+    { album: "atelier", args: { at: 3, slot: 0, cadre: [-2, 0.9, 0.5, 0.5] }, note: "tenu dans la page" },
+    { album: "atelier", args: { at: 3, slot: 0, cadre: [-0.02, 0.4, 0.8, 0.8] }, note: "sorti de sa case" },
+    { album: "atelier", args: { at: 3, slot: 0, cadre: [0, 0, 6, 6] }, note: "pas plus grand que la page" },
     { album: "atelier", args: { at: 3, slot: 0, cadre: [0.1, 0.1, 0.01, 0.01] }, note: "agrandi jusqu'au plancher" },
     { album: "atelier", args: { at: 8, slot: 1, cadre: [0.5, 0.5, 0.5, 0.5] }, note: "une case carnet, dans son repère" },
+    { album: "atelier", args: { at: 8, slot: 1, cadre: [3, -3, 1.2, 1.2] }, note: "une case carnet, contre le bord de sa page" },
     { album: "atelier", args: { at: 3, slot: 0, cadre: [0, 0, 1, 1] }, note: "pleine déjà : inchangé" },
     { album: "atelier", args: { at: 3, slot: 0, cadre: null }, note: "pleine déjà : inchangé" },
     { entree: ENCADRE, args: { at: 4, slot: 0, cadre: null }, note: "la taille d'origine retire la clé" },

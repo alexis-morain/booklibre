@@ -12,7 +12,7 @@ import {
   type Slot,
 } from "./album";
 import { couleurValide, encreSurFond } from "./couleur";
-import { fenetre } from "./cadre";
+import { fenetre, surface } from "./cadre";
 import { afficher, pile } from "./font";
 import { poserPremiere, premiereSurPhoto } from "./premiere";
 import { filtreDe, useReglages } from "./reglages";
@@ -88,7 +88,7 @@ export function ApercuPremiere({
   ];
   return (
     <span className="iphone-face" style={{ aspectRatio: `${w} / ${h}`, background: fond }}>
-      {cover.photo && <PhotoCadree slot={cover.photo} style={partDe(fenetre({ x: 0, y: 0, w, h }, 0, cover.photo.cadre), w, h)} />}
+      {cover.photo && <PhotoCadree slot={cover.photo} style={partDe(fenetre(cover.photo.cadre, surface({ x: 0, y: 0, w, h })), w, h)} />}
       <svg viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
         {lignes.map((l, i) => (
           <g key={i} fontSize={l.corps} fontFamily={pile(l.famille)}>

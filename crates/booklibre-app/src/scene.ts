@@ -48,7 +48,7 @@ import {
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
 } from "./album";
-import { casesDe } from "./cadre";
+import { casesDe, ordreDePeinture } from "./cadre";
 import { couleurDe, couleurValide, encreLisible } from "./couleur";
 import { familleObjet } from "./font";
 
@@ -646,6 +646,22 @@ function laPlusGrande(
   return normale;
 }
 
+const tientDessous = (r: Rect, g: SpreadGeometry) =>
+  r.y + r.h + PHOTO_CAPTION_DROP_MM <= g.h - g.bleed - g.margin * CAPTION_SAFE + 1e-9;
+
+/** La ligne de base au-dessus de la photo : `scene.rs::montee_mm`. */
+export const monteeLegende = ({ photoMm, descenteMm }: { photoMm: number; descenteMm: number }) =>
+  descenteMm - photoMm * 0.75;
+
+/** Une photo descendue à la main contre le bas de sa page porte sa légende
+ *  au-dessus d'elle, si la place y est : `scene.rs::legende_au_dessus`. */
+export function legendeAuDessus(slot: Slot, r: Rect, g: SpreadGeometry): boolean {
+  if (!slot.cadre || tientDessous(r, g)) return false;
+  const cotes = cotesLegendes(g);
+  const haut = r.y - monteeLegende(cotes) - cotes.photoMm * 1.05;
+  return haut >= g.bleed + g.margin * CAPTION_SAFE - 1e-9;
+}
+
 /** Ce qui sépare une légende de sa date, ici comme dans `edits.ts`. */
 const POINT_MEDIAN = " · ";
 
@@ -659,8 +675,7 @@ const POINT_MEDIAN = " · ";
  */
 export function legendeImprimee(slot: Slot, rect: Rect, g: SpreadGeometry): string | null {
   const caption = slot.caption ?? "";
-  const ligne = rect.y + rect.h + PHOTO_CAPTION_DROP_MM;
-  const aLaPlace = ligne <= g.h - g.bleed - g.margin * CAPTION_SAFE + 1e-9;
+  const aLaPlace = tientDessous(rect, g) || legendeAuDessus(slot, rect, g);
   const m = slot.mention ?? "";
   const mention =
     m && aLaPlace && caption !== m && !caption.endsWith(POINT_MEDIAN + m) ? m : "";
@@ -711,9 +726,9 @@ export function sceneOf(
     ...emprises,
   ];
 
-  spread.slots.forEach((slot, cell) => {
+  for (const cell of ordreDePeinture(spread.slots, rects)) {
+    const slot = spread.slots[cell];
     const rect = rects[cell];
-    if (!rect) return;
     const carnet = carnets[cell];
     objects.push({
       rect,
@@ -729,7 +744,7 @@ export function sceneOf(
         ...(carnet && carnet.bordMm > 0 ? { bordMm: carnet.bordMm } : {}),
       },
     });
-  });
+  }
 
   // The reading rank of everything below continues past the photographs: a
   // caption is read after the picture it names, and what belongs to the
@@ -740,6 +755,7 @@ export function sceneOf(
     const rect = emprises[cell];
     const text = rect && legendeImprimee(slot, rect, g);
     if (!rect || !text) return;
+    const dessus = legendeAuDessus(slot, rect, g);
     const mesure: Measure = familleLegendes ? (t, s) => measure(t, s, familleLegendes) : measure;
     const { at, sizeMm, rect: encre } = laPlusGrande(g, obstacles, (g) => {
       const { photoMm, descenteMm } = cotesLegendes(g);
@@ -754,7 +770,10 @@ export function sceneOf(
         const e = captionPose(rect.x, nue, rect.x + rect.w, g).echelle;
         echelle = Math.min(echelle, Math.max(rect.x + rect.w - x, nue * e) / large);
       }
-      const at = { x, y: rect.y + rect.h + descenteMm };
+      const at = {
+        x,
+        y: dessus ? rect.y - monteeLegende({ photoMm, descenteMm }) : rect.y + rect.h + descenteMm,
+      };
       const sizeMm = photoMm * echelle;
       return { at, sizeMm, rect: inkBox(at.x, at.y, text, sizeMm, mesure) };
     });

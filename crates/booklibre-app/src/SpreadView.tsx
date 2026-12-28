@@ -35,7 +35,6 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   captionAnchor,
-  slotsFor,
   spreadGeometry,
   slidingRoom,
   imageSpan,
@@ -109,7 +108,8 @@ import { cachedThumb, loadThumb } from "./thumbs";
 import { ObjetLibreCalque, PoseObjet } from "./ObjetLibreCalque";
 import { CadreCalque } from "./CadreCalque";
 import { poserBrouillonCadre, useCadreEnGeste } from "./brouillonCadre";
-import type { Cadre } from "./cadre";
+import { lieuxDe, pleinePage, reperesDe, SANS_REPERES, type Cadre } from "./cadre";
+import { saisirPhoto, type Saisie } from "./saisirPhoto";
 import { ObjetBloc } from "./ObjetBloc";
 import { basUtile, enveloppe, largeurLegende, placerSous } from "./popover";
 import { estDatee, legendeDatee, legendeDedatee } from "./edits";
@@ -159,8 +159,8 @@ export function SpreadView({
   onPlace?: (slot: number, photo: Slot) => void;
   /** A crop gesture ended: commit focal + zoom for one slot. */
   onCrop?: (slot: number, focal: [number, number], zoom: number) => void;
-  /** La photo choisie a changé de place dans sa case (`cadre.ts`) ; `null` :
-   *  elle la remplit. */
+  /** La photo choisie a changé de place ou de taille sur sa page (`cadre.ts`) ;
+   *  `null` : elle remplit sa case. */
   onCadre?: (slot: number, cadre: Cadre | null) => void;
   /** The caption of one photo changed (the popover under the case). */
   onCaption?: (slot: number, text: string) => void;
@@ -590,6 +590,57 @@ export function SpreadView({
     }
   };
 
+  // ---- la photo choisie, sur sa page ------------------------------------
+  // La glisser la déplace ; un double-clic, son bouton ou ⌥ la recadre. Une
+  // photo qui tient toute sa page n'a nulle part où aller : la glisser la
+  // recadre toujours.
+  const lieu = tenue ? lieuxDe(spread, geom)[selected!] : undefined;
+  const reperes = lieu
+    ? reperesDe(
+        lieu,
+        geom,
+        [...empriseDeCase].filter(([cell]) => cell !== selected).map(([, r]) => r),
+      )
+    : SANS_REPERES;
+  const cleChoisie = tenue ? `${planche}-${selected}` : null;
+  const [recadree, setRecadree] = useState<string | null>(null);
+  const enRecadrage = cleChoisie !== null && recadree === cleChoisie;
+  const aSaPlace = lieu !== undefined && !pleinePage(spread.slots[selected!]?.cadre, lieu);
+  const deplacable = aSaPlace && !enRecadrage;
+  const saisie = useRef<Saisie | null>(null);
+  useEffect(() => {
+    setRecadree((r) => (r === cleChoisie ? r : null));
+    return () => saisie.current?.abandonner();
+  }, [cleChoisie]);
+  useEffect(() => {
+    if (!enRecadrage) return;
+    // Échap rend d'abord la photo à son déplacement ; le suivant la lâche.
+    const sortir = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setRecadree(null);
+    };
+    window.addEventListener("keydown", sortir, true);
+    return () => window.removeEventListener("keydown", sortir, true);
+  }, [enRecadrage]);
+  const finirPlace = (c: Cadre | null | undefined) => {
+    if (c !== undefined) onCadre?.(selected!, c);
+    poserBrouillonCadre("planche", undefined);
+  };
+  const deplacer = (e: React.PointerEvent) => {
+    if (!lieu) return;
+    saisie.current = saisirPhoto(e, {
+      depart: spread.slots[selected!].cadre ?? null,
+      lieu,
+      reperes,
+      mm,
+      seuil: 3,
+      onBrouillon: (c) => poserBrouillonCadre("planche", c),
+      onFin: finirPlace,
+    });
+  };
+
   // ---- the canvas renderer, behind its switch --------------------------
   // Both renderers eat the same scene, so nothing below is a second opinion
   // about what a spread holds: only about how it reaches the screen. The
@@ -606,6 +657,8 @@ export function SpreadView({
     moved: boolean;
     signale: boolean;
     at: number | null;
+    /** ⌥ a ouvert le geste : il recadre, il n'affine pas. */
+    alt: boolean;
   } | null>(null);
   // The alerts read the decoded thumbnail (« sombre »), under both
   // renderers, and a canvas has no `<img>` to wait on its behalf: a
@@ -632,7 +685,7 @@ export function SpreadView({
     const at = hitTest(scene, p.x, p.y);
     const cell = caseSous(p.x, p.y);
     e.currentTarget.setPointerCapture(e.pointerId);
-    const commun = { x: e.clientX, y: e.clientY, moved: false, signale: false, at };
+    const commun = { x: e.clientX, y: e.clientY, moved: false, signale: false, at, alt: deplacable && e.altKey };
     // Un objet libre est au-dessus de tout : s'il est sous le pointeur, c'est
     // lui qu'on choisit, et aucun geste de case ne démarre. Le calque prend
     // le relais dès l'image suivante — c'est lui qui porte le glissement.
@@ -641,6 +694,11 @@ export function SpreadView({
       geste.current = null;
       onSelect?.(null);
       onObjetSelect(role.index);
+      return;
+    }
+    if (cell !== null && cell === selected && deplacable && !e.altKey) {
+      geste.current = null;
+      deplacer(e);
       return;
     }
     if (cell !== null && cell === selected && onCrop) {
@@ -687,7 +745,7 @@ export function SpreadView({
       zoom,
     );
     // ⌥ affine : the same fifth of a pixel per pixel as the DOM renderer.
-    const fine = e.altKey ? 0.2 : 1;
+    const fine = e.altKey && !g.alt ? 0.2 : 1;
     // Case carnet : le geste se ramène dans le repère de la case, comme au DOM.
     const angle = angleDeCase.get(g.cell) ?? 0;
     const rep = versRepereCase(dx0, dy0, angle);
@@ -720,6 +778,8 @@ export function SpreadView({
     setDrop(null);
     if (!g) return;
     if (!g.moved) {
+      // Toucher la photo qu'on tient déjà ne la lâche pas : on la manipule.
+      if (g.type === "crop") return;
       // A click that moved nothing is a click: the same thing the proxy
       // layer does with Enter, and the same thing a `<div>` used to do.
       if (g.at === null) {
@@ -741,6 +801,7 @@ export function SpreadView({
     const p = enMm(e);
     const cell = caseSous(p.x, p.y);
     if (cell === null || cell !== selected || !onCrop) return;
+    if (deplacable) return setRecadree(cleChoisie);
     const f = await detectedFocal(spread.slots[cell]?.src ?? "").catch(
       () => [0.5, 0.42] as [number, number],
     );
@@ -1087,8 +1148,11 @@ export function SpreadView({
                   zoomPose={spread.slots[cell]?.zoom ?? 1}
                   selected={selected === cell}
                   onSelect={
-                    onSelect && (() => onSelect(selected === cell ? null : cell))
+                    // Toucher la photo qu'on tient déjà ne la lâche pas.
+                    onSelect && (() => selected !== cell && onSelect(cell))
                   }
+                  onDeplacer={selected === cell && deplacable ? deplacer : undefined}
+                  onRecadrer={() => setRecadree(cleChoisie)}
                   survole={drop === cell}
                   onSwap={onSwap && ((from) => onSwap(from, cell))}
                   onPlace={onPlace && ((photo) => onPlace(cell, photo))}
@@ -1458,22 +1522,26 @@ export function SpreadView({
           }
         })}
 
-        {/* La prise sur la photo choisie : quatre coins qui la rétrécissent
-            dans sa case, une poignée qui l'y déplace. En DOM dans les deux
-            rendus, pour la même raison que l'objet ci-dessous. */}
-        {onCadre && tenue && selected !== null && selected !== undefined && (
+        {/* Les prises de la photo choisie. En DOM dans les deux rendus, pour la
+            même raison que l'objet ci-dessous. */}
+        {onCadre && tenue && lieu && selected !== null && selected !== undefined && (
           <CadreCalque
             key={`cadre-${planche}-${selected}`}
-            rect={slotsFor(spread.template, spread.slots.length, geom)[selected]}
-            angle={angleDeCase.get(selected) ?? 0}
+            lieu={lieu}
+            reperes={reperes}
             cadre={tenue.cadre ?? null}
+            enGeste={tenue !== spread.slots[selected]}
             mm={mm}
             vue={trim}
+            poignee={aSaPlace}
+            recadre={enRecadrage}
+            onRecadrer={
+              aSaPlace && onCrop
+                ? () => setRecadree(enRecadrage ? null : cleChoisie)
+                : undefined
+            }
             onDraft={(c) => poserBrouillonCadre("planche", c)}
-            onFin={(c) => {
-              if (c !== undefined) onCadre(selected, c);
-              poserBrouillonCadre("planche", undefined);
-            }}
+            onFin={finirPlace}
           />
         )}
 
@@ -1784,7 +1852,8 @@ function CaptionPopover({
       left: paperBox.left + (rect.x - bleed) * mm,
       top: paperBox.top + (rect.y - bleed) * mm,
       right: paperBox.left + (rect.x + rect.w - bleed) * mm,
-      bottom: paperBox.top + (rect.y + rect.h - bleed) * mm,
+      // Le bouton de recadrage tient sur ce bord.
+      bottom: paperBox.top + (rect.y + rect.h - bleed) * mm + 6,
     },
     { w: width, h: HEIGHT },
     { w: window.innerWidth, h: window.innerHeight },
@@ -2003,6 +2072,8 @@ function CropPhoto({
   index,
   selected,
   onSelect,
+  onDeplacer,
+  onRecadrer,
   onSwap,
   onPlace,
   onDraft,
@@ -2026,6 +2097,10 @@ function CropPhoto({
   index: number;
   selected?: boolean;
   onSelect?: () => void;
+  /** Glisser la photo la déplace sur sa page ; absent, la recadre. */
+  onDeplacer?: (e: React.PointerEvent) => void;
+  /** Le double-clic sur une photo qui se déplace. */
+  onRecadrer?: () => void;
   onSwap?: (from: number) => void;
   onPlace?: (photo: Slot) => void;
   onDraft: (focal: [number, number], zoom: number) => void;
@@ -2047,6 +2122,8 @@ function CropPhoto({
     moved: boolean;
     /** The « nothing to slide » notice has been given for this gesture. */
     signale: boolean;
+    /** ⌥ a ouvert le geste : il recadre, il n'affine pas. */
+    alt: boolean;
   } | null>(null);
   // The wheel commits when it stops: one undo step per zoom burst.
   const wheelState = useRef<{ focal: [number, number]; zoom: number } | null>(null);
@@ -2123,6 +2200,7 @@ function CropPhoto({
   const startCrop = (e: React.PointerEvent) => {
     if (!selected || !onCommit || e.button !== 0) return;
     e.stopPropagation();
+    if (onDeplacer && !e.altKey) return onDeplacer(e);
     gesture.current = {
       id: e.pointerId,
       x: e.clientX,
@@ -2130,6 +2208,7 @@ function CropPhoto({
       focal: [...focal] as [number, number],
       moved: false,
       signale: false,
+      alt: Boolean(onDeplacer),
     };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
@@ -2151,7 +2230,7 @@ function CropPhoto({
       el.naturalHeight,
       zoom,
     );
-    const fine = e.altKey ? 0.2 : 1;
+    const fine = e.altKey && !g.alt ? 0.2 : 1;
     // Le cadre de recadrage est droit **dans le repère de la case** : la
     // photo penche avec sa case, donc le geste de l'écran se ramène par la
     // rotation inverse avant de se lire comme un déplacement de l'image.
@@ -2198,6 +2277,7 @@ function CropPhoto({
   const recentre = async (e: React.MouseEvent) => {
     if (!selected || !onCommit) return;
     e.stopPropagation();
+    if (onDeplacer) return onRecadrer?.();
     const f = await detectedFocal(src).catch(() => [0.5, 0.42] as [number, number]);
     onCommit([f[0], f[1]], zoom);
   };
@@ -2221,6 +2301,7 @@ function CropPhoto({
         "slot" +
         (editable ? " editable" : "") +
         (selected ? " selected cropping" : "") +
+        (onDeplacer ? " deplacable" : "") +
         (over || survole ? " dropping" : "") +
         (zoomPose > 1.001 ? " zoomed" : "")
       }
@@ -2276,7 +2357,9 @@ function CropPhoto({
       }
       title={
         selected
-          ? sansMarge
+          ? onDeplacer
+            ? t("planche.deplacer")
+            : sansMarge
             ? t("planche.recadrer.pleine")
             : t("planche.recadrer")
           : undefined

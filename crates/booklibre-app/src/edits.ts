@@ -18,7 +18,6 @@ import {
   TailleLegendes,
   boiteDePage,
   carnetsFor,
-  slotsFor,
   spreadGeometry,
   templates,
   ZOOM_MAX,
@@ -28,7 +27,7 @@ import {
   templateForCount,
   titreDuLivre,
 } from "./album";
-import { avecCadreDePhoto, borner, casesDe, pleines, type Cadre } from "./cadre";
+import { avecCadreDePhoto, borner, casesDe, lieuxDe, pleines, type Cadre } from "./cadre";
 import { ReglagesCarte } from "./carte";
 import { couleurValide } from "./couleur";
 import { REGLAGE_BORNE, estIdentite } from "./reglage";
@@ -331,8 +330,8 @@ export function setSlotCrop(
   return withSpread(album, at, touched({ ...spread, slots }));
 }
 
-/** Pose la place d'une photo dans sa case (`cadre.ts`), bornée ; `null`, ou un
- *  cadre qui couvre la case, lui rend sa taille pleine. */
+/** Pose la place d'une photo sur sa page (`cadre.ts`), bornée ; `null`, ou un
+ *  cadre qui est sa case, lui rend sa taille pleine. */
 export function setSlotCadre(
   album: Album,
   at: number,
@@ -342,8 +341,8 @@ export function setSlotCadre(
   const spread = album.spreads[at];
   const s = spread?.slots[slot];
   if (!s) return album;
-  const r = slotsFor(spread.template, spread.slots.length, spreadGeometry(album))[slot];
-  const suivant = r ? borner(cadre, r.w, r.h) : null;
+  const lieu = lieuxDe(spread, spreadGeometry(album))[slot];
+  const suivant = lieu ? borner(cadre, lieu) : null;
   if (String(suivant ?? "") === String(s.cadre ?? "")) return album;
   const slots = spread.slots.slice();
   slots[slot] = avecCadreDePhoto(s, suivant);
