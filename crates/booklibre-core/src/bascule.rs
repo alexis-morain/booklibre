@@ -217,7 +217,7 @@ fn textes_a_l_etroit(dir: &std::path::Path, avant: &Album, apres: &Album) -> Vec
     let faces = crate::audit::faces_des_objets(dir, avant);
     let face_objet = |o: &Objet| faces.get(&o.police_texte()?.fichier).map(|f| &**f);
     let deborde = |spread: &Spread, g: &pdf::SpreadGeometry| -> BTreeSet<usize> {
-        crate::scene::Scene::of_avec_titres(spread, g, &mesure, &face_objet, None)
+        crate::scene::Scene::of_avec(spread, g, &mesure, &face_objet)
             .objects
             .iter()
             .filter_map(|o| match o.role {
