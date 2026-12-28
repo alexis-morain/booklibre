@@ -130,19 +130,40 @@ function Glissiere({
 }) {
   const enMain = useRef(false);
   const dernier = useRef<number | null>(null);
-  const abandon = useRef(onDraft);
-  abandon.current = onDraft;
+  // Toujours les rappels du dernier rendu : le geste en traverse plusieurs.
+  const rappels = useRef({ onDraft, onFin });
+  rappels.current = { onDraft, onFin };
+  const debrancher = useRef(() => {});
   useEffect(
     () => () => {
-      if (enMain.current) abandon.current(null);
+      debrancher.current();
+      if (enMain.current) rappels.current.onDraft(null);
     },
     [],
   );
   const lacher = (ecrire: boolean) => {
+    debrancher.current();
     if (!enMain.current) return;
     enMain.current = false;
-    if (ecrire && dernier.current !== null) onFin(dernier.current);
-    onDraft(null);
+    if (ecrire && dernier.current !== null) rappels.current.onFin(dernier.current);
+    rappels.current.onDraft(null);
+  };
+  const prendre = () => {
+    debrancher.current();
+    enMain.current = true;
+    dernier.current = null;
+    // Sur la fenêtre : le doigt se lève souvent hors de la glissière.
+    const leve = () => lacher(true);
+    const annule = () => lacher(false);
+    window.addEventListener("pointerup", leve);
+    window.addEventListener("pointercancel", annule);
+    window.addEventListener("blur", leve);
+    debrancher.current = () => {
+      window.removeEventListener("pointerup", leve);
+      window.removeEventListener("pointercancel", annule);
+      window.removeEventListener("blur", leve);
+      debrancher.current = () => {};
+    };
   };
   return (
     <label className="reglage-champ">
@@ -155,18 +176,13 @@ function Glissiere({
         value={valeur}
         aria-label={nom}
         aria-valuetext={dite}
-        onPointerDown={() => {
-          enMain.current = true;
-          dernier.current = null;
-        }}
+        onPointerDown={prendre}
         onChange={(e) => {
           const n = Number(e.target.value);
           if (!enMain.current) return onFin(n);
           dernier.current = n;
           onDraft(n);
         }}
-        onPointerUp={() => lacher(true)}
-        onPointerCancel={() => lacher(false)}
       />
       <output className="reglage-valeur typed">{montree}</output>
     </label>
