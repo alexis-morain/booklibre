@@ -9,7 +9,7 @@ sur la page des releases.
 
 ## [Non publié]
 
-> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 to 1.5.0 included**:
+> **The Polarsteps trip import is paused (17/11) and hidden in every build, 1.3.0 to 1.5.1 included**:
 > photos from a trip's public link stop at 960 × 1280, too small for a printed album. The entries
 > below describe code that ships but cannot be reached from the app until the import is turned
 > back on (`VITE_BOOKLIBRE_VOYAGE=1` at build time). Albums already imported open as before.
@@ -154,14 +154,26 @@ sur la page des releases.
 - On iPhone, "Privacy" and "Report a problem" open their page, inside the app; nothing happened before.
   Storage, Report and About follow the text size chosen in Settings, their buttons are large enough
   for a finger, and Storage says where the photos you chose are kept and how to delete them.
-- Changing the format of an album now tells you, before you apply it, which spreads hold a text you
-  placed that will no longer fit its box.
-- After an update, the MCP server draws its page images again instead of showing the ones the previous
-  version had kept.
+- Recomposing an album keeps its length. A book could grow each time it was recomposed: one of our
+  test albums went from 57 to 70 spreads with nothing changed, which costs more to print. It now stays
+  within a few spreads of the book you had, at the same pace and format or at new ones. Spreads you
+  edited or locked still pass through untouched. New albums are composed exactly as before.
 - A map whose places are all hidden now says so, in its panel and in the check before export, and
   how to show one again, instead of blaming the trip or the photos. The box beside each place is
   announced "Show Tokyo" to screen readers whether it is ticked or not, and a spread without photos
   reads "No photo" instead of "vide".
+- After replacing a trip's thumbnails, the import summary no longer says "N photos too small
+  are left in the reserve" for photos that now have their original: it counts the ones still
+  too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
+
+## [1.5.1] - 2026-12-28
+
+### Fixed
+
+- Changing the format of an album now tells you, before you apply it, which spreads hold a text you
+  placed that will no longer fit its box.
+- After an update, the MCP server draws its page images again instead of showing the ones the previous
+  version had kept.
 - Changing the format of an album now carries along what you placed by hand: texts, stickers,
   ornaments and maps keep their place on the page and scale with it. They used to stay at the
   millimetres of the old format, so a map on the right-hand page of a 21 × 21 album ended up
@@ -172,9 +184,6 @@ sur la page des releases.
   prints the date and place under each photo, "a caption sits close to the trim" filled the screen;
   warnings that call for the same fix now share a line listing their spreads, each number a link,
   and "Details" keeps the measure of each spread.
-- After replacing a trip's thumbnails, the import summary no longer says "N photos too small
-  are left in the reserve" for photos that now have their original: it counts the ones still
-  too small, and the line about the reserve names the button in quotes ("Recomposer l'album").
 
 ## [1.5.0] - 2026-12-25
 
