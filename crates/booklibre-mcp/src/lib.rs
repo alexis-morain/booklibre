@@ -921,7 +921,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Add the map of the album's photos (their GPS positions, named after the nearest GeoNames town) on one page of a spread: it fills the page's content box, never crosses the fold. Refused with empty_map when the photos give fewer than two places. Rewrites album.json; returns the object number. set_map tunes it."
+        description = "Add the map of the album's photos (their GPS positions, named after the nearest GeoNames town) on one page of a spread: it fills the page's content box, never crosses the fold. add_places puts places of your own on it. Refused with empty_map when the photos give fewer than two places and none is added. Rewrites album.json; returns the object number. set_map tunes it."
     )]
     async fn add_map(
         &self,
@@ -931,7 +931,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Change a map's settings (the object must be a map, read_spread says which): palette (papier, encre_noire, sepia, nuit, theme), pin_shape (goutte, disque, disque_numerote), pin_size_mm (2 to 20), pin_color (pins and the lines between places, #rrggbb or \"palette\"), names, link (yes, no, auto), framing {lat, lon, half_km} or auto_framing, places [{id, hidden, name}] by the stable ids read_map lists. Absent fields keep their value. When hiding places changes the drawing's shape, the box keeps its centre and area. Rewrites album.json; returns the map as read_map does."
+        description = "Change a map's settings (the object must be a map, read_spread says which): palette, pins, names, route, framing, title, frame, scale, its places by the stable ids read_map lists, places of your own and their order. Absent fields keep their value. A place with a position, style or note of its own never merges into a group of pins. A journey map keeps its steps: no added, moved or reordered place. When hiding places changes the drawing's shape, the box keeps its centre and area. Rewrites album.json; returns the map as read_map does."
     )]
     async fn set_map(
         &self,
@@ -941,7 +941,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "One map in detail: its source (the album's photos, or a range of journey steps), its settings, the framing it draws, its places with their stable ids, names and photo counts (hidden ones included), or why it draws nothing. Reads only."
+        description = "One map in detail: its source (the album's photos, or a range of journey steps), its settings, the framing it draws, its places in order with their stable ids, names, positions, styles and photo counts (hidden ones included), or why it draws nothing. Reads only."
     )]
     async fn read_map(
         &self,
