@@ -456,22 +456,17 @@ async fn dates_fiables(
     .map_err(|e| e.to_string())
 }
 
-/// Le jour fiable de chaque photo posée, par source (`AAAA-MM-JJ`) : les dates
-/// qu'une page d'ouverture propose. L'album de l'écran, hors du fil principal.
+/// Le jour et le pays de chaque photo posée, par source : ce qu'une page
+/// d'ouverture propose. L'album de l'écran, hors du fil principal.
 #[tauri::command]
-async fn jours_fiables(
+async fn reperes(
     album: Album,
     state: State<'_, AppState>,
-) -> Result<BTreeMap<String, String>, String> {
+) -> Result<BTreeMap<String, booklibre_core::legende::Repere>, String> {
     let album = album_recu(&dossier_ouvert(&state)?, album);
-    tauri::async_runtime::spawn_blocking(move || {
-        booklibre_core::legende::jours_fiables(&album)
-            .into_iter()
-            .map(|(src, jour)| (src, jour.to_string()))
-            .collect()
-    })
-    .await
-    .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || booklibre_core::legende::reperes(&album))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The root the open album names its photos under on this machine: the one
@@ -3631,7 +3626,7 @@ pub fn run() {
             cancel_export,
             caption_suggestion,
             dates_fiables,
-            jours_fiables,
+            reperes,
             mentions_photos,
             photo_fiche,
             reveler_photo,

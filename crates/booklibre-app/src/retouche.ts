@@ -153,6 +153,7 @@ export type Pas =
   | "styleLegendes"
   | "chapitre"
   | "ouverture"
+  | "pays"
   | "page"
   | "titre"
   | "sousTitre"

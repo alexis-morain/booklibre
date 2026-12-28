@@ -385,10 +385,11 @@ struct Cli {
     #[arg(long, hide = true)]
     dates: bool,
 
-    /// Print the trusted day of every placed photo of the album in --out, as
-    /// a JSON object `{src: "2013-10-28"}`: the dates a chapter opener offers.
+    /// Print the trusted day and the country of every placed photo of the album
+    /// in --out, as a JSON object `{src: {jour, pays, lat, lon}}`: what an
+    /// opening page offers.
     #[arg(long, hide = true)]
-    jours: bool,
+    reperes: bool,
 
     /// Run the generated-template bench over composed album directories
     /// (grouped into reference sets by their source folder) and print the
@@ -848,14 +849,10 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
-    if cli.jours {
+    if cli.reperes {
         let album: Album = booklibre_core::portable::lire(&cli.out)?;
-        let jours: std::collections::BTreeMap<String, String> =
-            booklibre_core::legende::jours_fiables(&album)
-                .into_iter()
-                .map(|(src, jour)| (src, jour.to_string()))
-                .collect();
-        println!("{}", serde_json::to_string(&jours)?);
+        let reperes = booklibre_core::legende::reperes(&album);
+        println!("{}", serde_json::to_string(&reperes)?);
         return Ok(());
     }
 

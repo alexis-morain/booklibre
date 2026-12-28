@@ -207,6 +207,7 @@ fn options(
         chiffres: album.chiffres,
         // Le lien de l'aperçu : le jeton qui le gère n'est pas dans l'album.
         apercu: album.apercu.clone(),
+        pays_refuses: album.pays_refuses.clone(),
     }
 }
 

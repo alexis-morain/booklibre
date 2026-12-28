@@ -333,6 +333,7 @@ export function IphoneAlbum({
   depart,
   profil,
   erreur,
+  proposition,
   onAlbums,
   onPlanche,
   onLire,
@@ -350,6 +351,8 @@ export function IphoneAlbum({
    *  est collée dans la couverture. */
   profil: Profil;
   erreur: ReactNode;
+  /** Un pays à annoncer. */
+  proposition?: ReactNode;
   onAlbums: () => void;
   /** La planche regardée a changé. */
   onPlanche: (i: number) => void;
@@ -527,6 +530,7 @@ export function IphoneAlbum({
           {t("iphone.pages", { n: pagesDuLivre(album) })}
         </p>
       </div>
+      {proposition}
       <div
         className="en-main-livre"
         onKeyDown={(ev) => {

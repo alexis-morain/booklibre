@@ -83,6 +83,11 @@ pub struct Album {
     /// mettre à jour ni de le supprimer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apercu: Option<Apercu>,
+    /// Les pays pour lesquels une page d'ouverture a été refusée (`JP`, ou
+    /// `JP-2` au second séjour) : l'app ne la propose plus. Additif, sans
+    /// montée de schéma : une version qui l'ignore la proposera de nouveau.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pays_refuses: Vec<String>,
     /// La face des titres (T-s1) : les légendes de chapitre, le titre de la
     /// couverture et celui du dos. Absente, ils sont dans la face du livre,
     /// [`Album::police`], et le PDF est celui d'avant à l'octet. Additive comme
@@ -1541,6 +1546,7 @@ impl Album {
             police: None,
             legendes: None,
             chiffres: false,
+            pays_refuses: Vec::new(),
             apercu: None,
             police_titres: None,
             taille_legendes: TailleLegendes::Normale,

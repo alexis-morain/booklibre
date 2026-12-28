@@ -217,8 +217,8 @@ import { SynchroView } from "./SynchroView";
 import { AProposView } from "./AProposView";
 import { PrefsView } from "./PrefsView";
 import { LegendesView } from "./LegendesView";
-import { type Demande, plancheAOuvrir, poserOuverture } from "./ouverture";
-import { OuvertureView } from "./OuvertureView";
+import { type Demande, plancheAOuvrir, poserOuverture, refuserPays, type Sejour } from "./ouverture";
+import { OuvertureView, PropositionPays, useSejoursAProposer } from "./OuvertureView";
 import { VoyageImport } from "./VoyageImport";
 import { RapportVoyage, reglerChiffres, voyageOffert } from "./voyage";
 import { avecMentions, bilanMentions, cleDe, poserMentions, TableMentions } from "./mentions";
@@ -528,6 +528,8 @@ export default function App() {
   const [legendesOuvert, setLegendesOuvert] = useState(false);
   /** La fenêtre « Page d'ouverture », sur cette planche. */
   const [ouvertureAu, setOuvertureAu] = useState<number | null>(null);
+  /** Le pays que cette fenêtre annonce, quand elle vient de la proposition. */
+  const [sejourVoulu, setSejourVoulu] = useState<Sejour | null>(null);
   const [lectureMentions, setLectureMentions] = useState(false);
   const tableMentions = useRef<TableMentions | null>(null);
   // Une mise à jour disponible, quand il y en a une. Jamais téléchargée
@@ -2009,7 +2011,10 @@ export default function App() {
     setStatus(kind === "vide" ? t("planche.vide.inseree") : t("planche.texte.inseree"));
   };
 
+  const aProposer = useSejoursAProposer(album ?? null, surIphone || view === "livre" || view === "planches");
+
   const ouvrirOuverture = (at: number) => {
+    setSejourVoulu(null);
     if (album?.spreads.length) setOuvertureAu(plancheAOuvrir(album, at));
   };
 
@@ -3346,11 +3351,17 @@ export default function App() {
         {error && <FaultBlock fault={error} onDismiss={() => setError(null)} />}
       </>
     );
-    const retoucher = (planche: number, depuis: Lieu | null, cell: number | null = null) => {
+    const retoucher = (
+      planche: number,
+      depuis: Lieu | null,
+      cell: number | null = null,
+      sejour: Sejour | null = null,
+    ) => {
+      setSejourVoulu(sejour);
       const endroit = endroitValide(album, {
         planche,
         cell,
-        outil: planche === COUVERTURE_LUE.planche ? "couverture" : null,
+        outil: planche === COUVERTURE_LUE.planche ? "couverture" : sejour ? "ouverture" : null,
       });
       retenirLecture({ album: dir, lieu: null });
       retenirRetouche(dir, endroit);
@@ -3363,6 +3374,7 @@ export default function App() {
           album={album}
           cle={dir}
           endroit={retouche.endroit}
+          sejour={sejourVoulu}
           profil={printers?.find((p) => p.id === profil) ?? null}
           styleDuTheme={album.theme ? themeDe(album.theme)?.carnet : null}
           passe={hist.past.length > 0 ? (nomDuPas(album) ?? "autre") : null}
@@ -3470,6 +3482,15 @@ export default function App() {
           )
         }
         onRetoucher={(planche) => retoucher(planche, null)}
+        proposition={
+          aProposer[0] && (
+            <PropositionPays
+              sejour={aProposer[0]}
+              onCreer={() => retoucher(aProposer[0].at, null, null, aProposer[0])}
+              onRefuser={() => apply((a) => refuserPays(a, aProposer[0].cle), "pays")}
+            />
+          )
+        }
         onCouverture={() => retoucher(COUVERTURE_LUE.planche, null)}
         onExporter={() => setExportIphone(true)}
         onCommander={() => {
@@ -3830,6 +3851,19 @@ export default function App() {
   const entries = triEntries(album, curation, opened?.thumb_srcs ?? []);
   const triEntry = entries.find((e) => e.src === triSelected) ?? null;
   const listeChapitres = chapitres(album);
+  // Un livre d'un seul pays n'en change jamais : on ne le propose qu'en
+  // Planches, là où l'on ajoute des pages.
+  const sejour = aProposer[0];
+  const propositionPays = sejour && (view === "planches" || (view === "livre" && aProposer.length > 1)) && (
+    <PropositionPays
+      sejour={sejour}
+      onCreer={() => {
+        setSejourVoulu(sejour);
+        setOuvertureAu(sejour.at);
+      }}
+      onRefuser={() => apply((a) => refuserPays(a, sejour.cle))}
+    />
+  );
   const chapitreCourant = chapitreDe(listeChapitres, index);
   const commanderOffert = import.meta.env.VITE_DEMO === "1" || (relais !== null && relais.etat !== "absent");
   /** Un chapitre se rejoint par sa première planche : en Planches on y reste,
@@ -4182,6 +4216,7 @@ export default function App() {
           onClose={() => setRevue(null)}
         />
       )}
+      {propositionPays}
       {view === "tri" ? (
         <TriFoot
           entry={triEntry}
@@ -4393,6 +4428,7 @@ export default function App() {
         <OuvertureView
           album={album}
           at={ouvertureAu}
+          sejour={sejourVoulu}
           profil={printers?.find((p) => p.id === profil) ?? null}
           onPoser={creerOuverture}
           onClose={() => setOuvertureAu(null)}

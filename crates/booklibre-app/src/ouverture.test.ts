@@ -20,7 +20,13 @@ import {
   periode,
   photosOffertes,
   poserOuverture,
+  lieuxDuPays,
+  nomDuPays,
   refus,
+  refuserPays,
+  type Reperes,
+  sejours,
+  sejoursAProposer,
   transformable,
 } from "./ouverture";
 import { boiteExterne } from "./scene";
@@ -208,5 +214,83 @@ describe("ce qui est proposé", () => {
       expect(contraste(c, PAPIER), teintes.join()).toBeGreaterThanOrEqual(CONTRASTE_MIN);
     }
     expect(couleurDOuverture(["#e8b04a", "#1d4e6b"])).toBe("#1d4e6b");
+  });
+});
+
+describe("la proposition par pays", () => {
+  const livre = (...pays: (string | null)[][]) => {
+    const reperes: Reperes = {};
+    const a = album(
+      210,
+      210,
+      ...pays.map((p) => {
+        const s = planche(p.length === 1 ? "full1" : p.length === 2 ? "duo" : "trio", p.length);
+        s.slots.forEach((x, i) => {
+          if (p[i]) reperes[x.src] = { pays: p[i]!, jour: "2019-06-07" };
+        });
+        return s;
+      }),
+    );
+    return { a, reperes };
+  };
+  const dits = (a: Album, r: Reperes) => sejoursAProposer(a, r).map((s) => [s.cle, s.at, s.fin]);
+
+  it("propose une page par pays, à la planche où il commence", () => {
+    const { a, reperes } = livre(["FR", "FR"], ["FR", "FR"], ["IT", null, "IT"], ["IT", "IT"], ["CH", "CH"], ["CH", "CH"]);
+    expect(dits(a, reperes)).toEqual([["FR", 0, 2], ["IT", 2, 4], ["CH", 4, 6]]);
+  });
+
+  it("ne dit rien sans position", () => {
+    const { a, reperes } = livre([null, null], [null, null, null]);
+    expect(dits(a, reperes)).toEqual([]);
+    expect(dits(a, {})).toEqual([]);
+  });
+
+  it("une frontière proche ou une escale ne fait pas un pays", () => {
+    const { a, reperes } = livre(["FR", "FR"], ["FR", "CH", "CH"], ["CH", "FR"], ["FR", "FR"]);
+    expect(dits(a, reperes)).toEqual([["FR", 0, 4]]);
+  });
+
+  it("un pays visité deux fois a deux ouvertures, refusées chacune", () => {
+    const { a, reperes } = livre(["FR", "FR"], ["FR", "FR"], ["IT", "IT"], ["IT", "IT"], ["FR", "FR"], ["FR", "FR"]);
+    expect(dits(a, reperes).map((x) => x[0])).toEqual(["FR", "IT", "FR-2"]);
+    expect(dits(refuserPays(a, "FR"), reperes).map((x) => x[0])).toEqual(["IT", "FR-2"]);
+  });
+
+  it("une planche à cheval reste au pays qui y a le plus de photos", () => {
+    const { a, reperes } = livre(["FR", "FR"], ["FR", "FR"], ["FR", "FR", "IT"], ["IT", "IT"], ["IT", "IT"]);
+    expect(dits(a, reperes)[1]).toEqual(["IT", 3, 5]);
+  });
+
+  it("un seul pays s'annonce en tête, après la page blanche", () => {
+    const { a, reperes } = livre([], [null, null], ["JP", "JP"], ["JP", "JP"]);
+    expect(dits(a, reperes)).toEqual([["JP", 1, 4]]);
+  });
+
+  it.each(MODELES)("l'ouverture « %s » posée, le pays n'est plus proposé et les autres restent", (modele) => {
+    const { a, reperes } = livre(["FR", "FR", "FR"], ["FR", "FR", "FR"], ["IT", "IT", "IT"], ["IT", "IT", "IT"]);
+    for (const cle of ["FR", "IT"]) {
+      const s = sejours(a, reperes).find((x) => x.cle === cle)!;
+      const pose = poserOuverture(a, demande(a, s.at, { modele }), mesure);
+      expect(pose.album).not.toBe(a);
+      expect(dits(pose.album, reperes).map((x) => x[0])).toEqual(cle === "FR" ? ["IT"] : ["FR"]);
+    }
+  });
+
+  it("dit les pays dans la langue de l'app", () => {
+    expect(nomDuPays("JP", "fr")).toBe("Japon");
+    expect(nomDuPays("DE", "en")).toBe("Germany");
+    expect(nomDuPays("HK", "fr")).toBe("Hong Kong");
+    expect(nomDuPays("?", "fr")).toBe("?");
+  });
+
+  it("la carte d'un pays ne garde que ses lieux", () => {
+    const reperes: Reperes = { a: { pays: "FR", lat: 45.9, lon: 6.1 }, b: { pays: "IT", lat: 45.5, lon: 9.2 } };
+    const lieux = [
+      { id: "annecy", lat: 45.9, lon: 6.13 },
+      { id: "milan", lat: 45.46, lon: 9.19 },
+    ];
+    expect(lieuxDuPays(lieux, reperes, "IT")).toEqual({ annecy: { masque: true } });
+    expect(lieuxDuPays([lieux[1]], reperes, "IT")).toBeUndefined();
   });
 });

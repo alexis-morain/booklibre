@@ -7,7 +7,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Album, spreadGeometry } from "./album";
-import { carteInfos, dessinerCartesDEssai, joursFiables, type Printer } from "./bridge";
+import { carteInfos, dessinerCartesDEssai, type Printer, reperesPhotos } from "./bridge";
+import type { ReglagesCarte } from "./carte";
 import { Dialogue } from "./Dialogue";
 import { famillesLegendes, measureMm } from "./font";
 import { cotesOfferts } from "./fondPage";
@@ -16,17 +17,22 @@ import {
   couleurDOuverture,
   type Demande,
   finDuChapitre,
+  lieuxDuPays,
   lireOuverture,
   type Mode,
   type Modele,
   MODELES,
   modeleParDefaut,
+  nomDuPays,
   nomSansDate,
   periode,
   photosOffertes,
   type Place,
   poserOuverture,
   refus,
+  type Reperes,
+  type Sejour,
+  sejoursAProposer,
   transformable,
 } from "./ouverture";
 import { PalettePastilles, teintesDeLaPhoto } from "./PaletteFond";
@@ -38,12 +44,16 @@ import { SceneCanvas } from "./SceneCanvas";
 const LARGEUR_VIGNETTE = 232;
 /** Deux de front dans une feuille d'iPhone. */
 const LARGEUR_IPHONE = 140;
+/** Un pays peut tenir tout le livre : le choix reste court. */
+const PHOTOS_MAX = 40;
 
 type Props = {
   album: Album;
   /** La planche que l'ouverture précède, ou devient. */
   at: number;
   profil: Printer | null;
+  /** Le pays que l'app a proposé d'annoncer : son nom, ses dates, sa carte. */
+  sejour?: Sejour | null;
   /** Un pas d'annulation. */
   onPoser: (d: Demande) => void;
 };
@@ -57,9 +67,10 @@ export function OuvertureView({ onClose, ...props }: Props & { onClose: () => vo
 }
 
 /** Le contenu de la fenêtre, que la feuille d'iPhone reprend tel quel. */
-export function FormulaireOuverture({ album, at, profil, onPoser, iphone }: Props & { iphone?: boolean }) {
+export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone }: Props & { iphone?: boolean }) {
   const source = album.spreads[at];
-  const places = useMemo(() => photosOffertes(album, at), [album, at]);
+  const fin = sejour?.fin ?? finDuChapitre(album, at);
+  const places = useMemo(() => photosOffertes(album, at, fin).slice(0, PHOTOS_MAX), [album, at, fin]);
   const geom = useMemo(() => spreadGeometry(album), [album]);
   // La planche est déjà une ouverture : la fenêtre la reprend telle qu'elle est.
   const [deja] = useState(() => (source ? lireOuverture(source, geom) : null));
@@ -67,7 +78,7 @@ export function FormulaireOuverture({ album, at, profil, onPoser, iphone }: Prop
   const [mode, setMode] = useState<Mode>(
     (deja || !places.length) && transformable(source, deja?.modele ?? "couleur", geom) ? "transformer" : "inserer",
   );
-  const [titre, setTitre] = useState(nomSansDate(source?.caption ?? ""));
+  const [titre, setTitre] = useState(sejour ? nomDuPays(sejour.pays, langue()) : nomSansDate(source?.caption ?? ""));
   const [datesEcrites, setDatesEcrites] = useState<string | null>(deja ? deja.dates : null);
   const [datesLues, setDatesLues] = useState("");
   const [recit, setRecit] = useState(deja?.recit ?? "");
@@ -78,27 +89,36 @@ export function FormulaireOuverture({ album, at, profil, onPoser, iphone }: Prop
   const [carte, setCarte] = useState<Demande["carte"]>(null);
   const [tour, setTour] = useState(0);
 
-  // Les dates du chapitre, du premier au dernier jour de ses photos.
+  // Les dates du chapitre ou du séjour, du premier au dernier jour de ses photos.
   useEffect(() => {
     let vivant = true;
-    void joursFiables(album).then((jours) => {
+    void reperesPhotos(album).then((reperes) => {
       if (!vivant) return;
-      const srcs = album.spreads.slice(at, finDuChapitre(album, at)).flatMap((s) => s.slots.map((x) => x.src));
-      setDatesLues(periode(srcs.flatMap((s) => jours[s] ?? []), langue()));
+      const srcs = sejour?.srcs ?? album.spreads.slice(at, fin).flatMap((s) => s.slots.map((x) => x.src));
+      setDatesLues(periode(srcs.flatMap((s) => reperes[s]?.jour ?? []), langue()));
     });
     return () => void (vivant = false);
-  }, [album, at]);
+  }, [album, at, fin, sejour]);
 
-  // La carte des photos : son rapport et la couleur de sa mer.
+  // La carte des photos : son rapport, la couleur de sa mer, et ses seuls lieux
+  // quand elle annonce un pays. Une carte déjà posée garde ses réglages.
   useEffect(() => {
     let vivant = true;
-    void carteInfos(album, { source: "photos", largeur_mm: 180, reglages: { palette: "nuit" } }).then((i) => {
+    const infos = (reglages: ReglagesCarte) => carteInfos(album, { source: "photos", largeur_mm: 180, reglages });
+    const posee = deja?.modele === "carte" ? source?.objets?.find((o) => o.type === "carte") : undefined;
+    void (async () => {
+      let reglages: ReglagesCarte = posee?.reglages ?? { palette: "nuit" };
+      let i = await infos(reglages);
+      if (sejour && !posee && i && !i.raison) {
+        const lieux = lieuxDuPays(i.lieux, await reperesPhotos(album), sejour.pays);
+        if (lieux) i = await infos((reglages = { ...reglages, lieux }));
+      }
       if (!vivant || !i || i.raison || !i.rapport) return;
-      const mer = i.nuanciers.find((n) => n.palette === "nuit")?.mer;
-      if (mer) setCarte({ rapport: i.rapport, mer });
-    });
+      const mer = i.nuanciers.find((n) => n.palette === (reglages.palette ?? "papier"))?.mer;
+      setCarte({ rapport: i.rapport, mer: mer ?? source?.fond_droite ?? "#ffffff", reglages });
+    })();
     return () => void (vivant = false);
-  }, [album]);
+  }, [album, deja, sejour, source]);
 
   // En transformant, la photo est celle de la planche.
   const photo: Place | null =
@@ -289,4 +309,40 @@ function PhotoOfferte({ place, choisie, onChoisir }: { place: Place; choisie: bo
       <img src={imageDe(place.src)?.src} alt="" />
     </label>
   );
+}
+
+/** La proposition : un pays commence, rien ne l'annonce encore. Une à la fois. */
+export function PropositionPays({
+  sejour,
+  onCreer,
+  onRefuser,
+}: {
+  sejour: Sejour;
+  onCreer: () => void;
+  onRefuser: () => void;
+}) {
+  const pays = nomDuPays(sejour.pays, langue());
+  return (
+    <div className="proposition-pays" role="group" aria-label={t("ouverture.pays.groupe")}>
+      <p>{t("ouverture.pays", { pays, n: sejour.at + 1 })}</p>
+      <button className="link" onClick={onCreer}>
+        {t("ouverture.pays.creer")}
+      </button>
+      <button className="link" onClick={onRefuser}>
+        {t("ouverture.pays.refuser")}
+      </button>
+    </div>
+  );
+}
+
+/** Les séjours à proposer, relus quand les photos du livre changent. */
+export function useSejoursAProposer(album: Album | null, actif: boolean): Sejour[] {
+  const [reperes, setReperes] = useState<Reperes>({});
+  useEffect(() => {
+    if (!album || !actif) return;
+    let vivant = true;
+    void reperesPhotos(album).then((r) => vivant && setReperes(r));
+    return () => void (vivant = false);
+  }, [album, actif]);
+  return useMemo(() => (album && actif ? sejoursAProposer(album, reperes) : []), [album, actif, reperes]);
 }

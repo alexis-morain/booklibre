@@ -11202,3 +11202,30 @@ html.iphone {
 .iphone-retouche-objet.vide {
   border: 1px dashed var(--ink-muted);
 }
+
+/* Un pays commence sans page pour l'annoncer : une ligne, jamais une fenêtre. */
+.proposition-pays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 18px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-13);
+}
+
+.proposition-pays p {
+  margin: 0;
+}
+
+.iphone-ecran .proposition-pays {
+  border: 0;
+  padding: 0 16px;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.iphone-ecran .proposition-pays button {
+  min-height: 44px;
+}
