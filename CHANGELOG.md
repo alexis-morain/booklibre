@@ -151,6 +151,10 @@ sur la page des releases.
 
 ### Fixed
 
+- Recomposing an album keeps its length. A book could grow each time it was recomposed: one of our
+  test albums went from 57 to 70 spreads with nothing changed, which costs more to print. It now stays
+  within a few spreads of the book you had, at the same pace and format or at new ones. Spreads you
+  edited or locked still pass through untouched. New albums are composed exactly as before.
 - Changing the format of an album now tells you, before you apply it, which spreads hold a text you
   placed that will no longer fit its box.
 - After an update, the MCP server draws its page images again instead of showing the ones the previous

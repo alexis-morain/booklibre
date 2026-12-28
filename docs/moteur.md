@@ -107,7 +107,9 @@ le sélecteur, le cycle clavier et la bascule la lisent.
 
 Titres de chapitre depuis le GPS (`core::places`, GeoNames CC-BY) ; seul
 `DateTimeOriginal` date un chapitre. **Deux rythmes** choisis au lancement, stockés dans
-`album.json`, relus à la recomposition (`layout::Densite`). **Une composition donne trois
+`album.json`, relus à la recomposition (`layout::Densite`). **Une recomposition garde la
+longueur du livre** : elle vise les planches de photos à refaire, sans les pages que la composition
+repose d'elle-même, et part des photos qu'elles portaient (`BuildOptions::photos_portees`). **Une composition donne trois
 propositions** (`build::variantes_offertes`), en `album.<id>.json`, effacées à la fermeture
 de l'album ou au ⌘S, jamais par l'écriture automatique. **Deux planches ordinaires peuvent encadrer le livre** (`album.colophon`,
 cochables depuis Envoi) : colophon en queue, coché d'office ; page de garde en tête,

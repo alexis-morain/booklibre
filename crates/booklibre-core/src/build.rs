@@ -14,6 +14,11 @@ pub struct BuildOptions {
     pub title: Option<String>,
     /// Target number of spreads for the finished album, pinned ones excluded.
     pub spreads: usize,
+    /// Les photos que ces `spreads` planches portaient dans l'album qu'on
+    /// recompose : le budget part de là, et le livre garde sa longueur
+    /// (`core::recomposition`). `None` à la création, où seul le rythme dit
+    /// combien de photos demander.
+    pub photos_portees: Option<usize>,
     /// Trim size of a single page, in millimetres. See `format`.
     pub trim: model::Size,
     /// Called with human-readable progress lines.
@@ -105,6 +110,7 @@ impl Default for BuildOptions {
         Self {
             title: None,
             spreads: 48,
+            photos_portees: None,
             trim: model::Size { w: 210.0, h: 210.0 },
             progress: Box::new(|_| {}),
             cancel: Box::new(|| false),
@@ -914,9 +920,19 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         let mut budget = if petit {
             total_kept
         } else {
-            cible * densite.photos_per_spread_x10() / 10
+            opts.photos_portees
+                .unwrap_or(cible * densite.photos_per_spread_x10() / 10)
         };
-        let attempts = if petit { 1 } else { 5 };
+        // Une recomposition vise la longueur d'un livre qui existe : elle la
+        // cherche au plus près. L'à-peu-près d'une création, repris comme
+        // cible à chaque passage, ferait dériver le livre.
+        let (attempts, tolerance, plancher) = match opts.photos_portees {
+            _ if petit => (1, 0, 0),
+            Some(_) => (20, 0, cible),
+            // Never starved below two photos per requested spread: fewer
+            // photos never means fewer spreads once chapters run on minimums.
+            None => (5, 6, cible * 2),
+        };
         let mut photos_kept = 0;
         // Keep the attempt closest to the target: on fragmented sets the
         // spread count can refuse to follow the budget, and the last attempt
@@ -1068,18 +1084,21 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
             }
 
             let got = spreads.len();
-            let off = got.abs_diff(cible) * 100 / cible.max(1);
+            let ecart_planches = got.abs_diff(cible);
+            let off = if opts.photos_portees.is_some() {
+                ecart_planches
+            } else {
+                ecart_planches * 100 / cible.max(1)
+            };
             if best.as_ref().is_none_or(|(b, ..)| off < *b) {
                 best = Some((off, spreads, kept, ecart));
             }
-            if off <= 6 || attempt == attempts - 1 || got == 0 {
+            if off <= tolerance || attempt == attempts - 1 || got == 0 {
                 break;
             }
-            // Aim the next budget at the target, damped so it cannot oscillate,
-            // and never starved below two photos per requested spread: fewer
-            // photos never means fewer spreads once chapters run on minimums.
+            // Aim the next budget at the target, damped so it cannot oscillate.
             let aimed = budget * cible / got;
-            budget = ((budget + aimed) / 2).max(cible * 2);
+            budget = ((budget + aimed) / 2).max(plancher);
         }
         let mut ecart = (0, Vec::new());
         if let Some((_, spreads, kept, e)) = best {
