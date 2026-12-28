@@ -456,6 +456,24 @@ async fn dates_fiables(
     .map_err(|e| e.to_string())
 }
 
+/// Le jour fiable de chaque photo posée, par source (`AAAA-MM-JJ`) : les dates
+/// qu'une page d'ouverture propose. L'album de l'écran, hors du fil principal.
+#[tauri::command]
+async fn jours_fiables(
+    album: Album,
+    state: State<'_, AppState>,
+) -> Result<BTreeMap<String, String>, String> {
+    let album = album_recu(&dossier_ouvert(&state)?, album);
+    tauri::async_runtime::spawn_blocking(move || {
+        booklibre_core::legende::jours_fiables(&album)
+            .into_iter()
+            .map(|(src, jour)| (src, jour.to_string()))
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// The root the open album names its photos under on this machine: the one
 /// the opening resolved and wrote to `lieu.json` (schema 7, `root` is no
 /// longer written in `album.json`).
@@ -3604,6 +3622,7 @@ pub fn run() {
             cancel_export,
             caption_suggestion,
             dates_fiables,
+            jours_fiables,
             mentions_photos,
             photo_fiche,
             reveler_photo,

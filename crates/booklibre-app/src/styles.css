@@ -10444,3 +10444,209 @@ html.iphone {
   width: 22px;
   height: 22px;
 }
+
+/* La fenêtre « Page d'ouverture » : quatre vignettes, puis les mots. */
+.ouverture-panel {
+  width: min(560px, 94vw);
+}
+
+.ouverture fieldset {
+  border: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.ouverture legend,
+.ouverture-champs span,
+.ouverture-recit span {
+  display: block;
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: var(--fs-12);
+  color: var(--ink-muted);
+}
+
+.ouverture-modeles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.ouverture-modeles legend {
+  grid-column: 1 / -1;
+}
+
+.ouverture-modele {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 6px 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+}
+
+.ouverture-modele.actif {
+  border-color: var(--link);
+}
+
+.ouverture-modele.eteint {
+  cursor: default;
+}
+
+.ouverture-modele:has(input:focus-visible),
+.ouverture-photos label:has(input:focus-visible) {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.ouverture-modele input,
+.ouverture-ou input {
+  margin: 0;
+  accent-color: var(--action);
+}
+
+.ouverture-nom {
+  font-size: var(--fs-13);
+  color: var(--ink);
+}
+
+.ouverture-vignette,
+.ouverture-refus {
+  grid-column: 1 / -1;
+}
+
+.ouverture-vignette {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  box-shadow: var(--shadow-sheet);
+}
+
+.ouverture-refus {
+  font-size: var(--fs-12);
+  color: var(--ink-muted);
+}
+
+.ouverture-champs {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.ouverture-champs input,
+.ouverture-recit textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--field-border);
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-13);
+}
+
+.ouverture-recit {
+  display: block;
+  margin: 0 0 16px;
+}
+
+.ouverture-photos > div {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 3px;
+}
+
+.ouverture-photos label {
+  position: relative;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-ctl);
+  overflow: hidden;
+  background: var(--case-fill);
+  cursor: pointer;
+}
+
+.ouverture-photos label.actif {
+  box-shadow: 0 0 0 2px var(--link);
+}
+
+.ouverture-photos input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+}
+
+.ouverture-photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ouverture-ou label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 6px;
+  font-size: var(--fs-13);
+}
+
+/* Toujours à portée, même quand la fenêtre défile. */
+.ouverture-fin {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  background: var(--ground);
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ouverture-fin .signaler-note {
+  margin: 0;
+}
+
+.ouverture-fin .cta {
+  flex: none;
+}
+
+/* La même, dans une feuille d'iPhone : deux vignettes de front, des champs assez
+   grands pour que le système ne zoome pas. */
+.raccourcis-panel.iphone-feuille:has(.ouverture) {
+  max-height: 88%;
+}
+
+.iphone-feuille .ouverture-modeles {
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+}
+
+.iphone-feuille .ouverture-champs input,
+.iphone-feuille .ouverture-recit textarea {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.iphone-feuille .ouverture-ou label {
+  min-height: 44px;
+}
+
+.iphone-feuille .ouverture-fin {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.iphone-feuille .ouverture-fin .cta {
+  min-height: 44px;
+}

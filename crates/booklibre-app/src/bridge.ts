@@ -4,7 +4,7 @@
 // the book view gets checked without rebuilding the Rust side.
 
 import { invoke } from "@tauri-apps/api/core";
-import { CarteDessinee, InfosCarte, ReglagesCarte, SourceCarte, setCartes, Ville } from "./carte";
+import { ajouterCartes, CarteDessinee, InfosCarte, ReglagesCarte, SourceCarte, setCartes, Ville } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
 import { Sticker, setStickers, setStickersConnus } from "./sticker";
 import { setThemes, themeDe, type Faces, type Theme } from "./theme";
@@ -620,6 +620,33 @@ export async function rechargerCartes(album: Album): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Dessiner les cartes d'un album d'essai, sans toucher à celles de l'album
+ *  ouvert : la vignette d'une page d'ouverture. */
+export async function dessinerCartesDEssai(album: Album): Promise<void> {
+  try {
+    if (inTauri) {
+      ajouterCartes(await invoke<CarteDessinee[]>("cartes", { album }));
+      return;
+    }
+    const res = await fetch("/__dev/cartes", { method: "POST", body: JSON.stringify(album) });
+    if (res.ok) ajouterCartes((await res.json()) as CarteDessinee[]);
+  } catch {
+    // Sans dessin, la vignette garde sa case vide.
+  }
+}
+
+/** Le jour fiable de chaque photo posée, par src (`AAAA-MM-JJ`). Une photo
+ *  absente n'en a pas ; aucune quand le moteur ne répond pas (la démo). */
+export async function joursFiables(album: Album): Promise<Record<string, string>> {
+  try {
+    if (inTauri) return await invoke<Record<string, string>>("jours_fiables", { album });
+    const res = await fetch("/__dev/jours");
+    return res.ok ? ((await res.json()) as Record<string, string>) : {};
+  } catch {
+    return {};
   }
 }
 

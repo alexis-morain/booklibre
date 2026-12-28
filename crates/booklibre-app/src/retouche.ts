@@ -20,6 +20,7 @@ const SUR_LA_PLANCHE = [
   "plus",
   "legende",
   "chapitre",
+  "ouverture",
   "page",
   "objets",
   "ajouter",
@@ -149,6 +150,7 @@ export type Pas =
   | "legende"
   | "styleLegendes"
   | "chapitre"
+  | "ouverture"
   | "page"
   | "titre"
   | "sousTitre"

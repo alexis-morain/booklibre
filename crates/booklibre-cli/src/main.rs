@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 #[command(after_help = FORMAT_HELP.as_str())]
 struct Cli {
     /// Folder of photos to build the album from
-    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "carte_infos", "chercher_lieux", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
+    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "carte_infos", "chercher_lieux", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "jours", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
     photos: Option<PathBuf>,
 
     /// Output directory (album.json, album.pdf, thumbnail cache)
@@ -384,6 +384,11 @@ struct Cli {
     /// disk: the harness saves before it asks.
     #[arg(long, hide = true)]
     dates: bool,
+
+    /// Print the trusted day of every placed photo of the album in --out, as
+    /// a JSON object `{src: "2013-10-28"}`: the dates a chapter opener offers.
+    #[arg(long, hide = true)]
+    jours: bool,
 
     /// Run the generated-template bench over composed album directories
     /// (grouped into reference sets by their source folder) and print the
@@ -840,6 +845,17 @@ fn main() -> Result<()> {
         let album: Album = booklibre_core::portable::lire(&cli.out)?;
         let dates = booklibre_core::legende::dates_fiables(&album, langue);
         println!("{}", serde_json::to_string(&dates)?);
+        return Ok(());
+    }
+
+    if cli.jours {
+        let album: Album = booklibre_core::portable::lire(&cli.out)?;
+        let jours: std::collections::BTreeMap<String, String> =
+            booklibre_core::legende::jours_fiables(&album)
+                .into_iter()
+                .map(|(src, jour)| (src, jour.to_string()))
+                .collect();
+        println!("{}", serde_json::to_string(&jours)?);
         return Ok(());
     }
 

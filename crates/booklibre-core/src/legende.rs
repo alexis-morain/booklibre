@@ -110,6 +110,27 @@ pub fn dates_fiables(album: &Album, langue: Langue) -> BTreeMap<String, String> 
     dates
 }
 
+/// Le jour fiable de chaque photo posée, par source : de quoi écrire les dates
+/// d'une page d'ouverture, du premier au dernier jour d'un chapitre. Les mêmes
+/// photos que [`dates_fiables`], en jours plutôt qu'en mots.
+pub fn jours_fiables(album: &Album) -> BTreeMap<String, NaiveDate> {
+    let racine = Racine::new(Path::new(&album.root));
+    let mut jours = BTreeMap::new();
+    for slot in album.spreads.iter().flat_map(|s| &s.slots) {
+        if jours.contains_key(&slot.src) {
+            continue;
+        }
+        let Some(path) = racine.chemin(&slot.src).ok().filter(|p| p.is_file()) else {
+            continue;
+        };
+        let m = meta::read(&path);
+        if m.taken_reliable {
+            jours.insert(slot.src.clone(), m.taken.date());
+        }
+    }
+    jours
+}
+
 /// Ce que le réglage « sous les photos » écrit sous une photo, ou None
 /// (1.2-b). Rien n'est inventé : une date seulement si elle est fiable, un
 /// lieu seulement si le gazetteer en nomme un à moins de
@@ -532,6 +553,9 @@ mod tests {
             objets: Vec::new(),
         });
 
+        let jours = jours_fiables(&album);
+        assert_eq!(jours.len(), 1, "{jours:?}");
+        assert_eq!(jours["a.jpg"].to_string(), "2020-05-10");
         let dates = dates_fiables(&album, Langue::Fr);
         assert_eq!(dates.len(), 1, "{dates:?}");
         assert_eq!(dates.get("a.jpg").map(String::as_str), Some("10 mai 2020"));

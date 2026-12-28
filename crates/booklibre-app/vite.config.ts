@@ -543,6 +543,17 @@ function albumDevServer(dir: string): Plugin {
           res.end(String(e));
         }
       });
+      // Le jour fiable de chaque photo posée, pour les dates d'une page
+      // d'ouverture.
+      server.middlewares.use("/__dev/jours", (_req, res) => {
+        try {
+          res.setHeader("Content-Type", "application/json");
+          res.end(execFileSync(engineBinary, ["--jours", "-o", dir], { encoding: "utf8" }));
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(String(e));
+        }
+      });
       // The templates a spread can switch to, count and orientation both
       // fitting: the engine's one rule. The srcs travel as a JSON array so
       // an unsaved edit filters right.

@@ -238,6 +238,8 @@ Guard rails worth knowing:
   position: crossing the fold or the margin comes back as warnings.
 - `set_crop` and `set_adjustments` refuse out-of-range values (focal 0 to 1, zoom 1 to 4,
   exposure and contrast -1 to 1) instead of clamping them silently.
+- `set_adjustments` with `veil` darkens the bottom of the photo in one slot, for light text set over
+  it. It belongs to the slot, not to the photo: name it by `spread` and `slot`.
 - `set_page_text` only edits text pages (`insert_spread` with `kind: "text"`).
 
 ## Batches: `apply_edits`

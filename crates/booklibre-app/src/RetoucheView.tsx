@@ -76,6 +76,8 @@ import { IcoAnnuler, IcoRetablir } from "./icons";
 import { corpsDuTexte, Ecran } from "./IphoneView";
 import { aideRetoucheVue, noterAideRetoucheVue } from "./TutoIphone";
 import { badgesDe, phraseDAlerte, useReleve } from "./photos";
+import { plancheAOuvrir, poserOuverture } from "./ouverture";
+import { FormulaireOuverture } from "./OuvertureView";
 import { LigneAction } from "./LigneAction";
 import { nomDObjet, ObjetsPlanche } from "./ObjetsPlanche";
 import { MiniSpread } from "./PlanchesView";
@@ -803,6 +805,27 @@ export function RetoucheView({
             seul={objetVu}
             onChoisir={prendreObjet}
             onRetirer={retirerObjet}
+          />
+          {zone(true)}
+          {leBandeau}
+        </Feuille>
+      )}
+
+      {outil === "ouverture" && (
+        <Feuille titre={t("ouverture.titre")} onFermer={() => aller({ outil: null })}>
+          <FormulaireOuverture
+            iphone
+            album={album}
+            at={plancheAOuvrir(album, planche)}
+            profil={profil}
+            onPoser={(d) =>
+              faire("ouverture", (a) => poserOuverture(a, d).album, {
+                planche: poserOuverture(album, d).at,
+                cell: null,
+                objet: undefined,
+                outil: null,
+              })
+            }
           />
           {zone(true)}
           {leBandeau}
@@ -1753,6 +1776,15 @@ function Lignes({
           ) : (
             t("retouche.ligne.aucun")
           )}
+        </LigneAction>
+      )}
+      {cell === null && (
+        <LigneAction
+          nom={t("ouverture.titre")}
+          verbe={t("ouverture.ligne")}
+          onAction={() => onOutil("ouverture")}
+        >
+          {t("ouverture.ligne.note")}
         </LigneAction>
       )}
       {(spread.objets?.length ?? 0) > 0 && (
