@@ -16,6 +16,11 @@ sur la page des releases.
 
 ### Added
 
+- Opening pages: announce a chapter or a country in one step, from Insert › Opening page, the spread
+  overview or a spread's menu, and from Edit on iPhone. Four designs (colour, photo, map, title on photo),
+  each previewed with the chapter's own photos, with its title and dates filled in. Everything on the page
+  stays editable. The map design needs photos taken in at least two places.
+- Darken the bottom of a photo under light text (`veil` in the MCP server's `set_adjustments`).
 - Choose the size and the font of the cover title and subtitle, on the computer and on iPhone: title from
   10 to 120 pt, subtitle from 6 to 60 pt, in any font Booklibre can embed. The spine follows the title's
   font. A line too wide for the cover is made smaller, never cut, and the size that will print is shown;

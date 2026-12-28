@@ -10459,6 +10459,7 @@ html.iphone {
 
 .ouverture legend,
 .ouverture-champs span,
+.ouverture-couleur > span,
 .ouverture-recit span {
   display: block;
   margin: 0 0 6px;
@@ -10552,6 +10553,10 @@ html.iphone {
 
 .ouverture-recit {
   display: block;
+  margin: 0 0 16px;
+}
+
+.ouverture-couleur {
   margin: 0 0 16px;
 }
 

@@ -76,7 +76,7 @@ import { IcoAnnuler, IcoRetablir } from "./icons";
 import { corpsDuTexte, Ecran } from "./IphoneView";
 import { aideRetoucheVue, noterAideRetoucheVue } from "./TutoIphone";
 import { badgesDe, phraseDAlerte, useReleve } from "./photos";
-import { plancheAOuvrir, poserOuverture } from "./ouverture";
+import { modeleDe, plancheAOuvrir, poserOuverture } from "./ouverture";
 import { FormulaireOuverture } from "./OuvertureView";
 import { LigneAction } from "./LigneAction";
 import { nomDObjet, ObjetsPlanche } from "./ObjetsPlanche";
@@ -1781,7 +1781,7 @@ function Lignes({
       {cell === null && (
         <LigneAction
           nom={t("ouverture.titre")}
-          verbe={t("ouverture.ligne")}
+          verbe={t(modeleDe(spread) ? "retouche.modifier" : "ouverture.ligne")}
           onAction={() => onOutil("ouverture")}
         >
           {t("ouverture.ligne.note")}

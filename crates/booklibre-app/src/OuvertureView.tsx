@@ -227,12 +227,15 @@ export function FormulaireOuverture({ album, at, profil, onPoser, iphone }: Prop
         )}
 
         {modele === "couleur" && (
+          <div className="ouverture-couleur">
+            <span aria-hidden="true">{t("ouverture.couleur")}</span>
           <PalettePastilles
             src={src ?? null}
             pose={demande!.couleur === "#ffffff" ? null : demande!.couleur}
             onFond={(f) => setCouleurChoisie(f ?? "#ffffff")}
             titre={t("ouverture.couleur")}
           />
+          </div>
         )}
 
         {peutTransformer && (places.length > 0 || modele === "carte") && (
