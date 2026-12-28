@@ -12,7 +12,7 @@
 //! éviter (`photos`) et la géométrie de la planche (`g`), tous en repère moteur
 //! (origine en bas à gauche), que [`gardes_de_pose`] calcule d'un album.
 
-use super::{avec_planche, fini, planche, touche, ErreurEdition};
+use super::{avec_planche, est_blanc_js, fini, planche, touche, ErreurEdition};
 use crate::model::{Album, Contenu, Objet, Spread};
 use crate::pdf::{self, Point, Rect, SpreadGeometry};
 use crate::scene::{self, Cote};
@@ -179,6 +179,7 @@ pub fn add_objet(
                 taille_pt: OBJET_TAILLE_PT,
                 interligne_mm: None,
                 alignement: Default::default(),
+                chapitre: false,
             },
             r,
         ),
@@ -453,8 +454,17 @@ fn hors_des_photos(depart: Rect, angle: f64, page: &Rect, photos: &[Rect]) -> Re
     candidats.into_iter().find(libre).unwrap_or(depart)
 }
 
+/// Une copie n'est jamais le titre du chapitre : une planche n'en a qu'un.
+fn sans_titre(mut o: Objet) -> Objet {
+    if let Contenu::Texte { chapitre, .. } = &mut o.contenu {
+        *chapitre = false;
+    }
+    o
+}
+
 /// Un décalage de copie : vers le bas à droite à l'écran, comme la cascade.
 fn decaler(o: &Objet) -> Objet {
+    let o = &sans_titre(o.clone());
     Objet {
         x: o.x + COPIE_DECALAGE_MM,
         y: o.y - COPIE_DECALAGE_MM,
@@ -494,7 +504,7 @@ pub fn paste_objet(
     let decale = if de == Some(at) {
         decaler(colle)
     } else {
-        colle.clone()
+        sans_titre(colle.clone())
     };
     let libre = hors_des_photos(rect_de(&decale), decale.angle, boite_page, cases);
     let cote = scene::cote_de(&rect_de(colle), g);
@@ -563,18 +573,47 @@ pub fn nudge_objet(
 /// une boîte, et c'est celle-là qu'on écrit. **Rien n'y est contrôlé**, comme en
 /// TypeScript, sauf qu'un nombre qui n'en est pas un est refusé : ni taille
 /// minimale, ni pli, ni marge.
+///
+/// Un bloc titre emporte le nom du chapitre, et une planche n'en a qu'un : un
+/// autre bloc qui tenait le rôle le perd. Un bloc encore vide qui prend le rôle
+/// prend le nom que la planche porte déjà. Un bloc qui le rend laisse le nom,
+/// et la petite légende s'imprime de nouveau.
 pub fn set_objet(
     album: &Album,
     at: usize,
     index: usize,
-    objet: Objet,
+    mut objet: Objet,
 ) -> Result<Album, ErreurEdition> {
     let s = planche(album, at)?;
     objet_de(s, index, at)?;
     objet_fini(&objet)?;
     let mut s = s.clone();
+    let titre = s.bloc_titre();
+    if let Contenu::Texte {
+        chapitre: true,
+        texte,
+        ..
+    } = &mut objet.contenu
+    {
+        let nom = nom_de_chapitre(texte);
+        match &s.caption {
+            Some(c) if nom.is_none() && titre != Some(index) => *texte = c.clone(),
+            _ => s.caption = nom,
+        }
+        s.objets = s.objets.into_iter().map(sans_titre).collect();
+    }
     s.objets[index] = objet;
     Ok(avec_planche(album, at, Some(touche(s))))
+}
+
+/// `nomDeChapitre` : le texte d'un bloc titre lu comme un nom de chapitre, sur
+/// une ligne. Vide, il n'y a pas de chapitre.
+fn nom_de_chapitre(texte: &str) -> Option<String> {
+    let mots: Vec<&str> = texte
+        .split(est_blanc_js)
+        .filter(|m| !m.is_empty())
+        .collect();
+    (!mots.is_empty()).then(|| mots.join(" "))
 }
 
 /// `setObjetTexte` : le texte d'un bloc. Vide est une valeur : un bloc sans texte

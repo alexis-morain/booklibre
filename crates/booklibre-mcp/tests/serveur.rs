@@ -1404,6 +1404,22 @@ fn les_objets_libres_et_le_repere_haut_gauche() {
         (o["size_pt"].as_f64().unwrap(), o["align"].as_str().unwrap()),
         (14.0, "center")
     );
+    // Le même bloc devient le titre du chapitre, et les deux noms se suivent.
+    assert_eq!(o["chapter_title"], false);
+    let titre = |oui: bool| json!({"spread": p, "object": 1, "chapter_title": oui});
+    c.json("update_object", avec(&album, titre(true)));
+    let lu_titre = c.json("read_spread", avec(&album, json!({"spread": p})));
+    assert_eq!(lu_titre["chapter_title"], "Bonjour la Corse");
+    c.json(
+        "set_chapter_title",
+        avec(&album, json!({"spread": p, "text": "Corse"})),
+    );
+    let o = objet_lu(&mut c, &album, p, 1);
+    assert_eq!(
+        (&o["text"], &o["chapter_title"]),
+        (&json!("Corse"), &json!(true))
+    );
+    c.json("update_object", avec(&album, titre(false)));
     let disque = &lire_album(&album).spreads[p - 1].objets[0];
     assert!(
         (disque.y - (sheet_h - 30.0 - 25.0)).abs() < 0.01,

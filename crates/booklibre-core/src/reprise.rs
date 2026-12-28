@@ -666,6 +666,7 @@ mod tests {
                 taille_pt: 10.0,
                 interligne_mm: None,
                 alignement: Alignement::Gauche,
+                chapitre: false,
             },
         };
 

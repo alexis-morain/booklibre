@@ -2071,7 +2071,7 @@ impl PdfWriter {
         // La légende de chapitre s'imprime dans la face des titres (T-s1) : sa
         // face se résout ici, comme celle d'un bloc, pour que la scène la mesure
         // là où `dessiner` la posera. Le même ordre de résolution qu'au dessin.
-        let titres = if spread.caption.as_deref().is_some_and(|c| !c.is_empty()) {
+        let titres = if spread.chapitre_en_legende().is_some_and(|c| !c.is_empty()) {
             self.police_planche.clone()
         } else {
             None
@@ -4292,6 +4292,7 @@ mod tests {
                 taille_pt: 12.0,
                 interligne_mm: Some(6.0),
                 alignement: crate::model::Alignement::Gauche,
+                chapitre: false,
             },
         }
     }
@@ -4969,6 +4970,7 @@ mod tests {
                 taille_pt: 14.0,
                 interligne_mm: None,
                 alignement: crate::model::Alignement::Centre,
+                chapitre: false,
             },
             ..bloc_libre(angle)
         };

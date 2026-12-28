@@ -779,7 +779,8 @@ pub(crate) fn compteurs_avec_titres<'f>(
         .iter()
         .enumerate()
         .filter(|(si, s)| {
-            s.caption.is_some() && pdf::caption_height(&s.template, &rects_of[*si], g) < 0.0
+            s.chapitre_en_legende().is_some()
+                && pdf::caption_height(&s.template, &rects_of[*si], g) < 0.0
         })
         .map(|(si, _)| Finding {
             planche: si + 1,
@@ -950,6 +951,7 @@ pub(crate) fn compteurs_avec_titres<'f>(
                 taille_pt: 0.0,
                 interligne_mm: None,
                 alignement: crate::model::Alignement::Gauche,
+                chapitre: false,
             },
             couleur: None,
             police: Some(police),
@@ -1309,6 +1311,7 @@ mod tests {
                     taille_pt: 10.0,
                     interligne_mm: Some(5.0),
                     alignement: Alignement::Gauche,
+                    chapitre: false,
                 },
             }],
         }];
@@ -1430,6 +1433,7 @@ mod tests {
                 taille_pt: 10.0,
                 interligne_mm: None,
                 alignement: Alignement::Gauche,
+                chapitre: false,
             },
             couleur: None,
             police: Some(Police {
@@ -1583,6 +1587,7 @@ mod tests {
                 taille_pt: 10.0,
                 interligne_mm: Some(5.0),
                 alignement: Alignement::Gauche,
+                chapitre: false,
             },
         };
         let planche = |objets: Vec<Objet>| crate::model::Spread {
@@ -1683,6 +1688,7 @@ mod tests {
                     taille_pt: 10.0,
                     interligne_mm: Some(5.0),
                     alignement: Alignement::Gauche,
+                    chapitre: false,
                 },
             }],
         }];
@@ -1775,6 +1781,7 @@ mod tests {
                     taille_pt: 10.0,
                     interligne_mm: Some(5.0),
                     alignement: Alignement::Gauche,
+                    chapitre: false,
                 },
             }],
         }];
@@ -1861,6 +1868,7 @@ mod tests {
             taille_pt: 10.0,
             interligne_mm: Some(5.0),
             alignement: Alignement::Gauche,
+            chapitre: false,
         };
 
         a.spreads = vec![

@@ -402,6 +402,22 @@ impl Spread {
         }
     }
 
+    /// Le rang du bloc qui porte le titre du chapitre, s'il y en a un.
+    pub fn bloc_titre(&self) -> Option<usize> {
+        self.objets
+            .iter()
+            .position(|o| matches!(o.contenu, Contenu::Texte { chapitre: true, .. }))
+    }
+
+    /// Le nom du chapitre tel que la petite légende l'imprime : rien quand un
+    /// bloc le porte déjà en grand. **Qui dessine ou mesure la légende passe
+    /// par ici**, qui cherche le nom du chapitre lit `caption`.
+    pub fn chapitre_en_legende(&self) -> Option<&str> {
+        self.caption
+            .as_deref()
+            .filter(|_| self.bloc_titre().is_none())
+    }
+
     /// Survives a recomposition untouched.
     pub fn pinned(&self) -> bool {
         self.edited || self.locked
@@ -479,6 +495,12 @@ pub enum Contenu {
         interligne_mm: Option<f64>,
         #[serde(default, skip_serializing_if = "Alignement::est_defaut")]
         alignement: Alignement,
+        /// Ce bloc est le titre du chapitre que sa planche ouvre, en grand
+        /// (O1). [`Spread::caption`] reste le nom du chapitre, et les gestes
+        /// d'édition tiennent les deux ensemble ; la petite légende ne
+        /// s'imprime plus ([`Spread::chapitre_en_legende`]). Absent = non.
+        #[serde(default, skip_serializing_if = "is_false")]
+        chapitre: bool,
     },
     /// A typographic ornament: a fleuron closing a chapter, a rule parting
     /// two blocks. **The content carries the identity, never the drawing**:

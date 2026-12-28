@@ -2698,6 +2698,7 @@ mod tests {
                 taille_pt: 10.0,
                 interligne_mm: Some(5.0),
                 alignement: Alignement::Gauche,
+                chapitre: false,
             },
         };
         let mut a = album_de(4, 3.0);
@@ -2775,6 +2776,7 @@ mod tests {
                 taille_pt: 10.0,
                 interligne_mm: Some(5.0),
                 alignement: Alignement::Gauche,
+                chapitre: false,
             },
         };
         a.spreads[1].fond_gauche = Some("#000000".into());
@@ -2811,6 +2813,7 @@ mod tests {
                     taille_pt: 10.0,
                     interligne_mm: Some(5.0),
                     alignement: Alignement::Gauche,
+                    chapitre: false,
                 },
             }];
             check(&a, profil, &dims, &FichiersPoses::default())
@@ -2853,6 +2856,7 @@ mod tests {
                 taille_pt: 10.0,
                 interligne_mm: Some(5.0),
                 alignement: Alignement::Gauche,
+                chapitre: false,
             },
         };
 

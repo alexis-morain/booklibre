@@ -6,7 +6,7 @@
 // l'ordinateur. Chaque glissement a son bouton dans les réglages.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Objet, SpreadGeometry } from "./album";
+import { avecTitre, type Objet, type SpreadGeometry } from "./album";
 import { ChoixPolice } from "./ChoixPolice";
 import { ENCRE_LIVRE, ENCRE_ORNEMENT, PASTILLES } from "./couleur";
 import { faceObjetManque } from "./font";
@@ -388,6 +388,16 @@ export function ReglagesObjet({
                 <AlignGlyph cote={c} />
               </button>
             ))}
+          </Rangee>
+          <Rangee nom={t("objet.chapitre")}>
+            <button
+              className="large"
+              aria-label={t("objet.chapitre")}
+              aria-pressed={!!o.chapitre}
+              onClick={() => onChanger("reglerObjet", avecTitre(o, !o.chapitre))}
+            >
+              {t(o.chapitre ? "objet.chapitre.oui" : "objet.chapitre.non")}
+            </button>
           </Rangee>
           <Rangee nom={t("ajout.police")}>
             <button className="large" onClick={onPolice}>

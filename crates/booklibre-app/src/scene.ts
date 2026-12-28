@@ -23,6 +23,7 @@
 
 import type { ReglagesCarte, SourceCarte } from "./carte";
 import {
+  blocTitre,
   Alignement,
   captionAnchor,
   captionPose,
@@ -801,7 +802,7 @@ export function sceneOf(
     }
   }
 
-  if (spread.caption !== undefined && spread.caption !== null) {
+  if (spread.caption !== undefined && spread.caption !== null && blocTitre(spread) < 0) {
     const caption = spread.caption;
     const mesure: Measure = famillePlanche ? (t, s) => measure(t, s, famillePlanche) : measure;
     const { at, sizeMm, rect } = laPlusGrande(g, obstacles, (g) => {

@@ -504,6 +504,15 @@ describe("free objects on the scene", () => {
     );
   });
 
+  it("prints the chapter's name once when a block carries it", () => {
+    const p = planche("duo", 2);
+    p.caption = "Corse, 2013";
+    p.objets = [bloc({ chapitre: true } as Partial<Objet>)];
+    const roles = sceneOf(p, g, mesure).objects.map((o) => o.role.role);
+    expect(roles).not.toContain("chapter_caption");
+    expect(roles).toContain("free_text");
+  });
+
   it("carry the box the reader drew, flipped into the screen's frame", () => {
     const p = planche("duo", 2);
     p.objets = [bloc({ x: 20, y: 20, w: 60, h: 20 })];

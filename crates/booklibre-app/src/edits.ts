@@ -16,6 +16,7 @@ import {
   Spread,
   SpreadGeometry,
   TailleLegendes,
+  blocTitre,
   boiteDePage,
   carnetsFor,
   spreadGeometry,
@@ -529,10 +530,15 @@ export function setSpreadCaption(album: Album, at: number, caption: string): Alb
   if (!spread) return album;
   const trimmed = caption.trim();
   if ((spread.caption ?? "") === trimmed) return album;
+  // Le bloc qui porte le titre en grand dit toujours le même nom.
+  const titre = blocTitre(spread);
+  const objets = spread.objets?.map((o, i) =>
+    i === titre && o.type === "texte" ? { ...o, texte: trimmed } : o,
+  );
   return withSpread(
     album,
     at,
-    touched({ ...spread, caption: trimmed || undefined }),
+    touched({ ...spread, caption: trimmed || undefined, ...(titre >= 0 ? { objets } : {}) }),
   );
 }
 
@@ -828,7 +834,7 @@ export function pasteObjet(
   if (!album.spreads[at]) return album;
   const { de, ...reste } = colle;
   const objet = reste as Objet;
-  const decale = de === at ? decaler(objet) : objet;
+  const decale = de === at ? decaler(objet) : sansTitre(objet);
   const libre = horsDesPhotos(decale, decale.angle ?? 0, boitePage, cases);
   return empiler(album, at, { ...decale, x: libre.x, y: libre.y }, coteDe(objet, g), g);
 }
@@ -849,7 +855,7 @@ export function duplicateObjet(
 
 function decaler(objet: Objet): Objet {
   return {
-    ...objet,
+    ...sansTitre(objet),
     x: objet.x + COPIE_DECALAGE_MM,
     y: objet.y - COPIE_DECALAGE_MM,
   };
@@ -1087,9 +1093,31 @@ export function setObjet(
   const spread = album.spreads[at];
   const objets = spread?.objets;
   if (!spread || !objets || !objets[index]) return album;
-  const suite = objets.slice();
-  suite[index] = objet;
-  return withSpread(album, at, touched({ ...spread, objets: suite }));
+  if (objet.type !== "texte" || !objet.chapitre) {
+    const suite = objets.slice();
+    suite[index] = objet;
+    return withSpread(album, at, touched({ ...spread, objets: suite }));
+  }
+  // Un bloc titre emporte le nom du chapitre, et une planche n'en a qu'un. Un
+  // bloc encore vide qui prend le rôle prend le nom que la planche porte déjà.
+  const nom = nomDeChapitre(objet.texte);
+  const repris = !nom && blocTitre(spread) !== index ? spread.caption : undefined;
+  const suite = objets.map(sansTitre);
+  suite[index] = repris ? { ...objet, texte: repris } : objet;
+  return withSpread(album, at, touched({ ...spread, caption: nom ?? repris, objets: suite }));
+}
+
+/** Le texte d'un bloc titre lu comme un nom de chapitre, sur une ligne. Vide,
+ *  il n'y a pas de chapitre. */
+function nomDeChapitre(texte: string): string | undefined {
+  return texte.split(/\s+/).filter(Boolean).join(" ") || undefined;
+}
+
+/** Une copie n'est jamais le titre du chapitre : une planche n'en a qu'un. */
+function sansTitre(objet: Objet): Objet {
+  if (objet.type !== "texte" || !objet.chapitre) return objet;
+  const { chapitre: _, ...sans } = objet;
+  return sans;
 }
 
 /** Le texte d'un bloc. Vide est une valeur : un bloc sans texte reste un objet

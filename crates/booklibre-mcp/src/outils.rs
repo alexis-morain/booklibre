@@ -330,10 +330,12 @@ pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {
                     texte,
                     taille_pt,
                     alignement,
+                    chapitre,
                     ..
                 } => {
                     v["text"] = json!(texte);
                     v["size_pt"] = json!(taille_pt);
+                    v["chapter_title"] = json!(chapitre);
                     v["align"] = json!(match alignement {
                         booklibre_core::model::Alignement::Gauche => "left",
                         booklibre_core::model::Alignement::Centre => "center",

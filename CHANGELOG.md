@@ -33,6 +33,11 @@ sur la page des releases.
   longer sits on the photo is printed in the ink of the paper. The MCP server reads it as `frame` in
   `read_spread`. Albums that do not use it print exactly as before. Opening and saving the album in 1.5.1 or
   earlier drops the setting.
+- Set a chapter title in large type. Select a text block and press "Chapter title": the block names the
+  chapter, in the font, size and colour you choose, and the small caption at the foot of the page is no
+  longer printed. The block, the chapter list and the chapter field always say the same name. The MCP
+  server gets `chapter_title` in `add_text_block` and `update_object`. Albums that do not use it print
+  exactly as before.
 - Adjust the "Destinations" map. Select it, or add one with "Carte" on any page, and a panel
   lets you choose the palette, the pins, the names and the line between places, hide or rename
   a place, and drag or zoom to frame it. The lines between places take the colour of the pins.

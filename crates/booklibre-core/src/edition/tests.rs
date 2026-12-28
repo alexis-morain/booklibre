@@ -254,6 +254,7 @@ mod objets_libres {
                 taille_pt: 26.0,
                 interligne_mm: None,
                 alignement: Default::default(),
+                chapitre: false,
             },
             couleur: None,
             police: None,

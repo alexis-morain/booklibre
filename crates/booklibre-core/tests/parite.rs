@@ -271,7 +271,9 @@ fn jouer(geste: &str, a: &Album, g: &Value) -> Result<Value, ErreurEdition> {
             &autres(g),
         )
         .map(|r| json!({"album": val(&r.album), "retirees": r.retirees})),
-        "set_spread_caption" => alb(ed::set_spread_caption(a, usz(g, "at"), texte(g, "caption"))),
+        "set_spread_caption" | "set_spread_caption_titre" => {
+            alb(ed::set_spread_caption(a, usz(g, "at"), texte(g, "caption")))
+        }
         "set_spread_text" => alb(ed::set_spread_text(a, usz(g, "at"), texte(g, "text"))),
         "move_spread" => alb(ed::move_spread(a, usz(g, "from"), usz(g, "to"))),
         "duplicate_spread" => alb(ed::duplicate_spread(a, usz(g, "at"))),
