@@ -16,9 +16,11 @@ import {
   mener,
   nombre,
   oublierLaSuite,
+  oublierLePassage,
   phraseDuRefus,
   place,
   quand,
+  refusSansCompte,
   synchro,
   useSuite,
   type AlbumDistant,
@@ -250,17 +252,20 @@ export function Accord({ onAccepter }: { onAccepter: () => void }) {
 
 // ---- les albums --------------------------------------------------------------------
 
+/** Un titre se laisse vide : la ligne garde un nom. */
+const titreDit = (titre: string) => titre.trim() || t("synchro.sans.titre");
+
 /** Ce que le dernier passage dit d'un album, une phrase par fait. */
 export function phrasesDuPassage(p: Passage): string[] {
   const s: string[] = [];
   if (p.etat === "refus") s.push(phraseDuRefus(p.refus ?? { code: "inattendu" }));
   else if (p.etat === "recu" && p.photos > 0)
-    s.push(p.photos === 1 ? t("synchro.etat.recu.photo") : t("synchro.etat.recu.photos", { n: p.photos }));
+    s.push(p.photos === 1 ? t("synchro.etat.recu.photo") : t("synchro.etat.recu.photos", { n: nombre(p.photos) }));
   else s.push(t(`synchro.etat.${p.etat}`));
   if (p.gardee !== null && p.etat !== "refus" && p.etat !== "deux_versions")
     s.push(t(p.gardee || p.etat !== "recu" ? "synchro.etat.gardee" : "synchro.etat.gardee.ici"));
   if (p.renommees > 0)
-    s.push(p.renommees === 1 ? t("synchro.etat.renommee") : t("synchro.etat.renommees", { n: p.renommees }));
+    s.push(p.renommees === 1 ? t("synchro.etat.renommee") : t("synchro.etat.renommees", { n: nombre(p.renommees) }));
   if (p.polices.length > 0) s.push(t("synchro.etat.polices", { noms: p.polices.join(", ") }));
   return s;
 }
@@ -280,8 +285,8 @@ function UneVersion({ titre, c, autre, choisie, onChoisir, nom, occupe }: {
       <span>
         <strong>{titre}</strong>
         <span>{datee(c.appareil, c.date, "synchro.versions.date")}</span>
-        <span>{t("synchro.versions.contenu", { pages: c.pages, photos: c.photos })}</span>
-        {c.titre !== autre.titre && <span>{t("synchro.versions.titres", { titre: c.titre })}</span>}
+        <span>{t("synchro.versions.contenu", { pages: nombre(c.pages), photos: nombre(c.photos) })}</span>
+        {c.titre !== autre.titre && <span>{t("synchro.versions.titres", { titre: titreDit(c.titre) })}</span>}
       </span>
     </label>
   );
@@ -299,7 +304,7 @@ export function DeuxVersions({ p, occupe, onChoisir }: {
   if (!v) return null;
   return (
     <fieldset className="synchro-versions">
-      <legend>{t("synchro.versions.titre", { titre: p.titre })}</legend>
+      <legend>{t("synchro.versions.titre", { titre: titreDit(p.titre) })}</legend>
       <UneVersion titre={t("synchro.versions.ici")} c={v.ici} autre={v.serveur} nom={nom}
         choisie={choix === true} onChoisir={() => setChoix(true)} occupe={occupe} />
       <UneVersion titre={t("synchro.versions.serveur")} c={v.serveur} autre={v.ici} nom={nom}
@@ -309,7 +314,7 @@ export function DeuxVersions({ p, occupe, onChoisir }: {
           ? t("synchro.versions.reglages")
           : v.differentes === 1
             ? t("synchro.versions.differente")
-            : t("synchro.versions.differentes", { n: v.differentes })}{" "}
+            : t("synchro.versions.differentes", { n: nombre(v.differentes) })}{" "}
         {t("synchro.versions.note")}
       </p>
       <button
@@ -449,11 +454,11 @@ function PhotosInconnues({ p, occupe, onConfirmer }: {
     };
   }, [p.id]);
   if (refus) return <Alerte>{phraseDuRefus(refus)}</Alerte>;
-  if (!vues) return <p role="status">{t("synchro.photos.lecture", { titre: p.titre })}</p>;
+  if (!vues) return <p role="status">{t("synchro.photos.lecture", { titre: titreDit(p.titre) })}</p>;
   // Le bon dossier est revenu depuis.
-  if (Object.keys(vues.photos).length === 0) return <p role="status">{t("synchro.photos.rien", { titre: p.titre })}</p>;
+  if (Object.keys(vues.photos).length === 0) return <p role="status">{t("synchro.photos.rien", { titre: titreDit(p.titre) })}</p>;
   return (
-    <PhotosAConfirmer id={p.id} titre={p.titre} vues={vues} occupe={occupe} onConfirmer={() => onConfirmer(vues)} />
+    <PhotosAConfirmer id={p.id} titre={titreDit(p.titre)} vues={vues} occupe={occupe} onConfirmer={() => onConfirmer(vues)} />
   );
 }
 
@@ -482,7 +487,7 @@ export function LigneAlbum({ a, p, garde, occupe, onActiver, onRetirer, onRenvoy
           onChange={(e) => onActiver(e.target.checked)}
         />
         <span>
-          <span className="synchro-nom" dir="auto">{a.titre}</span>
+          <span className="synchro-nom" dir="auto">{titreDit(a.titre)}</span>
           <span className={"synchro-detail" + (p?.etat === "refus" ? " refus" : "")}>
             {phrases.map((s, i) => (i < phrases.length - 1 && !s.endsWith(".") ? `${s}.` : s)).join(" ")}
           </span>
@@ -491,17 +496,17 @@ export function LigneAlbum({ a, p, garde, occupe, onActiver, onRetirer, onRenvoy
       {(parti || garde || (onOuvrir && p?.etat === "recu")) && (
         <span className="synchro-ligne-gestes">
           {onOuvrir && p?.etat === "recu" && (
-            <button className="link" onClick={onOuvrir} aria-label={`${t("synchro.ouvrir")} ${a.titre}`}>
+            <button className="link" onClick={onOuvrir} aria-label={`${t("synchro.ouvrir")} ${titreDit(a.titre)}`}>
               {t("synchro.ouvrir")}
             </button>
           )}
           {parti ? (
-            <button className="link" disabled={occupe} onClick={onRenvoyer} aria-label={`${t("synchro.renvoyer")} ${a.titre}`}>
+            <button className="link" disabled={occupe} onClick={onRenvoyer} aria-label={`${t("synchro.renvoyer")} ${titreDit(a.titre)}`}>
               {t("synchro.renvoyer")}
             </button>
           ) : (
             garde && (
-              <button className="link danger" disabled={occupe} onClick={onRetirer} aria-label={`${t("synchro.serveur.retirer")} ${a.titre}`}>
+              <button className="link danger" disabled={occupe} onClick={onRetirer} aria-label={`${t("synchro.serveur.retirer")} ${titreDit(a.titre)}`}>
                 {t("synchro.serveur.retirer")}
               </button>
             )
@@ -516,11 +521,11 @@ function Distant({ d, occupe, onRecevoir }: { d: AlbumDistant; occupe: boolean; 
   return (
     <li className="synchro-ligne">
       <span>
-        <span className="synchro-nom" dir="auto">{d.titre}</span>
+        <span className="synchro-nom" dir="auto">{titreDit(d.titre)}</span>
         <span className="synchro-detail">{datee(d.appareil, d.date, "synchro.ailleurs.detail")}</span>
       </span>
       <span className="synchro-ligne-gestes">
-        <button className="link" disabled={occupe} onClick={onRecevoir} aria-label={`${t("synchro.recevoir")} ${d.titre}`}>
+        <button className="link" disabled={occupe} onClick={onRecevoir} aria-label={`${t("synchro.recevoir")} ${titreDit(d.titre)}`}>
           {t("synchro.recevoir")}
         </button>
       </span>
@@ -531,10 +536,17 @@ function Distant({ d, occupe, onRecevoir }: { d: AlbumDistant; occupe: boolean; 
 export function Avancement({ suite }: { suite: Suite }) {
   const a = suite.avance;
   const phrase = a
-    ? t(a.envoi ? "synchro.envoi" : "synchro.reception", { titre: a.titre, n: nombre(a.photos), sur: nombre(a.sur) })
+    ? t(a.envoi ? "synchro.envoi" : "synchro.reception", { titre: titreDit(a.titre), n: nombre(a.photos), sur: nombre(a.sur) })
     : t("synchro.prepare");
+  // Un transfert lancé du bas de la liste : sa progression paraît plus haut.
+  const bloc = useRef<HTMLDivElement>(null);
+  // Les accolades comptent : sous Windows, `scrollIntoView` rend une promesse,
+  // que React prendrait pour un nettoyage.
+  useEffect(() => {
+    bloc.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
-    <div className="synchro-avance">
+    <div className="synchro-avance" ref={bloc}>
       <p>{phrase}</p>
       <progress aria-label={phrase} {...(a && a.sur > 0 ? { value: a.photos, max: a.sur } : {})} />
       <button className="link" onClick={() => void synchro.arreter()}>
@@ -718,10 +730,12 @@ export function SynchroContenu({ avant, onOuvrir, onRecu }: {
     </>
   );
 
+  const quitte = refusSansCompte(suite.refus);
   if (!etat.email)
     return (
       <>
         {messages}
+        {quitte && !refus && <Alerte>{phraseDuRefus(quitte)}</Alerte>}
         <SeConnecter
           onConnecte={() => {
             oublierLaSuite();
@@ -836,10 +850,11 @@ export function SynchroContenu({ avant, onOuvrir, onRecu }: {
                       onOuvrir={onOuvrir && p ? () => onOuvrir(p.dir) : undefined}
                       onRetirer={() =>
                         void (async () => {
-                          if (!(await confirmDialog(t("synchro.serveur.retirer.confirme", { titre: a.titre })))) return;
+                          if (!(await confirmDialog(t("synchro.serveur.retirer.confirme", { titre: titreDit(a.titre) })))) return;
                           await faire(async () => {
                             await synchro.retirer(a.album_id);
-                            return t("synchro.serveur.retire", { titre: a.titre });
+                            oublierLePassage(a.album_id);
+                            return t("synchro.serveur.retire", { titre: titreDit(a.titre) });
                           });
                         })()
                       }

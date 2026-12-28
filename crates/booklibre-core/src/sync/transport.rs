@@ -188,9 +188,19 @@ impl Reseau {
     }
 }
 
-/// Une erreur de transport peut recopier l'adresse signée, qui vaut un droit.
-fn sans_url(e: impl std::fmt::Display, url: &str) -> String {
-    e.to_string().replace(url, "<adresse signée>")
+/// La nature d'une panne, dans nos mots : le texte d'origine peut recopier
+/// l'adresse signée, qui vaut un droit, ou les noms d'un certificat.
+pub(super) fn nature(e: &ureq::Error) -> String {
+    match e {
+        ureq::Error::Io(e) => return e.kind().to_string(),
+        ureq::Error::Timeout(_) => "délai dépassé",
+        ureq::Error::HostNotFound => "serveur introuvable",
+        ureq::Error::ConnectionFailed => "connexion impossible",
+        ureq::Error::Rustls(_) | ureq::Error::Tls(_) => "connexion non sûre",
+        ureq::Error::BodyExceedsLimit(_) => "réponse trop longue",
+        _ => "échange interrompu",
+    }
+    .into()
 }
 
 /// Borne chaque lecture et chaque écriture de la prise : un fil abandonné
@@ -278,9 +288,7 @@ fn demander(
     r: ureq::http::request::Builder,
     corps: Option<String>,
 ) -> Result<(u16, String), Panne> {
-    // Le jeton est dans un en-tête : une erreur ne le recopie pas, mais elle
-    // ne dit que sa nature, par prudence.
-    let panne = |e: ureq::Error| Panne::Reseau(e.to_string());
+    let panne = |e: ureq::Error| Panne::Reseau(nature(&e));
     let mal_formee = |_| Panne::Reseau("demande mal formée".into());
     let mut rep = match corps {
         Some(c) => {
@@ -363,8 +371,7 @@ impl Transport for Reseau {
             lus: lus.clone(),
             arret: arret.clone(),
         };
-        let url = d.url.to_string();
-        let mut r = self.photos.put(&url);
+        let mut r = self.photos.put(d.url);
         for (k, v) in d.entetes {
             r = r.header(k, v);
         }
@@ -373,7 +380,7 @@ impl Transport for Reseau {
             let r = r
                 .send(ureq::SendBody::from_reader(&mut lecture))
                 .map(|r| r.status().as_u16())
-                .map_err(|e| Panne::Reseau(sans_url(e, &url)));
+                .map_err(|e| Panne::Reseau(nature(&e)));
             let _ = dire.send(r);
         });
         let (mut dernier, mut depuis) = (0, Instant::now());
@@ -415,16 +422,14 @@ impl Transport for Reseau {
             Octets(Vec<u8>),
             Fin,
         }
-        let adresse = url.to_string();
         let demande = self.photos.get(url);
         // Borné : un disque lent retient le réseau, pas la mémoire.
         let (dire, entendre) = mpsc::sync_channel::<Result<Morceau, Panne>>(8);
         std::thread::spawn(move || {
-            let coupe = |e: &dyn std::fmt::Display| Err(Panne::Reseau(sans_url(e, &adresse)));
             let mut r = match demande.call() {
                 Ok(r) => r,
                 Err(e) => {
-                    let _ = dire.send(coupe(&e));
+                    let _ = dire.send(Err(Panne::Reseau(nature(&e))));
                     return;
                 }
             };
@@ -441,7 +446,7 @@ impl Transport for Reseau {
                         tampon.truncate(n);
                         Ok(Morceau::Octets(tampon))
                     }
-                    Err(e) => coupe(&e),
+                    Err(e) => Err(Panne::Reseau(e.kind().to_string())),
                 };
                 let fini = !matches!(m, Ok(Morceau::Octets(_)));
                 if dire.send(m).is_err() || fini {
