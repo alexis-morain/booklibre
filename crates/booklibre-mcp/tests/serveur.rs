@@ -3758,6 +3758,26 @@ fn une_carte_recoit_des_lieux_un_ordre_et_un_habillage() {
     assert_eq!(l["note"], "Le port", "{m}");
     assert_eq!(l["label_side"], "left", "{m}");
 
+    // Retirer un lieu réglé et en ajouter un autre d'un même appel : le nouveau
+    // reprend le numéro, jamais les réglages du parti.
+    regler(
+        &mut c,
+        json!({"places": [{"id": "ajout:2", "hidden": true, "name": "Ancien nom", "note": "Vieille note"}]}),
+    )
+    .unwrap();
+    regler(
+        &mut c,
+        json!({"remove_places": ["ajout:2"], "add_places": [{"name": "Bastia", "lat": 42.7, "lon": 9.45}]}),
+    )
+    .unwrap();
+    let m = lire(&mut c);
+    let l = m["places"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(l["id"], "ajout:2", "{m}");
+    assert!(m["places"].to_string().contains("Bastia"), "{m}");
+    assert!(!m.to_string().contains("Ancien nom"), "{m}");
+    assert!(!m.to_string().contains("Vieille note"), "{m}");
+    assert_ne!(l["hidden"], true, "{m}");
+
     // Tout rendre, retirer les ajouts : la carte n'a plus un réglage.
     regler(
         &mut c,

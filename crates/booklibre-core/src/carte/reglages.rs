@@ -340,12 +340,18 @@ impl ReglagesCarte {
     /// Ajoute un lieu, sous le premier numéro libre au-delà des siens. Rend son
     /// identifiant. Miroir de `edits.ts::ajouterLieu`.
     pub fn ajouter(&mut self, nom: &str, p: Position) -> String {
-        let numero = |id: &str| id.strip_prefix(PREFIXE_AJOUT)?.parse::<u32>().ok();
+        // Neuf chiffres au plus : au-delà, ce n'est pas un numéro d'ici.
+        let numero = |id: &str| {
+            let n = id.strip_prefix(PREFIXE_AJOUT)?;
+            (n.len() <= 9 && n.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| n.parse::<u32>().ok())
+                .flatten()
+        };
         let max = self.ajoutes.iter().filter_map(|a| numero(&a.id)).max();
-        let id = format!("{PREFIXE_AJOUT}{}", max.unwrap_or(0).saturating_add(1));
+        let id = format!("{PREFIXE_AJOUT}{}", max.unwrap_or(0) + 1);
         self.ajoutes.push(LieuAjoute {
             id: id.clone(),
-            nom: nom.trim().to_string(),
+            nom: crate::edition::trim_js(nom).to_string(),
             lat: p.lat,
             lon: p.lon,
         });

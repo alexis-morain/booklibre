@@ -1374,3 +1374,26 @@ fn un_clic_rend_la_position_du_lieu_dessous() {
         }
     }
 }
+
+/// Le numéro d'un lieu ajouté est celui d'`ajouterLieu` (edits.ts), même sur un
+/// `album.json` retouché à la main ; son nom perd les blancs de JavaScript.
+#[test]
+fn un_lieu_ajoute_a_le_numero_et_le_nom_de_l_editeur() {
+    for (la, attendu) in [
+        ("ajout:7", "ajout:8"),
+        ("ajout:4294967295", "ajout:1"),
+        ("ajout:+5", "ajout:1"),
+        ("ajout:x", "ajout:1"),
+    ] {
+        let mut r = ReglagesCarte::default();
+        r.ajoutes.push(LieuAjoute {
+            id: la.into(),
+            nom: String::new(),
+            lat: 0.0,
+            lon: 0.0,
+        });
+        let id = r.ajouter("\u{feff}Corte ", Position { lat: 1.0, lon: 1.0 });
+        assert_eq!(id, attendu, "{la}");
+        assert_eq!(r.ajoutes[1].nom, "Corte");
+    }
+}

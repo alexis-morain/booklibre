@@ -2639,6 +2639,9 @@ fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
             }
             r.ajoutes.retain(|l| l.id != *id);
         }
+        // Les réglages des lieux partis partent avant tout ajout, qui peut
+        // reprendre leur numéro.
+        r = r.normalise();
     }
     if let Some(l) = &a.add_places {
         photos_seulement("add_places")?;
