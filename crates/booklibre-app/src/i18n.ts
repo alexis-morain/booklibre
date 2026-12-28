@@ -2056,7 +2056,7 @@ export const FR = {
   "iphone.stockage.note": "Pour supprimer un album et les photos copiées pour lui, passez par «\u00a0…\u00a0» sur sa ligne, dans l’onglet Albums.",
   "iphone.compte.signaler": "Signaler un problème",
   "iphone.compte.apropos": "À propos de Booklibre",
-  "iphone.compte.prive": "Booklibre marche sans compte. Vos albums et vos photos restent sur cet iPhone.",
+  "iphone.compte.prive": "Booklibre marche sans compte. Vos albums et vos photos restent sur cet iPhone. Si vous commandez un livre, son PDF est envoyé pour l’imprimer.",
   // -- l'export sur iPhone (i5)
   "iphone.export": "Exporter",
   "iphone.export.album": "Album",
@@ -4125,7 +4125,7 @@ export const EN: Record<Cle, string> = {
   "iphone.stockage.note": "To delete an album and the photos copied for it, use “…” on its row, in the Albums tab.",
   "iphone.compte.signaler": "Report a problem",
   "iphone.compte.apropos": "About Booklibre",
-  "iphone.compte.prive": "Booklibre works without an account. Your albums and photos stay on this iPhone.",
+  "iphone.compte.prive": "Booklibre works without an account. Your albums and photos stay on this iPhone. If you order a book, its PDF is sent to be printed.",
   // -- l'export sur iPhone (i5)
   "iphone.export": "Export",
   "iphone.export.album": "Album",
