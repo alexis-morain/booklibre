@@ -110,7 +110,8 @@ intentions. The composer will never:
 - run past the breathing interval of the rhythm you chose without a quiet
   spread.
 
-And it never, under any circumstance, retouches a pixel of your photograph.
+And it never retouches a photograph on its own. Exposure, contrast and black
+and white are yours to set, and they never change the original file.
 
 Nor does the editor lose your work behind your back. Quitting, closing the
 window and opening another album all ask before discarding unsaved changes.
@@ -290,10 +291,13 @@ partner it needs you to use, and puts no watermark, no logo and no barcode on
 your book.
 
 **Do my photos go to a cloud?**
-Only if you order the printed book from the app: its two PDFs then go to the
-relay and on to the printer, and are deleted within 30 days. Otherwise
-nothing leaves your machine. Booklibre works with the network switched off,
-and it will still work the day this repository stops being maintained.
+Only when you ask, in three cases. If you order the printed book from the app,
+its PDF goes to the relay and on to the printer, and is deleted within 30
+days. If you share a preview, images of the pages go online for 30 days, and
+you can delete them sooner. If you connect your own AI assistant, the pages
+and captions it reads go through that assistant's service. Composing and
+exporting work with the network switched off, and will still work the day this
+repository stops being maintained.
 
 **Do I keep my file?**
 Yes. The album is a folder on your disk with a readable `album.json` in it,
@@ -301,11 +305,12 @@ and the typeface it is set in sits beside it. Nothing is captive, nothing
 expires, no project is locked behind a login.
 
 **Is this AI?**
-No language model, no prompt, no cloud inference. Local heuristics:
-perceptual hashes, a sharpness measure, exposure, face detection. Every
-decision is explained in the interface, and you can overrule all of them. An
-AI mode may exist one day, with your own API key, and it will never be
-required and never decide anything on its own.
+Not the composition: no language model, no prompt, no cloud inference. Local
+heuristics: perceptual hashes, a sharpness measure, exposure, face detection.
+Every decision is explained in the interface, and you can overrule all of
+them. An optional AI page lets you connect an assistant you already use, such
+as Claude or Codex, to edit an album on request. Nothing happens until you
+connect it, and it cannot order or pay.
 
 **Why not just use Scribus or InDesign?**
 Because they are page layout tools and they start from an empty page. The work
