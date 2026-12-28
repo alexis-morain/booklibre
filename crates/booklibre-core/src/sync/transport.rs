@@ -24,6 +24,11 @@ pub const PHOTO_MAX: u64 = 100_000_000;
 /// Un transfert muet aussi longtemps est coupé. `ureq` ne borne qu'une durée
 /// totale, qu'une photo lourde sur une petite ligne dépasserait.
 const SILENCE: Duration = Duration::from_secs(60);
+/// Une photo qui avance passe au moins [`DEBIT_MIN`] octets par [`FENETRE`],
+/// 4 ko par seconde. En dessous, un octet de temps en temps tiendrait la synchro
+/// pour toujours, et l'adresse signée expire de toute façon.
+const FENETRE: Duration = Duration::from_secs(120);
+const DEBIT_MIN: u64 = 500_000;
 /// Ce que le serveur met au plus à répondre une fois la photo partie.
 const REPONSE: Duration = Duration::from_secs(120);
 /// Le délai auquel un arrêt demandé est entendu, réseau muet compris.
@@ -102,11 +107,45 @@ pub struct Reseau {
     photos: ureq::Agent,
     silence: Duration,
     reponse: Duration,
+    fenetre: Duration,
+}
+
+/// Dit d'un transfert qu'il n'avance plus assez.
+struct Allure {
+    fenetre: Duration,
+    debut: Instant,
+    alors: u64,
+}
+
+impl Allure {
+    fn new(fenetre: Duration) -> Self {
+        Allure {
+            fenetre,
+            debut: Instant::now(),
+            alors: 0,
+        }
+    }
+
+    /// `n` : les octets passés depuis le début.
+    fn trop_lente(&mut self, n: u64) -> bool {
+        if self.debut.elapsed() < self.fenetre {
+            return false;
+        }
+        let lente = n - self.alors < DEBIT_MIN;
+        (self.debut, self.alors) = (Instant::now(), n);
+        lente
+    }
 }
 
 impl Reseau {
     pub fn new(base: &str) -> Self {
         Self::avec(base, true, SILENCE, REPONSE)
+    }
+
+    /// Le même, qui juge le débit plus tôt.
+    #[cfg(test)]
+    pub(super) fn fenetre(self, fenetre: Duration) -> Self {
+        Reseau { fenetre, ..self }
     }
 
     /// Un serveur local, sans TLS, et une patience courte.
@@ -130,6 +169,7 @@ impl Reseau {
             base: base.trim_end_matches('/').to_string(),
             silence,
             reponse,
+            fenetre: FENETRE,
             api: commun()
                 .timeout_global(Some(reponse.min(Duration::from_secs(60))))
                 .build()
@@ -227,6 +267,10 @@ impl Read for Lecture {
 
 fn muet() -> Panne {
     Panne::Reseau("le réseau ne répond plus".into())
+}
+
+fn lent() -> Panne {
+    Panne::Reseau("le réseau est trop lent".into())
 }
 
 fn demander(
@@ -333,6 +377,7 @@ impl Transport for Reseau {
             let _ = dire.send(r);
         });
         let (mut dernier, mut depuis) = (0, Instant::now());
+        let mut allure = Allure::new(self.fenetre);
         loop {
             match entendre.recv_timeout(BATTEMENT) {
                 Ok(r) => return r,
@@ -355,6 +400,11 @@ impl Transport for Reseau {
             if depuis.elapsed() > borne {
                 arret.store(true, Ordering::Relaxed);
                 return Err(muet());
+            }
+            // Tout parti, c'est la réponse qu'on attend.
+            if n < octets && allure.trop_lente(n) {
+                arret.store(true, Ordering::Relaxed);
+                return Err(lent());
             }
         }
     }
@@ -404,6 +454,7 @@ impl Transport for Reseau {
         let mut lus = 0u64;
         let mut depuis = Instant::now();
         let (mut dit, mut dits) = (Instant::now(), 0);
+        let mut allure: Option<Allure> = None;
         loop {
             let m = match entendre.recv_timeout(BATTEMENT) {
                 Ok(m) => Some(m?),
@@ -421,6 +472,10 @@ impl Transport for Reseau {
             {
                 return Err(muet());
             }
+            let fini = matches!(m, Some(Morceau::Fin));
+            if !fini && allure.as_mut().is_some_and(|a| a.trop_lente(lus)) {
+                return Err(lent());
+            }
             // Un réseau rapide passe une photo entière entre deux battements.
             if m.is_none() || dit.elapsed() > BATTEMENT || lus - dits >= 1_000_000 {
                 (dit, dits) = (Instant::now(), lus);
@@ -434,6 +489,7 @@ impl Transport for Reseau {
                     // Neuf à chaque fois : un lien posé sous ce nom ne se suit pas.
                     let _ = std::fs::remove_file(vers);
                     f = Some(std::fs::File::create_new(vers).map_err(disque)?);
+                    allure = Some(Allure::new(self.fenetre));
                 }
                 Some(Morceau::Statut(s)) => return Ok(s),
                 Some(Morceau::Octets(o)) => {

@@ -85,6 +85,12 @@ const REEL: Option<&str> = match reel_valide(option_env!("BOOKLIBRE_SYNC_REEL"))
 pub const SYNC_URL: Option<&str> = url_pour(cfg!(debug_assertions), SANDBOX_EN_RELEASE, REEL);
 pub const SYNC_MODE: Option<Mode> = mode_pour(cfg!(debug_assertions), SANDBOX_EN_RELEASE, REEL);
 
+/// Où vont et d'où viennent les photos : le compte du service chez l'hébergeur,
+/// juridiction européenne, le même pour l'essai et le réel. Le serveur en signe
+/// les adresses avec `R2_ACCOUNT_ID` : changer l'un sans l'autre arrête les
+/// photos.
+pub const HOTE_PHOTOS: &str = "c1ff7348bd271fe738eea4467e6d4d88.eu.r2.cloudflarestorage.com";
+
 /// Le bucket des photos de ce mode. Une adresse signée qui en vise un autre est
 /// refusée : l'essai et le réel ne se mélangent pas.
 pub const fn bucket(mode: Mode) -> &'static str {
@@ -167,7 +173,7 @@ impl std::fmt::Display for Erreur {
                 f.write_str("synchro : rien ne part sans l'accord donné pour ce compte")
             }
             Erreur::CodeInvalide => f.write_str("synchro : code faux ou expiré"),
-            Erreur::ConditionsAAccepter(v) => write!(f, "synchro : conditions {v} à accepter"),
+            Erreur::ConditionsAAccepter(_) => write!(f, "synchro : conditions à accepter"),
             Erreur::TropDeDemandes => {
                 f.write_str("synchro : trop de demandes, réessayer plus tard")
             }
@@ -197,7 +203,9 @@ impl std::fmt::Display for Erreur {
             Erreur::TexteRefuse(_) => {
                 f.write_str("synchro : un texte de l'album ressemble à l'adresse d'un fichier")
             }
-            Erreur::AlbumRefuse(r) => write!(f, "synchro : album refusé par le serveur ({r})"),
+            Erreur::AlbumRefuse(r) => {
+                write!(f, "synchro : album refusé par le serveur ({})", un_code(r))
+            }
             Erreur::ReponseDangereuse(r) => write!(f, "synchro : réponse du serveur refusée ({r})"),
             Erreur::OuvertAilleurs => f.write_str("synchro : album ouvert dans une autre fenêtre"),
             Erreur::DejaEnCours => f.write_str("synchro : déjà en cours dans ce dossier"),
@@ -208,7 +216,7 @@ impl std::fmt::Display for Erreur {
             }
             Erreur::Interrompu => f.write_str("synchro : arrêtée"),
             Erreur::Trousseau(e) => write!(f, "synchro : trousseau du système ({e})"),
-            Erreur::Local(e) => write!(f, "synchro : {e}"),
+            Erreur::Local(e) => write!(f, "synchro : erreur sur cette machine{}", cause(e)),
             Erreur::Inattendu { statut, code } => write!(f, "synchro : réponse {statut} {code}"),
         }
     }
@@ -223,6 +231,33 @@ impl std::fmt::Debug for Erreur {
 }
 
 impl std::error::Error for Erreur {}
+
+/// Un code du serveur, tel quel ; une phrase, qui pourrait recopier l'album, ne
+/// va pas au journal.
+fn un_code(t: &str) -> &str {
+    let code = t.len() <= 40
+        && t.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    if code {
+        t
+    } else {
+        "texte libre"
+    }
+}
+
+/// Ce qu'un journal retient d'une erreur du disque : le numéro du système, et
+/// jamais la phrase, qui nomme un dossier, une photo ou un album.
+pub fn cause(e: &str) -> String {
+    let n: String = e
+        .rsplit_once("(os error ")
+        .map(|(_, r)| r.chars().take_while(char::is_ascii_digit).collect())
+        .unwrap_or_default();
+    if n.is_empty() {
+        n
+    } else {
+        format!(" (os error {n})")
+    }
+}
 
 pub type Res<T> = Result<T, Erreur>;
 

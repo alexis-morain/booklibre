@@ -42,7 +42,14 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
   `photos-changees.json` : remise telle quelle, elle ne demande rien.
 - Un album d'un schéma d'avant ne se synchronise pas (`AlbumAncien`) : l'ouvrir dans l'app
   le migre.
-- Une seule synchro à la fois par dossier, entre processus aussi (`DejaEnCours`).
+- Une seule synchro à la fois par dossier, entre processus aussi (`DejaEnCours`). Le verrou
+  est sur le dossier de l'album : le dossier temporaire n'est pas le même pour l'édition de
+  l'App Store et celle du site. Windows, et un disque qui ne verrouille pas un
+  dossier, gardent le fichier temporaire : là, deux éditions ne s'y voient pas.
+- L'accord vaut pour la version des conditions que la personne a lue : changer `CONDITIONS`
+  dans la coquille le redemande, sans toucher aux albums choisis.
+- Les photos ne vont que chez `HOTE_PHOTOS`, le compte du service chez l'hébergeur. Il change
+  en même temps que `R2_ACCOUNT_ID` du serveur, sinon plus aucune photo ne passe.
 - L'album part d'abord ; le serveur réclame les photos qui lui manquent. Une photo déjà
   rangée ne coûte ni annonce ni octet. Une coupure se reprend en relançant.
 - `synchro.json`, à côté d'`album.json`, retient la dernière version commune. Un dossier
@@ -79,6 +86,17 @@ sans écran, commun au Mac, à Windows et à l'iPhone.
   un nom changé à l'arrivée ne fait rien repartir.
 - Une réception s'arrête à 2 000 photos, à 10 Go, et avant de laisser moins de 300 Mo libres
   (`DisquePlein`).
+- Un HEIC ou un RAW de plus de 178 millions de pixels ne part ni n'arrive, déjà dans le
+  dossier ou pas, et ne se montre pas parmi les photos à confirmer : le décodeur du
+  système n'a pas de borne, et quelques octets suffisent à annoncer une image qui viderait la
+  mémoire. C'est la borne que `image` met déjà aux JPEG et aux PNG, un test le garde. Hors
+  Apple il n'y a pas de décodeur : la photo part, et c'est l'appareil Apple qui la refuse.
+- Un transfert est coupé après 60 s de silence, ou sous 500 ko en deux minutes. Une fois
+  la photo partie, le serveur a 120 s pour répondre.
+- Une réception tuée laisse un `.booklibre-….partiel` : la suivante, dans ce dossier, l'ôte si
+  son processus est mort et qu'il n'a pas bougé depuis dix minutes, ou s'il a plus d'un jour.
+- Le journal ne reçoit ni nom de photo, ni dossier, ni adresse signée : des nombres, un code,
+  le numéro de l'erreur du système (`cause`).
 - Une photo part de la mémoire, son empreinte vérifiée sur ces octets-là.
 - Le lien d'aperçu (`apercu`) ne voyage pas et survit à une réception.
 - L'arrêt s'entend pendant les échanges, devant un serveur muet aussi (`Patience` finit les

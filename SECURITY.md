@@ -97,7 +97,7 @@ and the original files of the photographs it uses, unchanged, with their EXIF
 data and GPS position. Only the photographs shown on a page or on the cover go
 out: an adjustment naming another photograph of the folder is left out of the
 album sent, and dropped from an album received. Nothing is sent until you have
-agreed for this very account, and an album enters an account only when you ask
+agreed for this very account, to the current terms, and an album enters an account only when you ask
 for it, never on its own because you signed in. If even one photograph the album
 already showed, or had a fingerprint for, is no longer the file it knew, because
 it was retouched elsewhere or because the folder is another one, nothing leaves
@@ -106,7 +106,11 @@ confirming. A photograph you add, or that a new composition brings in, is not
 asked about again: you have just seen it enter the book. Each photograph is
 named by its SHA-256 fingerprint, checked again just before it leaves and on
 arrival; a name sent by the server never becomes a path without passing the
-same confinement as an album file.
+same confinement as an album file. Photographs only travel to and from the
+service's own storage account, in the European Union, whatever address the
+server gives. A HEIC or RAW file announcing more than 178 million pixels is
+refused by the synchronisation before it is decoded, as the other formats
+already are.
 
 The session token lives in the system's keychain and nowhere else: the login
 Keychain on macOS (not synchronised to iCloud), the Keychain on iOS (this

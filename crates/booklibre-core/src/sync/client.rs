@@ -5,7 +5,7 @@
 
 use super::coffre::{self, Coffre, Jeton, Session};
 use super::transport::{Condition, Demande, Methode, Panne, Transport};
-use super::{bucket, Erreur, Res};
+use super::{bucket, Erreur, Res, HOTE_PHOTOS};
 use crate::relais::Mode;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -138,7 +138,7 @@ pub enum Ecriture {
 }
 
 /// Une photo annoncée, telle que le serveur l'attend.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum Place {
     Present {
@@ -150,6 +150,16 @@ pub enum Place {
         url: String,
         headers: BTreeMap<String, String>,
     },
+}
+
+/// Sans l'adresse : signée, elle vaut le droit d'écrire.
+impl std::fmt::Debug for Place {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Place::Present { .. } => "Present",
+            Place::Upload { .. } => "Upload",
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -214,8 +224,7 @@ impl Reponse {
             (s, _) if s >= 500 => Erreur::ServeurIndisponible,
             (statut, code) => Erreur::Inattendu {
                 statut,
-                // Un code du serveur, jamais un corps entier dans un journal.
-                code: code.chars().take(40).collect(),
+                code: super::un_code(code).into(),
             },
         }
     }
@@ -699,18 +708,15 @@ impl<'a> Client<'a> {
         Ok(m)
     }
 
-    /// Une adresse signée ne vise que le bucket de ce mode, chez Cloudflare.
+    /// Une adresse signée ne vise que le bucket de ce mode, dans le compte du
+    /// service : n'importe qui ouvre un compte chez le même hébergeur, avec un
+    /// bucket du même nom.
     pub(super) fn adresse_de_photo(&self, url: &str) -> Res<()> {
         let bonne = url.strip_prefix("https://").and_then(|r| {
             let (hote, chemin) = r.split_once('/')?;
-            let compte = hote.strip_suffix(".r2.cloudflarestorage.com")?;
-            let hote_bon = !compte.is_empty()
-                && compte
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.');
             let cle = chemin.strip_prefix(bucket(self.mode))?.strip_prefix('/')?;
             let cle = cle.split(['?', '#']).next()?;
-            (hote_bon
+            (hote == HOTE_PHOTOS
                 && !cle.is_empty()
                 && !cle.contains("..")
                 && !cle.contains('%')
