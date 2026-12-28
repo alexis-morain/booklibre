@@ -215,7 +215,7 @@ fn chercher_polices(v: &Value, dans: &mut Vec<(Police, bool)>) {
 /// Où la personne écrit ; `*`, tout rang d'une liste ou toute clé. La même liste
 /// que le serveur (`TEXTES_LIBRES`), à changer des deux côtés, le serveur
 /// déployé d'abord.
-const LIBRES: [&str; 14] = [
+const LIBRES: [&str; 18] = [
     "title",
     "cover/title",
     "cover/subtitle",
@@ -230,6 +230,10 @@ const LIBRES: [&str; 14] = [
     "spreads/*/slots/*/mention",
     "spreads/*/objets/*/texte",
     "spreads/*/objets/*/reglages/lieux/*/nom",
+    "spreads/*/objets/*/reglages/lieux/*/note",
+    "spreads/*/objets/*/reglages/ajoutes/*/nom",
+    "spreads/*/objets/*/reglages/titre",
+    "spreads/*/objets/*/reglages/sous_titre",
 ];
 
 /// La première valeur de l'album, hors texte de la personne, que le serveur

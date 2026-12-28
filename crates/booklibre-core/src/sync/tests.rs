@@ -1204,11 +1204,15 @@ fn le_texte_de_la_personne_n_est_pas_un_chemin() {
         v["spreads"][0]["objets"] = json!([
             { "x": 0.0, "y": 0.0, "w": 9.0, "h": 9.0, "type": "texte", "texte": s, "taille_pt": 9.0 },
             { "x": 0.0, "y": 0.0, "w": 9.0, "h": 9.0, "type": "carte", "source": "photos",
-              "reglages": { "lieux": { "3038789": { "nom": s } } } }
+              "reglages": {
+                  "titre": s, "sous_titre": s,
+                  "lieux": { "3038789": { "nom": s, "note": s } },
+                  "ajoutes": [{ "id": "ajout:1", "nom": s, "lat": 42.3, "lon": 9.15 }]
+              } }
         ]);
         let b: Album = serde_json::from_value(v.clone()).unwrap();
         let e = enveloppe::preparer(&b).map(|e| e.corps["album"].to_string());
-        assert_eq!(e.unwrap().matches(&json!(s).to_string()).count(), 14, "{s}");
+        assert_eq!(e.unwrap().matches(&json!(s).to_string()).count(), 18, "{s}");
         for (ou, quoi) in [
             ("/theme", json!(s)),
             ("/spreads/0/fond_gauche", json!(s)),
