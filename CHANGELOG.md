@@ -184,6 +184,11 @@ sur la page des releases.
 
 ### Fixed
 
+- The spread overview shows each page as it prints: captions, chapter titles, text blocks, maps and
+  decorations included. It only showed the photos.
+- The caption bubble shows its whole field and button, and no longer covers the printed caption.
+- Undo and Redo keep the photo or block you had selected, as long as it is still on the spread.
+- On Mac, handwritten typefaces no longer lose the end of their last letter on screen. The PDF was right.
 - Duplicating a spread that starts a chapter no longer creates a second chapter with the same name: the copy
   keeps the words and stays in the chapter.
 - On iPhone, "Privacy" and "Report a problem" open their page, inside the app; nothing happened before.
