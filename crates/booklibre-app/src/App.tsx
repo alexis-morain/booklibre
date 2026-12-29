@@ -78,6 +78,7 @@ import { cleReglages, cleSource, type InfosCarte, type ReglagesCarte } from "./c
 import { annulationTapee } from "./annulation";
 import { creerEcrivain } from "./autosave";
 import { BandeauIA } from "./BandeauIA";
+import { useAnnulation } from "./useAnnulation";
 import { usePontIA } from "./usePontIA";
 import { PROFIL_ENVOI, PROFIL_LIBRE, exportSeul, ouvertureDuFeuilletage } from "./envoi";
 import {
@@ -1013,29 +1014,8 @@ export default function App() {
     setObjet((o) => objetSuivi(avant, apres, indexRef.current, o));
   }, []);
 
-  const undo = useCallback(() => {
-    suivreSelection(histRef.current?.album, histRef.current?.past.slice(-1)[0]);
-    setHist((h) => {
-      if (!h || h.past.length === 0) return h;
-      return {
-        album: h.past[h.past.length - 1],
-        past: h.past.slice(0, -1),
-        future: [h.album, ...h.future],
-      };
-    });
-  }, [suivreSelection]);
-
-  const redo = useCallback(() => {
-    suivreSelection(histRef.current?.album, histRef.current?.future[0]);
-    setHist((h) => {
-      if (!h || h.future.length === 0) return h;
-      return {
-        album: h.future[0],
-        past: [...h.past.slice(-(HISTORY_CAP - 1)), h.album],
-        future: h.future.slice(1),
-      };
-    });
-  }, [suivreSelection]);
+  const courante = useCallback(() => histRef.current, []);
+  const { undo, redo } = useAnnulation({ setHist, courante, cap: HISTORY_CAP, suivre: suivreSelection });
 
   // Le pont vers l'IA (D6) : les gestes du serveur MCP sur l'album ouvert,
   // un pas d'historique chacun (« IA : … »), annulables par ⌘Z.
@@ -1045,7 +1025,7 @@ export default function App() {
   const carteEnRoute = useRef(false);
   const iaActive = usePontIA({
     setHist,
-    courante: () => histRef.current,
+    courante,
     dossier: () => dossierRef.current,
     cap: HISTORY_CAP,
     ecrire,

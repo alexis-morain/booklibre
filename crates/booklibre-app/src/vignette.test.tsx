@@ -2,16 +2,19 @@
 // une carte posée, un titre d'ouverture, une légende. Les photos restent les
 // images du DOM ; le reste se peint par-dessus, sans papier ni photo.
 
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Album, Objet, Spread } from "./album";
 import { spreadGeometry } from "./album";
+import { setCartes } from "./carte";
+import { poserFauxDom } from "./faux-dom";
 import fixture from "./geometrie.fixture.json";
 import { type Dump, setGeometrie } from "./geometrie";
 import { peindre } from "./SceneCanvas";
 import { sceneOf } from "./scene";
 import { SpreadView } from "./SpreadView";
-import { allegee, couchesDe } from "./VignetteObjets";
+import { allegee, cartesRedessinees, couchesDe, VignetteObjets } from "./VignetteObjets";
 
 beforeAll(() => setGeometrie(fixture as unknown as Dump));
 
@@ -72,5 +75,34 @@ describe("l'invitation à nommer un chapitre", () => {
   it("se tait quand un bloc porte déjà le titre", () => {
     expect(rendre(planche())).toContain("ghost");
     expect(rendre(planche({ caption: "Tokyo", objets: [titre] }))).not.toContain("ghost");
+  });
+});
+
+describe("une carte dont le dessin arrive après la vignette", () => {
+  afterEach(() => {
+    setCartes([]);
+    vi.unstubAllGlobals();
+  });
+
+  it("repeint la vignette, sans que l'album ait changé", async () => {
+    const mots: string[] = [];
+    const ctx = new Proxy({} as CanvasRenderingContext2D, {
+      get: (_, nom) => (nom === "fillText" ? (mot: string) => mots.push(mot) : () => undefined),
+      set: () => true,
+    });
+    const conteneur = poserFauxDom(ctx);
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const { createRoot } = await import("react-dom/client");
+    const carte: Objet = { type: "carte", debut: 1, fin: 3, x: 20, y: 20, w: 80, h: 50 };
+    const s = planche({ slots: [], objets: [carte] });
+    const racine = createRoot(conteneur);
+    await act(async () => racine.render(<VignetteObjets album={album(s)} spread={s} couche="sur" legere={false} />));
+    expect(mots).toEqual([]);
+
+    const kyoto = { role: "nom" as const, texte: "Kyoto", x: 1, y: 1, corps_mm: 3, encre: "#000000" };
+    setCartes([{ debut: 1, fin: 3, largeur_mm: 80, dessin: { viewbox: [0, 0, 80, 50], niveau: "", calques: [], textes: [kyoto] } }]);
+    await act(async () => cartesRedessinees());
+    expect(mots).toEqual(["Kyoto"]);
+    await act(async () => racine.unmount());
   });
 });
