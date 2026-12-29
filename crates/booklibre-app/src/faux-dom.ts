@@ -32,6 +32,8 @@ export function poserFauxDom(ctx?: unknown): Element {
   document.createElement = element;
   document.defaultView = globalThis;
   document.documentElement = element("html");
+  // Node 20 (la CI) n'a pas de `navigator` ; les suivants l'ont en lecture seule.
+  if (!("navigator" in globalThis)) Object.assign(globalThis, { navigator: { userAgent: "" } });
   Object.assign(globalThis, {
     window: globalThis,
     document,
