@@ -222,7 +222,7 @@ These hold for every tool and are the only place they are written down.
 | Words | `set_photo_caption`, `set_chapter_title`, `set_page_text`, `date_captions`, `rename_album` |
 | Spreads | `move_spread`, `duplicate_spread`, `insert_spread`, `remove_spread`, `lock_spread`, `restore_spread` |
 | Cover and pages | `set_cover`, `set_background` (page, all pages or cover), `set_half_title`, `set_colophon` |
-| Maps | `add_map` (the photos' map, on one whole page, with places of your own if you give some), `set_map` (palette, pins, names, link, framing; places by `id`: hide, rename, move, style, note; places added by town name or position, their order; title, subtitle, frame, scale, route) |
+| Maps | `add_map` (the photos' map, on one whole page, with places of your own if you give some), `set_map` (palette, pins, names, link, framing; places by `id`: hide, rename, move, style, note; places added by town name or position, their order; title, subtitle, frame, scale, route; the detailed background, which only the person can download, in the app) |
 | Free objects | `add_text_block`, `add_ornament`, `add_sticker`, `update_object`, `nudge_object`, `duplicate_object`, `copy_object_to_spread`, `remove_object` |
 | Batch and history | `apply_edits`, `undo`, `redo` |
 

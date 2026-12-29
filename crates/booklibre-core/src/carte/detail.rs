@@ -856,4 +856,4 @@ fn parabole(f: &[f32], sortie: &mut [f32]) {
 
 #[cfg(test)]
 #[path = "detail/tests.rs"]
-mod tests;
+pub(in crate::carte) mod tests;

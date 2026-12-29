@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Album } from "./album";
 import { Cadreur } from "./CarteCadreur";
+import { Fond } from "./CarteFond";
 import { AjoutLieu, Lieux } from "./CarteLieux";
 import { Encres, Epingles, Habillage, NomsEtTrait, Trajet } from "./CarteReglages";
 import { t } from "./i18n";
@@ -16,12 +17,15 @@ export function CartePanneau({
   objet,
   version,
   onReglages,
+  onColophon,
 }: {
   album: Album;
   objet: ObjetCarte;
   /** Change quand les dessins des cartes ont été rechargés. */
   version: number;
   onReglages: EcrireCarte;
+  /** Ajouter la page de colophon, ou les mentions qui lui manquent (K3). */
+  onColophon?: () => void;
 }) {
   const [ouvert, setOuvert] = useState<string | null>(null);
   const carte = useCarte({ album, objet, onReglages, onAjoute: setOuvert });
@@ -113,6 +117,8 @@ export function CartePanneau({
           )}
         </fieldset>
       )}
+
+      <Fond album={album} carte={carte} onColophon={onColophon} />
 
       <fieldset className="carte-champ">
         <legend className="props-titre">{t("carte.palette")}</legend>

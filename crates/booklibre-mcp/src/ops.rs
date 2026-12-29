@@ -662,6 +662,20 @@ pub struct SetMap {
     pub scale: Option<bool>,
     /// The line that links the places.
     pub route: Option<MapRoute>,
+    /// "simple", or "detailed": relief, roads and names. The detailed one is
+    /// downloaded by the person, from the map panel of the app; until then the
+    /// map draws the simple one, and read_map says why.
+    pub background: Option<String>,
+    /// Relief of the detailed background.
+    pub relief: Option<bool>,
+    /// Roads, streets and railways of the detailed background.
+    pub roads: Option<bool>,
+    /// Names of towns and seas on the detailed background.
+    pub towns: Option<bool>,
+    /// Peaks, with their height, on the detailed background.
+    pub peaks: Option<bool>,
+    /// Language of the names on the detailed background: "fr" or "en".
+    pub names_language: Option<String>,
 }
 
 /// What a map shows: its places with their stable ids, its framing, its
@@ -2658,7 +2672,7 @@ fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
     use booklibre_core::carte::reglages::{
         EPAISSEUR_MAX_MM, EPAISSEUR_MIN_MM, PREFIXE_AJOUT, TAILLE_MAX_MM, TAILLE_MIN_MM,
     };
-    use booklibre_core::carte::{Cadrage, ReglageLieu};
+    use booklibre_core::carte::{Cadrage, FondDeCarte, ReglageLieu};
     let i = planche_d(album, "spread", a.spread)?;
     let k = objet_d(album, i, a.object)?;
     let (source, mut r, largeur) = carte_d(album, i, k)?;
@@ -2716,6 +2730,31 @@ fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
     }
     if let Some(e) = a.scale {
         r.echelle = e;
+    }
+    if let Some(f) = &a.background {
+        r.fond = match f.as_str() {
+            "simple" => FondDeCarte::Embarque,
+            "detailed" => FondDeCarte::Detaille,
+            _ => {
+                return Err(Erreur::argument(
+                    "background",
+                    format!("unknown background {f:?}. Valid values: simple, detailed."),
+                ))
+            }
+        };
+    }
+    for (voulu, reglage) in [
+        (a.relief, &mut r.relief),
+        (a.roads, &mut r.routes),
+        (a.towns, &mut r.villes),
+        (a.peaks, &mut r.sommets),
+    ] {
+        if let Some(v) = voulu {
+            *reglage = v;
+        }
+    }
+    if let Some(l) = &a.names_language {
+        r.langue_fond = en_enum("names_language", l, "fr, en")?;
     }
     if let Some(t) = &a.route {
         if let Some(c) = t.curved {
@@ -2925,6 +2964,15 @@ pub(crate) fn lire_carte_de(album: &Album, i: usize, k: usize) -> Result<Value, 
                 "color": r.trajet.couleur.as_deref().unwrap_or("pins"),
                 "width_mm": r.trajet.epaisseur_mm,
             },
+            "background": match r.fond {
+                booklibre_core::carte::FondDeCarte::Embarque => "simple",
+                booklibre_core::carte::FondDeCarte::Detaille => "detailed",
+            },
+            "relief": r.relief,
+            "roads": r.routes,
+            "towns": r.villes,
+            "peaks": r.sommets,
+            "names_language": r.langue_fond,
         },
         "drawn_framing": infos.cadrage.map(|c| json!({"lat": c.lat, "lon": c.lon, "half_km": c.demi_km})),
         "empty_reason": infos.raison,

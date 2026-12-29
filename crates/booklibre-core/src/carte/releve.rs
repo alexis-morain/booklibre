@@ -338,6 +338,14 @@ pub(super) fn trouver(dossier: &Path, e: &Emprise) -> Result<Trouve, Refus> {
     }
 }
 
+/// Pourquoi ce dossier ne donnerait pas son fond détaillé à ce dessin, sans le
+/// peindre : ce que le prévol demande.
+pub(super) fn refus(dossier: &Path, d: &Dessin) -> Option<Refus> {
+    Emprise::de(d)
+        .and_then(|e| trouver(dossier, &e).map(|_| ()))
+        .err()
+}
+
 /// Les relevés d'un dossier, dans l'ordre de leur nom. Un lien ou un dossier
 /// n'en est pas un : ce n'est pas nous qui l'avons écrit.
 fn fichiers(dossier: &Path) -> Vec<(PathBuf, std::fs::Metadata)> {
@@ -800,6 +808,10 @@ pub fn telecharger(
     });
     if let Some(e) = echec.into_inner().unwrap_or_else(|e| e.into_inner()) {
         return Err(e);
+    }
+    // Annuler sur la dernière tuile n'est l'échec d'aucune.
+    if arret.load(Ordering::Relaxed) || !continuer() {
+        return Err(Erreur::Annule);
     }
 
     let pas_m = if relief.z <= 10 { 1.0 } else { 0.25 };

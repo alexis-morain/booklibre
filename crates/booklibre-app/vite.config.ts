@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { Plugin, ViteDevServer } from "vite";
@@ -287,6 +287,20 @@ function albumDevServer(dir: string): Plugin {
             res.end(String(e));
           }
         });
+      });
+      // Le téléchargement d'un fond de carte, rejoué sans réseau (K3) : douze
+      // pas, puis les relevés du dossier `fonds-factices` de l'album. Sans ce
+      // dossier, la panne de réseau.
+      server.middlewares.use("/__dev/carte-fond", (req, res) => {
+        const pas = Number(new URL(req.url ?? "", "http://x").searchParams.get("pas"));
+        setTimeout(() => {
+          try {
+            if (pas === 12) cpSync(join(dir, "fonds-factices"), join(dir, "cartes"), { recursive: true });
+          } catch {
+            res.statusCode = 500;
+          }
+          res.end();
+        }, 150);
       });
       // Les villes que le panneau propose quand on ajoute un lieu (K1).
       server.middlewares.use("/__dev/lieux", (req, res) => {

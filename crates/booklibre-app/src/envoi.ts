@@ -131,6 +131,7 @@ export type Destination = "planche" | "couverture" | "format" | "preparer" | "ic
  *  règle qui n'aurait nulle part où mener. Les règles qui nomment toujours
  *  leur planche y mènent ; la table dit où va le reste. */
 export const DESTINATIONS: Record<string, Destination> = {
+  carte_fond: "planche",
   carte_vide: "planche",
   case_carnet: "planche",
   contour_inconnu: "planche",

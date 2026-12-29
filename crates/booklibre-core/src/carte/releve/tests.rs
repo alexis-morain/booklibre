@@ -487,3 +487,27 @@ fn un_cadre_au_dela_des_tuiles_garde_le_fond_embarque() {
     assert_eq!(d.fond_refus, Some(Refus::Pole));
     assert!(d.raster.is_none());
 }
+
+/// Le chemin de l'app (K3) : la carte de l'écran, le dossier de l'album. Et
+/// annuler, même sur la dernière tuile, n'écrit rien.
+#[test]
+fn l_app_telecharge_la_carte_de_l_ecran() {
+    let dir = Dossier::neuf();
+    let a = crate::carte::detail::tests::planche(dir.path());
+    let crate::model::Contenu::Carte { source, reglages } = &a.spreads[0].objets[0].contenu else {
+        unreachable!()
+    };
+    let d = crate::carte::DemandeInfos::de(source, reglages, a.spreads[0].objets[0].w);
+    let infos = || crate::carte::infos_de_l_album(&a, Some(dir.path()), &d).fond_refus;
+    let prendre = |suivi: &(dyn Fn(usize, usize) -> bool + Sync)| {
+        crate::carte::telecharger_le_fond(&a, dir.path(), &d, &service(), Duration::ZERO, suivi)
+    };
+    assert_eq!(infos(), Some(Refus::Absent));
+    assert_eq!(
+        prendre(&|faites, total| faites < total),
+        Err(Erreur::Annule)
+    );
+    assert!(!dir.path().join(DOSSIER).exists());
+    prendre(&|_, _| true).unwrap();
+    assert_eq!(infos(), None);
+}

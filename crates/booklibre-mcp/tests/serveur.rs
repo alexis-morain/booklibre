@@ -3751,6 +3751,34 @@ fn la_carte_se_pose_se_lit_et_se_regle_par_ses_lieux() {
     let m = c.json("read_map", avec(&album, json!({"spread": p, "object": k})));
     assert!(m["settings"]["framing"].is_null(), "{m}");
 
+    // Le fond détaillé (K3) : réglé d'ici, téléchargé seulement par la personne.
+    let r = c.json(
+        "set_map",
+        avec(
+            &album,
+            json!({"spread": p, "object": k, "background": "detailed", "roads": false,
+                   "names_language": "en"}),
+        ),
+    );
+    let s = &r["map"]["settings"];
+    assert_eq!(
+        (&s["background"], &s["roads"], &s["relief"]),
+        (&json!("detailed"), &json!(false), &json!(true)),
+        "{r}"
+    );
+    assert_eq!(s["names_language"], "en", "{r}");
+    let m = c.json("read_map", avec(&album, json!({"spread": p, "object": k})));
+    assert_eq!(m["background_missing"], "absent", "{m}");
+    c.json(
+        "set_map",
+        avec(
+            &album,
+            json!({"spread": p, "object": k, "background": "simple"}),
+        ),
+    );
+    let m = c.json("read_map", avec(&album, json!({"spread": p, "object": k})));
+    assert!(m["background_missing"].is_null(), "{m}");
+
     // Refus : un lieu inconnu, une forme inconnue, un objet qui n'est pas une carte.
     let e = c
         .outil(

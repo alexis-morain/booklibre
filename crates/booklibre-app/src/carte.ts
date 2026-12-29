@@ -139,6 +139,12 @@ export type Cadrage = { lat: number; lon: number; demi_km: number };
 
 export const PALETTES = ["papier", "atlas", "encre_noire", "sepia", "nuit", "theme"] as const;
 export type Palette = (typeof PALETTES)[number];
+/** Ce que l'écran demande au moteur pour une carte, miroir de `DemandeInfos`. */
+export type DemandeCarte = SourceCarte & {
+  reglages?: ReglagesCarte;
+  largeur_mm: number;
+  point?: [number, number];
+};
 /** Les bascules du fond détaillé, dans l'ordre du panneau. */
 export const BASCULES = ["relief", "routes", "villes", "sommets"] as const;
 export const FORMES = ["goutte", "goutte_numerotee", "disque", "disque_numerote"] as const;

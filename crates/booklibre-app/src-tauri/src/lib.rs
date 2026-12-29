@@ -13,6 +13,7 @@ mod commande;
 mod commande_ios;
 #[cfg(target_os = "ios")]
 mod export_ios;
+mod fond_carte;
 mod photos;
 // Le pont et le serveur MCP n'existent que sur ordinateur (i2) : sur
 // l'iPhone, aucune IA ne lance l'app en serveur.
@@ -77,6 +78,8 @@ struct AppState {
     marque: Mutex<Option<PathBuf>>,
     /// La synchro : le passage en cours et les choix qu'il attend.
     synchro: synchro::Tenu,
+    /// Le téléchargement d'un fond de carte en cours (K3).
+    fond: fond_carte::Tenu,
 }
 
 /// Passer le marqueur d'album ouvert de l'album tenu à `nouveau` : celui
@@ -720,7 +723,7 @@ fn themes() -> &'static [booklibre_core::theme::Theme] {
 ///
 /// `album`, when the editor passes it, is the album on screen: a map setting
 /// redraws before the autosave writes it (C-s4).
-#[tauri::command]
+#[tauri::command(async)]
 fn cartes(
     state: State<'_, AppState>,
     album: Option<Album>,
@@ -736,7 +739,7 @@ fn cartes(
 /// What the map panel and the « Ajouter une carte » button need about one map
 /// of the album on screen (C-s4): its ratio and framing, its places, the
 /// palette swatches, or why it draws nothing.
-#[tauri::command]
+#[tauri::command(async)]
 fn carte_infos(
     album: Album,
     demande: booklibre_core::carte::DemandeInfos,
@@ -3646,6 +3649,9 @@ pub fn run() {
             cartes,
             carte_infos,
             chercher_lieux,
+            fond_carte::carte_telecharger,
+            fond_carte::carte_telecharger_annuler,
+            fond_carte::colophon_completer,
             geometrie_format,
             detected_focal,
             curation,

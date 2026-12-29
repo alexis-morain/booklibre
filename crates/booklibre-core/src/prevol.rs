@@ -102,6 +102,10 @@ pub const PHRASES: &[(&str, &[&str])] = &[
     ("carte_vide.masques", &["n"]),
     ("carte_vide.remettre", &[]),
     ("carte_vide.situer", &[]),
+    ("carte_fond", &["n"]),
+    ("carte_fond.telecharger", &[]),
+    ("carte_fond.sans", &["n"]),
+    ("carte_fond.resserrer", &[]),
     ("case_carnet", &["n", "sort_mm"]),
     ("case_carnet.rentrer", &[]),
     ("case_carnet.vide", &["n", "bord_mm"]),
@@ -174,6 +178,7 @@ pub const REGLES: &[&str] = &[
     "case_carnet",
     "conformite",
     "contour_inconnu",
+    "carte_fond",
     "carte_vide",
     "couverture_resolution",
     "couverture_vide",
@@ -527,10 +532,52 @@ fn juger(
         legendes: &|s, pt| legendes.largeur_mm(s, pt),
         objet: &|o| objets.get(&o.police_texte()?.fichier).map(|f| &**f),
     };
-    Ok(avec_police(
-        check_faces(&album, profil, &dims, poses, &faces),
-        defaut_de_police(dir, &album),
-    ))
+    let mut r = check_faces(&album, profil, &dims, poses, &faces);
+    r.defauts.extend(defauts_de_fond(dir, &album));
+    Ok(avec_police(r, defaut_de_police(dir, &album)))
+}
+
+/// Une carte qui demande un fond détaillé que le dossier n'a pas (K3) : elle
+/// s'imprimera avec le fond simple. Un avertissement, l'export ne casse pas.
+/// Posé ici, comme la police : [`check_faces`] ne lit pas le disque.
+fn defauts_de_fond(dir: &Path, album: &Album) -> Vec<Defaut> {
+    use crate::carte::Refus;
+    crate::carte::fonds_refuses(album, dir)
+        .into_iter()
+        .map(|(planche, objet, refus)| {
+            let n = (objet + 1).to_string();
+            let (cause, remede, code, code_remede) = match refus {
+                Refus::Monde | Refus::Pole => (
+                    format!(
+                        "la carte n° {n} s'imprimera avec le fond simple : le fond détaillé \
+                         n'existe ni pour le monde entier ni près des pôles"
+                    ),
+                    "resserrez le cadrage de la carte, ou choisissez le fond simple",
+                    "carte_fond.sans",
+                    "carte_fond.resserrer",
+                ),
+                Refus::Absent | Refus::TropGrossier | Refus::Illisible => (
+                    format!(
+                        "la carte n° {n} s'imprimera avec le fond simple : son fond détaillé \
+                         n'est pas téléchargé pour ce cadrage"
+                    ),
+                    "téléchargez-le dans le panneau de la carte, ou choisissez le fond simple",
+                    "carte_fond",
+                    "carte_fond.telecharger",
+                ),
+            };
+            Defaut {
+                regle: "carte_fond",
+                bloquant: false,
+                planche: Some(planche + 1),
+                case_idx: None,
+                src: None,
+                cause,
+                remede: remede.into(),
+                phrase: phrase(code, code_remede, vec![("n", n)]),
+            }
+        })
+        .collect()
 }
 
 /// La face où un texte s'imprime : la sienne, `police`, si elle existe et que

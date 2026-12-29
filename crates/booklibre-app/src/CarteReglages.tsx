@@ -12,6 +12,7 @@ import {
   EPAISSEUR_MIN_MM,
   FORMES,
   PALETTES,
+  type Palette,
   TAILLE_MAX_MM,
   TAILLE_MIN_MM,
 } from "./carte";
@@ -23,7 +24,10 @@ import type { Carte } from "./useCarte";
 /** L'épaisseur du trajet tant que rien ne la règle, à peu près celle du dessin. */
 const TRAJET_MM = 0.5;
 
-export function Encres({ carte: { palette, infos, regler } }: { carte: Carte }) {
+export function Encres({ carte: { palette, infos, reglages, regler } }: { carte: Carte }) {
+  // Le même réglage : sur un fond détaillé, la Sépia est une gravure.
+  const nom = (p: Palette) =>
+    t(p === "sepia" && reglages.fond === "detaille" ? "carte.palette.sepia.detaille" : `carte.palette.${p}`);
   return (
     <>
       <div className="carte-palettes" role="radiogroup" aria-label={t("carte.palette")}>
@@ -37,8 +41,8 @@ export function Encres({ carte: { palette, infos, regler } }: { carte: Carte }) 
               role="radio"
               aria-checked={actif}
               className={"carte-palette" + (actif ? " actif" : "")}
-              title={t(`carte.palette.${p}`)}
-              aria-label={t(`carte.palette.${p}`)}
+              title={nom(p)}
+              aria-label={nom(p)}
               onClick={() => !actif && regler(() => ({ palette: p }))}
               onKeyDown={(e) => {
                 const pas = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
@@ -60,7 +64,7 @@ export function Encres({ carte: { palette, infos, regler } }: { carte: Carte }) 
           );
         })}
       </div>
-      <p className="props-aide carte-palette-nom">{t(`carte.palette.${palette}`)}</p>
+      <p className="props-aide carte-palette-nom">{nom(palette)}</p>
     </>
   );
 }

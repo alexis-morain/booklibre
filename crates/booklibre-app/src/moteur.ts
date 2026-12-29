@@ -123,6 +123,14 @@ export const PHRASES_EN: Record<string, string> = {
     "the album says its typeface is “{annoncee}”, but the folder holds “{trouvee}”: the book would print in a typeface nobody chose",
   "police_desaccord.rechoisir":
     "choose the typeface again, or the theme, in the Typeface panel: the file is put back",
+  carte_fond:
+    "map no. {n} will print with the simple background: its detailed background is not downloaded for this framing",
+  "carte_fond.telecharger":
+    "download it in the map panel, or choose the simple background",
+  "carte_fond.sans":
+    "map no. {n} will print with the simple background: there is no detailed background for the whole world or near the poles",
+  "carte_fond.resserrer":
+    "tighten the map’s framing, or choose the simple background",
   carte_vide:
     "map no. {n} draws nothing: the voyage cannot be found, or no longer has these steps",
   "carte_vide.supprimer": "delete the map, or put voyage.json back beside the photos",

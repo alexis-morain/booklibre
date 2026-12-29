@@ -16,6 +16,10 @@ sur la page des releases.
 
 ### Added
 
+- Maps: a detailed background with relief, roads, town, sea and peak names, printed at full quality. Choose it in the
+  Map panel, on the computer. Nothing is downloaded until you click Download, and the panel first names the two
+  services that provide it; it then stays with the album and works offline. Relief, roads, names and peaks turn off
+  one by one, and there is a new Atlas palette. Without the download, the map prints with the simple background.
 - Opening pages: announce a chapter or a country in one step, from Insert › Opening page, the spread
   overview or a spread's menu, and from Edit on iPhone. Four designs (colour, photo, map, title on photo),
   each previewed with the chapter's own photos, with its title and dates filled in. Everything on the page

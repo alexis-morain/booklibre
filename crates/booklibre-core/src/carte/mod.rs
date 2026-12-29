@@ -272,6 +272,28 @@ impl Sources {
     }
 }
 
+/// Les cartes qui demandent un fond détaillé et s'imprimeront avec le fond
+/// simple (K3) : l'index de la planche, celui de l'objet, et pourquoi. Rien ne
+/// se peint ; une carte vide n'y est pas, `carte_vide` parle déjà d'elle.
+pub fn fonds_refuses(album: &crate::model::Album, dir: &Path) -> Vec<(usize, usize, Refus)> {
+    let cartes = album.spreads.iter().enumerate().flat_map(|(i, s)| {
+        s.objets.iter().enumerate().filter_map(move |(k, o)| {
+            let crate::model::Contenu::Carte { source, reglages } = &o.contenu else {
+                return None;
+            };
+            (reglages.fond == FondDeCarte::Detaille).then_some((i, k, source, reglages, o.w))
+        })
+    });
+    let mut sources = None;
+    cartes
+        .filter_map(|(i, k, source, reglages, w)| {
+            let s = sources.get_or_insert_with(|| Sources::sans_fonds(album));
+            let d = s.dessin(source, reglages, w).ok()?;
+            Some((i, k, releve::refus(&dir.join(releve::DOSSIER), &d)?))
+        })
+        .collect()
+}
+
 /// Un lieu de la carte, pour la liste du panneau (C-s4) : son identifiant
 /// stable, le nom que GeoNames (ou l'étape) lui donne, celui que les réglages
 /// lui donnent, ses photos, et s'il est masqué. Les lieux masqués y sont : on
@@ -466,14 +488,42 @@ pub fn infos_de_l_album(
     dir: Option<&Path>,
     d: &DemandeInfos,
 ) -> InfosCarte {
-    let mut sources = match dir {
-        Some(dir) => Sources::de(album, dir),
-        None => Sources::sans_fonds(album),
-    };
+    let sources = sources_de_la_demande(album, d);
+    let mut infos = sources.infos(&d.source, &d.reglages, d.largeur_mm, d.point);
+    // Le fond détaillé ne se peint pas pour répondre : on demande seulement
+    // s'il est là.
+    if let (FondDeCarte::Detaille, Some(dir)) = (d.reglages.fond, dir) {
+        infos.fond_refus = sources
+            .dessin(&d.source, &d.reglages, d.largeur_mm)
+            .ok()
+            .and_then(|x| releve::refus(&dir.join(releve::DOSSIER), &x));
+    }
+    infos
+}
+
+fn sources_de_la_demande(album: &crate::model::Album, d: &DemandeInfos) -> Sources {
+    let mut sources = Sources::sans_fonds(album);
     if d.source == SourceCarte::Photos && sources.photos.is_none() {
         sources.photos = Some(photos_de_l_album(album));
     }
-    sources.infos(&d.source, &d.reglages, d.largeur_mm, d.point)
+    sources
+}
+
+/// Télécharger le fond détaillé de cette carte dans le dossier de l'album
+/// (K3) : [`releve::telecharger`], pour la carte telle que l'écran la porte.
+/// **Le seul chemin de l'app vers le réseau des cartes**, d'un clic.
+pub fn telecharger_le_fond(
+    album: &crate::model::Album,
+    dir: &Path,
+    d: &DemandeInfos,
+    transport: &(dyn crate::voyage::lien::Transport + Sync),
+    attente: std::time::Duration,
+    suivi: &(dyn Fn(usize, usize) -> bool + Sync),
+) -> Result<releve::Bilan, releve::Erreur> {
+    let dessin = sources_de_la_demande(album, d)
+        .dessin(&d.source, &d.reglages, d.largeur_mm)
+        .map_err(|_| releve::Erreur::Format("la carte ne dessine rien".into()))?;
+    releve::telecharger(dir, &dessin, transport, attente, suivi)
 }
 
 /// Une carte de l'album dessinée pour l'écran : ce qui l'identifie (sa source

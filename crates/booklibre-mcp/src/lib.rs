@@ -935,7 +935,7 @@ impl Booklibre {
     }
 
     #[tool(
-        description = "Change a map's settings (the object must be a map, read_spread says which): palette, pins, names, route, framing, title, frame, scale, its places by the stable ids read_map lists, places of your own and their order. Absent fields keep their value. A place with a position, style or note of its own never merges into a group of pins. A journey map keeps its steps: no added, moved or reordered place. When hiding places changes the drawing's shape, the box keeps its centre and area. Rewrites album.json; returns the map as read_map does."
+        description = "Change a map's settings (the object must be a map, read_spread says which): palette, pins, names, route, framing, title, frame, scale, background (simple or detailed), its places by the stable ids read_map lists, places of your own and their order. Absent fields keep their value. A place with a position, style or note of its own never merges into a group of pins. A journey map keeps its steps: no added, moved or reordered place. When hiding places changes the drawing's shape, the box keeps its centre and area. Rewrites album.json; returns the map as read_map does."
     )]
     async fn set_map(
         &self,

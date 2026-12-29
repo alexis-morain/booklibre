@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Album } from "./album";
+import type { DemandeCarte } from "./carte";
+
+const pont = vi.hoisted(() => ({
+  telechargerFondDeCarte: vi.fn(),
+  annulerFondDeCarte: vi.fn(async () => {}),
+}));
+vi.mock("./bridge", () => pont);
+import { annuler, colophonComplete, etatFond, oublierEchec, telecharger } from "./fond-carte";
+
+const album = { spreads: [] } as unknown as Album;
+const demande: DemandeCarte = { source: "photos", largeur_mm: 100 };
+
+beforeEach(() => {
+  annuler();
+  oublierEchec();
+  vi.clearAllMocks();
+});
+
+describe("le téléchargement d'un fond de carte (K3)", () => {
+  it("dit où il en est, puis qu'il est arrivé", async () => {
+    let finir = () => {};
+    let progres: (f: number, t: number) => void = () => {};
+    pont.telechargerFondDeCarte.mockImplementation((_a, _d, p) => {
+      progres = p;
+      return new Promise<void>((r) => (finir = r));
+    });
+    const { recus } = etatFond();
+    const fini = telecharger(album, demande);
+    progres(3, 12);
+    expect(etatFond().enCours).toEqual({ faites: 3, total: 12 });
+    // Un second clic n'en lance pas un second.
+    await telecharger(album, demande);
+    expect(pont.telechargerFondDeCarte).toHaveBeenCalledTimes(1);
+    finir();
+    await fini;
+    expect(etatFond()).toEqual({ enCours: null, echec: null, recus: recus + 1 });
+  });
+
+  it("garde la raison d'un échec, et se tait d'une annulation", async () => {
+    pont.telechargerFondDeCarte.mockRejectedValueOnce({ genre: "reseau", detail: "x" });
+    await telecharger(album, demande);
+    expect(etatFond()).toMatchObject({ enCours: null, echec: "reseau" });
+    pont.telechargerFondDeCarte.mockRejectedValueOnce({ genre: "annule", detail: "x" });
+    await telecharger(album, demande);
+    expect(etatFond()).toMatchObject({ enCours: null, echec: null });
+    pont.telechargerFondDeCarte.mockRejectedValueOnce("inattendu");
+    await telecharger(album, demande);
+    expect(etatFond().echec).toBe("format");
+  });
+
+  it("annuler rend la main tout de suite, et la réponse tardive ne compte plus", async () => {
+    let finir = () => {};
+    let progres: (f: number, t: number) => void = () => {};
+    pont.telechargerFondDeCarte.mockImplementationOnce((_a, _d, p) => {
+      progres = p;
+      return new Promise<void>((r) => (finir = r));
+    });
+    const { recus } = etatFond();
+    const fini = telecharger(album, demande);
+    annuler();
+    expect(pont.annulerFondDeCarte).toHaveBeenCalledTimes(1);
+    progres(5, 12);
+    finir();
+    await fini;
+    expect(etatFond()).toEqual({ enCours: null, echec: null, recus });
+  });
+});
+
+describe("les mentions ajoutées à la page de colophon", () => {
+  const avec = (text: string) =>
+    ({ spreads: [{ template: "texte" }, { template: "colophon", slots: [], text }] }) as unknown as Album;
+  it("s'écrivent sur la page lue, jamais sur une page retouchée depuis", () => {
+    const lu = avec("Pour Jeanne");
+    expect(colophonComplete(lu, lu, [1, "Pour Jeanne\n© OSM"]).spreads[1].text).toBe("Pour Jeanne\n© OSM");
+    const retouche = avec("Pour Paul");
+    expect(colophonComplete(retouche, lu, [1, "Pour Jeanne\n© OSM"])).toBe(retouche);
+    expect(colophonComplete(lu, lu, [0, "x"])).toBe(lu);
+  });
+});

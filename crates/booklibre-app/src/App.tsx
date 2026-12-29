@@ -256,6 +256,7 @@ import {
 import { Liseuse } from "./LiseuseView";
 import { COUVERTURE_LUE, type Lieu, relireLecture, retenirLecture } from "./liseuse";
 import { buildStage } from "./progression";
+import { useFondsDeCarte } from "./useFondsDeCarte";
 import { ApercuFidele } from "./pdfview";
 import { forgetPdfs } from "./raster";
 import { Tourneur } from "./Feuilletage";
@@ -1233,6 +1234,15 @@ export default function App() {
     },
     [apply],
   );
+
+  // Les fonds de carte détaillés (K3) : un fond arrivé redessine les cartes.
+  const mentionsDeCarte = useFondsDeCarte({
+    albumDuMoment: useCallback(() => histRef.current?.album ?? null, []),
+    apply,
+    ajouterColophon: toggleColophon,
+    onDessins: useCallback(() => setCarteVersion((v) => v + 1), []),
+    onEtat: setStatus,
+  });
 
   /**
    * Put the half-title in or take it out, from the Envoi screen. Same
@@ -4184,6 +4194,7 @@ export default function App() {
             objet={objet}
             carteVersion={carteVersion}
             onCarte={(carte, r, rapport) => ecrireCarte(index, carte, r, rapport)}
+            onColophon={mentionsDeCarte}
             onAjouterOrnement={
               spread && !onCover
                 ? (o) =>
