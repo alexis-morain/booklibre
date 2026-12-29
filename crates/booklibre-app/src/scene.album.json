@@ -779,6 +779,250 @@
      ]
     }
    ]
+  },
+  {
+   "template": "g_p_3x2c_k5w6_fil",
+   "slots": [
+    {
+     "src": "g.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "b.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "cadre": [
+      0.2,
+      0.2,
+      0.7,
+      0.7
+     ]
+    },
+    {
+     "src": "d.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "angle": 0
+     }
+    },
+    {
+     "src": "e.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "f.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    }
+   ]
+  },
+  {
+   "template": "g_1x2l_2x3l_k3w5_fil_verso",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "b.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "d.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "e.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "f.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "g.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "h.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    }
+   ],
+   "fond_gauche": "#1a2b3c"
+  },
+  {
+   "template": "g_p_2x3c_k5w6_fil",
+   "slots": [
+    {
+     "src": "g.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "angle": 3
+     }
+    },
+    {
+     "src": "b.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "angle": 3
+     }
+    },
+    {
+     "src": "c.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "angle": 3
+     }
+    },
+    {
+     "src": "d.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "angle": 3
+     }
+    },
+    {
+     "src": "e.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "angle": 3
+     }
+    },
+    {
+     "src": "f.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ],
+     "habit": {
+      "angle": 3
+     }
+    }
+   ]
+  },
+  {
+   "template": "g_mh_md",
+   "slots": [
+    {
+     "src": "a.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "b.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "c.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "d.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "e.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    },
+    {
+     "src": "f.jpg",
+     "focal": [
+      0.5,
+      0.42
+     ]
+    }
+   ]
   }
  ]
 }

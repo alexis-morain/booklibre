@@ -43,8 +43,8 @@ describe("l'estimation du livre", () => {
 
   it("prend tout un petit dossier, quelles que soient les planches demandées", () => {
     expect(estimerLivre({ photos: 13, petit: true, planches: 48, parPlanche: 3.2 })).toEqual({
-      planches: 5,
-      pages: 10,
+      planches: 9,
+      pages: 18,
     });
   });
 

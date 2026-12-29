@@ -9,10 +9,10 @@
 //! quand un code n'a pas d'anglais ou qu'une phrase anglaise attend une valeur
 //! que le moteur ne donne pas.
 
-use crate::{build, format, layout, prevol, printer};
+use crate::{format, layout, prevol, printer};
 use std::collections::BTreeMap;
 
-/// La liste, en JSON stable : formats, rythmes, propositions, les règles du
+/// La liste, en JSON stable : formats, rythmes, les règles du
 /// prévol, ses phrases avec les valeurs que chacune lit, et les textes fixes — notes du
 /// rapport et réserves des profils — en entier, puisque l'app les reconnaît
 /// mot pour mot.
@@ -27,7 +27,6 @@ pub fn codes_json() -> String {
         formats: Vec<&'static str>,
         notes: [&'static str; 2],
         phrases: BTreeMap<&'static str, &'static [&'static str]>,
-        propositions: [&'static str; 3],
         regles: &'static [&'static str],
         reserves: BTreeMap<&'static str, &'static [&'static str]>,
     }
@@ -37,7 +36,6 @@ pub fn codes_json() -> String {
         formats: format::FORMATS.iter().map(|f| f.0).collect(),
         notes: [prevol::NOTE_PDF_X4, prevol::NOTE_PHOTOS_INTROUVABLES],
         phrases: prevol::PHRASES.iter().copied().collect(),
-        propositions: build::IDS_PROPOSITIONS,
         regles: prevol::REGLES,
         reserves: printer::PrinterProfile::tous()
             .iter()

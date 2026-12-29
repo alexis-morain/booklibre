@@ -50,6 +50,11 @@ pub struct Scene {
     /// Le fond de la page de droite, mêmes règles.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fond_droite: Option<String>,
+    /// Le pointillé d'une frise ([`gabarit::fil`]), point par point. Comme un
+    /// fond, ce n'est pas un objet : ni rang de lecture ni rectangle, et tout
+    /// le reste se pose dessus, photos comprises. Absent partout ailleurs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fil: Vec<Point>,
 }
 
 /// One visible element. It carries where it is, how it is turned, when it is
@@ -1079,6 +1084,7 @@ impl Scene {
             objects,
             fond_gauche: lu(&spread.fond_gauche),
             fond_droite: lu(&spread.fond_droite),
+            fil: gabarit::fil(spread, &cases),
         }
     }
 
@@ -1752,21 +1758,24 @@ mod tests {
     /// gabarits, à tous leurs comptes de photos, dans les 11 formats et les
     /// faces des thèmes. Celles qui n'y touchaient pas ne bougent pas d'un
     /// point, et aucune n'en recouvre une autre, ni une photo, qu'elle ne
-    /// recouvrait pas déjà. Reste `SUR_UNE_LIGNE` : la légende de planche y
+    /// recouvrait pas déjà. Reste `sur_une_ligne` : la légende de planche y
     /// partage la ligne basse d'une légende de photo, sans place dessous. Un nom
     /// de quelques lettres y passait avant elle, tout autre la recouvrait déjà.
     /// Même chose à gauche sous une photo à fond perdu : seul y passait un nom
     /// déjà rogné par la coupe.
     #[test]
     fn une_legende_reste_loin_du_pli_et_de_la_coupe() {
-        const SUR_UNE_LIGNE: [(&str, usize); 6] = [
-            ("g_p_1x1c", 2),
-            ("g_p_1x1l", 2),
-            ("g_p_1x1q", 2),
-            ("g_v_p_b8", 1),
-            ("trio_verso", 3),
-            ("trio_portrait_verso", 3),
-        ];
+        // Une pleine page à gauche, des photos dans leurs marges à droite :
+        // tous les gabarits de cette forme, plus trois du catalogue.
+        let sur_une_ligne = |gab: &str, n: usize| {
+            (gab.starts_with("g_p_") && !gab.ends_with("_verso") && n >= 2)
+                || [
+                    ("g_v_p_b8", 1),
+                    ("trio_verso", 3),
+                    ("trio_portrait_verso", 3),
+                ]
+                .contains(&(gab, n))
+        };
         let faces = crate::theme::faces_des_tests();
         let gabarits: Vec<(&str, usize)> = offered()
             .into_iter()
@@ -1847,7 +1856,7 @@ mod tests {
                                 if croise(apres, apres2)
                                     && !croise(avant, avant2)
                                     && avant.x.min(avant2.x) >= g.bleed
-                                    && !SUR_UNE_LIGNE.contains(&(*gab, n))
+                                    && !sur_une_ligne(gab, n)
                                 {
                                     fautes.push(format!("{ou} : passe sur une légende"));
                                 }
@@ -2917,5 +2926,46 @@ mod tests {
         };
         *interligne_mm = None;
         assert!((o.interligne() - 10.0 / (72.0 / 25.4) * 1.35).abs() < 1e-12);
+    }
+
+    /// La frise relie ses six photos dans l'ordre des cases, sur une seule
+    /// page, et se tait quand toutes portent un habit.
+    #[test]
+    fn le_pointille_suit_l_ordre_des_photos_et_ne_passe_pas_le_pli() {
+        let g = geom();
+        for sp in gabarit::offerts() {
+            let mut s = spread(sp.nom, sp.capacite);
+            let scene = Scene::of(&s, &g);
+            let Some(page) = gabarit::frise(sp) else {
+                assert!(scene.fil.is_empty(), "{}", sp.nom);
+                continue;
+            };
+            assert_eq!(scene.fil.len(), 6, "{}", sp.nom);
+            let gauche = scene.fil[0].x < g.media_w / 2.0;
+            assert!(
+                scene.fil.iter().all(|p| (p.x < g.media_w / 2.0) == gauche),
+                "{} franchit le pli",
+                sp.nom
+            );
+            // De gauche à droite, puis de haut en bas.
+            for w in scene.fil.windows(2) {
+                assert!(
+                    w[1].x > w[0].x + 1.0 || w[1].y < w[0].y - 1.0,
+                    "{} : {w:?}",
+                    sp.nom
+                );
+            }
+            // Une photo déplacée à la main emmène son point.
+            s.slots[page.start].cadre = Some([0.0, 0.0, 0.5, 0.5]);
+            let bouge = Scene::of(&s, &g).fil;
+            assert_ne!(bouge[0].x, scene.fil[0].x);
+            assert_eq!(bouge[1].x, scene.fil[1].x);
+            for sl in &mut s.slots[page.clone()] {
+                sl.habit = Some(crate::habit::Habit::default());
+            }
+            assert!(Scene::of(&s, &g).fil.is_empty(), "{}", sp.nom);
+            s.slots[page.start].habit = None;
+            assert_eq!(Scene::of(&s, &g).fil.len(), 6);
+        }
     }
 }

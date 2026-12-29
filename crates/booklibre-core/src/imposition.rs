@@ -166,6 +166,16 @@ pub fn page(scene: &Scene, cote: Cote, g: &SpreadGeometry) -> Vec<Object> {
         .collect()
 }
 
+/// Le pointillé d'une frise pour cette page, et de combien il glisse : rien
+/// quand il est sur l'autre (il ne franchit jamais le pli).
+pub fn fil<'s>(scene: &'s Scene, cote: Cote, g: &SpreadGeometry) -> (&'s [crate::pdf::Point], f64) {
+    let ici = scene
+        .fil
+        .first()
+        .is_some_and(|p| (p.x < g.media_w / 2.0) == (cote == Cote::Gauche));
+    (if ici { &scene.fil } else { &[] }, decalage(cote, g))
+}
+
 /// Slide an object's anchor with its box.
 ///
 /// An exhaustive match on purpose: the day a role carries a second point, this

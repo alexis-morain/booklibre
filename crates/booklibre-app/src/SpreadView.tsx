@@ -80,6 +80,7 @@ import {
   corners,
   emprise,
   encreDePage,
+  FIL,
   fondA,
   gaucheCollee,
   estLibre,
@@ -1078,6 +1079,24 @@ export function SpreadView({
               />
             )}
           </>
+        )}
+        {/* Le pointillé d'une frise, sous ses photos. Du décor, lui aussi. */}
+        {scene.fil && !modeCanvas && (
+          <svg
+            className="fil-de-frise"
+            aria-hidden="true"
+            viewBox={`0 0 ${geom.w} ${geom.h}`}
+          >
+            <polyline
+              points={scene.fil.map((p) => `${p.x},${p.y}`).join(" ")}
+              fill="none"
+              stroke={encreFond(scene.fil[0].x, ENCRE_LEGENDE) ?? "var(--paper-ink-soft)"}
+              strokeWidth={FIL.mm}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray={`${FIL.tiret} ${FIL.pas}`}
+            />
+          </svg>
         )}
         {/* Painted in one element rather than thirty, when the switch says
             so. The gestures below it read the same scene through the hit

@@ -5,6 +5,8 @@
 // the fixture cannot show — the hit test that replaces the `<div>` a canvas
 // takes away, and the two rules the assembler applies on top of the dump.
 
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import fixture from "./geometrie.fixture.json";
 import {
@@ -20,6 +22,7 @@ import { enOrdreDeLecture, nomDObjet } from "./SceneProxies";
 import { setLangue } from "./i18n";
 import { setStickers } from "./sticker";
 import {
+  FIL,
   angleEcran,
   avecRecadrage,
   boiteExterne,
@@ -1168,5 +1171,18 @@ describe("une photo découpée et un aplat (pages créatives, P1)", () => {
     const page = pageDe(droite.rect, g);
     expect(e.x).toBeGreaterThanOrEqual(page.x - 1e-6);
     expect(e.x + e.w).toBeLessThanOrEqual(page.x + page.w + 1e-6);
+  });
+});
+
+describe("le pointillé d'une frise", () => {
+  it("a le diamètre et le pas du PDF", () => {
+    const source = readFileSync(
+      fileURLToPath(new URL("../../booklibre-core/src/pdf.rs", import.meta.url)),
+      "utf8",
+    );
+    const constante = (nom: string) =>
+      Number(source.match(new RegExp(`pub const ${nom}: f64 = ([\\d.]+)`))?.[1]);
+    expect(FIL.mm).toBe(constante("FIL_MM"));
+    expect(FIL.pas).toBe(constante("FIL_PAS_MM"));
   });
 });

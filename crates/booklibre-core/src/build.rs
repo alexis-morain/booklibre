@@ -895,8 +895,9 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         de_titre
             .or_else(|| {
                 s.slots
-                    .first()
-                    .and_then(|sl| ordre_voyage.get(sl.src.as_str()).copied())
+                    .iter()
+                    .filter_map(|sl| ordre_voyage.get(sl.src.as_str()).copied())
+                    .min()
             })
             // Une planche qui ne porte qu'une carte s'ouvre devant l'étape où
             // la carte commence.
@@ -942,9 +943,16 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
             Some(_) => (20, 0, cible),
             // Never starved below two photos per requested spread: fewer
             // photos never means fewer spreads once chapters run on minimums.
-            None => (5, 6, cible * 2),
+            None => (16, 2, cible * 2),
         };
+        // Le budget cherche d'abord ; des chapitres entiers y entrent ou en
+        // sortent d'un coup, et il peut rebondir entre un livre trop court et
+        // un livre trop long. La cadence prend alors le relais, plus fine.
+        let mut essayes = std::collections::HashSet::new();
+        let mut meilleur = (usize::MAX, budget, 0);
+        let mut affine = false;
         let mut photos_kept = 0;
+        let mut cadence = 100usize;
         // Keep the attempt closest to the target: on fragmented sets the
         // spread count can refuse to follow the budget, and the last attempt
         // is then the worst one, not the best.
@@ -962,9 +970,19 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
                 }
             }
 
-            let mut composer = layout::Composer::avec_densite(&album, densite);
+            let mut composer =
+                layout::Composer::avec_densite(&album, densite).a_la_cadence(cadence);
+            if petit || voyage.is_some() {
+                composer = composer.avec_toutes_les_photos();
+            }
             if voyage.is_some() {
                 composer = composer.avec_mosaique_de_secours();
+            }
+            if voyage.is_none() && !petit {
+                pipeline::rattacher_les_solitaires(&mut trial, |c| {
+                    let faites = composer.clone().compose(c, None, &root);
+                    faites.len() == 1 && faites[0].slots.len() == 1
+                });
             }
             // Captions are worked out for the run of chapters at once, not one
             // by one: whether a place is worth naming depends on the chapter
@@ -1111,9 +1129,37 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
             if off <= tolerance || attempt == attempts - 1 || got == 0 {
                 break;
             }
-            // Aim the next budget at the target, damped so it cannot oscillate.
-            let aimed = budget * cible / got;
-            budget = ((budget + aimed) / 2).max(plancher);
+            essayes.insert((budget, cadence));
+            if off < meilleur.0 {
+                meilleur = (off, budget, got);
+            }
+            let mut rendu = got;
+            if !affine {
+                // Aim the next budget at the target, damped so it cannot
+                // oscillate.
+                let vise = ((budget + budget * cible / got) / 2).max(plancher);
+                // Tout le dossier y est et le livre reste court : ses photos
+                // s'étalent sur plus de planches.
+                let epuise = got < cible && budget >= total_kept;
+                if !epuise && attempt < attempts / 2 && !essayes.contains(&(vise, cadence)) {
+                    budget = vise;
+                    continue;
+                }
+                affine = true;
+                if epuise {
+                    budget = total_kept;
+                } else {
+                    (_, budget, rendu) = meilleur;
+                }
+            }
+            let mut vise = (cadence * rendu / cible.max(1)).clamp(CADENCE_MIN, CADENCE_MAX);
+            while essayes.contains(&(budget, vise)) {
+                vise = if rendu < cible { vise - 5 } else { vise + 5 };
+            }
+            if !(CADENCE_MIN..=CADENCE_MAX).contains(&vise) {
+                break;
+            }
+            cadence = vise;
         }
         let mut ecart = (0, Vec::new());
         if let Some((_, spreads, kept, e)) = best {
@@ -1127,8 +1173,15 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
         // so already-inserted pinned spreads are transparent to the scan and
         // the original order between them holds.
         if !opts.pinned.is_empty() {
-            let time_of =
-                |s: &model::Spread| s.slots.first().and_then(|sl| times.get(&sl.src)).copied();
+            // La plus ancienne photo de la planche, comme l'ancre : la première
+            // case d'un montage n'en porte pas la première photo.
+            let time_of = |s: &model::Spread| {
+                s.slots
+                    .iter()
+                    .filter_map(|sl| times.get(&sl.src))
+                    .min()
+                    .copied()
+            };
             let mut last_at: Option<usize> = None;
             for (spread, anchor) in &opts.pinned {
                 let at = match anchor {
@@ -2486,6 +2539,11 @@ pub fn chapter_place(c: &pipeline::Chapter) -> Option<&'static str> {
     let points: Vec<(f64, f64)> = c.photos.iter().filter_map(|p| p.meta.gps).collect();
     crate::places::place_of(&points).map(|city| city.name)
 }
+
+/// Jusqu'où la cadence d'un livre s'écarte du rythme demandé pour tenir sa
+/// longueur, en centièmes (`Composer::a_la_cadence`).
+const CADENCE_MIN: usize = 35;
+const CADENCE_MAX: usize = 150;
 
 /// The line printed on each chapter's opening spread: where, then when.
 ///
@@ -4389,12 +4447,13 @@ mod tests {
         );
     }
 
-    /// 1.1-a2 : trois jours de photos imprimables, puis un quatrième fait
-    /// seulement de photos de 960 px, qu'aucune case n'imprime à 250 ppi. Le
-    /// chapitre ne produit aucune planche, le rapport compte ses photos et
-    /// nomme le chapitre, et la page de fin ne les compte pas.
+    /// Trois jours de photos imprimables, puis un quatrième fait seulement de
+    /// photos de 960 px, trop justes pour une page : les montages les prennent
+    /// toutes, à 250 ppi, et le bilan n'a rien à signaler. Le cas où rien ne
+    /// les prend se teste au Composer
+    /// (`un_chapitre_de_photos_trop_petites_ne_produit_rien_et_les_compte`).
     #[test]
-    fn un_chapitre_vide_par_la_resolution_se_dit_au_bilan() {
+    fn un_chapitre_de_petites_photos_tient_en_montages() {
         let (photos, out) = dossier_test("chapitre-vide");
         let sidecar = |nom: &str, i: u64| {
             let ts = 1_600_000_000 + (i / 10) * 2 * 86_400 + (i % 10) * 3_600;
@@ -4422,22 +4481,19 @@ mod tests {
             .iter()
             .flat_map(|s| s.slots.iter().map(|sl| sl.src.clone()))
             .collect();
-        assert!(
-            posees.iter().all(|s| !s.starts_with("petite-")),
+        assert_eq!(
+            posees.iter().filter(|s| s.starts_with("petite-")).count(),
+            4,
             "{posees:?}"
         );
-        assert_eq!(report.trop_petites, 6);
-        assert_eq!(
-            report.chapitres_vides.len(),
-            1,
-            "{:?}",
-            report.chapitres_vides
-        );
-        assert!(
-            !report.chapitres_vides[0].is_empty(),
-            "le chapitre garde son titre"
-        );
-        // La page de fin : une photo écartée pour résolution ne compte pas.
+        // Une photo de 960 px ne tient que dans les petites cases, donc à
+        // quatre au moins : les deux dernières vont à la réserve.
+        let reserve = fs::read_to_string(out.join("curation.json")).unwrap();
+        for i in 30..36u32 {
+            let nom = format!("petite-{i:02}.jpg");
+            assert!(posees.contains(&nom) != reserve.contains(&nom), "{nom}");
+        }
+        assert!(report.chapitres_vides.is_empty());
         assert_eq!(
             report.album.colophon.as_ref().unwrap().photos_retenues,
             posees.len()

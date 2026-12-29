@@ -35,8 +35,8 @@ d'orientation entre l'aperçu et le capteur y est supposée.
 
 **Le catalogue a un seuil d'entrée** : le banc (`scripts/banc-gabarits.sh`) a retenu 186
 générés sur 1893 dans `gabarit::RETENUS`, et 70 carnets sur 204 dans `RETENUS_CARNET` (C-s2, voir
-« La famille carnet ») ; `offerts()` = historique + retenus + carnets, le Composer reste sur l'historique
-(et sur la famille carnet quand le thème la demande), `spec()` reparse tout nom `g_*`.
+« La famille carnet ») ; `offerts()` = historique + retenus + carnets, le Composer prend l'historique,
+les montages et, si le thème le demande, la frise, `spec()` reparse tout nom `g_*`.
 
 **Les sidecars Takeout comblent ce que l'EXIF a tu** (`meta.rs`, 5.1) : liste fermée
 d'orthographes — jamais un listage de dossier —, l'EXIF gagne toujours, la date de
@@ -50,6 +50,13 @@ relevé. Un cache de sondes par photo et par processus paie les dix appelants de
 avant comparaison, une étoilée vaut ×1,18 par étoile. `album.json.bak` à chaque sauvegarde.
 
 
+**Une planche se remplit** (29/12) : aucune page blanche face à une photo. Le Composer pose des **montages**
+`g_<page>_<page>` de deux à huit photos (`gabarit::montages`), la respiration étant une page donnée à une seule photo.
+Il regarde jusqu'à `VUE` photos plus loin pour en trouver qui ne se ressemblent pas, et prend une ou deux photos de plus
+quand elles laissent moins de blanc (`PLUS_SERRE`). Une photo restée seule rejoint une planche du chapitre ou va à la
+réserve ; un petit dossier (moins de 25) et un voyage les gardent toutes, quitte à laisser une page blanche. Un chapitre qui
+n'aurait qu'une photo rejoint son voisin (`pipeline::rattacher_les_solitaires`). **La longueur** se cherche d'abord sur le
+budget de photos, puis sur la cadence (`Composer::a_la_cadence`, de `CADENCE_MIN` à `CADENCE_MAX`).
 **Le Composer garantit** : jamais un portrait dans une case paysage (écart ≤ 1,4), les
 visages à 4 % des bords au moins, jamais deux quasi-doublons sur une planche, une
 ouverture au quartile haut, jamais quatre gabarits d'affilée. Plancher 250 ppi visé,
@@ -109,8 +116,8 @@ Titres de chapitre depuis le GPS (`core::places`, GeoNames CC-BY) ; seul
 `DateTimeOriginal` date un chapitre. **Un seul rythme dans l'app**, `equilibree` ; `aeree`
 et `dense` restent dans `layout::Densite` pour lire les anciens albums et pour `--densite` de la CLI. **Une recomposition garde la
 longueur du livre** : elle vise les planches de photos à refaire, sans les pages que la composition
-repose d'elle-même, et part des photos qu'elles portaient (`BuildOptions::photos_portees`). **Une composition donne deux
-propositions** (`build::variantes_offertes`), en `album.<id>.json`, effacées à la fermeture
+repose d'elle-même, et part des photos qu'elles portaient (`BuildOptions::photos_portees`). **L'app ne propose
+qu'un livre** ; la CLI (`--variantes`) en compose un second plus court (`build::variantes_offertes`) pour que le gate audite deux budgets, en `album.<id>.json`, effacées à la fermeture
 de l'album ou au ⌘S, jamais par l'écriture automatique. **Deux planches ordinaires peuvent encadrer le livre** (`album.colophon`,
 cochables depuis Envoi) : colophon en queue, coché d'office ; page de garde en tête,
 décochée d'office depuis 1.1-d ; hors chapitres.

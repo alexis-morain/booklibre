@@ -174,6 +174,13 @@ sur la page des releases.
 
 ### Changed
 
+- A new album holds many more photos: montages of two to eight per spread, with one large photo now and
+  then, and no page left blank opposite a photo. In folders of fewer than 25 photos, where every photo is
+  kept, a page can still stay blank next to a photo that looks too much like the others.
+- Holiday, Birthday and Family themes: a page of six tilted photos, in the order they were taken, joined by a
+  dotted line.
+- Creating an album goes straight to one book. The shorter second version is no longer offered.
+- The page count announced for a small folder is closer to the book you get.
 - The linter measures a chapter's opening on the chapter's first photo, and in a
   trip a text-only chapter is not counted by `chapitre_orphelin`; ordinary
   albums are counted as before.

@@ -26,7 +26,7 @@ import {
 import { pile } from "./font";
 import { cheminSvg, traceDe } from "./contour";
 import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
-import { angleEcran, boiteExterne, centre, emprise, encreDePage, fondA, Point, Scene } from "./scene";
+import { angleEcran, boiteExterne, centre, emprise, encreDePage, FIL, fondA, Point, Scene } from "./scene";
 import { carteDe, peindreCarte } from "./carte";
 import { ornementDe, peindre as peindreOrnement } from "./ornement";
 import { t } from "./i18n";
@@ -110,6 +110,20 @@ export function peindre(
    *  page n'a pas de fond, sinon celle que le fond lui laisse. */
   const encreFond = (x: number, parDefaut: string, theme: string) =>
     fondA(scene, x, g) === undefined ? theme : encreDePage(scene, x, g, parDefaut);
+
+  // Le pointillé d'une frise, sous les photos qu'il relie.
+  if (scene.fil) {
+    ctx.save();
+    ctx.strokeStyle = encreFond(scene.fil[0].x, ENCRE_LEGENDE, c.inkSoft);
+    ctx.lineWidth = FIL.mm;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.setLineDash([FIL.tiret, FIL.pas]);
+    ctx.beginPath();
+    for (const p of scene.fil) ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   const texte = (
     s: string,

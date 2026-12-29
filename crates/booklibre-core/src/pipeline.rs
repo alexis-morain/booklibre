@@ -343,12 +343,34 @@ pub fn merge_chapters(mut chapters: Vec<Chapter>, max: usize) -> Vec<Chapter> {
                 .min_by_key(|&i| gap(i))
                 .unwrap()
         };
-        let absorbed = chapters.remove(best);
-        let prev = &mut chapters[best - 1];
-        prev.end = prev.end.max(absorbed.end);
-        prev.photos.extend(absorbed.photos);
+        absorber(&mut chapters, best);
     }
     chapters
+}
+
+/// Le chapitre `i` passe à la fin de celui d'avant.
+fn absorber(chapters: &mut Vec<Chapter>, i: usize) {
+    let absorbed = chapters.remove(i);
+    let prev = &mut chapters[i - 1];
+    prev.end = prev.end.max(absorbed.end);
+    prev.photos.extend(absorbed.photos);
+}
+
+/// Un chapitre qui ne montrerait qu'une photo face à une page blanche, les
+/// autres lui ressemblant toutes, rejoint son voisin le plus proche dans le
+/// temps. `une_seule` le dit en le composant à blanc.
+pub fn rattacher_les_solitaires(chapters: &mut Vec<Chapter>, une_seule: impl Fn(&Chapter) -> bool) {
+    while chapters.len() > 1 {
+        let Some(s) = chapters.iter().position(&une_seule) else {
+            return;
+        };
+        let i = [s, s + 1]
+            .into_iter()
+            .filter(|&i| i >= 1 && i < chapters.len())
+            .min_by_key(|&i| (chapters[i].start - chapters[i - 1].end).num_seconds())
+            .expect("deux chapitres au moins");
+        absorber(chapters, i);
+    }
 }
 
 /// Split a total photo budget across chapters, proportional to the square
@@ -389,12 +411,14 @@ pub fn cap_chapter(chapter: &mut Chapter, max: usize) {
             .partial_cmp(&chapter.photos[a].effective_score())
             .unwrap()
     });
-    // True twins never refill an empty seat: a chapter short on diversity
-    // shows fewer photos, that is what curation is for.
+    // Then the near-twins, and last whatever `thin_twins` left: the composer
+    // keeps lookalikes on separate spreads. A chapter that stopped short of
+    // its share here jumped to all its photos as soon as the share covered
+    // them, and the book's length jumped with it.
     const REFILL_HAMMING: u32 = 16;
     const REFILL_PHASH: u32 = 8;
     let mut keep: Vec<usize> = Vec::with_capacity(max);
-    for pass in 0..2 {
+    for pass in 0..3 {
         for &i in &idx {
             if keep.len() >= max {
                 break;
@@ -407,10 +431,11 @@ pub fn cap_chapter(chapter: &mut Chapter, max: usize) {
             } else {
                 (REFILL_HAMMING, REFILL_PHASH)
             };
-            let twin = keep.iter().any(|&k| {
-                let (a, b) = (&chapter.photos[i].analysis, &chapter.photos[k].analysis);
-                hamming(a.dhash, b.dhash) <= d_max || hamming(a.phash, b.phash) <= p_max
-            });
+            let twin = pass < 2
+                && keep.iter().any(|&k| {
+                    let (a, b) = (&chapter.photos[i].analysis, &chapter.photos[k].analysis);
+                    hamming(a.dhash, b.dhash) <= d_max || hamming(a.phash, b.phash) <= p_max
+                });
             if !twin {
                 keep.push(i);
             }

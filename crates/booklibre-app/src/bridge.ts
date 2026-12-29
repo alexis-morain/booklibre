@@ -142,8 +142,8 @@ const DEV_DENSITES: DensitePreset[] = [
     id: "equilibree",
     nom: "Équilibrée",
     about:
-      "Deux à quatre photos, avec des mosaïques de temps en temps. Le rythme par défaut.",
-    photos_par_planche: 3.2,
+      "Des montages de quatre à huit photos, et de temps en temps une photo en grand. Le rythme par défaut.",
+    photos_par_planche: 5.8,
   },
 ];
 
@@ -163,39 +163,10 @@ export type BuildBilan = {
   voyage?: BilanComposition | null;
 };
 
-/** One proposal composed beside the album, as the creation screen shows it. */
-export type VarianteResume = {
-  /** Handle: `album.<id>.json` on disk. Empty for the one asked for. */
-  id: string;
-  nom: string;
-  about: string;
-  /** The pace it was composed at, by id: what the English screen words
-   *  « autre-rythme » from (`moteur.ts`). Absent from an older engine. */
-  densite?: string;
-  planches: number;
-  photos: number;
-  /** Three photo sources spread across the book, for the thumbnails. */
-  apercu: string[];
-};
-
 export type BuiltAlbum = {
   opened: OpenedAlbum;
   bilan: BuildBilan;
-  variantes: VarianteResume[];
 };
-
-/** Swap in one of the proposals composed beside the album. Reversible until
- *  the first save, which takes the unchosen ones off the disk. */
-export async function chooseVariante(id: string): Promise<OpenedAlbum> {
-  if (!inTauri) {
-    throw new Error(
-      "Les propositions vivent dans le dossier de l’album, que le serveur de dev ne sert qu’une fois.",
-    );
-  }
-  const opened = await invoke<OpenedAlbum>("choose_variante", { id });
-  await chargeGeometrie();
-  return opened;
-}
 
 /** Build an album from a photo folder, then open it. Long: seconds cold. */
 export async function buildAlbum(
@@ -442,29 +413,10 @@ async function devBuild(): Promise<BuiltAlbum> {
   }
   await tick(200);
   const opened = await openAlbum("__dev__");
-  // Two proposals from the harness's one album: the counts and the wording
-  // are what the screen has to lay out, the photos are the same.
-  const avecPhoto = opened.album.spreads.filter((s) => s.slots.length > 0);
-  const apercu = [1, 2, 3]
-    .map((q) => avecPhoto[Math.floor((avecPhoto.length * q) / 4)])
-    .filter(Boolean)
-    .map((s) => s.slots[0].src);
   return {
     opened,
     // Photos too small for any cell, as corse-2013 leaves in carre-21 (1.1-a2).
     bilan: { photos_scanned: photos, photos_kept: 152, chapters: 9, trop_petites: 2 },
-    variantes: [
-      {
-        id: "resserree",
-        nom: "Plus court",
-        densite: "equilibree",
-        about:
-          "Un tiers de planches en moins, donc moins de photos retenues. Un livre qui se feuillette d’un trait, et qui coûte moins cher à imprimer.",
-        planches: Math.round(opened.album.spreads.length * 0.68),
-        photos: 68,
-        apercu,
-      },
-    ],
   };
 }
 

@@ -18,8 +18,9 @@
 // définition dans ce projet.
 //
 // Le nom généré est une grammaire, celle que `gabarit::parse_genere` relit
-// pour réparer un `album.json` à la main : `g_<page>_<page>[_b<mm>][_k<°>w<mm>]`,
-// où une page est `v` (rien), `p` (pleine page) ou `<colonnes>x<rangées><forme>`,
+// pour réparer un `album.json` à la main : `g_<page>_<page>[_b<mm>][_k<°>w<mm>[_fil]]`,
+// où une page est `v` (rien), `p` (pleine page) `m<côté>` (une grande
+// et deux petites) ou `<colonnes>x<rangées><forme>`,
 // et le suffixe `_k…` fait de la disposition un **carnet** (C-s2) : des photos
 // penchées, un bord blanc. Le carnet est une famille à part, pas une forme de
 // plus : « une par page » droite et « une par page » en carnet sont deux choix.
@@ -34,13 +35,15 @@ import { Cle, FR, t } from "./i18n";
 export type PageForme =
   | { sorte: "vide" }
   | { sorte: "pleine" }
-  | { sorte: "grille"; cols: number; rangs: number };
+  | { sorte: "grille"; cols: number; rangs: number }
+  /** Une grande photo et deux petites, de quelque côté que soit la grande. */
+  | { sorte: "montage" };
 
 /** Une disposition : les deux pages, **sans côté**. Le sélecteur retourne
  *  la planche selon sa parité comme le fait le Composer, donc « à gauche »
  *  et « à droite » ne veulent rien dire ici ; la paire est normalisée pour
  *  que le recto et son verso soient une seule entrée. */
-export type Forme = { a: PageForme; b: PageForme; carnet?: boolean };
+export type Forme = { a: PageForme; b: PageForme; carnet?: boolean; frise?: boolean };
 
 /** La famille derrière un nom de gabarit, le verso replié. */
 export function familyOf(template: string): string {
@@ -94,6 +97,7 @@ const HISTORIQUES: Record<string, [string, string]> = {
 function parsePage(code: string): PageForme | null {
   if (code === "v") return { sorte: "vide" };
   if (code === "p") return { sorte: "pleine" };
+  if (/^m[hbgd]$/.test(code)) return { sorte: "montage" };
   const m = /^(\d+)x(\d+)[a-z]?$/.exec(code);
   if (!m) return null;
   return { sorte: "grille", cols: Number(m[1]), rangs: Number(m[2]) };
@@ -105,11 +109,13 @@ function parsePage(code: string): PageForme | null {
 function rang(p: PageForme): number {
   if (p.sorte === "vide") return 0;
   if (p.sorte === "pleine") return 1;
+  if (p.sorte === "montage") return 2 + 3 * 100;
   return 2 + p.cols * p.rangs * 100 + p.cols;
 }
 
-function normalise(a: PageForme, b: PageForme, carnet: boolean): Forme {
+function normalise(a: PageForme, b: PageForme, carnet: boolean, frise = false): Forme {
   const [x, y] = rang(a) <= rang(b) ? [a, b] : [b, a];
+  if (frise) return { a: x, b: y, carnet, frise };
   return carnet ? { a: x, b: y, carnet } : { a: x, b: y };
 }
 
@@ -117,8 +123,9 @@ function normalise(a: PageForme, b: PageForme, carnet: boolean): Forme {
  *  (`gabarit::CARNET_STYLE_DOUX`). */
 const nomStyleDoux = "k3w5";
 
-/** Le suffixe d'un carnet dans un nom : `_k5w6`, angle puis bord. */
-const SUFFIXE_CARNET = /_(k\d+w\d+)$/;
+/** Le suffixe d'un carnet dans un nom : `_k5w6`, angle puis bord, et `_fil`
+ *  quand un pointillé relie ses photos (la frise). */
+const SUFFIXE_CARNET = /_(k\d+w\d+)(_fil)?$/;
 
 /** Le style de carnet (`k5w6`) que pose un nom, ou `undefined`. */
 export function styleDuNom(template: string): string | undefined {
@@ -152,14 +159,14 @@ export function formeDe(template: string): Forme | null {
   if (parts.length === 4 && !/^b\d+$/.test(parts[3])) return null;
   const a = parsePage(parts[1]);
   const b = parsePage(parts[2]);
-  return a && b ? normalise(a, b, carnet) : null;
+  return a && b ? normalise(a, b, carnet, famille.endsWith("_fil")) : null;
 }
 
 /** Le nom d'une disposition, celui sous lequel le sélecteur la regroupe. */
 export function cleDeForme(f: Forme): string {
   const page = (p: PageForme) =>
-    p.sorte === "grille" ? `${p.cols}x${p.rangs}` : p.sorte === "vide" ? "v" : "p";
-  return `${page(f.a)}|${page(f.b)}${f.carnet ? "|carnet" : ""}`;
+    p.sorte === "grille" ? `${p.cols}x${p.rangs}` : p.sorte === "vide" ? "v" : p.sorte === "montage" ? "m" : "p";
+  return `${page(f.a)}|${page(f.b)}${f.frise ? "|frise|carnet" : f.carnet ? "|carnet" : ""}`;
 }
 
 /** Combien de photos une page porte. Exporté pour `gabarit.test.ts`, qui
@@ -168,6 +175,7 @@ export function cleDeForme(f: Forme): string {
 export function cases(p: PageForme): number {
   if (p.sorte === "vide") return 0;
   if (p.sorte === "pleine") return 1;
+  if (p.sorte === "montage") return 3;
   return p.cols * p.rangs;
 }
 
@@ -181,6 +189,7 @@ function nombre(n: number): string {
 /** Ce que fait une page, en minuscules : le libellé s'assemble par morceaux
  *  et ne prend sa majuscule qu'à la fin. */
 function disposition(p: PageForme): string {
+  if (p.sorte === "montage") return t("gabarit.disp.montage");
   if (p.sorte !== "grille") return "";
   const n = nombre(p.cols * p.rangs);
   if (p.cols === 1 && p.rangs === 1) return n;
@@ -200,7 +209,7 @@ export function libelleForme(f: Forme): string {
     // La famille se nomme devant la disposition droite qu'elle penche :
     // « Carnet : deux en colonne par page ».
     const droite = libelleForme({ a: f.a, b: f.b });
-    return t("gabarit.forme.carnet", {
+    return t(f.frise ? "gabarit.forme.frise" : "gabarit.forme.carnet", {
       d: droite.charAt(0).toLocaleLowerCase() + droite.slice(1),
     });
   }
@@ -222,6 +231,9 @@ export function libelleForme(f: Forme): string {
       return majuscule(t("gabarit.forme.pleine_et_une"));
     }
     return majuscule(t("gabarit.forme.pleine_et", { d: disposition(b) }));
+  }
+  if (a.sorte === "montage" && b.sorte === "montage") {
+    return majuscule(t("gabarit.forme.par_page", { d: disposition(a) }));
   }
   if (a.sorte === "grille" && b.sorte === "grille" && cases(a) === cases(b) && a.cols === b.cols) {
     return majuscule(t("gabarit.forme.par_page", { d: disposition(a) }));
@@ -274,7 +286,7 @@ export function choixOfferts(
     const f = formeDe(nom);
     if (!f) return;
     const cle = cleDeForme(f);
-    const bande = /_b\d+(_k\d+w\d+)?$/.test(familyOf(nom));
+    const bande = /_b\d+(_k\d+w\d+(_fil)?)?$/.test(familyOf(nom));
     // Dans une disposition carnet, le style demandé passe avant la trahison :
     // deux styles cadrent les mêmes photos, et le choix est celui du thème.
     const style = styleDuNom(nom) === styleCarnet;

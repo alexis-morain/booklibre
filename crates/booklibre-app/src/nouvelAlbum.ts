@@ -64,6 +64,13 @@ export function longueursOffertes(photos: number, parPlanche: number): Longueur[
   ];
 }
 
+/** Un petit dossier garde toutes ses photos, même celles qui se ressemblent et
+ *  ne partagent donc pas une planche : deux par planche en moyenne, plus la
+ *  page blanche et l'ouverture (mesuré le 29/12 de 4 à 24 photos, à trois
+ *  planches près). */
+const PAR_PLANCHE_PETIT = 2;
+const PLANCHES_AVANT = 2;
+
 export type Estimation = { planches: number; pages: number };
 
 /**
@@ -81,7 +88,7 @@ export function estimerLivre(e: {
 }): Estimation {
   if (e.photos <= 0) return { planches: 0, pages: 0 };
   if (e.petit) {
-    const planches = Math.max(1, Math.ceil(e.photos / e.parPlanche));
+    const planches = PLANCHES_AVANT + Math.ceil(e.photos / PAR_PLANCHE_PETIT);
     return { planches, pages: planches * 2 };
   }
   const planches = Math.min(e.planches, planchesPossibles(e.photos, e.parPlanche));

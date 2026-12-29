@@ -72,13 +72,14 @@ avec un gabarit, et barrait tout le banc.
 styles, refusé sinon à la fabrication) est une **consigne de composition**, pas une valeur copiée dans l'album : le Composer
 la lit une fois, par `album.theme`, et le rendu ne lit jamais le thème (D4 tient : un album à thème s'exporte dans un build
 qui ne les connaît pas). **Vacances (`k5w6`), Anniversaire (`k5w6`) et Famille (`k3w5`)** la demandent.
-**Mariage et Naissance non** : des pages calmes que des cases penchées casseraient ; l'utilisateur peut toujours la prendre. **La
-proportion** : une planche de deux à quatre photos sur deux (`Composer::dernier_carnet`), jamais deux de suite, jamais une
-photo seule, six ni huit (une ouverture à texte d'un voyage de 2 à 4 photos compte comme une planche droite) ; si aucun carnet ne tient les photos (panoramas, visages au bord, ppi), le choix droit d'hier
-reste. Mesuré : Japon 12 carnets sur 23 planches éligibles (55 planches à photos), corse 15/30, mauritanie 6/28 (téléphones
-en 18,5:9 : peu de cellules carnet), random 14/27, audit à zéro compteur partout. `pick_carnet` est la seule porte (même
-règle d'affectation que `pick`, mêmes cases que le PDF) ; **`with_flip` lit `gabarit::spec`** pour le verso d'un carnet.
-Sans thème ou sous un thème qui ne la demande pas, la composition est celle de `main` à l'octet : 18 compositions
+**Mariage et Naissance non** : des pages calmes que des cases penchées casseraient ; l'utilisateur peut toujours la prendre. **Depuis
+le 29/12, elle se compose en frise** (`gabarit::frises`, `Composer::frise`) : six photos penchées sur une page, dans l'ordre des
+prises de vue, de gauche à droite puis de haut en bas, reliées par un pointillé, face à une ou deux photos droites. Au plus une
+toutes les quatre planches (`FRISE_ESPACEMENT`), jamais quand une photo n'y tient pas (panoramas, visages au bord, ppi). Le nom
+finit par `_fil` ; `gabarit::fil` en tire les points, la scène les porte (`Scene.fil`) comme un décor, peint après les fonds et
+**sous tout le reste** : le pointillé ne passe donc sur aucune photo ni sur le pli, suit une photo déplacée à la main, et
+disparaît quand les six portent un habit. `RETENUS_CARNET` reste offert dans le sélecteur ; **`with_flip` lit `gabarit::spec`**
+pour le verso d'un carnet. Sans thème ou sous un thème qui ne la demande pas, la composition est celle de `main` à l'octet : 18 compositions
 (3 jeux × 3 formats × 2 rythmes, variantes comprises) comparées au binaire de `main`, `album.json` et `curation.json`
 identiques ; le banc `banc_octets_d_un_album_sans_objet_libre` rend toujours 214 821 o, `cmp` identique sous `TZ=UTC` et
 `TZ=Europe/Paris`. `EMPREINTES_THEMES` n'a pas bougé (les albums d'essai ne composent pas). **La bascule** (`replacant`) ne

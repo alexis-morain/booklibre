@@ -47,6 +47,7 @@ import {
   textePose,
   TEXT_LEADING_MM,
   TEXT_SIZE_MM,
+  filFor,
 } from "./album";
 import { habilleesDe, ordreDePeinture } from "./cadre";
 import { type Contour, contientContour, lireContour } from "./contour";
@@ -543,7 +544,23 @@ export type Scene = {
   fondGauche?: string;
   /** Le fond de la page de droite, mêmes règles. */
   fondDroite?: string;
+  /** Le pointillé d'une frise (`gabarit.rs::fil`), point par point : comme un
+   *  fond, tout le reste se pose dessus. Absent partout ailleurs. */
+  fil?: Point[];
 };
+
+/** Le pointillé : des points ronds de ce diamètre, à ce pas, en millimètres
+ *  (`pdf.rs::FIL_MM`, `FIL_PAS_MM`). Le tiret, lui, est presque nul. */
+export const FIL = { mm: 0.7, pas: 2.4, tiret: 0.004 };
+
+/** Port de `gabarit.rs::fil` : le centre de chaque photo de la frise, là où la
+ *  main l'a laissée ; rien quand toutes portent un habit. */
+function filDe(spread: Spread, rects: Rect[], g: SpreadGeometry): Point[] {
+  const [a, b] = filFor(spread.template, g);
+  const slots = spread.slots.slice(a, b);
+  if (slots.length < 2 || slots.every((s) => s.habit)) return [];
+  return rects.slice(a, a + slots.length).map(centre);
+}
 
 /** Le fond de la page où tombe l'abscisse `x` (millimètres, repère de la
  *  scène), s'il y en a un : la page de gauche jusqu'au pli, celle de droite
@@ -873,11 +890,13 @@ export function sceneOf(
   // Les aplats passent sous les photos, chacun à son rang parmi les siens
   // (tri stable, comme `scene.rs`).
   const forme = (o: SceneObject) => o.role.role === "forme";
+  const fil = filDe(spread, rects, g);
 
   return {
     objects: [...objects.filter(forme), ...objects.filter((o) => !forme(o))],
     ...(fondGauche ? { fondGauche } : {}),
     ...(fondDroite ? { fondDroite } : {}),
+    ...(fil.length > 0 ? { fil } : {}),
   };
 }
 

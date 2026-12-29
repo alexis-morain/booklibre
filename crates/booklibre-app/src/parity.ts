@@ -389,6 +389,7 @@ export function sceneProblems(
     objects: ObjetMoteur[];
     fond_gauche?: string;
     fond_droite?: string;
+    fil?: { x: number; y: number }[];
   }[];
   if (!Array.isArray(scenes) || scenes.length !== spreads.length) {
     return [
@@ -429,6 +430,14 @@ export function sceneProblems(
       if ((moteur ?? null) !== (port ?? null)) {
         problems.push(`${tag} ${quoi}: moteur ${moteur ?? "aucun"}, port ${port ?? "aucun"}`);
       }
+    }
+    // Le pointillé d'une frise, point par point.
+    const [fil, port] = [attendu.fil ?? [], scene.fil ?? []];
+    if (
+      fil.length !== port.length ||
+      fil.some((p, k) => Math.abs(p.x - port[k].x) > 0.001 || Math.abs(flipY(p.y) - port[k].y) > 0.001)
+    ) {
+      problems.push(`${tag} pointillé: moteur ${JSON.stringify(fil)}, port ${JSON.stringify(port)}`);
     }
     if (scene.objects.length !== attendu.objects.length) {
       problems.push(
