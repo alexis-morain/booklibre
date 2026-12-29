@@ -366,6 +366,13 @@ describe("spread manipulation", () => {
     expect(b.spreads[1].edited).toBe(true);
   });
 
+  it("a duplicate stays in the same chapter", () => {
+    const a = album(spread("duo", 2));
+    a.spreads[0].caption = "Tokyo";
+    const b = duplicateSpread(a, 0);
+    expect(b.spreads.map((s) => s.caption)).toEqual(["Tokyo", undefined]);
+  });
+
   it("inserts a breathing page and removes it again", () => {
     const a = album(spread("duo", 2));
     const b = insertSpread(a, 0, "vide");

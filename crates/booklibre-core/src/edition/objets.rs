@@ -455,7 +455,7 @@ fn hors_des_photos(depart: Rect, angle: f64, page: &Rect, photos: &[Rect]) -> Re
 }
 
 /// Une copie n'est jamais le titre du chapitre : une planche n'en a qu'un.
-fn sans_titre(mut o: Objet) -> Objet {
+pub(super) fn sans_titre(mut o: Objet) -> Objet {
     if let Contenu::Texte { chapitre, .. } = &mut o.contenu {
         *chapitre = false;
     }

@@ -24,7 +24,7 @@ import { avecVoile, pleines } from "./cadre";
 import { contraste, CONTRASTE_MIN, ENCRE_LIVRE, encreLisible, PAPIER, versHex, versRgb } from "./couleur";
 import { addCarte, estPageDeTexte, removePhoto } from "./edits";
 import { faceObjetManque, familleObjet, measureMm } from "./font";
-import type { ReglagesCarte } from "./carte";
+import type { ReglagesCarte, SourceCarte } from "./carte";
 import type { Cle } from "./i18n";
 import { hauteurDuTexte } from "./objetTactile";
 import { type Measure, replier, retournerBoite } from "./scene";
@@ -50,9 +50,9 @@ export type Demande = {
   photo: Place | null;
   /** Le fond de la page du titre, modèle « couleur ». */
   couleur: string;
-  /** Le rapport de la carte des photos et la couleur de sa mer ; `null` sans
-   *  deux lieux. */
-  carte: { rapport: number; mer: string; reglages?: ReglagesCarte } | null;
+  /** Le rapport de la carte et la couleur de sa mer ; `null` sans deux lieux.
+   *  Sans `source`, c'est la carte des photos. */
+  carte: { rapport: number; mer: string; reglages?: ReglagesCarte; source?: SourceCarte } | null;
   /** La première page du livre est collée dans la couverture. */
   collee: boolean;
 };
@@ -125,13 +125,30 @@ export function lireOuverture(
   return lu;
 }
 
-/** Cette planche peut-elle devenir l'ouverture sans rien perdre ? Une seule
- *  photo (aucune pour la carte), et rien de posé dessus qu'une ouverture déjà
- *  faite, dont la fenêtre reprend les mots. */
+/** Cette planche peut-elle devenir l'ouverture ? Une ouverture déjà faite
+ *  toujours, dont la fenêtre reprend les mots : elle change de modèle plutôt
+ *  que d'en avoir une seconde devant elle. Sinon une seule photo (aucune pour
+ *  la carte), et rien de posé dessus. */
 export function transformable(spread: Spread | undefined, modele: Modele, g: SpreadGeometry): boolean {
   if (!spread || estPageDeTexte(spread) || spread.locked) return false;
-  if (spread.slots.length !== (modele === "carte" ? 0 : 1)) return false;
-  return !spread.objets?.length || lireOuverture(spread, g) !== null;
+  if (lireOuverture(spread, g)) return true;
+  return spread.slots.length === (modele === "carte" ? 0 : 1) && !spread.objets?.length;
+}
+
+/** La carte d'un voyage importé qui dit le mieux ces planches : la plus courte
+ *  plage posée dedans, sinon la plus longue du livre. Les photos d'un tel
+ *  voyage n'ont souvent pas de position ; ses étapes en ont une. */
+export function carteDuVoyage(
+  album: Pick<Album, "spreads">,
+  at: number,
+  fin: number,
+): { debut: number; fin: number } | null {
+  const plages = (l: Spread[]) =>
+    l
+      .flatMap((s) => s.objets ?? [])
+      .flatMap((o) => (o.type === "carte" && "debut" in o ? [{ debut: o.debut, fin: o.fin }] : []))
+      .sort((a, b) => a.fin - a.debut - (b.fin - b.debut));
+  return plages(album.spreads.slice(at, fin))[0] ?? plages(album.spreads).pop() ?? null;
 }
 
 /** Le modèle d'une ouverture déjà posée, lu sur la planche. */
@@ -450,7 +467,7 @@ export function poserOuverture(
     const place = sienne!;
     slot = album.spreads[place.planche]?.slots[place.cell] ?? null;
     if (!slot) return { album, at: d.at };
-    if (!transforme) {
+    if (!transforme || !source.slots[0]) {
       suite = removePhoto(album, place.planche, place.cell);
       if (suite.spreads.length < album.spreads.length && place.planche < at) at -= 1;
     }
@@ -492,7 +509,17 @@ export function poserOuverture(
   if (d.modele !== "carte") return { album: pose, at };
   const avecCarte = addCarte(pose, at, boiteDePage(true, g), d.carte!.rapport);
   const objets = avecCarte.spreads[at].objets!.map((o) =>
-    o.type === "carte" ? { ...o, reglages: d.carte!.reglages ?? { palette: "nuit" as const } } : o,
+    o.type === "carte"
+      ? {
+          type: o.type,
+          x: o.x,
+          y: o.y,
+          w: o.w,
+          h: o.h,
+          ...(d.carte!.source ?? { source: "photos" as const }),
+          reglages: d.carte!.reglages ?? { palette: "nuit" as const },
+        }
+      : o,
   );
   spreads[at] = { ...avecCarte.spreads[at], objets };
   return { album: { ...suite, spreads }, at };

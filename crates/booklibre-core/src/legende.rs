@@ -114,7 +114,8 @@ pub fn dates_fiables(album: &Album, langue: Langue) -> BTreeMap<String, String> 
 /// d'ouverture. Un champ absent est un champ que rien ne dit.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct Repere {
-    /// Le jour, seulement s'il est fiable.
+    /// Le jour, seulement s'il est fiable ; sinon celui de l'étape d'un voyage
+    /// importé, dont les photos n'ont souvent plus de date.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub jour: Option<NaiveDate>,
     /// Le code ISO du pays : celui de la ville la plus proche, sinon celui de
@@ -132,22 +133,23 @@ pub struct Repere {
 /// jours sont ceux de [`dates_fiables`], en jours plutôt qu'en mots.
 pub fn reperes(album: &Album) -> BTreeMap<String, Repere> {
     let racine = Racine::new(Path::new(&album.root));
-    let etapes: BTreeMap<String, (f64, f64, Option<String>)> =
-        crate::voyage::lire(Path::new(&album.root))
-            .map(|v| {
-                v.etapes
-                    .into_iter()
-                    .flat_map(|e| {
-                        let l = e.lieu;
-                        // `00` : la source ne nomme aucun pays.
-                        let pays = l.code_pays.filter(|c| c.len() == 2 && c != "00");
-                        e.photos
-                            .into_iter()
-                            .map(move |p| (p.fichier, (l.lat, l.lon, pays.clone())))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+    type LieuEtJour = (f64, f64, Option<String>, Option<NaiveDate>);
+    let etapes: BTreeMap<String, LieuEtJour> = crate::voyage::lire(Path::new(&album.root))
+        .map(|v| {
+            v.etapes
+                .into_iter()
+                .flat_map(|e| {
+                    let jour = crate::voyage::composition::jour_local(&e);
+                    let l = e.lieu;
+                    // `00` : la source ne nomme aucun pays.
+                    let pays = l.code_pays.filter(|c| c.len() == 2 && c != "00");
+                    e.photos
+                        .into_iter()
+                        .map(move |p| (p.fichier, (l.lat, l.lon, pays.clone(), jour)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let mut lus = BTreeMap::new();
     for slot in album.spreads.iter().flat_map(|s| &s.slots) {
         if lus.contains_key(&slot.src) {
@@ -157,14 +159,18 @@ pub fn reperes(album: &Album) -> BTreeMap<String, Repere> {
             continue;
         };
         let m = meta::read(&path);
+        let etape = etapes.get(&slot.src);
         let mut r = Repere {
-            jour: m.taken_reliable.then(|| m.taken.date()),
+            jour: m
+                .taken_reliable
+                .then(|| m.taken.date())
+                .or_else(|| etape.and_then(|e| e.3)),
             ..Repere::default()
         };
         if let Some((lat, lon)) = m.gps {
             (r.lat, r.lon) = (Some(lat), Some(lon));
             r.pays = places::nearest(lat, lon).map(|(c, _)| c.country.to_uppercase());
-        } else if let Some((lat, lon, pays)) = etapes.get(&slot.src) {
+        } else if let Some((lat, lon, pays, _)) = etape {
             (r.lat, r.lon) = (Some(*lat), Some(*lon));
             r.pays = pays.as_ref().map(|p| p.to_uppercase());
         }
@@ -623,6 +629,18 @@ mod tests {
         );
         assert_eq!(date_de(&dir, "b.jpg", Langue::Fr), None);
         assert_eq!(date_de(&dir, "c.jpg", Langue::Fr), None);
+
+        // Un voyage importé dit le jour, dans le fuseau de l'étape, de la photo
+        // qui n'a plus le sien ; une date de prise fiable garde le dernier mot.
+        std::fs::write(
+            dir.join(crate::voyage::FICHIER),
+            r#"{"version":1,"titre":"t","debut":"2019-06-07T23:30:00Z","fuseau":"Asia/Tokyo","pays":["JP"],"etapes":[{"nom":"Tokyo","debut":"2019-06-07T23:30:00Z","fuseau":"Asia/Tokyo","lieu":{"lat":35.68,"lon":139.76,"code_pays":"JP"},"photos":[{"fichier":"a.jpg","largeur":9,"hauteur":9},{"fichier":"b.jpg","largeur":9,"hauteur":9}]}],"provenance":{"source":"essai"}}"#,
+        )
+        .unwrap();
+        let lus = reperes(&album);
+        assert_eq!(lus["b.jpg"].jour.unwrap().to_string(), "2019-06-08");
+        assert_eq!(lus["b.jpg"].pays.as_deref(), Some("JP"));
+        assert_eq!(lus["a.jpg"].jour.unwrap().to_string(), "2020-05-10");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

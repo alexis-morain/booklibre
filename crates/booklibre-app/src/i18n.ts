@@ -852,6 +852,8 @@ export const FR = {
   "ouverture.photo": "Photo",
   "ouverture.photo.n": "Photo de la planche {n}",
   "ouverture.photo.quitte": "La photo quitte la planche {n}, qui se réorganise avec les autres.",
+  "ouverture.photo.reserve": "La photo de cette page repart dans la réserve.",
+  "ouverture.carte.double": "La planche {n} porte déjà une carte : vous pourrez l’y retirer.",
   "ouverture.couleur": "Couleur de la page",
   "ouverture.ou": "Où la mettre",
   "ouverture.inserer": "Avant la planche {n}",
@@ -859,6 +861,7 @@ export const FR = {
   "ouverture.pages.plus":
     "Deux pages de plus dans le livre. Le prix de l’impression dépend du nombre de pages.",
   "ouverture.pages.memes": "Le livre garde son nombre de pages.",
+  "ouverture.pages.moins": "Deux pages de moins dans le livre : la planche qui n’avait que cette photo disparaît.",
   "ouverture.pages.trop":
     "Le livre passe à {pages} pages, et l’imprimeur choisi en accepte {max} au plus.",
   "ouverture.refus.collee":
@@ -3127,12 +3130,15 @@ export const EN: Record<Cle, string> = {
   "ouverture.photo": "Photo",
   "ouverture.photo.n": "Photo from spread {n}",
   "ouverture.photo.quitte": "The photo leaves spread {n}, which rearranges the others.",
+  "ouverture.photo.reserve": "This page’s photo goes back to the reserve.",
+  "ouverture.carte.double": "Spread {n} already has a map: you can remove it there.",
   "ouverture.couleur": "Page colour",
   "ouverture.ou": "Where it goes",
   "ouverture.inserer": "Before spread {n}",
   "ouverture.transformer": "In place of spread {n}",
   "ouverture.pages.plus": "Two more pages in the book. The printing price depends on the page count.",
   "ouverture.pages.memes": "The book keeps its page count.",
+  "ouverture.pages.moins": "Two fewer pages in the book: the spread that only held this photo goes away.",
   "ouverture.pages.trop":
     "The book grows to {pages} pages, and the chosen printer takes {max} at most.",
   "ouverture.refus.collee":

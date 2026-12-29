@@ -58,7 +58,8 @@ export function ditAjout(
   apres: number,
   profil: Pick<Printer, "pages_max" | "fichiers"> | null,
 ): string {
-  if (apres <= avant) return t("ouverture.pages.memes");
+  if (apres < avant) return t("ouverture.pages.moins");
+  if (apres === avant) return t("ouverture.pages.memes");
   const pages = apres * 2 + (profil?.fichiers === "un" ? 2 : 0);
   if (profil && pages > profil.pages_max) return t("ouverture.pages.trop", { pages, max: profil.pages_max });
   return t("ouverture.pages.plus");
