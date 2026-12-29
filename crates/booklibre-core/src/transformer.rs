@@ -442,36 +442,54 @@ struct Atelier<'a> {
     zone: Rect,
     /// Les stickers et ornements posés à la main : devant tout.
     mains: Vec<(Rect, f64)>,
-    /// Les formes posées à la main, sous les photos : boîte, angle, et la part
-    /// à laisser voir.
-    formes_main: Vec<(Rect, f64, f64)>,
+    /// Les formes posées à la main, sous les photos.
+    formes_main: &'a [FormeMain],
     page_w: f64,
     blanc: f64,
 }
 
-/// La part de cette boîte qu'aucune photo ne cache.
-fn part_vue(r: &Rect, angle: f64, poses: &[Pose]) -> f64 {
-    let vus = (0..CRAN)
-        .flat_map(|a| (0..CRAN).map(move |b| (a, b)))
-        .filter(|&(a, b)| {
-            let t = |v: usize| (v as f64 + 0.5) / CRAN as f64;
+/// Une forme posée à la main, et la part de son encre à laisser voir.
+#[derive(Clone)]
+struct FormeMain {
+    rect: Rect,
+    angle: f64,
+    contour: Option<Contour>,
+    min: f64,
+}
+
+impl FormeMain {
+    /// La part de son encre qu'aucune photo ne cache. Dans son contour : les
+    /// coins vides d'un rond ne se voient pas.
+    fn part_vue(&self, poses: &[Pose]) -> f64 {
+        const PAS: usize = 2 * CRAN;
+        let r = &self.rect;
+        let (mut encre, mut vue) = (0usize, 0usize);
+        for (a, b) in (0..PAS).flat_map(|a| (0..PAS).map(move |b| (a, b))) {
+            let t = |v: usize| (v as f64 + 0.5) / PAS as f64;
             let p = Point {
                 x: r.x + t(a) * r.w,
                 y: r.y + t(b) * r.h,
             };
-            let p = tourner(p, centre(r), angle);
-            !poses.iter().any(|q| q.couvre(p))
-        })
-        .count();
-    vus as f64 / (CRAN * CRAN) as f64
+            if self.contour.is_some_and(|c| !c.contient(r, p, 0.0)) {
+                continue;
+            }
+            encre += 1;
+            let p = tourner(p, centre(r), self.angle);
+            vue += usize::from(!poses.iter().any(|q| q.couvre(p)));
+        }
+        vue as f64 / encre.max(1) as f64
+    }
+    fn se_voit(&self, poses: &[Pose]) -> bool {
+        self.part_vue(poses) >= self.min
+    }
 }
 
 impl Atelier<'_> {
     /// Ce que la main a posé sous les photos se voit encore, et aucun aplat
     /// ajouté ne passe dessus.
     fn formes_vues(&self, poses: &[Pose], aplat: Option<&Rect>) -> bool {
-        self.formes_main.iter().all(|(r, a, min)| {
-            part_vue(r, *a, poses) >= *min && !aplat.is_some_and(|b| scene::recouvre(r, *a, b, 0.0))
+        self.formes_main.iter().all(|f| {
+            f.se_voit(poses) && !aplat.is_some_and(|b| scene::recouvre(&f.rect, f.angle, b, 0.0))
         })
     }
 
@@ -1269,6 +1287,23 @@ pub(crate) fn variantes(
             focal: spread.slots[i].focal,
         })
         .collect();
+    let formes_main: Vec<FormeMain> = avant
+        .objects
+        .iter()
+        .filter_map(|o| {
+            let Role::Forme { contour, .. } = o.role else {
+                return None;
+            };
+            let f = FormeMain {
+                rect: o.rect,
+                angle: o.angle,
+                contour,
+                min: 0.0,
+            };
+            let min = f.part_vue(&poses_avant) * FORME_VUE_MIN;
+            Some(FormeMain { min, ..f })
+        })
+        .collect();
 
     let styles = [Style::Tirages, Style::Formes];
     let mut par_style: Vec<Vec<Variante>> = Vec::new();
@@ -1323,15 +1358,7 @@ pub(crate) fn variantes(
                     .filter(|o| matches!(o.role, Role::Sticker { .. } | Role::Ornement { .. }))
                     .map(|o| (o.rect, o.angle))
                     .collect(),
-                formes_main: avant
-                    .objects
-                    .iter()
-                    .filter(|o| matches!(o.role, Role::Forme { .. }))
-                    .map(|o| {
-                        let vue = part_vue(&o.rect, o.angle, &poses_avant);
-                        (o.rect, o.angle, vue * FORME_VUE_MIN)
-                    })
-                    .collect(),
+                formes_main: &formes_main,
                 page_w,
                 blanc: g.gutter,
             };
@@ -1358,6 +1385,7 @@ pub(crate) fn variantes(
             si + (graine % 120) as usize,
             combien,
             &avant,
+            &formes_main,
             g,
         ));
     }
@@ -1414,6 +1442,7 @@ fn assembler(
     decale: usize,
     combien: usize,
     avant: &Scene,
+    formes_main: &[FormeMain],
     g: &SpreadGeometry,
 ) -> Vec<Variante> {
     let spread = &album.spreads[at];
@@ -1487,7 +1516,11 @@ fn assembler(
         }
         s.fond_droite = Some(palette.fond.to_string());
         s.edited = true;
-        if tient(&s, infos, ajouts, &voulues, avant, g) {
+        // Ensemble cette fois : à cheval sur le pli, chaque page croirait que
+        // l'autre moitié se voit.
+        if formes_main.iter().all(|f| f.se_voit(&voulues))
+            && tient(&s, infos, ajouts, &voulues, avant, g)
+        {
             out.push(Variante {
                 style,
                 spread: s,
@@ -2174,43 +2207,72 @@ mod tests {
         }
     }
 
-    /// Une forme posée à la main reste visible, sans aplat par-dessus.
+    /// Une forme posée à la main reste visible, sans aplat par-dessus : dans son
+    /// contour, et sur la planche entière.
     #[test]
     fn une_forme_de_la_main_se_voit_encore() {
+        let places = [
+            (14.0, 14.0, 30.0, 25.0),
+            (80.0, 90.0, 30.0, 25.0),
+            (260.0, 150.0, 30.0, 25.0),
+            (110.0, 15.0, 80.0, 80.0),
+            // À cheval sur le pli.
+            (170.0, 70.0, 85.0, 85.0),
+        ];
+        let mut vues = 0;
         for n in 1..=5 {
-            for (x, y) in [(14.0, 14.0), (80.0, 90.0), (260.0, 150.0)] {
-                let (mut album, infos) = terrain(Size { w: 210.0, h: 210.0 }, n, &[]);
-                let contenu = Contenu::Forme { contour: None };
-                album.spreads[0].objets = vec![a_la_main(x, y, 30.0, 25.0, contenu)];
-                let g = pdf::geometry(&album);
-                let r = boite_de(&album.spreads[0].objets[0]);
-                let vue = |s: &Spread| {
-                    let poses: Vec<Pose> = pdf::cases_de(s, &g)
-                        .iter()
-                        .zip(&s.slots)
-                        .enumerate()
-                        .map(|(i, (c, s))| Pose {
-                            i,
-                            case: *c,
-                            contour: s.contour(),
-                            focal: s.focal,
-                        })
-                        .collect();
-                    part_vue(&r, 0.0, &poses)
-                };
-                let avant = vue(&album.spreads[0]);
-                let v = variantes(&album, &infos, 0, 0, 6)
-                    .unwrap_or_else(|e| panic!("{n} photos, {x} {y} : {e:?}"));
-                for v in &v {
-                    assert!(vue(&v.spread) >= avant * FORME_VUE_MIN - 0.03);
-                    for o in &v.spread.objets[v.ajouts..] {
-                        if matches!(o.contenu, Contenu::Forme { .. }) {
-                            assert!(!scene::recouvre(&r, 0.0, &boite_de(o), o.angle));
+            for (x, y, w, h) in places {
+                for contour in [None, Some(Contour::Rond), Some(Contour::Arche)] {
+                    let (mut album, infos) = terrain(Size { w: 210.0, h: 210.0 }, n, &[]);
+                    let nom = contour.map(|c| c.nom().to_string());
+                    album.spreads[0].objets =
+                        vec![a_la_main(x, y, w, h, Contenu::Forme { contour: nom })];
+                    let g = pdf::geometry(&album);
+                    let r = boite_de(&album.spreads[0].objets[0]);
+                    let vue = |s: &Spread| {
+                        let poses: Vec<Pose> = pdf::cases_de(s, &g)
+                            .iter()
+                            .zip(&s.slots)
+                            .enumerate()
+                            .map(|(i, (c, s))| Pose {
+                                i,
+                                case: *c,
+                                contour: s.contour(),
+                                focal: s.focal,
+                            })
+                            .collect();
+                        // Mesuré ici à part, au millimètre, sans le code jugé.
+                        let encre: Vec<Point> = (0..w as usize)
+                            .flat_map(|a| (0..h as usize).map(move |b| (a, b)))
+                            .map(|(a, b)| Point {
+                                x: x + a as f64 + 0.5,
+                                y: y + b as f64 + 0.5,
+                            })
+                            .filter(|p| contour.is_none_or(|c| c.contient(&r, *p, 0.0)))
+                            .collect();
+                        let vus = encre
+                            .iter()
+                            .filter(|p| !poses.iter().any(|q| q.couvre(**p)));
+                        vus.count() as f64 / encre.len() as f64
+                    };
+                    let avant = vue(&album.spreads[0]);
+                    for v in &variantes(&album, &infos, 0, 0, 6).unwrap_or_default() {
+                        vues += 1;
+                        let apres = vue(&v.spread);
+                        assert!(
+                            apres >= avant * FORME_VUE_MIN - 0.02,
+                            "{n} photos, {x} {y} {contour:?} : {avant} puis {apres}"
+                        );
+                        for o in &v.spread.objets[v.ajouts..] {
+                            if matches!(o.contenu, Contenu::Forme { .. }) {
+                                assert!(!scene::recouvre(&r, 0.0, &boite_de(o), o.angle));
+                            }
                         }
                     }
                 }
             }
         }
+        assert!(vues > 300, "{vues} variantes seulement");
     }
 
     #[test]
