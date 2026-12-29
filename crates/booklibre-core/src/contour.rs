@@ -95,6 +95,13 @@ impl Contour {
         }
     }
 
+    /// La part d'une fenêtre de `w` × `h` que le contour garde.
+    pub fn part(self, w: f64, h: f64) -> f64 {
+        let vide = 1.0 - std::f64::consts::FRAC_PI_4;
+        let coins = self.arrondis(w, h);
+        1.0 - coins.iter().map(|a| vide * a[0] * a[1]).sum::<f64>() / (w * h)
+    }
+
     /// Le tracé sur la fenêtre `r`, dans le sens des aiguilles d'une montre
     /// depuis le coin haut gauche. Il se referme sur son premier point.
     pub fn trace(self, r: &Rect) -> Vec<Pas> {

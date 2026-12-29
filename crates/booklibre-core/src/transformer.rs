@@ -26,8 +26,11 @@ pub const PHOTOS_MAX: usize = 8;
 const COTE_MIN_MM: f64 = 36.0;
 /// La part d'une photo que ses voisines ont le droit de cacher.
 const CACHE_MAX: f64 = 0.18;
-/// Une forme garde au moins cette part de sa photo.
-const GARDE_MIN: f64 = 0.45;
+/// Une forme garde au moins cette part de sa photo, recadrage et contour
+/// compris. Entre le rond d'une photo 3:2 (0,52, un toit coupé des deux côtés)
+/// et celui d'une 4:3 (0,59). Mesuré sur 38 albums : jusqu'à 0,75, aucune
+/// planche n'y perd ses variantes.
+const GARDE_MIN: f64 = 0.55;
 /// Un tirage garde presque toute la sienne.
 const RAPPORT_TIRAGE: f64 = 1.2;
 /// Le blanc laissé autour d'un texte.
@@ -388,6 +391,26 @@ fn sur(r: &Rect, angle: f64, p: Point) -> bool {
     p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 }
 
+/// Un adhésif se lit quand il tient une seule photo : une partie dessus, une
+/// partie sur le papier, et rien sur une voisine.
+fn tient_sa_photo(r: &Rect, angle: f64, k: usize, poses: &[Pose]) -> bool {
+    let o = centre(r);
+    let mut dessus = 0;
+    for (a, b) in (0..9).flat_map(|a| (0..3).map(move |b| (a, b))) {
+        let p = Point {
+            x: r.x + r.w * f64::from(a) / 8.0,
+            y: r.y + r.h * f64::from(b) / 2.0,
+        };
+        let p = tourner(p, o, angle);
+        if poses.iter().enumerate().any(|(j, q)| j != k && q.couvre(p)) {
+            return false;
+        }
+        dessus += usize::from(poses[k].couvre(p));
+    }
+    // Sur 27 points.
+    (8..=21).contains(&dessus)
+}
+
 /// La part de `zone` couverte, et l'écart du centre de l'encre au sien.
 fn remplissage(zone: &Rect, poses: &[Pose], aplat: Option<&Rect>) -> (f64, f64) {
     let (mut n, mut sx, mut sy) = (0.0, 0.0, 0.0);
@@ -514,22 +537,22 @@ impl Atelier<'_> {
             .collect();
         let teinte = des.rang(3);
         for (k, pose) in poses.iter().enumerate() {
-            let voulus = if poses.len() == 1 { 2 } else { 1 };
-            for essai in 0..voulus {
+            if out.len() >= 3 {
+                break;
+            }
+            let seule = poses.len() == 1;
+            // Seule, un par coin ; à plusieurs, la première place qui se lit.
+            for essai in 0..if seule { 2 } else { 6 } {
                 let w = arrondi(self.page_w * des.entre(0.13, 0.18), 0.5);
                 let h = w / ADHESIF_RAPPORT;
                 let (c, b) = (&pose.case, pose.case.bord_mm);
                 // Au milieu, ou en travers d'un coin.
-                let coin = poses.len() == 1 || des.part() < 0.35;
-                let gauche = if poses.len() == 1 {
-                    essai == 0
-                } else {
-                    des.pile()
-                };
+                let coin = seule || des.part() < 0.35;
+                let gauche = if seule { essai == 0 } else { des.pile() };
                 let (u, tour) = match (coin, gauche) {
                     (true, true) => (0.03, 42.0),
                     (true, false) => (0.97, -42.0),
-                    _ => (des.entre(0.35, 0.65), des.entre(-9.0, 9.0)),
+                    _ => (des.entre(0.25, 0.75), des.entre(-9.0, 9.0)),
                 };
                 let a = tourner(
                     Point {
@@ -552,21 +575,19 @@ impl Atelier<'_> {
                     && (e.y + e.h <= self.zone.y + self.zone.h
                         || self.zone.y + self.zone.h >= g.media_h - g.margin - 1e-6)
                     && !visages.iter().any(|&p| sur(&r, angle, p))
-                    && !poses.iter().enumerate().any(|(j, q)| {
-                        j != k
-                            && [0.15, 0.5, 0.85].iter().any(|t| {
-                                let p = Point {
-                                    x: r.x + t * w,
-                                    y: r.y + h / 2.0,
-                                };
-                                q.couvre(tourner(p, centre(&r), angle))
-                            })
-                    })
+                    && tient_sa_photo(&r, angle, k, poses)
+                    && !self
+                        .mains
+                        .iter()
+                        .any(|(m, a)| scene::recouvre(m, *a, &r, angle))
                     && !out
                         .iter()
                         .any(|(q, qa, _)| scene::recouvre(q, *qa, &r, angle));
-                if libre && out.len() < 3 {
+                if libre {
                     out.push((r, angle, (teinte + out.len()) % 3));
+                    if !seule {
+                        break;
+                    }
                 }
             }
         }
@@ -613,14 +634,9 @@ impl Atelier<'_> {
         let (mut garde, mut pire) = (0.0, 1.0_f64);
         for (c, k) in servir(&cellules, &self.photos).into_iter().enumerate() {
             let photo = &self.photos[k];
-            let (rect, contour) = former(cellules[c], &pris, des)?;
+            let natif = photo.info.w / photo.info.h;
+            let (rect, contour, part) = vetir(cellules[c], natif, &pris, des)?;
             pris.push(contour);
-            let (_, _, vw, vh) =
-                pdf::crop_window(&rect, photo.info.w, photo.info.h, photo.focal, photo.zoom);
-            let part = vw * vh / (photo.info.w * photo.info.h) * photo.zoom.max(1.0).powi(2);
-            if part < GARDE_MIN {
-                return None;
-            }
             garde += part / n as f64;
             pire = pire.min(part);
             let case = Case {
@@ -667,7 +683,68 @@ fn famille(c: Contour) -> u8 {
     }
 }
 
-/// Un contour qui va à la cellule et n'est pas déjà sur la page.
+/// Les proportions qui vont à un contour, `l / h`, pour une photo de rapport
+/// `natif`.
+fn plage(c: Contour, natif: f64) -> (f64, f64) {
+    match c {
+        Contour::Rond => (1.0, 1.0),
+        Contour::Arche | Contour::ArcheBas => (0.6, 1.25),
+        Contour::Pilule if natif >= 1.0 => (1.5, 2.6),
+        Contour::Pilule => (0.38, 0.67),
+        _ => (0.5, 2.0),
+    }
+}
+
+/// La forme d'une photo dans sa cellule : la fenêtre part des proportions de la
+/// photo, cède un peu à celles de la cellule, et le contour qui garde le plus de
+/// photo sort le plus souvent. Rend aussi la part de photo gardée.
+fn vetir(r: Rect, natif: f64, pris: &[Contour], des: &mut Des) -> Option<(Rect, Contour, f64)> {
+    let cede = des.entre(0.0, 0.6);
+    // Sans `powf`, dont le dernier bit change d'un système à l'autre.
+    let voulu = natif + (r.w / r.h - natif) * cede;
+    let fois = |c: Contour| pris.iter().filter(|p| famille(**p) == famille(c)).count();
+    let mut choix: Vec<(Rect, Contour, f64)> = Contour::TOUS
+        .into_iter()
+        .filter(|c| !pris.contains(c))
+        .filter_map(|c| {
+            let (min, max) = plage(c, natif);
+            let a = voulu.clamp(min, max);
+            let w = r.w.min(r.h * a);
+            let h = w / a;
+            let garde = (a / natif).min(natif / a) * c.part(w, h);
+            let o = centre(&r);
+            let rect = Rect {
+                x: o.x - w / 2.0,
+                y: o.y - h / 2.0,
+                w,
+                h,
+            };
+            (garde >= GARDE_MIN).then_some((rect, c, garde))
+        })
+        .collect();
+    // Six photos sur une page pour cinq familles : la moins vue passe.
+    let moins = choix.iter().map(|c| fois(c.1)).min()?;
+    choix.retain(|c| fois(c.1) == moins);
+    // Les quatre coins comptent pour un, et les deux arches aussi.
+    let poids: Vec<f64> = choix
+        .iter()
+        .map(|c| {
+            let freres = choix
+                .iter()
+                .filter(|d| famille(d.1) == famille(c.1))
+                .count();
+            c.2 * c.2 * c.2 / freres as f64
+        })
+        .collect();
+    let mut reste = des.part() * poids.iter().sum::<f64>();
+    let k = poids.iter().position(|p| {
+        reste -= p;
+        reste <= 0.0
+    });
+    choix.get(k.unwrap_or(choix.len() - 1)).copied()
+}
+
+/// Un contour qui va à la cellule d'un aplat.
 fn former(r: Rect, pris: &[Contour], des: &mut Des) -> Option<(Rect, Contour)> {
     use Contour::{
         Arche, ArcheBas, CoinBasDroit, CoinBasGauche, CoinHautDroit, CoinHautGauche, Pilule, Rond,
@@ -1052,6 +1129,12 @@ pub(crate) fn variantes(
                     && pdf::overlaps(&page, &scene::emprise(&o.rect, o.angle, 0.0))
             })
     });
+    // Sans le nom de chapitre, quand Caveat ne sait pas l'écrire.
+    let face = vide.map(|d| {
+        avant.objects.iter().fold(pdf::page_box(d, g), |z, o| {
+            contourner(z, &scene::emprise(&o.rect, o.angle, 0.0))
+        })
+    });
     let titre = spread.chapitre_en_legende().and_then(|t| {
         let cote = vide.unwrap_or(cotes[0]);
         manuscrit(t, &pdf::page_box(cote, g), vide.is_some())
@@ -1060,7 +1143,11 @@ pub(crate) fn variantes(
     let styles = [Style::Tirages, Style::Formes];
     let mut par_style: Vec<Vec<Variante>> = Vec::new();
     for (si, style) in styles.into_iter().enumerate() {
-        let titre = titre.as_ref().filter(|_| style == Style::Tirages);
+        // Une seule page a des photos : le nom du chapitre s'écrit en grand dans
+        // les deux styles. Sinon, les Formes gardent la légende du livre.
+        let titre = titre
+            .as_ref()
+            .filter(|_| style == Style::Tirages || cotes.len() == 1);
         let mut pages: Vec<Vec<Page>> = Vec::new();
         for &droite in &cotes {
             let mut zone = pdf::page_box(droite, g);
@@ -1128,7 +1215,7 @@ pub(crate) fn variantes(
             &brutes,
             &teintes,
             titre,
-            vide,
+            face,
             si + graine as usize,
             combien,
             g,
@@ -1176,7 +1263,7 @@ fn assembler(
     brutes: &[Case],
     teintes: &[&'static Palette],
     titre: Option<&(Objet, Rect)>,
-    vide: Option<bool>,
+    face: Option<Rect>,
     decale: usize,
     combien: usize,
     g: &SpreadGeometry,
@@ -1219,50 +1306,22 @@ fn assembler(
                 voulues.push(p.clone());
             }
             if let Some((r, c, teinte)) = page.aplat {
-                s.objets.push(objet(
-                    &r,
-                    0.0,
-                    Contenu::Forme {
-                        contour: Some(c.nom().to_string()),
-                    },
-                    Some(palette.aplats[teinte]),
-                ));
+                s.objets
+                    .push(forme(&r, 0.0, Some(c), palette.aplats[teinte]));
             }
             for (r, angle, teinte) in &page.adhesifs {
-                s.objets.push(objet(
-                    r,
-                    *angle,
-                    Contenu::Sticker {
-                        pack: crate::sticker::PACK_LIVRE.to_string(),
-                        id: format!("adhesif-{}", palette.adhesifs[*teinte]),
-                    },
-                    None,
-                ));
+                s.objets.push(adhesif(r, *angle, palette.adhesifs[*teinte]));
             }
         }
-        // Une variante Formes sur trois répond à la photo seule par un aplat.
-        if let Some(cote) = vide.filter(|_| style == Style::Formes && out.len() % 3 == 1) {
-            let page = pdf::page_box(cote, g);
-            let seule = voulues.first().and_then(|p| p.contour);
-            let c = if seule == Some(Contour::Rond) {
-                Contour::Arche
-            } else {
-                Contour::Rond
-            };
-            let d = page.w.min(page.h) * 0.6;
-            let h = if c == Contour::Rond { d } else { d * 1.25 };
-            let o = centre(&page);
-            let r = Rect {
-                x: o.x - d / 2.0,
-                y: o.y - h / 2.0,
-                w: d,
-                h,
-            };
-            let contenu = Contenu::Forme {
-                contour: Some(c.nom().to_string()),
-            };
-            s.objets
-                .push(objet(&r, 0.0, contenu, Some(palette.aplats[0])));
+        if let Some(page) = face.filter(|_| titre.is_none()) {
+            let tour = out.len() + decale;
+            s.objets.extend(match style {
+                Style::Tirages => papiers(&page, palette, tour, g),
+                Style::Formes => {
+                    let seule = voulues.first().and_then(|p| p.contour);
+                    figures(&page, palette, tour, seule, g.gutter)
+                }
+            });
         }
         if let Some((o, _)) = titre {
             let fond = crate::couleur::parse(palette.fond).unwrap_or([1.0; 3]);
@@ -1289,6 +1348,118 @@ fn assembler(
         }
     }
     out
+}
+
+/// Une boîte dans `page` : centre et taille en parts de la page.
+fn boite(page: &Rect, [u, v, l, h]: [f64; 4]) -> Rect {
+    let (w, h) = (l * page.w, h * page.h);
+    Rect {
+        x: page.x + u * page.w - w / 2.0,
+        y: page.y + v * page.h - h / 2.0,
+        w,
+        h,
+    }
+}
+
+fn forme(r: &Rect, angle: f64, contour: Option<Contour>, teinte: &str) -> Objet {
+    let contour = contour.map(|c| c.nom().to_string());
+    objet(r, angle, Contenu::Forme { contour }, Some(teinte))
+}
+
+/// En face d'un tirage seul : un ou deux papiers de couleur, scotchés.
+fn papiers(page: &Rect, palette: &Palette, tour: usize, g: &SpreadGeometry) -> Vec<Objet> {
+    // Du fond vers le devant ; l'adhésif tient le dernier.
+    let feuilles: &[([f64; 4], f64)] = match tour % 3 {
+        0 => &[([0.5, 0.5, 0.62, 0.74], -3.0)],
+        1 => &[
+            ([0.42, 0.58, 0.60, 0.62], 4.0),
+            ([0.60, 0.38, 0.52, 0.54], -3.5),
+        ],
+        _ => &[
+            ([0.5, 0.52, 0.80, 0.56], 2.5),
+            ([0.5, 0.50, 0.44, 0.66], -4.0),
+        ],
+    };
+    let mut out: Vec<Objet> = feuilles
+        .iter()
+        .enumerate()
+        .map(|(k, (b, a))| forme(&boite(page, *b), *a, None, palette.aplats[k]))
+        .collect();
+    let Some((b, a)) = feuilles.last() else {
+        return out;
+    };
+    let r = boite(page, *b);
+    let w = arrondi((g.media_w / 2.0 - g.bleed) * 0.16, 0.5);
+    let haut = tourner(
+        Point {
+            x: r.x + r.w / 2.0,
+            y: r.y + r.h,
+        },
+        centre(&r),
+        *a,
+    );
+    let h = w / ADHESIF_RAPPORT;
+    let bande = Rect {
+        x: haut.x - w / 2.0,
+        y: haut.y - h / 2.0,
+        w,
+        h,
+    };
+    out.push(adhesif(&bande, a + 5.0, palette.adhesifs[tour % 3]));
+    out
+}
+
+/// En face d'une photo en forme : une ou deux formes de couleur, jamais la même
+/// que la sienne en grand.
+fn figures(
+    page: &Rect,
+    palette: &Palette,
+    tour: usize,
+    seule: Option<Contour>,
+    blanc: f64,
+) -> Vec<Objet> {
+    use Contour::{Arche, ArcheBas, Pilule, Rond};
+    let cote = page.w.min(page.h);
+    let mut out = Vec::new();
+    let mut poser = |cx: f64, cy: f64, w: f64, h: f64, c: Contour| {
+        let r = Rect {
+            x: page.x + page.w / 2.0 + cx - w / 2.0,
+            y: page.y + page.h / 2.0 + cy - h / 2.0,
+            w,
+            h,
+        };
+        let teinte = palette.aplats[out.len()];
+        out.push(forme(&r, 0.0, Some(c), teinte));
+    };
+    match tour % 3 {
+        // Une grande.
+        0 if seule == Some(Rond) => poser(0.0, 0.0, 0.62 * cote, 0.82 * cote, Arche),
+        0 => poser(0.0, 0.0, 0.7 * cote, 0.7 * cote, Rond),
+        // Deux debout, côte à côte.
+        1 => {
+            let (a, b) = (0.44 * cote, 0.26 * cote);
+            let h = 0.8 * cote;
+            let x = (a + b + blanc) / 2.0;
+            poser(-x + a / 2.0, 0.0, a, h, ArcheBas);
+            poser(x - b / 2.0, 0.0, b, h, Pilule);
+        }
+        // Deux ronds en diagonale. Un rond au-dessus d'une arche se lirait comme
+        // une icône de profil.
+        _ => {
+            let (d, e) = (0.56 * cote, 0.26 * cote);
+            poser(-0.12 * cote, -0.12 * cote, d, d, Rond);
+            poser(0.24 * cote, 0.25 * cote, e, e, Rond);
+        }
+    }
+    out
+}
+
+fn adhesif(r: &Rect, angle: f64, nom: &str) -> Objet {
+    let contenu = Contenu::Sticker {
+        pack: crate::sticker::PACK_LIVRE.to_string(),
+        id: format!("adhesif-{nom}"),
+    };
+    objet(r, angle, contenu, None)
 }
 
 fn objet(r: &Rect, angle: f64, contenu: Contenu, couleur: Option<&str>) -> Objet {
@@ -1431,6 +1602,99 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Une photo seule : la page d'en face porte toujours quelque chose, le nom
+    /// du chapitre ou des couleurs, et pas la même chose à chaque variante.
+    #[test]
+    fn la_page_d_en_face_n_est_jamais_nue() {
+        for chapitre in [None, Some("Bonifacio".to_string())] {
+            for graine in 0..4 {
+                let (mut album, infos) = terrain(Size { w: 210.0, h: 210.0 }, 1, &[]);
+                album.spreads.insert(0, Spread::vide());
+                album.spreads[1].caption = chapitre.clone();
+                let g = pdf::geometry(&album);
+                let cote = !a_droite(&pdf::cases_de(&album.spreads[1], &g)[0], &g);
+                let page = pdf::page_box(cote, &g);
+                let v = variantes(&album, &infos, 1, graine, 6).unwrap();
+                let mut vus = std::collections::BTreeSet::new();
+                for v in &v {
+                    if chapitre.is_some() {
+                        assert!(v.spread.bloc_titre().is_some(), "{:?}", v.style);
+                        continue;
+                    }
+                    let poses: Vec<&Objet> = v.spread.objets[v.ajouts..]
+                        .iter()
+                        .filter(|o| matches!(o.contenu, Contenu::Forme { .. }))
+                        .filter(|o| (page.x..page.x + page.w).contains(&(o.x + o.w / 2.0)))
+                        .collect();
+                    assert!(!poses.is_empty(), "{:?} : page nue", v.style);
+                    let tailles = poses.iter().map(|o| (o.w as i32, o.h as i32));
+                    vus.insert(format!("{:?}", tailles.collect::<Vec<_>>()));
+                }
+                assert!(chapitre.is_some() || vus.len() >= 3, "{vus:?}");
+            }
+        }
+    }
+
+    /// Une forme suit les proportions de sa photo, et n'en jette pas la moitié.
+    #[test]
+    fn une_forme_garde_sa_photo() {
+        for trim in formats() {
+            for n in 1..=PHOTOS_MAX {
+                let (album, infos) = terrain(trim, n, &[]);
+                let g = pdf::geometry(&album);
+                let v = variantes(&album, &infos, 0, 0, 6).unwrap();
+                for v in v.iter().filter(|v| v.style == Style::Formes) {
+                    for (c, s) in pdf::cases_de(&v.spread, &g).iter().zip(&v.spread.slots) {
+                        let Some(contour) = s.contour() else { continue };
+                        let natif = infos[&s.src].w / infos[&s.src].h;
+                        let a = c.rect.w / c.rect.h;
+                        let garde = (a / natif).min(natif / a) * contour.part(c.rect.w, c.rect.h);
+                        assert!(garde >= GARDE_MIN - 0.01, "{contour:?} garde {garde}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn un_adhesif_tient_une_photo_et_une_seule() {
+        let pose = |i, x: f64| Pose {
+            i,
+            case: Case {
+                rect: Rect {
+                    x,
+                    y: 20.0,
+                    w: 60.0,
+                    h: 45.0,
+                },
+                angle: 0.0,
+                bord_mm: 2.0,
+            },
+            contour: None,
+            focal: [0.5; 2],
+        };
+        let poses = [pose(0, 20.0), pose(1, 86.0)];
+        let bande = |x: f64, y: f64| Rect {
+            x,
+            y,
+            w: 20.0,
+            h: 5.0,
+        };
+        assert!(tient_sa_photo(&bande(40.0, 64.5), 0.0, 0, &poses));
+        assert!(
+            !tient_sa_photo(&bande(40.0, 75.0), 0.0, 0, &poses),
+            "posé sur rien"
+        );
+        assert!(
+            !tient_sa_photo(&bande(40.0, 40.0), 0.0, 0, &poses),
+            "en pleine photo"
+        );
+        assert!(
+            !tient_sa_photo(&bande(72.0, 64.5), 0.0, 0, &poses),
+            "à cheval"
+        );
     }
 
     #[test]
@@ -1633,6 +1897,7 @@ mod tests {
             assert_eq!(v.spread.caption, avant.caption);
             assert_eq!(v.spread.slots[0].caption, avant.slots[0].caption);
             let titre = v.spread.bloc_titre().is_some();
+            // Des photos sur les deux pages : les Formes gardent la légende.
             assert_eq!(
                 titre,
                 v.style == Style::Tirages,
