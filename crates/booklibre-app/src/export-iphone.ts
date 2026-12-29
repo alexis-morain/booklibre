@@ -110,6 +110,7 @@ const CONSTATS = [
   "quatrieme_resolution",
   "quatrieme_codes",
   "couverture_resolution",
+  "carte_fond",
   "carte_vide",
   "legende_reduite",
   "legende_peu_contrastee",

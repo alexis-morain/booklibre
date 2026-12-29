@@ -53,14 +53,16 @@ pub(in crate::carte) fn service() -> Faux {
     }
 }
 
-fn truque(f: impl Fn(&str) -> Option<Result<Reponse, String>> + Sync + 'static) -> Faux {
+pub(in crate::carte) fn truque(
+    f: impl Fn(&str) -> Option<Result<Reponse, String>> + Sync + 'static,
+) -> Faux {
     Faux {
         truque: Box::new(f),
         ..service()
     }
 }
 
-fn reponse(statut: u16, corps: Vec<u8>) -> Result<Reponse, String> {
+pub(in crate::carte) fn reponse(statut: u16, corps: Vec<u8>) -> Result<Reponse, String> {
     Ok(Reponse { statut, corps })
 }
 
@@ -431,11 +433,38 @@ fn une_reponse_coupee_compte_ce_qu_elle_avait_reserve() {
     let arret = AtomicBool::new(false);
     let t = truque(|_| Some(Err("coupé".into())));
     for _ in 0..20 {
-        let r = prendre(&t, &c, "x", TUILE_TRAITS_MAX, "", Duration::ZERO, &arret);
+        let r = prendre(
+            &t,
+            &c,
+            "x",
+            TUILE_TRAITS_MAX,
+            "",
+            Duration::ZERO,
+            &arret,
+            &|| true,
+        );
         assert!(r.is_err());
     }
     let coupees = t.urls.lock().unwrap().len() as u64;
     assert_eq!(coupees, OCTETS_MAX / TUILE_TRAITS_MAX);
+}
+
+/// Annuler pendant l'attente entre deux essais n'attend pas sa fin.
+#[test]
+fn une_annulation_coupe_l_attente() {
+    let dir = Dossier::neuf();
+    let t = truque(|_| Some(reponse(503, vec![])));
+    let debut = std::time::Instant::now();
+    let r = telecharger(
+        dir.path(),
+        &dessin(&corse(), None),
+        &t,
+        Duration::from_secs(60),
+        &|_, _| debut.elapsed() < Duration::from_millis(150),
+    );
+    assert_eq!(r, Err(Erreur::Annule));
+    assert!(debut.elapsed() < Duration::from_secs(5));
+    assert!(sources(dir.path()).is_empty());
 }
 
 #[test]
@@ -457,4 +486,34 @@ fn un_cadre_au_dela_des_tuiles_garde_le_fond_embarque() {
     let d = dessin(&r, Some(dir.path()));
     assert_eq!(d.fond_refus, Some(Refus::Pole));
     assert!(d.raster.is_none());
+}
+
+/// Le chemin de l'app (K3) : la carte de l'écran, le dossier de l'album. Et
+/// annuler, même sur la dernière tuile, n'écrit rien.
+#[test]
+fn l_app_telecharge_la_carte_de_l_ecran() {
+    let dir = Dossier::neuf();
+    let a = crate::carte::detail::tests::planche(dir.path());
+    let crate::model::Contenu::Carte { source, reglages } = &a.spreads[0].objets[0].contenu else {
+        unreachable!()
+    };
+    let d = crate::carte::DemandeInfos::de(source, reglages, a.spreads[0].objets[0].w);
+    let infos = || crate::carte::infos_de_l_album(&a, Some(dir.path()), &d).fond_refus;
+    let prendre = |suivi: &(dyn Fn(usize, usize) -> bool + Sync)| {
+        crate::carte::telecharger_le_fond(&a, dir.path(), &d, &service(), Duration::ZERO, suivi)
+    };
+    assert_eq!(infos(), Some(Refus::Absent));
+    assert_eq!(
+        prendre(&|faites, total| faites < total),
+        Err(Erreur::Annule)
+    );
+    // Et annuler pendant l'assemblage, toutes les tuiles reçues, non plus.
+    let au_bout = AtomicUsize::new(0);
+    assert_eq!(
+        prendre(&|faites, total| faites < total || au_bout.fetch_add(1, Ordering::Relaxed) < 2),
+        Err(Erreur::Annule)
+    );
+    assert!(!dir.path().join(DOSSIER).exists());
+    prendre(&|_, _| true).unwrap();
+    assert_eq!(infos(), None);
 }

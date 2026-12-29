@@ -12,6 +12,7 @@ import type { Album, Objet } from "./album";
 import { carteInfos } from "./bridge";
 import {
   Cadrage,
+  DemandeCarte,
   DessinCarte,
   Forme,
   InfosCarte,
@@ -27,6 +28,7 @@ import {
 } from "./carte";
 import { ajouterLieu, normaliserReglages, ordreDeplace, reglerLieu } from "./edits";
 import { fileDeReglages } from "./file-reglages";
+import { useFondCarte } from "./fond-carte";
 
 export type ObjetCarte = Extract<Objet, { type: "carte" }>;
 
@@ -109,12 +111,18 @@ export function useCarte({
   const source = sourceDe(objet);
   const reglages = normaliserReglages(objet.reglages);
   const [infos, setInfos] = useState<InfosCarte | null>(null);
-  const cle = JSON.stringify([source, reglages, objet.w]);
+  const demande: DemandeCarte = { ...source, reglages, largeur_mm: objet.w };
+  const cle = JSON.stringify(demande);
+  // Un fond arrivé change ce que la carte peut dessiner (K3).
+  const { recus } = useFondCarte();
+  const [fondsLus, setFondsLus] = useState(recus);
 
   useEffect(() => {
     let vivant = true;
-    carteInfos(album, { ...source, reglages, largeur_mm: objet.w }).then((i) => {
-      if (vivant) setInfos(i);
+    carteInfos(album, demande).then((i) => {
+      if (!vivant) return;
+      setInfos(i);
+      setFondsLus(recus);
     });
     return () => {
       vivant = false;
@@ -122,7 +130,7 @@ export function useCarte({
     // `cle` porte la source, les réglages et la largeur ; l'album entier ne
     // compte que pour la source des photos, qui change avec les photos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cle, album.spreads]);
+  }, [cle, album.spreads, recus]);
 
   /** Écrire des réglages : le moteur donne d'abord le rapport du dessin qu'ils
    *  font (un lieu masqué peut le changer), puis un seul pas, chacun son tour. */
@@ -168,7 +176,10 @@ export function useCarte({
     /** Une carte de voyage garde ses étapes : rien ne s'y ajoute, rien n'y bouge. */
     desPhotos: "source" in source,
     reglages,
+    demande,
     infos,
+    /** `EtatFond.recus` au moment où `infos` a été lu. */
+    fondsLus,
     abandons,
     palette,
     forme: (reglages.forme ?? "goutte") as Forme,

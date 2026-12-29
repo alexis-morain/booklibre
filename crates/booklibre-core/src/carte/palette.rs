@@ -9,7 +9,8 @@
 //!   C-s2 au caractère près, et elle ne pose aucun fond. Défaut : les
 //!   empreintes d'or et le PDF des cartes de voyage ne bougent pas d'un octet.
 //! - **Encre noire**, **Sépia**, **Nuit** : des tables fixes. Nuit pose un
-//!   fond (la mer est sombre), les autres laissent la page faire la mer.
+//!   fond (la mer est sombre), Atlas aussi (K3 : elle est bleue), Encre noire
+//!   laisse la page faire la mer.
 //! - **Thème** : dérivée de l'accent de l'album, c'est-à-dire **la couleur de
 //!   couverture copiée dans l'album** (`album.cover.fond`, que le thème T-s1 y
 //!   pose). Le rendu ne lit jamais `album.theme` ; sans couleur de couverture,
@@ -30,6 +31,7 @@ use serde::{Deserialize, Serialize};
 pub enum Palette {
     #[default]
     Papier,
+    Atlas,
     EncreNoire,
     Sepia,
     Nuit,
@@ -37,8 +39,9 @@ pub enum Palette {
 }
 
 impl Palette {
-    pub const TOUTES: [Palette; 5] = [
+    pub const TOUTES: [Palette; 6] = [
         Palette::Papier,
+        Palette::Atlas,
         Palette::EncreNoire,
         Palette::Sepia,
         Palette::Nuit,
@@ -50,6 +53,13 @@ impl Palette {
     pub fn encres(self, accent: Option<[f64; 3]>) -> Encres {
         match self {
             Palette::Papier => Encres::papier(),
+            Palette::Atlas => Encres::fixe(
+                Some("#d5ecf2"),
+                [
+                    "#e6dfae", "#93c2db", "#5b9fc4", "#7a4b6a", "#3f7ea3", "#b3261e", "#b3261e",
+                ],
+                "#262626",
+            ),
             Palette::EncreNoire => Encres::fixe(
                 None,
                 [
@@ -251,7 +261,10 @@ impl Encres {
             | RoleTexte::Titre
             | RoleTexte::SousTitre
             | RoleTexte::Echelle
-            | RoleTexte::Credit => &self.nom,
+            | RoleTexte::Credit
+            | RoleTexte::Ville
+            | RoleTexte::Sommet
+            | RoleTexte::Mer => &self.nom,
             RoleTexte::Numero => &self.numero,
         }
     }

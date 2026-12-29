@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { nomDeLieu } from "./CarteLieux";
 import { Dessin } from "./CarteReglages";
 import { Cadrage, carteDe, LieuDeCarte } from "./carte";
+import { plateforme } from "./ia";
 import { t } from "./i18n";
 import { cadrageDeplace, cadragePince, cadragePousse, cadrageZoome, kmParMm, PAS_ZOOM, type ObjetCarte } from "./useCarte";
 
@@ -90,6 +91,32 @@ export function Cadreur({
     depart.current = pince.current = null;
     setGeste(null);
   });
+
+  // La molette seule fait défiler le panneau, qui passe sous la main :
+  // rapprocher se demande, ⌘ sur Mac, Ctrl partout. Posée à la main, parce que
+  // React ne laisse pas retenir la molette, et Ctrl agrandirait la fenêtre.
+  const rouler = useRef<(e: WheelEvent) => void>(() => {});
+  rouler.current = (e) => {
+    if (!cadrage || !dessin || !molettePourLaCarte(e)) return;
+    e.preventDefault();
+    const facteur = (molette.current?.facteur ?? 1) * Math.exp(e.deltaY * 0.002);
+    const carte = molette.current?.carte ?? objet;
+    if (molette.current) window.clearTimeout(molette.current.minuterie);
+    const minuterie = window.setTimeout(() => {
+      molette.current = null;
+      finir((c) => cadrageZoome(c, facteur), carte);
+    }, 260);
+    molette.current = { facteur, minuterie, carte };
+    setGeste({ dx: 0, dy: 0, echelle: 1 / facteur });
+  };
+  const visible = !!dessin;
+  useEffect(() => {
+    const el = boite.current;
+    if (!el) return;
+    const surMolette = (e: WheelEvent) => rouler.current(e);
+    el.addEventListener("wheel", surMolette, { passive: false });
+    return () => el.removeEventListener("wheel", surMolette);
+  }, [visible]);
 
   // Une carte redessinée efface le geste en cours d'affichage.
   useEffect(() => setGeste(null), [dessin, abandons]);
@@ -198,18 +225,6 @@ export function Cadreur({
           depart.current = pince.current = null;
           setGeste(null);
         }}
-        onWheel={(e) => {
-          if (!cadrage) return;
-          const facteur = (molette.current?.facteur ?? 1) * Math.exp(e.deltaY * 0.002);
-          const carte = molette.current?.carte ?? objet;
-          if (molette.current) window.clearTimeout(molette.current.minuterie);
-          const minuterie = window.setTimeout(() => {
-            molette.current = null;
-            finir((c) => cadrageZoome(c, facteur), carte);
-          }, 260);
-          molette.current = { facteur, minuterie, carte };
-          setGeste({ dx: 0, dy: 0, echelle: 1 / facteur });
-        }}
         onKeyDown={(e) => {
           if (!cadrage || e.metaKey || e.ctrlKey || e.altKey) return;
           if (pose && e.key === "Escape") {
@@ -277,7 +292,9 @@ export function Cadreur({
       <p id={aide} className="props-aide carte-cadrage-aide">
         {tactile
           ? t(pose ? "carte.iphone.pose" : lieux.length ? "carte.iphone.aide.lieux" : "carte.iphone.aide")
-          : t(pose ? "carte.ajout.pose.aide" : lieux.length ? "carte.cadrage.aide.lieux" : "carte.cadrage.aide")}
+          : t(pose ? "carte.ajout.pose.aide" : lieux.length ? "carte.cadrage.aide.lieux" : "carte.cadrage.aide", {
+              touche: plateforme() === "mac" ? "⌘" : "Ctrl",
+            })}
       </p>
       <button type="button" className="link carte-auto" disabled={!manuel} onClick={() => onCadrage(undefined)}>
         {t("carte.cadrage.auto")}
@@ -285,6 +302,9 @@ export function Cadreur({
     </div>
   );
 }
+
+/** La molette s'adresse-t-elle à la carte, ou au panneau qui défile ? */
+export const molettePourLaCarte = (e: Pick<WheelEvent, "metaKey" | "ctrlKey">) => e.metaKey || e.ctrlKey;
 
 type Point = { x: number; y: number };
 interface Pince {

@@ -5,7 +5,7 @@
 
 import type { Reperes } from "./ouverture";
 import { invoke } from "@tauri-apps/api/core";
-import { ajouterCartes, CarteDessinee, InfosCarte, ReglagesCarte, SourceCarte, setCartes, Ville } from "./carte";
+import { ajouterCartes, CarteDessinee, DemandeCarte, InfosCarte, setCartes, Ville } from "./carte";
 import { Ornement, setOrnements } from "./ornement";
 import { Sticker, setStickers, setStickersConnus } from "./sticker";
 import { setThemes, themeDe, type Faces, type Theme } from "./theme";
@@ -578,17 +578,23 @@ async function chargeGeometrie(): Promise<void> {
  * on les recharge chaque fois que la géométrie l'est.
  */
 async function chargeCartes(): Promise<void> {
+  const moi = ++tourDesCartes;
+  let cartes: CarteDessinee[] = [];
   try {
-    if (inTauri) {
-      setCartes(await invoke<CarteDessinee[]>("cartes"));
-      return;
+    if (inTauri) cartes = await invoke<CarteDessinee[]>("cartes");
+    else {
+      const res = await fetch("/__dev/cartes");
+      if (res.ok) cartes = (await res.json()) as CarteDessinee[];
     }
-    const res = await fetch("/__dev/cartes");
-    setCartes(res.ok ? ((await res.json()) as CarteDessinee[]) : []);
   } catch {
-    setCartes([]);
+    // Des cadres vides, que le panneau d'avertissement dit déjà.
   }
+  if (moi === tourDesCartes) setCartes(cartes);
 }
+
+/** La dernière demande de dessins : le moteur peint hors du fil de la fenêtre,
+ *  et un fond détaillé lent ne doit pas revenir par-dessus un dessin plus neuf. */
+let tourDesCartes = 0;
 
 /**
  * Redessiner les cartes de l'album **de l'écran** (C-s4) : un réglage, une
@@ -597,14 +603,17 @@ async function chargeCartes(): Promise<void> {
  * gardent leur dernier dessin.
  */
 export async function rechargerCartes(album: Album): Promise<boolean> {
+  const moi = ++tourDesCartes;
   try {
-    if (inTauri) {
-      setCartes(await invoke<CarteDessinee[]>("cartes", { album }));
-      return true;
+    let cartes: CarteDessinee[];
+    if (inTauri) cartes = await invoke<CarteDessinee[]>("cartes", { album });
+    else {
+      const res = await fetch("/__dev/cartes", { method: "POST", body: JSON.stringify(album) });
+      if (!res.ok) return false;
+      cartes = (await res.json()) as CarteDessinee[];
     }
-    const res = await fetch("/__dev/cartes", { method: "POST", body: JSON.stringify(album) });
-    if (!res.ok) return false;
-    setCartes((await res.json()) as CarteDessinee[]);
+    if (moi !== tourDesCartes) return false;
+    setCartes(cartes);
     return true;
   } catch {
     return false;
@@ -654,7 +663,7 @@ async function lireReperes(album: Album): Promise<Reperes> {
  *  l'écran (C-s4) ; `null` quand il ne répond pas (la démo n'a pas de moteur). */
 export async function carteInfos(
   album: Album,
-  demande: SourceCarte & { reglages?: ReglagesCarte; largeur_mm: number; point?: [number, number] },
+  demande: DemandeCarte,
 ): Promise<InfosCarte | null> {
   try {
     if (inTauri) return await invoke<InfosCarte>("carte_infos", { album, demande });
@@ -663,6 +672,48 @@ export async function carteInfos(
       body: JSON.stringify({ album, demande }),
     });
     return res.ok ? ((await res.json()) as InfosCarte) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Télécharger le fond détaillé de cette carte dans l'album ouvert (K3), la
+ *  progression en (faites, total). Rejette avec un `genre` que l'écran sait dire. */
+export async function telechargerFondDeCarte(
+  album: Album,
+  demande: DemandeCarte,
+  onProgres: (faites: number, total: number) => void,
+): Promise<void> {
+  if (!inTauri) {
+    const moi = ++tourFactice;
+    for (let pas = 0; pas <= 12; pas++) {
+      if (moi !== tourFactice) throw { genre: "annule" };
+      const res = await fetch(`/__dev/carte-fond?pas=${pas}`);
+      if (!res.ok) throw { genre: "reseau" };
+      onProgres(pas, 12);
+    }
+    return;
+  }
+  const { listen } = await import("@tauri-apps/api/event");
+  const off = await listen<[number, number]>("carte:progres", (e) => onProgres(e.payload[0], e.payload[1]));
+  try {
+    await invoke("carte_telecharger", { album, demande });
+  } finally {
+    off();
+  }
+}
+
+export const annulerFondDeCarte = async (): Promise<void> => {
+  if (inTauri) await invoke("carte_telecharger_annuler");
+  else tourFactice++;
+};
+let tourFactice = 0;
+
+/** Les mentions de licence qui manquent à la page de colophon déjà posée :
+ *  l'index de sa planche et son texte complété, ou `null`. */
+export async function colophonCompleter(album: Album): Promise<[number, string] | null> {
+  try {
+    return inTauri ? await invoke<[number, string] | null>("colophon_completer", { album }) : null;
   } catch {
     return null;
   }

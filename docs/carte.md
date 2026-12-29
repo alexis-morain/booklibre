@@ -124,12 +124,12 @@ du rendu** : `carte::reglages::rendre(itineraire, plage, &ReglagesCarte, &Page)`
 `dessiner_cadre`, épingles si `Itineraire::des_photos` sinon repères, puis `Dessin::peindre`), appelé par
 `carte::dessin_d_une_carte`, que lisent le PDF (`dessin_de_carte`) et l'écran (`dessins_de_l_album`), tous
 deux avec les réglages que porte `Contenu::Carte` (C-s3b). **Palettes**
-(`Palette` : `papier` défaut, `encre_noire`, `sepia`, `nuit`, `theme`) résolues en `Encres` (une encre par
+(`Palette` : `papier` défaut, `atlas`, `encre_noire`, `sepia`, `nuit`, `theme`) résolues en `Encres` (une encre par
 calque et par texte) : Papier est la carte d'avant au caractère près, sans fond (empreintes d'or et PDF
 inchangés) ; Nuit et Sépia posent une mer, `Role::Fond` (dernier de l'énumération : les codes des autres ne
 bougent pas), rectangle de la vue **en premier calque** ; Thème dérive de **`album.cover.fond`**
 (`carte::accent_de`, jamais `album.theme`), Papier sans couverture. Un nom tient 4,5:1 sur la terre et la
-mer, un numéro sur son épingle, une épingle 3:1 sur la terre (test sur les cinq palettes et les couvertures
+mer, un numéro sur son épingle, une épingle 3:1 sur la terre (test sur toutes les palettes et les couvertures
 des thèmes livrés) ; une couleur d'épingle choisie garde un numéro lisible (`encre_lisible`) et
 teint aussi le tracé, le vol et les repères (Alexis, 27/12). Les encres
 sont des `String` dans le dessin ; l'empreinte ne les lit pas, mais lit la mer. **`ReglagesCarte`** (serde,
@@ -276,11 +276,13 @@ n'en changent que la disposition. `pageDeCarte` (`edits.ts`) choisit la page où
 `title`, `subtitle`, `frame`, `scale`, `route`, et par lieu `position`, `reset_position`, `shape`, `color`, `size_mm`,
 `note`, `label_side`.
 
-**Le fond détaillé (K2, `carte::{tuile, releve, detail}`), sans bouton dans l'app.** Le réglage
+## Le fond détaillé (K2 et K3)
+
+**Le moteur (`carte::{tuile, releve, detail}`).** Le réglage
 `"fond": "detaille"` (`FondDeCarte`, additif, absent par défaut, pas de montée de schéma) remplace le fond
 Natural Earth par une image : OpenStreetMap par les tuiles vectorielles d'OpenFreeMap (schéma
 OpenMapTiles) et le relief de Terrain Tiles. **Un seul endroit parle au réseau, `releve::telecharger`**, et
-rien ne l'appelle dans l'app, la CLI ni le serveur MCP : ce sera K3. L'ouverture, l'écran et l'export lisent
+seule l'app l'appelle, d'un clic (`carte::telecharger_le_fond`), jamais la CLI ni le serveur MCP. L'ouverture, l'écran et l'export lisent
 des fichiers.
 
 - **Le relevé** : un fichier `cartes/<traits>_<relief>.fond` (les deux plages de tuiles) à côté d'`album.json`, écrit d'un
@@ -294,10 +296,36 @@ des fichiers.
   même JPEG va dans le PDF (un XObject, `PdfWriter::fond_de_carte`) et à l'écran (`dessin.image`, URL
   `data:`). Calque `Role::Detail`, sous les épingles.
 - **Le repli** : pas de relevé, relevé illisible ou trop grossier, carte du monde, cadre au-delà de 85° : le fond embarqué, et la
-  raison dans `Dessin::fond_refus` et `InfosCarte::fond_refus`. Le prévol ne la dit pas encore (K3).
+  raison dans `Dessin::fond_refus` et `InfosCarte::fond_refus`. Le prévol la dit (`carte_fond`, avertissement).
 - **Crédits** : OpenMapTiles et OpenStreetMap sur la carte (`RoleTexte::Credit`) ; au colophon, la même mention
   et les organismes du relief que les relevés de l'album citent (`releve::credits` : un code inconnu donne
-  la liste entière). `colophon::faits_a_jour` les relit quand la page se crée ; une page **déjà posée** ne se
-  refait pas seule après un téléchargement : ce sera à K3.
+  la liste entière). `colophon::faits_a_jour` les relit quand la page se crée ; une page **déjà posée** gagne
+  à la fin les mentions qui lui manquent (`colophon::completer`), le texte de l'auteur ne change pas.
 - **Essayer** : `cargo run --release -p booklibre-core --example carte_telecharger -- <dossier de l'album>`
   télécharge les fonds que l'album demande, puis `booklibre --print --out <dossier>`.
+
+**Les réglages (K3).** `relief`, `routes`, `villes` (villes et mers) et `sommets`, vrais par défaut, écrits seulement
+éteints ; `langue_fond`, posée avec le fond, celle de l'écran à ce moment-là. Un style est une palette : Papier, Atlas,
+Gravure (`sepia`, renommée à l'écran sur un fond détaillé seulement), Nuit.
+
+**Les noms du fond.** Posés après tout ce que l'auteur a mis, jamais l'un sur l'autre ; sans place, pas écrits. Une ville
+à moins de 3 mm d'un lieu de l'auteur, ou de même nom, disparaît. D'un nom double, la première moitié ; un nom non
+latin sans équivalent ne s'écrit pas.
+
+**Le panneau.** `CarteFond.tsx`. Choisir « Détaillé » ne télécharge rien : l'encart dit ce qui manque, nomme les deux
+services et ce qu'ils voient, puis attend le bouton. `fond-carte.ts` tient le téléchargement **hors de React** : il continue
+panneau fermé, un seul à la fois, et annuler rend la main tout de suite. Côté Tauri (`fond_carte.rs`), ouvrir un autre album
+l'arrête. ⌘Z défait le choix, jamais le fichier. `useFondsDeCarte.ts` redessine les cartes à l'arrivée et complète le
+colophon, en un pas d'annulation. La commande `cartes` tourne hors du fil de la fenêtre (0,4 s par fond à peindre, puis gardé
+en mémoire) : `tourDesCartes` écarte une réponse dépassée.
+
+**Au harnais**, `/__dev/carte-fond` rejoue le téléchargement sans réseau : les relevés du dossier `fonds-factices` de l'album
+arrivent au douzième pas ; sans ce dossier, c'est la panne de réseau.
+
+**MCP.** `set_map` : `background`, `relief`, `roads`, `towns`, `peaks`, `names_language` ; `read_map.background_missing`. Le
+serveur ne télécharge jamais.
+
+**iPhone.** Il dessine le fond si le relevé est dans le dossier ; il n'a pas encore le choix.
+
+**L'aperçu et la molette.** Seule, elle fait défiler le panneau ; avec ⌘ (Ctrl sous Windows), elle rapproche. Une épingle déplacée
+en cadrage automatique ne reste pas toujours sous la souris : le cadrage se recalcule, exprès, pour garder tous les lieux.

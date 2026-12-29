@@ -1057,6 +1057,8 @@ textarea {
 /* Un bloc qu'on peut prendre. Le curseur dit qu'il se déplace ; le cadre
    n'apparaît qu'au survol, pour que la planche au repos reste une planche. */
 .objet-libre.saisissable {
+  -webkit-user-select: none;
+  user-select: none;
   pointer-events: auto;
   cursor: move;
 }
@@ -1081,6 +1083,9 @@ textarea {
   outline-offset: 0;
   cursor: move;
   touch-action: none;
+  /* Tirer l'objet ne surligne pas les textes et la photo de la planche. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* ---- les prises d'une photo sur sa page -------------------------------- */
@@ -7472,8 +7477,25 @@ button.envoi-defaut-ou:focus-visible {
 
 .carte-palettes {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
+}
+
+.carte-progres {
+  width: 100%;
+  margin: 6px 0;
+  accent-color: var(--ink);
+}
+
+/* Pour le lecteur d'écran seulement. */
+.hors-vue {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .carte-palette {

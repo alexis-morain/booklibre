@@ -26,9 +26,10 @@
 //! pleine résolution est refusée à qui n'est pas connecté (mesure du 12/11).
 //!
 //! **Absent de la version Mac App Store.** Cette adresse réseau n'existe pas
-//! là-bas : l'app n'appelle ce module que derrière `cfg(not(feature = "mas"))`
+//! là-bas : l'app n'appelle l'import que derrière `cfg(not(feature = "mas"))`
 //! (P-s3), le linker ne garde rien de ce que personne n'appelle, et `mas.sh`
-//! le prouve sur le binaire.
+//! le prouve sur le binaire. Seul [`Reseau`], le transport, y sert aussi : les
+//! fonds de carte passent par lui (K3).
 
 use super::{Etape, Lieu, Meteo, Photo, Point, PointDeTrace, Provenance, Segment, Voyage, VERSION};
 use chrono::{DateTime, Utc};

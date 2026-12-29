@@ -38,13 +38,21 @@ export type Calque = {
  *  de sa ligne de base et son corps, en mm du dessin, dans la police de
  *  l'album. Absent d'une carte de voyage. */
 export type TexteCarte = {
-  role: "nom" | "numero" | "note" | "titre" | "sous_titre" | "echelle" | "credit";
+  role: "nom" | "numero" | "note" | "titre" | "sous_titre" | "echelle" | "credit" | "ville" | "sommet" | "mer";
   texte: string;
   x: number;
   y: number;
   corps_mm: number;
   encre: string;
+  /** Le halo qui le détache d'un fond détaillé (K3), au trait de `HALO` corps. */
+  halo?: string;
 };
+
+/** L'épaisseur d'un halo, pour un corps de 1. Miroir de `carte::HALO`. */
+export const HALO = 0.28;
+/** Au-delà de ce corps, il ne s'épaissit plus. Miroir de `HALO_CORPS_MAX_MM`. */
+export const HALO_CORPS_MAX_MM = 3;
+const traitDuHalo = (t: TexteCarte) => Math.min(t.corps_mm, HALO_CORPS_MAX_MM) * HALO;
 
 /** `viewbox` est `[0, 0, largeur, hauteur]` en mm, `y` vers le bas. */
 export type DessinCarte = {
@@ -73,7 +81,7 @@ export type SourceCarte = { debut: number; fin: number } | { source: "photos" };
 /** Les réglages d'une carte, tels qu'`album.json` les écrit : un réglage par
  *  défaut est absent. Miroir de `carte::ReglagesCarte`. */
 export type ReglagesCarte = {
-  palette?: "papier" | "encre_noire" | "sepia" | "nuit" | "theme";
+  palette?: Palette;
   forme?: Forme;
   taille_mm?: number;
   couleur_epingle?: string;
@@ -92,6 +100,13 @@ export type ReglagesCarte = {
   trajet?: ReglageTrajet;
   /** Le fond (K2) : embarqué, sauf à le demander détaillé. */
   fond?: "embarque" | "detaille";
+  /** Ce que le fond détaillé montre (K3) : tout, sauf ce qu'on éteint. */
+  relief?: boolean;
+  routes?: boolean;
+  villes?: boolean;
+  sommets?: boolean;
+  /** La langue des noms du fond, celle de l'écran quand il a été choisi. */
+  langue_fond?: "fr" | "en";
 };
 
 /** Ce que l'auteur a fait d'un lieu. Miroir de `carte::ReglageLieu`. */
@@ -122,8 +137,16 @@ export type Position = { lat: number; lon: number };
  *  en kilomètres au centre. Miroir de `carte::Cadrage`. */
 export type Cadrage = { lat: number; lon: number; demi_km: number };
 
-export const PALETTES = ["papier", "encre_noire", "sepia", "nuit", "theme"] as const;
+export const PALETTES = ["papier", "atlas", "encre_noire", "sepia", "nuit", "theme"] as const;
 export type Palette = (typeof PALETTES)[number];
+/** Ce que l'écran demande au moteur pour une carte, miroir de `DemandeInfos`. */
+export type DemandeCarte = SourceCarte & {
+  reglages?: ReglagesCarte;
+  largeur_mm: number;
+  point?: [number, number];
+};
+/** Les bascules du fond détaillé, dans l'ordre du panneau. */
+export const BASCULES = ["relief", "routes", "villes", "sommets"] as const;
 export const FORMES = ["goutte", "goutte_numerotee", "disque", "disque_numerote"] as const;
 export type Forme = (typeof FORMES)[number];
 /** Les bornes de la taille d'une épingle, en mm. Miroir de `carte::reglages`. */
@@ -226,6 +249,8 @@ export function vueSerde(r: ReglagesCarte | undefined): ReglagesCarte {
   if (v.trajet?.epaisseur_mm != null) trajet.epaisseur_mm = v.trajet.epaisseur_mm;
   if (Object.keys(trajet).length) o.trajet = trajet;
   if (v.fond != null && v.fond !== "embarque") o.fond = v.fond;
+  for (const b of BASCULES) if (v[b] === false) o[b] = false;
+  if (v.langue_fond === "en") o.langue_fond = "en";
   return o;
 }
 
@@ -320,6 +345,13 @@ export function attributsCalque(c: Calque): {
   };
 }
 
+/** Le halo d'un texte, pour le DOM : le trait passe sous l'encre. */
+export function attributsHalo(t: TexteCarte) {
+  return t.halo
+    ? { stroke: t.halo, strokeWidth: traitDuHalo(t), strokeLinejoin: "round" as const, paintOrder: "stroke" }
+    : {};
+}
+
 /** Peindre une carte dans un rectangle du canvas, en millimètres et origine en
  *  haut à gauche — le repère de la scène. La rotation est posée par
  *  l'appelant. Tout est **découpé à la boîte** : un trait au bord de la carte
@@ -367,6 +399,12 @@ export function peindreCarte(
   ctx.textBaseline = "alphabetic";
   for (const t of dessin.textes ?? []) {
     ctx.font = `${t.corps_mm}px ${police}`;
+    if (t.halo) {
+      ctx.strokeStyle = t.halo;
+      ctx.lineWidth = traitDuHalo(t);
+      ctx.setLineDash([]);
+      ctx.strokeText(t.texte, t.x, t.y);
+    }
     ctx.fillStyle = t.encre;
     ctx.fillText(t.texte, t.x, t.y);
   }

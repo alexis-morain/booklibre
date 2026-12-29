@@ -16,6 +16,10 @@ sur la page des releases.
 
 ### Added
 
+- Maps: a detailed background with relief, roads, town, sea and peak names, printed at full quality. Choose it in the
+  Map panel, on the computer. Nothing is downloaded until you click Download, and the panel first names the two
+  services that provide it; it then stays with the album and works offline. Relief, roads, names and peaks turn off
+  one by one, and there is a new Atlas palette. Without the download, the map prints with the simple background.
 - Opening pages: announce a chapter or a country in one step, from Insert › Opening page, the spread
   overview or a spread's menu, and from Edit on iPhone. Four designs (colour, photo, map, title on photo),
   each previewed with the chapter's own photos, with its title and dates filled in. Everything on the page
@@ -189,6 +193,11 @@ sur la page des releases.
 - The caption bubble shows its whole field and button, and no longer covers the printed caption.
 - Undo and Redo keep the photo or block you had selected, as long as it is still on the spread.
 - On Mac, handwritten typefaces no longer lose the end of their last letter on screen. The PDF was right.
+- Undo works right after you add a town to a map with Enter: the search field kept it for itself.
+- On the computer, a map, a text or an ornament resized by a corner stops at the edge of the page, bleed
+  included, and at the fold. One wider than its
+  page can be moved to the other page, and dragging no longer highlights the texts around it.
+- Scrolling the Map panel over its preview no longer zooms the map: hold ⌘ (Ctrl on Windows) and scroll to zoom.
 - Duplicating a spread that starts a chapter no longer creates a second chapter with the same name: the copy
   keeps the words and stays in the chapter.
 - On iPhone, "Privacy" and "Report a problem" open their page, inside the app; nothing happened before.

@@ -966,6 +966,8 @@ export const FR = {
     "Une forme n’existe pas dans ce Booklibre : la photo s’imprimera entière. Choisissez une autre forme, ou ouvrez cet album avec un Booklibre plus récent.",
   "envoi.simple.sticker_inconnu":
     "Un sticker n’existe pas dans ce Booklibre et ne serait pas imprimé. Supprimez-le, ou ouvrez cet album avec un Booklibre plus récent.",
+  "envoi.simple.carte_fond":
+    "Une carte s’imprimera avec le fond simple : son fond détaillé n’est pas téléchargé pour ce cadrage. Téléchargez-le dans le panneau de la carte, ou gardez le fond simple.",
   "envoi.simple.carte_vide":
     "Une carte ne dessine rien : ses lieux sont tous masqués, le voyage est introuvable à côté des photos, ou les photos de l’album ne donnent pas deux lieux. Supprimez-la, ou rétablissez ce qui manque.",
   "envoi.simple.pagination":
@@ -1543,6 +1545,56 @@ export const FR = {
   "carte.palette.sepia": "Sépia",
   "carte.palette.nuit": "Nuit",
   "carte.palette.theme": "Thème",
+  "carte.palette.atlas": "Atlas",
+  "carte.palette.sepia.detaille": "Gravure",
+  "carte.fond": "Fond",
+  "carte.fond.embarque": "Simple",
+  "carte.fond.detaille": "Détaillé",
+  "carte.fond.montrer": "Ce que le fond montre",
+  "carte.fond.relief": "Relief",
+  "carte.fond.routes": "Routes",
+  "carte.fond.villes": "Villes et mers",
+  "carte.fond.sommets": "Sommets",
+  "carte.fond.refus.absent":
+    "Le fond détaillé de ce cadrage n’est pas téléchargé. D’ici là, la carte garde le fond simple, à l’impression aussi.",
+  "carte.fond.refus.trop_grossier":
+    "Le fond téléchargé manque de détails pour ce cadrage. D’ici là, la carte garde le fond simple, à l’impression aussi.",
+  "carte.fond.refus.illisible":
+    "Le fond téléchargé ne se lit plus : téléchargez-le de nouveau. D’ici là, la carte garde le fond simple.",
+  "carte.fond.refus.monde":
+    "Pas de fond détaillé pour une carte du monde entier : resserrez le cadrage. La carte garde le fond simple.",
+  "carte.fond.refus.pole": "Pas de fond détaillé si près d’un pôle. La carte garde le fond simple.",
+  "carte.fond.services":
+    "Deux services le fournissent : OpenFreeMap (routes et noms) et Terrain Tiles, chez Amazon (relief). Ils voient votre adresse IP et la zone de la carte. Vos photos et les noms de vos lieux restent ici. Le fond se garde avec l’album et sert ensuite sans réseau.",
+  "carte.fond.telecharger": "Télécharger",
+  "carte.fond.reessayer": "Réessayer",
+  "carte.fond.annuler": "Annuler",
+  "carte.fond.annuler.ailleurs": "Arrêter ce téléchargement",
+  "carte.fond.en_cours.ailleurs": "Un fond se télécharge déjà, pour une autre carte ou un autre cadrage.",
+  "carte.fond.en_cours": "Téléchargement du fond détaillé…",
+  "carte.fond.tuiles": "{n} morceaux sur {total}",
+  "carte.fond.echec.monde": "Pas de fond détaillé pour une carte du monde entier : resserrez le cadrage.",
+  "carte.fond.echec.pole": "Pas de fond détaillé si près d’un pôle.",
+  "carte.fond.echec.reseau":
+    "Le téléchargement s’est interrompu : vérifiez la connexion. La carte garde le fond simple.",
+  "carte.fond.echec.indisponible":
+    "Le service de cartes ne répond pas pour le moment : réessayez plus tard. La carte garde le fond simple.",
+  "carte.fond.echec.statut": "Le service de cartes a refusé la demande. La carte garde le fond simple.",
+  "carte.fond.echec.trop_gros":
+    "Ce fond dépasse la taille que Booklibre accepte : resserrez le cadrage. La carte garde le fond simple.",
+  "carte.fond.echec.format":
+    "Le service de cartes a envoyé une réponse illisible : réessayez plus tard. La carte garde le fond simple.",
+  "carte.fond.echec.disque":
+    "Le fond n’a pas pu s’écrire dans le dossier de l’album : vérifiez l’espace libre. La carte garde le fond simple.",
+  "carte.fond.recu": "Fond détaillé téléchargé",
+  "carte.fond.recu.colophon": "Fond détaillé téléchargé, ses mentions ajoutées à la page de colophon",
+  "carte.fond.colophon":
+    "Le crédit du fond s’imprime sur la carte. Une page de colophon, en fin de livre, en donne le détail : les licences le demandent.",
+  "carte.fond.colophon.ajouter": "Ajouter la page de colophon",
+  "carte.fond.colophon.manque":
+    "La page de colophon ne porte pas encore les mentions de ce fond. Elles s’ajoutent à la fin, votre texte ne change pas.",
+  "carte.fond.colophon.completer": "Ajouter les mentions",
+  "carte.fond.colophon.complete": "Mentions du fond ajoutées à la page de colophon",
   "carte.epingles": "Épingles",
   "carte.forme": "Forme des épingles",
   "carte.forme.goutte": "Goutte",
@@ -1559,7 +1611,7 @@ export const FR = {
   "carte.lieu.nom": "Nom imprimé pour {nom}",
   "carte.lieu.photos": "{n} photos",
   "carte.cadrage": "Cadrage de la carte",
-  "carte.cadrage.aide": "Glissez pour déplacer, la molette pour rapprocher. Au clavier : les flèches, + et −.",
+  "carte.cadrage.aide": "Glissez pour déplacer, {touche} et la molette pour rapprocher. Au clavier : les flèches, + et −.",
   "carte.cadrage.auto": "Revenir au cadrage automatique",
   "carte.comme": "Comme la carte",
   "carte.auto": "Automatique",
@@ -1590,7 +1642,7 @@ export const FR = {
   "carte.ajout.pose": "Placer un lieu sur l’aperçu",
   "carte.ajout.pose.annuler": "Annuler le placement",
   "carte.ajout.pose.aide": "Cliquez là où va le lieu. Au clavier : Entrée le pose au milieu, puis les flèches le déplacent.",
-  "carte.cadrage.aide.lieux": "Glissez une épingle pour la déplacer, le fond pour cadrer, la molette pour rapprocher. Au clavier : les flèches, + et −.",
+  "carte.cadrage.aide.lieux": "Glissez une épingle pour la déplacer, le fond pour cadrer, {touche} et la molette pour rapprocher. Au clavier : les flèches, + et −.",
   "carte.trajet": "Trajet",
   "carte.trajet.trace": "Tracé",
   "carte.trajet.droit": "Droit",
@@ -2351,6 +2403,8 @@ export const FR = {
     "Le texte au dos du livre passe sous les codes de l’imprimeur, qui le couvriraient.",
   "iphone.export.defaut.couverture_resolution":
     "Cette photo est petite pour la couverture : elle risque d’imprimer floue.",
+  "iphone.export.defaut.carte_fond":
+    "Une carte s’imprime avec le fond simple : son fond détaillé manque.",
   "iphone.export.defaut.carte_vide":
     "Une carte ne dessine rien : sa place restera vide.",
   "iphone.export.defaut.legende_reduite":
@@ -3253,6 +3307,8 @@ export const EN: Record<Cle, string> = {
     "A shape does not exist in this Booklibre: the photo will print whole. Choose another shape, or open this album with a newer Booklibre.",
   "envoi.simple.sticker_inconnu":
     "A sticker does not exist in this Booklibre and would not be printed. Delete it, or open this album with a newer Booklibre.",
+  "envoi.simple.carte_fond":
+    "A map will print with the simple background: its detailed background is not downloaded for this framing. Download it in the map panel, or keep the simple background.",
   "envoi.simple.carte_vide":
     "A map draws nothing: all its places are hidden, the voyage cannot be found beside the photos, or the album’s photos do not give two places. Delete it, or put back what is missing.",
   "envoi.simple.pagination":
@@ -3815,6 +3871,58 @@ export const EN: Record<Cle, string> = {
   "carte.palette.sepia": "Sepia",
   "carte.palette.nuit": "Night",
   "carte.palette.theme": "Theme",
+  "carte.palette.atlas": "Atlas",
+  "carte.palette.sepia.detaille": "Engraving",
+  "carte.fond": "Background",
+  "carte.fond.embarque": "Simple",
+  "carte.fond.detaille": "Detailed",
+  "carte.fond.montrer": "What the background shows",
+  "carte.fond.relief": "Relief",
+  "carte.fond.routes": "Roads",
+  "carte.fond.villes": "Towns and seas",
+  "carte.fond.sommets": "Peaks",
+  "carte.fond.refus.absent":
+    "The detailed background for this framing is not downloaded. Until then, the map keeps the simple background, in print too.",
+  "carte.fond.refus.trop_grossier":
+    "The downloaded background is too coarse for this framing. Until then, the map keeps the simple background, in print too.",
+  "carte.fond.refus.illisible":
+    "The downloaded background can no longer be read: download it again. Until then, the map keeps the simple background.",
+  "carte.fond.refus.monde":
+    "There is no detailed background for a map of the whole world: tighten the framing. The map keeps the simple background.",
+  "carte.fond.refus.pole":
+    "There is no detailed background this close to a pole. The map keeps the simple background.",
+  "carte.fond.services":
+    "Two services provide it: OpenFreeMap (roads and names) and Terrain Tiles, hosted by Amazon (relief). They see your IP address and the area of the map. Your photos and the names of your places stay here. The background is kept with the album and then works offline.",
+  "carte.fond.telecharger": "Download",
+  "carte.fond.reessayer": "Try again",
+  "carte.fond.annuler": "Cancel",
+  "carte.fond.annuler.ailleurs": "Stop that download",
+  "carte.fond.en_cours.ailleurs": "A background is already downloading, for another map or framing.",
+  "carte.fond.en_cours": "Downloading the detailed background…",
+  "carte.fond.tuiles": "{n} pieces of {total}",
+  "carte.fond.echec.monde":
+    "There is no detailed background for a map of the whole world: tighten the framing.",
+  "carte.fond.echec.pole": "There is no detailed background this close to a pole.",
+  "carte.fond.echec.reseau":
+    "The download was interrupted: check the connection. The map keeps the simple background.",
+  "carte.fond.echec.indisponible":
+    "The map service is not answering for now: try again later. The map keeps the simple background.",
+  "carte.fond.echec.statut": "The map service refused the request. The map keeps the simple background.",
+  "carte.fond.echec.trop_gros":
+    "This background is larger than Booklibre accepts: tighten the framing. The map keeps the simple background.",
+  "carte.fond.echec.format":
+    "The map service sent an unreadable answer: try again later. The map keeps the simple background.",
+  "carte.fond.echec.disque":
+    "The background could not be written to the album folder: check the free space. The map keeps the simple background.",
+  "carte.fond.recu": "Detailed background downloaded",
+  "carte.fond.recu.colophon": "Detailed background downloaded, its credits added to the colophon page",
+  "carte.fond.colophon":
+    "The background’s credit prints on the map. A colophon page at the end of the book gives the details, as the licences ask.",
+  "carte.fond.colophon.ajouter": "Add the colophon page",
+  "carte.fond.colophon.manque":
+    "The colophon page does not carry this background’s credits yet. They are added at the end, your text does not change.",
+  "carte.fond.colophon.completer": "Add the credits",
+  "carte.fond.colophon.complete": "Background credits added to the colophon page",
   "carte.epingles": "Pins",
   "carte.forme": "Pin shape",
   "carte.forme.goutte": "Drop",
@@ -3831,7 +3939,7 @@ export const EN: Record<Cle, string> = {
   "carte.lieu.nom": "Printed name for {nom}",
   "carte.lieu.photos": "{n} photos",
   "carte.cadrage": "Map framing",
-  "carte.cadrage.aide": "Drag to move, scroll to zoom. With the keyboard: arrows, + and −.",
+  "carte.cadrage.aide": "Drag to move, {touche} and scroll to zoom. With the keyboard: arrows, + and −.",
   "carte.cadrage.auto": "Back to the automatic framing",
   "carte.comme": "Same as the map",
   "carte.auto": "Automatic",
@@ -3862,7 +3970,7 @@ export const EN: Record<Cle, string> = {
   "carte.ajout.pose": "Place one on the preview",
   "carte.ajout.pose.annuler": "Cancel placing",
   "carte.ajout.pose.aide": "Click where the place goes. With the keyboard: Return drops it in the middle, then arrows move it.",
-  "carte.cadrage.aide.lieux": "Drag a pin to move it, the background to frame, scroll to zoom. With the keyboard: arrows, + and −.",
+  "carte.cadrage.aide.lieux": "Drag a pin to move it, the background to frame, {touche} and scroll to zoom. With the keyboard: arrows, + and −.",
   "carte.trajet": "Route",
   "carte.trajet.trace": "Line",
   "carte.trajet.droit": "Straight",
@@ -4623,6 +4731,8 @@ export const EN: Record<Cle, string> = {
     "The text on the back of the book runs under the printer’s codes, which would cover it.",
   "iphone.export.defaut.couverture_resolution":
     "This photo is small for the cover: it may print blurry.",
+  "iphone.export.defaut.carte_fond":
+    "A map prints with the simple background: its detailed background is missing.",
   "iphone.export.defaut.carte_vide":
     "A map draws nothing: its place will stay empty.",
   "iphone.export.defaut.legende_reduite":

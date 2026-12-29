@@ -118,13 +118,18 @@ fn les_reglages_par_defaut_s_ecrivent_vides_et_se_relisent() {
             epaisseur_mm: Some(1.0),
         },
         fond: super::FondDeCarte::Detaille,
+        relief: false,
+        routes: false,
+        villes: false,
+        sommets: false,
+        langue_fond: crate::langue::Langue::En,
     };
     let s = serde_json::to_string(&plein).unwrap();
     assert_eq!(serde_json::from_str::<ReglagesCarte>(&s).unwrap(), plein);
     assert!(s.contains("\"palette\":\"nuit\"") && s.contains("\"forme\":\"disque_numerote\""));
     // Un champ inconnu (une version plus récente) ne fait pas échouer la lecture.
     let futur: ReglagesCarte =
-        serde_json::from_str(r#"{"palette":"sepia","relief":true}"#).unwrap();
+        serde_json::from_str(r#"{"palette":"sepia","jamais_vu":true}"#).unwrap();
     assert_eq!(futur.palette, Palette::Sepia);
 }
 

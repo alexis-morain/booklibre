@@ -269,10 +269,14 @@ pub fn read_album(racines: &Racines, album: &str) -> R {
 pub fn read_map(racines: &Racines, album: &str, spread: usize, object: usize) -> R {
     let dir = racines.album(album)?;
     let a = app::lire_courant(&dir)?;
-    ok(crate::ops::lire_carte(
-        &a,
-        &crate::ops::ReadMap { spread, object },
-    )?)
+    let mut v = crate::ops::lire_carte(&a, &crate::ops::ReadMap { spread, object })?;
+    // Le fond détaillé vit dans le dossier, pas dans l'album.
+    let manque = booklibre_core::carte::fonds_refuses(&a, &dir)
+        .into_iter()
+        .find(|(i, k, _)| (i + 1, k + 1) == (spread, object))
+        .map(|(_, _, refus)| refus);
+    v["background_missing"] = serde_json::json!(manque);
+    ok(v)
 }
 
 pub fn read_spread(racines: &Racines, album: &str, spread: usize) -> R {

@@ -97,6 +97,7 @@ export function Proprietes({
   objet,
   carteVersion,
   onCarte,
+  onColophon,
   onSupprimer,
   reliure,
   onFondDePage,
@@ -135,6 +136,8 @@ export function Proprietes({
   carteVersion?: number;
   /** Les réglages de cette carte, un pas d'annulation (C-s4). Rend la carte écrite. */
   onCarte?: (carte: Objet, r: ReglagesCarte, rapport: number | undefined) => Objet | undefined;
+  /** La page de colophon ou ses mentions, demandées par une carte (K3). */
+  onColophon?: () => void;
   /** Supprimer la planche affichée, comme le menu et la vue Planches : un
    *  pas d'annulation, ⌘Z la ramène (retours du 30/10). */
   onSupprimer?: () => void;
@@ -259,6 +262,7 @@ export function Proprietes({
             objet={carteChoisie}
             version={carteVersion ?? 0}
             onReglages={onCarte!}
+            onColophon={onColophon}
           />
           <hr className="props-filet" />
         </>

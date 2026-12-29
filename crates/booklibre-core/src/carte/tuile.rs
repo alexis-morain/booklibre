@@ -18,6 +18,8 @@ pub enum Valeur {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Genre {
+    /// Un nom à poser (K3) : un chemin d'un seul point.
+    Point,
     Ligne,
     Surface,
 }
@@ -235,7 +237,7 @@ fn valeur(octets: &[u8]) -> Result<Valeur, String> {
     Ok(v)
 }
 
-/// Un objet ; `None` pour un point, que le fond ne dessine pas.
+/// Un objet ; `None` pour un genre que la norme ne nomme pas.
 fn objet(octets: &[u8], memoire: &mut usize) -> Result<Option<Objet>, String> {
     let (mut genre, mut geometrie, mut attributs) = (0, &[][..], Vec::new());
     let mut l = Lecteur(octets);
@@ -256,6 +258,7 @@ fn objet(octets: &[u8], memoire: &mut usize) -> Result<Option<Objet>, String> {
         }
     }
     let genre = match genre {
+        1 => Genre::Point,
         2 => Genre::Ligne,
         3 => Genre::Surface,
         _ => return Ok(None),
@@ -264,17 +267,22 @@ fn objet(octets: &[u8], memoire: &mut usize) -> Result<Option<Objet>, String> {
     Ok(Some(Objet {
         genre,
         attributs,
-        chemins: chemins(geometrie, memoire)?,
+        chemins: chemins(
+            geometrie,
+            if genre == Genre::Point { 1 } else { 2 },
+            memoire,
+        )?,
     }))
 }
 
-fn chemins(octets: &[u8], memoire: &mut usize) -> Result<Vec<Vec<(i32, i32)>>, String> {
+/// Les chemins d'au moins `min` points.
+fn chemins(octets: &[u8], min: usize, memoire: &mut usize) -> Result<Vec<Vec<(i32, i32)>>, String> {
     let mut l = Lecteur(octets);
     let mut sortie = Vec::new();
     let mut courant: Vec<(i32, i32)> = Vec::new();
     let (mut x, mut y) = (0i64, 0i64);
     let mut clore = |c: &mut Vec<(i32, i32)>| {
-        if c.len() >= 2 {
+        if c.len() >= min {
             sortie.push(std::mem::take(c));
         } else {
             c.clear();
@@ -321,7 +329,7 @@ pub(super) mod tests {
         super::lire(octets, voulues, &mut 1_000_000)
     }
     fn chemins(octets: &[u8]) -> Result<Vec<Vec<(i32, i32)>>, String> {
-        super::chemins(octets, &mut 1_000_000)
+        super::chemins(octets, 2, &mut 1_000_000)
     }
 
     fn var(mut v: u64) -> Vec<u8> {
@@ -378,6 +386,53 @@ pub(super) mod tests {
         }
         c.extend(nombre(5, 4096));
         bloc(3, &c)
+    }
+
+    /// Une couche de noms : la place et les attributs de chacun, un nombre
+    /// s'écrit en entier signé.
+    pub fn couche_de_noms(nom: &str, points: &[((i64, i64), &[(&str, &str)])]) -> Vec<u8> {
+        let mut c = [nombre(15, 2), bloc(1, nom.as_bytes())].concat();
+        let (mut cles, mut valeurs, mut rang) = (Vec::new(), Vec::new(), 0u64);
+        for ((x, y), attributs) in points {
+            let mut tags = Vec::new();
+            for (k, v) in *attributs {
+                tags.extend([var(rang), var(rang)].concat());
+                cles.extend(bloc(3, k.as_bytes()));
+                valeurs.extend(match v.parse::<i64>() {
+                    Ok(n) => bloc(4, &[var(6 << 3), zz(n)].concat()),
+                    Err(_) => bloc(4, &bloc(1, v.as_bytes())),
+                });
+                rang += 1;
+            }
+            let g = [var(1 << 3 | 1), zz(*x), zz(*y)].concat();
+            c.extend(bloc(
+                2,
+                &[bloc(2, &tags), nombre(3, 1), bloc(4, &g)].concat(),
+            ));
+        }
+        bloc(3, &[c, cles, valeurs, nombre(5, 4096)].concat())
+    }
+
+    #[test]
+    fn un_nom_se_lit_avec_sa_place_et_ses_attributs() {
+        let o = couche_de_noms(
+            "mountain_peak",
+            &[
+                ((10, 20), &[("name", "Monte Cinto"), ("ele", "2706")]),
+                ((-3, 4), &[("name", "Mer Morte"), ("ele", "-430")]),
+            ],
+        );
+        let c = &lire(&o, &["mountain_peak"]).unwrap()[0];
+        assert_eq!(c.objets[0].genre, Genre::Point);
+        assert_eq!(c.objets[0].chemins, vec![vec![(10, 20)]]);
+        assert_eq!(c.texte(&c.objets[0], "name"), "Monte Cinto");
+        assert_eq!(c.nombre(&c.objets[0], "ele"), Some(2706.0));
+        assert_eq!(c.nombre(&c.objets[1], "ele"), Some(-430.0));
+        // Une ligne d'un seul point n'en est toujours pas une.
+        let l = couche_d_essai("water", &[(2, "x", vec![vec![(1, 1)]])]);
+        assert!(lire(&l, &["water"]).unwrap()[0].objets[0]
+            .chemins
+            .is_empty());
     }
 
     fn essai() -> Vec<u8> {

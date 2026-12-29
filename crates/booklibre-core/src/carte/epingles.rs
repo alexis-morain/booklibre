@@ -96,7 +96,17 @@ pub enum RoleTexte {
     Echelle,
     /// Le crédit du fond détaillé (K2).
     Credit,
+    /// Les noms du fond détaillé (K3).
+    Ville,
+    Sommet,
+    Mer,
 }
+
+/// L'épaisseur du trait d'un halo, pour un corps de 1. Miroir de `carte.ts`.
+pub const HALO: f64 = 0.28;
+/// Au-delà de ce corps, en mm de dessin, un halo ne s'épaissit plus : celui d'un
+/// titre se verrait plus que le titre.
+pub const HALO_CORPS_MAX_MM: f64 = 3.0;
 
 /// Un texte posé sur la carte, dans la police de l'album.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -111,6 +121,10 @@ pub struct Texte {
     pub corps_mm: f64,
     /// `#rrggbb`, celle de la palette ([`super::Encres::texte`]).
     pub encre: String,
+    /// Le halo qui le détache d'un fond détaillé (K3), `#rrggbb` ; son trait
+    /// fait [`HALO`] fois le corps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub halo: Option<String>,
     /// Une encre que la palette ne change pas (K1) : le numéro d'une épingle
     /// dont l'auteur a choisi la couleur.
     #[serde(skip)]
@@ -126,6 +140,7 @@ impl Texte {
             y: r3(y),
             corps_mm: r3(corps_mm),
             encre: super::Encres::papier().texte(role).to_string(),
+            halo: None,
             encre_choisie: false,
         }
     }
@@ -148,7 +163,7 @@ const VIDE_DU_TRAIT_MM: f64 = 0.3;
 type Trait = ((f64, f64), (f64, f64), f64);
 
 /// Les segments du trajet, `k` mm de page par mm de dessin.
-fn traits(d: &Dessin, k: f64) -> Vec<Trait> {
+pub(super) fn traits(d: &Dessin, k: f64) -> Vec<Trait> {
     let mut sortie = Vec::new();
     for c in &d.calques {
         let (Role::Trace | Role::Vol, Style::Tracer { epaisseur_mm, .. }) = (c.role, c.style)
@@ -196,7 +211,7 @@ fn longueur_dedans(r: Rect, a: (f64, f64), b: (f64, f64)) -> f64 {
 }
 
 /// La longueur de trajet qu'une étiquette couvrirait, en mm de page.
-fn trajet_couvert(r: Rect, traits: &[Trait]) -> f64 {
+pub(super) fn trajet_couvert(r: Rect, traits: &[Trait]) -> f64 {
     traits
         .iter()
         .map(|&(a, b, demi)| {
@@ -350,7 +365,7 @@ fn arc(cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> Vec<Segment> {
 
 /// Le chemin d'une épingle de pointe (ou de centre) `(x, y)`, de tête de
 /// rayon `r`, dans la même unité.
-fn chemin(forme: Forme, x: f64, y: f64, r: f64) -> Chemin {
+pub(super) fn chemin(forme: Forme, x: f64, y: f64, r: f64) -> Chemin {
     let mut segments = Vec::new();
     match forme {
         Forme::Goutte | Forme::GoutteNumerotee => {
@@ -390,7 +405,7 @@ fn tete(forme: Forme, x: f64, y: f64, r: f64) -> (f64, f64) {
 }
 
 /// La boîte d'une épingle : `(x0, y0, x1, y1)`.
-fn boite(forme: Forme, x: f64, y: f64, r: f64) -> (f64, f64, f64, f64) {
+pub(super) fn boite(forme: Forme, x: f64, y: f64, r: f64) -> (f64, f64, f64, f64) {
     match forme {
         Forme::Goutte | Forme::GoutteNumerotee => (x - r, y - 3.0 * r, x + r, y),
         _ => (x - r, y - r, x + r, y + r),
@@ -403,7 +418,7 @@ pub(super) fn se_touchent(a: Rect, b: Rect) -> bool {
     a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
 }
 
-fn dedans(a: Rect, l: f64, h: f64, marge: f64) -> bool {
+pub(super) fn dedans(a: Rect, l: f64, h: f64, marge: f64) -> bool {
     a.0 >= marge && a.1 >= marge && a.2 <= l - marge && a.3 <= h - marge
 }
 

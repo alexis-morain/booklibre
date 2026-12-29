@@ -3,7 +3,8 @@
 Booklibre runs offline: no server, no account, no telemetry, ever. The
 application, as published on the releases page, makes one network call on its
 own, only while you leave it on. The others follow something you do: opening
-the Send panel, ordering a book, sharing a preview (all below).
+the Send panel, ordering a book, sharing a preview, downloading a map
+background (all below).
 At launch it asks whether a newer version exists: first
 `https://booklibre.app/latest.json`, a static file served by Cloudflare, then
 the releases feed on GitHub if the site does not answer. What goes out is an
@@ -12,7 +13,8 @@ IP address and user agent of that request, nothing of your photographs,
 nothing of your album, and no identifier Booklibre invents. Nothing is downloaded or installed
 without a click. Preferences (Cmd-comma) turns the check off.
 
-With that check off, nothing leaves the machine until you open the Send panel.
+With that check off, nothing leaves the machine until you open the Send panel
+or click Download in the Map panel.
 
 Two things you can check rather than take on trust. The interface cannot
 reach the network whatever it tries: its content security policy allows
@@ -54,6 +56,19 @@ number and the secret. The app opens the checkout page only if its address has
 the exact shape of Peecho's. Never sent by the app: your card, your name, your
 address, your e-mail or phone number. You type those on Peecho's page, in your
 own browser.
+
+A map can take a detailed background (relief, roads, names). Choosing it sends
+nothing: the Map panel says what is missing and who provides it, and the Rust
+process calls only when you click Download. It then asks two services for the
+map tiles of the area shown: `tiles.openfreemap.org` (OpenFreeMap) and
+`s3.amazonaws.com/elevation-tiles-prod` (Terrain Tiles, hosted by Amazon). Each
+sees the IP address, a user agent that says Booklibre, and the tile numbers,
+so the area of the map; never your photographs, the names or positions of your
+places, or an identifier. At most 200 tiles per map, 50 MB and four requests at
+a time; you can cancel. What comes back is treated as untrusted: sizes and
+decompression are bounded. The result is one file in the album's `cartes`
+folder, read offline from then on: opening, printing and exporting never
+download anything. The Mac App Store version does the same.
 
 The last one is sharing a preview. In the Send panel, "Share a preview"
 puts the spreads of your album online as JPEG images behind a link, on

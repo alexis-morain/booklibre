@@ -5,6 +5,7 @@
 // embarquées) : rien ne part de la machine.
 
 import { useEffect, useId, useRef, useState } from "react";
+import { champRendu } from "./annulation";
 import { chercherLieux } from "./bridge";
 import { Choix, Couleur, Ligne, Mesure } from "./CarteChamps";
 import {
@@ -278,6 +279,8 @@ export function AjoutLieu({
   onVille: (v: Ville) => void;
 }) {
   const [texte, setTexte] = useState("");
+  /** Le texte est devenu un lieu : ⌘Z défait le lieu, pas la frappe. */
+  const [rendu, setRendu] = useState(false);
   const [reponse, setReponse] = useState<{ texte: string; villes: Ville[] } | null>(null);
   const champ = useRef<HTMLInputElement>(null);
   const cherche = texte.trim();
@@ -297,6 +300,7 @@ export function AjoutLieu({
   const choisir = (v: Ville) => {
     onVille(v);
     setTexte("");
+    setRendu(true);
     champ.current?.focus();
   };
   return (
@@ -307,7 +311,11 @@ export function AjoutLieu({
         value={texte}
         placeholder={t("carte.ajout.chercher")}
         aria-label={t("carte.ajout.chercher")}
-        onChange={(e) => setTexte(e.target.value)}
+        data-rendu={champRendu(rendu).rendu}
+        onChange={(e) => {
+          setTexte(e.target.value);
+          setRendu(false);
+        }}
         onKeyDown={(e) => {
           // Entrée prend la première ville, si la réponse est celle du texte écrit.
           if (e.key === "Enter" && reponse?.texte === cherche && reponse.villes[0]) choisir(reponse.villes[0]);

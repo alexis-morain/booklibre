@@ -237,16 +237,58 @@ pub fn texte(f: &Faits, trim: Size, version: &str, langue: Langue) -> String {
             Langue::En => "Place names: GeoNames, licensed under CC BY 4.0.".into(),
         });
     }
-    // Mot pour mot, en anglais dans les deux langues : ce sont les mentions que
-    // les licences demandent.
-    if !f.relief.is_empty() {
-        l.push(format!("{}.", crate::carte::CREDIT.join(" · ")));
-        l.extend(
+    l.extend(mentions(f));
+    plier(&l, trim)
+}
+
+/// Ce que les licences d'un fond détaillé demandent (K2), mot pour mot et donc
+/// en anglais dans les deux langues. Rien sans fond détaillé.
+fn mentions(f: &Faits) -> Vec<String> {
+    if f.relief.is_empty() {
+        return Vec::new();
+    }
+    std::iter::once(crate::carte::CREDIT.join(" · "))
+        .chain(
             crate::carte::releve::credits(&f.relief)
                 .into_iter()
-                .map(|c| format!("{c}.")),
-        );
+                .map(String::from),
+        )
+        .map(|c| format!("{c}."))
+        .collect()
+}
+
+/// La page de colophon déjà posée, avec les mentions qui lui manquent ajoutées
+/// à la fin (K3) : l'index de sa planche et son texte neuf. `None` quand
+/// l'album n'a pas la page, ou qu'elle dit déjà tout. **Rien n'est réécrit** :
+/// un texte retouché à la main garde chacun de ses mots.
+pub fn completer(album: &crate::model::Album, dir: &std::path::Path) -> Option<(usize, String)> {
+    let f = faits_a_jour(album, dir)?;
+    let i = album.spreads.iter().position(|s| s.template == TEMPLATE)?;
+    let texte = album.spreads[i].text.as_deref().unwrap_or("");
+    // Sans les coupes de lignes : la page a pu replier une mention.
+    let serre = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let deja = serre(texte);
+    let manquent: Vec<String> = mentions(&f)
+        .into_iter()
+        .filter(|m| !deja.contains(serre(m).trim_end_matches('.')))
+        .collect();
+    if manquent.is_empty() {
+        return None;
     }
+    let suite = plier(&manquent, album.trim_mm);
+    let texte = texte.trim_end();
+    Some((
+        i,
+        if texte.is_empty() {
+            suite
+        } else {
+            format!("{texte}\n{suite}")
+        },
+    ))
+}
+
+/// Les lignes d'une page, repliées à sa largeur.
+fn plier(l: &[String], trim: Size) -> String {
     let g = crate::pdf::geometry(&crate::model::Album::new(
         "",
         std::path::Path::new(""),

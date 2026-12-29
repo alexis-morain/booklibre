@@ -1,5 +1,5 @@
 use super::super::releve::tests::{dessin, reglages, service, Dossier};
-use super::super::{releve, FondDeCarte, ReglagesCarte};
+use super::super::{releve, FondDeCarte};
 use super::*;
 use std::path::Path;
 use std::time::Duration;
@@ -73,6 +73,7 @@ fn chaque_palette_a_son_fond_et_le_redonne_a_l_octet() {
     let mut vus: Vec<Vec<u8>> = vec![];
     for palette in [
         Palette::Papier,
+        Palette::Atlas,
         Palette::Sepia,
         Palette::Nuit,
         Palette::EncreNoire,
@@ -83,10 +84,10 @@ fn chaque_palette_a_son_fond_et_le_redonne_a_l_octet() {
         let t = releve::trouver(&dir.path().join(releve::DOSSIER), &e).unwrap();
         // Sans la mémoire de `fond` : le même calcul, refait.
         let refait = Vue::nouvelle(&d, &t, 150.0 / d.viewbox[2], {
-            let r = d.raster.as_ref().unwrap();
-            (r.largeur as usize, r.hauteur as usize)
+            let i = d.raster.as_ref().unwrap();
+            (i.largeur as usize, i.hauteur as usize)
         })
-        .and_then(|v| v.dessiner(teintes(palette)))
+        .and_then(|v| v.dessiner(teintes(palette), &r))
         .ok()
         .unwrap();
         assert!(refait.raster == *d.raster.as_ref().unwrap());
@@ -143,7 +144,7 @@ fn un_flou_garde_un_plan_uni_et_une_distance_se_compte_en_pixels() {
 }
 
 /// La carte posée deux fois sur une planche, et son album.
-fn planche(dir: &Path) -> crate::model::Album {
+pub(in crate::carte) fn planche(dir: &Path) -> crate::model::Album {
     let taille = crate::model::Size { w: 210.0, h: 210.0 };
     let mut a = crate::model::Album::new("t", dir, taille);
     let objet = |x: f64| crate::model::Objet {
@@ -225,4 +226,75 @@ fn le_colophon_credite_le_relief_telecharge() {
     assert!(page(&a).contains("ETOPO1"));
     a.spreads.clear();
     assert!(!page(&a).contains("ETOPO1"));
+}
+
+/// Une page déjà posée reçoit les mentions qui lui manquent, à la fin, et rien
+/// d'autre n'y bouge (K3).
+#[test]
+fn le_colophon_deja_pose_gagne_ses_mentions_sans_perdre_un_mot() {
+    use crate::colophon::{completer, faits, faits_a_jour, spread};
+    let dir = album();
+    let mut a = planche(dir.path());
+    a.colophon = Some(faits(&[], 1, 1, chrono::NaiveDate::default()));
+    assert!(completer(&a, dir.path()).is_none(), "pas de page");
+    let f = crate::colophon::Faits {
+        relief: Default::default(),
+        ..faits_a_jour(&a, dir.path()).unwrap()
+    };
+    a.spreads
+        .push(spread(&f, a.trim_mm, "1", crate::langue::Langue::Fr));
+    a.spreads[1].text = Some("Pour Jeanne,\nà la main.\n".into());
+    let (i, texte) = completer(&a, dir.path()).unwrap();
+    assert_eq!(i, 1);
+    assert!(texte.starts_with("Pour Jeanne,\nà la main.\n©"), "{texte}");
+    assert!(texte.contains("OpenStreetMap") && texte.contains("ETOPO1"));
+    a.spreads[1].text = Some(texte);
+    assert!(completer(&a, dir.path()).is_none(), "déjà dit");
+    // La page que le moteur écrit lui-même, repliée ou pas, dit déjà tout.
+    for w in [148.0, 210.0, 300.0] {
+        a.trim_mm.w = w;
+        let f = faits_a_jour(&a, dir.path()).unwrap();
+        a.spreads[1] = spread(&f, a.trim_mm, "1", crate::langue::Langue::En);
+        assert!(completer(&a, dir.path()).is_none(), "{w}");
+    }
+}
+
+/// Le prévol nomme la carte qui s'imprimera sans son fond détaillé, sans
+/// bloquer, et se tait quand le relevé est là (K3).
+#[test]
+fn le_prevol_dit_quand_le_fond_detaille_manque() {
+    let (plein, vide) = (album(), Dossier::neuf());
+    let regles = |dir: &Path, r: Option<ReglagesCarte>| {
+        let mut a = planche(dir);
+        a.spreads[0].objets.truncate(1);
+        if let (Some(r), crate::model::Contenu::Carte { reglages, .. }) =
+            (r, &mut a.spreads[0].objets[0].contenu)
+        {
+            *reglages = r;
+        }
+        std::fs::write(dir.join("album.json"), serde_json::to_vec(&a).unwrap()).unwrap();
+        let p = crate::printer::PrinterProfile::par_id("generique").unwrap();
+        crate::prevol::prevol(dir, p)
+            .unwrap()
+            .defauts
+            .into_iter()
+            .filter(|d| d.regle == "carte_fond")
+            .map(|d| (d.planche, d.bloquant, d.phrase.cause))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(regles(plein.path(), None), vec![]);
+    assert_eq!(
+        regles(vide.path(), None),
+        vec![(Some(1), false, "carte_fond")]
+    );
+    let monde = reglages(20.0, 0.0, 9_000.0);
+    assert_eq!(
+        regles(vide.path(), Some(monde.clone())),
+        vec![(Some(1), false, "carte_fond.sans")]
+    );
+    let simple = ReglagesCarte {
+        fond: FondDeCarte::Embarque,
+        ..monde
+    };
+    assert_eq!(regles(vide.path(), Some(simple)), vec![]);
 }

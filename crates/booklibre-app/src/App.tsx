@@ -75,7 +75,7 @@ import {
   carteInfos,
 } from "./bridge";
 import { cleReglages, cleSource, type InfosCarte, type ReglagesCarte } from "./carte";
-import { annulationTapee } from "./annulation";
+import { annulationTapee, tientSonAnnulation } from "./annulation";
 import { creerEcrivain } from "./autosave";
 import { BandeauIA } from "./BandeauIA";
 import { usePontIA } from "./usePontIA";
@@ -256,6 +256,7 @@ import {
 import { Liseuse } from "./LiseuseView";
 import { COUVERTURE_LUE, type Lieu, relireLecture, retenirLecture } from "./liseuse";
 import { buildStage } from "./progression";
+import { useFondsDeCarte } from "./useFondsDeCarte";
 import { ApercuFidele } from "./pdfview";
 import { forgetPdfs } from "./raster";
 import { Tourneur } from "./Feuilletage";
@@ -1234,6 +1235,18 @@ export default function App() {
     [apply],
   );
 
+  // Les fonds de carte détaillés (K3) : un fond arrivé redessine les cartes.
+  const mentionsDeCarte = useFondsDeCarte({
+    albumDuMoment: useCallback(() => histRef.current?.album ?? null, []),
+    apply,
+    ajouterColophon: toggleColophon,
+    onDessins: useCallback(() => {
+      setCarteVersion((v) => v + 1);
+      cartesRedessinees();
+    }, []),
+    onEtat: setStatus,
+  });
+
   /**
    * Put the half-title in or take it out, from the Envoi screen. Same
    * mechanics as the colophon page at the other end of the book: an
@@ -2065,11 +2078,11 @@ export default function App() {
     fermerAlbum: () => void closeAlbum(),
     quitter: () => void quitterApp(),
     annuler: () => {
-      if (inField()) document.execCommand("undo");
+      if (tientSonAnnulation(document.activeElement)) document.execCommand("undo");
       else undo();
     },
     retablir: () => {
-      if (inField()) document.execCommand("redo");
+      if (tientSonAnnulation(document.activeElement)) document.execCommand("redo");
       else redo();
     },
     "barre-laterale": () => setLateralVoulu(!lateral),
@@ -2841,7 +2854,7 @@ export default function App() {
       // Un bouton n'a pas d'annulation à lui : ⌘Z passe, et le focus reste où
       // il est (l'épingle d'une carte qu'on vient de pousser).
       const annulation = annulationTapee(e);
-      if (annulation && !(cible && /^(INPUT|SELECT|TEXTAREA)$/.test(cible.tagName))) {
+      if (annulation && !tientSonAnnulation(cible)) {
         e.preventDefault();
         fire("kbd", annulation);
         return;
@@ -4184,6 +4197,7 @@ export default function App() {
             objet={objet}
             carteVersion={carteVersion}
             onCarte={(carte, r, rapport) => ecrireCarte(index, carte, r, rapport)}
+            onColophon={mentionsDeCarte}
             onAjouterOrnement={
               spread && !onCover
                 ? (o) =>

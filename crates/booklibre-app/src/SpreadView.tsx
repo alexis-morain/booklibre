@@ -98,7 +98,7 @@ import {
 } from "./scene";
 import { ENCRE_LEGENDE, ENCRE_LIVRE } from "./couleur";
 import { Cible } from "./contextuel";
-import { attributsCalque, attributViewBox as viewBoxCarte, carteDe, rapportCarte } from "./carte";
+import { attributsCalque, attributsHalo, attributViewBox as viewBoxCarte, carteDe, rapportCarte } from "./carte";
 import { attributD, attributViewBox, ornementDe, rapport } from "./ornement";
 import {
   attributViewBox as viewBoxSticker,
@@ -1555,6 +1555,7 @@ export function SpreadView({
                       y={t.y}
                       fontSize={t.corps_mm}
                       fill={t.encre}
+                      {...attributsHalo(t)}
                       style={{ fontFamily: "var(--font-book)" }}
                     >
                       {t.texte}

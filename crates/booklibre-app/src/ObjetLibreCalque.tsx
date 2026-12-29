@@ -22,6 +22,7 @@ import { t } from "./i18n";
 import {
   angleEcran,
   centre,
+  corners,
   Cote,
   coteDe,
   coteDuGlisse,
@@ -140,14 +141,17 @@ export function ObjetLibreCalque({
     } else if (g.mode === "tourner") {
       suivante = { rect: g.pose.rect, angle: tourne(g, e) };
     } else {
-      suivante = tailler(g.pose, g.coin, dx, dy, rapport);
+      suivante = taillerDansLaPage(g.pose, g.coin, dx, dy, rapport, geom, g.cote);
     }
 
     // Le pli est dur : on bute, on ne refuse pas — le geste continue de
     // suivre la main. Un déplacement le franchit quand le centre passe de
     // l'autre côté : sinon un bloc né à gauche ne gagnait jamais la droite.
+    const pointeur = centre(g.pose.rect).x + (e.clientX - g.centre.x) / mm;
     const cote =
-      g.mode === "deplacer" ? coteDuGlisse(suivante.rect, geom, gaucheInterdite) : g.cote;
+      g.mode === "deplacer"
+        ? coteDuGlisse(suivante.rect, geom, gaucheInterdite, pointeur)
+        : g.cote;
     suivante = {
       ...suivante,
       rect: retenirAuPli(suivante.rect, suivante.angle, geom, cote),
@@ -338,4 +342,46 @@ export function tailler(
   const versCentre = angle === 0 ? demi : tourner(demi, { x: 0, y: 0 }, angle);
   const nc = { x: fixe.x + versCentre.x, y: fixe.y + versCentre.y };
   return { angle, rect: { x: nc.x - w / 2, y: nc.y - h / 2, w, h } };
+}
+
+/**
+ * `tailler`, qui bute sur les bords de la page et sur le pli : le coin opposé
+ * ne bouge pas, la forme non plus. Une carte tirée au-delà perdait son titre à
+ * la coupe et ses poignées hors de l'écran. Déplacer reste libre : un objet
+ * à cheval sur la coupe est un choix, et celui qui dépassait déjà garde sa
+ * place, sans dépasser davantage.
+ */
+export function taillerDansLaPage(
+  pose: PoseObjet,
+  coin: number,
+  dx: number,
+  dy: number,
+  rapport: number | undefined,
+  g: SpreadGeometry,
+  cote: Cote,
+): PoseObjet {
+  const avant = corners(pose.rect, pose.angle);
+  const xs = avant.map((p) => p.x);
+  const ys = avant.map((p) => p.y);
+  const [x0, x1] = [Math.min(cote === 1 ? g.w / 2 : 0, ...xs), Math.max(cote === 1 ? g.w : g.w / 2, ...xs)];
+  const [y0, y1] = [Math.min(0, ...ys), Math.max(g.h, ...ys)];
+  const tient = (p: PoseObjet) =>
+    corners(p.rect, p.angle).every(
+      (c) => c.x >= x0 - 1e-6 && c.x <= x1 + 1e-6 && c.y >= y0 - 1e-6 && c.y <= y1 + 1e-6,
+    );
+  // La main sortie de la page glisse le long du bord.
+  const tire = avant[coin];
+  const ex = Math.min(x1, Math.max(x0, tire.x + dx)) - tire.x;
+  const ey = Math.min(y1, Math.max(y0, tire.y + dy)) - tire.y;
+  const voulu = tailler(pose, coin, ex, ey, rapport);
+  if (tient(voulu)) return voulu;
+  // Un rapport imposé ou une boîte tournée dépasse encore : la plus grande
+  // part du geste qui tient. Au départ, la boîte tient toujours.
+  let [bas, haut] = [0, 1];
+  for (let i = 0; i < 24; i += 1) {
+    const t = (bas + haut) / 2;
+    if (tient(tailler(pose, coin, ex * t, ey * t, rapport))) bas = t;
+    else haut = t;
+  }
+  return tailler(pose, coin, ex * bas, ey * bas, rapport);
 }
