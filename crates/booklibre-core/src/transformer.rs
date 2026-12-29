@@ -21,7 +21,7 @@ use crate::scene::{self, centre, tourner, Role, Scene};
 use std::collections::HashMap;
 
 /// Au-delà, chaque photo devient une vignette.
-pub const PHOTOS_MAX: usize = 6;
+pub const PHOTOS_MAX: usize = 8;
 /// Le petit côté d'une photo transformée ne descend pas plus bas.
 const COTE_MIN_MM: f64 = 36.0;
 /// La part d'une photo que ses voisines ont le droit de cacher.
@@ -1357,10 +1357,15 @@ mod tests {
             })
             .collect();
         let g = pdf::geometry(&album);
-        let template = crate::gabarit::offerts()
+        let noms = crate::gabarit::offerts()
             .into_iter()
-            .find(|t| {
-                let c = pdf::cases_for(t.nom, n, &g);
+            .map(|t| t.nom.to_string());
+        // Six photos sur une page, une ou deux en face : la frise.
+        let denses = ["g_1x1c_2x3c", "g_1x2c_2x3c"].map(str::to_string);
+        let template = noms
+            .chain(denses)
+            .find(|nom| {
+                let c = pdf::cases_for(nom, n, &g);
                 c.len() == n
                     && (n == 1
                         || (c.iter().any(|c| a_droite(c, &g))
@@ -1368,7 +1373,7 @@ mod tests {
             })
             .unwrap();
         album.spreads = vec![Spread {
-            template: template.nom.to_string(),
+            template,
             slots,
             ..Spread::vide()
         }];
@@ -1387,12 +1392,12 @@ mod tests {
         .to_vec()
     }
 
-    /// De une à six photos, dans chaque format : des variantes, et chacune
+    /// De une à huit photos, dans chaque format : des variantes, et chacune
     /// garde les photos, leur page et tout ce qui se mesure.
     #[test]
     fn chaque_variante_est_propre() {
         for trim in formats() {
-            for n in 1..=6 {
+            for n in 1..=PHOTOS_MAX {
                 let (album, infos) = terrain(trim, n, &[]);
                 let g = pdf::geometry(&album);
                 let avant = &album.spreads[0];
@@ -1643,7 +1648,7 @@ mod tests {
         let refus = |a: &Album, i, at| variantes(a, i, at, 0, 6).err();
         assert_eq!(refus(&album, &infos, 1), Some(Refus::SansPhoto));
         let seule = album.spreads[0].slots[0].clone();
-        album.spreads[0].slots = vec![seule; 7];
+        album.spreads[0].slots = vec![seule; PHOTOS_MAX + 1];
         assert_eq!(refus(&album, &infos, 0), Some(Refus::TropDePhotos));
         // Un visage qui remplit une photo trop pauvre pour rien d'autre.
         let (mut album, _) = terrain(Size { w: 210.0, h: 210.0 }, 1, &[]);

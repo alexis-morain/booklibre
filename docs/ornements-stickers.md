@@ -266,7 +266,7 @@ copyleft, et un actif CC0 n'en est pas une.
 ## « Transformer cette page » (`transformer.rs`)
 
 `transformer::variantes_de(dir, album, planche, graine, combien)` rend jusqu'à
-`combien` variantes d'une planche de une à six photos, en deux styles, Tirages et
+`combien` variantes d'une planche de une à huit photos, en deux styles, Tirages et
 Formes, ou la raison de n'en rendre aucune. Elle n'écrit que des places
 (`cadre`), des habits, un fond et des objets ajoutés à la fin ; `ajouts` dit où
 ils commencent. Aucune IA : des essais tirés d'une graine, puis un jugement qui
