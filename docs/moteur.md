@@ -35,8 +35,8 @@ d'orientation entre l'aperçu et le capteur y est supposée.
 
 **Le catalogue a un seuil d'entrée** : le banc (`scripts/banc-gabarits.sh`) a retenu 186
 générés sur 1893 dans `gabarit::RETENUS`, et 70 carnets sur 204 dans `RETENUS_CARNET` (C-s2, voir
-« La famille carnet ») ; `offerts()` = historique + retenus + carnets, le Composer reste sur l'historique
-(et sur la famille carnet quand le thème la demande), `spec()` reparse tout nom `g_*`.
+« La famille carnet ») ; `offerts()` = historique + retenus + carnets, le Composer prend l'historique,
+les montages et, si le thème le demande, la frise, `spec()` reparse tout nom `g_*`.
 
 **Les sidecars Takeout comblent ce que l'EXIF a tu** (`meta.rs`, 5.1) : liste fermée
 d'orthographes — jamais un listage de dossier —, l'EXIF gagne toujours, la date de
