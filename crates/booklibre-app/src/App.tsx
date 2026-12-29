@@ -1240,7 +1240,10 @@ export default function App() {
     albumDuMoment: useCallback(() => histRef.current?.album ?? null, []),
     apply,
     ajouterColophon: toggleColophon,
-    onDessins: useCallback(() => setCarteVersion((v) => v + 1), []),
+    onDessins: useCallback(() => {
+      setCarteVersion((v) => v + 1);
+      cartesRedessinees();
+    }, []),
     onEtat: setStatus,
   });
 
