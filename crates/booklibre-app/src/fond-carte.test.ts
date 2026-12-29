@@ -87,6 +87,16 @@ describe("le téléchargement d'un fond de carte (K3)", () => {
       { ajoutes: [{ id: "ajout:1", nom: "Ici", lat: 1, lon: 2 }] },
     ])
       expect(zone(r)).not.toBe(zone({}));
+    // Le cadre englobe le tracé : le relier, le courber ou le réordonner le change.
+    const courbe = { trajet: { courbe: true } };
+    expect(zone({ relier: false })).not.toBe(zone({}));
+    expect(zone(courbe)).not.toBe(zone({}));
+    expect(zone({ ...courbe, ordre: ["b", "a"] })).not.toBe(zone(courbe));
+    // Même cadrée à la main, la carte garde le rapport de ses lieux.
+    const cadrage = { lat: 1, lon: 2, demi_km: 3 };
+    expect(zone({ cadrage, lieux: { x: { masque: true } } })).not.toBe(zone({ cadrage }));
+    // L'élargir sur la page ne demande pas d'autres tuiles.
+    expect(zoneDe(album, { ...demande, largeur_mm: demande.largeur_mm + 40 })).toBe(zoneDe(album, demande));
     expect(zone({}, { ...album, album_id: "autre" })).not.toBe(zone({}));
   });
 });

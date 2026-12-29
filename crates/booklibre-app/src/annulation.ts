@@ -12,8 +12,9 @@ export function annulationTapee(
  *  défaire ce qu'il a ajouté. */
 export function tientSonAnnulation(el: Element | null): boolean {
   if (el === null || !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || (el as HTMLElement).dataset?.rendu) return false;
-  // Une case ou une glissière n'a pas de frappe à défaire.
-  return !/^(radio|checkbox|range|color)$/.test((el as HTMLInputElement).type ?? "");
+  // Une case n'a pas de frappe à défaire. Dans une fenêtre ouverte par-dessus,
+  // elle garde ⌘Z : l'album ne recule pas sans qu'on le voie.
+  return !/^(radio|checkbox)$/.test((el as HTMLInputElement).type ?? "") || !!el.closest?.('[role="dialog"]');
 }
 
 /** La marque de `tientSonAnnulation`, à poser dans `dataset`. */

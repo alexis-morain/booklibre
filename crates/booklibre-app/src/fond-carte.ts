@@ -36,14 +36,14 @@ export function abonnerFond(f: () => void): () => void {
 }
 export const useFondCarte = () => useSyncExternalStore(abonnerFond, etatFond, etatFond);
 
-/** Le morceau de monde qu'une carte demande : ni ses couleurs ni ses noms n'y
- *  changent rien. */
-export function zoneDe(album: Album, { reglages: r = {}, largeur_mm, point: _, ...source }: DemandeCarte): string {
+/** Le morceau de monde qu'une carte demande : ni ses couleurs, ni ses noms, ni
+ *  sa taille sur la page n'y changent rien. */
+export function zoneDe(album: Album, { reglages: r = {}, largeur_mm: _l, point: _p, ...source }: DemandeCarte): string {
   const lieux = Object.entries(r.lieux ?? {}).flatMap(([id, l]) =>
     l.masque || l.position ? [[id, !!l.masque, l.position]] : [],
   );
   const ajoutes = (r.ajoutes ?? []).map((a) => [a.lat, a.lon]);
-  return JSON.stringify([album.album_id ?? album.title, source, largeur_mm, r.cadrage ?? [lieux, ajoutes]]);
+  return JSON.stringify([album.album_id ?? album.title, source, r.cadrage, lieux, ajoutes, r.relier, r.trajet?.courbe, r.ordre]);
 }
 
 /** Un genre que l'écran sait dire : un mot inconnu se dit comme une réponse illisible. */
