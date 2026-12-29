@@ -20,9 +20,6 @@ function rendu(bilan: BuildBilan): string {
       bilan={bilan}
       album={album}
       curation={[]}
-      variantes={[]}
-      choisie={null}
-      onChoisir={() => {}}
       onOpen={() => {}}
       onTri={() => {}}
     />,

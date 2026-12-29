@@ -15,8 +15,6 @@ import {
   BuildBilan,
   buildAlbum,
   checkUpdate,
-  chooseVariante,
-  VarianteResume,
   cancelBuild,
   cancelExport,
   confirmDialog,
@@ -413,8 +411,6 @@ export default function App() {
   const voyageImporteRef = useRef<RapportVoyage | null>(null);
   // The proposals composed beside the album, and which one is on screen.
   // Both die with the report screen: past it there is one album.
-  const [variantes, setVariantes] = useState<VarianteResume[]>([]);
-  const [variante, setVariante] = useState<string | null>(null);
   // Index into the sorting view's entries while the keyboard review is up.
   const [revue, setRevue] = useState<number | null>(null);
   const [busyTitle, setBusyTitle] = useState<string | null>(null);
@@ -1049,9 +1045,6 @@ export default function App() {
   const profil = horsCatalogue ? PROFIL_LIBRE : profilChoisi;
   const profilRef = useRef(profil);
   profilRef.current = profil;
-  const bilanRef = useRef<BuildBilan | null>(null);
-  const variantesRef = useRef<VarianteResume[]>([]);
-  variantesRef.current = variantes;
 
   /**
    * Turn the faithful preview on or off. Entering it re-renders the PDF when
@@ -1158,35 +1151,6 @@ export default function App() {
   const poserApercu = useCallback(
     (lien: LienApercu | null) => setHist((h) => (h ? avecApercuPartout(h, lien) : h)),
     [],
-  );
-
-  /**
-   * Show another of the proposals composed from the same photos. The album on
-   * screen is swapped whole, curation included: a tighter book sets more
-   * photos aside, and the sorting view has to describe the album that is
-   * open. Reversible until the first save, which takes the others away.
-   */
-  const basculerVariante = useCallback(
-    async (id: string | null) => {
-      try {
-        const result = await chooseVariante(id ?? "demandee");
-        // `adopt` clears the report screen, which is precisely the screen the
-        // user is standing on: put it back, with the count of the proposal
-        // now open. What was read and how many chapters do not change from
-        // one proposal to the next; how many photos were kept does.
-        const base = bilanRef.current;
-        adopt(result);
-        setCuration(await fetchCuration().catch(() => []));
-        setVariante(id);
-        const v = id ? variantesRef.current.find((x) => x.id === id) : null;
-        if (base) {
-          setBilan(v ? { ...base, photos_kept: v.photos } : base);
-        }
-      } catch (e) {
-        setError(fault(t("erreur.variante"), e));
-      }
-    },
-    [adopt],
   );
 
   /**
@@ -1359,9 +1323,6 @@ export default function App() {
       setCuration(await fetchCuration().catch(() => []));
       setBilan(result.bilan);
       setVoyageImporte(voyageImporteRef.current?.dossier === dir ? voyageImporteRef.current : null);
-      bilanRef.current = result.bilan;
-      setVariantes(result.variantes ?? []);
-      setVariante(null);
     } catch (e) {
       const msg = String(e);
       if (msg.includes("annulée")) setStatus(t("compo.annulee"));
@@ -3508,11 +3469,8 @@ export default function App() {
         bilan={bilan}
         album={album}
         curation={curation}
-        variantes={variantes}
-        choisie={variante}
         voyageImporte={voyageImporte}
         onOriginaux={inTauri ? apresOriginaux : undefined}
-        onChoisir={(id) => void basculerVariante(id)}
         onOpen={() => setBilan(null)}
         onTri={() => {
           // Straight into the keyboard review: the link promises a review,

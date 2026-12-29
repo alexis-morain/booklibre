@@ -3,19 +3,16 @@
 // phrase, chaque trou a sa valeur, et l'écran français ne change pas d'un mot.
 
 import { afterEach, describe, expect, it } from "vitest";
-import type { Defaut, VarianteResume } from "./bridge";
+import type { Defaut } from "./bridge";
 import { setLangue } from "./i18n";
 import codes from "./moteur.codes.json";
 import {
   DENSITES_EN,
   FORMATS_EN,
   PHRASES_EN,
-  PROPOSITIONS_EN,
   TEXTES_EN,
   aboutFormat,
-  aboutProposition,
   nomDensite,
-  nomProposition,
   phraseDefaut,
   texteMoteur,
   trous,
@@ -52,12 +49,9 @@ describe("la liste du moteur", () => {
     );
   });
 
-  it("chaque format, rythme et proposition a son anglais", () => {
+  it("chaque format, et rythme a son anglais", () => {
     expect(Object.keys(FORMATS_EN).sort()).toEqual([...codes.formats].sort());
     expect(Object.keys(DENSITES_EN).sort()).toEqual([...codes.densites].sort());
-    for (const id of codes.propositions) {
-      if (id !== "autre-rythme") expect(PROPOSITIONS_EN[id], id).toBeDefined();
-    }
   });
 });
 
@@ -105,34 +99,18 @@ describe("un défaut du prévol", () => {
   });
 });
 
-describe("formats, rythmes et propositions", () => {
-  const autre: VarianteResume = {
-    id: "autre-rythme",
-    nom: "Aérée",
-    about: "Une ou deux photos par double page…",
-    densite: "aeree",
-    planches: 20,
-    photos: 60,
-    apercu: [],
-  };
-
+describe("formats et rythmes", () => {
   it("le français reste celui du moteur", () => {
     setLangue("fr");
     expect(aboutFormat({ name: "carre-21", about: "carré 21 × 21, le format d'album courant" })).toBe(
       "carré 21 × 21, le format d'album courant",
     );
-    expect(nomProposition(autre)).toBe("Aérée");
     expect(nomDensite({ id: "aeree", nom: "Aérée", about: "", photos_par_planche: 2 })).toBe("Aérée");
   });
 
-  it("l'anglais suit l'identifiant, et l'autre rythme suit son rythme", () => {
+  it("l'anglais suit l'identifiant", () => {
     setLangue("en");
     expect(aboutFormat({ name: "portrait-20x25", about: "x" })).toBe("portrait 20 × 25, close to 8 × 10 inches");
-    expect(nomProposition(autre)).toBe("Airy");
-    expect(aboutProposition(autre)).toBe(DENSITES_EN.aeree.about);
-    expect(nomProposition({ ...autre, densite: "equilibree" })).toBe("Balanced");
-    expect(nomProposition({ ...autre, id: "resserree" })).toBe("Shorter");
-    // Un moteur qui ne dit pas le rythme garde son français.
-    expect(nomProposition({ ...autre, densite: undefined })).toBe("Aérée");
+    expect(nomDensite({ id: "aeree", nom: "Aérée", about: "", photos_par_planche: 2 })).toBe("Airy");
   });
 });

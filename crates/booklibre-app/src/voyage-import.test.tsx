@@ -123,8 +123,6 @@ describe("le bilan montre le voyage", () => {
         }}
         album={album}
         curation={[]}
-        variantes={[]}
-        choisie={null}
         voyageImporte={
           importeParLien
             ? {
@@ -134,7 +132,6 @@ describe("le bilan montre le voyage", () => {
               }
             : null
         }
-        onChoisir={() => {}}
         onOpen={() => {}}
         onTri={() => {}}
       />,

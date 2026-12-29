@@ -255,11 +255,6 @@
     "zone_sure.gabarit": [],
     "zone_sure.retirer": []
   },
-  "propositions": [
-    "demandee",
-    "autre-rythme",
-    "resserree"
-  ],
   "regles": [
     "case_carnet",
     "conformite",

@@ -1492,7 +1492,7 @@ mod tests {
             assert!(!f.contains("drop("), "prise rendue trop tôt :{f}");
             assert!(f.contains("let _prise =") || f.contains("let _ouverture ="));
         }
-        assert!(vus >= 7, "{vus} gestes reconnus");
+        assert!(vus >= 6, "{vus} gestes reconnus");
     }
 
     /// Un album illisible, ouvert ou disparu ne cache pas ce que les autres ont

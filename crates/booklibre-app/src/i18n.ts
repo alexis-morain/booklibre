@@ -1674,11 +1674,6 @@ export const FR = {
     "dans l’album, soit {pct} % du dossier : {planches} planches en {chapitres} chapitres.",
   "bilan.gardees.chapitre.un":
     "dans l’album, soit {pct} % du dossier : {planches} planches en 1 chapitre.",
-  "bilan.choix.titre": "Deux livres, les mêmes photos",
-  "bilan.demande.nom": "Comme demandé",
-  "bilan.demande.about":
-    "La longueur choisie à la création. Le point de départ.",
-  "bilan.carte.chiffres": "{planches} planches, {photos} photos",
   "bilan.hint.ecartees":
     "Rien n’est supprimé : chaque photo écartée attend dans la vue Tri, avec sa raison, et un double-clic la repêche.",
   "bilan.hint.toutes": "Toutes les photos du dossier sont dans l’album.",
@@ -1692,8 +1687,6 @@ export const FR = {
   "bilan.voyage.etapes_vides": "{n} étapes n’ont gardé aucune photo, trop petites : {noms}.",
   "bilan.ouvrir": "Ouvrir l’album",
   "bilan.revue": "Passer les {n} écartées en revue",
-  "bilan.garde":
-    "Les deux autres restent sur le disque : elles se reprennent depuis cet écran tant que rien n’a été modifié à la main.",
 
   // -- l'éditeur de couverture
   "couverture.quatrieme":
@@ -1891,7 +1884,6 @@ export const FR = {
   "erreur.colophon": "La page de colophon n’a pas pu être changée.",
   "erreur.garde": "La page de garde n’a pas pu être changée.",
   "erreur.fidele": "L’aperçu fidèle n’a pas pu être rendu.",
-  "erreur.variante": "Cette proposition n’a pas pu être ouverte.",
   "erreur.maj": "La mise à jour n’a pas pu être installée.",
   // L'iPhone (i3) : accueil, copie, format et thème, composition, album composé.
   "iphone.photo": "1 photo",
@@ -3938,11 +3930,6 @@ export const EN: Record<Cle, string> = {
     "in the album, {pct} % of the folder: {planches} spreads in {chapitres} chapters.",
   "bilan.gardees.chapitre.un":
     "in the album, {pct} % of the folder: {planches} spreads in 1 chapter.",
-  "bilan.choix.titre": "Two books, the same photos",
-  "bilan.demande.nom": "As asked",
-  "bilan.demande.about":
-    "The pace and the length chosen at creation. The starting point.",
-  "bilan.carte.chiffres": "{planches} spreads, {photos} photos",
   "bilan.hint.ecartees":
     "Nothing is deleted: every photo set aside waits in the Sort view, with its reason, and a double-click rescues it.",
   "bilan.hint.toutes": "Every photo in the folder is in the album.",
@@ -3956,8 +3943,6 @@ export const EN: Record<Cle, string> = {
   "bilan.voyage.etapes_vides": "{n} steps kept no photo, too small: {noms}.",
   "bilan.ouvrir": "Open the album",
   "bilan.revue": "Review the {n} discards",
-  "bilan.garde":
-    "The two others stay on disk: they can be taken up from this screen as long as nothing was edited by hand.",
 
   "couverture.quatrieme":
     "Back cover (optional): a word, a dedication, a summer.",
@@ -4162,7 +4147,6 @@ export const EN: Record<Cle, string> = {
   "erreur.colophon": "The colophon page could not be changed.",
   "erreur.garde": "The half-title could not be changed.",
   "erreur.fidele": "The faithful preview could not be rendered.",
-  "erreur.variante": "This proposal could not be opened.",
   "erreur.maj": "The update could not be installed.",
   // L'iPhone (i3) : accueil, copie, format et thème, composition, album composé.
   "iphone.photo": "1 photo",

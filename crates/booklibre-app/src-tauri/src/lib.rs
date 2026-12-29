@@ -189,9 +189,6 @@ struct BuildBilan {
 struct BuiltAlbum {
     opened: OpenedAlbum,
     bilan: BuildBilan,
-    /// The proposals composed beside the one that is open, each on disk.
-    /// The creation screen shows them side by side; picking one swaps it in.
-    variantes: Vec<booklibre_core::build::VarianteResume>,
 }
 
 /// Read an album folder (or its album.json) into the album and its thumb index.
@@ -1505,13 +1502,6 @@ async fn build_album_from_folder(
                 }),
                 cancel: Box::new(move || flag.load(Ordering::Relaxed)),
                 densite,
-                // The analysis is what costs; composing a shorter book from
-                // the same photos is arithmetic, and it turns a wait into a
-                // choice.
-                variantes: booklibre_core::build::variantes_offertes(
-                    densite,
-                    spreads.clamp(8, 200),
-                ),
                 // Les mots du livre dans la langue de l'interface qui compose.
                 langue,
                 // La case « Dates et lieux sous les photos » de la création.
@@ -1561,49 +1551,7 @@ async fn build_album_from_folder(
             chapitres_vides: report.chapitres_vides,
             voyage: report.voyage,
         },
-        variantes: report.variantes,
     })
-}
-
-/// Swap in one of the proposals composed beside the album, by its id. The
-/// file becomes `album.json` and its own curation becomes `curation.json`;
-/// the proposal being replaced stays on disk under its own name, so the
-/// choice is reversible until the first save.
-///
-/// The id is a bare word from a `VarianteSpec`, and it is checked as one:
-/// this joins a file name onto the open album's folder.
-#[tauri::command]
-fn choose_variante(id: String, state: State<'_, AppState>) -> Result<OpenedAlbum, String> {
-    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-        return Err(format!("identifiant de variante invalide : {id}"));
-    }
-    let dir = {
-        let guard = state.open.lock().unwrap();
-        guard.as_ref().ok_or("aucun album ouvert")?.dir.clone()
-    };
-    let album = dir.join(format!("album.{id}.json"));
-    if !album.is_file() {
-        return Err(format!(
-            "cette proposition n'est plus sur le disque : elle a été effacée au premier enregistrement"
-        ));
-    }
-    let text = std::fs::read_to_string(&album).map_err(|e| format!("lecture : {e}"))?;
-    let parsed: Album =
-        serde_json::from_str(&text).map_err(|e| format!("proposition illisible : {e}"))?;
-    // Une proposition est écrite sans racine ni empreintes : la racine locale
-    // se repose, et l'écriture calcule la table de ses photos.
-    let parsed = album_recu(&dir, parsed);
-    let _prise = state.inner().synchro.ouvrir(&dir)?;
-    booklibre_core::write_album_json(&dir, &parsed).map_err(|e| format!("{e:#}"))?;
-    // Curation follows the album: a tighter proposal sets more photos aside,
-    // and the sorting view must describe the book on screen.
-    let curation = dir.join(format!("curation.{id}.json"));
-    if curation.is_file() {
-        std::fs::copy(&curation, dir.join("curation.json"))
-            .map_err(|e| format!("curation : {e}"))?;
-    }
-    booklibre_core::log::line(&format!("proposition {id} retenue"));
-    open_album(dir.to_string_lossy().to_string(), state)
 }
 
 /// Recompose the open album from its photo folder, preserving every spread
@@ -3686,7 +3634,6 @@ pub fn run() {
             poser_police_objet,
             police_objet_octets,
             origin_spread,
-            choose_variante,
             album_pdf_bytes,
             about_data,
             render_cover_preview,

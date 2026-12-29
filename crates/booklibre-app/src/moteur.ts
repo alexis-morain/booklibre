@@ -6,7 +6,7 @@
 // affiche **tels quels**, sans en recopier un mot ici : une seconde copie
 // française finirait par dire autre chose que la ligne de commande. L'écran
 // anglais, lui, les écrit depuis des codes que le moteur donne à côté de sa
-// phrase (`Defaut.phrase`, `VarianteResume.densite`, les identifiants), jamais
+// phrase (`Defaut.phrase`, les identifiants), jamais
 // en relisant le français. Seuls les textes fixes, sans valeur à y poser — les
 // notes et les réserves —, se reconnaissent à leur français exact.
 //
@@ -16,7 +16,7 @@
 // moteur plus récent que la fenêtre — rend le français du moteur plutôt
 // qu'une phrase vide.
 
-import type { Defaut, DensitePreset, VarianteResume } from "./bridge";
+import type { Defaut, DensitePreset } from "./bridge";
 import { langue } from "./i18n";
 
 /** La phrase d'un format, après son nom (« Square 21 × 21 · … »). */
@@ -47,17 +47,6 @@ export const DENSITES_EN: Record<string, { nom: string; about: string }> = {
   dense: {
     nom: "Dense",
     about: "Mosaics of four to eight photos. Many more photos kept, each one smaller.",
-  },
-};
-
-/** Les propositions qui ne sont pas un rythme. « autre-rythme » prend le nom
- *  et la phrase de son rythme, comme dans le moteur. */
-export const PROPOSITIONS_EN: Record<string, { nom: string; about: string }> = {
-  demandee: { nom: "As asked", about: "" },
-  resserree: {
-    nom: "Shorter",
-    about:
-      "A third fewer spreads, so fewer photos kept. A book you leaf through in one go, and cheaper to print.",
   },
 };
 
@@ -271,20 +260,3 @@ export function aboutDensite(d: DensitePreset): string {
   return DENSITES_EN[d.id]?.about ?? d.about;
 }
 
-/** Le nom et la phrase d'une proposition : celle de son rythme quand c'est
- *  l'autre rythme, la sienne sinon. Un moteur plus ancien, qui ne donne pas
- *  le rythme, garde son français. */
-function enProposition(v: VarianteResume): { nom: string; about: string } | undefined {
-  if (v.id === "autre-rythme") return v.densite === undefined ? undefined : DENSITES_EN[v.densite];
-  return PROPOSITIONS_EN[v.id];
-}
-
-export function nomProposition(v: VarianteResume): string {
-  if (langue() === "fr") return v.nom;
-  return enProposition(v)?.nom ?? v.nom;
-}
-
-export function aboutProposition(v: VarianteResume): string {
-  if (langue() === "fr") return v.about;
-  return enProposition(v)?.about ?? v.about;
-}
