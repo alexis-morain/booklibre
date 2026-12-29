@@ -33,8 +33,13 @@ const CACHE_MAX: f64 = 0.18;
 const GARDE_MIN: f64 = 0.55;
 /// Un tirage garde presque toute la sienne.
 const RAPPORT_TIRAGE: f64 = 1.2;
+/// Une forme posée à la main garde au moins cette part de ce qu'on en voyait.
+const FORME_VUE_MIN: f64 = 0.35;
+/// Sous cette part de la page, un petit objet ne suffit pas à l'occuper.
+const PAGE_OCCUPEE: f64 = 0.03;
 /// Le blanc laissé autour d'un texte.
 const AIR_MM: f64 = 3.0;
+const VARIANTES_MAX: usize = 24;
 const ESSAIS: usize = 700;
 const CRAN: usize = 14;
 /// Les adhésifs du pack, tous au même rapport.
@@ -437,11 +442,39 @@ struct Atelier<'a> {
     zone: Rect,
     /// Les stickers et ornements posés à la main : devant tout.
     mains: Vec<(Rect, f64)>,
+    /// Les formes posées à la main, sous les photos : boîte, angle, et la part
+    /// à laisser voir.
+    formes_main: Vec<(Rect, f64, f64)>,
     page_w: f64,
     blanc: f64,
 }
 
+/// La part de cette boîte qu'aucune photo ne cache.
+fn part_vue(r: &Rect, angle: f64, poses: &[Pose]) -> f64 {
+    let vus = (0..CRAN)
+        .flat_map(|a| (0..CRAN).map(move |b| (a, b)))
+        .filter(|&(a, b)| {
+            let t = |v: usize| (v as f64 + 0.5) / CRAN as f64;
+            let p = Point {
+                x: r.x + t(a) * r.w,
+                y: r.y + t(b) * r.h,
+            };
+            let p = tourner(p, centre(r), angle);
+            !poses.iter().any(|q| q.couvre(p))
+        })
+        .count();
+    vus as f64 / (CRAN * CRAN) as f64
+}
+
 impl Atelier<'_> {
+    /// Ce que la main a posé sous les photos se voit encore, et aucun aplat
+    /// ajouté ne passe dessus.
+    fn formes_vues(&self, poses: &[Pose], aplat: Option<&Rect>) -> bool {
+        self.formes_main.iter().all(|(r, a, min)| {
+            part_vue(r, *a, poses) >= *min && !aplat.is_some_and(|b| scene::recouvre(r, *a, b, 0.0))
+        })
+    }
+
     fn tirages(&self, g: &SpreadGeometry, des: &mut Des) -> Option<Page> {
         let n = self.photos.len();
         let bord_mm = arrondi(self.page_w * 0.02, 0.5);
@@ -495,7 +528,7 @@ impl Atelier<'_> {
         }
         let parts = caches(&poses, &self.photos, &self.mains)?;
         let pire = parts.iter().copied().fold(0.0, f64::max);
-        if pire > CACHE_MAX {
+        if pire > CACHE_MAX || !self.formes_vues(&poses, None) {
             return None;
         }
         let (plein, ecart) = remplissage(&self.zone, &poses, None);
@@ -647,6 +680,9 @@ impl Atelier<'_> {
             poses.push(poser(photo, case, Some(contour), &self.zone)?);
         }
         caches(&poses, &self.photos, &self.mains)?;
+        if !self.formes_vues(&poses, aplat.as_ref().map(|a| &a.0)) {
+            return None;
+        }
         let (plein, ecart) = remplissage(&self.zone, &poses, aplat.as_ref().map(|a| &a.0));
         let aires = poses.iter().map(|p| p.aire() as f64);
         let (min, max) = aires.fold((f64::MAX, 0.0_f64), |(a, b), v| (a.min(v), b.max(v)));
@@ -937,8 +973,15 @@ pub fn poser_l_ecriture(dir: &std::path::Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Le nom du chapitre écrit à la main, au bas de la page `cote`.
-fn manuscrit(nom: &str, page: &Rect, vide: bool) -> Option<(Objet, Rect)> {
+/// Le nom du chapitre écrit à la main, au bas de `page`, ou en son milieu s'il
+/// y est seul (`vide` : la place libre). Jamais sur `pris`, ce que la main y a
+/// posé : il change alors de coin, puis de taille.
+fn manuscrit(
+    nom: &str,
+    page: &Rect,
+    vide: Option<&Rect>,
+    pris: &[(Rect, f64)],
+) -> Option<(Objet, Rect)> {
     let data = face_manuscrite()?;
     let extrait = crate::font::extraire_pour_objet_depuis(data, 0);
     let police: Police = crate::build::decrire_police_objet(extrait).ok()?;
@@ -946,35 +989,40 @@ fn manuscrit(nom: &str, page: &Rect, vide: bool) -> Option<(Objet, Rect)> {
     if !face.absents(nom).is_empty() {
         return None;
     }
-    let tailles: &[f64] = if vide {
+    let tailles: &[f64] = if vide.is_some() {
         &[64.0, 54.0, 46.0, 38.0, 32.0, 27.0, 22.0]
     } else {
         &[38.0, 32.0, 27.0, 22.0]
     };
-    let taille_pt = tailles
-        .iter()
-        .copied()
-        .find(|pt| face.largeur_mm(nom, *pt) <= page.w * 0.8)?;
-    let w = arrondi(face.largeur_mm(nom, taille_pt) * 1.04 + 1.0, 0.1);
-    let h = arrondi(taille_pt * 25.4 / 72.0 * 1.35, 0.1);
-    // Seul sur sa page, il en prend le milieu ; sinon il se range en bas.
-    let (dx, dy) = if vide {
-        ((page.w - w) / 2.0, (page.h - h) / 2.0)
-    } else {
-        (2.0, 0.0)
-    };
-    let r = Rect {
-        x: page.x + dx,
-        y: page.y + dy,
-        w,
-        h,
-    };
     let angle: f64 = 2.0;
-    let monte = scene::emprise(&r, angle, 0.0);
-    let r = Rect {
-        y: r.y + (page.y - monte.y).max(0.0),
-        ..r
-    };
+    let (r, taille_pt) = tailles
+        .iter()
+        .filter(|pt| face.largeur_mm(nom, **pt) <= page.w * 0.8)
+        .find_map(|&pt| {
+            let w = arrondi(face.largeur_mm(nom, pt) * 1.04 + 1.0, 0.1);
+            let h = arrondi(pt * 25.4 / 72.0 * 1.35, 0.1);
+            let milieu = |p: &Rect| (p.x + (p.w - w) / 2.0, p.y + (p.h - h) / 2.0);
+            let (g, d) = (page.x + 2.0, page.x + page.w - w - 2.0);
+            let (bas, haut) = (page.y, page.y + page.h - h);
+            vide.map(|libre| [milieu(page), milieu(libre)])
+                .into_iter()
+                .flatten()
+                .chain([(g, bas), (d, bas), (g, haut), (d, haut)])
+                .find_map(|(x, y)| {
+                    let r = Rect { x, y, w, h };
+                    // Penché, il déborde un peu : ramené sur la page.
+                    let e = scene::emprise(&r, angle, 0.0);
+                    let r = Rect {
+                        y: y + (page.y - e.y).max(0.0) - (e.y + e.h - page.y - page.h).max(0.0),
+                        ..r
+                    };
+                    let air = scene::boite_externe(&r, 1.0);
+                    let libre = !pris
+                        .iter()
+                        .any(|(q, a)| scene::recouvre(q, *a, &air, angle));
+                    (libre && dedans(&scene::emprise(&r, angle, 0.0), page)).then_some((r, pt))
+                })
+        })?;
     let objet = Objet {
         x: r.x,
         y: r.y,
@@ -1013,6 +1061,50 @@ fn textes(scene: &Scene) -> Vec<(Rect, f64)> {
         .collect()
 }
 
+/// Les textes que la transformation déplace ou ajoute ne tombent ni sur un autre
+/// texte ni sous un objet de la main, et aucune légende ne rapetisse plus que
+/// le prévol ne le tolère, sauf si elle l'était déjà.
+fn textes_lisibles(scene: &Scene, avant: &Scene, ajouts: usize, g: &SpreadGeometry) -> bool {
+    let bouge = |r: &Role| match r {
+        Role::PhotoCaption { .. } => true,
+        Role::FreeText { index, .. } => *index >= ajouts,
+        _ => false,
+    };
+    let texte = |r: &Role| {
+        matches!(
+            r,
+            Role::PhotoCaption { .. }
+                | Role::ChapterCaption { .. }
+                | Role::Text { .. }
+                | Role::FreeText { .. }
+                | Role::Carte { .. }
+                | Role::Sticker { .. }
+                | Role::Ornement { .. }
+        )
+    };
+    let corps = |s: &Scene, case: usize| {
+        s.objects.iter().find_map(|o| match o.role {
+            Role::PhotoCaption { cell, size_pt, .. } if cell == case => Some(size_pt),
+            _ => None,
+        })
+    };
+    let o = &scene.objects;
+    let seuls = o.iter().enumerate().all(|(i, a)| {
+        !bouge(&a.role)
+            || o.iter().enumerate().all(|(j, b)| {
+                i == j || !texte(&b.role) || !scene::recouvre(&a.rect, a.angle, &b.rect, b.angle)
+            })
+    });
+    seuls
+        && o.iter().all(|o| match o.role {
+            Role::PhotoCaption { cell, size_pt, .. } => {
+                let nominal = g.legendes.photo_pt() * 0.9;
+                size_pt >= corps(avant, cell).map_or(nominal, |c| c.min(nominal)) - 1e-6
+            }
+            _ => true,
+        })
+}
+
 /// Le dernier mot, sur la planche assemblée : les photos sont où l'essai les
 /// voulait, et aucun texte ne touche une photo, un ajout, le pli ou la coupe.
 fn tient(
@@ -1020,6 +1112,7 @@ fn tient(
     infos: &HashMap<String, PhotoInfo>,
     ajouts: usize,
     voulues: &[Pose],
+    avant: &Scene,
     g: &SpreadGeometry,
 ) -> bool {
     let cases = pdf::cases_de(spread, g);
@@ -1039,10 +1132,12 @@ fn tient(
         .map(|c| (scene::boite_externe(&c.rect, c.bord_mm), c.angle))
         .collect();
     encres.extend(
-        spread.objets[ajouts..]
+        spread
+            .objets
             .iter()
-            .filter(|o| !matches!(o.contenu, Contenu::Texte { .. }))
-            .map(|o| {
+            .enumerate()
+            .filter(|(k, o)| *k >= ajouts && !matches!(o.contenu, Contenu::Texte { .. }))
+            .map(|(_, o)| {
                 (
                     Rect {
                         x: o.x,
@@ -1056,6 +1151,7 @@ fn tient(
     );
     let scene = Scene::of(spread, g);
     placees
+        && textes_lisibles(&scene, avant, ajouts, g)
         && textes(&scene)
             .iter()
             .all(|(t, a)| !encres.iter().any(|(r, b)| scene::recouvre(t, *a, r, *b)))
@@ -1086,6 +1182,7 @@ pub(crate) fn variantes(
     graine: u64,
     combien: usize,
 ) -> Result<Vec<Variante>, Refus> {
+    let combien = combien.min(VARIANTES_MAX);
     let g = &pdf::geometry(album);
     let spread = album.spreads.get(at).ok_or(Refus::SansPhoto)?;
     let n = spread.slots.len();
@@ -1097,7 +1194,9 @@ pub(crate) fn variantes(
     }
     let brutes = pdf::cases_for(&spread.template, n, g);
     let actuelles = pdf::cases_de(spread, g);
-    if brutes.len() < n || spread.slots.iter().any(|s| !infos.contains_key(&s.src)) {
+    let mesuree =
+        |s: &crate::model::Slot| infos.get(&s.src).is_some_and(|i| i.w > 0.0 && i.h > 0.0);
+    if brutes.len() < n || !spread.slots.iter().all(mesuree) {
         return Err(Refus::AucuneVariante);
     }
     let info = |i: usize| &infos[&spread.slots[i].src];
@@ -1125,9 +1224,19 @@ pub(crate) fn variantes(
         cotes.len() == 1
             && (at > 0 || d)
             && !avant.objects.iter().any(|o| {
-                !matches!(o.role, Role::ChapterCaption { .. })
-                    && pdf::overlaps(&page, &scene::emprise(&o.rect, o.angle, 0.0))
+                matches!(
+                    o.role,
+                    Role::Text { .. } | Role::FreeText { .. } | Role::Carte { .. }
+                ) && pdf::overlaps(&page, &scene::emprise(&o.rect, o.angle, 0.0))
             })
+            // Un petit sticker au bord du pli ne remplit pas une page.
+            && avant
+                .objects
+                .iter()
+                .filter(|o| !matches!(o.role, Role::ChapterCaption { .. }))
+                .map(|o| commun(&page, &scene::emprise(&o.rect, o.angle, 0.0)))
+                .sum::<f64>()
+                < PAGE_OCCUPEE * page.w * page.h
     });
     // Sans le nom de chapitre, quand Caveat ne sait pas l'écrire.
     let face = vide.map(|d| {
@@ -1137,8 +1246,29 @@ pub(crate) fn variantes(
     });
     let titre = spread.chapitre_en_legende().and_then(|t| {
         let cote = vide.unwrap_or(cotes[0]);
-        manuscrit(t, &pdf::page_box(cote, g), vide.is_some())
+        let pris: Vec<(Rect, f64)> = avant
+            .objects
+            .iter()
+            .filter(|o| {
+                !matches!(
+                    o.role,
+                    Role::Photo { .. } | Role::PhotoCaption { .. } | Role::ChapterCaption { .. }
+                )
+            })
+            .map(|o| (o.rect, o.angle))
+            .collect();
+        manuscrit(t, &pdf::page_box(cote, g), face.as_ref(), &pris)
     });
+    let poses_avant: Vec<Pose> = actuelles[..n]
+        .iter()
+        .enumerate()
+        .map(|(i, c)| Pose {
+            i,
+            case: *c,
+            contour: spread.slots[i].contour(),
+            focal: spread.slots[i].focal,
+        })
+        .collect();
 
     let styles = [Style::Tirages, Style::Formes];
     let mut par_style: Vec<Vec<Variante>> = Vec::new();
@@ -1193,6 +1323,15 @@ pub(crate) fn variantes(
                     .filter(|o| matches!(o.role, Role::Sticker { .. } | Role::Ornement { .. }))
                     .map(|o| (o.rect, o.angle))
                     .collect(),
+                formes_main: avant
+                    .objects
+                    .iter()
+                    .filter(|o| matches!(o.role, Role::Forme { .. }))
+                    .map(|o| {
+                        let vue = part_vue(&o.rect, o.angle, &poses_avant);
+                        (o.rect, o.angle, vue * FORME_VUE_MIN)
+                    })
+                    .collect(),
                 page_w,
                 blanc: g.gutter,
             };
@@ -1216,8 +1355,9 @@ pub(crate) fn variantes(
             &teintes,
             titre,
             face,
-            si + graine as usize,
+            si + (graine % 120) as usize,
             combien,
+            &avant,
             g,
         ));
     }
@@ -1235,6 +1375,13 @@ pub(crate) fn variantes(
         return Err(Refus::AucuneVariante);
     }
     Ok(out)
+}
+
+/// L'aire commune à deux boîtes.
+fn commun(a: &Rect, b: &Rect) -> f64 {
+    let w = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
+    let h = (a.y + a.h).min(b.y + b.h) - a.y.max(b.y);
+    w.max(0.0) * h.max(0.0)
 }
 
 fn a_droite(c: &Case, g: &SpreadGeometry) -> bool {
@@ -1266,6 +1413,7 @@ fn assembler(
     face: Option<Rect>,
     decale: usize,
     combien: usize,
+    avant: &Scene,
     g: &SpreadGeometry,
 ) -> Vec<Variante> {
     let spread = &album.spreads[at];
@@ -1339,7 +1487,7 @@ fn assembler(
         }
         s.fond_droite = Some(palette.fond.to_string());
         s.edited = true;
-        if tient(&s, infos, ajouts, &voulues, g) {
+        if tient(&s, infos, ajouts, &voulues, avant, g) {
             out.push(Variante {
                 style,
                 spread: s,
@@ -1904,6 +2052,176 @@ mod tests {
                 "le chapitre s'écrit à la main"
             );
         }
+    }
+
+    fn a_la_main(x: f64, y: f64, w: f64, h: f64, contenu: Contenu) -> Objet {
+        objet(&Rect { x, y, w, h }, 0.0, contenu, Some("#2b2a28"))
+    }
+
+    fn mot(texte: &str) -> Contenu {
+        Contenu::Texte {
+            texte: texte.into(),
+            taille_pt: 18.0,
+            interligne_mm: None,
+            alignement: crate::model::Alignement::Gauche,
+            chapitre: false,
+        }
+    }
+
+    fn boite_de(o: &Objet) -> Rect {
+        Rect {
+            x: o.x,
+            y: o.y,
+            w: o.w,
+            h: o.h,
+        }
+    }
+
+    /// Des légendes longues sur une petite page : aucune ne tombe sur une autre
+    /// ni ne devient illisible.
+    #[test]
+    fn deux_legendes_ne_se_superposent_pas() {
+        let mut vues = 0;
+        for trim in formats() {
+            for n in 2..=5 {
+                for graine in 0..4 {
+                    let (mut album, infos) = terrain(trim, n, &[]);
+                    for (k, s) in album.spreads[0].slots.iter_mut().enumerate() {
+                        let long = "Le grand marché aux poissons de Bastia, un matin de juillet";
+                        s.caption = Some(if k == 0 { long } else { "Au port" }.into());
+                        s.mention = Some("12 juillet 2019, Ajaccio".into());
+                    }
+                    let g = pdf::geometry(&album);
+                    let avant = Scene::of(&album.spreads[0], &g);
+                    let corps = |s: &Scene| -> Vec<(usize, f64, Rect)> {
+                        let mut v: Vec<_> = s
+                            .objects
+                            .iter()
+                            .filter_map(|o| match o.role {
+                                Role::PhotoCaption { cell, size_pt, .. } => {
+                                    Some((cell, size_pt, o.rect))
+                                }
+                                _ => None,
+                            })
+                            .collect();
+                        v.sort_by_key(|c| c.0);
+                        v
+                    };
+                    let nominal = g.legendes.photo_pt();
+                    for v in variantes(&album, &infos, 0, graine, 6).unwrap_or_default() {
+                        vues += 1;
+                        let c = corps(&Scene::of(&v.spread, &g));
+                        for (i, a) in c.iter().enumerate() {
+                            for b in &c[i + 1..] {
+                                assert!(!pdf::overlaps(&a.2, &b.2), "{trim:?} {n} {:?}", v.style);
+                            }
+                            let min = corps(&avant)[i].1.min(nominal * 0.9);
+                            assert!(a.1 >= min - 1e-6, "{trim:?} {n} : {} pt", a.1);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(vues > 200, "{vues} variantes seulement");
+    }
+
+    /// Le nom du chapitre s'écarte de ce que la main a déjà posé au bas.
+    #[test]
+    fn le_chapitre_ne_s_ecrit_pas_sur_un_objet_de_la_main() {
+        let sticker = Contenu::Sticker {
+            pack: crate::sticker::PACK_LIVRE.into(),
+            id: "adhesif-kraft".into(),
+        };
+        for contenu in [mot("Un mot à moi, écrit ici"), sticker] {
+            let (mut album, infos) = terrain(Size { w: 210.0, h: 210.0 }, 2, &[]);
+            let s = &mut album.spreads[0];
+            s.caption = Some("Bonifacio".into());
+            s.objets = vec![a_la_main(16.0, 14.0, 70.0, 14.0, contenu)];
+            let v = variantes(&album, &infos, 0, 0, 6).unwrap();
+            let titres: Vec<Rect> = v
+                .iter()
+                .flat_map(|v| &v.spread.objets[v.ajouts..])
+                .filter(|o| matches!(o.contenu, Contenu::Texte { .. }))
+                .map(boite_de)
+                .collect();
+            assert!(!titres.is_empty());
+            let main = boite_de(&album.spreads[0].objets[0]);
+            for t in titres {
+                assert!(!scene::recouvre(&main, 0.0, &t, 2.0), "{t:?}");
+            }
+        }
+    }
+
+    /// Un petit sticker à cheval sur le pli ne dispense pas d'habiller la page.
+    #[test]
+    fn un_petit_objet_n_occupe_pas_la_page_d_en_face() {
+        let (mut album, infos) = terrain(Size { w: 210.0, h: 210.0 }, 1, &[]);
+        album.spreads.insert(0, Spread::vide());
+        let g = pdf::geometry(&album);
+        let contenu = Contenu::Sticker {
+            pack: crate::sticker::PACK_LIVRE.into(),
+            id: "adhesif-kraft".into(),
+        };
+        album.spreads[1].objets = vec![a_la_main(g.media_w / 2.0 - 12.0, 20.0, 24.0, 6.0, contenu)];
+        for v in variantes(&album, &infos, 1, 0, 6).unwrap() {
+            assert!(
+                v.spread.objets[v.ajouts..]
+                    .iter()
+                    .any(|o| matches!(o.contenu, Contenu::Forme { .. })),
+                "{:?} : page nue",
+                v.style
+            );
+        }
+    }
+
+    /// Une forme posée à la main reste visible, sans aplat par-dessus.
+    #[test]
+    fn une_forme_de_la_main_se_voit_encore() {
+        for n in 1..=5 {
+            for (x, y) in [(14.0, 14.0), (80.0, 90.0), (260.0, 150.0)] {
+                let (mut album, infos) = terrain(Size { w: 210.0, h: 210.0 }, n, &[]);
+                let contenu = Contenu::Forme { contour: None };
+                album.spreads[0].objets = vec![a_la_main(x, y, 30.0, 25.0, contenu)];
+                let g = pdf::geometry(&album);
+                let r = boite_de(&album.spreads[0].objets[0]);
+                let vue = |s: &Spread| {
+                    let poses: Vec<Pose> = pdf::cases_de(s, &g)
+                        .iter()
+                        .zip(&s.slots)
+                        .enumerate()
+                        .map(|(i, (c, s))| Pose {
+                            i,
+                            case: *c,
+                            contour: s.contour(),
+                            focal: s.focal,
+                        })
+                        .collect();
+                    part_vue(&r, 0.0, &poses)
+                };
+                let avant = vue(&album.spreads[0]);
+                let v = variantes(&album, &infos, 0, 0, 6)
+                    .unwrap_or_else(|e| panic!("{n} photos, {x} {y} : {e:?}"));
+                for v in &v {
+                    assert!(vue(&v.spread) >= avant * FORME_VUE_MIN - 0.03);
+                    for o in &v.spread.objets[v.ajouts..] {
+                        if matches!(o.contenu, Contenu::Forme { .. }) {
+                            assert!(!scene::recouvre(&r, 0.0, &boite_de(o), o.angle));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn des_valeurs_extremes_ne_font_rien_tomber() {
+        let (album, mut infos) = terrain(Size { w: 210.0, h: 210.0 }, 2, &[]);
+        assert!(variantes(&album, &infos, 0, u64::MAX, usize::MAX).is_ok());
+        infos.insert("p0".into(), info(0.0, 0.0, &[]));
+        assert_eq!(
+            variantes(&album, &infos, 0, 0, 6).err(),
+            Some(Refus::AucuneVariante)
+        );
     }
 
     #[test]
