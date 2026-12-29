@@ -1569,6 +1569,8 @@ export const FR = {
   "carte.fond.telecharger": "Télécharger",
   "carte.fond.reessayer": "Réessayer",
   "carte.fond.annuler": "Annuler",
+  "carte.fond.annuler.ailleurs": "Arrêter ce téléchargement",
+  "carte.fond.en_cours.ailleurs": "Un fond se télécharge déjà, pour une autre carte ou un autre cadrage.",
   "carte.fond.en_cours": "Téléchargement du fond détaillé…",
   "carte.fond.tuiles": "{n} morceaux sur {total}",
   "carte.fond.echec.monde": "Pas de fond détaillé pour une carte du monde entier : resserrez le cadrage.",
@@ -3894,6 +3896,8 @@ export const EN: Record<Cle, string> = {
   "carte.fond.telecharger": "Download",
   "carte.fond.reessayer": "Try again",
   "carte.fond.annuler": "Cancel",
+  "carte.fond.annuler.ailleurs": "Stop that download",
+  "carte.fond.en_cours.ailleurs": "A background is already downloading, for another map or framing.",
   "carte.fond.en_cours": "Downloading the detailed background…",
   "carte.fond.tuiles": "{n} pieces of {total}",
   "carte.fond.echec.monde":

@@ -221,12 +221,18 @@ store, that question is how a fix reaches you, which is why it ships on.
 One more goes when you open Send, in a build that carries the relay: the app
 asks api.booklibre.app which books and countries are open, with nothing of
 your album. If you then order the book, it sends one PDF to that relay, which
-Peecho fetches to print it. [SECURITY.md](SECURITY.md) lists every request.
+Peecho fetches to print it.
+
+A map can take a detailed background. If you click Download in the Map panel,
+two map services, OpenFreeMap and Terrain Tiles on Amazon, see your IP address
+and the area of the map, never your photographs or the names of your places.
+[SECURITY.md](SECURITY.md) lists every request.
 
 Everything else is offline. Booklibre reads your photographs and never modifies
 them. The album lives in a single readable `album.json` you can repair with a
 text editor. Nothing else leaves your machine unless you deliberately send a
-file somewhere, or ask the Photos import to fetch what stayed in iCloud.
+file somewhere, download a map background, or ask the Photos import to fetch
+what stayed in iCloud.
 
 ## Install
 

@@ -507,6 +507,12 @@ fn l_app_telecharge_la_carte_de_l_ecran() {
         prendre(&|faites, total| faites < total),
         Err(Erreur::Annule)
     );
+    // Et annuler pendant l'assemblage, toutes les tuiles reçues, non plus.
+    let au_bout = AtomicUsize::new(0);
+    assert_eq!(
+        prendre(&|faites, total| faites < total || au_bout.fetch_add(1, Ordering::Relaxed) < 2),
+        Err(Erreur::Annule)
+    );
     assert!(!dir.path().join(DOSSIER).exists());
     prendre(&|_, _| true).unwrap();
     assert_eq!(infos(), None);

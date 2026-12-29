@@ -124,12 +124,12 @@ du rendu** : `carte::reglages::rendre(itineraire, plage, &ReglagesCarte, &Page)`
 `dessiner_cadre`, épingles si `Itineraire::des_photos` sinon repères, puis `Dessin::peindre`), appelé par
 `carte::dessin_d_une_carte`, que lisent le PDF (`dessin_de_carte`) et l'écran (`dessins_de_l_album`), tous
 deux avec les réglages que porte `Contenu::Carte` (C-s3b). **Palettes**
-(`Palette` : `papier` défaut, `encre_noire`, `sepia`, `nuit`, `theme`) résolues en `Encres` (une encre par
+(`Palette` : `papier` défaut, `atlas`, `encre_noire`, `sepia`, `nuit`, `theme`) résolues en `Encres` (une encre par
 calque et par texte) : Papier est la carte d'avant au caractère près, sans fond (empreintes d'or et PDF
 inchangés) ; Nuit et Sépia posent une mer, `Role::Fond` (dernier de l'énumération : les codes des autres ne
 bougent pas), rectangle de la vue **en premier calque** ; Thème dérive de **`album.cover.fond`**
 (`carte::accent_de`, jamais `album.theme`), Papier sans couverture. Un nom tient 4,5:1 sur la terre et la
-mer, un numéro sur son épingle, une épingle 3:1 sur la terre (test sur les cinq palettes et les couvertures
+mer, un numéro sur son épingle, une épingle 3:1 sur la terre (test sur toutes les palettes et les couvertures
 des thèmes livrés) ; une couleur d'épingle choisie garde un numéro lisible (`encre_lisible`) et
 teint aussi le tracé, le vol et les repères (Alexis, 27/12). Les encres
 sont des `String` dans le dessin ; l'empreinte ne les lit pas, mais lit la mer. **`ReglagesCarte`** (serde,

@@ -35,6 +35,12 @@ describe("à qui revient l'annulation", () => {
     expect(tientSonAnnulation(null)).toBe(false);
   });
 
+  it("une case ou une glissière la laisse à l'album", () => {
+    for (const type of ["radio", "checkbox", "range", "color"])
+      expect(tientSonAnnulation(Object.assign(champ("INPUT"), { type }))).toBe(false);
+    expect(tientSonAnnulation(Object.assign(champ("INPUT"), { type: "search" }))).toBe(true);
+  });
+
   it("le champ dont Entrée vient de faire une ville la rend à l'album", () => {
     expect(tientSonAnnulation(champ("INPUT", champRendu(true) as Record<string, string>))).toBe(false);
     expect(champRendu(false)).toEqual({});

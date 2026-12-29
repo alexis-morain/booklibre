@@ -11,7 +11,9 @@ export function annulationTapee(
  *  texte dans l'album (`champRendu`) : il n'a plus rien à défaire, et ⌘Z doit
  *  défaire ce qu'il a ajouté. */
 export function tientSonAnnulation(el: Element | null): boolean {
-  return el !== null && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !(el as HTMLElement).dataset?.rendu;
+  if (el === null || !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || (el as HTMLElement).dataset?.rendu) return false;
+  // Une case ou une glissière n'a pas de frappe à défaire.
+  return !/^(radio|checkbox|range|color)$/.test((el as HTMLInputElement).type ?? "");
 }
 
 /** La marque de `tientSonAnnulation`, à poser dans `dataset`. */

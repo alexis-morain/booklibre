@@ -15,11 +15,13 @@ export interface EtatFond {
   /** `total` vaut 0 tant que le moteur n'a pas compté les tuiles. */
   enCours: { faites: number; total: number } | null;
   echec: Echec | null;
+  /** La carte, à son cadrage, dont parlent `enCours` et `echec` (`zoneDe`). */
+  zone: string | null;
   /** Combien de fonds sont arrivés : change quand les infos sont à relire. */
   recus: number;
 }
 
-let etat: EtatFond = { enCours: null, echec: null, recus: 0 };
+let etat: EtatFond = { enCours: null, echec: null, zone: null, recus: 0 };
 let tour = 0;
 const abonnes = new Set<() => void>();
 const poser = (x: Partial<EtatFond>) => {
@@ -34,6 +36,16 @@ export function abonnerFond(f: () => void): () => void {
 }
 export const useFondCarte = () => useSyncExternalStore(abonnerFond, etatFond, etatFond);
 
+/** Le morceau de monde qu'une carte demande : ni ses couleurs ni ses noms n'y
+ *  changent rien. */
+export function zoneDe(album: Album, { reglages: r = {}, largeur_mm, point: _, ...source }: DemandeCarte): string {
+  const lieux = Object.entries(r.lieux ?? {}).flatMap(([id, l]) =>
+    l.masque || l.position ? [[id, !!l.masque, l.position]] : [],
+  );
+  const ajoutes = (r.ajoutes ?? []).map((a) => [a.lat, a.lon]);
+  return JSON.stringify([album.album_id ?? album.title, source, largeur_mm, r.cadrage ?? [lieux, ajoutes]]);
+}
+
 /** Un genre que l'écran sait dire : un mot inconnu se dit comme une réponse illisible. */
 const echecDe = (e: unknown): Echec | "annule" => {
   const genre = (e as { genre?: string } | null)?.genre;
@@ -43,12 +55,14 @@ const echecDe = (e: unknown): Echec | "annule" => {
 export async function telecharger(album: Album, demande: DemandeCarte): Promise<void> {
   if (etat.enCours) return;
   const moi = ++tour;
-  poser({ enCours: { faites: 0, total: 0 }, echec: null });
+  poser({ enCours: { faites: 0, total: 0 }, echec: null, zone: zoneDe(album, demande) });
   try {
     await telechargerFondDeCarte(album, demande, (faites, total) => {
       if (moi === tour) poser({ enCours: { faites, total } });
     });
-    if (moi === tour) poser({ enCours: null, recus: etat.recus + 1 });
+    // Annulé trop tard, le fichier est écrit : l'écran le dit, plutôt que de
+    // reproposer un fond que l'impression prendra.
+    poser({ recus: etat.recus + 1, ...(moi === tour && { enCours: null }) });
   } catch (e) {
     if (moi !== tour) return;
     const echec = echecDe(e);
@@ -57,7 +71,7 @@ export async function telecharger(album: Album, demande: DemandeCarte): Promise<
 }
 
 /** Annuler se voit tout de suite : une requête déjà partie finit seule, et le
- *  moteur n'écrit rien. */
+ *  moteur n'écrit rien, sauf si l'écriture avait commencé. */
 export function annuler(): void {
   if (!etat.enCours) return;
   tour++;

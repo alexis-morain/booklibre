@@ -194,7 +194,8 @@ sur la page des releases.
 - Undo and Redo keep the photo or block you had selected, as long as it is still on the spread.
 - On Mac, handwritten typefaces no longer lose the end of their last letter on screen. The PDF was right.
 - Undo works right after you add a town to a map with Enter: the search field kept it for itself.
-- A map, a text or an ornament resized by a corner stops at the edge of the page and at the fold. One wider than its
+- On the computer, a map, a text or an ornament resized by a corner stops at the edge of the page, bleed
+  included, and at the fold. One wider than its
   page can be moved to the other page, and dragging no longer highlights the texts around it.
 - Scrolling the Map panel over its preview no longer zooms the map: hold ⌘ (Ctrl on Windows) and scroll to zoom.
 - Duplicating a spread that starts a chapter no longer creates a second chapter with the same name: the copy

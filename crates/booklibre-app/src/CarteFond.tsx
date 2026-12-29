@@ -7,7 +7,7 @@ import type { Album } from "./album";
 import { colophonCompleter } from "./bridge";
 import { BASCULES } from "./carte";
 import { hasColophon } from "./edits";
-import { annuler, oublierEchec, telecharger, useFondCarte } from "./fond-carte";
+import { annuler, telecharger, useFondCarte, zoneDe } from "./fond-carte";
 import { langue, t } from "./i18n";
 import type { Carte } from "./useCarte";
 
@@ -25,6 +25,7 @@ export function Fond({
   const { reglages, infos, regler } = carte;
   const detaille = reglages.fond === "detaille";
   const champ = useRef<HTMLFieldSetElement>(null);
+  const versChoix = () => champ.current?.querySelector<HTMLElement>("input:checked")?.focus();
   // Sans moteur (la démo), il n'y a pas de fond à proposer.
   if (!infos) return null;
   return (
@@ -64,17 +65,44 @@ export function Fond({
             ))}
           </div>
           {!infos.raison && (
-            <Telechargement
-              carte={carte}
-              album={album}
-              versChoix={() => champ.current?.querySelector<HTMLElement>("input:checked")?.focus()}
-            />
+            <Telechargement carte={carte} album={album} versChoix={versChoix} />
           )}
-          {!infos.raison && !infos.fond_refus && onColophon && <Mentions album={album} onColophon={onColophon} />}
+          {!infos.raison && !infos.fond_refus && onColophon && (
+            <Mentions album={album} onColophon={onColophon} versChoix={versChoix} />
+          )}
         </>
       )}
     </fieldset>
   );
+}
+
+/** Le bouton pressé disparaît : le clavier passe à celui qui prend sa place
+ *  dans la zone, sinon au choix du fond. Un focus parti de lui-même n'est pas
+ *  repris. */
+function useFocusTenu(vue: string, versChoix: () => void) {
+  const zone = useRef<HTMLDivElement>(null);
+  const dedans = useRef(false);
+  useEffect(() => {
+    if (!dedans.current) return;
+    const bouton = zone.current?.querySelector<HTMLElement>("button");
+    if (bouton) return bouton.focus();
+    dedans.current = false;
+    versChoix();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vue]);
+  return {
+    ref: zone,
+    onFocus: () => void (dedans.current = true),
+    onBlur: ({ target, relatedTarget }: React.FocusEvent) => {
+      if (relatedTarget) dedans.current = false;
+      // Sans destination : le bouton a disparu (on tient encore le focus), la
+      // fenêtre est passée derrière, ou l'on a cliqué dans le vide.
+      else
+        window.setTimeout(() => {
+          if (target.isConnected && document.activeElement !== target) dedans.current = false;
+        });
+    },
+  };
 }
 
 function Telechargement({ carte, album, versChoix }: { carte: Carte; album: Album; versChoix: () => void }) {
@@ -84,45 +112,27 @@ function Telechargement({ carte, album, versChoix }: { carte: Carte; album: Albu
   const enCours = etat.enCours ?? (etat.recus !== fondsLus ? { faites: 1, total: 1 } : null);
   const refus = infos?.fond_refus;
   const sansFond = refus === "monde" || refus === "pole";
-  const cle = JSON.stringify(demande);
-  // Un échec est celui d'une carte et de son cadrage : ailleurs, il ne dit rien.
-  useEffect(() => oublierEchec, [cle]);
+  // Un échec et une progression sont ceux d'une carte et de son cadrage.
+  const ici = etat.zone === zoneDe(album, demande);
+  const echec = ici ? etat.echec : null;
+  const texteEnCours = t(ici || !etat.enCours ? "carte.fond.en_cours" : "carte.fond.en_cours.ailleurs");
 
-  // Le bouton pressé disparaît : le clavier passe à celui qui prend sa place.
-  const zone = useRef<HTMLDivElement>(null);
-  const dedans = useRef(false);
   const vue = enCours ? "cours" : refus ? "refus" : "la";
-  useEffect(() => {
-    if (!dedans.current) return;
-    const bouton = zone.current?.querySelector<HTMLElement>("button");
-    if (bouton) bouton.focus();
-    else {
-      dedans.current = false;
-      versChoix();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vue]);
+  const focus = useFocusTenu(vue, versChoix);
 
   return (
-    <div
-      ref={zone}
-      onFocus={() => (dedans.current = true)}
-      onBlur={(e) => {
-        // Un bouton retiré part sans destination ; un départ voulu en a une.
-        if (e.relatedTarget) dedans.current = false;
-      }}
-    >
+    <div {...focus}>
       <p className="hors-vue" role="status">
-        {enCours ? t("carte.fond.en_cours") : etat.echec ? t(`carte.fond.echec.${etat.echec}`) : ""}
+        {enCours ? texteEnCours : echec ? t(`carte.fond.echec.${echec}`) : ""}
       </p>
       {enCours ? (
         <div className="encart qual">
-          <p>{t("carte.fond.en_cours")}</p>
+          <p>{texteEnCours}</p>
           <progress
             className="carte-progres"
             max={enCours.total || undefined}
             value={enCours.total ? enCours.faites : undefined}
-            aria-label={t("carte.fond.en_cours")}
+            aria-label={texteEnCours}
           />
           {enCours.total > 1 && (
             <p>
@@ -131,13 +141,13 @@ function Telechargement({ carte, album, versChoix }: { carte: Carte; album: Albu
           )}
           <div className="encart-gestes">
             <button type="button" onClick={annuler}>
-              {t("carte.fond.annuler")}
+              {t(ici ? "carte.fond.annuler" : "carte.fond.annuler.ailleurs")}
             </button>
           </div>
         </div>
       ) : refus ? (
         <div className="encart qual">
-          <p>{etat.echec ? t(`carte.fond.echec.${etat.echec}`) : t(`carte.fond.refus.${refus}`)}</p>
+          <p>{echec ? t(`carte.fond.echec.${echec}`) : t(`carte.fond.refus.${refus}`)}</p>
           {!sansFond && (
             <>
               <p>
@@ -145,7 +155,7 @@ function Telechargement({ carte, album, versChoix }: { carte: Carte; album: Albu
               </p>
               <div className="encart-gestes">
                 <button type="button" onClick={() => void telecharger(album, demande)}>
-                  {t(etat.echec ? "carte.fond.reessayer" : "carte.fond.telecharger")}
+                  {t(echec ? "carte.fond.reessayer" : "carte.fond.telecharger")}
                 </button>
               </div>
             </>
@@ -158,7 +168,15 @@ function Telechargement({ carte, album, versChoix }: { carte: Carte; album: Albu
 
 /** Le détail des mentions que demandent les licences du fond va au colophon :
  *  proposé quand la page n'y est pas, ou ne les porte pas encore. */
-function Mentions({ album, onColophon }: { album: Album; onColophon: () => void }) {
+function Mentions({
+  album,
+  onColophon,
+  versChoix,
+}: {
+  album: Album;
+  onColophon: () => void;
+  versChoix: () => void;
+}) {
   const la = hasColophon(album);
   const [manquent, setManquent] = useState(false);
   useEffect(() => {
@@ -171,9 +189,12 @@ function Mentions({ album, onColophon }: { album: Album; onColophon: () => void 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [la, album.spreads]);
   // Un album d'avant le colophon n'a pas de quoi l'écrire.
-  if (la ? !manquent : !album.colophon) return null;
+  const rien = la ? !manquent : !album.colophon;
+  const focus = useFocusTenu(rien ? "rien" : "bouton", versChoix);
+  // La zone reste, vide : c'est elle qui rend le focus.
+  if (rien) return <div {...focus} />;
   return (
-    <div className="encart qual">
+    <div {...focus} className="encart qual">
       <p>{t(la ? "carte.fond.colophon.manque" : "carte.fond.colophon")}</p>
       <div className="encart-gestes">
         <button type="button" onClick={onColophon}>

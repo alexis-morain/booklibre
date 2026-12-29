@@ -26,7 +26,9 @@ export function useFondsDeCarte({
     const lu = albumDuMoment();
     if (!lu || !hasColophon(lu)) return false;
     const c = await colophonCompleter(lu);
-    if (!c) return false;
+    // Retouchée pendant la recherche, la page reste telle quelle : ne rien annoncer.
+    const la = albumDuMoment();
+    if (!c || !la || colophonComplete(la, lu, c) === la) return false;
     apply((a) => colophonComplete(a, lu, c));
     return true;
   }, [albumDuMoment, apply]);

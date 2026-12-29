@@ -7,7 +7,7 @@ const pont = vi.hoisted(() => ({
   annulerFondDeCarte: vi.fn(async () => {}),
 }));
 vi.mock("./bridge", () => pont);
-import { annuler, colophonComplete, etatFond, oublierEchec, telecharger } from "./fond-carte";
+import { annuler, colophonComplete, etatFond, oublierEchec, telecharger, zoneDe } from "./fond-carte";
 
 const album = { spreads: [] } as unknown as Album;
 const demande: DemandeCarte = { source: "photos", largeur_mm: 100 };
@@ -35,7 +35,7 @@ describe("le téléchargement d'un fond de carte (K3)", () => {
     expect(pont.telechargerFondDeCarte).toHaveBeenCalledTimes(1);
     finir();
     await fini;
-    expect(etatFond()).toEqual({ enCours: null, echec: null, recus: recus + 1 });
+    expect(etatFond()).toMatchObject({ enCours: null, echec: null, recus: recus + 1 });
   });
 
   it("garde la raison d'un échec, et se tait d'une annulation", async () => {
@@ -50,21 +50,44 @@ describe("le téléchargement d'un fond de carte (K3)", () => {
     expect(etatFond().echec).toBe("format");
   });
 
-  it("annuler rend la main tout de suite, et la réponse tardive ne compte plus", async () => {
-    let finir = () => {};
+  it("annuler rend la main tout de suite, et le progrès tardif ne compte plus", async () => {
+    let finir: (e: unknown) => void = () => {};
     let progres: (f: number, t: number) => void = () => {};
     pont.telechargerFondDeCarte.mockImplementationOnce((_a, _d, p) => {
       progres = p;
-      return new Promise<void>((r) => (finir = r));
+      return new Promise<void>((_, non) => (finir = non));
     });
     const { recus } = etatFond();
     const fini = telecharger(album, demande);
     annuler();
     expect(pont.annulerFondDeCarte).toHaveBeenCalledTimes(1);
     progres(5, 12);
+    finir({ genre: "annule" });
+    await fini;
+    expect(etatFond()).toMatchObject({ enCours: null, echec: null, recus });
+  });
+
+  it("annulé quand le fichier était déjà écrit, il compte comme reçu", async () => {
+    let finir = () => {};
+    pont.telechargerFondDeCarte.mockImplementationOnce(() => new Promise<void>((r) => (finir = r)));
+    const { recus } = etatFond();
+    const fini = telecharger(album, demande);
+    annuler();
     finir();
     await fini;
-    expect(etatFond()).toEqual({ enCours: null, echec: null, recus });
+    expect(etatFond()).toMatchObject({ enCours: null, echec: null, recus: recus + 1 });
+  });
+
+  it("la zone suit le cadrage et les lieux, pas les couleurs ni les noms", () => {
+    const zone = (reglages: DemandeCarte["reglages"], a = album) => zoneDe(a, { ...demande, reglages });
+    expect(zone({ palette: "nuit", lieux: { x: { nom: "Ici" } } })).toBe(zone({}));
+    for (const r of [
+      { cadrage: { lat: 1, lon: 2, demi_km: 3 } },
+      { lieux: { x: { masque: true } } },
+      { ajoutes: [{ id: "ajout:1", nom: "Ici", lat: 1, lon: 2 }] },
+    ])
+      expect(zone(r)).not.toBe(zone({}));
+    expect(zone({}, { ...album, album_id: "autre" })).not.toBe(zone({}));
   });
 });
 

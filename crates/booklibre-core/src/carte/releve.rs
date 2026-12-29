@@ -858,6 +858,10 @@ pub fn telecharger(
     // le même relief, et le second effacerait le fond du premier.
     let nom = |p: Plage| format!("{}-{}-{}-{}-{}", p.z, p.x0, p.y0, p.x1, p.y1);
     let fichier = format!("{}_{}.{EXTENSION}", nom(traits), nom(relief));
+    // Assembler prend du temps : annuler entre-temps n'écrit rien non plus.
+    if !continuer() {
+        return Err(Erreur::Annule);
+    }
     let dossier = dir.join(DOSSIER);
     std::fs::create_dir_all(&dossier).map_err(|e| Erreur::Disque(e.to_string()))?;
     crate::portable::ecrire_atomique(&dossier, &fichier, &octets)
