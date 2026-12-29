@@ -392,9 +392,20 @@ export function coteDe(r: Rect, g: SpreadGeometry): Cote {
  * de départ, un bloc né à gauche n'atteignait jamais la droite. La page
  * collée dans la couverture ne reçoit rien, donc on y reste à droite.
  * Tailler et tourner gardent le côté de départ : là, sauter surprendrait.
+ *
+ * Plus large que la page, l'objet suit `pointeur` (en millimètres de la
+ * planche) : son centre n'arrive à droite que bien après la main, et il
+ * semblait collé à sa page.
  */
-export function coteDuGlisse(r: Rect, g: SpreadGeometry, gaucheInterdite: boolean): Cote {
-  return gaucheInterdite ? 1 : coteDe(r, g);
+export function coteDuGlisse(
+  r: Rect,
+  g: SpreadGeometry,
+  gaucheInterdite: boolean,
+  pointeur?: number,
+): Cote {
+  if (gaucheInterdite) return 1;
+  if (pointeur !== undefined && r.w > g.w / 2) return pointeur < g.w / 2 ? -1 : 1;
+  return coteDe(r, g);
 }
 
 /** Ce que le prévol lit d'un profil pour la page collée. */

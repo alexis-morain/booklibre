@@ -11,7 +11,8 @@ import { Dump, setGeometrie } from "./geometrie";
 
 setGeometrie(fixture as unknown as Dump);
 
-import { PoseObjet, tailler } from "./ObjetLibreCalque";
+import { PoseObjet, tailler, taillerDansLaPage } from "./ObjetLibreCalque";
+import type { SpreadGeometry } from "./album";
 import { corners } from "./scene";
 
 /** Le coin que chaque poignée laisse fixe, dans l'ordre du calque. */
@@ -136,5 +137,53 @@ describe("tailler, à rapport imposé", () => {
     expect(a.rect.w).toBeGreaterThanOrEqual(4);
     expect(a.rect.h).toBeGreaterThanOrEqual(4);
     expect(a.rect.w / a.rect.h).toBeCloseTo(R, 9);
+  });
+});
+
+describe("taillerDansLaPage", () => {
+  const g = { w: 426, h: 216 } as SpreadGeometry;
+  const dedans = (p: PoseObjet, x0: number, x1: number) => {
+    for (const c of corners(p.rect, p.angle)) {
+      expect(c.x).toBeGreaterThanOrEqual(x0 - 1e-6);
+      expect(c.x).toBeLessThanOrEqual(x1 + 1e-6);
+      expect(c.y).toBeGreaterThanOrEqual(-1e-6);
+      expect(c.y).toBeLessThanOrEqual(g.h + 1e-6);
+    }
+  };
+
+  it("bute sur le bord de la page, le coin opposé en place, la forme gardée", () => {
+    // Une carte large, tirée par le bas gauche loin hors de la page.
+    const avant: PoseObjet = { rect: { x: 60, y: 20, w: 120, h: 72 }, angle: 0 };
+    const { rect } = taillerDansLaPage(avant, 3, -300, 200, 120 / 72, g, -1);
+    dedans({ rect, angle: 0 }, 0, 213);
+    expect(rect.x).toBeCloseTo(0, 3);
+    expect(rect.x + rect.w).toBeCloseTo(180, 6);
+    expect(rect.y).toBeCloseTo(20, 6);
+    expect(rect.w / rect.h).toBeCloseTo(120 / 72, 6);
+  });
+
+  it("bute au pli sans pousser le coin opposé", () => {
+    const { rect } = taillerDansLaPage(pose(0), 2, 400, 10, undefined, g, -1);
+    expect(rect).toMatchObject({ x: 40, y: 60 });
+    expect(rect.x + rect.w).toBeCloseTo(213, 6);
+    expect(rect.h).toBeCloseTo(40, 6);
+  });
+
+  it("tient à tous les angles, des deux pages", () => {
+    for (const cote of [-1, 1] as const)
+      for (const angle of [0, 20, 90, -45])
+        for (let coin = 0; coin < 4; coin += 1)
+          for (const r of [undefined, 80 / 30])
+            for (const [dx, dy] of [[500, 300], [-500, 200], [40, -400]]) {
+              const x = cote === 1 ? 253 : 40;
+              const p = { rect: { x, y: 90, w: 80, h: 30 }, angle };
+              dedans(taillerDansLaPage(p, coin, dx, dy, r, g, cote), cote === 1 ? 213 : 0, cote === 1 ? 426 : 213);
+            }
+  });
+
+  it("ce qui dépassait déjà se retaille, sans dépasser davantage", () => {
+    const trop: PoseObjet = { rect: { x: -80, y: 40, w: 290, h: 100 }, angle: 0 };
+    expect(taillerDansLaPage(trop, 3, 150, -52, 2.9, g, -1).rect.w).toBeLessThan(290);
+    expect(taillerDansLaPage(trop, 3, -50, 20, 2.9, g, -1).rect.x).toBeCloseTo(-80, 3);
   });
 });

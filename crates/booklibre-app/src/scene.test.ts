@@ -842,6 +842,16 @@ describe("the two guards a gesture applies", () => {
     expect(coteDuGlisse(recule, g, true)).toBe(1);
   });
 
+  it("un objet plus large que la page suit le curseur, pas son centre", () => {
+    // Son centre est encore à gauche quand la main est déjà à droite.
+    const large = { x: -40, y: 20, w: g.w * 0.65, h: 80 };
+    expect(coteDuGlisse(large, g, false)).toBe(-1);
+    expect(coteDuGlisse(large, g, false, g.w * 0.6)).toBe(1);
+    expect(coteDuGlisse(large, g, true, g.w * 0.4)).toBe(1);
+    // Un objet qui tient dans la page garde la règle du centre.
+    expect(coteDuGlisse({ ...large, w: 60 }, g, false, g.w * 0.6)).toBe(-1);
+  });
+
   it("leaves an object that already clears the fold exactly where it is", () => {
     const r = { x: 20, y: 20, w: 40, h: 20 };
     expect(retenirAuPli(r, 0, g, -1)).toBe(r);

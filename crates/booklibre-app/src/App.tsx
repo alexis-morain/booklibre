@@ -75,7 +75,7 @@ import {
   carteInfos,
 } from "./bridge";
 import { cleReglages, cleSource, type InfosCarte, type ReglagesCarte } from "./carte";
-import { annulationTapee } from "./annulation";
+import { annulationTapee, tientSonAnnulation } from "./annulation";
 import { creerEcrivain } from "./autosave";
 import { BandeauIA } from "./BandeauIA";
 import { usePontIA } from "./usePontIA";
@@ -2075,11 +2075,11 @@ export default function App() {
     fermerAlbum: () => void closeAlbum(),
     quitter: () => void quitterApp(),
     annuler: () => {
-      if (inField()) document.execCommand("undo");
+      if (tientSonAnnulation(document.activeElement)) document.execCommand("undo");
       else undo();
     },
     retablir: () => {
-      if (inField()) document.execCommand("redo");
+      if (tientSonAnnulation(document.activeElement)) document.execCommand("redo");
       else redo();
     },
     "barre-laterale": () => setLateralVoulu(!lateral),
@@ -2851,7 +2851,7 @@ export default function App() {
       // Un bouton n'a pas d'annulation à lui : ⌘Z passe, et le focus reste où
       // il est (l'épingle d'une carte qu'on vient de pousser).
       const annulation = annulationTapee(e);
-      if (annulation && !(cible && /^(INPUT|SELECT|TEXTAREA)$/.test(cible.tagName))) {
+      if (annulation && !tientSonAnnulation(cible)) {
         e.preventDefault();
         fire("kbd", annulation);
         return;

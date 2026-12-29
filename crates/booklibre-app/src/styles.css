@@ -1057,6 +1057,8 @@ textarea {
 /* Un bloc qu'on peut prendre. Le curseur dit qu'il se déplace ; le cadre
    n'apparaît qu'au survol, pour que la planche au repos reste une planche. */
 .objet-libre.saisissable {
+  -webkit-user-select: none;
+  user-select: none;
   pointer-events: auto;
   cursor: move;
 }
@@ -1081,6 +1083,9 @@ textarea {
   outline-offset: 0;
   cursor: move;
   touch-action: none;
+  /* Tirer l'objet ne surligne pas les textes et la photo de la planche. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* ---- les prises d'une photo sur sa page -------------------------------- */

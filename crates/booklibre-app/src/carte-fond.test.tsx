@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Album } from "./album";
 import type { InfosCarte, ReglagesCarte } from "./carte";
+import { molettePourLaCarte } from "./CarteCadreur";
 import { Fond } from "./CarteFond";
 import { setLangue, t } from "./i18n";
 import { etatFond } from "./fond-carte";
@@ -52,5 +53,13 @@ describe("le fond d'une carte", () => {
     expect(rendu({ fond: "detaille" }, {}, { colophon })).toContain(bouton);
     expect(rendu({ fond: "detaille" }, {})).not.toContain(bouton);
     expect(rendu({ fond: "detaille" }, { fond_refus: "absent" }, { colophon })).not.toContain(bouton);
+  });
+});
+
+describe("la molette sur l'aperçu", () => {
+  it("seule, elle fait défiler le panneau ; avec ⌘ ou Ctrl, elle rapproche", () => {
+    expect(molettePourLaCarte({ metaKey: false, ctrlKey: false })).toBe(false);
+    expect(molettePourLaCarte({ metaKey: true, ctrlKey: false })).toBe(true);
+    expect(molettePourLaCarte({ metaKey: false, ctrlKey: true })).toBe(true);
   });
 });
