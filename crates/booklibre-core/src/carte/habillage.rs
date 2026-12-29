@@ -20,6 +20,14 @@ pub(super) const MARGE_CADRE_MM: f64 = 4.0;
 const FILETS_MM: [(f64, f64); 2] = [(1.2, 0.5), (2.4, 0.15)];
 /// Le vide autour du titre et de l'échelle, au bord d'une carte sans cadre.
 const MARGE_MM: f64 = 3.0;
+/// Le crédit que le fond détaillé doit (OpenFreeMap, OpenMapTiles, ODbL), à
+/// recopier tel quel, en anglais, et sur la carte.
+pub const CREDIT: [&str; 2] = [
+    "© OpenMapTiles · Data from OpenStreetMap",
+    "openstreetmap.org/copyright",
+];
+const CREDIT_MM: f64 = 1.9;
+const CREDIT_MARGE_MM: f64 = 1.5;
 const PT_PAR_MM: f64 = 72.0 / 25.4;
 
 /// La plus grande longueur ronde (1, 2 ou 5 fois une puissance de dix) d'au
@@ -155,6 +163,33 @@ pub(super) fn poser(
             y += corps * 1.25;
         }
         pris.push(b);
+    }
+
+    // Le crédit du fond détaillé (K2) : une obligation, donc toujours, en bas à
+    // droite ; sur deux lignes quand la carte est étroite.
+    if d.raster.is_some() {
+        let marge = CREDIT_MARGE_MM + if r.cadre { MARGE_CADRE_MM } else { 0.0 };
+        let place = (taille.0 - 2.0 * marge).max(taille.0 * 0.5);
+        let l = |s: &str| (page.mesure)(s, CREDIT_MM * PT_PAR_MM);
+        let entier = CREDIT.join(" · ");
+        let lignes: Vec<String> = if l(&entier) <= place {
+            vec![entier]
+        } else {
+            CREDIT.iter().map(|s| s.to_string()).collect()
+        };
+        let large = lignes.iter().map(|s| l(s)).fold(0.0, f64::max);
+        let serre = (place / large).min(1.0);
+        let (corps, w) = (CREDIT_MM * serre, large * serre);
+        let (x1, y1) = (taille.0 - marge, taille.1 - marge);
+        let pas = corps * 1.25;
+        let n = lignes.len() as f64;
+        for (i, s) in lignes.into_iter().enumerate() {
+            let y = y1 - corps * 0.25 - pas * (n - 1.0 - i as f64);
+            let x = x1 - l(&s) * serre;
+            d.textes
+                .push(Texte::de(RoleTexte::Credit, s, x / k, y / k, corps / k));
+        }
+        pris.push((x1 - w, y1 - pas * n, x1, y1));
     }
 
     if r.echelle && d.niveau != Niveau::Monde {

@@ -730,7 +730,7 @@ fn cartes(
         Some(album) => album_recu(&dir, album),
         None => lire_album(&dir)?,
     };
-    Ok(booklibre_core::carte::dessins_de_l_album(&album))
+    Ok(booklibre_core::carte::dessins_de_l_album(&album, &dir))
 }
 
 /// What the map panel and the « Ajouter une carte » button need about one map
@@ -745,6 +745,7 @@ fn carte_infos(
     let dir = dossier_ouvert(&state)?;
     Ok(booklibre_core::carte::infos_de_l_album(
         &album_recu(&dir, album),
+        Some(&dir),
         &demande,
     ))
 }
@@ -2996,11 +2997,13 @@ fn colophon_spread(
     album: Album,
     langue: String,
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
 ) -> Result<Option<booklibre_core::model::Spread>, String> {
     let langue = langue_de(&langue)?;
-    Ok(album.colophon.as_ref().map(|f| {
+    let faits = booklibre_core::colophon::faits_a_jour(&album, &dossier_ouvert(&state)?);
+    Ok(faits.map(|f| {
         booklibre_core::colophon::spread(
-            f,
+            &f,
             album.trim_mm,
             &app.package_info().version.to_string(),
             langue,

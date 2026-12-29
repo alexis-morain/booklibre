@@ -1389,7 +1389,7 @@ fn check_faces(
     // est le travail d'ici. Un avertissement : l'auteur peut vouloir la page,
     // la supprimer est un geste, la garder aussi.
     {
-        let sources = crate::carte::Sources::de(album);
+        let sources = crate::carte::Sources::sans_fonds(album);
         for (si, spread) in album.spreads.iter().enumerate() {
             for (index, objet) in spread.objets.iter().enumerate() {
                 let crate::model::Contenu::Carte { source, reglages } = &objet.contenu else {
@@ -3406,6 +3406,7 @@ mod tests {
                 compose_le: chrono::NaiveDate::from_ymd_opt(2026, 8, 17).unwrap(),
                 carte: false,
                 noms_de_lieux: false,
+                relief: Default::default(),
             },
             avec.trim_mm,
             "0.9.0",
@@ -3429,6 +3430,7 @@ mod tests {
             compose_le: chrono::NaiveDate::from_ymd_opt(2026, 8, 17).unwrap(),
             carte: false,
             noms_de_lieux: false,
+            relief: Default::default(),
         };
         garde.spreads.insert(
             0,

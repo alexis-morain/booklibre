@@ -488,6 +488,7 @@ pub fn pages_de_cartes(
                 &reglages,
                 crate::carte::COTE_MM,
                 None,
+                None,
             )
             .ok()?;
             (fin <= v.etapes.len() && debut < fin).then(|| PageDeCarte {

@@ -39,6 +39,7 @@ fn dessin(points: &[(&str, f64, f64)], r: &ReglagesCarte) -> Dessin {
         largeur_mm: 100.0,
         accent: None,
         mesure: &mesure,
+        fonds: None,
     };
     rendre(&corse(points), 0..points.len(), r, &page).unwrap()
 }

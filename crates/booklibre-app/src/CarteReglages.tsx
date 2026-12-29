@@ -202,6 +202,9 @@ export function Dessin({ dessin, style }: { dessin: DessinCarte; style?: CSSProp
   return (
     <svg viewBox={attributViewBox(dessin)} preserveAspectRatio="none" aria-hidden="true">
       <g style={style}>
+        {dessin.image && (
+          <image href={dessin.image} x={dessin.viewbox[0]} y={dessin.viewbox[1]} width={dessin.viewbox[2]} height={dessin.viewbox[3]} preserveAspectRatio="none" />
+        )}
         {dessin.calques.map((c, k) => (
           <g key={k} strokeLinejoin="round" strokeLinecap="round" {...attributsCalque(c)}>
             {c.chemins.map((ch, i) => (

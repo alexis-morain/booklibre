@@ -51,6 +51,18 @@ fn est_par_defaut<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
 }
 
+/// D'où vient le fond de la carte (K2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FondDeCarte {
+    /// Natural Earth, dans l'app.
+    #[default]
+    Embarque,
+    /// OpenStreetMap et le relief, téléchargés dans le dossier de l'album
+    /// ([`super::releve`]). Le fichier absent, le fond embarqué, avec la raison.
+    Detaille,
+}
+
 /// Les réglages d'une carte. `Default` : la carte d'avant C-s3.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReglagesCarte {
@@ -108,6 +120,9 @@ pub struct ReglagesCarte {
     /// Le dessin du trajet (K1).
     #[serde(default, skip_serializing_if = "est_par_defaut")]
     pub trajet: ReglageTrajet,
+    /// Le fond (K2).
+    #[serde(default, skip_serializing_if = "est_par_defaut")]
+    pub fond: FondDeCarte,
 }
 
 impl Default for ReglagesCarte {
@@ -128,6 +143,7 @@ impl Default for ReglagesCarte {
             cadre: false,
             echelle: false,
             trajet: ReglageTrajet::default(),
+            fond: FondDeCarte::Embarque,
         }
     }
 }
@@ -298,6 +314,8 @@ pub struct Page<'a> {
     pub largeur_mm: f64,
     pub accent: Option<[f64; 3]>,
     pub mesure: &'a dyn Fn(&str, f64) -> f64,
+    /// Où sont les fonds détaillés de l'album ; `None`, il n'y en a pas.
+    pub fonds: Option<&'a std::path::Path>,
 }
 
 impl ReglagesCarte {
@@ -553,7 +571,13 @@ pub fn rendre(
     page: &Page,
 ) -> Result<Dessin, Erreur> {
     let (it, plage) = r.appliquer(it, plage);
-    let d = dessiner_cadre(&it, plage, r.cadrage.as_ref())?;
+    let detaille = r.fond == FondDeCarte::Detaille;
+    let d = dessiner_cadre(&it, plage, r.cadrage.as_ref(), detaille)?;
+    let d = if detaille {
+        super::detail::poser(d, r.palette, page)
+    } else {
+        d
+    };
     let d = r.trajet.regler(d, page.largeur_mm);
     let d = if it.des_photos {
         let epingles = r.epingles();

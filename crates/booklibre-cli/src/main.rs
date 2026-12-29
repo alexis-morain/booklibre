@@ -673,12 +673,18 @@ fn main() -> Result<()> {
                 serde_json::from_str(demande).context("--carte-infos illisible")?;
             println!(
                 "{}",
-                serde_json::to_string(&booklibre_core::carte::infos_de_l_album(&album, &d))?
+                serde_json::to_string(&booklibre_core::carte::infos_de_l_album(
+                    &album,
+                    Some(&cli.out),
+                    &d
+                ))?
             );
         } else {
             println!(
                 "{}",
-                serde_json::to_string(&booklibre_core::carte::dessins_de_l_album(&album))?
+                serde_json::to_string(&booklibre_core::carte::dessins_de_l_album(
+                    &album, &cli.out
+                ))?
             );
         }
         return Ok(());

@@ -1228,6 +1228,11 @@ pub fn composer(releve: Releve, out: &Path, opts: BuildOptions) -> Result<BuildR
             f.carte = cartes().next().is_some();
             // Les noms d'une carte des photos viennent de GeoNames (CC BY) :
             // le crédit est dû dès qu'une carte en écrit.
+            // Le relief d'un fond détaillé aussi : les organismes de tous les
+            // relevés de l'album, trop plutôt que pas assez.
+            if cartes().any(|(_, r)| r.fond == crate::carte::FondDeCarte::Detaille) {
+                f.relief = crate::carte::releve::organismes(out);
+            }
             f.noms_de_lieux = cartes().any(|(s, r)| *s == model::SourceCarte::Photos && r.noms);
         }
         if let (true, Some(f)) = (opts.colophon, &album.colophon) {
@@ -2776,7 +2781,7 @@ mod tests {
         assert!(f.carte && f.noms_de_lieux);
 
         // Le dessin relu sur le disque : deux épingles, des noms.
-        let dessins = crate::carte::dessins_de_l_album(&album);
+        let dessins = crate::carte::dessins_de_l_album(&album, &out);
         assert_eq!(dessins.len(), 1);
         assert_eq!(dessins[0].largeur_mm, o.w);
         assert!(!dessins[0].dessin.textes.is_empty(), "les noms des lieux");
@@ -3924,7 +3929,7 @@ mod tests {
             write_album_json(&out, &album).unwrap();
             crate::portable::tests::sans_chemin_absolu(&fs::read_to_string(&json).unwrap());
             let dessin = |out: &Path| {
-                let d = crate::carte::dessins_de_l_album(&crate::portable::lire(out).unwrap());
+                let d = crate::carte::dessins_de_l_album(&crate::portable::lire(out).unwrap(), out);
                 assert_eq!(d.len(), 1, "depuis {depuis} : la carte se dessine");
                 assert!(!d[0].dessin.textes.is_empty(), "les noms des lieux");
                 serde_json::to_string(&d[0]).unwrap()
@@ -3939,6 +3944,7 @@ mod tests {
             crate::portable::poser_racine_locale(&out, &mut recu);
             let infos = crate::carte::infos_de_l_album(
                 &recu,
+                Some(&out),
                 &crate::carte::DemandeInfos::de(
                     &model::SourceCarte::Photos,
                     &Default::default(),

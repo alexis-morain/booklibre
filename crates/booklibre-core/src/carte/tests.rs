@@ -1131,6 +1131,7 @@ fn les_planches_des_palettes() {
                 largeur_mm: largeur,
                 accent,
                 mesure: &mesure,
+                fonds: None,
             };
             let d = reglages::rendre(it, 0..it.lieux.len(), &r, &page).unwrap();
             corps += &format!(
@@ -1278,9 +1279,9 @@ fn le_cadrage_rapporte_redessine_le_meme_cadre() {
     for v in [france(), lisbonne()] {
         let it = Itineraire::depuis_voyage(&v);
         let n = it.lieux.len();
-        let auto = super::dessiner_cadre(&it, 0..n, None).unwrap();
+        let auto = super::dessiner_cadre(&it, 0..n, None, false).unwrap();
         let c = auto.cadrage.expect("le dessin rapporte son cadrage");
-        let manuel = super::dessiner_cadre(&it, 0..n, Some(&c)).unwrap();
+        let manuel = super::dessiner_cadre(&it, 0..n, Some(&c), false).unwrap();
         let cote = auto.viewbox[2].max(auto.viewbox[3]);
         for (a, m) in auto.reperes.iter().zip(&manuel.reperes) {
             let (ax, ay) = (a.x / auto.viewbox[2], a.y / auto.viewbox[3]);

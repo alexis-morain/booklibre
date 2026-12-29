@@ -497,6 +497,9 @@ pub(crate) fn sticker_op(
 /// drawn at half its size has half-width lines, which is what "the box is the
 /// ink" asks for.
 ///
+/// `image` is the page's name for the detailed background (K2), if any: it
+/// goes under every layer, stretched to the view.
+///
 /// Colours are `r g b rg` and `r g b RG`, like an ornament's: this document
 /// declares one colour space and an OutputIntent, and DeviceGray would be a
 /// second one in front of veraPDF.
@@ -505,6 +508,7 @@ pub(crate) fn carte_op(
     dessin: &crate::carte::Dessin,
     rect: &Rect,
     angle_deg: f64,
+    image: Option<&str>,
 ) {
     use crate::carte::Style;
     let [minx, miny, vw, vh] = dessin.viewbox;
@@ -534,6 +538,13 @@ pub(crate) fn carte_op(
     content.push_str(&format!(
         "{minx:.3} {miny:.3} {vw:.3} {vh:.3} re W n\n1 J 1 j\n"
     ));
+    if let Some(nom) = image {
+        content.push_str(&format!(
+            "q {vw:.3} 0 0 {:.3} {minx:.3} {:.3} cm /{nom} Do Q\n",
+            -vh,
+            miny + vh
+        ));
+    }
     for calque in &dessin.calques {
         let [r, g, b] = crate::couleur::parse(&calque.encre).unwrap_or(ORNEMENT_INK);
         match calque.style {
@@ -1841,6 +1852,12 @@ pub struct PdfWriter {
     /// Les dessins déjà calculés, par source, réglages et largeur : une carte
     /// posée sur deux planches ne se dessine qu'une fois.
     cartes: Vec<(CleCarte, Option<std::sync::Arc<crate::carte::Dessin>>)>,
+    /// Les fonds détaillés déjà dans le fichier (K2) : une carte coupée en deux
+    /// pages, ou posée deux fois, n'y met son image qu'une fois.
+    fonds_de_carte: Vec<(
+        std::sync::Arc<crate::carte::detail::Raster>,
+        lopdf::ObjectId,
+    )>,
     /// One `ICCBased` stream per distinct source profile, keyed by its bytes:
     /// 188 photos from one phone share one profile object.
     profils: std::collections::BTreeMap<std::sync::Arc<[u8]>, lopdf::ObjectId>,
@@ -2035,8 +2052,9 @@ impl PdfWriter {
             police_planche: album.police_planche().cloned(),
             police_legendes: album.police_legendes.clone(),
             geom: geometry(album),
-            sources_cartes: crate::carte::Sources::de(album),
+            sources_cartes: crate::carte::Sources::de(album, dir),
             cartes: Vec::new(),
+            fonds_de_carte: Vec::new(),
             profils: std::collections::BTreeMap::new(),
             bleed_mm: album.bleed_mm,
             title: album.title.clone(),
@@ -2068,6 +2086,35 @@ impl PdfWriter {
         self.cartes
             .push(((source.clone(), reglages.clone(), largeur_mm), d.clone()));
         d
+    }
+
+    /// Le nom et l'objet de l'image d'un fond détaillé, écrite à la première
+    /// demande.
+    fn fond_de_carte(
+        &mut self,
+        r: &std::sync::Arc<crate::carte::detail::Raster>,
+    ) -> (String, lopdf::ObjectId) {
+        let i = self
+            .fonds_de_carte
+            .iter()
+            .position(|(x, _)| std::sync::Arc::ptr_eq(x, r))
+            .unwrap_or_else(|| {
+                let id = self.doc.add_object(Stream::new(
+                    dictionary! {
+                        "Type" => "XObject",
+                        "Subtype" => "Image",
+                        "Width" => i64::from(r.largeur),
+                        "Height" => i64::from(r.hauteur),
+                        "ColorSpace" => "DeviceRGB",
+                        "BitsPerComponent" => 8,
+                        "Filter" => "DCTDecode",
+                    },
+                    r.jpeg.clone(),
+                ));
+                self.fonds_de_carte.push((r.clone(), id));
+                self.fonds_de_carte.len() - 1
+            });
+        (format!("Carte{i}"), self.fonds_de_carte[i].1)
     }
 
     /// `Some(code)` when the album named a face this document could not use
@@ -2388,7 +2435,18 @@ impl PdfWriter {
                         continue;
                     };
                     if let Some(d) = self.dessin_de_carte(source, reglages, object.rect.w) {
-                        carte_op(&mut content, &d, &object.rect, object.angle);
+                        let image = d.raster.as_ref().map(|r| {
+                            let (nom, id) = self.fond_de_carte(r);
+                            xobjects.set(nom.as_bytes(), Object::Reference(id));
+                            nom
+                        });
+                        carte_op(
+                            &mut content,
+                            &d,
+                            &object.rect,
+                            object.angle,
+                            image.as_deref(),
+                        );
                         carte_textes_op(
                             &mut content,
                             &mut self.ecrivain,
@@ -5635,10 +5693,11 @@ mod tests {
                 palette,
                 ..Default::default()
             };
-            let d = crate::carte::dessin_d_une_carte(&it, 0..2, &r, crate::carte::COTE_MM, None)
-                .unwrap();
+            let d =
+                crate::carte::dessin_d_une_carte(&it, 0..2, &r, crate::carte::COTE_MM, None, None)
+                    .unwrap();
             let mut flux = String::new();
-            carte_op(&mut flux, &d, &rect, 0.0);
+            carte_op(&mut flux, &d, &rect, 0.0, None);
             let lues: Vec<&str> = flux
                 .lines()
                 .filter(|l| l.ends_with(" rg") || l.ends_with(" RG"))

@@ -39,6 +39,7 @@
 
 pub mod actif;
 pub mod compilation;
+pub mod detail;
 pub mod epingles;
 pub mod geometrie;
 mod habillage;
@@ -46,7 +47,9 @@ pub mod itineraire;
 pub mod palette;
 pub mod projection;
 pub mod reglages;
+pub mod releve;
 pub mod trace;
+mod tuile;
 
 use crate::model::SourceCarte;
 use crate::ornement::{Chemin, Segment};
@@ -54,14 +57,18 @@ use crate::voyage::Voyage;
 use actif::{Actif, Couche, ECHELLE};
 pub use epingles::{Epingle, Forme, Reglages as ReglagesEpingles, RoleTexte, Texte};
 use geometrie::{decouper_fuseau, douglas_peucker, envelopper, Rect, P};
+pub use habillage::CREDIT;
 pub use itineraire::Itineraire;
 pub use palette::{Encres, Palette};
 use projection::Projection;
 pub use reglages::{
-    Cadrage, Cote, LieuAjoute, Page, Position, ReglageLieu, ReglageTrajet, ReglagesCarte,
+    Cadrage, Cote, FondDeCarte, LieuAjoute, Page, Position, ReglageLieu, ReglageTrajet,
+    ReglagesCarte,
 };
+pub use releve::Refus;
 use serde::Serialize;
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// Les cartes d'un album : (source, réglages, largeur de la boîte en mm), dans
@@ -88,7 +95,7 @@ pub fn voyage_de(album: &crate::model::Album) -> Option<Voyage> {
     if !porte {
         return None;
     }
-    crate::voyage::lire(std::path::Path::new(&album.root)).ok()
+    crate::voyage::lire(Path::new(&album.root)).ok()
 }
 
 /// Les photos placées d'un album, chacune une fois, dans l'ordre du livre.
@@ -121,7 +128,7 @@ pub fn itineraire_des_photos<'a>(
 /// de chacune, sous la racine de l'album. Un lieu unique y est aussi : des lieux
 /// ajoutés peuvent en faire une carte (K1), et [`Sources::dessin`] en juge.
 fn photos_de_l_album(album: &crate::model::Album) -> Result<Itineraire, itineraire::Raison> {
-    let racine = crate::confinement::Racine::new(std::path::Path::new(&album.root));
+    let racine = crate::confinement::Racine::new(Path::new(&album.root));
     let photos: Vec<itineraire::PhotoSituee> = sources_placees(album)
         .into_iter()
         .filter_map(|src| {
@@ -169,15 +176,29 @@ pub struct Sources {
     voyage: Option<Itineraire>,
     photos: Option<Result<Itineraire, itineraire::Raison>>,
     accent: Option<[f64; 3]>,
+    /// Les fonds détaillés de l'album (K2), à côté d'`album.json`.
+    fonds: Option<PathBuf>,
 }
 
 impl Sources {
-    pub fn de(album: &crate::model::Album) -> Self {
+    /// `dir` est le dossier de l'album, celui d'`album.json` : pas toujours
+    /// celui de ses photos (`album.root`).
+    pub fn de(album: &crate::model::Album, dir: &Path) -> Self {
+        Sources {
+            fonds: Some(dir.join(releve::DOSSIER)),
+            ..Self::sans_fonds(album)
+        }
+    }
+
+    /// Les mêmes sans fond détaillé : pour qui demande si une carte dessine
+    /// quelque chose, sans la peindre.
+    pub fn sans_fonds(album: &crate::model::Album) -> Self {
         let des_photos = cartes_de(album).any(|(s, _, _)| *s == SourceCarte::Photos);
         Sources {
             voyage: voyage_de(album).map(|v| Itineraire::depuis_voyage(&v)),
             photos: des_photos.then(|| photos_de_l_album(album)),
             accent: accent_de(album),
+            fonds: None,
         }
     }
 
@@ -191,6 +212,7 @@ impl Sources {
             voyage,
             photos,
             accent,
+            fonds: None,
         }
     }
 
@@ -235,7 +257,15 @@ impl Sources {
         if !lieux.is_empty() && lieux.iter().all(|l| masque(&l.id)) {
             return Err(Vide::ToutMasque);
         }
-        dessin_d_une_carte(it, plage, reglages, largeur_mm, self.accent).map_err(Vide::Dessin)
+        dessin_d_une_carte(
+            it,
+            plage,
+            reglages,
+            largeur_mm,
+            self.accent,
+            self.fonds.as_deref(),
+        )
+        .map_err(Vide::Dessin)
     }
 }
 
@@ -295,6 +325,9 @@ pub struct InfosCarte {
     /// La position géographique du point demandé ([`DemandeInfos::point`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<Position>,
+    /// Pourquoi le fond détaillé demandé ne se dessine pas (K2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fond_refus: Option<Refus>,
     pub nuanciers: Vec<Nuancier>,
 }
 
@@ -371,6 +404,7 @@ impl Sources {
             })
             .unwrap_or_default();
         let position = point.and_then(|[u, v]| Some(dessin.as_ref().ok()?.position(u, v)));
+        let fond_refus = dessin.as_ref().ok().and_then(|d| d.fond_refus);
         let (raison, rapport, cadrage) = match dessin {
             Ok(d) => (None, Some(d.rapport()), d.cadrage),
             Err(Vide::Photos(itineraire::Raison::AucunePhotoGeolocalisee)) => {
@@ -389,6 +423,7 @@ impl Sources {
             relie_par_defaut,
             lieux,
             position,
+            fond_refus,
             nuanciers,
         }
     }
@@ -423,8 +458,15 @@ impl DemandeInfos {
 /// [`InfosCarte`] d'une carte, posée ou à poser, sur cet album (C-s4). La
 /// source des photos se lit même quand l'album ne porte encore aucune carte
 /// des photos : c'est ce que le bouton « Ajouter une carte » demande.
-pub fn infos_de_l_album(album: &crate::model::Album, d: &DemandeInfos) -> InfosCarte {
-    let mut sources = Sources::de(album);
+pub fn infos_de_l_album(
+    album: &crate::model::Album,
+    dir: Option<&Path>,
+    d: &DemandeInfos,
+) -> InfosCarte {
+    let mut sources = match dir {
+        Some(dir) => Sources::de(album, dir),
+        None => Sources::sans_fonds(album),
+    };
     if d.source == SourceCarte::Photos && sources.photos.is_none() {
         sources.photos = Some(photos_de_l_album(album));
     }
@@ -468,6 +510,7 @@ pub fn dessin_d_une_carte(
     reglages: &ReglagesCarte,
     largeur_mm: f64,
     accent: Option<[f64; 3]>,
+    fonds: Option<&Path>,
 ) -> Result<Dessin, Erreur> {
     let mesure = |s: &str, pt: f64| crate::font::text_width_mm(s, pt);
     let largeur_mm = if largeur_mm.is_finite() && largeur_mm > 0.0 {
@@ -483,6 +526,7 @@ pub fn dessin_d_une_carte(
             largeur_mm,
             accent,
             mesure: &mesure,
+            fonds,
         },
     )
 }
@@ -491,8 +535,8 @@ pub fn dessin_d_une_carte(
 /// et largeur. C'est ce que l'écran lit, de [`Sources::dessin`] comme le PDF,
 /// et il n'en dessine jamais d'autre. Une carte qui ne dessine rien est
 /// absente : l'écran la dit vide, comme le prévol.
-pub fn dessins_de_l_album(album: &crate::model::Album) -> Vec<CarteDessinee> {
-    let sources = Sources::de(album);
+pub fn dessins_de_l_album(album: &crate::model::Album, dir: &Path) -> Vec<CarteDessinee> {
+    let sources = Sources::de(album, dir);
     let mut sortie: Vec<CarteDessinee> = Vec::new();
     for (source, reglages, largeur_mm) in cartes_de(album) {
         let deja = sortie
@@ -530,6 +574,9 @@ const RAPPORT_MAX: f64 = 2.1;
 /// Plus près que cela, la carte dépasse ce que le 1:10m sait dessiner (un
 /// kilomètre) : un voyage dans un seul quartier reste une carte de 30 km.
 const ETENDUE_MIN_KM: f64 = 30.0;
+/// Le même plancher sous un fond détaillé (K2), pour un cadrage à la main : un
+/// quartier s'y lit.
+const ETENDUE_MIN_DETAILLE_KM: f64 = 4.0;
 const VILLE_KM: f64 = 60.0;
 const REGION_KM: f64 = 2500.0;
 
@@ -568,6 +615,9 @@ pub enum Role {
     /// `habillage.rs`.
     Cadre,
     Echelle,
+    /// Les traits du fond détaillé (K2) : eaux, routes, rails, frontières,
+    /// un calque par trait, posés par `detail.rs`.
+    Detail,
 }
 
 /// Comment un calque se pose. Les mesures sont en mm **à la taille du dessin**
@@ -609,7 +659,7 @@ impl Role {
                 pointille: Some([1.2, 0.9]),
             },
             Role::Reperes | Role::Epingles | Role::Fond | Role::Echelle => Style::Remplir,
-            Role::Cadre => Style::Tracer {
+            Role::Cadre | Role::Detail => Style::Tracer {
                 epaisseur_mm: 0.70,
                 pointille: None,
             },
@@ -704,6 +754,17 @@ pub struct Dessin {
     /// l'ordonnée de son bord haut, les mm de dessin par rayon terrestre (K1).
     #[serde(skip)]
     pub plan: [f64; 3],
+    /// L'image du fond détaillé (K2), sous tous les calques, étirée à la vue.
+    #[serde(
+        rename = "image",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "detail::en_data"
+    )]
+    pub raster: Option<std::sync::Arc<detail::Raster>>,
+    /// Pourquoi le fond détaillé demandé n'y est pas : la carte porte alors le
+    /// fond embarqué.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fond_refus: Option<Refus>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -809,7 +870,7 @@ impl Dessin {
         for t in self.textes.iter_mut().filter(|t| !t.encre_choisie) {
             t.encre = encres.texte(t.role).to_string();
         }
-        if encres.fond.is_some() && self.calque(Role::Fond).is_none() {
+        if encres.fond.is_some() && self.raster.is_none() && self.calque(Role::Fond).is_none() {
             let [x, y, w, h] = self.viewbox;
             let rect = Chemin {
                 segments: vec![
@@ -947,6 +1008,9 @@ impl Dessin {
         if self.noms_tus > 0 {
             h.i64(self.noms_tus as i64);
         }
+        if let Some(r) = &self.raster {
+            r.jpeg.iter().for_each(|b| h.i64(*b as i64));
+        }
         format!("{:016x}", h.0)
     }
 }
@@ -1041,7 +1105,7 @@ impl Cadre {
 
 /// Le cadre d'un cadrage manuel : centré sur son point, le plus grand côté de
 /// deux demi-étendues, au rapport du cadrage automatique des mêmes points.
-fn cadre_manuel(proj: &Projection, points: &[P], c: &Cadrage) -> Cadre {
+fn cadre_manuel(proj: &Projection, points: &[P], c: &Cadrage, minimum_km: f64) -> Cadre {
     let auto = cadre(proj, points);
     let rapport = auto.largeur / auto.hauteur;
     let (cx, cy) = proj.projeter(0.0, c.lat.clamp(-85.0, 85.0));
@@ -1050,7 +1114,7 @@ fn cadre_manuel(proj: &Projection, points: &[P], c: &Cadrage) -> Cadre {
         Projection::Mercator { .. } => 1.0 / c.lat.clamp(-85.0, 85.0).to_radians().cos(),
         _ => 1.0,
     };
-    let cote = 2.0 * c.demi_km.max(ETENDUE_MIN_KM / 2.0) / geometrie::RAYON_KM * etirement;
+    let cote = 2.0 * c.demi_km.max(minimum_km / 2.0) / geometrie::RAYON_KM * etirement;
     let (mut w, mut h) = if rapport >= 1.0 {
         (cote, cote / rapport)
     } else {
@@ -1215,17 +1279,20 @@ fn chemin(p: &[P], ferme: bool) -> Chemin {
 /// La carte des étapes `plage` du voyage (les rangs hors du voyage sont
 /// ignorés). Même voyage, même plage : même dessin, à la même empreinte.
 pub fn dessiner(voyage: &Itineraire, plage: Range<usize>) -> Result<Dessin, Erreur> {
-    dessiner_cadre(voyage, plage, None)
+    dessiner_cadre(voyage, plage, None, false)
 }
 
 /// [`dessiner`], cadré à la main quand `cadrage` est donné (C-s3a) : le centre
 /// et la demi-étendue décident de la projection, du niveau et de l'emprise ;
 /// le rapport reste celui du cadrage automatique (la boîte ne change pas de
 /// forme quand on zoome). Une étape hors du cadre n'a pas de repère.
+/// `detaille` : la carte demande le fond détaillé, le cadrage peut descendre
+/// plus près.
 pub fn dessiner_cadre(
     voyage: &Itineraire,
     plage: Range<usize>,
     cadrage: Option<&Cadrage>,
+    detaille: bool,
 ) -> Result<Dessin, Erreur> {
     let plage = plage.start..plage.end.min(voyage.lieux.len());
     if plage.start >= plage.end {
@@ -1320,7 +1387,16 @@ pub fn dessiner_cadre(
         .collect();
     let cadre = match cadrage {
         None => cadre(&proj, &tous),
-        Some(c) => cadre_manuel(&proj, &tous, c),
+        Some(c) => cadre_manuel(
+            &proj,
+            &tous,
+            c,
+            if detaille {
+                ETENDUE_MIN_DETAILLE_KM
+            } else {
+                ETENDUE_MIN_KM
+            },
+        ),
     };
     let rect = cadre.rect();
 
@@ -1441,6 +1517,8 @@ pub fn dessiner_cadre(
             None => cadrage_de(&proj, &cadre, lon0),
         }),
         plan: [cadre.x0, cadre.y1, cadre.echelle],
+        raster: None,
+        fond_refus: None,
     })
 }
 

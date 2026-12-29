@@ -38,7 +38,7 @@ export type Calque = {
  *  de sa ligne de base et son corps, en mm du dessin, dans la police de
  *  l'album. Absent d'une carte de voyage. */
 export type TexteCarte = {
-  role: "nom" | "numero" | "note" | "titre" | "sous_titre" | "echelle";
+  role: "nom" | "numero" | "note" | "titre" | "sous_titre" | "echelle" | "credit";
   texte: string;
   x: number;
   y: number;
@@ -55,7 +55,15 @@ export type DessinCarte = {
   textes?: TexteCarte[];
   /** Les noms sans place, tus par le moteur (il les compte, l'écran n'en sait rien de plus). */
   noms_tus?: number;
+  /** Le fond détaillé (K2), un JPEG en `data:` : sous tous les calques, étiré à
+   *  la vue. */
+  image?: string;
+  /** Pourquoi le fond détaillé demandé n'y est pas. */
+  fond_refus?: RefusDeFond;
 };
+
+/** Miroir de `carte::Refus`. */
+export type RefusDeFond = "monde" | "pole" | "absent" | "trop_grossier" | "illisible";
 
 /** D'où une carte tire ses lieux : la plage d'étapes d'un voyage (`fin`
  *  exclue), ou les photos de l'album. Aplatie comme dans `album.json`. Miroir
@@ -82,6 +90,8 @@ export type ReglagesCarte = {
   cadre?: boolean;
   echelle?: boolean;
   trajet?: ReglageTrajet;
+  /** Le fond (K2) : embarqué, sauf à le demander détaillé. */
+  fond?: "embarque" | "detaille";
 };
 
 /** Ce que l'auteur a fait d'un lieu. Miroir de `carte::ReglageLieu`. */
@@ -158,6 +168,7 @@ export type InfosCarte = {
   lieux: LieuDeCarte[];
   /** La position du point demandé (`point`). */
   position?: Position;
+  fond_refus?: RefusDeFond;
   nuanciers: { palette: Palette; mer?: string; terre: string; epingle: string }[];
 };
 
@@ -214,6 +225,7 @@ export function vueSerde(r: ReglagesCarte | undefined): ReglagesCarte {
   if (v.trajet?.couleur != null) trajet.couleur = v.trajet.couleur;
   if (v.trajet?.epaisseur_mm != null) trajet.epaisseur_mm = v.trajet.epaisseur_mm;
   if (Object.keys(trajet).length) o.trajet = trajet;
+  if (v.fond != null && v.fond !== "embarque") o.fond = v.fond;
   return o;
 }
 
@@ -318,6 +330,8 @@ export function peindreCarte(
   boite: { x: number; y: number; w: number; h: number },
   /** La police de l'album, pour les noms et les numéros. */
   police = "sans-serif",
+  /** L'image d'un fond détaillé, décodée, ou `null` tant qu'elle ne l'est pas. */
+  image: (url: string) => CanvasImageSource | null = () => null,
 ): void {
   const [minx, miny, vw, vh] = dessin.viewbox;
   ctx.save();
@@ -329,6 +343,8 @@ export function peindreCarte(
   ctx.clip();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
+  const fond = dessin.image ? image(dessin.image) : null;
+  if (fond) ctx.drawImage(fond, minx, miny, vw, vh);
   for (const c of dessin.calques) {
     const chemins = c.chemins.map((ch) => ({ ch, p: new Path2D(attributD(ch)) }));
     if (c.style.style === "remplir") {

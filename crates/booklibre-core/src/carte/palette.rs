@@ -240,7 +240,7 @@ impl Encres {
             Role::Cotes => &self.cotes,
             Role::Trace | Role::Vol | Role::Reperes => &self.trace,
             Role::Epingles => &self.epingles,
-            Role::Cadre | Role::Echelle => &self.nom,
+            Role::Cadre | Role::Echelle | Role::Detail => &self.nom,
         }
     }
 
@@ -250,7 +250,8 @@ impl Encres {
             | RoleTexte::Note
             | RoleTexte::Titre
             | RoleTexte::SousTitre
-            | RoleTexte::Echelle => &self.nom,
+            | RoleTexte::Echelle
+            | RoleTexte::Credit => &self.nom,
             RoleTexte::Numero => &self.numero,
         }
     }

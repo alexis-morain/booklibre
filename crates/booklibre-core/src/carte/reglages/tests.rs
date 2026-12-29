@@ -54,6 +54,7 @@ fn page() -> Page<'static> {
         largeur_mm: 150.0,
         accent: None,
         mesure: &mesure,
+        fonds: None,
     }
 }
 
@@ -116,6 +117,7 @@ fn les_reglages_par_defaut_s_ecrivent_vides_et_se_relisent() {
             couleur: Some("#123456".into()),
             epaisseur_mm: Some(1.0),
         },
+        fond: super::FondDeCarte::Detaille,
     };
     let s = serde_json::to_string(&plein).unwrap();
     assert_eq!(serde_json::from_str::<ReglagesCarte>(&s).unwrap(), plein);
