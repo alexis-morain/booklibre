@@ -117,3 +117,11 @@ que `pack.toml` dit du même sticker.
 | `ananas` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
 | `pasteque` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
 | `timbre` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `adhesif-jaune` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `adhesif-sauge` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `adhesif-terracotta` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `adhesif-bleu` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `adhesif-rose` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `adhesif-kraft` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `adhesif-raye` | CC0-1.0 | Booklibre | dessiné pour Booklibre |
+| `adhesif-pois` | CC0-1.0 | Booklibre | dessiné pour Booklibre |

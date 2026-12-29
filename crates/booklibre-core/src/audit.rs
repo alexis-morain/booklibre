@@ -1046,7 +1046,7 @@ pub(crate) fn compteurs_avec_titres<'f>(
 /// contour ([`crate::contour`]). Only edges the crop actually
 /// created count: a face the photographer framed against the border is not
 /// our defect, and no recadrage of ours can fix it.
-fn face_cuts(
+pub(crate) fn face_cuts(
     rect: &pdf::Rect,
     iw: f64,
     ih: f64,

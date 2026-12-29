@@ -49,7 +49,7 @@ pub const PACK_DE_TEST: &str = "test";
 pub const PLAFOND_OCTETS: usize = 16 * 1024;
 pub const PLAFOND_COULEURS: usize = 24;
 
-/// Le pack livré (S-s3) : 107 dessins CC0 dessinés pour Booklibre. **C'est le
+/// Le pack livré (S-s3) : 115 dessins CC0 dessinés pour Booklibre. **C'est le
 /// seul pack que le sélecteur propose.**
 pub const PACK_LIVRE: &str = "booklibre";
 
@@ -86,7 +86,7 @@ pub(crate) const PACKS: [PackCompile; 2] = [
         PACK_LIVRE,
         include_str!("../assets/stickers/booklibre/pack.toml"),
         include_str!("../assets/stickers/booklibre/LICENCES.md"),
-        fichiers!("booklibre": "coeur", "coeurs-deux", "etoile", "etoiles-trois", "soleil", "lune", "nuage", "arc-en-ciel", "fleur", "tulipe", "branche", "appareil-photo", "cadeau", "noeud", "ballon-rouge", "ballon-bleu", "ballon-jaune", "ballons", "gateau", "part-de-gateau", "cupcake", "bougie", "chapeau-de-fete", "fanions", "confettis", "serpentin", "mirliton", "sucette", "glace", "couronne", "maison", "arbre", "sapin", "chien", "chat", "velo", "cerf-volant", "tasse", "livre", "ballon-de-foot", "pomme", "oiseau", "papillon", "coccinelle", "champignon", "feuille-d-automne", "cadre", "panier", "crayon", "alliances", "bague", "gateau-de-mariage", "colombe", "colombes", "coupes", "champagne", "bouquet", "cloches", "enveloppe", "noeud-papillon", "rose", "couronne-de-fleurs", "coeur-fleche", "bougies-mariage", "petales", "biberon", "tetine", "hochet", "nounours", "poussette", "pieds", "main", "body", "chaussons", "canard", "lapin", "cubes", "epingle", "mobile", "berceau", "palmier", "ile", "valise", "avion", "voilier", "vague", "coquillage", "etoile-de-mer", "poisson", "parasol", "lunettes-de-soleil", "tongs", "montagnes", "tente", "boussole", "repere", "voiture", "ancre", "bouee", "crabe", "billet", "sac-a-dos", "mouettes", "phare", "ananas", "pasteque", "timbre"),
+        fichiers!("booklibre": "coeur", "coeurs-deux", "etoile", "etoiles-trois", "soleil", "lune", "nuage", "arc-en-ciel", "fleur", "tulipe", "branche", "appareil-photo", "cadeau", "noeud", "ballon-rouge", "ballon-bleu", "ballon-jaune", "ballons", "gateau", "part-de-gateau", "cupcake", "bougie", "chapeau-de-fete", "fanions", "confettis", "serpentin", "mirliton", "sucette", "glace", "couronne", "maison", "arbre", "sapin", "chien", "chat", "velo", "cerf-volant", "tasse", "livre", "ballon-de-foot", "pomme", "oiseau", "papillon", "coccinelle", "champignon", "feuille-d-automne", "cadre", "panier", "crayon", "alliances", "bague", "gateau-de-mariage", "colombe", "colombes", "coupes", "champagne", "bouquet", "cloches", "enveloppe", "noeud-papillon", "rose", "couronne-de-fleurs", "coeur-fleche", "bougies-mariage", "petales", "biberon", "tetine", "hochet", "nounours", "poussette", "pieds", "main", "body", "chaussons", "canard", "lapin", "cubes", "epingle", "mobile", "berceau", "palmier", "ile", "valise", "avion", "voilier", "vague", "coquillage", "etoile-de-mer", "poisson", "parasol", "lunettes-de-soleil", "tongs", "montagnes", "tente", "boussole", "repere", "voiture", "ancre", "bouee", "crabe", "billet", "sac-a-dos", "mouettes", "phare", "ananas", "pasteque", "timbre", "adhesif-jaune", "adhesif-sauge", "adhesif-terracotta", "adhesif-bleu", "adhesif-rose", "adhesif-kraft", "adhesif-raye", "adhesif-pois"),
     ),
 ];
 
@@ -750,7 +750,7 @@ source = "https://booklibre.app/"
     fn le_pack_livre_a_une_ligne_de_licence_par_fichier() {
         let (_, manifeste, md, fichiers) = pack_livre();
         verifier_licences(manifeste, md, fichiers).unwrap();
-        assert_eq!(fichiers.len(), 107);
+        assert_eq!(fichiers.len(), 115);
     }
 
     #[test]
@@ -846,7 +846,7 @@ source = "https://booklibre.app/"
     #[test]
     fn les_noms_vocaux_du_pack_livre_sont_distincts() {
         let tous = exposes();
-        assert_eq!(tous.len(), 107);
+        assert_eq!(tous.len(), 115);
         for langue in [0, 1] {
             let mut noms: Vec<&str> = tous
                 .iter()
@@ -926,8 +926,8 @@ source = "https://booklibre.app/"
     fn le_catalogue_porte_le_pack_d_essai_et_le_pack_livre() {
         let c = catalogue();
         assert_eq!(c.iter().filter(|s| s.pack == PACK_DE_TEST).count(), 3);
-        assert_eq!(c.iter().filter(|s| s.pack == PACK_LIVRE).count(), 107);
-        assert_eq!(c.len(), 110);
+        assert_eq!(c.iter().filter(|s| s.pack == PACK_LIVRE).count(), 115);
+        assert_eq!(c.len(), 118);
         for s in c {
             assert!(crate::ornement::LICENCES.contains(&s.licence.as_str()));
         }
