@@ -326,3 +326,6 @@ arrivent au douzième pas ; sans ce dossier, c'est la panne de réseau.
 serveur ne télécharge jamais.
 
 **iPhone.** Il dessine le fond si le relevé est dans le dossier ; il n'a pas encore le choix.
+
+**L'aperçu et la molette.** Seule, elle fait défiler le panneau ; avec ⌘ (Ctrl sous Windows), elle rapproche. Une épingle déplacée
+en cadrage automatique ne reste pas toujours sous la souris : le cadrage se recalcule, exprès, pour garder tous les lieux.
