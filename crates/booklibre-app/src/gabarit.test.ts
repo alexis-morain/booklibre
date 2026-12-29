@@ -24,6 +24,7 @@ import {
   libelleForme,
   libelleGabarit,
   styleCarnetDe,
+  styleDuNom,
 } from "./gabarit";
 import { setLangue } from "./i18n";
 
@@ -140,7 +141,7 @@ describe("le libellé d'une disposition", () => {
 });
 
 describe("la famille carnet (C-s2)", () => {
-  const carnets = avecPhotos.filter(([nom]) => /_k\d+w\d+/.test(nom));
+  const carnets = avecPhotos.filter(([nom]) => /_k\d+w\d+(_verso)?$/.test(nom));
 
   it("le dump porte la famille, de deux à quatre photos", () => {
     expect(carnets.length).toBeGreaterThan(60);
@@ -238,6 +239,22 @@ describe("la famille carnet (C-s2)", () => {
     expect(droites.length).toBeLessThanOrEqual(23);
     expect(famille.length).toBeGreaterThan(0);
     expect(famille.length).toBeLessThanOrEqual(6);
+  });
+});
+
+describe("la frise et les montages", () => {
+  it("la frise est une disposition à part, dans le style de son thème", () => {
+    const frise = cleDeForme(formeDe("g_p_3x2c_k5w6_fil")!);
+    expect(frise).toBe(cleDeForme(formeDe("g_p_3x2q_k3w5_fil_verso")!));
+    expect(frise).not.toBe(cleDeForme(formeDe("g_p_3x2c")!));
+    expect(styleDuNom("g_p_3x2c_k5w6_fil_verso")).toBe("k5w6");
+    expect(libelleGabarit("g_p_3x2c_k5w6_fil")).toBe("Frise : une pleine page, six en grille 3 × 2");
+  });
+
+  it("une grande et deux petites, quel que soit le côté de la grande", () => {
+    expect(cleDeForme(formeDe("g_1x1l_mh")!)).toBe(cleDeForme(formeDe("g_1x1l_mg")!));
+    expect(libelleGabarit("g_mh_md")).toBe("Une grande et deux petites par page");
+    expect(libelleGabarit("g_1x1l_mh")).toBe("Une, et une grande et deux petites");
   });
 });
 

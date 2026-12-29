@@ -896,6 +896,10 @@ pub fn dump_geometry(album: &Album) -> serde_json::Value {
                 let angles: Vec<f64> = cs.iter().map(|c| c.angle).collect();
                 let bords: Vec<f64> = cs.iter().map(|c| c.bord_mm).collect();
                 t["carnet"] = serde_json::json!({ "angles": angles, "bords": bords });
+                // La frise dit quelles cases son pointillé relie.
+                if let Some(f) = crate::gabarit::spec(name).and_then(crate::gabarit::frise) {
+                    t["carnet"]["fil"] = serde_json::json!([f.start, f.end]);
+                }
             }
             (name.to_string(), t)
         })
@@ -1549,7 +1553,14 @@ pub(crate) struct Fonds {
     /// L'abscisse du pli dans le repère du flux, en millimètres.
     pli_mm: f64,
     media_mm: [f64; 2],
+    /// Le pointillé d'une frise, dans le repère du flux.
+    fil: Vec<Point>,
 }
+
+/// Le pointillé d'une frise : des points ronds de ce diamètre, à ce pas, en
+/// millimètres. Redits dans `scene.ts`, que `scene.test.ts` compare à ceux-ci.
+pub const FIL_MM: f64 = 0.7;
+pub const FIL_PAS_MM: f64 = 2.4;
 
 impl Fonds {
     /// Les deux pages d'une planche, le pli au milieu de la feuille.
@@ -1560,6 +1571,7 @@ impl Fonds {
             droite: spread.fond_rgb(Cote::Droite),
             pli_mm: g.media_w / 2.0,
             media_mm: [g.media_w, g.media_h],
+            fil: Vec::new(),
         }
     }
 
@@ -1573,12 +1585,14 @@ impl Fonds {
                 droite: None,
                 pli_mm: media_mm[0],
                 media_mm,
+                fil: Vec::new(),
             },
             Cote::Droite => Fonds {
                 gauche: None,
                 droite: fond,
                 pli_mm: 0.0,
                 media_mm,
+                fil: Vec::new(),
             },
         }
     }
@@ -1621,6 +1635,41 @@ impl Fonds {
                 haut(mh)
             ));
         }
+    }
+
+    /// Le pointillé de la scène, glissé de `dx_mm` vers le repère du flux.
+    fn avec_fil(mut self, fil: &[Point], dx_mm: f64) -> Self {
+        self.fil = fil
+            .iter()
+            .map(|p| Point {
+                x: p.x + dx_mm,
+                y: p.y,
+            })
+            .collect();
+        self
+    }
+
+    /// Le pointillé, après les aplats et sous tout le reste. Un tiret presque
+    /// nul à bouts ronds : un point.
+    fn pointille(&self, content: &mut String) {
+        let Some(premier) = self.fil.first() else {
+            return;
+        };
+        let [r, v, b] = self.encre(INK, premier.x);
+        content.push_str(&format!(
+            "q {r:.4} {v:.4} {b:.4} RG {:.4} w 1 J 1 j [0.01 {:.4}] 0 d\n",
+            FIL_MM * MM_TO_PT,
+            FIL_PAS_MM * MM_TO_PT
+        ));
+        for (i, p) in self.fil.iter().enumerate() {
+            content.push_str(&format!(
+                "{:.4} {:.4} {}\n",
+                p.x * MM_TO_PT,
+                p.y * MM_TO_PT,
+                if i == 0 { "m" } else { "l" }
+            ));
+        }
+        content.push_str("S Q\n");
     }
 
     /// L'encre d'un texte par défaut posé à l'abscisse `x_mm` : celle qu'on
@@ -2138,7 +2187,7 @@ impl PdfWriter {
     pub fn add_spread(&mut self, spread: &Spread, assets: &[JpegAsset]) -> Result<()> {
         self.verifier_la_face()?;
         let scene = self.scene_de(spread);
-        let fonds = Fonds::planche(spread, &self.geom);
+        let fonds = Fonds::planche(spread, &self.geom).avec_fil(&scene.fil, 0.0);
         let (content, xobjects) = self.dessiner(&scene.objects, assets, &spread.objets, &fonds)?;
         let b = self.bleed_mm;
         self.add_page(
@@ -2223,6 +2272,7 @@ impl PdfWriter {
         use crate::scene::Role;
         let mut content = String::new();
         fonds.aplats(&mut content);
+        fonds.pointille(&mut content);
         let mut xobjects = dictionary! {};
 
         for object in objets {
@@ -2477,7 +2527,8 @@ impl PdfWriter {
         let scene = self.scene_de(spread);
         let objets = crate::imposition::page(&scene, cote, &self.geom);
         let f = crate::imposition::page_simple(album, cote);
-        let fonds = Fonds::page(spread, cote, [f.media_w, f.media_h]);
+        let fil = crate::imposition::fil(&scene, cote, &self.geom);
+        let fonds = Fonds::page(spread, cote, [f.media_w, f.media_h]).avec_fil(fil.0, fil.1);
         let (mut content, xobjects) = self.dessiner(&objets, assets, &spread.objets, &fonds)?;
         // À la rogne exacte, la page est dessinée comme ailleurs puis glissée
         // d'un bloc : le coin de la page finie vient à l'origine, et le débord

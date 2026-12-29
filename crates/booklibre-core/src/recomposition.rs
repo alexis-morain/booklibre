@@ -127,7 +127,12 @@ fn options(
     let mut pinned = Vec::new();
     let mut last: Option<chrono::NaiveDateTime> = None;
     for spread in &album.spreads {
-        let t = spread.slots.first().and_then(|sl| heure(&sl.src)).or(last);
+        let t = spread
+            .slots
+            .iter()
+            .filter_map(|sl| heure(&sl.src))
+            .min()
+            .or(last);
         if spread.pinned() {
             pinned.push((spread.clone(), t));
         }
@@ -260,7 +265,11 @@ mod tests {
     /// Un petit voyage aux trois formes : des paysages, des portraits, des
     /// carrés, assez pour plusieurs planches de photographies.
     fn voyage(photos: &Path) {
-        for i in 0..12u32 {
+        voyage_de(photos, 12);
+    }
+
+    fn voyage_de(photos: &Path, combien: u32) {
+        for i in 0..combien {
             let (w, h) = match i % 3 {
                 0 => (2400, 1600),
                 1 => (1600, 2400),
@@ -369,8 +378,9 @@ mod tests {
         for spread in &album.spreads {
             let t = spread
                 .slots
-                .first()
+                .iter()
                 .map(|sl| crate::meta::read(&root.join(&sl.src)).taken)
+                .min()
                 .or(last);
             if spread.pinned() {
                 pinned.push((spread.clone(), t));
@@ -678,7 +688,8 @@ mod tests {
     #[test]
     fn carre_21_vers_a4_paysage_garde_les_verrouillees_repliees() {
         let (photos, dir) = dossier("a4");
-        voyage(&photos);
+        // De quoi laisser des planches libres à côté des gardées.
+        voyage_de(&photos, 30);
         composer(&photos, &dir);
         let verrouillees = verrouiller(&dir);
         assert!(

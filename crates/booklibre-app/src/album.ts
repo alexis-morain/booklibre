@@ -470,6 +470,11 @@ export function carnetsFor(
     .map((angle, i) => ({ angle, bordMm: t.carnet!.bords[i] ?? 0 }));
 }
 
+/** Les cases que relie le pointillé d'une frise, `[0, 0]` partout ailleurs. */
+export function filFor(template: string, g: SpreadGeometry): [number, number] {
+  return geometrie(trimOf(g), g.bleed).templates[template]?.carnet?.fil ?? [0, 0];
+}
+
 /** Caption type size: 9 pt, in millimetres (hydrated). */
 export let CAPTION_SIZE_MM = 9 * 0.352778;
 

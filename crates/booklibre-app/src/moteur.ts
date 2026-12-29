@@ -42,11 +42,11 @@ export const DENSITES_EN: Record<string, { nom: string; about: string }> = {
   },
   equilibree: {
     nom: "Balanced",
-    about: "Two to four photos, with a mosaic now and then. The default pace.",
+    about: "Montages of four to eight photos, and now and then a large one. The default pace.",
   },
   dense: {
     nom: "Dense",
-    about: "Mosaics of four to eight photos. Many more photos kept, each one smaller.",
+    about: "Montages of six to eight photos. Even more photos kept, each one smaller.",
   },
 };
 

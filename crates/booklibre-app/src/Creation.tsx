@@ -25,7 +25,7 @@ export type ChoixCreation = {
 };
 
 /** La densité du moteur, tant que lui-même ne l'a pas dite. */
-export const PAR_PLANCHE = 3.2;
+export const PAR_PLANCHE = 5.8;
 
 /** Ce que l'étape des pages sait du dossier. Illisible, il n'a pas de compte :
  *  les longueurs restent offertes, sans plafond. */

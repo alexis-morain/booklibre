@@ -50,6 +50,13 @@ relevé. Un cache de sondes par photo et par processus paie les dix appelants de
 avant comparaison, une étoilée vaut ×1,18 par étoile. `album.json.bak` à chaque sauvegarde.
 
 
+**Une planche se remplit** (29/12) : aucune page blanche face à une photo. Le Composer pose des **montages**
+`g_<page>_<page>` de deux à huit photos (`gabarit::montages`), la respiration étant une page donnée à une seule photo.
+Il regarde jusqu'à `VUE` photos plus loin pour en trouver qui ne se ressemblent pas, et prend une ou deux photos de plus
+quand elles laissent moins de blanc (`PLUS_SERRE`). Une photo restée seule rejoint une planche du chapitre ou va à la
+réserve ; un petit dossier (moins de 25) et un voyage les gardent toutes, quitte à laisser une page blanche. Un chapitre qui
+n'aurait qu'une photo rejoint son voisin (`pipeline::rattacher_les_solitaires`). **La longueur** se cherche d'abord sur le
+budget de photos, puis sur la cadence (`Composer::a_la_cadence`, de `CADENCE_MIN` à `CADENCE_MAX`).
 **Le Composer garantit** : jamais un portrait dans une case paysage (écart ≤ 1,4), les
 visages à 4 % des bords au moins, jamais deux quasi-doublons sur une planche, une
 ouverture au quartile haut, jamais quatre gabarits d'affilée. Plancher 250 ppi visé,

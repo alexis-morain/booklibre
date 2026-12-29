@@ -713,18 +713,20 @@ pub(crate) fn compteurs_avec_titres<'f>(
         // La première photo du chapitre : celle de sa première planche, sauf
         // quand le chapitre s'ouvre sur une page de texte (une étape de
         // voyage dont le récit a sa page), qui n'en porte aucune.
-        let Some((at, first)) = album.spreads[r.clone()]
-            .iter()
-            .enumerate()
-            .find_map(|(i, s)| s.slots.first().map(|sl| (r.start + i, sl)))
-        else {
+        // Une ouverture montre sa plus grande photo d'abord, la première
+        // case à taille égale : c'est elle qui ouvre le chapitre.
+        let Some(at) = r.clone().find(|&i| !album.spreads[i].slots.is_empty()) else {
             continue;
         };
+        let ouvre = &album.spreads[at].slots;
+        let vues = rects_of[at].len().min(ouvre.len());
+        let case = crate::layout::plus_grande(&rects_of[at][..vues]);
+        let first = &ouvre[case];
         let got = infos[&first.src].score;
         if got < bar {
             ouverture.push(Finding {
                 planche: at + 1,
-                case_idx: Some(0),
+                case_idx: Some(case),
                 src: Some(first.src.clone()),
                 info: format!("score {got:.2} sous le quartile haut du chapitre ({bar:.2})"),
             });
@@ -733,8 +735,8 @@ pub(crate) fn compteurs_avec_titres<'f>(
 
     // -- rythme plat et répétition de gabarit : sur la suite des planches
     let templates: Vec<&str> = album.spreads.iter().map(|s| s.template.as_str()).collect();
-    let counts: Vec<usize> = album.spreads.iter().map(|s| s.slots.len()).collect();
-    let rythme = flat_runs(&counts)
+    let respire: Vec<bool> = album.spreads.iter().map(respiration).collect();
+    let rythme = flat_runs(&respire)
         .into_iter()
         .map(|(start, len)| Finding {
             planche: start + 1,
@@ -1135,15 +1137,21 @@ fn premiere_photo(album: &Album) -> Option<usize> {
     album.spreads.iter().position(|s| !s.slots.is_empty())
 }
 
+/// Une planche où l'œil se pose : une photo au plus, ou une page entière
+/// donnée à une seule photo face à un montage. Depuis que le Composer remplit
+/// ses planches (29/12), la respiration est une grande photo, pas du blanc.
+fn respiration(s: &crate::model::Spread) -> bool {
+    s.slots.len() <= 1 || crate::gabarit::spec(&s.template).is_some_and(crate::gabarit::respire)
+}
+
 /// Runs of more than [`FLAT_RUN`] consecutive spreads without a breathing
-/// page (a spread holding a single photo, full bleed or margined), as
-/// (start index, length).
-fn flat_runs(slot_counts: &[usize]) -> Vec<(usize, usize)> {
+/// page ([`respiration`]), as (start index, length).
+fn flat_runs(respire: &[bool]) -> Vec<(usize, usize)> {
     let mut runs = Vec::new();
     let mut start = 0usize;
     let mut len = 0usize;
-    for (i, &c) in slot_counts.iter().enumerate() {
-        if c <= 1 {
+    for (i, &r) in respire.iter().enumerate() {
+        if r {
             if len > FLAT_RUN {
                 runs.push((start, len));
             }
@@ -1194,13 +1202,13 @@ mod tests {
 
     #[test]
     fn flat_runs_finds_long_stretches_only() {
-        let t = vec![2usize; 7];
+        let t = vec![false; 7];
         assert_eq!(flat_runs(&t), vec![(0, 7)]);
-        let mut t = vec![2usize; 6];
-        t.push(1);
-        t.extend(vec![3usize; 7]);
+        let mut t = vec![false; 6];
+        t.push(true);
+        t.extend(vec![false; 7]);
         assert_eq!(flat_runs(&t), vec![(7, 7)]);
-        let t = [2usize, 1, 2];
+        let t = [false, true, false];
         assert!(flat_runs(&t).is_empty());
     }
 

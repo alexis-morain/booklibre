@@ -290,8 +290,14 @@ fn douze_etapes_composent_un_album_a_zero_defaut() {
     }
     assert!(
         audit.ok && autres.is_empty(),
-        "défauts : {autres:?}\n{:#?}",
-        c.objet_deborde.details
+        "défauts : {autres:?}\n{:#?}\n{:#?}\n{:?}",
+        c.objet_deborde.details,
+        c.chapitre_orphelin.details,
+        r.album
+            .spreads
+            .iter()
+            .map(|s| (&s.template, s.slots.len(), &s.caption))
+            .collect::<Vec<_>>()
     );
     assert_eq!(r.chapters, 14);
 }

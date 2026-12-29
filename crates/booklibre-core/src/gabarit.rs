@@ -45,6 +45,18 @@ pub enum Page {
         rangs: usize,
         ratio: Option<f64>,
     },
+    /// Trois photos de deux tailles qui remplissent la page : la grande tient
+    /// un côté, les deux petites se partagent l'autre.
+    Montage(Cote),
+}
+
+/// Le côté de la page que tient la grande photo d'un [`Page::Montage`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cote {
+    Haut,
+    Bas,
+    Gauche,
+    Droite,
 }
 
 /// How slot indices run across the two pages.
@@ -92,6 +104,10 @@ pub struct Carnet {
     pub angle_deg: f64,
     /// Largeur du bord blanc, en millimètres, de tous les côtés de la photo.
     pub bord_mm: f64,
+    /// La frise (`_fil`) : seule la page de six photos penche, dans l'ordre du
+    /// temps, et un pointillé relie ses photos ([`frise`]). L'autre page reste
+    /// droite, et peut saigner.
+    pub fil: bool,
 }
 
 /// Les carnets que le moteur sait dessiner **hors de tout sélecteur** : trois
@@ -382,6 +398,7 @@ fn capacite_page(p: &Page) -> usize {
         Page::Vide => 0,
         Page::Pleine => 1,
         Page::Grille { cols, rangs, .. } => cols * rangs,
+        Page::Montage(_) => 3,
     }
 }
 
@@ -419,14 +436,30 @@ fn code_page(p: &Page) -> String {
         Page::Grille { cols, rangs, ratio } => {
             format!("{cols}x{rangs}{}", code_ratio(*ratio))
         }
+        Page::Montage(cote) => MONTAGES_PAGE
+            .iter()
+            .find(|(_, c)| c == cote)
+            .map(|(code, _)| (*code).to_string())
+            .expect("chaque côté a son code"),
     }
 }
+
+/// Les pages à trois photos de deux tailles, par leur code dans un nom.
+const MONTAGES_PAGE: [(&str, Cote); 4] = [
+    ("mh", Cote::Haut),
+    ("mb", Cote::Bas),
+    ("mg", Cote::Gauche),
+    ("md", Cote::Droite),
+];
 
 fn parse_page(code: &str) -> Option<Page> {
     match code {
         "v" => return Some(Page::Vide),
         "p" => return Some(Page::Pleine),
         _ => {}
+    }
+    if let Some((_, cote)) = MONTAGES_PAGE.iter().find(|(c, _)| *c == code) {
+        return Some(Page::Montage(*cote));
     }
     let (dims, ratio) = code.split_at(code.len().checked_sub(1)?);
     let ratio = RATIOS
@@ -473,10 +506,22 @@ pub fn parse_genere(nom: &str) -> Option<Spec> {
         }
         _ => (0.0, false),
     };
-    let carnet = match suite {
+    let mut carnet = match suite {
         None => None,
         Some(k) => Some(parse_carnet(k)?),
     };
+    match parts.next() {
+        None => {}
+        Some("fil") => {
+            let six = |p: &Page| matches!(p, Page::Grille { .. }) && capacite_page(p) == 6;
+            // Une page de six et une seule : le pointillé ne franchit pas le pli.
+            if six(&gauche) == six(&droite) {
+                return None;
+            }
+            carnet.as_mut()?.fil = true;
+        }
+        Some(_) => return None,
+    }
     if parts.next().is_some() {
         return None;
     }
@@ -528,6 +573,7 @@ fn parse_carnet(k: &str) -> Option<Carnet> {
     Some(Carnet {
         angle_deg: f64::from(angle),
         bord_mm: f64::from(bord),
+        fil: false,
     })
 }
 
@@ -658,6 +704,7 @@ pub fn carnets_candidats() -> &'static [Spec] {
                         carnet: Some(Carnet {
                             angle_deg: f64::from(angle),
                             bord_mm: f64::from(bord),
+                            fil: false,
                         }),
                     });
                 }
@@ -950,16 +997,142 @@ pub const RETENUS: &[&str] = &[
     "g_2x1f_2x1f_b8",
 ];
 
-/// The whole offered list: the locked historical catalogue, then every
-/// retained generated template with its derived verso. The picker, the G
-/// cycle, `compatibles` and the dump all read this; the composer keeps
-/// walking the historical catalogue only.
+/// Les montages : deux pages pleines de photos, chacune sa grille, de deux à
+/// huit photos par planche. C'est ce que le Composer pose le plus souvent.
+///
+/// Énumérés et non jugés au banc : le Composer vérifie sur chaque photo ce que
+/// le banc vérifierait sur les jeux (orientation, 250 ppi, visages), et le
+/// sélecteur filtre par [`compatibles_notes`]. Une paire est émise une fois, le
+/// verso couvre le miroir, et une paire déjà au catalogue ou dans [`RETENUS`]
+/// n'est pas répétée.
+pub fn montages() -> &'static [Spec] {
+    static MONTAGES: std::sync::LazyLock<Vec<Spec>> = std::sync::LazyLock::new(|| {
+        let grille = |cols, rangs, codes: &str| -> Vec<Page> {
+            RATIOS
+                .iter()
+                .filter(|(c, _)| codes.contains(*c))
+                .map(|&(_, ratio)| Page::Grille { cols, rangs, ratio })
+                .collect()
+        };
+        let mut etats = vec![Page::Pleine];
+        etats.extend(grille(1, 1, "eqclnf"));
+        etats.extend(grille(1, 2, "clnf"));
+        etats.extend(grille(2, 1, "eqcf"));
+        etats.extend(MONTAGES_PAGE.iter().map(|(_, c)| Page::Montage(*c)));
+        etats.extend(grille(2, 2, "eqclnf"));
+        etats.extend(grille(2, 3, "clf"));
+        etats.extend(grille(3, 2, "qcf"));
+        let deja: Vec<Spec> = catalogue()
+            .iter()
+            .cloned()
+            .chain(RETENUS.iter().filter_map(|n| parse_genere(n)))
+            .filter(|s| s.legende == 0.0)
+            .collect();
+        let mut out = Vec::new();
+        for (i, gauche) in etats.iter().enumerate() {
+            for droite in &etats[i..] {
+                let capacite = capacite_page(gauche) + capacite_page(droite);
+                let connue = deja.iter().any(|s| {
+                    (s.gauche == *gauche && s.droite == *droite)
+                        || (s.gauche == *droite && s.droite == *gauche)
+                });
+                if !(2..=8).contains(&capacite) || connue {
+                    continue;
+                }
+                out.push(Spec {
+                    nom: &*Box::leak(nom_genere(gauche, droite, 0.0).into_boxed_str()),
+                    capacite,
+                    gauche: *gauche,
+                    droite: *droite,
+                    ordre: Ordre::ParPage,
+                    legende: 0.0,
+                    en_tete: false,
+                    carnet: None,
+                });
+            }
+        }
+        out
+    });
+    &MONTAGES
+}
+
+/// Les frises : six photos penchées qui se lisent dans l'ordre du temps,
+/// reliées par un pointillé, face à une ou deux photos droites. Comme les
+/// [`montages`], hors du banc et vérifiées photo par photo.
+pub fn frises() -> &'static [Spec] {
+    static FRISES: std::sync::LazyLock<Vec<Spec>> = std::sync::LazyLock::new(|| {
+        let mut out = Vec::new();
+        for face in ["p", "1x1f", "1x2l", "1x2f", "2x1q", "2x1f"] {
+            for six in ["2x3c", "2x3l", "3x2c", "3x2q"] {
+                for style in CARNET_STYLES {
+                    let nom = format!("g_{face}_{six}_{}_fil", nom_style_carnet(style));
+                    out.push(parse_genere(&nom).expect("une frise se lit"));
+                }
+            }
+        }
+        out
+    });
+    &FRISES
+}
+
+/// Les cases de la page de six d'une frise, `None` pour toute autre
+/// disposition : celles que le pointillé relie, dans l'ordre.
+pub fn frise(spec: &Spec) -> Option<std::ops::Range<usize>> {
+    if !spec.carnet?.fil {
+        return None;
+    }
+    let a = capacite_page(&spec.gauche);
+    Some(if a == 6 { 0..6 } else { a..spec.capacite })
+}
+
+/// Le pointillé d'une frise : le centre de chaque photo de sa page, dans
+/// l'ordre du temps, là où la main les a laissées. Vide pour toute autre
+/// disposition, et quand toutes ces photos portent un habit : la page a alors
+/// été composée autrement, et le trait ne relierait plus rien.
+pub fn fil(spread: &crate::model::Spread, cases: &[Case]) -> Vec<crate::pdf::Point> {
+    let page = spec(&spread.template).and_then(frise).unwrap_or(0..0);
+    let posees: Vec<_> = page
+        .filter_map(|i| Some((spread.slots.get(i)?, cases.get(i)?)))
+        .collect();
+    if posees.len() < 2 || posees.iter().all(|(s, _)| s.habit.is_some()) {
+        return Vec::new();
+    }
+    posees
+        .iter()
+        .map(|(_, c)| crate::scene::centre(&c.rect))
+        .collect()
+}
+
+/// Combien de photos sur la page de gauche, et sur celle de droite.
+pub fn par_page(spec: &Spec) -> (usize, usize) {
+    (capacite_page(&spec.gauche), capacite_page(&spec.droite))
+}
+
+/// Une disposition droite, sans bande de texte, dont les deux pages portent
+/// des photos : ce que le Composer essaie.
+pub fn montage_droit(spec: &Spec) -> bool {
+    let (a, b) = par_page(spec);
+    a > 0 && b > 0 && spec.legende == 0.0 && !spec.en_tete && spec.carnet.is_none()
+}
+
+/// Une planche dont une page ne porte qu'une photo : celle où l'œil se pose.
+pub fn respire(spec: &Spec) -> bool {
+    capacite_page(&spec.gauche) == 1 || capacite_page(&spec.droite) == 1
+}
+
+/// The whole offered list: the locked historical catalogue, every retained
+/// generated template, the [`montages`] and the [`frises`], each with its
+/// derived verso. The picker, the G cycle, `compatibles`, the dump and the
+/// composer all read this.
 pub fn offerts() -> &'static [Spec] {
     static OFFERTS: std::sync::LazyLock<Vec<Spec>> = std::sync::LazyLock::new(|| {
         let mut out = catalogue().to_vec();
-        for nom in RETENUS.iter().chain(RETENUS_CARNET) {
-            let spec = parse_genere(nom)
-                .unwrap_or_else(|| panic!("RETENUS porte un nom illisible : {nom}"));
+        let retenus = RETENUS.iter().chain(RETENUS_CARNET).map(|nom| {
+            parse_genere(nom).unwrap_or_else(|| panic!("RETENUS porte un nom illisible : {nom}"))
+        });
+        let composes = montages().iter().chain(frises()).cloned();
+        for spec in retenus.chain(composes) {
+            let nom = spec.nom;
             let miroir = (!spec.symetrique()).then(|| Spec {
                 nom: &*Box::leak(format!("{nom}_verso").into_boxed_str()),
                 capacite: spec.capacite,
@@ -1011,6 +1184,7 @@ fn cellules(spec: &Spec, n: usize, g: &SpreadGeometry) -> Vec<Rect> {
     // frame; overlay (negative) and hunt (zero) leave the geometry alone.
     let bande = spec.legende.max(0.0);
     let en_tete = spec.en_tete;
+    let fil = spec.carnet.is_some_and(|c| c.fil);
     let page = |droite: bool, p: &Page| -> Vec<Rect> {
         match p {
             Page::Vide => Vec::new(),
@@ -1034,11 +1208,25 @@ fn cellules(spec: &Spec, n: usize, g: &SpreadGeometry) -> Vec<Rect> {
                     b.y += bande;
                 }
                 b.h -= bande;
-                let cells = grid(b, *cols, *rangs, g.gutter);
+                // La frise écarte ses photos : le pointillé se lit entre elles.
+                let ecart = if fil && cols * rangs == 6 {
+                    g.gutter * FRISE_ECART
+                } else {
+                    g.gutter
+                };
+                let cells = grid(b, *cols, *rangs, ecart);
                 match ratio {
                     Some(r) => cells.into_iter().map(|c| fitted(c, *r)).collect(),
                     None => cells,
                 }
+            }
+            Page::Montage(cote) => {
+                let mut b = page_box(droite, g);
+                if !en_tete {
+                    b.y += bande;
+                }
+                b.h -= bande;
+                montage(b, *cote, g.gutter)
             }
         }
     };
@@ -1066,6 +1254,45 @@ fn cellules(spec: &Spec, n: usize, g: &SpreadGeometry) -> Vec<Rect> {
     v
 }
 
+/// L'écart entre les photos d'une frise, en gouttières.
+const FRISE_ECART: f64 = 1.8;
+
+/// Les trois cases d'un [`Page::Montage`], la grande d'abord si elle est en
+/// haut ou à gauche : l'ordre des cases est celui de la lecture. La grande
+/// prend la moitié du grand côté de la page, un peu plus quand la page est
+/// carrée, pour que les trois restent proches d'une photo.
+fn montage(b: Rect, cote: Cote, ecart: f64) -> Vec<Rect> {
+    let debout = matches!(cote, Cote::Haut | Cote::Bas);
+    let (long, large) = if debout { (b.h, b.w) } else { (b.w, b.h) };
+    let part = if long / large > 1.2 { 0.5 } else { 0.6 };
+    let grand = (long - ecart) * part;
+    let petit = long - ecart - grand;
+    let moitie = (large - ecart) / 2.0;
+    let r = |x, y, w, h| Rect { x, y, w, h };
+    match cote {
+        Cote::Haut => vec![
+            r(b.x, b.y + petit + ecart, b.w, grand),
+            r(b.x, b.y, moitie, petit),
+            r(b.x + moitie + ecart, b.y, moitie, petit),
+        ],
+        Cote::Bas => vec![
+            r(b.x, b.y + grand + ecart, moitie, petit),
+            r(b.x + moitie + ecart, b.y + grand + ecart, moitie, petit),
+            r(b.x, b.y, b.w, grand),
+        ],
+        Cote::Gauche => vec![
+            r(b.x, b.y, grand, b.h),
+            r(b.x + grand + ecart, b.y + moitie + ecart, petit, moitie),
+            r(b.x + grand + ecart, b.y, petit, moitie),
+        ],
+        Cote::Droite => vec![
+            r(b.x, b.y + moitie + ecart, petit, moitie),
+            r(b.x, b.y, petit, moitie),
+            r(b.x + petit + ecart, b.y, grand, b.h),
+        ],
+    }
+}
+
 /// Les cases d'une disposition, angle et bord compris. Pour tout ce qui n'est
 /// pas un carnet, ce sont les rectangles de [`slots`], droits et sans bord.
 ///
@@ -1088,10 +1315,18 @@ pub fn cases(spec: &Spec, n: usize, g: &SpreadGeometry) -> Vec<Case> {
             })
             .collect();
     };
+    let penchees = frise(spec);
     cellules(spec, n, g)
         .into_iter()
         .enumerate()
         .map(|(i, cellule)| {
+            if penchees.as_ref().is_some_and(|f| !f.contains(&i)) {
+                return Case {
+                    rect: cellule,
+                    angle: 0.0,
+                    bord_mm: 0.0,
+                };
+            }
             // Une page pleine saigne : sa « cellule » va jusqu'au bord du
             // papier. Un carnet ne saigne jamais, il se pose dans la boîte de
             // contenu de la page où tombe le centre de la cellule.
@@ -1311,7 +1546,8 @@ mod tests {
             s.carnet,
             Some(Carnet {
                 angle_deg: 4.0,
-                bord_mm: 5.0
+                bord_mm: 5.0,
+                fil: false,
             })
         );
         let cs = cases(s, 3, &geom());
@@ -1457,7 +1693,7 @@ mod tests {
     /// Le carnet n'entre ni dans le catalogue historique que le Composer
     /// parcourt, ni dans les combinaisons du banc des droites, ni dans
     /// `RETENUS` : sa famille a sa propre liste (C-s2), et `offerts()` ne porte
-    /// de carnet que ceux-là.
+    /// de carnet que ceux-là, et les frises.
     #[test]
     fn le_carnet_n_est_que_dans_sa_liste() {
         assert!(catalogue().iter().all(|s| s.carnet.is_none()));
@@ -1465,7 +1701,7 @@ mod tests {
         assert!(RETENUS.iter().all(|n| !n.contains("_k")));
         let carnets: Vec<&str> = offerts()
             .iter()
-            .filter(|s| s.carnet.is_some())
+            .filter(|s| s.carnet.is_some() && frise(s).is_none())
             .map(|s| s.nom.trim_end_matches("_verso"))
             .collect();
         for nom in &carnets {
@@ -1550,7 +1786,8 @@ mod tests {
                     .any(|s| s.carnet
                         == Some(Carnet {
                             angle_deg: f64::from(a),
-                            bord_mm: f64::from(b)
+                            bord_mm: f64::from(b),
+                            fil: false,
                         })),
                 "aucun carnet k{a}w{b}"
             );

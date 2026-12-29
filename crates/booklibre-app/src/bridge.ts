@@ -142,8 +142,8 @@ const DEV_DENSITES: DensitePreset[] = [
     id: "equilibree",
     nom: "Équilibrée",
     about:
-      "Deux à quatre photos, avec des mosaïques de temps en temps. Le rythme par défaut.",
-    photos_par_planche: 3.2,
+      "Des montages de quatre à huit photos, et de temps en temps une photo en grand. Le rythme par défaut.",
+    photos_par_planche: 5.8,
   },
 ];
 
