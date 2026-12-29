@@ -41,6 +41,32 @@ describe("la fenêtre des pages d'ouverture", () => {
     expect(rendre(planche("quad", 4))).toMatch(/<button type="submit" class="cta" disabled="">/);
   });
 
+  it("dit que le titre manque, et que l'exemple n'en est pas un", () => {
+    setLangue("fr");
+    const vide = rendre(planche("quad", 4));
+    expect(vide).toContain("Donnez un titre à la page pour la créer.");
+    expect(vide).toContain('placeholder="Par exemple : Japon"');
+    expect(rendre(planche("quad", 4, { caption: "Japon" }))).not.toContain("Donnez un titre");
+  });
+
+  it("dit d'où vient la photo d'une planche qui part avec elle", () => {
+    setLangue("fr");
+    const retouchee = planche("quad", 4, { edited: true });
+    const html = rendreEn(0, retouchee, planche("solo", 1));
+    expect(html).toContain("La photo était seule sur la planche 2, qui disparaît.");
+    expect(html).toContain("Le livre garde son nombre de pages.");
+    expect(html).not.toContain("La photo quitte la planche");
+    expect(rendreEn(0, planche("quad", 4))).toContain("La photo quitte la planche 1");
+  });
+
+  it("prévient qu'elle coupe un chapitre en cours, pas qu'elle en ouvre un", () => {
+    setLangue("fr");
+    const tokyo = planche("quad", 4, { caption: "Tokyo" });
+    expect(rendreEn(1, tokyo, planche("trio", 3))).toContain("Un nouveau chapitre commence ici, après « Tokyo » (planche 1).");
+    expect(rendreEn(1, tokyo, planche("trio", 3, { caption: "Kyoto" }))).not.toContain("nouveau chapitre commence");
+    expect(rendreEn(0, planche("quad", 4))).not.toContain("nouveau chapitre commence");
+  });
+
   it("propose de transformer une planche d'une seule photo", () => {
     setLangue("en");
     expect(rendre(planche("solo", 1, { caption: "Japan" }))).toContain("In place of spread 1");

@@ -8,10 +8,10 @@ export type Boite = { left: number; top: number; right: number; bottom: number }
 /** L'écart entre l'objet et son popover, et entre le popover et la fenêtre. */
 const ECART = 8;
 
-/** La légende prend la largeur de sa case, entre 240 et 420 px : plus
+/** La légende prend la largeur de sa case, entre 320 et 420 px : plus
  *  étroite, le champ ne se lit plus ; plus large, l'œil perd la case. */
-export function largeurLegende(largeurCase: number): number {
-  return Math.max(240, Math.min(largeurCase, 420));
+export function largeurLegende(largeurCase: number, fenetre = Infinity): number {
+  return Math.min(Math.max(320, Math.min(largeurCase, 420)), fenetre - 2 * ECART);
 }
 
 /** Sous l'objet, aligné sur son bord gauche ; au-dessus quand le bas est
@@ -34,6 +34,23 @@ export function placerSous(
       ? Math.max(ECART, ancre.top - taille.h - ECART)
       : dessous;
   return { left, top };
+}
+
+/** La bulle Légende : hors de la photo **et** de la légende imprimée, qu'on
+ *  relit pendant qu'on l'écrit. Une photo qui prend toute la hauteur ne laisse
+ *  de place ni dessous ni dessus : la bulle va au bout sans légende. */
+export function placerLegende(
+  photo: Boite,
+  texte: Boite | null,
+  taille: { w: number; h: number },
+  fenetre: { w: number; h: number },
+  bas: number = fenetre.h,
+): { left: number; top: number } {
+  const haut = Math.min(photo.top, texte?.top ?? Infinity);
+  const fond = Math.max(photo.bottom, texte?.bottom ?? -Infinity);
+  const p = placerSous({ ...photo, top: haut, bottom: fond }, taille, fenetre, bas);
+  const couvre = texte && p.top < texte.bottom && p.top + taille.h > texte.top;
+  return couvre ? { left: p.left, top: Math.max(ECART, bas - taille.h - ECART) } : p;
 }
 
 /** Un panneau qui s'ouvre vers la gauche depuis un bouton de la colonne de

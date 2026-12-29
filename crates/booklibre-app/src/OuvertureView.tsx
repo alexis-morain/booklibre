@@ -15,6 +15,7 @@ import { cotesOfferts } from "./fondPage";
 import { type Cle, langue, t } from "./i18n";
 import {
   carteDuVoyage,
+  chapitreAvant,
   couleurDOuverture,
   type Demande,
   finDuChapitre,
@@ -170,7 +171,15 @@ export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone
   const futur = demande && poserOuverture(album, demande);
   // Une page qui ne se poserait pas laisse le bouton éteint : la fenêtre ne se
   // ferme jamais sans avoir rien fait.
-  const pret = titre.trim() !== "" && futur !== null && futur.album !== album;
+  const sansTitre = titre.trim() === "";
+  const pret = !sansTitre && futur !== null && futur.album !== album;
+
+  // La photo d'une autre planche, qui n'avait qu'elle et part avec.
+  const emporte =
+    modele !== "carte" && photo !== null && photo === choisie && album.spreads[photo.planche].slots.length === 1;
+  // Au milieu d'un chapitre, l'ouverture en commence un autre : les planches
+  // d'avant gardent leur nom.
+  const milieu = source && !source.caption ? chapitreAvant(album, at) : null;
 
   // Un voyage importé a déjà ses pages de carte : on le dit, on n'y touche pas.
   const double =
@@ -233,7 +242,8 @@ export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone
             <input
               type="text"
               value={titre}
-              placeholder={t("ouverture.nom.exemple")}
+              placeholder={t("ouverture.nom.vide")}
+              aria-describedby={sansTitre ? "ouverture-fin" : undefined}
               onChange={(e) => setTitre(e.target.value)}
             />
           </label>
@@ -294,11 +304,16 @@ export function FormulaireOuverture({ album, at, profil, sejour, onPoser, iphone
         )}
 
         <div className="ouverture-fin">
-          <p className="signaler-note" role="status">
+          <p className="signaler-note" role="status" id="ouverture-fin">
+            {sansTitre && modele !== null && <strong>{t("ouverture.sans.titre")} </strong>}
             {demande?.mode === "transformer" && !places.length && `${t("ouverture.transformer", { n: at + 1 })}. `}
             {futur && ditAjout(album.spreads.length, futur.album.spreads.length, profil)}
             {modele !== "carte" && photo && photo === choisie && album.spreads[photo.planche].slots.length > 1
               ? ` ${t("ouverture.photo.quitte", { n: photo.planche + 1 })}`
+              : ""}
+            {emporte && demande?.mode === "inserer" ? ` ${t("ouverture.photo.emporte", { n: photo!.planche + 1 })}` : ""}
+            {milieu
+              ? ` ${t("ouverture.milieu", { chapitre: milieu.nom, n: milieu.at + 1 })}`
               : ""}
             {demande?.mode === "transformer" && modele === "carte" && source.slots.length
               ? ` ${t("ouverture.photo.reserve")}`

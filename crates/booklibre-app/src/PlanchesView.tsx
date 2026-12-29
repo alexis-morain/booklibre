@@ -34,6 +34,7 @@ import { Alerte, badgesDe, useReleve } from "./photos";
 import { legendeQualite, motDeLigne } from "./qualite";
 import { reglagePose, useReglages } from "./reglages";
 import { thumbCropStyle, Voile } from "./SpreadView";
+import { couchesDe, VignetteObjets } from "./VignetteObjets";
 import { cachedPetite, loadPetite, cachedThumb, loadThumb } from "./thumbs";
 import { cibleSous, RectCellule, seuilFranchi } from "./planches";
 
@@ -676,6 +677,14 @@ export function MiniSpread({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
+  /** À portée d'écran, en ce moment : les images restent montées, elles sont en
+   *  cache, mais un canvas par planche déjà vue pèserait. */
+  const [proche, setProche] = useState(false);
+  const couches = couchesDe(spread, legere);
+  const objets = (couche: "sous" | "sur") =>
+    proche && couches[couche] && (
+      <VignetteObjets album={album} spread={spread} couche={couche} legere={legere} />
+    );
   const geom = spreadGeometry(album);
   const cases = habilleesDe(spread, geom);
 
@@ -684,12 +693,10 @@ export function MiniSpread({
     if (!el) return;
     const io = new IntersectionObserver(
       (entries) => {
-        if (legere) {
-          setVisible(entries[entries.length - 1].isIntersecting);
-        } else if (entries.some((e) => e.isIntersecting)) {
-          setVisible(true);
-          io.disconnect();
-        }
+        const la = entries[entries.length - 1].isIntersecting;
+        setProche(la);
+        if (legere) setVisible(la);
+        else if (entries.some((e) => e.isIntersecting)) setVisible(true);
       },
       // Une marge ne compte qu'autour de la racine : sur iPhone, c'est la
       // page qui défile, pas la fenêtre.
@@ -718,6 +725,7 @@ export function MiniSpread({
               />
             ),
         )}
+      {objets("sous")}
       {spread.slots.map((slot, i) => {
         const c = cases[i];
         if (!c) return null;
@@ -751,9 +759,10 @@ export function MiniSpread({
           </Fragment>
         );
       })}
-      {/* Les planches de texte se lisent dans la grille : sans ça, la garde
-          et le colophon y sont deux rectangles vides. */}
-      {spread.text !== undefined && (
+      {objets("sur")}
+      {/* Une page de texte encore vide se dit. Sur l'iPhone, où la page
+          imprimée serait illisible, son texte s'écrit plus gros. */}
+      {spread.text !== undefined && (legere || !spread.text.trim()) && (
         <span
           className="mini-text"
           style={fonds && spread.fond_droite ? { color: encreSurFond(spread.fond_droite) } : undefined}

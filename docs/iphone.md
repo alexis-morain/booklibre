@@ -103,7 +103,7 @@ marges sûres, donc ne voit pas un défaut des vraies) ; un balayage se mesure e
 mesures du rail. La couverture, puis les planches, glissent au milieu ; la bande de vignettes sert de
 repère ; Retoucher, Couverture et Commander sont en bas, l'export en haut. **Aucun rendu de plus** :
 la couverture est celle de `premieres.ts` (504 px, puis 1200) sur `MiniCouverture` ; une planche est
-une `MiniSpread legere`, puis un `SceneCanvas fidele` par-dessus, quand rien ne bouge (`Calme`) et que
+une `MiniSpread legere` (photos et objets posés, sans légendes), puis un `SceneCanvas fidele` par-dessus, quand rien ne bouge (`Calme`) et que
 ses photos sont là. Le PDF d'aperçu n'est demandé qu'à l'ouverture de la liseuse. Trois feuilles
 montées au plus, et `neGarderQue` rend les grandes photos des planches quittées. Le ressort et la
 vitesse du doigt sont ceux de la liseuse (`avancerRessort`, `vitesseDe`). Le bouton qui ouvre la

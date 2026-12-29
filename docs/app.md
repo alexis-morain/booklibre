@@ -136,7 +136,7 @@ et **le panneau de propriétés** (`Proprietes.tsx`, 290 px) : chapitre, disposi
 sélecteur de gabarit, qui s'ouvre vers la gauche), moment (la prise de vue de la première
 photo, si le fichier la dit), état, qualité, puis la photo choisie, son encart qualité et
 ses réglages. La ligne de contexte ne garde que « Feuilleter » et l'aide du geste.
-Planches : vues en onglets (Toutes, À vérifier, Éditées) ; **le glisser et Alt + flèches
+Planches : une vignette montre la page imprimée (`MiniSpread` pose les photos, `VignetteObjets` peint le reste par `peindre`, à portée d'écran seulement, rien pour une planche de photos nues) ; vues en onglets (Toutes, À vérifier, Éditées) ; **le glisser et Alt + flèches
 n'existent que sur la vue complète** (réordonner entre des voisines qu'on ne voit pas serait
 un piège), le clavier marche sur les cellules visibles. « À vérifier » compte ce que les
 vignettes décodées ont dit : son nombre peut croître au défilement (« sombre » lit les
