@@ -1525,6 +1525,9 @@ export function SpreadView({
                         : `rotate(${angleEcran(o.angle)}deg)`,
                   }}
                 >
+                  {dessin?.image && (
+                    <image href={dessin.image} x={dessin.viewbox[0]} y={dessin.viewbox[1]} width={dessin.viewbox[2]} height={dessin.viewbox[3]} preserveAspectRatio="none" />
+                  )}
                   {dessin?.calques.map((calque, k) => (
                     <g
                       key={k}

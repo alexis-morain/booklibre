@@ -275,3 +275,29 @@ n'en changent que la disposition. `pageDeCarte` (`edits.ts`) choisit la page où
 **MCP.** `add_map.add_places` ; `set_map` : `add_places` (nom seul, ou avec `lat` et `lon`), `remove_places`, `order`,
 `title`, `subtitle`, `frame`, `scale`, `route`, et par lieu `position`, `reset_position`, `shape`, `color`, `size_mm`,
 `note`, `label_side`.
+
+**Le fond détaillé (K2, `carte::{tuile, releve, detail}`), sans bouton dans l'app.** Le réglage
+`"fond": "detaille"` (`FondDeCarte`, additif, absent par défaut, pas de montée de schéma) remplace le fond
+Natural Earth par une image : OpenStreetMap par les tuiles vectorielles d'OpenFreeMap (schéma
+OpenMapTiles) et le relief de Terrain Tiles. **Un seul endroit parle au réseau, `releve::telecharger`**, et
+rien ne l'appelle dans l'app, la CLI ni le serveur MCP : ce sera K3. L'ouverture, l'écran et l'export lisent
+des fichiers.
+
+- **Le relevé** : un fichier `cartes/<traits>_<relief>.fond` (les deux plages de tuiles) à côté d'`album.json`, écrit d'un
+  bloc à la fin. Il porte les couches utiles et la grille d'altitudes, pas une image : palette et taille
+  se redessinent hors ligne. `releve::trouver` prend celui qui couvre le cadre. Il ne se synchronise pas.
+- **Bornes** : 3 000 tuiles, 50 Mo, 4 requêtes à la fois (conditions d'OpenFreeMap), 200 tuiles par
+  carte, `User-Agent` propre à l'application. Tuiles et fichiers relus sont non fiables : tailles et
+  décompression bornées, dimensions vérifiées avant d'allouer. Le décodeur MVT est écrit à la main.
+- **Le rendu** : `detail` peint une image JPEG (`Dessin::raster`, autour de 290 ppi, 2 400 px au plus) dans la
+  projection **de la carte**, qui ne change pas : épingles, trajet et gestes tombent au même endroit. Le
+  même JPEG va dans le PDF (un XObject, `PdfWriter::fond_de_carte`) et à l'écran (`dessin.image`, URL
+  `data:`). Calque `Role::Detail`, sous les épingles.
+- **Le repli** : pas de relevé, relevé illisible ou trop grossier, carte du monde, cadre au-delà de 85° : le fond embarqué, et la
+  raison dans `Dessin::fond_refus` et `InfosCarte::fond_refus`. Le prévol ne la dit pas encore (K3).
+- **Crédits** : OpenMapTiles et OpenStreetMap sur la carte (`RoleTexte::Credit`) ; au colophon, la même mention
+  et les organismes du relief que les relevés de l'album citent (`releve::credits` : un code inconnu donne
+  la liste entière). `colophon::faits_a_jour` les relit quand la page se crée ; une page **déjà posée** ne se
+  refait pas seule après un téléchargement : ce sera à K3.
+- **Essayer** : `cargo run --release -p booklibre-core --example carte_telecharger -- <dossier de l'album>`
+  télécharge les fonds que l'album demande, puis `booklibre --print --out <dossier>`.

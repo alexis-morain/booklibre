@@ -265,12 +265,12 @@ fn echec(fichier: &str, e: &anyhow::Error) -> String {
 /// serveurs MCP, l'app et la CLI) réécrivent `lieu.json` ou le cache sans se
 /// voler leur fichier temporaire. Le dernier renommage gagne, et tous deux
 /// écrivent la même chose.
-pub(crate) fn ecrire_atomique(dir: &Path, nom: &str, texte: &str) -> Result<()> {
+pub(crate) fn ecrire_atomique(dir: &Path, nom: &str, contenu: impl AsRef<[u8]>) -> Result<()> {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let cible = dir.join(nom);
     let tmp = dir.join(format!("{nom}.{}-{n}.tmp", std::process::id()));
-    let r = fs::write(&tmp, texte)
+    let r = fs::write(&tmp, contenu)
         .with_context(|| format!("écriture de {}", tmp.display()))
         .and_then(|()| {
             fs::rename(&tmp, &cible).with_context(|| format!("renommage vers {}", cible.display()))

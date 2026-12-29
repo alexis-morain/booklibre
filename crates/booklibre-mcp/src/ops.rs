@@ -1765,11 +1765,11 @@ pub fn appliquer(ctx: &Ctx, album: &mut Album, op: &Op) -> Result<Value, Erreur>
                 return Ok(json!({"colophon": a.enabled}));
             }
             let s = if a.enabled {
-                let Some(f) = album.colophon.as_ref() else {
+                let Some(f) = booklibre_core::colophon::faits_a_jour(album, ctx.dir) else {
                     return Err(sans_faits("colophon"));
                 };
                 Some(booklibre_core::colophon::spread(
-                    f,
+                    &f,
                     album.trim_mm,
                     env!("CARGO_PKG_VERSION"),
                     langue,
@@ -2525,7 +2525,7 @@ fn infos_carte(
     largeur_mm: f64,
 ) -> booklibre_core::carte::InfosCarte {
     use booklibre_core::carte::{infos_de_l_album, DemandeInfos};
-    infos_de_l_album(album, &DemandeInfos::de(source, r, largeur_mm))
+    infos_de_l_album(album, None, &DemandeInfos::de(source, r, largeur_mm))
 }
 
 /// Une position donnée par le client, dans ses bornes.

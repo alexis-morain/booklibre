@@ -97,6 +97,11 @@ pub struct Faits {
     /// GeoNames, sous CC BY 4.0, et la page le crédite. Absent sinon.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub noms_de_lieux: bool,
+    /// Les organismes du relief d'un fond détaillé (K2), par code
+    /// ([`crate::carte::releve::credits`]) : la page crédite alors
+    /// OpenStreetMap et chacun d'eux, une obligation. Vide sinon.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub relief: std::collections::BTreeSet<String>,
 }
 
 /// Gather the facts from a finished composition. Called once, at build time,
@@ -155,6 +160,7 @@ pub fn faits(
         compose_le: aujourdhui,
         carte: false,
         noms_de_lieux: false,
+        relief: Default::default(),
     }
 }
 
@@ -231,6 +237,16 @@ pub fn texte(f: &Faits, trim: Size, version: &str, langue: Langue) -> String {
             Langue::En => "Place names: GeoNames, licensed under CC BY 4.0.".into(),
         });
     }
+    // Mot pour mot, en anglais dans les deux langues : ce sont les mentions que
+    // les licences demandent.
+    if !f.relief.is_empty() {
+        l.push(format!("{}.", crate::carte::CREDIT.join(" · ")));
+        l.extend(
+            crate::carte::releve::credits(&f.relief)
+                .into_iter()
+                .map(|c| format!("{c}.")),
+        );
+    }
     let g = crate::pdf::geometry(&crate::model::Album::new(
         "",
         std::path::Path::new(""),
@@ -280,6 +296,21 @@ fn arrondi(v: f64) -> String {
     }
 }
 
+/// Les faits de l'album, le relief de ses cartes relu dans son dossier : un
+/// fond détaillé a pu se télécharger après la composition.
+pub fn faits_a_jour(album: &crate::model::Album, dir: &std::path::Path) -> Option<Faits> {
+    let mut f = album.colophon.clone()?;
+    f.relief = Default::default();
+    let detaillee = album.spreads.iter().flat_map(|s| &s.objets).any(|o| {
+        matches!(&o.contenu, crate::model::Contenu::Carte { reglages, .. }
+            if reglages.fond == crate::carte::FondDeCarte::Detaille)
+    });
+    if detaillee {
+        f.relief = crate::carte::releve::organismes(dir);
+    }
+    Some(f)
+}
+
 /// The spread the album carries, text already rendered. A spread rather than
 /// a late-bound flag on purpose: the page then counts in the pagination the
 /// suppliers sanction, shows up in the editor, and travels through the
@@ -313,6 +344,7 @@ mod tests {
             compose_le: chrono::NaiveDate::from_ymd_opt(2026, 8, 17).unwrap(),
             carte: false,
             noms_de_lieux: false,
+            relief: Default::default(),
         }
     }
 
@@ -417,6 +449,7 @@ mod tests {
             compose_le: chrono::NaiveDate::from_ymd_opt(2026, 8, 17).unwrap(),
             carte: false,
             noms_de_lieux: false,
+            relief: Default::default(),
         };
         let t = texte(&f, trim(), "0.9.0", Langue::Fr);
         assert!(t.contains("1 photographie retenue sur 1, prises le 21 octobre 2013."));
@@ -473,6 +506,7 @@ mod tests {
             compose_le: chrono::NaiveDate::from_ymd_opt(2026, 12, 28).unwrap(),
             carte: false,
             noms_de_lieux: false,
+            relief: Default::default(),
         };
         for (nom, w, h, _) in crate::format::FORMATS {
             for langue in [Langue::Fr, Langue::En] {

@@ -386,7 +386,7 @@ export function peindre(
           ctx.rotate((angleEcran(o.angle) * Math.PI) / 180);
           ctx.translate(-ctr.x, -ctr.y);
         }
-        peindreCarte(ctx, dessin, o.rect, c.police);
+        peindreCarte(ctx, dessin, o.rect, c.police, imageDe);
         ctx.restore();
         break;
       }

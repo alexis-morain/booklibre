@@ -38,6 +38,7 @@ const abonnes = new Set<(src: string) => void>();
  */
 export function imageDe(src: string): HTMLImageElement | null {
   const prete = images.get(src);
+  if (src.startsWith("data:")) fondsDemandes.set(src, Date.now());
   if (prete) return prete;
   if (enCours.has(src) || typeof Image === "undefined") return null;
   enCours.add(src);
@@ -46,15 +47,36 @@ export function imageDe(src: string): HTMLImageElement | null {
     img.onload = () => {
       enCours.delete(src);
       images.set(src, img);
+      oublierLesFonds();
       abonnes.forEach((f) => f(src));
     };
     img.onerror = () => enCours.delete(src);
     img.src = url;
   };
-  const dejaLa = cachedThumb(src);
+  // Le fond détaillé d'une carte (K2) vient du moteur avec son dessin.
+  const dejaLa = src.startsWith("data:") ? src : cachedThumb(src);
   if (dejaLa) poser(dejaLa);
   else loadThumb(src).then(poser, () => enCours.delete(src));
   return null;
+}
+
+/** Quand chaque fond de carte a été demandé pour la dernière fois. Son adresse
+ *  est l'image elle-même : chaque réglage en fait une autre, d'un demi-méga. */
+const fondsDemandes = new Map<string, number>();
+const FONDS_GARDES = 12;
+const FOND_OUBLIE_MS = 60_000;
+
+/** Au-delà de douze, les fonds que rien n'a peints depuis une minute s'en vont.
+ *  Le délai compte : jeter un fond encore à l'écran le ferait recharger, donc
+ *  repeindre, sans fin. */
+function oublierLesFonds(): void {
+  let trop = fondsDemandes.size - FONDS_GARDES;
+  const limite = Date.now() - FOND_OUBLIE_MS;
+  for (const [src, vu] of [...fondsDemandes].sort((a, b) => a[1] - b[1])) {
+    if (trop-- <= 0 || vu > limite) return;
+    fondsDemandes.delete(src);
+    images.delete(src);
+  }
 }
 
 /** Resolves once the image can be drawn. A photo that will not load never
@@ -74,6 +96,7 @@ export function imagePrete(src: string): Promise<void> {
  *  spreads: some seven megabytes decoded per photo, never given back. */
 export function neGarderQue(srcs: ReadonlySet<string>): void {
   for (const src of images.keys()) if (!srcs.has(src)) images.delete(src);
+  for (const src of fondsDemandes.keys()) if (!srcs.has(src)) fondsDemandes.delete(src);
   for (const src of reglees.keys()) if (!srcs.has(src)) reglees.delete(src);
 }
 

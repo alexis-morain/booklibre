@@ -276,6 +276,17 @@ pub struct Reponse {
 /// gate ne touche le réseau.
 pub trait Transport {
     fn get(&self, url: &str, plafond: u64) -> Result<Reponse, String>;
+
+    /// Le même GET, et la valeur d'un en-tête de la réponse (les organismes
+    /// d'une tuile de relief, K2). Un faux qui n'en a pas ne dit rien.
+    fn get_entete(
+        &self,
+        url: &str,
+        plafond: u64,
+        _entete: &str,
+    ) -> Result<(Reponse, Option<String>), String> {
+        Ok((self.get(url, plafond)?, None))
+    }
 }
 
 /// `Booklibre/<version> (+https://booklibre.app)` : qui frappe à la porte.
@@ -309,15 +320,29 @@ impl Default for Reseau {
 
 impl Transport for Reseau {
     fn get(&self, url: &str, plafond: u64) -> Result<Reponse, String> {
+        self.get_entete(url, plafond, "").map(|(r, _)| r)
+    }
+
+    fn get_entete(
+        &self,
+        url: &str,
+        plafond: u64,
+        entete: &str,
+    ) -> Result<(Reponse, Option<String>), String> {
         let mut r = self.agent.get(url).call().map_err(|e| e.to_string())?;
         let statut = r.status().as_u16();
+        let valeur = r
+            .headers()
+            .get(entete)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
         let mut corps = Vec::new();
         r.body_mut()
             .as_reader()
             .take(plafond.saturating_add(1))
             .read_to_end(&mut corps)
             .map_err(|e| e.to_string())?;
-        Ok(Reponse { statut, corps })
+        Ok((Reponse { statut, corps }, valeur))
     }
 }
 

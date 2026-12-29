@@ -94,6 +94,8 @@ pub enum RoleTexte {
     SousTitre,
     /// Les chiffres de l'échelle graphique.
     Echelle,
+    /// Le crédit du fond détaillé (K2).
+    Credit,
 }
 
 /// Un texte posé sur la carte, dans la police de l'album.

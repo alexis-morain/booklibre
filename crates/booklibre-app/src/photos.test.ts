@@ -7,7 +7,7 @@
 // (`thumbs.test.ts` en tient l'arithmétique) : ce fichier lui prête le même
 // canevas d'une seule teinte.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MIN_EFFECTIVE_PPI, Rect } from "./album";
 import type { MesurePhoto, ReleveAlbum } from "./bridge";
 import { setLangue } from "./i18n";
@@ -17,6 +17,7 @@ import {
   badgesDe,
   chargerReleve,
   detailDAlerte,
+  imageDe,
   nomDAlerte,
   phraseDAlerte,
   releveCourant,
@@ -239,5 +240,35 @@ describe("le relevé, une fois par album", () => {
       throw new Error("pas de moteur");
     });
     expect(releveCourant()).toBeNull();
+  });
+});
+
+describe("les fonds de carte gardés à l'écran (K2)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("au-delà de douze, ceux que rien ne peint plus s'en vont", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "Image",
+      class {
+        onload = () => {};
+        set src(_: string) {
+          this.onload();
+        }
+      },
+    );
+    const fond = (i: number) => `data:image/jpeg;base64,${i}`;
+    for (let i = 0; i < 20; i++) imageDe(fond(i));
+    // Vingt cartes peintes ensemble restent toutes : en jeter une la ferait
+    // recharger sans fin.
+    for (let i = 0; i < 20; i++) expect(imageDe(fond(i))).not.toBeNull();
+    vi.advanceTimersByTime(61_000);
+    expect(imageDe(fond(19))).not.toBeNull();
+    imageDe(fond(20));
+    expect(imageDe(fond(19))).not.toBeNull();
+    expect(imageDe(fond(0))).toBeNull();
   });
 });

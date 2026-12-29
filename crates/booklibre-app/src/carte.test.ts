@@ -153,6 +153,46 @@ describe("les noms et les numéros d'une carte des photos (C-s2)", () => {
   });
 });
 
+describe("le fond détaillé d'une carte (K2)", () => {
+  const dessin = {
+    viewbox: [0, 0, 90, 180] as [number, number, number, number],
+    niveau: "region",
+    calques: [],
+    image: "data:image/jpeg;base64,AAAA",
+    textes: [{ role: "nom" as const, texte: "Corte", x: 1, y: 2, corps_mm: 3, encre: "#000" }],
+  };
+  const peindre = (image: (url: string) => CanvasImageSource | null) => {
+    const appels: unknown[][] = [];
+    const ctx = new Proxy({} as CanvasRenderingContext2D, {
+      get: (_, nom) =>
+        nom === "drawImage" || nom === "fillText"
+          ? (...a: unknown[]) => appels.push([nom, ...a])
+          : () => undefined,
+      set: () => true,
+    });
+    peindreCarte(ctx, dessin, { x: 0, y: 0, w: 45, h: 90 }, "sans-serif", image);
+    return appels;
+  };
+
+  it("l'image couvre la boîte du dessin, sous les noms", () => {
+    const decodee = {} as CanvasImageSource;
+    const demandees: string[] = [];
+    const appels = peindre((url) => (demandees.push(url), decodee));
+    expect(demandees).toEqual([dessin.image]);
+    expect(appels[0]).toEqual(["drawImage", decodee, 0, 0, 90, 180]);
+    expect(appels[1][0]).toBe("fillText");
+  });
+
+  it("tant qu'elle n'est pas décodée, le reste se peint sans elle", () => {
+    expect(peindre(() => null).map((a) => a[0])).toEqual(["fillText"]);
+  });
+
+  it("le réglage distingue deux dessins, et son défaut ne s'écrit pas", () => {
+    expect(cleReglages({ fond: "detaille" })).not.toBe(cleReglages({}));
+    expect(cleReglages({ fond: "embarque" })).toBe(cleReglages({}));
+  });
+});
+
 describe("les attributs d'un calque", () => {
   const base = { role: "x", chemins: [] };
   it("remplit sans trait, ou avec le contour de même encre qui recolle les moitiés", () => {
