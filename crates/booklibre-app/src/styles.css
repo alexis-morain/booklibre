@@ -9757,7 +9757,7 @@ html.iphone {
   border-radius: var(--r-ctl);
   color: var(--ink);
 }
-.iphone-reglage button:disabled {
+.iphone-reglage button:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.35;
 }
 .iphone-reglage button[aria-pressed="true"] {
@@ -9773,6 +9773,10 @@ html.iphone {
 .iphone-reglage svg[width="12"] {
   width: 20px;
   height: 20px;
+}
+.iphone-reglage svg[width="18"] {
+  width: 24px;
+  height: 29px;
 }
 .iphone-pastilles {
   gap: 4px;

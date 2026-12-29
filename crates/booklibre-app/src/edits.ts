@@ -393,8 +393,25 @@ export type Allure = { angle?: number; bord_mm?: number; contour?: Contour | nul
 
 /** La place qu'avait une photo avant le carré que le rond lui a donné, sous sa
  *  source et ce carré exact : la moindre main dessus, et la clé ne répond plus.
- *  Le temps de la séance ; après, « Place d'origine » reste. */
-const avantLeRond = new Map<string, Cadre | null>();
+ *  Le temps de la séance, page tuée par iOS comprise ; après, « Place
+ *  d'origine » reste. */
+const CLE_ROND = "habit.avant-le-rond";
+const avantLeRond = new Map<string, Cadre | null>(relireRonds());
+function relireRonds(): [string, Cadre | null][] {
+  try {
+    const lu = JSON.parse(globalThis.sessionStorage.getItem(CLE_ROND) ?? "[]");
+    return Array.isArray(lu) ? lu.filter((x) => Array.isArray(x) && typeof x[0] === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function retenirRonds() {
+  try {
+    globalThis.sessionStorage.setItem(CLE_ROND, JSON.stringify([...avantLeRond]));
+  } catch {
+    // Sans stockage, la mémoire tient jusqu'à la fermeture.
+  }
+}
 const cleDuRond = (s: Slot) => `${s.src}|${s.cadre}`;
 
 /** Change l'allure d'une photo en gardant ce que `allure` ne nomme pas ; `null`
@@ -433,6 +450,7 @@ export function habillerPhoto(
   const pose = carre.spreads[at].slots[cell];
   if (String(pose.cadre) === String(slot.cadre)) avantLeRond.delete(cleDuRond(pose));
   else avantLeRond.set(cleDuRond(pose), slot.cadre ?? null);
+  retenirRonds();
   return carre;
 }
 

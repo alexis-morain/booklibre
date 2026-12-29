@@ -8,16 +8,16 @@ import { cheminSvg, CONTOURS, lireContour, traceDe, type Contour } from "./conto
 import type { Allure } from "./edits";
 import { langue, t } from "./i18n";
 
-const FORMES: (Contour | null)[] = [null, ...CONTOURS];
+export const FORMES: (Contour | null)[] = [null, ...CONTOURS];
 /** Au-delà, une photo ne penche plus, elle tombe : la glissière s'arrête là et
  *  garde sa finesse, sauf pour une photo déjà posée plus loin. */
-const PENCHE_DEG = 15;
+export const PENCHE_DEG = 15;
 const VUE = { x: 1.5, y: 1.5, w: 15, h: 19 };
 
 export const nomDeForme = (c: Contour | null) => t(`habit.forme.${c ?? "droite"}`);
 
 /** Le dessin d'une forme, à la taille d'un bouton. */
-function GlypheForme({ contour }: { contour: Contour | null }) {
+export function GlypheForme({ contour }: { contour: Contour | null }) {
   // Le rond se montre rond, pas en œuf.
   const r = contour === "rond" ? { x: 1.5, y: 3.5, w: 15, h: 15 } : VUE;
   const d = contour ? cheminSvg(traceDe(contour, r)) : `M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}Z`;
@@ -28,13 +28,13 @@ function GlypheForme({ contour }: { contour: Contour | null }) {
   );
 }
 
-const nombre = (n: number) =>
+export const nombre = (n: number) =>
   n.toLocaleString(langue(), { maximumFractionDigits: 1 });
 
 /** L'inclinaison telle qu'on la lit : à droite, dans le sens des aiguilles. Le
  *  moteur compte dans l'autre. */
-const versLaDroite = (angle: number) => (angle === 0 ? 0 : -angle);
-const direInclinaison = (n: number) =>
+export const versLaDroite = (angle: number) => (angle === 0 ? 0 : -angle);
+export const direInclinaison = (n: number) =>
   n === 0
     ? t("habit.inclinaison.droite")
     : t(n > 0 ? "habit.inclinaison.vers.droite" : "habit.inclinaison.vers.gauche", {
@@ -130,19 +130,40 @@ function Glissiere({
 }) {
   const enMain = useRef(false);
   const dernier = useRef<number | null>(null);
-  const abandon = useRef(onDraft);
-  abandon.current = onDraft;
+  // Toujours les rappels du dernier rendu : le geste en traverse plusieurs.
+  const rappels = useRef({ onDraft, onFin });
+  rappels.current = { onDraft, onFin };
+  const debrancher = useRef(() => {});
   useEffect(
     () => () => {
-      if (enMain.current) abandon.current(null);
+      debrancher.current();
+      if (enMain.current) rappels.current.onDraft(null);
     },
     [],
   );
   const lacher = (ecrire: boolean) => {
+    debrancher.current();
     if (!enMain.current) return;
     enMain.current = false;
-    if (ecrire && dernier.current !== null) onFin(dernier.current);
-    onDraft(null);
+    if (ecrire && dernier.current !== null) rappels.current.onFin(dernier.current);
+    rappels.current.onDraft(null);
+  };
+  const prendre = () => {
+    debrancher.current();
+    enMain.current = true;
+    dernier.current = null;
+    // Sur la fenêtre : le doigt se lève souvent hors de la glissière.
+    const leve = () => lacher(true);
+    const annule = () => lacher(false);
+    window.addEventListener("pointerup", leve);
+    window.addEventListener("pointercancel", annule);
+    window.addEventListener("blur", leve);
+    debrancher.current = () => {
+      window.removeEventListener("pointerup", leve);
+      window.removeEventListener("pointercancel", annule);
+      window.removeEventListener("blur", leve);
+      debrancher.current = () => {};
+    };
   };
   return (
     <label className="reglage-champ">
@@ -155,18 +176,13 @@ function Glissiere({
         value={valeur}
         aria-label={nom}
         aria-valuetext={dite}
-        onPointerDown={() => {
-          enMain.current = true;
-          dernier.current = null;
-        }}
+        onPointerDown={prendre}
         onChange={(e) => {
           const n = Number(e.target.value);
           if (!enMain.current) return onFin(n);
           dernier.current = n;
           onDraft(n);
         }}
-        onPointerUp={() => lacher(true)}
-        onPointerCancel={() => lacher(false)}
       />
       <output className="reglage-valeur typed">{montree}</output>
     </label>

@@ -18,6 +18,7 @@ const SUR_LA_PLANCHE = [
   "disposition",
   "remplacer",
   "plus",
+  "allure",
   "legende",
   "chapitre",
   "ouverture",
@@ -63,7 +64,7 @@ export type Outil = (typeof SUR_LA_PLANCHE)[number] | (typeof SUR_LA_COUVERTURE)
 const OUTILS: readonly Outil[] = [...SUR_LA_PLANCHE, ...SUR_LA_COUVERTURE];
 
 /** Les outils qui n'ont de sens que sur une photo choisie. */
-const SUR_PHOTO: readonly Outil[] = ["permuter", "recadrer", "remplacer", "legende"];
+const SUR_PHOTO: readonly Outil[] = ["permuter", "recadrer", "remplacer", "allure", "legende"];
 
 export const surLaCouverture = (o: Outil | null): boolean =>
   (SUR_LA_COUVERTURE as readonly (Outil | null)[]).includes(o);
@@ -144,6 +145,10 @@ export type Pas =
   | "permuter"
   | "recadrer"
   | "voile"
+  | "formePhoto"
+  | "pencherPhoto"
+  | "borderPhoto"
+  | "allurePhoto"
   | "disposition"
   | "remplacer"
   | "deplacer"
