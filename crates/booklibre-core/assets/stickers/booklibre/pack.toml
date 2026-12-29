@@ -1,4 +1,4 @@
-# Le pack LIVRÉ des stickers (S-s3) : « booklibre ». 107 dessins vectoriels en
+# Le pack LIVRÉ des stickers (S-s3) : « booklibre ». 115 dessins vectoriels en
 # couleur, un `fill` par chemin, dessinés pour le projet par l'agent à la
 # demande d'Alexis Morain et donnés en CC0-1.0 : aucune source tierce.
 #
@@ -966,6 +966,78 @@ id = "timbre"
 fichier = "timbre.svg"
 titre.fr = "Timbre"
 titre.en = "Postage stamp"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "adhesif-jaune"
+fichier = "adhesif-jaune.svg"
+titre.fr = "Adhésif jaune"
+titre.en = "Yellow tape"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "adhesif-sauge"
+fichier = "adhesif-sauge.svg"
+titre.fr = "Adhésif sauge"
+titre.en = "Sage tape"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "adhesif-terracotta"
+fichier = "adhesif-terracotta.svg"
+titre.fr = "Adhésif terracotta"
+titre.en = "Terracotta tape"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "adhesif-bleu"
+fichier = "adhesif-bleu.svg"
+titre.fr = "Adhésif bleu"
+titre.en = "Blue tape"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "adhesif-rose"
+fichier = "adhesif-rose.svg"
+titre.fr = "Adhésif rose"
+titre.en = "Pink tape"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "adhesif-kraft"
+fichier = "adhesif-kraft.svg"
+titre.fr = "Adhésif kraft"
+titre.en = "Kraft tape"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "adhesif-raye"
+fichier = "adhesif-raye.svg"
+titre.fr = "Adhésif rayé"
+titre.en = "Striped tape"
+licence = "CC0-1.0"
+auteur = "Booklibre"
+source = "https://booklibre.app/"
+
+[[sticker]]
+id = "adhesif-pois"
+fichier = "adhesif-pois.svg"
+titre.fr = "Adhésif à pois"
+titre.en = "Dotted tape"
 licence = "CC0-1.0"
 auteur = "Booklibre"
 source = "https://booklibre.app/"

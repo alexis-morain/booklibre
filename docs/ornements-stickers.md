@@ -165,7 +165,7 @@ les entrées des objets libres).
 
 ### Le pack de stickers (S-s3)
 
-**Le pack `booklibre`** (`sticker::PACK_LIVRE`, `assets/stickers/booklibre/`) : **107 stickers**, CC0-1.0,
+**Le pack `booklibre`** (`sticker::PACK_LIVRE`, `assets/stickers/booklibre/`) : **115 stickers**, CC0-1.0,
 dessinés pour Booklibre par l'agent à la demande d'Alexis Morain (aucune source tierce, D2). Le seul pack
 que `exposes()` rende. Les SVG viennent de `depot/stickers/svg/` (côté gestion, `fabriquer.py` les écrit
 depuis `registre.py` et `pack_*.py`) : **le dépôt ne garde pas le script de fabrication**, il n'est pas
@@ -180,7 +180,7 @@ macro `fichiers!` de `sticker.rs` : ajouter un sticker, c'est le `.svg`, son blo
 ornements, engendré). **Les trois refus, chacun testé sur le pack réel et sur un cas fabriqué** :
 *licence* (`verifier_licences` : un `.svg` sans ligne, une ligne sans `.svg`, un doublon, une
 contradiction avec le manifeste), *champ* (chacun des sept champs retiré du manifeste livré, un champ vide
-valant absent), *sous-ensemble* (le lecteur sur les 107 : chemins seuls, `fill`, 16 Ko, 24 couleurs ;
+valant absent), *sous-ensemble* (le lecteur sur les 115 : chemins seuls, `fill`, 16 Ko, 24 couleurs ;
 mesuré : max 2 083 o et 7 couleurs). Chaque refus a été **vu rouge sur le pack réel muté**
 (ligne retirée, `.svg` orphelin, `titre.en` retiré, `stroke` ajouté), puis remis.
 
@@ -262,3 +262,33 @@ l'intérieur, et le cas est atteignable. Le détail par actif reste dans
 `assets/ornements/LICENCES.md`, engendré et déjà testé pour sa fraîcheur. `notices.sh` et
 `NOTICES.md` ne bougent pas : ils portent les obligations des bibliothèques tierces sous
 copyleft, et un actif CC0 n'en est pas une.
+
+## « Transformer cette page » (`transformer.rs`)
+
+`transformer::variantes_de(dir, album, planche, graine, combien)` rend jusqu'à
+`combien` variantes d'une planche de une à huit photos, en deux styles, Tirages et
+Formes, ou la raison de n'en rendre aucune. Elle n'écrit que des places
+(`cadre`), des habits, un fond et des objets ajoutés à la fin ; `ajouts` dit où
+ils commencent. Aucune IA : des essais tirés d'une graine, puis un jugement qui
+refuse un visage coupé ou couvert, une définition sous le seuil, une photo trop
+cachée, un texte touché. Avant de montrer ou d'imprimer une variante, appeler
+`poser_l_ecriture(dir)` : le nom de chapitre s'y écrit en Caveat, et la planche
+ne fait que nommer le fichier. Pour juger à l'œil : `scripts/planche-contact.py`.
+
+Trois règles qui ne se devinent pas à la lecture :
+
+- **Formes part de la photo** : la fenêtre prend ses proportions, puis le contour
+  qui en garde le plus est favorisé. Sous `GARDE_MIN` (0,55 de la photo, recadrage
+  et contour compris, hors zoom choisi à la main), la variante est refusée : une 4:3 tient dans un rond, une
+  3:2 non.
+- **Une photo seule ne laisse pas la page d'en face nue** : le nom du chapitre y
+  est écrit en grand, sinon des papiers scotchés (Tirages) ou des formes de
+  couleur (Formes). Seule exception, la page de gauche de la première planche,
+  collée dans la couverture chez certains imprimeurs.
+- **Ce que la main a posé passe d'abord** : le nom du chapitre change de coin
+  plutôt que de couvrir un texte ou un sticker, une forme posée à la main garde
+  au moins un tiers de ce qu'on en voyait, et aucune légende ne finit sous un
+  sticker, sur une autre légende ou sous 90 % de son corps.
+- **Un adhésif tient une photo, et une seule** : une partie dessus, une partie sur
+  le papier, rien sur une voisine (`tient_sa_photo`). Trois au plus par planche ;
+  sans place honnête, il n'y en a pas.

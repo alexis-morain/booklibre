@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 #[command(after_help = FORMAT_HELP.as_str())]
 struct Cli {
     /// Folder of photos to build the album from
-    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "carte_infos", "chercher_lieux", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "reperes", "banc_gabarits", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
+    #[arg(required_unless_present_any = ["formats", "profils", "profils_json", "dump_geometry", "dump_ornements", "dump_stickers", "dump_themes", "dump_cartes", "carte_infos", "chercher_lieux", "dump_lut", "dump_scene", "print", "cover", "audit", "reprise", "prevol", "preparer", "sheets", "bascule", "proposition", "gabarits", "reserve", "remplir", "fiche", "releve_album", "survol", "accueil", "accueil_premiere", "dates", "reperes", "banc_gabarits", "transformer", "depuis_fiches", "recomposer", "voyage_importer", "voyage_lire", "page_chiffres", "originaux", "originaux_retablir"])]
     photos: Option<PathBuf>,
 
     /// Output directory (album.json, album.pdf, thumbnail cache)
@@ -397,6 +397,12 @@ struct Cli {
     /// set. Feeds `gabarit::RETENUS` through scripts/banc-gabarits.sh.
     #[arg(long, value_name = "DIRS", num_args = 1.., hide = true)]
     banc_gabarits: Vec<PathBuf>,
+
+    /// Print the « Transformer cette page » variants of every spread of the
+    /// album in --out, as JSON, for this seed: `{planche, photos, refus,
+    /// variantes: [{style, spread, ajouts}]}`. Feeds scripts/planche-contact.py.
+    #[arg(long, value_name = "GRAINE", hide = true)]
+    transformer: Option<u64>,
 }
 
 /// Built once at startup so `--help` can show the format table.
@@ -859,6 +865,27 @@ fn main() -> Result<()> {
         let album: Album = booklibre_core::portable::lire(&cli.out)?;
         let reperes = booklibre_core::legende::reperes(&album);
         println!("{}", serde_json::to_string(&reperes)?);
+        return Ok(());
+    }
+
+    if let Some(graine) = cli.transformer {
+        let album: Album = booklibre_core::portable::lire(&cli.out)?;
+        booklibre_core::transformer::poser_l_ecriture(&cli.out)?;
+        let mut lignes = Vec::new();
+        for (at, s) in album.spreads.iter().enumerate() {
+            let rendu = booklibre_core::transformer::variantes_de(&cli.out, &album, at, graine, 6)?;
+            let (refus, variantes) = match rendu {
+                Ok(v) => (None, v),
+                Err(r) => (Some(r), Vec::new()),
+            };
+            lignes.push(serde_json::json!({
+                "planche": at,
+                "photos": s.slots.len(),
+                "refus": refus,
+                "variantes": variantes,
+            }));
+        }
+        println!("{}", serde_json::to_string(&lignes)?);
         return Ok(());
     }
 

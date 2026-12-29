@@ -64,6 +64,7 @@ pub mod survol;
 pub mod sync;
 pub mod theme;
 pub mod thumb;
+pub mod transformer;
 pub mod voyage;
 
 pub use build::{

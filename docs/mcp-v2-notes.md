@@ -172,7 +172,7 @@ Autour d'eux :
 
 `edition::catalogue() -> Catalogue { stickers, ornements }` (`decor.rs`, sérialisable) :
 
-- `stickers` : pack livré `booklibre` seulement (**jamais** le pack d'essai `test`), 107
+- `stickers` : pack livré `booklibre` seulement (**jamais** le pack d'essai `test`), 115
   entrées `{pack, id, titre_fr, titre_en, rapport, largeur, hauteur, themes}` ; `largeur` et
   `hauteur` sont celles du `viewBox`, `rapport` leur quotient (celui de la boîte posée),
   `themes` les thèmes dont la liste `stickers` le met en avant (vide : « tous les stickers »
