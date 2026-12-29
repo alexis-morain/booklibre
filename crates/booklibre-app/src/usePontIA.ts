@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import type { Album } from "./album";
 import { inTauri } from "./bridge";
 import { langue, t } from "./i18n";
 import { chargeDuGeste, traiter, type Demande, type Histoire, type Reponse, type Traite } from "./pontIA";
@@ -30,8 +31,8 @@ type Options = {
   ecrire: () => Promise<boolean>;
   /** Combien de pas l'historique garde. */
   cap: number;
-  /** Après un changement de l'album par l'IA (la sélection tombe, comme après ⌘Z). */
-  apresGeste: () => void;
+  /** Après un changement de l'album par l'IA (la sélection le suit, comme après ⌘Z). */
+  apresGeste: (avant: Album | undefined, apres: Album) => void;
   /** La ligne d'état. */
   dire: (texte: string) => void;
 };
@@ -67,6 +68,7 @@ export function usePontIA(o: Options): boolean {
       if (minuterie !== null) clearTimeout(minuterie);
       // Une boîte : TypeScript ne suit pas l'affectation faite dans la mise à jour.
       const boite: { r?: Traite } = {};
+      const avant = o.courante()?.album;
       flushSync(() =>
         o.setHist((h) => {
           boite.r = traiter(h, demande, o.cap);
@@ -87,7 +89,7 @@ export function usePontIA(o: Options): boolean {
       let aEcrire = false;
       if (r?.change) {
         const { sens } = r.change;
-        o.apresGeste();
+        o.apresGeste(avant, r.change.album);
         const charge = chargeDuGeste(r.change, langue() === "fr" ? "fr" : "en");
         const libelle = charge.libelle;
         const cle = sens === "poser" ? "ia.geste" : sens === "annuler" ? "ia.annule" : "ia.refait";

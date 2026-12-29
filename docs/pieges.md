@@ -137,6 +137,13 @@ la clé est `Releve::src`. Les trois se sont trouvées en confrontant la bascule
 photos et depuis les fiches ; aucune n'aurait été vue autrement, la troisième rendant un
 succès parfait sur zéro travail.
 
+**WebKit rogne l'encre qui sort d'une boîte de texte.** Une écriture à la main dépasse son
+avance (le « o » final de « Tokyo » en Caveat) ; dès que le texte a sa propre couche, WebKit
+coupe net à la boîte, Chromium non. D'où la marge et le retrait qui s'annulent sur les lignes
+du papier (`styles.css`, `.objet-libre-ligne`). Ne se voit que dans un vrai WebKit.
+**La sélection suit l'album** (`selection.ts`) : Annuler, Rétablir et un geste de l'IA gardent la
+photo ou l'objet choisi tant qu'il est sur la planche. Ne pas remettre `setSelected(null)`.
+
 ## Décisions à ne pas rouvrir, côté code
 
 Tauri 2 et React. GPL-3.0. `album.json` état unique réparable à la main. Le PDF fait foi.

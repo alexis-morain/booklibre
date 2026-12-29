@@ -202,6 +202,8 @@ import { useVeille } from "./maj";
 
 
 import { SignalerView } from "./SignalerView";
+import { caseSuivie, objetSuivi } from "./selection";
+import { cartesRedessinees } from "./VignetteObjets";
 import { SignalKind } from "./signaler";
 import { Chevron, CoverGlyph, IcoAnnuler, IcoPanneau, IcoRetablir, MarqueBooklibre } from "./icons";
 import { Lateral } from "./Lateral";
@@ -608,7 +610,11 @@ export default function App() {
     // À l'ouverture, `chargeGeometrie` a déjà chargé les dessins.
     if (premiere) return;
     const minuterie = window.setTimeout(() => {
-      rechargerCartes(album).then((ok) => ok && setCarteVersion((v) => v + 1));
+      rechargerCartes(album).then((ok) => {
+        if (!ok) return;
+        setCarteVersion((v) => v + 1);
+        cartesRedessinees();
+      });
     }, 80);
     return () => window.clearTimeout(minuterie);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -998,8 +1004,17 @@ export default function App() {
     [apply],
   );
 
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  /** La sélection suit l'album qui change sous elle (`selection.ts`). */
+  const suivreSelection = useCallback((avant?: Album, apres?: Album) => {
+    if (!avant || !apres) return;
+    setSelected((c) => caseSuivie(avant, apres, indexRef.current, c));
+    setObjet((o) => objetSuivi(avant, apres, indexRef.current, o));
+  }, []);
+
   const undo = useCallback(() => {
-    setSelected(null);
+    suivreSelection(histRef.current?.album, histRef.current?.past.slice(-1)[0]);
     setHist((h) => {
       if (!h || h.past.length === 0) return h;
       return {
@@ -1008,10 +1023,10 @@ export default function App() {
         future: [h.album, ...h.future],
       };
     });
-  }, []);
+  }, [suivreSelection]);
 
   const redo = useCallback(() => {
-    setSelected(null);
+    suivreSelection(histRef.current?.album, histRef.current?.future[0]);
     setHist((h) => {
       if (!h || h.future.length === 0) return h;
       return {
@@ -1020,14 +1035,12 @@ export default function App() {
         future: h.future.slice(1),
       };
     });
-  }, []);
+  }, [suivreSelection]);
 
   // Le pont vers l'IA (D6) : les gestes du serveur MCP sur l'album ouvert,
   // un pas d'historique chacun (« IA : … »), annulables par ⌘Z.
   const dossierRef = useRef<string | null>(null);
   dossierRef.current = opened?.dir ?? null;
-  const indexRef = useRef(index);
-  indexRef.current = index;
   /** Une carte attend le moteur avant de se poser : un second clic ne compte pas. */
   const carteEnRoute = useRef(false);
   const iaActive = usePontIA({
@@ -1036,7 +1049,7 @@ export default function App() {
     dossier: () => dossierRef.current,
     cap: HISTORY_CAP,
     ecrire,
-    apresGeste: () => setSelected(null),
+    apresGeste: suivreSelection,
     dire: setStatus,
   });
 

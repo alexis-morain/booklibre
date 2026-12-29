@@ -88,6 +88,9 @@ export function peindre(
     /** Le corps imprimé, sans grossissement ni plancher : sur l'écran d'un
      *  iPhone, une légende gonflée sortirait d'une page où elle tient. */
     fidele?: boolean;
+    /** Une vignette pose ses photos en images : le canvas ne peint que ce qui
+     *  passe dessous (les aplats) ou dessus (tout le reste), sans papier. */
+    couche?: "sous" | "sur";
   },
 ): void {
   const corps = (tailleMm: number, plancher: number) =>
@@ -95,14 +98,16 @@ export function peindre(
   ctx.save();
   ctx.setTransform(dpr * mm, 0, 0, dpr * mm, 0, 0);
   ctx.clearRect(0, 0, g.w, g.h);
-  ctx.fillStyle = c.paper;
-  ctx.fillRect(0, 0, g.w, g.h);
+  if (!etat.couche) {
+    ctx.fillStyle = c.paper;
+    ctx.fillRect(0, 0, g.w, g.h);
+  }
   // Le fond de chaque page, par-dessus le papier : un aplat qui s'arrête au pli.
-  if (scene.fondGauche) {
+  if (scene.fondGauche && !etat.couche) {
     ctx.fillStyle = scene.fondGauche;
     ctx.fillRect(0, 0, g.w / 2, g.h);
   }
-  if (scene.fondDroite) {
+  if (scene.fondDroite && !etat.couche) {
     ctx.fillStyle = scene.fondDroite;
     ctx.fillRect(g.w / 2, 0, g.w / 2, g.h);
   }
@@ -173,11 +178,13 @@ export function peindre(
 
   for (const o of scene.objects) {
     const role = o.role;
+    if (etat.couche && role.role !== "photo" && (role.role === "forme") !== (etat.couche === "sous")) continue;
     switch (role.role) {
       case "photo": {
         // La légende pend sous ce que la case prend sur la page : sa fenêtre
         // si elle est droite, son enveloppe tournée bord compris (C-s1).
         cases.set(role.cell, emprise(o.rect, o.angle, role.bordMm ?? 0));
+        if (etat.couche) break;
         // Une case carnet : tournée une fois autour du centre de sa fenêtre,
         // son bord blanc d'abord, puis la photo rognée dans la rotation.
         const penche = o.angle !== 0 || (role.bordMm ?? 0) > 0;
@@ -435,6 +442,7 @@ export function SceneCanvas({
   selected,
   drop,
   fidele,
+  couche,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -452,6 +460,8 @@ export function SceneCanvas({
   drop?: number | null;
   /** Les textes au corps qu'ils auront sur le papier. */
   fidele?: boolean;
+  /** Une vignette : les aplats, ou tout le reste sauf les photos (`peindre`). */
+  couche?: "sous" | "sur";
   onPointerDown?: (e: React.PointerEvent<HTMLCanvasElement>) => void;
   onPointerMove?: (e: React.PointerEvent<HTMLCanvasElement>) => void;
   onPointerUp?: (e: React.PointerEvent<HTMLCanvasElement>) => void;
@@ -476,7 +486,7 @@ export function SceneCanvas({
         el.width = w;
         el.height = h;
       }
-      peindre(ctx, scene, geom, mm, dpr, couleurs(el), { selected, drop, fidele });
+      peindre(ctx, scene, geom, mm, dpr, couleurs(el), { selected, drop, fidele, couche });
     };
     dernier.current = dessiner;
     dessiner();
@@ -484,8 +494,10 @@ export function SceneCanvas({
     // canvas has no `<img>` to wait for on its behalf. Same deal for an
     // adjustment — a réglage committed without a repaint is a picture that
     // lies until the next nudge.
-    const offImage = surImage(() => dernier.current());
-    const offReglage = surReglage(() => dernier.current());
+    // Sans photo peinte, seule l'image du fond d'une carte peut encore arriver.
+    const attend = !couche || scene.objects.some((o) => o.role.role === "carte");
+    const offImage = attend ? surImage(() => dernier.current()) : () => {};
+    const offReglage = couche ? () => {} : surReglage(() => dernier.current());
     return () => {
       offImage();
       offReglage();

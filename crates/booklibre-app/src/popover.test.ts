@@ -6,6 +6,7 @@ import {
   enveloppe,
   largeurLegende,
   placerAGauche,
+  placerLegende,
   placerPanneau,
   placerSous,
   styleFixeAGauche,
@@ -15,15 +16,50 @@ const FENETRE = { w: 900, h: 620 };
 
 describe("largeurLegende", () => {
   it("prend la largeur de la case quand elle tient", () => {
-    expect(largeurLegende(300)).toBe(300);
+    expect(largeurLegende(360)).toBe(360);
   });
 
   it("ne dépasse jamais 420 px", () => {
     expect(largeurLegende(700)).toBe(420);
   });
 
-  it("ne descend jamais sous 240 px", () => {
-    expect(largeurLegende(90)).toBe(240);
+  it("ne descend jamais sous 320 px : le champ s'y lit, le bouton aussi", () => {
+    expect(largeurLegende(90)).toBe(320);
+  });
+
+  it("mais tient dans une fenêtre étroite", () => {
+    expect(largeurLegende(700, 300)).toBe(284);
+  });
+});
+
+describe("placerLegende", () => {
+  const photo = { left: 100, top: 100, right: 400, bottom: 300 };
+  const taille = { w: 320, h: 70 };
+  const croise = (p: { top: number }, b: { top: number; bottom: number }) => p.top < b.bottom && p.top + taille.h > b.top;
+
+  it("s'ouvre sous la photo quand rien n'y est écrit", () => {
+    expect(placerLegende(photo, null, taille, FENETRE)).toEqual({ left: 100, top: 308 });
+  });
+
+  it("s'ouvre sous la légende imprimée, jamais dessus", () => {
+    const texte = { left: 100, top: 306, right: 190, bottom: 322 };
+    expect(placerLegende(photo, texte, taille, FENETRE)).toEqual({ left: 100, top: 330 });
+  });
+
+  it("passe au-dessus de la photo quand la légende la mène trop bas", () => {
+    const basse = { left: 100, top: 300, right: 400, bottom: 520 };
+    const texte = { left: 100, top: 526, right: 190, bottom: 542 };
+    expect(placerLegende(basse, texte, taille, FENETRE)).toEqual({ left: 100, top: 300 - 70 - 8 });
+  });
+
+  it("sur une photo qui remplit la fenêtre, prend le bout que la légende n'occupe pas", () => {
+    const pleine = { left: 0, top: 20, right: 900, bottom: 600 };
+    const enBas = { left: 20, top: 570, right: 200, bottom: 590 };
+    const enHaut = { left: 20, top: 30, right: 200, bottom: 50 };
+    expect(placerLegende(pleine, enBas, taille, FENETRE).top).toBe(8);
+    const p = placerLegende(pleine, enHaut, taille, FENETRE);
+    expect(croise(p, enHaut)).toBe(false);
+    expect(p.top + taille.h).toBeLessThanOrEqual(FENETRE.h - 8);
   });
 });
 

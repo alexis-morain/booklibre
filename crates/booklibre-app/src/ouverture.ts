@@ -83,6 +83,15 @@ export function finDuChapitre(album: Pick<Album, "spreads">, at: number): number
   return suivant === -1 ? album.spreads.length : suivant;
 }
 
+/** Le chapitre en cours juste avant une planche : son nom, et où il commence. */
+export function chapitreAvant(album: Pick<Album, "spreads">, at: number): { nom: string; at: number } | null {
+  for (let i = at - 1; i >= 0; i -= 1) {
+    const nom = album.spreads[i].caption;
+    if (nom) return { nom, at: i };
+  }
+  return null;
+}
+
 /** Les photos que l'ouverture peut prendre dans son chapitre. Une photo n'est
  *  jamais deux fois dans un livre : elle quitte sa planche. Seules celles dont
  *  le départ n'emporte rien d'autre (ni bloc posé, ni nom de chapitre) sont

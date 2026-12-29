@@ -24,6 +24,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Album,
+  blocTitre,
   CAPTION_SIZE_MM,
   Objet,
   PT_MM,
@@ -114,7 +115,7 @@ import { Aplat, BordBlanc } from "./PhotoHabillee";
 import { lieuxDe, pleinePage, reperesDe, SANS_REPERES, type Cadre } from "./cadre";
 import { saisirPhoto, type Saisie } from "./saisirPhoto";
 import { ObjetBloc } from "./ObjetBloc";
-import { basUtile, enveloppe, largeurLegende, placerSous } from "./popover";
+import { basUtile, type Boite, enveloppe, largeurLegende, placerLegende } from "./popover";
 import { estDatee, legendeDatee, legendeDedatee } from "./edits";
 import { effetDeDepot, TYPE_PHOTO } from "./reserve";
 
@@ -535,7 +536,10 @@ export function SpreadView({
     );
   };
 
-  const aChapitre = scene.objects.some((o) => o.role.role === "chapter_caption");
+  // Un bloc peut porter le titre du chapitre : l'invitation à en écrire un se
+  // lirait en gris dessous.
+  const aChapitre =
+    blocTitre(spread) !== -1 || scene.objects.some((o) => o.role.role === "chapter_caption");
   const aTexte = scene.objects.some((o) => o.role.role === "text");
 
   /**
@@ -1807,7 +1811,28 @@ export function SpreadView({
           key={`${selectedSlot.src}-${selected}`}
           slot={selectedSlot}
           paperBox={paperBox}
-          rect={selectedRect}
+          rect={empriseDeCase.get(selected!) ?? selectedRect}
+          texte={(() => {
+            const o = scene.objects.find((x) => x.role.role === "photo_caption" && x.role.cell === selected);
+            const cas = empriseDeCase.get(selected!);
+            if (o?.role.role !== "photo_caption" || !cas) return null;
+            const corpsPx = Math.max(o.role.sizeMm * mm * GROSSISSEMENT, 9);
+            const { lignePx, hautPx } = legendeSousSaCase({
+              ligneMm: o.role.at.y,
+              basCaseMm: cas.y + cas.h,
+              mm,
+              corpsPx,
+            });
+            const x = paperBox.left + (o.rect.x - album.bleed_mm) * mm;
+            const y = paperBox.top - album.bleed_mm * mm;
+            return {
+              left: x,
+              top: y + hautPx,
+              right: x + o.rect.w * mm * GROSSISSEMENT,
+              // Les jambages, sous la ligne de base.
+              bottom: y + lignePx + corpsPx * 0.3,
+            };
+          })()}
           bleed={album.bleed_mm}
           mm={mm}
           onCaption={(text) => onCaption(selected!, text)}
@@ -1857,6 +1882,7 @@ function CaptionPopover({
   slot,
   paperBox,
   rect,
+  texte,
   bleed,
   mm,
   onCaption,
@@ -1864,6 +1890,8 @@ function CaptionPopover({
   slot: Slot;
   paperBox: DOMRect;
   rect: Rect;
+  /** La légende déjà imprimée sous la photo, en pixels de la fenêtre. */
+  texte: Boite | null;
   bleed: number;
   mm: number;
   onCaption: (text: string) => void;
@@ -1886,9 +1914,14 @@ function CaptionPopover({
 
   // La largeur de la case à l'écran, bornée : le popover reste sous sa
   // photo au lieu de déborder sur la voisine ou hors de la fenêtre.
-  const HEIGHT = 46;
-  const width = largeurLegende(rect.w * mm);
-  const { left, top } = placerSous(
+  const width = largeurLegende(rect.w * mm, window.innerWidth);
+  // Sa hauteur dépend de la langue et de la date proposée : elle se mesure.
+  const boite = useRef<HTMLDivElement>(null);
+  const [hauteur, setHauteur] = useState(46);
+  useLayoutEffect(() => {
+    if (boite.current) setHauteur(boite.current.offsetHeight);
+  });
+  const { left, top } = placerLegende(
     {
       left: paperBox.left + (rect.x - bleed) * mm,
       top: paperBox.top + (rect.y - bleed) * mm,
@@ -1896,13 +1929,15 @@ function CaptionPopover({
       // Le bouton de recadrage tient sur ce bord.
       bottom: paperBox.top + (rect.y + rect.h - bleed) * mm + 6,
     },
-    { w: width, h: HEIGHT },
+    texte,
+    { w: width, h: hauteur },
     { w: window.innerWidth, h: window.innerHeight },
     basUtile(),
   );
 
   return (
     <div
+      ref={boite}
       className="caption-popover"
       style={{ left, top, width }}
       onClick={(e) => e.stopPropagation()}
