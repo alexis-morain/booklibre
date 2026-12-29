@@ -105,13 +105,13 @@ fn les_noms_les_numeros_et_les_epingles_se_lisent() {
     }
 }
 
-/// Les palettes se distinguent : cinq noms, au moins quatre tables (Thème sans
+/// Les palettes se distinguent : six noms, au moins cinq tables (Thème sans
 /// accent retombe sur Papier).
 #[test]
 fn les_palettes_sont_distinctes_et_theme_sans_accent_est_papier() {
     let t: Vec<Encres> = Palette::TOUTES.iter().map(|p| p.encres(None)).collect();
-    for i in 0..4 {
-        for j in i + 1..4 {
+    for i in 0..5 {
+        for j in i + 1..5 {
             assert_ne!(
                 t[i],
                 t[j],
@@ -121,7 +121,7 @@ fn les_palettes_sont_distinctes_et_theme_sans_accent_est_papier() {
             );
         }
     }
-    assert_eq!(t[4], Encres::papier());
+    assert_eq!(t[5], Encres::papier());
     let vacances = parse("#1f5f8b").unwrap();
     assert_ne!(Palette::Theme.encres(Some(vacances)), Encres::papier());
     assert_eq!(Palette::Nuit.encres(None).fond.as_deref(), Some("#14213d"));

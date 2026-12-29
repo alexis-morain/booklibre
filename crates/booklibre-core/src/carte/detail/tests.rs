@@ -1,5 +1,5 @@
 use super::super::releve::tests::{dessin, reglages, service, Dossier};
-use super::super::{releve, FondDeCarte, ReglagesCarte};
+use super::super::{releve, FondDeCarte};
 use super::*;
 use std::path::Path;
 use std::time::Duration;
@@ -73,6 +73,7 @@ fn chaque_palette_a_son_fond_et_le_redonne_a_l_octet() {
     let mut vus: Vec<Vec<u8>> = vec![];
     for palette in [
         Palette::Papier,
+        Palette::Atlas,
         Palette::Sepia,
         Palette::Nuit,
         Palette::EncreNoire,
@@ -83,10 +84,10 @@ fn chaque_palette_a_son_fond_et_le_redonne_a_l_octet() {
         let t = releve::trouver(&dir.path().join(releve::DOSSIER), &e).unwrap();
         // Sans la mémoire de `fond` : le même calcul, refait.
         let refait = Vue::nouvelle(&d, &t, 150.0 / d.viewbox[2], {
-            let r = d.raster.as_ref().unwrap();
-            (r.largeur as usize, r.hauteur as usize)
+            let i = d.raster.as_ref().unwrap();
+            (i.largeur as usize, i.hauteur as usize)
         })
-        .and_then(|v| v.dessiner(teintes(palette)))
+        .and_then(|v| v.dessiner(teintes(palette), &r))
         .ok()
         .unwrap();
         assert!(refait.raster == *d.raster.as_ref().unwrap());

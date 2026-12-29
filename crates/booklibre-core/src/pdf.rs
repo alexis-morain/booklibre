@@ -616,6 +616,26 @@ pub(crate) fn carte_textes_op(
             centre,
             angle_deg,
         );
+        let corps = t.corps_mm * sx * 72.0 / 25.4;
+        // Le halo d'un nom sur un fond détaillé (K3) : le même texte, au trait.
+        if let Some([r, g, b]) = t.halo.as_deref().and_then(crate::couleur::parse) {
+            let w =
+                t.corps_mm.min(crate::carte::HALO_CORPS_MAX_MM) * crate::carte::HALO * sx * 72.0
+                    / 25.4;
+            content.push_str(&format!("q 1 Tr {w:.3} w 1 j {r} {g} {b} RG\n"));
+            text_op_tourne(
+                content,
+                ecrivain,
+                1,
+                p.x,
+                p.y,
+                angle_deg,
+                corps,
+                [r, g, b],
+                &t.texte,
+            );
+            content.push_str("Q\n");
+        }
         text_op_tourne(
             content,
             ecrivain,
@@ -623,7 +643,7 @@ pub(crate) fn carte_textes_op(
             p.x,
             p.y,
             angle_deg,
-            t.corps_mm * sx * 72.0 / 25.4,
+            corps,
             [r, g, b],
             &t.texte,
         );

@@ -53,14 +53,16 @@ pub(in crate::carte) fn service() -> Faux {
     }
 }
 
-fn truque(f: impl Fn(&str) -> Option<Result<Reponse, String>> + Sync + 'static) -> Faux {
+pub(in crate::carte) fn truque(
+    f: impl Fn(&str) -> Option<Result<Reponse, String>> + Sync + 'static,
+) -> Faux {
     Faux {
         truque: Box::new(f),
         ..service()
     }
 }
 
-fn reponse(statut: u16, corps: Vec<u8>) -> Result<Reponse, String> {
+pub(in crate::carte) fn reponse(statut: u16, corps: Vec<u8>) -> Result<Reponse, String> {
     Ok(Reponse { statut, corps })
 }
 
@@ -431,11 +433,38 @@ fn une_reponse_coupee_compte_ce_qu_elle_avait_reserve() {
     let arret = AtomicBool::new(false);
     let t = truque(|_| Some(Err("coupé".into())));
     for _ in 0..20 {
-        let r = prendre(&t, &c, "x", TUILE_TRAITS_MAX, "", Duration::ZERO, &arret);
+        let r = prendre(
+            &t,
+            &c,
+            "x",
+            TUILE_TRAITS_MAX,
+            "",
+            Duration::ZERO,
+            &arret,
+            &|| true,
+        );
         assert!(r.is_err());
     }
     let coupees = t.urls.lock().unwrap().len() as u64;
     assert_eq!(coupees, OCTETS_MAX / TUILE_TRAITS_MAX);
+}
+
+/// Annuler pendant l'attente entre deux essais n'attend pas sa fin.
+#[test]
+fn une_annulation_coupe_l_attente() {
+    let dir = Dossier::neuf();
+    let t = truque(|_| Some(reponse(503, vec![])));
+    let debut = std::time::Instant::now();
+    let r = telecharger(
+        dir.path(),
+        &dessin(&corse(), None),
+        &t,
+        Duration::from_secs(60),
+        &|_, _| debut.elapsed() < Duration::from_millis(150),
+    );
+    assert_eq!(r, Err(Erreur::Annule));
+    assert!(debut.elapsed() < Duration::from_secs(5));
+    assert!(sources(dir.path()).is_empty());
 }
 
 #[test]

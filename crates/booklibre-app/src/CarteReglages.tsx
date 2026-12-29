@@ -5,6 +5,7 @@
 import { useId, type CSSProperties } from "react";
 import {
   attributsCalque,
+  attributsHalo,
   attributViewBox,
   DessinCarte,
   EPAISSEUR_MAX_MM,
@@ -213,7 +214,7 @@ export function Dessin({ dessin, style }: { dessin: DessinCarte; style?: CSSProp
           </g>
         ))}
         {dessin.textes?.map((x, k) => (
-          <text key={k} x={x.x} y={x.y} fontSize={x.corps_mm} fill={x.encre} style={{ fontFamily: "var(--font-book)" }}>
+          <text key={k} x={x.x} y={x.y} fontSize={x.corps_mm} fill={x.encre} {...attributsHalo(x)} style={{ fontFamily: "var(--font-book)" }}>
             {x.texte}
           </text>
         ))}

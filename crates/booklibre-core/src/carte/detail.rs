@@ -14,10 +14,11 @@
 //! fond embarqué et dit pourquoi ([`super::Refus`]).
 
 use super::geometrie::{douglas_peucker, P};
+use super::noms::{self, EncresDesNoms, Nom};
 use super::palette::Palette;
 use super::releve::{self, demercator, mercator, Emprise, Refus, Releve, Trouve};
 use super::tuile::{Couche, Genre, Objet};
-use super::{Calque, Dessin, Niveau, Page, Role, Style as Trait};
+use super::{Calque, Dessin, Niveau, Page, ReglagesCarte, Role, Style as Trait};
 use crate::ornement::{Chemin, Segment};
 use rayon::prelude::*;
 use std::collections::BTreeSet;
@@ -86,8 +87,12 @@ struct Teintes {
     route2: u32,
     frontiere: u32,
     rail: u32,
-    /// L'intérieur des rues d'une ville.
+    /// Les villes et les sommets.
+    nom: u32,
+    /// L'intérieur des rues d'une ville, et le halo des noms (K3).
     rue: u32,
+    /// Le nom d'une mer ; ceux des villes et des sommets ont l'encre du rail.
+    nom_mer: u32,
     /// Les filets d'eau des cartes gravées.
     ondes: Option<u32>,
 }
@@ -104,7 +109,39 @@ const PAPIER: Teintes = Teintes {
     route2: 0xcdb796,
     frontiere: 0x9a8468,
     rail: 0x6e6353,
+    nom: 0x6e6353,
     rue: 0xf6f0e2,
+    nom_mer: 0x4a7280,
+    ondes: None,
+};
+
+const ATLAS: Teintes = Teintes {
+    terre: &[
+        (0.0, 0xb9cf9f),
+        (250.0, 0xd8dea9),
+        (700.0, 0xecdca3),
+        (1300.0, 0xd6ad78),
+        (2000.0, 0xb98a64),
+        (2700.0, 0xf4efe9),
+    ],
+    mer: &[
+        (-2700.0, 0x6fa8c9),
+        (-1000.0, 0x93c2db),
+        (-200.0, 0xb9dcea),
+        (0.0, 0xd5ecf2),
+    ],
+    bois: (0x9dbd84, 0.25),
+    ombre: (0x4c3d33, 0.62),
+    lumiere: 0.42,
+    eau: 0x5b9fc4,
+    cote: 0x3f7ea3,
+    route: 0xb5533c,
+    route2: 0xc98f73,
+    frontiere: 0x7a4b6a,
+    rail: 0x4a4a42,
+    nom: 0x4a4a42,
+    rue: 0xf7f3e4,
+    nom_mer: 0x1f5475,
     ondes: None,
 };
 
@@ -120,7 +157,9 @@ const GRAVURE: Teintes = Teintes {
     route2: 0xb89a6e,
     frontiere: 0x7a3b1c,
     rail: 0x6b4f2f,
+    nom: 0x4a331a,
     rue: 0xefe2c4,
+    nom_mer: 0x7d6038,
     ondes: Some(0x8a6c42),
 };
 
@@ -136,7 +175,9 @@ const NUIT: Teintes = Teintes {
     route2: 0x6f6a63,
     frontiere: 0x8c9cb8,
     rail: 0xaebbd0,
+    nom: 0xaebbd0,
     rue: 0x1b2844,
+    nom_mer: 0x7d9ac4,
     ondes: None,
 };
 
@@ -152,15 +193,18 @@ const GRIS: Teintes = Teintes {
     route2: 0xb0b0b0,
     frontiere: 0x6a6a6a,
     rail: 0x5a5a5a,
+    nom: 0x5a5a5a,
     rue: 0xffffff,
+    nom_mer: 0x5a5a5a,
     ondes: None,
 };
 
-/// Les teintes d'une palette. Le choix des styles est l'affaire de K3 : d'ici
-/// là, Thème prend celles du papier.
+/// Les teintes d'une palette : un style de fond n'est rien d'autre (K3). Thème
+/// prend celles du papier, ses épingles et son trajet gardent l'accent.
 fn teintes(p: Palette) -> &'static Teintes {
     match p {
         Palette::Papier | Palette::Theme => &PAPIER,
+        Palette::Atlas => &ATLAS,
         Palette::Sepia => &GRAVURE,
         Palette::Nuit => &NUIT,
         Palette::EncreNoire => &GRIS,
@@ -168,8 +212,8 @@ fn teintes(p: Palette) -> &'static Teintes {
 }
 
 /// Remplace le fond embarqué par le fond détaillé, ou dit pourquoi non.
-pub(super) fn poser(mut d: Dessin, palette: Palette, page: &Page) -> Dessin {
-    match fond(&d, palette, page) {
+pub(super) fn poser(mut d: Dessin, r: &ReglagesCarte, page: &Page) -> (Dessin, Option<Arc<Fond>>) {
+    match fond(&d, r, page) {
         Ok(f) => {
             d.calques.retain(|c| {
                 !matches!(
@@ -179,26 +223,32 @@ pub(super) fn poser(mut d: Dessin, palette: Palette, page: &Page) -> Dessin {
             });
             d.calques.splice(0..0, f.calques.iter().cloned());
             d.raster = Some(f.raster.clone());
+            (d, Some(f))
         }
-        Err(r) => d.fond_refus = Some(r),
+        Err(r) => {
+            d.fond_refus = Some(r);
+            (d, None)
+        }
     }
-    d
 }
 
-struct Fond {
+pub(super) struct Fond {
     raster: Arc<Raster>,
     calques: Vec<Calque>,
+    /// Ce que [`noms::poser`] écrit, une fois le reste en place (K3).
+    pub noms: Vec<Nom>,
+    pub encres: EncresDesNoms,
 }
 
 /// Tout ce dont un fond dépend ; les flottants par leurs bits.
 type Cle = (
     (std::path::PathBuf, u64, Option<std::time::SystemTime>),
-    Palette,
+    (Palette, bool, bool),
     (usize, usize),
     Vec<u64>,
 );
 
-fn fond(d: &Dessin, palette: Palette, page: &Page) -> Result<Arc<Fond>, Refus> {
+fn fond(d: &Dessin, r: &ReglagesCarte, page: &Page) -> Result<Arc<Fond>, Refus> {
     static GARDE: Mutex<Vec<(Cle, Arc<Fond>)>> = Mutex::new(Vec::new());
     let e = Emprise::de(d)?;
     let trouve = releve::trouver(page.fonds.ok_or(Refus::Absent)?, &e)?;
@@ -211,7 +261,7 @@ fn fond(d: &Dessin, palette: Palette, page: &Page) -> Result<Arc<Fond>, Refus> {
     let lat = d.position(0.5, 0.5).lat;
     let cle: Cle = (
         trouve.marque.clone(),
-        palette,
+        (r.palette, r.relief, r.routes),
         taille,
         [
             d.plan[0],
@@ -232,7 +282,7 @@ fn fond(d: &Dessin, palette: Palette, page: &Page) -> Result<Arc<Fond>, Refus> {
     }
     // Hors du verrou : deux dessins en même temps calculent deux fois, sans
     // s'attendre.
-    let f = Arc::new(Vue::nouvelle(d, &trouve, k, taille)?.dessiner(teintes(palette))?);
+    let f = Arc::new(Vue::nouvelle(d, &trouve, k, taille)?.dessiner(teintes(r.palette), r)?);
     let mut g = garde();
     if g.len() >= GARDES {
         g.remove(0);
@@ -242,8 +292,8 @@ fn fond(d: &Dessin, palette: Palette, page: &Page) -> Result<Arc<Fond>, Refus> {
 }
 
 /// Le cadre d'une carte sur son relevé.
-struct Vue<'a> {
-    d: &'a Dessin,
+pub(super) struct Vue<'a> {
+    pub d: &'a Dessin,
     releve: Releve,
     tour: f64,
     /// Les mm de page d'un mm de dessin.
@@ -283,7 +333,7 @@ impl<'a> Vue<'a> {
     }
 
     /// Les objets d'une couche, avec de quoi placer leurs points.
-    fn objets<'b>(
+    pub(super) fn objets<'b>(
         &'b self,
         nom: &'b str,
         genre: Genre,
@@ -430,14 +480,20 @@ impl<'a> Vue<'a> {
         s
     }
 
-    fn dessiner(&self, t: &Teintes) -> Result<Fond, Refus> {
+    fn dessiner(&self, t: &Teintes, r: &ReglagesCarte) -> Result<Fond, Refus> {
         Ok(Fond {
-            raster: Arc::new(self.raster(t)?),
-            calques: self.traits(t)?,
+            raster: Arc::new(self.raster(t, r.relief)?),
+            calques: self.traits(t, r.routes)?,
+            noms: noms::relever(self),
+            encres: EncresDesNoms {
+                halo: encre(t.rue),
+                terre: encre(t.nom),
+                mer: encre(t.nom_mer),
+            },
         })
     }
 
-    fn raster(&self, t: &Teintes) -> Result<Raster, Refus> {
+    fn raster(&self, t: &Teintes, relief: bool) -> Result<Raster, Refus> {
         let (l, h) = self.taille;
         // Les pixels d'un mm de page : les flous se comptent sur le papier.
         let q = self.px_par_mm() / self.k;
@@ -497,7 +553,9 @@ impl<'a> Vue<'a> {
                                 .clamp(0.0, 1.0)
                         })
                         .sum();
-                    let mut c = rampe(alt[i].max(0.0), t.terre);
+                    // Sans relief, la plaine partout : ni ombre ni altitude.
+                    let (altitude, clair) = if relief { (alt[i], clair) } else { (0.0, plat) };
+                    let mut c = rampe(altitude.max(0.0), t.terre);
                     c = meler(c, bois_c, bois[i] * t.bois.1 as f32);
                     c = meler(
                         c,
@@ -543,21 +601,22 @@ impl<'a> Vue<'a> {
     }
 
     /// Les traits, dans l'ordre où ils se posent.
-    fn traits(&self, t: &Teintes) -> Result<Vec<Calque>, Refus> {
+    fn traits(&self, t: &Teintes, routes: bool) -> Result<Vec<Calque>, Refus> {
         let mut reste = SOMMETS_MAX;
         let mut calques = Vec::new();
         let mut poser = |couche: &str,
                          ok: &dyn Fn(&Couche, &Objet) -> bool,
                          traits: &[(u32, f64, Option<[f64; 2]>)]|
          -> Result<(), Refus> {
+            if couche == "transportation" && !routes {
+                return Ok(());
+            }
             let chemins = self.lignes(couche, ok, &mut reste)?;
             if chemins.is_empty() {
                 return Ok(());
             }
-            for &(encre, epaisseur, pointille) in traits {
-                let mut c = Calque::de(Role::Detail, chemins.clone()).choisie(super::palette::hex(
-                    couleur(encre).map(|v| f64::from(v) / 255.0),
-                ));
+            for &(teinte, epaisseur, pointille) in traits {
+                let mut c = Calque::de(Role::Detail, chemins.clone()).choisie(encre(teinte));
                 c.style = Trait::Tracer {
                     epaisseur_mm: epaisseur / self.k,
                     pointille: pointille.map(|p| p.map(|v| v / self.k)),
@@ -691,6 +750,10 @@ fn couvrir(ligne: &mut [f32], a: f32, b: f32) {
 
 fn couleur(c: u32) -> [f32; 3] {
     [(c >> 16) as u8, (c >> 8) as u8, c as u8].map(f32::from)
+}
+
+fn encre(c: u32) -> String {
+    format!("#{c:06x}")
 }
 
 fn meler(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {

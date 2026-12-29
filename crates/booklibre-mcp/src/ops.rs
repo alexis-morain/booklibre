@@ -625,7 +625,7 @@ pub struct SetMap {
     pub spread: usize,
     /// Object number, from 1 (read_spread; the object must be a map).
     pub object: usize,
-    /// papier, encre_noire, sepia, nuit or theme.
+    /// papier, atlas, encre_noire, sepia, nuit or theme.
     pub palette: Option<String>,
     /// Pin shape: goutte, goutte_numerotee, disque or disque_numerote.
     pub pin_shape: Option<String>,
@@ -2663,7 +2663,11 @@ fn regler_carte(album: &mut Album, a: &SetMap) -> Result<Value, Erreur> {
     let k = objet_d(album, i, a.object)?;
     let (source, mut r, largeur) = carte_d(album, i, k)?;
     if let Some(p) = &a.palette {
-        r.palette = en_enum("palette", p, "papier, encre_noire, sepia, nuit, theme")?;
+        r.palette = en_enum(
+            "palette",
+            p,
+            "papier, atlas, encre_noire, sepia, nuit, theme",
+        )?;
     }
     if let Some(f) = &a.pin_shape {
         r.forme = en_enum("pin_shape", f, FORMES)?;

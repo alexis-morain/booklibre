@@ -44,6 +44,7 @@ pub mod epingles;
 pub mod geometrie;
 mod habillage;
 pub mod itineraire;
+mod noms;
 pub mod palette;
 pub mod projection;
 pub mod reglages;
@@ -55,7 +56,9 @@ use crate::model::SourceCarte;
 use crate::ornement::{Chemin, Segment};
 use crate::voyage::Voyage;
 use actif::{Actif, Couche, ECHELLE};
-pub use epingles::{Epingle, Forme, Reglages as ReglagesEpingles, RoleTexte, Texte};
+pub use epingles::{
+    Epingle, Forme, Reglages as ReglagesEpingles, RoleTexte, Texte, HALO, HALO_CORPS_MAX_MM,
+};
 use geometrie::{decouper_fuseau, douglas_peucker, envelopper, Rect, P};
 pub use habillage::CREDIT;
 pub use itineraire::Itineraire;

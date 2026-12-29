@@ -123,6 +123,20 @@ pub struct ReglagesCarte {
     /// Le fond (K2).
     #[serde(default, skip_serializing_if = "est_par_defaut")]
     pub fond: FondDeCarte,
+    /// Ce que le fond détaillé montre (K3) ; sans effet sur l'embarqué.
+    #[serde(default = "vrai", skip_serializing_if = "est_vrai")]
+    pub relief: bool,
+    #[serde(default = "vrai", skip_serializing_if = "est_vrai")]
+    pub routes: bool,
+    /// Les noms des villes et des mers.
+    #[serde(default = "vrai", skip_serializing_if = "est_vrai")]
+    pub villes: bool,
+    #[serde(default = "vrai", skip_serializing_if = "est_vrai")]
+    pub sommets: bool,
+    /// La langue des noms du fond : celle de l'écran quand il a été choisi. Un
+    /// album ne note pas la sienne ([`crate::langue`]).
+    #[serde(default, skip_serializing_if = "est_par_defaut")]
+    pub langue_fond: crate::langue::Langue,
 }
 
 impl Default for ReglagesCarte {
@@ -144,6 +158,11 @@ impl Default for ReglagesCarte {
             echelle: false,
             trajet: ReglageTrajet::default(),
             fond: FondDeCarte::Embarque,
+            relief: true,
+            routes: true,
+            villes: true,
+            sommets: true,
+            langue_fond: Default::default(),
         }
     }
 }
@@ -573,10 +592,10 @@ pub fn rendre(
     let (it, plage) = r.appliquer(it, plage);
     let detaille = r.fond == FondDeCarte::Detaille;
     let d = dessiner_cadre(&it, plage, r.cadrage.as_ref(), detaille)?;
-    let d = if detaille {
-        super::detail::poser(d, r.palette, page)
+    let (d, fond) = if detaille {
+        super::detail::poser(d, r, page)
     } else {
-        d
+        (d, None)
     };
     let d = r.trajet.regler(d, page.largeur_mm);
     let d = if it.des_photos {
@@ -616,6 +635,10 @@ pub fn rendre(
             })
             .collect();
         habillage::poser(d, r, page, &boites).0.pour_le_rendu()
+    };
+    let d = match &fond {
+        Some(f) => super::noms::poser(d, &f.noms, &f.encres, r, page),
+        None => d,
     };
     let encres = r
         .palette

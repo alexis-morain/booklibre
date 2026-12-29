@@ -59,7 +59,7 @@ const RELIEF_PX: f64 = 2_000.0;
 const COTE_TUILE: usize = 256;
 const EQUATEUR_M: f64 = 40_075_016.7;
 
-const MAGIE: &[u8; 8] = b"BLFOND1\n";
+const MAGIE: &[u8; 8] = b"BLFOND2\n";
 const FICHIER_MAX: u64 = 80_000_000;
 const ENTETE_MAX: usize = 64 * 1024;
 const TRAITS_MAX: u64 = OCTETS_MAX;
@@ -68,13 +68,17 @@ const MEMOIRE_MAX: usize = 250_000_000;
 /// Un dossier où quelqu'un a versé mille fichiers ne ralentit pas chaque dessin.
 const FICHIERS_MAX: usize = 400;
 
-/// Les couches gardées des tuiles : celles que `detail.rs` dessine.
-const COUCHES: [&str; 5] = [
+/// Les couches gardées des tuiles : celles que `detail.rs` dessine, et les noms
+/// que `noms.rs` pose (K3). En changer relève [`MAGIE`].
+const COUCHES: [&str; 8] = [
     "water",
     "landcover",
     "waterway",
     "transportation",
     "boundary",
+    "place",
+    "mountain_peak",
+    "water_name",
 ];
 
 /// Pourquoi une carte qui demande le fond détaillé porte le fond embarqué.
@@ -586,6 +590,17 @@ impl Compte {
     }
 }
 
+/// Attend, sauf si l'on annule entre-temps.
+fn patienter(attente: Duration, arret: &AtomicBool, continuer: &dyn Fn() -> bool) {
+    const PAS: Duration = Duration::from_millis(100);
+    let mut reste = attente;
+    while !reste.is_zero() && !arret.load(Ordering::Relaxed) && continuer() {
+        let p = reste.min(PAS);
+        std::thread::sleep(p);
+        reste -= p;
+    }
+}
+
 /// Un GET compté, repris deux fois quand le service peine.
 fn prendre(
     t: &dyn Transport,
@@ -595,11 +610,13 @@ fn prendre(
     entete: &str,
     attente: Duration,
     arret: &AtomicBool,
+    continuer: &dyn Fn() -> bool,
 ) -> Result<(Vec<u8>, Option<String>), Erreur> {
     let mut essai = 0;
     let mut dernier = None;
     loop {
-        if arret.load(Ordering::Relaxed) {
+        if arret.load(Ordering::Relaxed) || !continuer() {
+            arret.store(true, Ordering::Relaxed);
             return Err(Erreur::Annule);
         }
         // Le compte épuisé par des coupures : la cause est le réseau.
@@ -623,7 +640,7 @@ fn prendre(
             return Err(e);
         }
         dernier = Some(e);
-        std::thread::sleep(attente * 2u32.pow(essai - 1));
+        patienter(attente * 2u32.pow(essai - 1), arret, continuer);
     }
 }
 
@@ -692,7 +709,8 @@ enum Recue {
 /// Télécharge le fond détaillé d'une carte dans le dossier de l'album.
 ///
 /// `d` est le dessin de la carte, d'où vient le cadre. `suivi(faites, total)`
-/// est appelé à chaque tuile et rend `false` pour arrêter. Rien n'est écrit tant
+/// est appelé à chaque tuile, avant chaque requête et pendant l'attente entre
+/// deux essais ; il rend `false` pour arrêter. Rien n'est écrit tant
 /// que tout n'est pas là et relu.
 ///
 /// Ce qui part sur le réseau : les numéros des tuiles, donc la région.
@@ -718,9 +736,13 @@ pub fn telecharger(
         return Err(Erreur::TropGros);
     }
     let compte = Compte(Mutex::new((0, 0)));
-    let arret = AtomicBool::new(!suivi(0, total));
+    let (suivante, faites) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let arret = AtomicBool::new(false);
+    let continuer = || suivi(faites.load(Ordering::Relaxed), total);
     let prendre = |url: &str, plafond, entete| {
-        prendre(transport, &compte, url, plafond, entete, attente, &arret)
+        prendre(
+            transport, &compte, url, plafond, entete, attente, &arret, &continuer,
+        )
     };
     let modele = modele_des_traits(&prendre(INDEX, INDEX_MAX, "")?.0)?;
 
@@ -746,7 +768,6 @@ pub fn telecharger(
         }
     };
 
-    let (suivante, faites) = (AtomicUsize::new(0), AtomicUsize::new(0));
     let recues: Mutex<Vec<Option<Recue>>> = Mutex::new((0..total).map(|_| None).collect());
     let echec: Mutex<Option<Erreur>> = Mutex::new(None);
     std::thread::scope(|s| {
